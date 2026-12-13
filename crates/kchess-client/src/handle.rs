@@ -4,12 +4,12 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
+use crate::events::{EventQueue, Events, QUEUED_EVENTS};
 use kchess_contracts::calls::CoreCall;
 use kchess_contracts::{CoreError, CoreEvent, HostReply, HostRequest, Level};
 use kchess_host::config::Config;
 use kchess_host::lock;
 use serde_json::{Value, json};
-use tokio::sync::mpsc;
 
 use crate::client::{Client, ClientEvent, ConnectError, Hello, Start, connect_or_start};
 use crate::transport::Stream;
@@ -75,9 +75,7 @@ pub struct CoreHandle {
 }
 
 impl CoreHandle {
-    pub async fn open(
-        options: Options,
-    ) -> Result<(CoreHandle, mpsc::UnboundedReceiver<ClientEvent>), ConnectError> {
+    pub async fn open(options: Options) -> Result<(CoreHandle, Events), ConnectError> {
         let Options {
             config,
             hello,
@@ -87,7 +85,7 @@ impl CoreHandle {
             log,
             answer,
         } = options;
-        let (events, received) = mpsc::unbounded_channel();
+        let (events, received) = crate::events::queue(QUEUED_EVENTS);
         let focused: Arc<AtomicU8> = Arc::default();
         let (client, incoming, owned, restart) = match mode {
             Mode::Embedded => {
@@ -228,7 +226,7 @@ async fn reply_to(client: Option<Client>, id: u64, reply: HostReply) -> Result<(
 async fn deliver(
     slot: &Weak<Mutex<Option<Client>>>,
     event: ClientEvent,
-    events: &mpsc::UnboundedSender<ClientEvent>,
+    events: &mut EventQueue,
     answer: Option<&Answer>,
 ) {
     if let (Some(answer), ClientEvent::Event(CoreEvent::HostRequest(ask))) = (answer, &event) {
@@ -251,10 +249,7 @@ struct Restart {
 }
 
 impl Restart {
-    async fn reconnect(
-        &self,
-        slot: &Weak<Mutex<Option<Client>>>,
-    ) -> Option<mpsc::UnboundedReceiver<ClientEvent>> {
+    async fn reconnect(&self, slot: &Weak<Mutex<Option<Client>>>) -> Option<Events> {
         (self.log)(Level::Warn, "core", "The core stopped; reconnecting.");
         let mut delay = RESTART_FIRST;
         loop {
@@ -293,8 +288,8 @@ fn closed(slot: &Weak<Mutex<Option<Client>>>) -> bool {
 
 async fn pump(
     slot: Weak<Mutex<Option<Client>>>,
-    mut incoming: mpsc::UnboundedReceiver<ClientEvent>,
-    events: mpsc::UnboundedSender<ClientEvent>,
+    mut incoming: Events,
+    mut events: EventQueue,
     answer: Option<Answer>,
     restart: Option<Restart>,
 ) {
@@ -303,7 +298,7 @@ async fn pump(
             if event == ClientEvent::Closed {
                 break;
             }
-            deliver(&slot, event, &events, answer.as_ref()).await;
+            deliver(&slot, event, &mut events, answer.as_ref()).await;
         }
         let Some(restart) = restart.as_ref().filter(|_| !closed(&slot)) else {
             let _ = events.send(ClientEvent::Closed);

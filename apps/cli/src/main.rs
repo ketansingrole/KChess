@@ -436,7 +436,7 @@ async fn call_method(core: &CoreClient, rest: &[String]) -> Result<(), String> {
 
 async fn analyze(
     core: &CoreClient,
-    events: &mut tokio::sync::mpsc::UnboundedReceiver<core::ClientEvent>,
+    events: &mut crate::core::Events,
     rest: &[String],
 ) -> Result<(), String> {
     let request = analysis_request("analyze", rest)?;
@@ -476,7 +476,7 @@ async fn analyze(
 
 async fn watch(
     core: &CoreClient,
-    events: &mut tokio::sync::mpsc::UnboundedReceiver<core::ClientEvent>,
+    events: &mut crate::core::Events,
     rest: &[String],
 ) -> Result<(), String> {
     let target = watch_target(rest)?;
@@ -600,10 +600,7 @@ fn watch_target(words: &[String]) -> Result<Watched, String> {
         })
 }
 
-async fn watch_frames(
-    events: &mut tokio::sync::mpsc::UnboundedReceiver<core::ClientEvent>,
-    session: u64,
-) -> Result<(), String> {
+async fn watch_frames(events: &mut crate::core::Events, session: u64) -> Result<(), String> {
     let mut wait = Wait::new(events);
     loop {
         match wait.next().await {

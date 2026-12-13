@@ -768,3 +768,4 @@ the old one's status `Superseded by NNNN`.
 | [0915](0915-controllers-are-replayed-by-a-seeded-synchronous-simulator.md) | Controllers are replayed by a seeded, synchronous simulator |
 | [0916](0916-the-local-page-drives-the-local-controller.md) | The local page drives the local controller; the old path stays one switch away |
 | [0917](0917-a-subscription-is-a-revised-snapshot-followed-by-newer-revisions.md) | A subscription is a revised snapshot followed by newer revisions |
+| [0918](0918-a-client-bounds-its-events-and-pending-calls.md) | A client bounds its events and its pending calls |

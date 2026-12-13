@@ -10,11 +10,11 @@
 use std::path::Path;
 use std::time::Duration;
 
+use kchess_client::Events;
 use kchess_core::Config;
 use kchess_service::server::{ServeOptions, start};
 use kchess_service::{Capability, Client, ClientEvent, Hello};
 use serde_json::Value;
-use tokio::sync::mpsc::UnboundedReceiver;
 
 const WAIT: Duration = Duration::from_secs(10);
 
@@ -34,13 +34,13 @@ async fn spawn_service(profile: &Path, idle: Duration) -> tokio::task::JoinHandl
     tokio::spawn(serving.run())
 }
 
-async fn connect(profile: &Path, kind: &str) -> (Client, UnboundedReceiver<ClientEvent>) {
+async fn connect(profile: &Path, kind: &str) -> (Client, Events) {
     Client::connect(profile, &window(kind))
         .await
         .unwrap_or_else(|error| panic!("could not connect: {error}"))
 }
 
-async fn event(events: &mut UnboundedReceiver<ClientEvent>, name: &str) -> Value {
+async fn event(events: &mut Events, name: &str) -> Value {
     tokio::time::timeout(WAIT, async {
         loop {
             match events.recv().await {

@@ -5191,7 +5191,6 @@ dependencies = [
  "serde_json",
  "shakmaty",
  "tempfile",
- "tokio",
  "windows 0.62.2",
 ]
 

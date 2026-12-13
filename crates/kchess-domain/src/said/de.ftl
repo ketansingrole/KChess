@@ -1080,6 +1080,7 @@ core-time-ran-out-mate-impossible = Die Zeit ist abgelaufen, aber Matt war unmö
 core-tokens-is-not-an-object = tokens ist kein Objekt
 core-too-many-broadcast-alerts = Zu viele Übertragungsbenachrichtigungen.
 core-too-many-broadcast-alerts-remove-one-first = Zu viele Übertragungsbenachrichtigungen. Entferne zuerst eine.
+core-too-many-calls-wait-for-the-core-retry = Zu viele Anfragen warten auf den KChess-Kern. Versuche es gleich erneut.
 core-too-many-engines-are-registered = Zu viele Engines sind registriert.
 core-too-many-games = Zu viele Partien.
 core-too-many-joined-tournaments = Zu viele beigetretene Turniere.

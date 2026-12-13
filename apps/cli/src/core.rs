@@ -4,10 +4,9 @@ use std::sync::Arc;
 use kchess_contracts::calls::CoreCall;
 use kchess_contracts::{Capability, CoreError, ErrorKind, HostReply, HostRequest, Level};
 use kchess_service::{CoreHandle, Hello, Layout};
-use tokio::sync::mpsc;
 
 pub use kchess_contracts::CoreEvent;
-pub use kchess_service::ClientEvent;
+pub use kchess_service::{ClientEvent, Events};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Browser {
@@ -38,9 +37,7 @@ fn log(level: Level, scope: &str, message: &str) {
 }
 
 impl CoreClient {
-    pub async fn open(
-        options: &Options,
-    ) -> Result<(CoreClient, mpsc::UnboundedReceiver<ClientEvent>), String> {
+    pub async fn open(options: &Options) -> Result<(CoreClient, Events), String> {
         std::fs::create_dir_all(&options.data_dir)
             .map_err(|cause| format!("The profile folder is unavailable: {cause}"))?;
         let layout = Layout::current();
