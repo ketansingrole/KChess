@@ -680,6 +680,7 @@ fn seed_due(cx: &mut HeadlessAppContext) {
                                 variant: drill.into(),
                                 score: 0.,
                                 detail: kchess_contracts::types::RunDetail::default(),
+                                key: None,
                             },
                         )?,
                     })

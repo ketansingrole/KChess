@@ -111,6 +111,22 @@ type Sent = std::pin::Pin<
     Box<dyn std::future::Future<Output = Result<Answer, kchess_contracts::CoreError>>>,
 >;
 
+#[derive(serde::Serialize)]
+struct KeyedAttempt<'a, T> {
+    #[serde(flatten)]
+    attempt: &'a T,
+    key: String,
+}
+
+pub(super) fn keyed(
+    attempt: &impl serde::Serialize,
+) -> Result<kchess_contracts::types::PuzzleAttemptInput, kchess_contracts::CoreError> {
+    as_contract(&KeyedAttempt {
+        attempt,
+        key: kchess_ui_app::saves::key(),
+    })
+}
+
 pub(super) fn as_contract<T: serde::de::DeserializeOwned>(
     value: &impl serde::Serialize,
 ) -> Result<T, kchess_contracts::CoreError> {
@@ -207,26 +223,37 @@ fn puzzle_request(core: &AppCore, request: &Request) -> (&'static str, Sent) {
 
 impl PuzzlesPage {
     fn record(&mut self, attempt: impl serde::Serialize, cx: &mut Context<Self>) {
-        let save = as_contract(&attempt).map(|attempt| {
-            cx.global::<AppCore>()
-                .request(calls::RecordPuzzleAttempt { attempt })
-        });
+        let attempt = keyed(&attempt);
+        let core = cx.global::<AppCore>().clone();
         let turn = self.progress_reads.start();
-        cx.spawn(async move |this, cx| match async { save?.await }.await {
-            Ok(progress) => {
-                this.update(cx, |this, cx| {
-                    if this.progress_reads.is_current(turn) {
-                        this.progress = progress;
-                        cx.notify();
-                    }
-                })
-                .ok();
+        cx.spawn(async move |this, cx| {
+            let saved = match attempt {
+                Ok(attempt) => {
+                    kchess_ui_app::saves::resent_until_answered(&core, cx, || {
+                        calls::RecordPuzzleAttempt {
+                            attempt: attempt.clone(),
+                        }
+                    })
+                    .await
+                }
+                Err(cause) => Err(cause),
+            };
+            match saved {
+                Ok(progress) => {
+                    this.update(cx, |this, cx| {
+                        if this.progress_reads.is_current(turn) {
+                            this.progress = progress;
+                            cx.notify();
+                        }
+                    })
+                    .ok();
+                }
+                Err(cause) => crate::log::write(
+                    Level::Warn,
+                    "puzzles",
+                    &format!("recording the attempt failed: {}", cause.message),
+                ),
             }
-            Err(cause) => crate::log::write(
-                Level::Warn,
-                "puzzles",
-                &format!("recording the attempt failed: {}", cause.message),
-            ),
         })
         .detach();
     }

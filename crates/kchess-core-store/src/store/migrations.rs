@@ -300,6 +300,8 @@ pub(crate) const MIGRATIONS: &[&str] = &[
   DROP TABLE split_studies;"#,
     r#"ALTER TABLE settings ADD COLUMN reduceMotion INTEGER NOT NULL DEFAULT 0;"#,
     r#"ALTER TABLE settings ADD COLUMN confirmEveryMove INTEGER NOT NULL DEFAULT 0;"#,
+    r#"ALTER TABLE runs ADD COLUMN saveKey TEXT;
+  CREATE UNIQUE INDEX idx_runs_save_key ON runs (saveKey) WHERE saveKey IS NOT NULL;"#,
 ];
 
 pub fn migrate(db: &Connection) -> Result<()> {
@@ -365,6 +367,7 @@ mod tests {
         0xb3ffe71262824499,
         0x1a8ec6584822a2ef,
         0x6d5e4f15577060d1,
+        0x68e96fa0cb6f5aef,
     ];
 
     #[test]

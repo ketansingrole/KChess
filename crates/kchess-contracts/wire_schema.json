@@ -14559,6 +14559,12 @@
           "items": {
             "$ref": "#/$defs/PuzzleWrongMove"
           }
+        },
+        "key": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -15662,6 +15668,12 @@
           "additionalProperties": {
             "$ref": "#/$defs/RunDetailValue"
           }
+        },
+        "key": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [

@@ -1529,7 +1529,8 @@
       "events": [
         "profile:changed"
       ],
-      "replaySafe": false
+      "replaySafe": true,
+      "note": "replay-safe when the attempt carries its key, as the app's always does: an attempt saved again under its key is counted once"
     },
     "recordRepertoireMiss": {
       "authority": "profile",
@@ -1742,7 +1743,8 @@
       "events": [
         "profile:changed"
       ],
-      "replaySafe": false
+      "replaySafe": true,
+      "note": "replay-safe when the run carries its key, as the app's always does: a run saved again under its key is kept once and answers as it did"
     },
     "saveSession": {
       "authority": "profile",

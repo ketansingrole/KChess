@@ -31,6 +31,7 @@ pub mod prefs;
 pub mod quit;
 pub mod reviews;
 pub mod runs;
+pub mod saves;
 #[cfg(any(test, feature = "test-support"))]
 #[allow(
     clippy::unwrap_used,

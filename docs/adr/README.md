@@ -775,3 +775,4 @@ the old one's status `Superseded by NNNN`.
 | [0922](0922-the-online-page-follows-numbered-online-states.md) | The online page follows numbered online states |
 | [0923](0923-background-work-is-a-numbered-job-with-an-owner.md) | Background work is a numbered job with an owner |
 | [0924](0924-background-work-is-admitted-within-a-share-of-each-resource.md) | Background work is admitted within a share of each resource |
+| [0925](0925-a-scored-result-is-saved-under-a-key-and-resent.md) | A scored result is saved under a key and resent |
