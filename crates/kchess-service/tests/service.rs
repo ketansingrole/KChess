@@ -157,3 +157,54 @@ async fn an_older_client_is_refused_without_disturbing_the_window_attached() {
     assert!(!service.is_finished(), "the service kept running");
     service.abort();
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_window_gone_to_the_background_keeps_the_service_and_its_alerts() {
+    let profile = tempfile::tempdir().expect("profile");
+    let idle = Duration::from_millis(300);
+    let service = spawn_service(profile.path(), idle).await;
+    let (gpui, mut events) = connect(profile.path(), "gpui").await;
+    let me = gpui.connection();
+    gpui.focus(true);
+    assert_eq!(event(&mut events, "alerts:owner").await["connection"], me);
+
+    gpui.focus(false);
+    gpui.suspend();
+    tokio::time::sleep(idle * 3).await;
+    assert!(
+        !service.is_finished(),
+        "a window in the background keeps the service"
+    );
+    let cli_hello = Hello {
+        kind: "cli".into(),
+        capabilities: vec![Capability::Browser],
+    };
+    let (cli, _cli_events) = Client::connect(profile.path(), &cli_hello)
+        .await
+        .expect("the CLI connects");
+    cli.call("library", vec![])
+        .await
+        .expect("another client calls");
+    drop(cli);
+    gpui.call("library", vec![])
+        .await
+        .expect("the window in the background still calls");
+    let moved = tokio::time::timeout(
+        Duration::from_millis(500),
+        event(&mut events, "alerts:owner"),
+    )
+    .await;
+    assert!(
+        moved.is_err(),
+        "alerts stay with the window in the background: {moved:?}"
+    );
+
+    gpui.focus(true);
+    assert_eq!(gpui.connection(), me);
+    drop(gpui);
+    drop(events);
+    tokio::time::timeout(WAIT, service)
+        .await
+        .expect("the service stops once its last window has gone")
+        .expect("the service ends cleanly");
+}
