@@ -3970,6 +3970,31 @@
     }
   },
   {
+    "method": "saveEnginePath",
+    "args": [
+      "{profile}/stockfish"
+    ],
+    "answer": {
+      "enginePath": "{profile}/stockfish",
+      "voiceHistory": true,
+      "engineLevels": [
+        "beginner",
+        "club",
+        "expert",
+        "fm",
+        "im",
+        "gm",
+        "max"
+      ],
+      "reviewAuto": "recent",
+      "reviewOnBattery": false,
+      "receiveChallenges": true,
+      "onlineChat": true,
+      "correspondencePoll": 5.0,
+      "cloudEval": true
+    }
+  },
+  {
     "method": "saveRun",
     "args": [
       {
