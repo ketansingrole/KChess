@@ -64,7 +64,7 @@ fn build_table(all: &[Line]) -> HashMap<String, usize> {
         if !played {
             continue;
         }
-        let key = rules::repetition_key(&rules::make_fen(&pos)).to_string();
+        let key = rules::repetition_key(&rules::make_fen(&pos));
         let shorter = table
             .get(&key)
             .is_none_or(|&known| line.moves.len() < all[known].moves.len());
@@ -123,7 +123,7 @@ pub fn opening_at<S: AsRef<str>>(
             return None;
         }
         books
-            .get(rules::repetition_key(&rules::make_fen(pos)))
+            .get(&rules::repetition_key(&rules::make_fen(pos)))
             .map(|&index| &named[index])
     };
     let end = js_slice_end(moves.len(), ply);
