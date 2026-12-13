@@ -74,3 +74,67 @@ async fn a_finished_game_saved_again_after_a_lost_answer_is_kept_once() {
     assert_eq!(kept.len(), 1);
     core.close().await;
 }
+
+fn files(dir: &std::path::Path) -> std::collections::BTreeMap<std::path::PathBuf, Vec<u8>> {
+    let mut found = std::collections::BTreeMap::new();
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            found.extend(files(&path));
+        } else {
+            found.insert(path.clone(), std::fs::read(&path).unwrap());
+        }
+    }
+    found
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_profile_from_a_newer_release_is_refused_and_left_untouched() {
+    let dir = tempfile::tempdir().unwrap();
+    let core = open(&dir, "http://127.0.0.1:9");
+    core.call("library", vec![])
+        .await
+        .expect("the profile is made");
+    core.close().await;
+    drop(core);
+    {
+        let db = rusqlite::Connection::open(dir.path().join("kchess.db")).unwrap();
+        let version: i64 = db
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
+        db.execute_batch(&format!(
+            "PRAGMA user_version = {}; PRAGMA wal_checkpoint(TRUNCATE);",
+            version + 1
+        ))
+        .unwrap();
+    }
+    let before = files(dir.path());
+
+    let config = Config {
+        test: Some(TestSwitches {
+            lichess_origin: Some("http://127.0.0.1:9".to_string()),
+            ..TestSwitches::default()
+        }),
+        ..Config::new(dir.path().to_path_buf())
+    };
+    let core = Arc::new(Core::open(config, TestHost::new()).expect("the core starts"));
+    let newer = "This profile was used by a newer KChess. Update KChess to open it.";
+    let read = core.call("library", vec![]).await.expect_err("a read");
+    assert_eq!(read.message, newer);
+    let game = json!({
+        "id": "Played03", "source": "board", "startedAt": 1, "updatedAt": 2, "white": "A",
+        "black": "B", "result": "*", "reason": "-", "timeControl": "-",
+        "finished": false, "setup": { "variant": "standard", "fen": START }, "moves": [],
+    });
+    let write = core
+        .call("saveArchivedGame", vec![game])
+        .await
+        .expect_err("a write");
+    assert_eq!(write.message, newer);
+    core.close().await;
+    assert_eq!(
+        files(dir.path()),
+        before,
+        "the newer profile was written to"
+    );
+}
