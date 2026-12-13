@@ -62,7 +62,10 @@ impl SettingsApi for Core {
         .map_err(|cause| {
             CoreError::caused_by(kchess_contracts::said::COULD_NOT_WRITE_THE_SETTINGS, cause)
         })?;
-        std::fs::write(path.as_str(), text).map_err(|cause| {
+        kchess_core_base::disk::replace_file(std::path::Path::new(path.as_str()), |out| {
+            out.write_all(text.as_bytes())
+        })
+        .map_err(|cause| {
             CoreError::caused_by(
                 kchess_contracts::said::COULD_NOT_SAVE_THE_SETTINGS_THERE,
                 cause,
