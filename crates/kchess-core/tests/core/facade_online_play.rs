@@ -484,3 +484,73 @@ async fn a_game_left_says_nothing_more_from_its_old_stream() {
     );
     core.close().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_live_game_stops_the_analysis_running_and_refuses_another() {
+    use crate::support::{copy_log, engine_copy, received, save_engine_path, wait_until};
+    let events = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let senders = events.clone();
+    let mut games = Vec::new();
+    let fixture = serve(move |seen| match (seen.method.as_str(), seen.path()) {
+        ("GET", "/api/stream/event") => {
+            let (sender, stream) = tokio::sync::mpsc::unbounded_channel::<String>();
+            senders.lock().unwrap().push(sender);
+            Reply::Stream(stream)
+        }
+        ("GET", "/api/board/game/stream/AbCd1234") => {
+            let (sender, stream) = tokio::sync::mpsc::unbounded_channel();
+            games.push(sender);
+            Reply::Stream(stream)
+        }
+        (_, "/api/account/playing") => Reply::Json(200, json!({ "nowPlaying": [] }).to_string()),
+        (_, "/api/challenge") => Reply::Json(200, json!({ "in": [], "out": [] }).to_string()),
+        _ => Reply::Hang,
+    })
+    .await;
+    let profile = signed_in::open(&fixture.base).await;
+    let core = &profile.core;
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine_copy(dir.path(), "stall");
+    save_engine_path(core, &engine);
+    core.call("resumeOnline", vec![]).await.unwrap();
+    let request = json!({ "fen": START, "lines": 1, "infinite": true, "clientId": 7 });
+    core.call("startAnalysis", vec![request.clone()])
+        .await
+        .expect("analysis starts while no game is live");
+    let log = copy_log(&engine);
+    let wait = std::time::Duration::from_secs(30);
+    wait_until(wait, "the engine to search", || {
+        received(&log)
+            .iter()
+            .any(|line| line.starts_with("go"))
+            .then_some(())
+    })
+    .await;
+
+    let started = json!({ "type": "gameStart", "game": {
+        "gameId": "AbCd1234", "fullId": "AbCd1234wxyz", "speed": "rapid", "color": "white",
+        "rated": false, "compat": { "board": true },
+        "opponent": { "id": "bob", "username": "Bob" } } });
+    wait_until(wait, "the event stream", || {
+        events.lock().unwrap().first().cloned()
+    })
+    .await
+    .send(format!("{started}\n"))
+    .unwrap();
+    wait_until(wait, "the engine to stop", || {
+        received(&log)
+            .iter()
+            .any(|line| line == "stop")
+            .then_some(())
+    })
+    .await;
+    let refused = core
+        .call("startAnalysis", vec![request])
+        .await
+        .expect_err("analysis during a live game");
+    assert_eq!(
+        refused.message,
+        "Analysis is unavailable during a live Lichess game."
+    );
+    core.close().await;
+}
