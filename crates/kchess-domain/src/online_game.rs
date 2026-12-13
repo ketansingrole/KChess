@@ -224,7 +224,8 @@ fn move_uci(run: Run, uci: String) -> Outcome {
         epoch: run.m.state_epoch,
         sent: run.ctx.now,
     };
-    run.call(Call::PlayOnline { id, uci }, pending)
+    let after = run.m.online_moves.len() as u32;
+    run.call(Call::PlayOnline { id, uci, after }, pending)
 }
 
 fn act(run: Run, action: OnlineAction) -> Outcome {
@@ -838,7 +839,8 @@ mod tests {
             begun.call,
             Some(Call::PlayOnline {
                 id: "AbCd1234".into(),
-                uci: "e2e4".into()
+                uci: "e2e4".into(),
+                after: 0
             })
         );
         let failed = model.settle(&begun.pending.unwrap(), Reply::Failed, &ctx(20.0));

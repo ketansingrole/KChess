@@ -87,6 +87,7 @@ pub(crate) fn reports_live_game(phase: OnlinePhase, game_id: &str) -> bool {
 pub(crate) struct LiveGame {
     pub(crate) id: String,
     pub(crate) correspondence: bool,
+    pub(crate) plies: Option<u32>,
 }
 
 impl State {
@@ -96,6 +97,13 @@ impl State {
 
     pub(crate) fn live_id(&self) -> &str {
         self.live.as_ref().map_or("", |game| game.id.as_str())
+    }
+
+    pub(crate) fn live_plies(&self, id: &str) -> Option<u32> {
+        self.live
+            .as_ref()
+            .filter(|game| game.id == id)
+            .and_then(|game| game.plies)
     }
 
     pub(crate) fn waiting_for_opponent(&self) -> bool {

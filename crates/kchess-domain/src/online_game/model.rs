@@ -211,7 +211,7 @@ pub enum Call {
     CancelOnline,
     ResumeOnline,
     OpenGame { account: String, id: String },
-    PlayOnline { id: String, uci: String },
+    PlayOnline { id: String, uci: String, after: u32 },
     OnlineAction { id: String, action: OnlineAction },
     OnlineChat { id: String },
 }

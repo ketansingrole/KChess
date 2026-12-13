@@ -118,6 +118,7 @@ impl OnlineSession {
             st.live = Some(LiveGame {
                 id: id.to_string(),
                 correspondence: false,
+                plies: None,
             });
             st.protected_game = id.to_string();
             st.protected_account = st.current_account.clone();
@@ -164,13 +165,21 @@ impl OnlineSession {
                     .speed
                     .as_ref()
                     .is_some_and(|speed| *speed == Speed::Correspondence);
+                let moves = full.state.as_ref().and_then(|state| state.moves.as_deref());
                 let mut st = self.st();
                 if let Some(game) = st.live.as_mut().filter(|game| game.id == game_id) {
                     game.correspondence = correspondence;
+                    game.plies = Some(plies(moves));
                 }
                 full.state.as_ref().and_then(|state| state.status.clone())
             }
-            ServerEvent::GameState(state) => state.status.clone(),
+            ServerEvent::GameState(state) => {
+                let mut st = self.st();
+                if let Some(game) = st.live.as_mut().filter(|game| game.id == game_id) {
+                    game.plies = Some(plies(state.moves.as_deref()));
+                }
+                state.status.clone()
+            }
             _ => None,
         };
         let over = status.is_some_and(|status| {
@@ -336,8 +345,13 @@ impl OnlineSession {
             .map(|_| ())
     }
 
-    pub async fn move_uci(&self, id: &str, uci: &str) -> CoreResult<()> {
+    pub async fn move_uci(&self, id: &str, uci: &str, after: Option<u32>) -> CoreResult<()> {
         let _sending = MoveInFlight::claim(self)?;
+        if let Some(after) = after
+            && self.st().live_plies(id).is_some_and(|plies| plies != after)
+        {
+            return Err(moved_on());
+        }
         let auth = self.live_login(id, "sending a move").await?;
         let path = format!(
             "/api/board/game/{}/move/{}",
@@ -697,6 +711,10 @@ impl OnlineSession {
         }
         self.stop_rechecking();
     }
+}
+
+fn plies(moves: Option<&str>) -> u32 {
+    moves.map_or(0, |moves| moves.split_whitespace().count() as u32)
 }
 
 fn moved_on() -> CoreError {

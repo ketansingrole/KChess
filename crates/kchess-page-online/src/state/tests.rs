@@ -169,7 +169,7 @@ mod scripted {
         });
         assert_eq!(
             script.calls::<calls::PlayOnline>(),
-            [vec![json!(GAME), json!("e2e4")]]
+            [vec![json!(GAME), json!("e2e4"), json!(0)]]
         );
         let (phase, status) = read(&mut app, &online, |online| {
             (online.phase, online.model.online_status.clone())

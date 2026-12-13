@@ -222,7 +222,7 @@ fn a_correspondence_move_waits_for_confirm(cx: &mut gpui_kit::TestAppContext) {
     page.click("move-confirm");
     assert_eq!(
         page.script.calls::<calls::PlayOnline>(),
-        [vec![json!(GAME_ID), json!("e2e4")]]
+        [vec![json!(GAME_ID), json!("e2e4"), json!(0)]]
     );
     game_state(&mut page, "e2e4 e7e5", json!({}));
     page.on_page(|page, _, cx| page.board_move("g1f3".into(), cx));
@@ -238,6 +238,6 @@ fn a_live_move_is_sent_at_once(cx: &mut gpui_kit::TestAppContext) {
     page.on_page(|page, _, cx| page.board_move("e2e4".into(), cx));
     assert_eq!(
         page.script.calls::<calls::PlayOnline>(),
-        [vec![json!(GAME_ID), json!("e2e4")]]
+        [vec![json!(GAME_ID), json!("e2e4"), json!(0)]]
     );
 }

@@ -3294,6 +3294,18 @@
           "schema": {
             "type": "string"
           }
+        },
+        {
+          "name": "after",
+          "optional": true,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint32",
+            "minimum": 0
+          }
         }
       ],
       "answer": {

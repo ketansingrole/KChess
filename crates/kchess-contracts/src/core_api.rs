@@ -257,7 +257,11 @@ core_api! {
         ResumeOnline = "resumeOnline" fn resume_online() -> Option<Resumed>;
         AssistanceStatus = "assistanceStatus" fn assistance_status() -> crate::types::Assistance;
         CancelOnline = "cancelOnline" fn cancel_online() -> ();
-        PlayOnline = "playOnline" fn play_online(id: GameId, r#move: Uci) -> ();
+        PlayOnline = "playOnline" fn play_online(
+            id: GameId,
+            r#move: Uci;
+            after: Option<u32>
+        ) -> ();
         CorrespondenceTurn = "correspondenceTurn" fn correspondence_turn(
             account: Username,
             id: GameId,

@@ -278,3 +278,98 @@ async fn a_move_whose_answer_is_lost_is_not_sent_again() {
         .count();
     assert_eq!(sent, 1);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_move_made_on_a_board_lichess_has_moved_past_is_refused() {
+    let games = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let streams = games.clone();
+    let mut open = Vec::new();
+    let fixture = serve(move |seen| match (seen.method.as_str(), seen.path()) {
+        ("GET", "/api/stream/event") => {
+            let (sender, stream) = tokio::sync::mpsc::unbounded_channel();
+            open.push(sender);
+            Reply::Stream(stream)
+        }
+        ("GET", "/api/board/game/stream/AbCd1234") => {
+            let (sender, stream) = tokio::sync::mpsc::unbounded_channel::<String>();
+            streams.lock().unwrap().push(sender);
+            Reply::Stream(stream)
+        }
+        (_, "/api/account/playing") => Reply::Json(
+            200,
+            json!({ "nowPlaying": [{ "gameId": "AbCd1234", "speed": "rapid" }] }).to_string(),
+        ),
+        ("POST", _) => Reply::Json(200, json!({ "ok": true }).to_string()),
+        _ => Reply::Hang,
+    })
+    .await;
+    let profile = signed_in::open(&fixture.base).await;
+    let core = &profile.core;
+    core.call("resumeOnline", vec![]).await.unwrap();
+    let full = json!({
+        "type": "gameFull",
+        "id": "AbCd1234",
+        "rated": false,
+        "variant": { "key": "standard", "name": "Standard" },
+        "speed": "rapid",
+        "white": { "id": "alice", "name": "Alice", "rating": 1500 },
+        "black": { "id": "bob", "name": "Bob", "rating": 1500 },
+        "initialFen": "startpos",
+        "clock": { "initial": 600000, "increment": 0 },
+        "state": { "type": "gameState", "moves": "e2e4 e7e5", "wtime": 600000,
+                   "btime": 600000, "winc": 0, "binc": 0, "status": "started" },
+    });
+    let sent_full = async {
+        loop {
+            if let Some(stream) = games.lock().unwrap().first() {
+                stream.send(format!("{full}\n")).unwrap();
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(5), sent_full)
+        .await
+        .expect("the game stream opens");
+    let arrived = async {
+        while !profile
+            .events()
+            .iter()
+            .any(|(_, payload)| payload.to_string().contains("e7e5"))
+        {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(5), arrived)
+        .await
+        .expect("the game's moves reach the core");
+
+    let game = json!("AbCd1234");
+    let stale = core
+        .call("playOnline", vec![game.clone(), json!("d2d4"), json!(0)])
+        .await
+        .expect_err("a move from the starting position");
+    assert_eq!(
+        stale.message,
+        "The game has moved on. Open it to see where it stands."
+    );
+    core.call("playOnline", vec![game.clone(), json!("g1f3"), json!(2)])
+        .await
+        .expect("a move from the position Lichess has");
+    core.call("playOnline", vec![game.clone(), json!("b1c3")])
+        .await
+        .expect("a move from an older client, which names no position");
+    let moves: Vec<_> = fixture
+        .requests()
+        .into_iter()
+        .filter(|seen| seen.method == "POST" && seen.path().contains("/move/"))
+        .map(|seen| seen.path().to_string())
+        .collect();
+    assert_eq!(
+        moves,
+        [
+            "/api/board/game/AbCd1234/move/g1f3",
+            "/api/board/game/AbCd1234/move/b1c3"
+        ]
+    );
+}

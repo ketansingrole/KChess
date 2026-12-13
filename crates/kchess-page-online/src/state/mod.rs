@@ -407,11 +407,12 @@ impl OnlineState {
                 })),
                 done,
             ),
-            Call::PlayOnline { id, uci } => reply(
+            Call::PlayOnline { id, uci, after } => reply(
                 core.request(calls::build(|| {
                     Ok(calls::PlayOnline {
                         id: GameId::new(id)?,
                         r#move: Uci::new(uci)?,
+                        after: Some(after),
                     })
                 })),
                 done,

@@ -106,7 +106,7 @@ fn method_and_args(call: &Call) -> (&'static str, Vec<Value>) {
         Call::CancelOnline => ("cancelOnline", Vec::new()),
         Call::ResumeOnline => ("resumeOnline", Vec::new()),
         Call::OpenGame { account, id } => ("openGame", vec![json!(account), json!(id)]),
-        Call::PlayOnline { id, uci } => ("playOnline", vec![json!(id), json!(uci)]),
+        Call::PlayOnline { id, uci, .. } => ("playOnline", vec![json!(id), json!(uci)]),
         Call::OnlineAction { id, action } => ("onlineAction", vec![json!(id), json!(action)]),
         Call::OnlineChat { id } => ("onlineChat", vec![json!(id)]),
     }

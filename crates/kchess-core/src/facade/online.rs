@@ -54,10 +54,10 @@ impl OnlineApi for Core {
         Ok(())
     }
 
-    async fn play_online(&self, id: GameId, r#move: Uci) -> Result<()> {
+    async fn play_online(&self, id: GameId, r#move: Uci, after: Option<u32>) -> Result<()> {
         self.services
             .online()
-            .move_uci(id.as_str(), &r#move.into_string())
+            .move_uci(id.as_str(), &r#move.into_string(), after)
             .await
     }
 
