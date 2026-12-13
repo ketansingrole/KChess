@@ -412,3 +412,75 @@ async fn a_window_reading_the_online_state_asks_lichess_nothing() {
     assert_eq!(watched["value"]["phase"], json!("idle"));
     core.close().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_game_left_says_nothing_more_from_its_old_stream() {
+    let games = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let streams = games.clone();
+    let mut open = Vec::new();
+    let fixture = serve(move |seen| match (seen.method.as_str(), seen.path()) {
+        ("GET", "/api/stream/event") => {
+            let (sender, stream) = tokio::sync::mpsc::unbounded_channel();
+            open.push(sender);
+            Reply::Stream(stream)
+        }
+        ("GET", "/api/board/game/stream/AbCd1234") => {
+            let (sender, stream) = tokio::sync::mpsc::unbounded_channel::<String>();
+            streams.lock().unwrap().push(sender);
+            Reply::Stream(stream)
+        }
+        (_, "/api/account/playing") => Reply::Json(
+            200,
+            json!({ "nowPlaying": [{ "gameId": "AbCd1234", "speed": "rapid" }] }).to_string(),
+        ),
+        ("POST", _) => Reply::Json(200, json!({ "ok": true }).to_string()),
+        _ => Reply::Hang,
+    })
+    .await;
+    let profile = signed_in::open(&fixture.base).await;
+    let core = &profile.core;
+    core.call("resumeOnline", vec![]).await.unwrap();
+    let opened = async {
+        loop {
+            if let Some(stream) = games.lock().unwrap().first().cloned() {
+                return stream;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    };
+    let stream = tokio::time::timeout(std::time::Duration::from_secs(5), opened)
+        .await
+        .expect("the game stream opens");
+    let spoken = json!({ "type": "gameState", "moves": "", "wtime": 1, "btime": 1,
+                         "winc": 0, "binc": 0, "status": "started" });
+    stream.send(format!("{spoken}\n")).unwrap();
+    let heard = async {
+        while !profile
+            .events()
+            .iter()
+            .any(|(name, _)| name == "online:event")
+        {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(5), heard)
+        .await
+        .expect("the stream speaks while the game is open");
+
+    core.call("cancelOnline", vec![]).await.unwrap();
+    let before = profile.events().len();
+    let late = json!({ "type": "gameState", "moves": "e2e4", "wtime": 1, "btime": 1,
+                       "winc": 0, "binc": 0, "status": "started" });
+    stream.send(format!("{late}\n")).ok();
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    let after: Vec<String> = profile.events()[before..]
+        .iter()
+        .map(|(name, _)| name.clone())
+        .filter(|name| name.starts_with("online:"))
+        .collect();
+    assert!(
+        !after.contains(&"online:event".to_string()),
+        "a left game's stream still spoke: {after:?}"
+    );
+    core.close().await;
+}
