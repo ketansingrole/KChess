@@ -77,3 +77,36 @@ async fn the_embedding_frontend_and_each_window_move_the_alert_owner() {
     );
     core.close().await;
 }
+
+#[tokio::test]
+async fn moving_focus_between_two_windows_moves_the_alert_owner_once() {
+    use kchess_core::connection::{Capability, ClientInfo};
+    let window = || ClientInfo {
+        kind: "gpui".into(),
+        release: String::new(),
+        capabilities: vec![Capability::Focus],
+    };
+    for blur_first in [true, false] {
+        let host = TestHost::new();
+        let dir = profile();
+        let core = core(&host, dir.path());
+        core.serve_connections();
+        let first = core.connect(window());
+        let second = core.connect(window());
+        core.focus(first, true);
+        let before = host.named("alerts:owner").len();
+        if blur_first {
+            core.focus(first, false);
+            core.focus(second, true);
+        } else {
+            core.focus(second, true);
+            core.focus(first, false);
+        }
+        assert_eq!(
+            host.named("alerts:owner")[before..],
+            [json!({ "connection": second })],
+            "blur first: {blur_first}"
+        );
+        core.close().await;
+    }
+}
