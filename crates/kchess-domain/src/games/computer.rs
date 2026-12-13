@@ -1019,6 +1019,28 @@ mod tests {
     }
 
     #[test]
+    fn an_engine_reply_to_a_position_taken_back_is_not_played() {
+        let mut game = game_of(&["e2e4"], Color::White);
+        let old = game.search_start(&host(1.)).expect("the computer thinks");
+        game.takeback(&host(2.));
+        let (played, _) = game.play("e2e4", &host(3.));
+        assert!(played, "the same move is played again");
+        let new = game
+            .search_start(&host(4.))
+            .expect("the computer thinks again");
+        assert_eq!(old.moves, new.moves);
+
+        game.search_reply(&old, "c7c5", &host(5.));
+        assert_eq!(
+            game.moves(),
+            ["e2e4"],
+            "the old search's move is not played"
+        );
+        game.search_reply(&new, "e7e5", &host(6.));
+        assert_eq!(game.moves(), ["e2e4", "e7e5"]);
+    }
+
+    #[test]
     fn a_takeback_is_redone_along_its_line() {
         let mut game = game_of(&["e2e4", "e7e5", "g1f3", "b8c6"], Color::White);
         assert!(!game.can_redo());
