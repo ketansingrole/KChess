@@ -335,7 +335,11 @@ impl SettingsPage {
                 }
                 None => return,
             };
-            let _ = flushed.await;
+            if let Err(cause) = flushed.await {
+                this.update(cx, |this, cx| this.backed_up(Err(Said::data(cause)), cx))
+                    .ok();
+                return;
+            }
             let Ok(export) = this.update(cx, |_, cx| {
                 cx.global::<AppCore>().request(calls::build(|| {
                     Ok(calls::SettingsExport {

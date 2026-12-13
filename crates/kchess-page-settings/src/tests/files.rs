@@ -21,6 +21,22 @@ impl Drop for Folder {
     }
 }
 
+fn save_settings_through_the_core(settings: &mut Settings) {
+    let stored = kchess_contracts::defaults::default_settings();
+    settings
+        .script
+        .answer::<calls::SaveDesktopSettings>(stored.clone());
+    let themes = kchess_contracts::types::CustomThemeReport {
+        themes: Vec::new(),
+        dir: String::new(),
+        problems: Vec::new(),
+    };
+    settings
+        .app
+        .cx()
+        .update(|cx| kchess_ui_app::settings::init(stored, Ok(themes), cx));
+}
+
 fn diagnostics_note(settings: &mut Settings) -> Option<String> {
     let page = settings.page.clone();
     settings
@@ -64,6 +80,7 @@ fn settings_are_backed_up_and_restored_from_files_chosen(cx: &mut gpui_kit::Test
     let folder = Folder::new("backup");
     let file = folder.0.join("kchess-settings.json");
     let mut settings = open(cx);
+    save_settings_through_the_core(&mut settings);
     settings.script.answer::<calls::SettingsExport>(());
     settings.show(Section::Storage);
     settings.click("data-back-up-settings");
@@ -117,5 +134,44 @@ fn settings_are_backed_up_and_restored_from_files_chosen(cx: &mut gpui_kit::Test
     assert_eq!(
         note.as_deref(),
         Some("That file is not a KChess settings backup.")
+    );
+}
+
+#[gpui_kit::test]
+fn settings_are_not_backed_up_while_they_cannot_be_saved(cx: &mut gpui_kit::TestAppContext) {
+    let folder = Folder::new("unsaved-backup");
+    let file = folder.0.join("kchess-settings.json");
+    let mut settings = open(cx);
+    save_settings_through_the_core(&mut settings);
+    settings.script.answer::<calls::SettingsExport>(());
+    settings
+        .script
+        .fail::<calls::SaveDesktopSettings>("The disk is full");
+    settings.show(Section::Storage);
+    settings.app.cx().update(|cx| {
+        kchess_ui_app::settings::change(cx, |settings| settings.core.engine_path = "sf".into())
+    });
+    settings.click("data-back-up-settings");
+    let chosen = file.clone();
+    settings
+        .app
+        .cx()
+        .simulate_new_path_selection(move |_| Some(chosen));
+    settings.drawn(|_, _| ());
+    assert_eq!(settings.script.count::<calls::SettingsExport>(), 0);
+    let note = settings.app.cx().update({
+        let page = settings.page.clone();
+        move |cx| {
+            page.read(cx)
+                .exports
+                .backup_note
+                .as_ref()
+                .map(kchess_ui::text::said)
+        }
+    });
+    assert!(
+        note.as_deref()
+            .is_some_and(|note| note.contains("The disk is full")),
+        "{note:?}"
     );
 }
