@@ -45,7 +45,7 @@ impl Render for LocalPage {
         let board_size = self.board_size(window, cx);
         let moves = self.moves();
         let shown = self.shown_ply();
-        let live = self.game.result().is_none();
+        let live = self.game().result().is_none();
         let orientation = self.orientation(cx);
         let display = view::position_at(self.setup(), &moves, shown);
         let display_turn = view::turn(display.as_ref());
@@ -54,7 +54,7 @@ impl Render for LocalPage {
             .as_ref()
             .map(kchess_domain::rules::make_fen)
             .unwrap_or_default();
-        let (timed, paused) = (self.game.timed(), self.game.paused());
+        let (timed, paused) = (self.game().timed(), self.game().paused());
         let running = faces_active(live && timed && !paused, self.turn());
         // gpui-lints: allow(assign_in_render) a tick redraws only the clock faces, which read this
         self.faces_active = running;
@@ -182,8 +182,8 @@ impl LocalPage {
     }
 
     fn status_banner(&self, check: bool, cx: &Context<Self>) -> Option<widgets::StatusBanner> {
-        let (timed, paused) = (self.game.timed(), self.game.paused());
-        match &self.game.result() {
+        let (timed, paused) = (self.game().timed(), self.game().paused());
+        match &self.game().result() {
             Some(result) => {
                 let winner = result.winner;
                 Some(
@@ -228,8 +228,8 @@ impl LocalPage {
     fn render_actions(&self, narrow: bool, cx: &Context<Self>) -> Div {
         let palette = *cx.global::<Palette>();
         let moves = self.moves();
-        let over = self.game.over();
-        let (timed, paused) = (self.game.timed(), self.game.paused());
+        let over = self.game().over();
+        let (timed, paused) = (self.game().timed(), self.game().paused());
         let in_progress = !over && !moves.is_empty();
         h_flex()
             .flex_wrap()
@@ -308,7 +308,7 @@ impl LocalPage {
                 crate::game::setup_label(self.setup())
                     .map(|label| div().font_weight(FontWeight::MEDIUM).child(label)),
             )
-            .children(self.game.clock().map(clock_label))
+            .children(self.game().clock().map(clock_label))
             .child(div().flex_1())
             .child({
                 let page = cx.entity().downgrade();
@@ -380,11 +380,11 @@ impl LocalPage {
         };
         let narrow = widgets::is_narrow(self.layout.panel_width(board_size, max_width, window));
         let moves = self.moves();
-        let sans = self.game.board().sans();
+        let sans = self.game().board().sans();
         let shown = self.shown_ply();
-        let display = view::board_position_at(self.game.board(), shown);
+        let display = view::board_position_at(self.game().board(), shown);
         let frontend = crate::settings::frontend(cx).clone();
-        let timed = self.game.timed();
+        let timed = self.game().timed();
         let banner = self.status_banner(
             display.as_ref().is_some_and(shakmaty::Position::is_check),
             cx,
@@ -454,7 +454,7 @@ impl LocalPage {
 
     pub(super) fn render_clock_face(&mut self, color: Color, cx: &mut Context<Self>) -> AnyElement {
         let palette = *cx.global::<Palette>();
-        let text = clock_face(self.game.remaining(color, self.now()));
+        let text = clock_face(self.game().remaining(color, self.now()));
         widgets::clock(color, text.into(), self.faces_active[face(color)], &palette)
             .into_any_element()
     }

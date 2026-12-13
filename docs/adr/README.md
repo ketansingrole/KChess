@@ -766,3 +766,4 @@ the old one's status `Superseded by NNNN`.
 | [0913](0913-a-game-controller-steps-on-typed-inputs-and-numbers-its-effects.md) | A game controller steps on typed inputs and numbers the effects it issues |
 | [0914](0914-a-session-owner-revokes-intake-before-it-cancels.md) | A session owner revokes intake before it cancels, and closes once |
 | [0915](0915-controllers-are-replayed-by-a-seeded-synchronous-simulator.md) | Controllers are replayed by a seeded, synchronous simulator |
+| [0916](0916-the-local-page-drives-the-local-controller.md) | The local page drives the local controller; the old path stays one switch away |
