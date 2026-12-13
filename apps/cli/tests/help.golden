@@ -1,0 +1,57 @@
+KChess CLI
+
+Usage: kchess-cli [options] <command>
+
+Commands:
+  library                          Print the library as JSON
+  status                           Print account and engine status
+  login                            Connect a Lichess account in your browser
+  call <method> '[arguments]'      Invoke any CoreApi method (JSON argument array)
+  call <method> --args-file <path> Read arguments from a JSON file
+  analyze [--variant name] <fen|startpos|moves>
+                                   Stream engine analysis as JSON lines until Ctrl-C
+  play [level] [white|black|random] [variant] [--fen FEN]
+                                   Play Stockfish; type moves in SAN or UCI
+  local [variant] [--fen FEN]      Play over the board (chess960, crazyhouse, atomic…)
+  puzzle [id|link]                 Solve the daily puzzle, or that one (hint, solution)
+  pgn <link>                       Print a Lichess game's PGN, or a public study chapter's
+  review <link|file|moves>         Review a game with the engine: accuracy and faulted moves
+  explore [masters|opening|tablebase] [--variant name] <fen|startpos|moves>
+                                   Look a position up (the tablebase for 7 pieces or fewer; Atomic and Antichess too)
+  explore database <id> <fen|startpos|moves>
+                                   Look a position up in a game database on this computer
+  db [list]                        List the game databases on this computer as JSON
+  db import <file> [--into id] [--name name]
+                                   Import a .pgn, .pgn.zst, .pgn.bz2, .zip or .7z file into a new database, or into one
+  db broadcasts [--months n]       Download the games Lichess has broadcast from top events, or only their newest months
+  db tcec                          Download TCEC's engine games, or their latest season
+  db player lichess|chesscom <name> [--months n] [--speed s,…] [--rated]
+                                   Download a player's games into their own database, to prepare against them
+  db lichess [--rating n] [--month YYYY-MM]
+                                   Download a month of Lichess's rated games, keeping those of two players rated at least n (2400), no bullet or bots
+  db lichess months                List Lichess's months of rated games, and those each database of them holds
+  db games <id> [--player p] [--side white|black] [--opponent p] [--event e] [--from year] [--to year] [--min-elo n] [--result white|draw|black] [--eco code] [--position fen] [--sort newest|oldest|rating] [--offset n] [--limit n]
+                                   Search a database's games
+  db game <id> <game>              Print a game's PGN
+  db rename <id> <name>            Rename a database
+  db delete <id>                   Delete a database
+  opening <fen|startpos|moves>     Name the opening a position or line reaches (ECO)
+  position [--variant name] <fen|startpos|moves>
+                                   Print whose turn, check or mate, and the legal moves
+  notifications                    Print the notifications kept, newest first, as JSON
+  notifications read [id]          Mark one notification read, or all of them
+  notifications clear [id]         Remove one notification, or all of them
+  watch [channel|link]             Stream Lichess TV, a game or a broadcast as JSON lines
+  methods                          List available CoreApi methods
+  version                          Print the CLI's version (also --version)
+  help                             Print this help
+
+Options:
+  --data-dir <path>                Use another profile (default: the app's)
+  --browser open|print             Open the login page or print its URL
+  --no-credentials                 Disable OS credential storage
+  --engine <path>                  Use a native Stockfish executable
+  --embedded                       Run the core in this process, not the shared one
+
+Interactive game commands: e4 or e2e4, undo, resign, new, status, pgn, quit.
+Local games also accept draw and pause. Sessions are saved in the core library.
