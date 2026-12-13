@@ -298,3 +298,59 @@ fn a_save_another_window_overtook_keeps_an_unsaved_copy(cx: &mut gpui_kit::TestA
     assert!(!shelf.study("openings").chapters[0].pgn.contains("Nf6"));
     assert!(board.shows("save-as-study"));
 }
+
+fn open_another_game(board: &mut Board) {
+    board.in_window(|window, cx| {
+        let open = Open::Pgn {
+            pgn: "1. c4 *".into(),
+            opening: Default::default(),
+            unreadable: true,
+        };
+        kchess_ui_board::analysis::open(open, window, cx)
+    });
+    board.after_animations();
+}
+
+#[gpui_kit::test]
+fn opening_a_game_while_a_study_edit_is_refused_keeps_the_edit(cx: &mut gpui_kit::TestAppContext) {
+    let (mut board, shelf) = shelved(cx, vec![openings()]);
+    open_study(&mut board, "openings");
+    board.script.on::<calls::StudyCommand>(|_| {
+        Err(
+            CoreError::new(kchess_contracts::said::Said::data("Changed elsewhere"))
+                .with_kind(kchess_contracts::ErrorKind::Conflict),
+        )
+    });
+    board.click("analysis-end");
+    board.drag_square("g8", "f6", true);
+    open_another_game(&mut board);
+
+    assert!(board.pgn().contains("Nf6"), "{}", board.pgn());
+    assert!(!board.pgn().contains("1. c4"), "{}", board.pgn());
+    assert_eq!(
+        board.read(|page| page.study_id().to_string()),
+        "",
+        "an unsaved copy"
+    );
+    assert_eq!(
+        board.read(|page| page.study_error()).as_deref(),
+        Some(crate::STALE_COPY.as_str())
+    );
+    assert!(board.dialog_open(), "asked before the copy is replaced");
+    assert!(!shelf.study("openings").chapters[0].pgn.contains("Nf6"));
+}
+
+#[gpui_kit::test]
+fn opening_a_game_saves_the_study_edit_first(cx: &mut gpui_kit::TestAppContext) {
+    let (mut board, shelf) = shelved(cx, vec![openings()]);
+    open_study(&mut board, "openings");
+    board.click("analysis-end");
+    board.drag_square("g8", "f6", true);
+    open_another_game(&mut board);
+
+    assert!(!board.dialog_open(), "nothing left to ask about");
+    assert!(board.pgn().contains("1. c4"), "{}", board.pgn());
+    assert_eq!(board.read(|page| page.study_id().to_string()), "");
+    let kept = shelf.study("openings").chapters[0].pgn.clone();
+    assert!(kept.contains("Nf6"), "{kept}");
+}
