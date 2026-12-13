@@ -95,7 +95,7 @@ impl OnlinePage {
         let spectators: bool = crate::prefs::get(cx).chat_spectators.unwrap_or(false);
         let lines = Self::chat_lines(cx);
         let unread = self.chat_unread(&lines, cx);
-        let presets = matches!(online.phase, Phase::Playing | Phase::Finished);
+        let presets = matches!(online.phase(), Phase::Playing | Phase::Finished);
         let head = self.chat_head((open, spectators), unread, palette, cx);
         let body = open.then(|| self.chat_body(&lines, presets, palette, cx));
         Some(

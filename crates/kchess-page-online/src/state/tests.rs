@@ -194,6 +194,35 @@ mod scripted {
     }
 
     #[gpui_kit::test]
+    fn the_first_check_holds_the_page_in_checking_until_it_answers(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        let mut held = None;
+        let (mut app, _script, online) = open_with(cx, |script| {
+            script.answer::<calls::ResumeOnline>(None);
+            held = Some(script.hold::<calls::ResumeOnline>());
+        });
+        let held = held.expect("the check is held");
+        assert_eq!(
+            read(&mut app, &online, |online| online.phase()),
+            Phase::Checking
+        );
+        assert!(!read(&mut app, &online, |online| online.assistance_allowed()));
+        emit(&mut app, CoreEvent::OnlineRevised(numbered(2, idle(1))));
+        assert_eq!(
+            read(&mut app, &online, |online| online.phase()),
+            Phase::Checking,
+            "a report that the connection is idle does not end the check"
+        );
+        held.release_one(0);
+        app.cx().run_until_parked();
+        assert_eq!(
+            read(&mut app, &online, |online| online.phase()),
+            Phase::Idle
+        );
+    }
+
+    #[gpui_kit::test]
     fn a_report_sent_while_the_snapshot_is_read_is_kept(cx: &mut gpui_kit::TestAppContext) {
         let (mut app, script, online) = open(cx);
         script.answer::<calls::WatchOnline>(numbered(5, idle(1)));

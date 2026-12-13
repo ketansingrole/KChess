@@ -100,7 +100,7 @@ pub fn notice(cx: &mut App, text: impl Into<gpui_kit::SharedString>) {
 }
 
 pub struct OnlineState {
-    pub phase: Phase,
+    phase: Phase,
     model: Model,
     clock: ClockState,
     pub view_ply: Option<usize>,
@@ -309,6 +309,10 @@ impl OnlineState {
         cx.notify();
     }
 
+    pub fn phase(&self) -> Phase {
+        self.phase
+    }
+
     fn sync_phase(&mut self, cx: &mut Context<Self>) {
         let before = self.phase;
         self.phase = match self.model.online_phase {
@@ -316,7 +320,7 @@ impl OnlineState {
             GamePhase::Playing => Phase::Playing,
             GamePhase::Finished => Phase::Finished,
             GamePhase::Disconnected => Phase::Disconnected,
-            GamePhase::Idle if self.phase == Phase::Checking => Phase::Checking,
+            GamePhase::Idle if self.model.checking => Phase::Checking,
             GamePhase::Idle => Phase::Idle,
         };
         if before == self.phase {
@@ -863,7 +867,7 @@ pub fn init(cx: &mut App) {
     let state = cx.new(|cx| {
         let mut state = OnlineState {
             phase: Phase::Checking,
-            model: Model::idle(),
+            model: Model::starting(),
             clock: ClockState::initial(),
             view_ply: None,
             flipped: false,
@@ -942,7 +946,6 @@ pub fn init(cx: &mut App) {
                     state.model.online_phase,
                     GamePhase::Playing | GamePhase::Seeking | GamePhase::Disconnected
                 ) {
-                    state.phase = Phase::Checking;
                     state.transition(Model::checking, None, cx);
                 }
                 state.read_assistance(cx);
@@ -1062,7 +1065,6 @@ impl OnlineState {
                 Reply::Failed
             }
         };
-        self.phase = Phase::Idle;
         let checked = self.transition(|model, ctx| model.checked(reply, ctx), None, cx);
         self.make_call(checked, cx).detach();
         self.load_challenges(cx);

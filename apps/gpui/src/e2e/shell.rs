@@ -5,7 +5,7 @@ use gpui_kit::test::TestQueryExt as _;
 fn quitting_during_a_live_game_asks_first(cx: &mut gpui_kit::TestAppContext) {
     let mut app = Harness::start(cx);
     app.wait_for("the startup check to finish", |_, cx| {
-        crate::online::handle(cx).read(cx).phase != crate::online::Phase::Checking
+        crate::online::handle(cx).read(cx).phase() != crate::online::Phase::Checking
     });
     app.with_window(|window, cx| {
         use gpui_kit::test::TestWindowExt as _;

@@ -9,7 +9,7 @@ pub(crate) fn connection_lost(window: &mut Window, cx: &mut App) {
         return;
     }
     let handle = crate::state::handle(cx);
-    if handle.read(cx).phase != Phase::Disconnected
+    if handle.read(cx).phase() != Phase::Disconnected
         || !handle.update(cx, |online, _| online.mark_alerted())
     {
         return;
@@ -261,7 +261,7 @@ pub(super) fn connection(
     mine: bool,
     palette: &Palette,
 ) -> Option<AnyElement> {
-    if online.phase != Phase::Playing || online.correspondence() {
+    if online.phase() != Phase::Playing || online.correspondence() {
         return None;
     }
     let report = online.presence.as_ref();

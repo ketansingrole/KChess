@@ -88,7 +88,7 @@ impl OnlinePage {
         let ply = online.ply();
         let color = online.color();
         let orientation = online.orientation();
-        let playing = online.phase == Phase::Playing;
+        let playing = online.phase() == Phase::Playing;
         let correspondence = online.correspondence();
         let has_clock = model.online_clock_config.is_some() || correspondence;
         let position = view::position_at(setup, &moves, ply);
@@ -174,7 +174,7 @@ impl OnlinePage {
         cx: &App,
         palette: &Palette,
     ) -> Div {
-        let playing = online.phase == Phase::Playing;
+        let playing = online.phase() == Phase::Playing;
         let moves = online.moves();
         let setup = online.setup();
         let ply = online.ply();
@@ -223,14 +223,14 @@ impl OnlinePage {
                 widgets::StatusBanner::new(Tone::Plain, icon(glyph), title.into())
                     .announce()
                     .when(
-                        online.phase != Phase::Disconnected,
+                        online.phase() != Phase::Disconnected,
                         widgets::StatusBanner::enter,
                     )
                     .when_some(
                         (!detail.is_empty()).then(|| detail.into()),
                         |banner, value| banner.detail(value),
                     )
-                    .when(online.phase == Phase::Disconnected, |banner| {
+                    .when(online.phase() == Phase::Disconnected, |banner| {
                         banner.extra(Self::connection_actions(online).into_any_element())
                     })
             }))
@@ -320,9 +320,9 @@ fn turn_line(online: &OnlineState, model: &Model, reviewing: bool) -> widgets::S
 }
 
 fn end_banner(online: &OnlineState, status: &str) -> Option<(&'static str, String, String)> {
-    if online.phase == Phase::Playing {
+    if online.phase() == Phase::Playing {
         None
-    } else if online.phase == Phase::Disconnected {
+    } else if online.phase() == Phase::Disconnected {
         let failure = connection_failure(online);
         Some((
             "triangle-alert",

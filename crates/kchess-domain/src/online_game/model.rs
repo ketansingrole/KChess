@@ -528,6 +528,13 @@ impl Model {
         })
     }
 
+    pub fn starting() -> Model {
+        Model {
+            checking: true,
+            ..Model::idle()
+        }
+    }
+
     pub fn idle() -> Model {
         Model {
             online_phase: GamePhase::Idle,

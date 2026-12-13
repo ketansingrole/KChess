@@ -71,7 +71,7 @@ impl OnlinePage {
         page: WeakEntity<OnlinePage>,
         palette: &Palette,
     ) -> Vec<AnyElement> {
-        let playing = online.phase == Phase::Playing;
+        let playing = online.phase() == Phase::Playing;
         let opponent = text::said(&model.online_opponent);
         let now = crate::state::now();
         let seconds_until = |at: Option<f64>| at.map(|at| ((at - now) / 1000.).ceil().max(0.));

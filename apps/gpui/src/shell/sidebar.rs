@@ -528,7 +528,7 @@ fn game_dot(mark: GameMark, cx: &App) -> Div {
 
 fn game_mark(cx: &App) -> Option<GameMark> {
     let online = crate::online::handle(cx).read(cx);
-    let live = online.phase == crate::online::Phase::Playing;
+    let live = online.phase() == crate::online::Phase::Playing;
     let my_turn = live && {
         let moves = online.moves();
         let setup = online.setup();

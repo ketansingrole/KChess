@@ -20,7 +20,7 @@ pub enum LiveAction {
 }
 
 pub(crate) fn live_actions(online: &OnlineState) -> Vec<LiveAction> {
-    match online.phase {
+    match online.phase() {
         Phase::Playing => playing_actions(online),
         Phase::Seeking => vec![LiveAction::CancelSeek],
         Phase::Finished => {
@@ -146,8 +146,8 @@ fn action_button(id: &'static str) -> Button {
 
 impl OnlinePage {
     pub(super) fn actions(&self, online: &OnlineState, model: &Model, cx: &App) -> Div {
-        let playing = online.phase == Phase::Playing;
-        let finished = online.phase == Phase::Finished;
+        let playing = online.phase() == Phase::Playing;
+        let finished = online.phase() == Phase::Finished;
         let live = live_actions(online);
         let tournament = model.online_tournament.clone();
         let last_game = model.last_game.is_some();

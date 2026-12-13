@@ -29,7 +29,7 @@ use kchess_ui_board::game::view;
 use kchess_ui_nav::link::{Link, follow};
 
 pub(crate) fn can_play(online: &OnlineState) -> bool {
-    online.phase == Phase::Playing && online.view_ply.is_none()
+    online.phase() == Phase::Playing && online.view_ply.is_none()
 }
 
 fn action(name: OnlineAction) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
