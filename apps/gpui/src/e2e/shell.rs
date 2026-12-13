@@ -492,3 +492,26 @@ fn the_sidebar_marks_the_live_game_from_the_cores_facts(cx: &mut gpui_kit::TestA
     app.core_game_at(1_001, &["e2e4"]);
     named(&mut app, kchess_ui::text::page_game_in_progress(online));
 }
+#[gpui_kit::test]
+fn going_to_the_background_says_it_is_still_running_only_the_first_time(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut app = Harness::start(cx);
+    let told = |app: &mut Harness| {
+        app.cx.run_until_parked();
+        app.cx
+            .shown_system_notifications()
+            .iter()
+            .filter(|shown| {
+                shown.title.as_ref() == kchess_ui::text::app::KCHESS_IS_STILL_RUNNING.as_str()
+            })
+            .count()
+    };
+    app.cx.update(crate::background::went_to_background);
+    assert_eq!(told(&mut app), 1);
+    app.cx.update(crate::background::went_to_background);
+    assert_eq!(told(&mut app), 1);
+    app = app.restart();
+    app.cx.update(crate::background::went_to_background);
+    assert_eq!(told(&mut app), 0);
+}
