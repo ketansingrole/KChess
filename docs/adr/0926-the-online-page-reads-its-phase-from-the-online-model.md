@@ -13,6 +13,9 @@ and any part of the app could write the phase.
 - The model starts as `Model::starting()`: idle, with a check under way. The page's phase is
   checking exactly while the model is idle and checking, and follows the model's game phase
   otherwise.
+- A reconnect is the model's `reconnected` transition: it forgets the old core's session
+  numbers and checks for a game in progress if one was being played or sought. Readying a
+  challenged game is `preparing`. The page writes no field of the model itself.
 - The page no longer writes its phase. `OnlineState::phase()` reads it; the field is private
   to the online state, and only its transitions change it.
 

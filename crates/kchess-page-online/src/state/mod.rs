@@ -17,7 +17,6 @@ use kchess_contracts::types::{
     OngoingGame, PresenceReport,
 };
 use kchess_contracts::{CoreError, ErrorKind, Level};
-use kchess_domain::online_game::connection::ConnectionEpoch;
 use kchess_domain::online_game::model::{
     Call, ChatEntry, Ctx, Effect, GamePhase, Model, Op, Outcome, Rematch, Reply, View,
 };
@@ -145,7 +144,7 @@ enum Reports {
 
 impl OnlineState {
     #[cfg(any(test, feature = "test-support"))]
-    pub fn state_epoch(&self) -> ConnectionEpoch {
+    pub fn state_epoch(&self) -> kchess_domain::online_game::connection::ConnectionEpoch {
         self.model.state_epoch
     }
 
@@ -667,9 +666,8 @@ impl OnlineState {
     }
 
     fn prepare_for_game(&mut self, account: &str, id: &str) {
-        self.model.online_account = account.to_string();
-        self.model.online_id = id.to_string();
-        self.model.online_status = Some(text::online::STARTING_THE_GAME.into());
+        self.model
+            .preparing(account, id, text::online::STARTING_THE_GAME.into());
     }
 
     fn start_ticking(&mut self, cx: &mut Context<Self>) {
@@ -941,13 +939,7 @@ pub fn init(cx: &mut App) {
                     follow.reset();
                 }
                 state.watch(cx);
-                state.model.state_epoch = ConnectionEpoch::At(0);
-                if matches!(
-                    state.model.online_phase,
-                    GamePhase::Playing | GamePhase::Seeking | GamePhase::Disconnected
-                ) {
-                    state.transition(Model::checking, None, cx);
-                }
+                state.transition(Model::reconnected, None, cx);
                 state.read_assistance(cx);
             });
             resume(state.clone(), cx);

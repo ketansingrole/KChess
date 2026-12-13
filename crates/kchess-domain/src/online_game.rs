@@ -44,6 +44,23 @@ impl Model {
         run.done()
     }
 
+    pub fn reconnected(&mut self, ctx: &Ctx) -> Outcome {
+        self.state_epoch = ConnectionEpoch::At(0);
+        if matches!(
+            self.online_phase,
+            GamePhase::Playing | GamePhase::Seeking | GamePhase::Disconnected
+        ) {
+            return self.checking(ctx);
+        }
+        Run::new(self, ctx).done()
+    }
+
+    pub fn preparing(&mut self, account: &str, id: &str, status: crate::said::Said) {
+        self.online_account = account.to_string();
+        self.online_id = id.to_string();
+        self.online_status = Some(status);
+    }
+
     pub fn checked(&mut self, reply: Reply, ctx: &Ctx) -> Outcome {
         let run = Run::new(self, ctx);
         run.m.checking = false;
@@ -497,6 +514,27 @@ mod tests {
         let result = model.begin(seek(), &ctx(0.0));
         assert_eq!(result.ret, Some(false));
         assert!(result.call.is_none());
+    }
+
+    #[test]
+    fn a_reconnect_forgets_the_old_core_s_sessions_and_checks_a_game_in_progress() {
+        let mut model = playing();
+        model.state_epoch = ConnectionEpoch::At(7);
+        model.reconnected(&ctx(0.0));
+        assert_eq!(model.state_epoch, ConnectionEpoch::At(0));
+        assert!(model.checking);
+        assert_eq!(model.online_phase, GamePhase::Disconnected);
+    }
+
+    #[test]
+    fn a_reconnect_with_no_game_starts_no_check() {
+        let mut model = Model::idle();
+        model.state_epoch = ConnectionEpoch::At(7);
+        let outcome = model.reconnected(&ctx(0.0));
+        assert_eq!(model.state_epoch, ConnectionEpoch::At(0));
+        assert!(!model.checking);
+        assert_eq!(model.online_phase, GamePhase::Idle);
+        assert!(outcome.call.is_none());
     }
 
     #[test]
