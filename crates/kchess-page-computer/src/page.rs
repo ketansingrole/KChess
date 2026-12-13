@@ -115,13 +115,11 @@ impl ComputerPage {
                 cx,
             ),
             search: None,
-            out_of_games: None,
             ticker: None,
             low_time: Default::default(),
             faces: Faces::default(),
             error: None,
-            retried: false,
-            stalled: false,
+            turns: Default::default(),
             pending: None,
             history: None,
             voice: kchess_ui_board::voice::moves::VoiceMoves::new(
@@ -190,12 +188,11 @@ impl ComputerPage {
     }
 
     fn blame_search_failures_on_the_missing_engine(&mut self) {
-        self.retried = false;
-        self.stalled = false;
+        self.turns.engine_missing();
     }
 
     pub(crate) fn try_again(&mut self, cx: &mut Context<Self>) {
-        self.stalled = false;
+        self.turns.try_again();
         self.error = None;
         self.computer_turn(cx);
         self.changed(cx);

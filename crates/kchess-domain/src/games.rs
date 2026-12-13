@@ -5,6 +5,7 @@ pub mod local;
 pub mod otb_clock;
 pub mod practice;
 pub mod session;
+pub mod turns;
 
 use serde::{Deserialize, Serialize};
 use shakmaty::Color;

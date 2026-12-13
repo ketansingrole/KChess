@@ -779,3 +779,4 @@ the old one's status `Superseded by NNNN`.
 | [0926](0926-the-online-page-reads-its-phase-from-the-online-model.md) | The online page reads its phase from the online model |
 | [0927](0927-the-core-follows-the-online-game-and-numbers-its-facts.md) | The core follows the online game and numbers its facts |
 | [0928](0928-a-client-joining-a-live-game-starts-no-recovery.md) | A client joining a live game starts no recovery |
+| [0929](0929-the-computers-turn-is-planned-in-the-domain.md) | The computer's turn is planned in the domain |

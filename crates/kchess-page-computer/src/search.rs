@@ -1,5 +1,6 @@
 use super::*;
 use kchess_contracts::types::{BestMoveOptions, LookupOptionsFields};
+use kchess_domain::games::turns::Source;
 use kchess_ui::text;
 
 impl ComputerPage {
@@ -32,8 +33,7 @@ impl ComputerPage {
                         .detach();
                 }
                 Effect::ComputerTurn => {
-                    self.retried = false;
-                    self.stalled = false;
+                    self.turns.began();
                     self.computer_turn(cx)
                 }
                 Effect::Moved { san, computer } => {
@@ -53,8 +53,7 @@ impl ComputerPage {
                 }
                 Effect::Flagged => crate::sound::play(crate::sound::Sound::LowTime, cx),
                 Effect::Failed => {
-                    self.stalled = self.retried;
-                    self.retried = true;
+                    self.turns.failed();
                     self.check_engine(cx);
                 }
                 Effect::Cancelled => {}
@@ -63,22 +62,27 @@ impl ComputerPage {
     }
 
     pub(crate) fn computer_turn(&mut self, cx: &mut Context<Self>) {
-        if !self.saver.loaded() || self.stalled {
+        if !self.saver.loaded() || self.turns.stalled() {
             return;
         }
         let host = self.host();
         let Some(request) = self.game.search_start(&host) else {
             return;
         };
-        let opening = self.game.setup().is_standard_start()
-            && self.out_of_games.is_none_or(|at| request.count < at);
-        match self.game.opponent() {
-            Opponent::Player(sparring) if opening => self.move_from_games(request, sparring, cx),
-            Opponent::People(band) if opening && request.count < human::OPENING_PLIES => {
-                self.move_from_explorer(request, band, cx)
-            }
-            Opponent::People(band) => self.human_search(request, band, cx),
-            Opponent::Player(_) | Opponent::Engine => self.engine_search(request, cx),
+        let source = self.turns.source(
+            &self.game.opponent(),
+            self.game.setup().is_standard_start(),
+            request.count,
+        );
+        self.search_from(source, request, cx);
+    }
+
+    fn search_from(&mut self, source: Source, request: SearchRequest, cx: &mut Context<Self>) {
+        match source {
+            Source::Games(sparring) => self.move_from_games(request, sparring, cx),
+            Source::Explorer(band) => self.move_from_explorer(request, band, cx),
+            Source::Human(band) => self.human_search(request, band, cx),
+            Source::Engine => self.engine_search(request, cx),
         }
     }
 
@@ -108,15 +112,17 @@ impl ComputerPage {
             let found = lookup.await.warn_on_err();
             this.update(cx, |this, cx| {
                 let Some(found) = found else {
-                    this.out_of_games = Some(0);
-                    return this.human_search(request, band, cx);
+                    let next = this.turns.explorer_unavailable(band);
+                    return this.search_from(next, request, cx);
                 };
                 let roll = kchess_games::random_unit().warn_on_err().unwrap_or(0.0);
                 match human::from_games(&played_counts(found), roll) {
                     Some(uci) => this.search_finished(&request, Ok(uci), cx),
                     None => {
-                        this.out_of_games = Some(request.count);
-                        this.human_search(request, band, cx);
+                        let next = this
+                            .turns
+                            .no_move_found(&Source::Explorer(band), request.count);
+                        this.search_from(next, request, cx);
                     }
                 }
             })
@@ -146,6 +152,7 @@ impl ComputerPage {
         sparring: Sparring,
         cx: &mut Context<Self>,
     ) {
+        let sparring_asked = sparring.clone();
         let lookup = cx.global::<AppCore>().lookup(calls::build(|| {
             Ok(calls::PositionLookup {
                 kind: PositionLookupKind::Database,
@@ -167,8 +174,10 @@ impl ComputerPage {
                 match computer::pick_from_games(&moves, roll) {
                     Some(uci) => this.search_finished(&request, Ok(uci), cx),
                     None => {
-                        this.out_of_games = Some(request.count);
-                        this.engine_search(request, cx);
+                        let next = this
+                            .turns
+                            .no_move_found(&Source::Games(sparring_asked.clone()), request.count);
+                        this.search_from(next, request, cx);
                     }
                 }
             })
@@ -202,7 +211,7 @@ impl ComputerPage {
         let effects = match reply {
             Ok(reply) => {
                 self.error = None;
-                self.retried = false;
+                self.turns.answered();
                 self.game.search_reply(request, &reply, &host)
             }
             Err(cause) => {

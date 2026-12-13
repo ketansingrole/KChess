@@ -97,7 +97,7 @@ impl ComputerPage {
     #[doc(hidden)]
     pub fn out_of_their_games(&self) -> Option<bool> {
         self.game.opponent().sparring()?;
-        Some(self.out_of_games.is_some_and(|at| at <= self.moves().len()))
+        Some(self.turns.out_of_their_games(self.moves().len()))
     }
 
     pub(crate) fn review_game(&mut self, window: &mut Window, cx: &mut Context<Self>) {
