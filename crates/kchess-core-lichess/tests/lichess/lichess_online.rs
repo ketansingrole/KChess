@@ -731,6 +731,16 @@ async fn seeking_alice() -> (fixtures::Fixture, SeekStream) {
     (fixture, seek)
 }
 
+async fn still_streaming(stream: &tokio::sync::mpsc::UnboundedSender<String>) -> bool {
+    for _ in 0..20 {
+        if stream.send("\n".into()).is_err() {
+            return false;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    !stream.is_closed()
+}
+
 #[tokio::test]
 async fn a_second_window_checking_for_a_game_leaves_the_first_windows_seek_open() {
     let (fixture, seek) = seeking_alice().await;
@@ -747,8 +757,47 @@ async fn a_second_window_checking_for_a_game_leaves_the_first_windows_seek_open(
     let found = online.resume().await.expect("the check is answered");
 
     assert_eq!(found.map(|found| found.id), None);
-    let closed = tokio::time::timeout(Duration::from_millis(500), stream.closed()).await;
-    assert!(closed.is_err(), "the seek stream was closed by the check");
+    assert!(still_streaming(&stream).await, "the check closed the seek");
     assert_eq!(fixture.to("/api/board/seek").len(), 1);
+    online.close();
+}
+
+#[tokio::test]
+async fn a_second_window_checking_for_a_game_leaves_the_first_windows_challenge_waiting() {
+    let events: Senders = Arc::default();
+    let fixture = serve(move |seen| match (seen.method.as_str(), seen.path()) {
+        ("POST", "/api/challenge/Bob") => Reply::Json(
+            200,
+            json!({ "id": "AbCd1234", "url": "https://lichess.org/AbCd1234" }).to_string(),
+        ),
+        (_, "/api/stream/event") => {
+            let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+            events.lock().unwrap().push(tx);
+            Reply::Stream(rx)
+        }
+        (_, "/api/account/playing") => Reply::Json(200, json!({ "nowPlaying": [] }).to_string()),
+        (_, "/api/challenge") => Reply::Json(200, json!({ "in": [], "out": [] }).to_string()),
+        _ => Reply::Hang,
+    })
+    .await;
+    let (host, store, tokens) = rig(&[("Alice", true)]);
+    let online = session(&fixture.base, &host, &store, &tokens);
+    online
+        .start(&seek_options(Some("Bob")))
+        .await
+        .expect("the challenge is sent");
+
+    let found = online.resume().await.expect("the check is answered");
+
+    assert_eq!(found.map(|found| found.id), None);
+    let withdrawn = tokio::time::timeout(
+        Duration::from_millis(500),
+        fixture.requested("/api/challenge/AbCd1234/cancel", 1),
+    )
+    .await;
+    assert!(withdrawn.is_err(), "the check withdrew the challenge");
+    online.cancel();
+    fixture.requested("/api/challenge/AbCd1234/cancel", 1).await;
+    assert_eq!(fixture.to("/api/challenge/AbCd1234/cancel").len(), 1);
     online.close();
 }

@@ -98,6 +98,10 @@ impl State {
         self.live.as_ref().map_or("", |game| game.id.as_str())
     }
 
+    pub(crate) fn waiting_for_opponent(&self) -> bool {
+        self.live.is_none() && (self.game_controller.is_some() || self.pending_challenge.is_some())
+    }
+
     pub(crate) fn realtime_live(&self) -> bool {
         self.live.as_ref().is_some_and(|game| !game.correspondence)
     }

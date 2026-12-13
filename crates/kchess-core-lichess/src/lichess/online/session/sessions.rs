@@ -385,6 +385,27 @@ impl OnlineSession {
             return Err(error);
         }
         let elsewhere = std::mem::take(&mut checking.elsewhere);
+        let kept_waiting = {
+            let mut st = self.st();
+            if attempt != st.resume_attempt {
+                return Err(CoreError::aborted(
+                    kchess_contracts::said::RECOVERY_CANCELLED,
+                ));
+            }
+            let waiting = st.waiting_for_opponent();
+            if waiting {
+                st.found_elsewhere(elsewhere.clone(), checking.began, true);
+                st.recovery_unverified = false;
+                st.accounts_unchecked = false;
+            }
+            waiting.then(|| (st.epoch, st.current_account.clone()))
+        };
+        if let Some((session, account)) = kept_waiting {
+            self.refresh_assistance();
+            self.emit_state(session, &account, "", Lane::Game, OnlinePhase::Idle, None);
+            self.watch(watched);
+            return Ok(None);
+        }
         let committed = self.end_session_if(true, |st| {
             if attempt != st.resume_attempt {
                 return false;
