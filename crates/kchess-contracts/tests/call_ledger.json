@@ -1,0 +1,2510 @@
+{
+  "methods": {
+    "acceptChallenge": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "streams",
+      "events": [
+        "challenges:update",
+        "online:assistance",
+        "online:event",
+        "online:ongoing-changed",
+        "online:state"
+      ],
+      "replaySafe": true,
+      "note": "a resend fails with 'no longer open' because the challenge leaves the inbox once answered; a live challenge opens game streams, correspondence just answers"
+    },
+    "accountKid": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "accountPreferences": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "activity": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "addAccount": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "addChesscomAccount": {
+      "authority": "chesscom",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true,
+      "note": "checks the player on chess.com, inserts it into the profile (INSERT OR IGNORE), then syncs its games before answering"
+    },
+    "addFriends": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "addMistakes": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "addPlayerNote": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": false
+    },
+    "addWatchedGames": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "watch:games"
+      ],
+      "replaySafe": true,
+      "note": "the call itself only posts the added ids; the new boards' updates arrive as watch:games on the existing session's stream"
+    },
+    "aiConnect": {
+      "authority": "network",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "host:request"
+      ],
+      "replaySafe": false,
+      "note": "a resend starts a second ChatGPT OAuth sign-in (opens the browser again, may hit a busy callback port); the end state is idempotent but the action repeats"
+    },
+    "aiDisconnect": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "aiExplain": {
+      "authority": "network",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true,
+      "note": "asks ChatGPT for an answer and caches it in the profile (cache write, may also save effort_refused); call it query if cache writes don't count; may run a short local engine search for the Wrong kind"
+    },
+    "aiModels": {
+      "authority": "network",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true,
+      "note": "may renew and re-save expired ChatGPT tokens in the profile as a side effect"
+    },
+    "aiSetOptions": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "aiStatus": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "answerMistake": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": false
+    },
+    "answerTeamRequest": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "assistanceStatus": {
+      "authority": "core",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "bestLine": {
+      "authority": "engine",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "bestMove": {
+      "authority": "engine",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "bookmarkedGames": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "broadcastAlerts": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "broadcastPlayerGames": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "broadcastPlayers": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "broadcastRound": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "broadcastTeams": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "broadcastTour": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "broadcasts": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "bulkPairing": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "bulkPairingGames": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "streams",
+      "events": [
+        "gamedb:progress",
+        "profile:changed"
+      ],
+      "replaySafe": false,
+      "note": "reads PGN from Lichess, then imports it into a new local database (Into::New makes a fresh id each call); gamedb:progress is assumed from the import Reporter and was not confirmed"
+    },
+    "bulkPairings": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "cachedProfile": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "cancelBulkPairing": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "cancelChallenge": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "challenges:update"
+      ],
+      "replaySafe": true
+    },
+    "cancelGameLink": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "cancelOnline": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "background",
+      "events": [
+        "online:assistance",
+        "online:lobby",
+        "online:state"
+      ],
+      "replaySafe": true,
+      "note": "ends the in-memory session, spawns a Lichess cancel of a pending challenge, and restarts the lobby stream"
+    },
+    "challenges": {
+      "authority": "core",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "chesscomAccounts": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "chesscomPlayer": {
+      "authority": "chesscom",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "clearAccountData": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "clearNotifications": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "clearRepertoireMisses": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "clearRuns": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "clearVoiceHistory": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "cloudEval": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "connectLichess": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "host:request",
+        "profile:changed"
+      ],
+      "replaySafe": false,
+      "note": "OAuth sign-in: asks the host to open the browser and bring KChess forward, waits for the callback, stores the encrypted token; a resend starts a second sign-in"
+    },
+    "correspondenceTurn": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "createBroadcast": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": false
+    },
+    "createBroadcastRound": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": false
+    },
+    "createBulkPairing": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": false
+    },
+    "createGameLink": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": false
+    },
+    "createSwiss": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": false
+    },
+    "createTournament": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": false
+    },
+    "createdTournaments": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "crosstable": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "currentGame": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "currentSimuls": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "customThemes": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "declineChallenge": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "challenges:update"
+      ],
+      "replaySafe": true
+    },
+    "deleteAllData": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true,
+      "note": "also signs out of Lichess and disconnects ChatGPT, which may emit online events that were not traced; a second call after erasing may be refused by claim.ask_to_erase"
+    },
+    "deleteCloudChapter": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true,
+      "note": "a resend after success fails with 'that chapter no longer exists' rather than deleting another chapter"
+    },
+    "deleteEngine": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true,
+      "note": "deletes the managed engine files from KChess's data dir; 'engine' is also defensible"
+    },
+    "deleteLichessEngine": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "desktopSettings": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "engineStatus": {
+      "authority": "engine",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "exportGame": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "exportToLichessStudy": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": false
+    },
+    "fidePlayer": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "fideRatings": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "following": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "freeSpace": {
+      "authority": "host",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "gameChat": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "gameDbAddGames": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "streams",
+      "events": [
+        "gamedb:progress",
+        "profile:changed"
+      ],
+      "replaySafe": false
+    },
+    "gameDbBroadcastInstall": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "streams",
+      "events": [
+        "gamedb:progress",
+        "profile:changed"
+      ],
+      "replaySafe": false
+    },
+    "gameDbCancel": {
+      "authority": "core",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "gamedb:progress"
+      ],
+      "replaySafe": true
+    },
+    "gameDbCopyGames": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "streams",
+      "events": [
+        "gamedb:progress",
+        "profile:changed"
+      ],
+      "replaySafe": false
+    },
+    "gameDbDelete": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "gameDbDeleteGames": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "streams",
+      "events": [
+        "gamedb:progress",
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "gameDbDuplicates": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "gameDbEvent": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "gameDbExport": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true,
+      "note": "reads the profile database but writes a PGN file at a path the user chose, which could count as host; a resend overwrites the same file"
+    },
+    "gameDbGame": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "gameDbGames": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "gameDbImport": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "streams",
+      "events": [
+        "gamedb:progress",
+        "profile:changed"
+      ],
+      "replaySafe": false
+    },
+    "gameDbInsights": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "gameDbLichessInstall": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "streams",
+      "events": [
+        "gamedb:progress",
+        "profile:changed"
+      ],
+      "replaySafe": false,
+      "note": "with a month named, a resend is refused as 'already has'; without one, it brings the next month not yet held"
+    },
+    "gameDbLichessMonths": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "gameDbLichessSize": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "gameDbMasterInstall": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "streams",
+      "events": [
+        "gamedb:progress",
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "gameDbMergeGames": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": false
+    },
+    "gameDbMergeNames": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "gamedb:progress",
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "gameDbNameGroups": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "gameDbNovelty": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "gameDbOpeningReport": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "gameDbPlayer": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "gameDbPlayerInstall": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "streams",
+      "events": [
+        "gamedb:progress",
+        "profile:changed"
+      ],
+      "replaySafe": true,
+      "note": "the source is lichess or chesscom depending on request.site"
+    },
+    "gameDbRemoveDuplicates": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "streams",
+      "events": [
+        "gamedb:progress",
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "gameDbRename": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "gameDbRepertoire": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "gameDbRepertoireBuild": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "gameDbRepertoireGames": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "gameDbRepertoirePlayer": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "gameDbReplaceGame": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "streams",
+      "events": [
+        "gamedb:progress",
+        "profile:changed"
+      ],
+      "replaySafe": false,
+      "note": "adds the new game then removes the old id; a resend adds a second copy"
+    },
+    "gameDbRestoreDeleted": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "streams",
+      "events": [
+        "gamedb:progress",
+        "profile:changed"
+      ],
+      "replaySafe": true,
+      "note": "the kept copy is consumed, so a resend fails with 'can no longer be put back' instead of restoring twice"
+    },
+    "gameDbStatus": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "gameDbTcecInstall": {
+      "authority": "network",
+      "effect": "command",
+      "lifetime": "streams",
+      "events": [
+        "gamedb:progress",
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "gameDbTournamentInstall": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "streams",
+      "events": [
+        "gamedb:progress",
+        "profile:changed"
+      ],
+      "replaySafe": false
+    },
+    "gameDbYourEndgames": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "gameLibraryOverview": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "gamePage": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "gamePgn": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "gameRatingHistory": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "humanMove": {
+      "authority": "engine",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "importGame": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": false
+    },
+    "importedGames": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "insights": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "installEngine": {
+      "authority": "network",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true,
+      "note": "downloads the managed engine release into KChess's data dir; the result lives in local files (profile) but the source is a download"
+    },
+    "joinTeam": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true,
+      "note": "for a team that needs approval, a resend could file the join request and message again"
+    },
+    "joinTournament": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true,
+      "note": "also records the tournament in the profile, keeps the online session connected, and may spawn a background lookup of the end time (learn_end_later); re-joining an already-joined event assumed harmless on Lichess"
+    },
+    "joinedTournaments": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "kickTeamMember": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "leaderboard": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "leaveTeam": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "leaveTournament": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "leftoverSize": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "library": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "lichessEngine": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "lichessEngineServing": {
+      "authority": "core",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "lichessEngines": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "lichessPicture": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "lichessServer": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "lichessStudies": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "lichessStudiesExport": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "lichessStudyChapter": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "lichessStudyChapters": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "lichessStudyModified": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "liveStreamers": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "loadData": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "localLadder": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "localPuzzles": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "loginChecks": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "logout": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "online:state",
+        "profile:changed"
+      ],
+      "replaySafe": true,
+      "note": "also revokes the token at Lichess (DELETE /api/token); online:state is only emitted when the online session involves that account"
+    },
+    "logoutAll": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "online:state",
+        "profile:changed"
+      ],
+      "replaySafe": true,
+      "note": "also revokes every token at Lichess"
+    },
+    "markNotificationsRead": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "mastersGame": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "messageTeam": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": false
+    },
+    "mistakeGames": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "mistakes": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "myBroadcastRounds": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "network": {
+      "authority": "host",
+      "effect": "query",
+      "lifetime": "streams",
+      "events": [
+        "network:changed"
+      ],
+      "replaySafe": true
+    },
+    "notifications": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "officialBroadcasts": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "ongoingGames": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "background",
+      "events": [
+        "challenge:received",
+        "challenges:update",
+        "online:assistance",
+        "online:ongoing-changed"
+      ],
+      "replaySafe": true,
+      "note": "reads only, but starts account watch streams and challenge listing that outlive the call; 'query' if starting watchers doesn't count as work"
+    },
+    "onlineAction": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": false
+    },
+    "onlineBots": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "onlineChat": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "openGame": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "streams",
+      "events": [
+        "online:assistance",
+        "online:error",
+        "online:event",
+        "online:state"
+      ],
+      "replaySafe": true
+    },
+    "openingDescription": {
+      "authority": "network",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "openingPopularity": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "playCorrespondence": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true,
+      "note": "replay-safe only because it checks the ply count first and refuses with 'moved on' if the move already landed"
+    },
+    "playOnline": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": false
+    },
+    "playedGames": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "playedTournaments": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "playerNotes": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "playerPerf": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "positionLookup": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true,
+      "note": "kind=database reads the local game database (profile), kind=tablebase tries local Syzygy files first; other kinds go to the Lichess explorer/tablebase, and answers are cached in the profile"
+    },
+    "practiceLibrary": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "practiseTactic": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "presence": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "profile": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "profileSize": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "profiles": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "pushBroadcastRound": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": false,
+      "note": "pushing identical PGN may be a no-op on Lichess; treated as a post"
+    },
+    "puzzleActivity": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "puzzleById": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "puzzleDaily": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "puzzleDashboard": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "puzzleDbCancel": {
+      "authority": "core",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "puzzledb:progress"
+      ],
+      "replaySafe": true
+    },
+    "puzzleDbDelete": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "puzzleDbInstall": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "streams",
+      "events": [
+        "profile:changed",
+        "puzzledb:progress"
+      ],
+      "replaySafe": true,
+      "note": "downloads the Lichess puzzle database file into the profile; authority could be read as network or profile. A resend replaces the stored set (DELETE then INSERT) but repeats the whole download."
+    },
+    "puzzleDbStatus": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "puzzleNext": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "puzzleProgress": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "puzzleRace": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "puzzleReplay": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "puzzleSchedule": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "puzzleSolve": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": false
+    },
+    "ratingHistory": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "recentGames": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "recordNotification": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": false,
+      "note": "entries with a key are deduplicated (same content means no change); unkeyed entries get a fresh random id and are added again"
+    },
+    "recordPuzzleAttempt": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": false
+    },
+    "recordRepertoireMiss": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": false
+    },
+    "registerLichessEngine": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "background",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": false
+    },
+    "relation": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "removeAccount": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "online:state",
+        "profile:changed"
+      ],
+      "replaySafe": true,
+      "note": "also revokes the token at Lichess; online:state only if the account had online sessions"
+    },
+    "removeArchivedGame": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "removeChesscomAccount": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "removeLeftovers": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "renameLichessEngine": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "background",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true,
+      "note": "starts background serving only if not serving yet, otherwise the call ends the work"
+    },
+    "resetBroadcastRound": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true,
+      "note": "an immediate resend is idempotent, but a delayed resend would wipe PGN pushed in between"
+    },
+    "resetUsage": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "restoreRepertoireMisses": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": false
+    },
+    "resumeOnline": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "streams",
+      "events": [
+        "online:assistance",
+        "online:error",
+        "online:event",
+        "online:lobby",
+        "online:rechecked",
+        "online:state"
+      ],
+      "replaySafe": true,
+      "note": "lifetime is mixed: when a game is found it opens game and event streams; on a transient failure it schedules a background recheck that emits online:rechecked; with no game found it ends the session and starts the lobby unless a seek or challenge is waiting (ADR 0911)"
+    },
+    "reviewCancel": {
+      "authority": "core",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "review:status"
+      ],
+      "replaySafe": true
+    },
+    "reviewGet": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "reviewRepertoireLine": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": false
+    },
+    "reviewRequest": {
+      "authority": "engine",
+      "effect": "command",
+      "lifetime": "streams",
+      "events": [
+        "review:status",
+        "review:update"
+      ],
+      "replaySafe": true,
+      "note": "queues a game review keyed by position (a resend re-queues the same key); may write a placeholder review to the profile and may fetch Lichess's own review instead"
+    },
+    "reviewStatus": {
+      "authority": "core",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "reviewSummaries": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "runSchedule": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "runSummary": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "saveArchivedGame": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "saveDesktopSettings": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed",
+        "settings:saved"
+      ],
+      "replaySafe": true
+    },
+    "saveEnginePath": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "settings:saved"
+      ],
+      "replaySafe": true
+    },
+    "saveRun": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": false
+    },
+    "saveSession": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true,
+      "note": "with based_on set, a resend is refused as a conflict instead of saving again"
+    },
+    "saveSettings": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "settings:saved"
+      ],
+      "replaySafe": true
+    },
+    "saveVoiceAttempt": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": false
+    },
+    "scheduleSwissRound": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "searchFidePlayers": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "searchPlayers": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "searchTeams": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "sendChat": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": false
+    },
+    "sendMessage": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": false
+    },
+    "serveLichessEngines": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "background",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true,
+      "note": "saves the serving flag in the profile and starts or stops the background provider that answers Lichess external-engine requests; 'lichess' also defensible"
+    },
+    "session": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "setAccountKid": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "setBookmark": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "setBroadcastAlert": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true,
+      "note": "it also wakes the already-running alert watcher, which later emits broadcast:round-started; that watcher's work is not started by this call"
+    },
+    "setGameAlerts": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "setRelation": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "setViewPreference": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "settings": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "settingsExport": {
+      "authority": "host",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true,
+      "note": "writes a backup file to a path the user picked outside the profile; could also be read as profile"
+    },
+    "settingsImport": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed",
+        "settings:saved"
+      ],
+      "replaySafe": true
+    },
+    "showChallenge": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [
+        "challenges:update"
+      ],
+      "replaySafe": true,
+      "note": "adds the shown challenge to the in-memory inbox, which can emit challenges:update"
+    },
+    "startAnalysis": {
+      "authority": "engine",
+      "effect": "command",
+      "lifetime": "streams",
+      "events": [
+        "engine:analysis"
+      ],
+      "replaySafe": true,
+      "note": "one analysis per connection, so a resend replaces the first with a new id; with lichessEngine set the search runs on a Lichess external engine instead"
+    },
+    "startBulkPairingClocks": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "startGameClocks": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "startOnline": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "streams",
+      "events": [
+        "online:assistance",
+        "online:error",
+        "online:event",
+        "online:ongoing-changed",
+        "online:state"
+      ],
+      "replaySafe": false
+    },
+    "stayConnected": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "streams",
+      "events": [
+        "challenge:received",
+        "challenges:update",
+        "online:lobby",
+        "online:ongoing-changed"
+      ],
+      "replaySafe": true,
+      "note": "sets the lobby account in memory and opens the Lichess event stream; the challenge and ongoing events are inferred from the lobby event handler, not traced end to end"
+    },
+    "stopAnalysis": {
+      "authority": "engine",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "engine:analysis"
+      ],
+      "replaySafe": true
+    },
+    "stopEngine": {
+      "authority": "engine",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "stopGames": {
+      "authority": "core",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "stopWatching": {
+      "authority": "core",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "stormDashboard": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "studies": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "studyCommand": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": false,
+      "note": "depends on the command variant: AddChapter and DuplicateChapter add again on a resend; Save, Rename and Remove are idempotent sets"
+    },
+    "swissTrf": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "syncChesscomGames": {
+      "authority": "chesscom",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "syncGames": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "syncLichessStudy": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true,
+      "note": "posts moves/tags/import-pgn to Lichess; a resend is judged safe because it diffs the remote chapters against the baseline and skips chapters already uploaded or appended"
+    },
+    "syncedGame": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "tablebaseCancel": {
+      "authority": "core",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "tablebase:progress"
+      ],
+      "replaySafe": true,
+      "note": "the Cancelled progress event comes from the running install this stops, not from the cancel call itself"
+    },
+    "tablebaseDelete": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "tablebaseInstall": {
+      "authority": "network",
+      "effect": "command",
+      "lifetime": "streams",
+      "events": [
+        "profile:changed",
+        "tablebase:progress"
+      ],
+      "replaySafe": true
+    },
+    "tablebaseStatus": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "team": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "teamMembers": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "teamRequests": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "teamTournaments": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "teamUpdates": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "teamsOf": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "terminateTournament": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "timeline": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "topPlayers": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "tournament": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true,
+      "note": "reads Lichess, but can also delete the local record of a joined tournament once it is finished or withdrawn (a durable profile write with no #[writes]); whether that write emits profile:changed through the store's announce flag was not traced"
+    },
+    "tournamentResults": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "tournamentTeams": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "tournaments": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "trustEnginePath": {
+      "authority": "core",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "tvChannelGames": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "tvChannels": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "updateBroadcast": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "updateBroadcastRound": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "updateSwiss": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "updateTeamBattle": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "updateTournament": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "updateVoiceAttempt": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "usage": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "userBroadcasts": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "viewPreferences": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "voiceAccept": {
+      "authority": "engine",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": false,
+      "note": "local voice helper rather than a UCI engine; resending feeds the same audio to the recognizer twice"
+    },
+    "voiceFinish": {
+      "authority": "engine",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": false,
+      "note": "local voice helper rather than a UCI engine; it finalises the utterance, so a resend gets a different result"
+    },
+    "voiceHistory": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "voiceHistoryDocument": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "voiceModelDelete": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "voiceModelInstall": {
+      "authority": "network",
+      "effect": "command",
+      "lifetime": "streams",
+      "events": [
+        "profile:changed",
+        "voicemodel:progress"
+      ],
+      "replaySafe": true,
+      "note": "downloads the model into profile files; concurrent calls share one pending preparation"
+    },
+    "voiceModelStatus": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "voiceStart": {
+      "authority": "engine",
+      "effect": "command",
+      "lifetime": "background",
+      "events": [],
+      "replaySafe": true,
+      "note": "starts a local speech-recognition helper process (not a UCI engine) that runs until voiceStop; engine was the closest authority"
+    },
+    "voiceStop": {
+      "authority": "core",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "watch": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "streams",
+      "events": [
+        "watch:frame",
+        "watch:state"
+      ],
+      "replaySafe": true
+    },
+    "watchBroadcast": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "streams",
+      "events": [
+        "watch:broadcast"
+      ],
+      "replaySafe": true
+    },
+    "watchBroadcastTour": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "streams",
+      "events": [
+        "watch:broadcast"
+      ],
+      "replaySafe": true
+    },
+    "watchGames": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "streams",
+      "events": [
+        "watch:games"
+      ],
+      "replaySafe": true,
+      "note": "same as watchPlayersGames: new parallel session per call, old connection's sessions are forgotten on disconnect"
+    },
+    "watchPlayersGames": {
+      "authority": "lichess",
+      "effect": "command",
+      "lifetime": "streams",
+      "events": [
+        "watch:games"
+      ],
+      "replaySafe": true,
+      "note": "each call registers a new parallel session without cancelling earlier ones; sessions of a dropped connection are forgotten, so a resend after reconnect is likely harmless, but on the same connection it would duplicate the stream"
+    }
+  },
+  "events": {
+    "alerts:owner": {
+      "audience": "every client",
+      "catchUp": null,
+      "note": "announced to a client when it joins"
+    },
+    "broadcast:round-started": {
+      "audience": "every client",
+      "catchUp": null
+    },
+    "challenge:received": {
+      "audience": "every client",
+      "catchUp": "challenges"
+    },
+    "challenges:update": {
+      "audience": "every client",
+      "catchUp": "challenges"
+    },
+    "engine:analysis": {
+      "audience": "its connection",
+      "catchUp": null,
+      "note": "a search ends with its connection; a reconnected client starts a new one"
+    },
+    "following:game-started": {
+      "audience": "every client",
+      "catchUp": null
+    },
+    "gamedb:progress": {
+      "audience": "every client",
+      "catchUp": "gameDbStatus"
+    },
+    "host:request": {
+      "audience": "one chosen client",
+      "catchUp": null,
+      "note": "sent to every client when none is chosen; the first answer wins"
+    },
+    "network:changed": {
+      "audience": "every client",
+      "catchUp": "network"
+    },
+    "online:assistance": {
+      "audience": "every client",
+      "catchUp": "assistanceStatus"
+    },
+    "online:error": {
+      "audience": "every client",
+      "catchUp": null
+    },
+    "online:event": {
+      "audience": "every client",
+      "catchUp": "resumeOnline"
+    },
+    "online:lobby": {
+      "audience": "every client",
+      "catchUp": null
+    },
+    "online:ongoing-changed": {
+      "audience": "every client",
+      "catchUp": "ongoingGames"
+    },
+    "online:rechecked": {
+      "audience": "every client",
+      "catchUp": "resumeOnline"
+    },
+    "online:state": {
+      "audience": "every client",
+      "catchUp": "resumeOnline",
+      "note": "the catch-up is itself a recovery check that changes the shared session (ADR 0911)"
+    },
+    "profile:changed": {
+      "audience": "every client",
+      "catchUp": "loadData"
+    },
+    "puzzledb:progress": {
+      "audience": "every client",
+      "catchUp": "puzzleDbStatus"
+    },
+    "review:status": {
+      "audience": "every client",
+      "catchUp": "reviewStatus"
+    },
+    "review:update": {
+      "audience": "every client",
+      "catchUp": "reviewGet"
+    },
+    "settings:saved": {
+      "audience": "every client",
+      "catchUp": "settings"
+    },
+    "tablebase:progress": {
+      "audience": "every client",
+      "catchUp": "tablebaseStatus"
+    },
+    "voicemodel:progress": {
+      "audience": "every client",
+      "catchUp": "voiceModelStatus"
+    },
+    "watch:broadcast": {
+      "audience": "its connection",
+      "catchUp": null
+    },
+    "watch:frame": {
+      "audience": "its connection",
+      "catchUp": null
+    },
+    "watch:games": {
+      "audience": "its connection",
+      "catchUp": null
+    },
+    "watch:state": {
+      "audience": "its connection",
+      "catchUp": null,
+      "note": "a watch ends with its connection; a reconnected client watches again"
+    }
+  }
+}
