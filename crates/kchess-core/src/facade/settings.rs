@@ -1,4 +1,4 @@
-use kchess_contracts::check::{SettingsFilePath, check};
+use kchess_contracts::check::{EnginePath, SettingsFilePath, check};
 use kchess_contracts::core_api::SettingsApi;
 use kchess_contracts::setting_key::SettingKey;
 use kchess_contracts::types::{AppData, CoreSettings, Settings};
@@ -23,6 +23,13 @@ impl SettingsApi for Core {
         let _writing = self.settings_writes.lock().await;
         let mut merged = self.get_settings().await?.into_inner();
         merged.core = settings.into_inner();
+        Ok(self.persist_settings(Settings::new(merged)?).await?.core())
+    }
+
+    async fn save_engine_path(&self, path: EnginePath) -> Result<CoreSettings> {
+        let _writing = self.settings_writes.lock().await;
+        let mut merged = self.get_settings().await?.into_inner();
+        merged.core.engine_path = path.as_str().to_string();
         Ok(self.persist_settings(Settings::new(merged)?).await?.core())
     }
 

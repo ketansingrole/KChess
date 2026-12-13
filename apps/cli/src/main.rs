@@ -18,10 +18,10 @@ mod review;
 mod wait;
 
 use kchess_contracts::calls;
-use kchess_contracts::check::{Fen, GameId, LichessId, NotificationId, StudyId};
+use kchess_contracts::check::{EnginePath, Fen, GameId, LichessId, NotificationId, StudyId};
 use kchess_contracts::types::{
-    AnalysisReason, AnalysisRequest, AnalysisRequestFields, CoreSettings, LookupOptions,
-    LookupOptionsFields, PositionLookupKind, WatchPhase, WatchTarget, WatchTargetFields,
+    AnalysisReason, AnalysisRequest, AnalysisRequestFields, LookupOptions, LookupOptionsFields,
+    PositionLookupKind, WatchPhase, WatchTarget, WatchTargetFields,
 };
 use kchess_domain::variant::Variant;
 use std::path::PathBuf;
@@ -337,11 +337,9 @@ async fn with_core(
                 path: engine.clone(),
             })
             .await?;
-            let mut settings = core.request(calls::StoredSettings {}).await?.into_inner();
-            settings.engine_path = engine;
             core.request(calls::build(|| {
-                Ok(calls::SaveSettings {
-                    settings: CoreSettings::new(settings)?,
+                Ok(calls::SaveEnginePath {
+                    path: EnginePath::new(engine)?,
                 })
             }))
             .await?;

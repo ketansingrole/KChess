@@ -4283,6 +4283,20 @@
         "$ref": "#/$defs/Settings"
       }
     },
+    "saveEnginePath": {
+      "params": [
+        {
+          "name": "path",
+          "optional": false,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "answer": {
+        "$ref": "#/$defs/CoreSettings"
+      }
+    },
     "saveRun": {
       "params": [
         {

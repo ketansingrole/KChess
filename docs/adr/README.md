@@ -762,3 +762,4 @@ the old one's status `Superseded by NNNN`.
 | [0909](0909-the-game-import-name-cache-is-bounded-by-memory.md) | The game database import's name cache is bounded by 32 MiB, first come first kept |
 | [0910](0910-the-explorer-replays-games-in-batches-of-1024.md) | The explorer hands its replaying threads 1,024 games at a time, as measured |
 | [0911](0911-a-check-for-a-game-leaves-an-open-seek-alone.md) | A check for a game in progress leaves an open seek or challenge alone |
+| [0912](0912-choosing-the-engine-changes-only-the-engine-path.md) | Choosing the engine changes only the engine path, under the settings writer |

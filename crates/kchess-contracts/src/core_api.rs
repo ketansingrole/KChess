@@ -77,6 +77,7 @@ core_api! {
         StoredSettings = "settings" fn stored_settings() -> CoreSettings;
         DesktopSettings = "desktopSettings" fn desktop_settings() -> Settings;
         SaveSettings = "saveSettings" fn save_settings(settings: CoreSettings) -> CoreSettings;
+        SaveEnginePath = "saveEnginePath" fn save_engine_path(path: EnginePath) -> CoreSettings;
         #[writes(DesktopSettings)]
         SaveDesktopSettings = "saveDesktopSettings" fn save_desktop_settings(
             settings: Settings;
