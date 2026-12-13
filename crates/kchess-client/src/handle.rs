@@ -258,6 +258,9 @@ impl Restart {
         (self.log)(Level::Warn, "core", "The core stopped; reconnecting.");
         let mut delay = RESTART_FIRST;
         loop {
+            if closed(slot) {
+                return None;
+            }
             match connect_or_start(&self.profile, &self.hello, &self.start).await {
                 Ok((client, incoming)) => {
                     match self.focused.load(Ordering::SeqCst) {
@@ -280,9 +283,12 @@ impl Restart {
                     delay = (delay * 2).min(RESTART_LIMIT);
                 }
             }
-            slot.upgrade()?;
         }
     }
+}
+
+fn closed(slot: &Weak<Mutex<Option<Client>>>) -> bool {
+    slot.upgrade().is_none_or(|slot| lock(&slot).is_none())
 }
 
 async fn pump(
@@ -299,8 +305,7 @@ async fn pump(
             }
             deliver(&slot, event, &events, answer.as_ref()).await;
         }
-        let closed = slot.upgrade().is_none_or(|slot| lock(&slot).is_none());
-        let Some(restart) = restart.as_ref().filter(|_| !closed) else {
+        let Some(restart) = restart.as_ref().filter(|_| !closed(&slot)) else {
             let _ = events.send(ClientEvent::Closed);
             return;
         };
@@ -332,5 +337,43 @@ mod tests {
         let runtime = core_runtime().expect("runtime");
         let answer = runtime.block_on(async { tokio::spawn(async { deep(48) }).await });
         assert!(answer.is_ok());
+    }
+
+    #[tokio::test]
+    async fn a_closed_handle_stops_restarting_the_core_even_while_a_clone_is_held() {
+        let profile = tempfile::tempdir().expect("profile");
+        let attempts = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = Arc::clone(&attempts);
+        let restart = Restart {
+            profile: profile.path().to_path_buf(),
+            hello: Hello {
+                kind: "test".into(),
+                capabilities: Vec::new(),
+            },
+            start: Start {
+                binary: profile.path().join("no-such-core"),
+                config: Config::new(profile.path().to_path_buf()),
+                runtime: Some(profile.path().join("run")),
+            },
+            log: Arc::new(move |_, _, message: &str| {
+                if message.starts_with("The core could not restart") {
+                    counted.fetch_add(1, Ordering::SeqCst);
+                }
+            }),
+            focused: Arc::default(),
+        };
+        let closed_but_held: Slot = Arc::new(Mutex::new(None));
+
+        let reconnected = tokio::time::timeout(
+            Duration::from_secs(3),
+            restart.reconnect(&Arc::downgrade(&closed_but_held)),
+        )
+        .await;
+
+        assert!(
+            matches!(reconnected, Ok(None)),
+            "kept restarting after close"
+        );
+        assert_eq!(attempts.load(Ordering::SeqCst), 0);
     }
 }
