@@ -531,6 +531,23 @@ mod tests {
     }
 
     #[test]
+    fn a_timed_game_suspended_mid_turn_resumes_paused_with_the_time_it_had() {
+        let mut game = LocalGame::resume(None, 0.).unwrap();
+        game.start(Setup::standard(), one_minute(), 0.).unwrap();
+        game.play("e2e4", 1_000.);
+        let left = game.remaining(Color::Black, 21_000.);
+        let saved = game.session(21_000.);
+        let mut resumed = LocalGame::resume(Some(saved.into()), 900_000.).unwrap();
+        assert!(resumed.paused());
+        assert!(!resumed.expire(900_000.));
+        assert_eq!(resumed.remaining(Color::Black, 990_000.), left);
+        assert!(!resumed.toggle_pause(1_000_000.));
+        assert_eq!(resumed.remaining(Color::Black, 1_005_000.), left - 5_000.);
+        assert_eq!(resumed.play("e7e5", 1_005_000.).0.as_deref(), Some("e5"));
+        assert_eq!(resumed.moves(), ["e2e4", "e7e5"]);
+    }
+
+    #[test]
     fn a_clock_no_game_can_have_is_refused_at_the_start() {
         let mut game = LocalGame::resume(None, 0.).unwrap();
         for (minutes, increment) in [(1e306, 0.), (-5., 0.), (5., -1.), (181., 0.), (5., 1e9)] {

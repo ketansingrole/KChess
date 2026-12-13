@@ -197,6 +197,33 @@ fn the_game_is_saved_as_it_changes(cx: &mut gpui_kit::TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_game_played_to_its_end_is_kept_once(cx: &mut gpui_kit::TestAppContext) {
+    let mut computer = open(cx);
+    computer.play("e2e4");
+    computer.saved();
+    computer.click("resign");
+    computer.click("ok");
+    computer.saved();
+    let archived = computer.script.calls::<calls::SaveArchivedGame>();
+    let ids: std::collections::BTreeSet<String> = archived
+        .iter()
+        .map(|args| args[0]["id"].to_string())
+        .collect();
+    assert!(archived.len() > 1, "{archived:?}");
+    assert_eq!(ids.len(), 1, "{ids:?}");
+    let kept = computer.app.with_window(|_, cx| {
+        cx.global::<kchess_ui_app::played::PlayedHandle>()
+            .0
+            .read(cx)
+            .games()
+            .iter()
+            .map(|game| game.result)
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(kept, [kchess_domain::result::GameResult::BlackWins]);
+}
+
+#[gpui_kit::test]
 fn an_unfinished_game_is_resumed(cx: &mut gpui_kit::TestAppContext) {
     let mut computer = open_with(cx, Some(saved_game(2)), |_| {});
     assert_eq!(computer.moves(), ["e4", "e5"]);
