@@ -189,3 +189,55 @@ async fn a_challenge_lichess_no_longer_has_leaves_the_inbox_on_its_answer() {
     assert_eq!(listed, json!([]));
     assert_eq!(fixture.to("/api/challenge/AbCd1234/decline").len(), 1);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn two_windows_moving_from_one_position_send_one_move() {
+    let (release, held) = tokio::sync::watch::channel(false);
+    let mut open = Vec::new();
+    let fixture = serve(move |seen| match (seen.method.as_str(), seen.path()) {
+        ("GET", "/api/stream/event" | "/api/board/game/stream/AbCd1234") => {
+            let (sender, stream) = tokio::sync::mpsc::unbounded_channel();
+            open.push(sender);
+            Reply::Stream(stream)
+        }
+        (_, "/api/account/playing") => Reply::Json(
+            200,
+            json!({ "nowPlaying": [{ "gameId": "AbCd1234", "speed": "rapid" }] }).to_string(),
+        ),
+        ("POST", path) if path.starts_with("/api/board/game/AbCd1234/move/") => Reply::Gated(
+            held.clone(),
+            Box::new(Reply::Json(200, json!({ "ok": true }).to_string())),
+        ),
+        _ => Reply::Hang,
+    })
+    .await;
+    let profile = signed_in::open(&fixture.base).await;
+    let core = &profile.core;
+    let resumed = core.call("resumeOnline", vec![]).await.unwrap();
+    assert_eq!(resumed["id"], json!("AbCd1234"));
+    let game = json!("AbCd1234");
+
+    let first = core.call("playOnline", vec![game.clone(), json!("e2e4")]);
+    let second = async {
+        fixture
+            .requested("/api/board/game/AbCd1234/move/e2e4", 1)
+            .await;
+        let second = core
+            .call("playOnline", vec![game.clone(), json!("d2d4")])
+            .await;
+        release.send(true).expect("released");
+        second
+    };
+    let (first, second) = tokio::join!(first, second);
+
+    first.expect("the first move is sent");
+    let second = second.expect_err("a second move from the same position");
+    assert_eq!(second.message, "A move is already being sent.");
+    let moves: Vec<_> = fixture
+        .requests()
+        .into_iter()
+        .filter(|seen| seen.method == "POST" && seen.path().contains("/move/"))
+        .map(|seen| seen.path().to_string())
+        .collect();
+    assert_eq!(moves, ["/api/board/game/AbCd1234/move/e2e4"]);
+}
