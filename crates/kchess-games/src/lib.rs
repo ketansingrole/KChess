@@ -16,6 +16,8 @@ pub mod controller;
 pub mod history;
 pub mod local;
 pub mod puzzle;
+#[cfg(any(test, feature = "test-support"))]
+pub mod sim;
 
 use kchess_domain::color::ColorChoice;
 use shakmaty::Color;
