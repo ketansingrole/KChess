@@ -241,3 +241,40 @@ async fn two_windows_moving_from_one_position_send_one_move() {
         .collect();
     assert_eq!(moves, ["/api/board/game/AbCd1234/move/e2e4"]);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_move_whose_answer_is_lost_is_not_sent_again() {
+    let mut open = Vec::new();
+    let fixture = serve(move |seen| match (seen.method.as_str(), seen.path()) {
+        ("GET", "/api/stream/event" | "/api/board/game/stream/AbCd1234") => {
+            let (sender, stream) = tokio::sync::mpsc::unbounded_channel();
+            open.push(sender);
+            Reply::Stream(stream)
+        }
+        (_, "/api/account/playing") => Reply::Json(
+            200,
+            json!({ "nowPlaying": [{ "gameId": "AbCd1234", "speed": "rapid" }] }).to_string(),
+        ),
+        ("POST", "/api/board/game/AbCd1234/move/e2e4") => {
+            Reply::Script(vec![kchess_testkit::loopback::Step::Close])
+        }
+        _ => Reply::Hang,
+    })
+    .await;
+    let profile = signed_in::open(&fixture.base).await;
+    let core = &profile.core;
+    let resumed = core.call("resumeOnline", vec![]).await.unwrap();
+    assert_eq!(resumed["id"], json!("AbCd1234"));
+
+    core.call("playOnline", vec![json!("AbCd1234"), json!("e2e4")])
+        .await
+        .expect_err("the answer was lost");
+    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+
+    let sent = fixture
+        .to("/api/board/game/AbCd1234/move/e2e4")
+        .into_iter()
+        .filter(|seen| seen.method == "POST")
+        .count();
+    assert_eq!(sent, 1);
+}
