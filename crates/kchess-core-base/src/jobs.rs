@@ -47,7 +47,6 @@ pub fn policy(kind: JobKind) -> Policy {
         JobKind::GameImport => policy(Resource::Disk, Restart::FromStart, true),
         JobKind::Review => policy(Resource::Cpu, Restart::FromStart, true),
         JobKind::AccountSync => policy(Resource::Network, Restart::FromStart, false),
-        JobKind::Reader => policy(Resource::Cpu, Restart::Never, true),
     }
 }
 

@@ -25,7 +25,6 @@ pub enum JobKind {
     Review,
     AccountSync,
     VoiceModel,
-    Reader,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Hash, schemars::JsonSchema)]

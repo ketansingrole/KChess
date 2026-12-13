@@ -11244,8 +11244,7 @@
         "gameImport",
         "review",
         "accountSync",
-        "voiceModel",
-        "reader"
+        "voiceModel"
       ]
     },
     "JobOwner": {

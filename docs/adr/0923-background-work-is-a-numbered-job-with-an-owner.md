@@ -38,5 +38,8 @@ should stop it, or which outcome won when a cancel and a completion crossed.
 
 ## Consequences
 - A frontend can list and cancel background work without knowing how each kind runs.
-- Readers join later. Reviews take engine time through the engine scheduler (ADR 0924), so
-  they are jobs without going through admission.
+- Reviews take engine time through the engine scheduler (ADR 0924), so they are jobs without
+  going through admission.
+- Reading a book's pages and recognising a pictured position stay in the window that shows
+  them: they draw and read pictures there, and stop when the window closes. They are not
+  jobs, and there is no job kind for them until that work moves into the core.

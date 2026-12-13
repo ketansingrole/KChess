@@ -91,7 +91,7 @@ fn a_failure_keeps_its_reason() {
 #[test]
 fn losing_a_window_stops_its_jobs_and_leaves_profile_jobs_running() {
     let jobs = Jobs::default();
-    let its = jobs.admit(JobKind::Reader, WINDOW);
+    let its = jobs.admit(JobKind::GameImport, WINDOW);
     let profile = jobs.admit(JobKind::TablebaseDownload, JobOwner::Profile);
     its.start();
     profile.start();
