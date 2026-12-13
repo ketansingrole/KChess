@@ -486,7 +486,7 @@ mod tests {
     use serde_json::json;
 
     use super::super::connection::ConnectionEpoch;
-    use super::super::model::{Ctx, Model};
+    use super::super::model::{Ctx, Model, RequestGeneration};
     use super::*;
 
     fn event(value: serde_json::Value) -> ServerEvent {
@@ -638,5 +638,18 @@ mod tests {
         );
         assert!(serde_json::from_value::<ConnectionEpoch>(json!(0.5)).is_err());
         assert!(ConnectionEpoch::Unknown < ConnectionEpoch::At(0));
+    }
+
+    #[test]
+    fn a_request_generation_keeps_its_wire_number_and_refuses_others() {
+        let read: RequestGeneration = serde_json::from_value(json!(3.0)).unwrap();
+        assert_eq!(read, RequestGeneration::default().next().next().next());
+        assert_eq!(serde_json::to_value(read.next()).unwrap(), json!(4.0));
+        for refused in [json!(-1), json!(2.5), json!(null)] {
+            assert!(
+                serde_json::from_value::<RequestGeneration>(refused.clone()).is_err(),
+                "{refused}"
+            );
+        }
     }
 }

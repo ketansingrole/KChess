@@ -6,7 +6,9 @@ use crate::records::challenge::OnlineOptions;
 use crate::said::Said;
 use crate::variant::Variant;
 
-use super::connection::{ConnectionEpoch, OnlineConnection};
+use serde_json::Number;
+
+use super::connection::{ConnectionEpoch, OnlineConnection, Whole, whole, wire_count};
 use crate::color::{self, Color};
 use crate::misc::constants::NotificationKind;
 use crate::replay::replay_setup;
@@ -110,7 +112,8 @@ pub struct Model {
     #[schemars(with = "i64")]
     pub state_epoch: ConnectionEpoch,
     pub shown_game: String,
-    pub generation: f64,
+    #[schemars(with = "f64")]
+    pub generation: RequestGeneration,
     #[serde(skip)]
     pub checking: bool,
     #[serde(skip)]
@@ -219,11 +222,50 @@ pub struct Left {
     pub account: String,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(try_from = "Number", into = "Number")]
+pub struct RequestGeneration(u64);
+
+impl RequestGeneration {
+    pub fn next(self) -> RequestGeneration {
+        RequestGeneration(self.0.saturating_add(1))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct NotAGeneration(pub Number);
+
+impl std::fmt::Display for NotAGeneration {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} is not a request generation", self.0)
+    }
+}
+
+impl std::error::Error for NotAGeneration {}
+
+impl TryFrom<Number> for RequestGeneration {
+    type Error = NotAGeneration;
+
+    fn try_from(number: Number) -> Result<Self, NotAGeneration> {
+        match whole(&number) {
+            Some(Whole::Count(count)) => Ok(RequestGeneration(count)),
+            _ => Err(NotAGeneration(number)),
+        }
+    }
+}
+
+impl From<RequestGeneration> for Number {
+    fn from(generation: RequestGeneration) -> Number {
+        wire_count(generation.0)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(tag = "op", rename_all = "camelCase")]
 pub enum Pending {
     Start {
-        generation: f64,
+        #[schemars(with = "f64")]
+        generation: RequestGeneration,
         correspondence: bool,
         previous: GamePhase,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -231,22 +273,26 @@ pub enum Pending {
     },
     Stop,
     Reconnect {
-        generation: f64,
+        #[schemars(with = "f64")]
+        generation: RequestGeneration,
     },
     Open {
-        generation: f64,
+        #[schemars(with = "f64")]
+        generation: RequestGeneration,
         account: String,
         id: String,
     },
     Move {
-        generation: f64,
+        #[schemars(with = "f64")]
+        generation: RequestGeneration,
         id: String,
         #[schemars(with = "i64")]
         epoch: ConnectionEpoch,
         sent: f64,
     },
     Action {
-        generation: f64,
+        #[schemars(with = "f64")]
+        generation: RequestGeneration,
         id: String,
         #[schemars(with = "i64")]
         epoch: ConnectionEpoch,
@@ -379,8 +425,8 @@ impl<'a> Run<'a> {
         self.fx.push(Effect::ClockPause);
     }
 
-    pub(crate) fn next_generation(&mut self) -> f64 {
-        self.m.generation += 1.0;
+    pub(crate) fn next_generation(&mut self) -> RequestGeneration {
+        self.m.generation = self.m.generation.next();
         self.m.generation
     }
 
@@ -516,7 +562,7 @@ impl Model {
             last_game: None,
             state_epoch: ConnectionEpoch::Unknown,
             shown_game: String::new(),
-            generation: 0.0,
+            generation: RequestGeneration::default(),
             checking: false,
             opening: None,
         }

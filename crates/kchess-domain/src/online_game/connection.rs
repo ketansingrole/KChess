@@ -60,27 +60,40 @@ impl TryFrom<Number> for ConnectionEpoch {
     type Error = NotAnEpoch;
 
     fn try_from(number: Number) -> Result<Self, NotAnEpoch> {
-        if let Some(epoch) = number.as_u64() {
-            return Ok(ConnectionEpoch::At(epoch));
-        }
-        let whole = number.as_f64().filter(|whole| whole.fract() == 0.0);
-        match whole {
-            Some(-1.0) => Ok(ConnectionEpoch::Unknown),
-            Some(whole) if (0.0..u64::MAX as f64).contains(&whole) => {
-                Ok(ConnectionEpoch::At(whole as u64))
-            }
-            _ => Err(NotAnEpoch(number)),
+        match whole(&number) {
+            Some(Whole::MinusOne) => Ok(ConnectionEpoch::Unknown),
+            Some(Whole::Count(epoch)) => Ok(ConnectionEpoch::At(epoch)),
+            None => Err(NotAnEpoch(number)),
         }
     }
 }
 
+pub(crate) enum Whole {
+    MinusOne,
+    Count(u64),
+}
+
+pub(crate) fn whole(number: &Number) -> Option<Whole> {
+    if let Some(count) = number.as_u64() {
+        return Some(Whole::Count(count));
+    }
+    match number.as_f64().filter(|whole| whole.fract() == 0.0) {
+        Some(-1.0) => Some(Whole::MinusOne),
+        Some(count) if (0.0..u64::MAX as f64).contains(&count) => Some(Whole::Count(count as u64)),
+        _ => None,
+    }
+}
+
+pub(crate) fn wire_count(count: u64) -> Number {
+    Number::from_f64(count as f64).unwrap_or_else(|| Number::from(count))
+}
+
 impl From<ConnectionEpoch> for Number {
     fn from(epoch: ConnectionEpoch) -> Number {
-        let wire = match epoch {
-            ConnectionEpoch::Unknown => -1.0,
-            ConnectionEpoch::At(epoch) => epoch as f64,
-        };
-        Number::from_f64(wire).unwrap_or_else(|| Number::from(-1))
+        match epoch {
+            ConnectionEpoch::Unknown => Number::from_f64(-1.0).unwrap_or_else(|| Number::from(-1)),
+            ConnectionEpoch::At(epoch) => wire_count(epoch),
+        }
     }
 }
 
