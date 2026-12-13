@@ -1423,6 +1423,7 @@
       "effect": "command",
       "lifetime": "once",
       "events": [
+        "jobs:revised",
         "puzzledb:progress"
       ],
       "replaySafe": true
@@ -1441,6 +1442,7 @@
       "effect": "command",
       "lifetime": "streams",
       "events": [
+        "jobs:revised",
         "profile:changed",
         "puzzledb:progress"
       ],
@@ -2035,6 +2037,7 @@
       "effect": "command",
       "lifetime": "once",
       "events": [
+        "jobs:revised",
         "profile:changed"
       ],
       "replaySafe": true
@@ -2044,6 +2047,7 @@
       "effect": "command",
       "lifetime": "once",
       "events": [
+        "jobs:revised",
         "profile:changed"
       ],
       "replaySafe": true
@@ -2331,6 +2335,7 @@
       "effect": "command",
       "lifetime": "streams",
       "events": [
+        "jobs:revised",
         "profile:changed",
         "voicemodel:progress"
       ],

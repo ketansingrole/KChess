@@ -104,6 +104,7 @@ mod tests {
                 kind: JobKind::TablebaseDownload,
                 owner: JobOwner::Profile,
                 phase,
+                cancellable: true,
                 done: revision,
                 total: Some(10),
             }],

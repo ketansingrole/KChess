@@ -28,23 +28,26 @@ pub enum Restart {
 pub struct Policy {
     pub resource: Resource,
     pub restart: Restart,
+    pub cancellable: bool,
     pub pausable: bool,
 }
 
 pub fn policy(kind: JobKind) -> Policy {
-    let policy = |resource, restart| Policy {
+    let policy = |resource, restart, cancellable| Policy {
         resource,
         restart,
+        cancellable,
         pausable: false,
     };
     match kind {
-        JobKind::TablebaseDownload | JobKind::PuzzleDbDownload | JobKind::VoiceModel => {
-            policy(Resource::Network, Restart::FromCheckpoint)
+        JobKind::TablebaseDownload | JobKind::PuzzleDbDownload => {
+            policy(Resource::Network, Restart::FromCheckpoint, true)
         }
-        JobKind::GameImport => policy(Resource::Disk, Restart::FromStart),
-        JobKind::Review => policy(Resource::Cpu, Restart::FromStart),
-        JobKind::AccountSync => policy(Resource::Network, Restart::FromStart),
-        JobKind::Reader => policy(Resource::Cpu, Restart::Never),
+        JobKind::VoiceModel => policy(Resource::Network, Restart::FromCheckpoint, false),
+        JobKind::GameImport => policy(Resource::Disk, Restart::FromStart, true),
+        JobKind::Review => policy(Resource::Cpu, Restart::FromStart, true),
+        JobKind::AccountSync => policy(Resource::Network, Restart::FromStart, false),
+        JobKind::Reader => policy(Resource::Cpu, Restart::Never, true),
     }
 }
 
@@ -129,6 +132,7 @@ impl Jobs {
                         kind,
                         owner,
                         phase: JobPhase::Queued,
+                        cancellable: policy(kind).cancellable,
                         done: 0,
                         total: None,
                     },
@@ -268,7 +272,7 @@ fn cancel_in(ledger: &mut Ledger, id: JobId) -> bool {
     };
     match live.job.phase {
         JobPhase::Queued => live.job.phase = JobPhase::Cancelled,
-        JobPhase::Running => live.job.phase = JobPhase::Cancelling,
+        JobPhase::Running if live.job.cancellable => live.job.phase = JobPhase::Cancelling,
         _ => return false,
     }
     live.cancel.cancel();

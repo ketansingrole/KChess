@@ -11210,6 +11210,9 @@
         "phase": {
           "$ref": "#/$defs/JobPhase"
         },
+        "cancellable": {
+          "type": "boolean"
+        },
         "done": {
           "type": "integer",
           "format": "uint64",
@@ -11229,6 +11232,7 @@
         "kind",
         "owner",
         "phase",
+        "cancellable",
         "done"
       ]
     },

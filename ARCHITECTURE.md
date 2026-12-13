@@ -152,6 +152,7 @@ revisions that arrive meanwhile and applies only newer ones, so no reordering re
 state (the network state, the online session, background jobs; ADRs 0917, 0920, 0922). Background work
 is a numbered job with an owner (`kchess_core_base::jobs`, ADR 0923), admitted within a share of
 its resource (`kchess_core_base::admission`, ADR 0924).
+What each page reads, shares, drafts and recovers is recorded in `docs/page-ownership.md`.
 
 The chess and document rules are one Rust implementation (`crates/kchess-domain`), a library of
 typed functions the core, the games, the app and the CLI call directly. `tests/rules_corpus.rs`

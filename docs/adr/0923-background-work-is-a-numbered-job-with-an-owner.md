@@ -17,7 +17,10 @@ should stop it, or which outcome won when a cancel and a completion crossed.
   kept. Work that stops because it was cancelled is reported as cancelled. A ticket dropped
   before it finishes ends its job as cancelled.
 - Each kind declares its resource (CPU, network, disk), whether it restarts from the start
-  or a checkpoint, and whether it can pause (`jobs::policy`). None pauses yet.
+  or a checkpoint, whether it can be cancelled once running, and whether it can pause
+  (`jobs::policy`). None pauses yet. An account sync and the voice model install cannot be
+  stopped once they run: `cancelJob` answers false for them, and each job says whether it
+  can be cancelled (`cancellable`). Any job can be cancelled while it is still queued.
 - Losing a connection cancels that connection's jobs and leaves profile jobs running. An
   observer that stops watching does not cancel anything.
 - Every change is published as a `Revised<Vec<Job>>`: `watchJobs` answers the snapshot,
@@ -25,9 +28,11 @@ should stop it, or which outcome won when a cancel and a completion crossed.
   that changes nothing publishes nothing.
 - Ended jobs are kept for an hour, at most twenty, then forgotten; history beyond that stays
   out of memory.
-- The tablebase download is the first job. Its existing progress events and
-  `tablebaseCancel` stay as they were.
+- The tablebase and puzzle database downloads, game imports, Lichess and Chess.com syncs and
+  the voice model install run as jobs. Their existing progress events and cancel calls stay
+  as they were.
 
 ## Consequences
 - A frontend can list and cancel background work without knowing how each kind runs.
-- The other kinds join one at a time; until then they keep their own progress events.
+- Reviews and readers join later. Reviews take engine time through the engine scheduler
+  (ADR 0924), so they become jobs without going through admission.

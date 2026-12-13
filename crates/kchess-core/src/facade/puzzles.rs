@@ -76,10 +76,20 @@ impl PuzzlesApi for Core {
     }
 
     async fn puzzle_db_install(&self) -> Result<PuzzleDbStatus> {
-        self.puzzles.install(self.downloads.puzzles.clone()).await
+        let run = crate::background::Run {
+            kind: kchess_contracts::types::JobKind::PuzzleDbDownload,
+            stop: || self.puzzles.cancel(),
+            stopped: |_: &PuzzleDbStatus| true,
+        };
+        self.run_job(run, |_| {
+            self.puzzles.install(self.downloads.puzzles.clone())
+        })
+        .await
     }
 
     async fn puzzle_db_cancel(&self) -> Result<()> {
+        self.jobs
+            .cancel_kind(kchess_contracts::types::JobKind::PuzzleDbDownload);
         self.puzzles.cancel();
         Ok(())
     }

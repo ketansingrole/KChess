@@ -254,3 +254,24 @@ async fn a_job_stays_queued_until_admitted_and_a_cancel_while_queued_ends_it() {
     assert_eq!(waiting.await.expect("joins"), (false, JobPhase::Cancelled));
     assert_eq!(admission.waiting(), 0);
 }
+
+#[test]
+fn a_running_job_that_cannot_stop_is_not_cancelled_but_a_queued_one_is() {
+    let jobs = Jobs::default();
+    let running = jobs.admit(JobKind::AccountSync, JobOwner::Profile);
+    running.start();
+    assert!(!jobs.cancel(running.id()));
+    assert!(!running.is_cancelled());
+    assert_eq!(phase_of(&jobs, running.id()), Some(JobPhase::Running));
+    let queued = jobs.admit(JobKind::AccountSync, JobOwner::Profile);
+    assert!(jobs.cancel(queued.id()));
+    assert!(
+        !jobs
+            .snapshot()
+            .value
+            .iter()
+            .find(|job| job.id == running.id())
+            .expect("listed")
+            .cancellable
+    );
+}

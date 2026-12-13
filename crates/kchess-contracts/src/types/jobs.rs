@@ -62,6 +62,7 @@ pub struct Job {
     pub kind: JobKind,
     pub owner: JobOwner,
     pub phase: JobPhase,
+    pub cancellable: bool,
     pub done: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub total: Option<u64>,
