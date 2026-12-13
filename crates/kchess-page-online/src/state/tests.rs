@@ -4,8 +4,8 @@ mod scripted {
     use kchess_contracts::calls;
     use kchess_contracts::events::CoreEvent;
     use kchess_contracts::types::{
-        Account, AppData, OnlineAction, OnlineConnection, PresenceReport, Resumed, StartResult,
-        UsageReport, UserPresence,
+        Account, AppData, OnlineAction, OnlineConnection, PresenceReport, Resumed, Revised,
+        StartResult, UsageReport, UserPresence,
     };
     use kchess_domain::online_game::model::Offer;
     use kchess_domain::online_game::server::ServerEvent;
@@ -70,6 +70,10 @@ mod scripted {
             .answer::<calls::Challenges>(Vec::new())
             .answer::<calls::JoinedTournaments>(Vec::new())
             .answer::<calls::StayConnected>(())
+            .answer::<calls::WatchOnline>(Revised {
+                revision: 0,
+                value: None,
+            })
             .answer::<calls::OngoingGames>(Vec::new())
             .answer::<calls::OnlineChat>(Vec::new())
             .answer::<calls::StartOnline>(StartResult::default())
@@ -91,7 +95,7 @@ mod scripted {
         app.cx().run_until_parked();
         app.with_window(|_, cx| super::super::init(cx));
         app.cx().run_until_parked();
-        emit(&mut app, CoreEvent::OnlineState(idle(1)));
+        emit(&mut app, CoreEvent::OnlineRevised(numbered(1, idle(1))));
         let online = app.with_window(|_, cx| super::super::handle(cx));
         (app, script, online)
     }
@@ -147,6 +151,64 @@ mod scripted {
                 "black": { "id": "bob", "name": "Bob", "rating": 1600 },
                 "state": { "type": "gameState", "moves": moves, "wtime": 300_000,
                     "btime": 300_000, "status": "started" } }),
+        );
+    }
+
+    fn numbered(revision: u64, report: OnlineConnection) -> Revised<Option<OnlineConnection>> {
+        Revised {
+            revision,
+            value: Some(report),
+        }
+    }
+
+    fn lost(session: u64) -> OnlineConnection {
+        serde_json::from_value(json!({
+            "session": session, "account": ME, "gameId": GAME, "lane": "game",
+            "phase": "disconnected",
+        }))
+        .expect("a connection report")
+    }
+
+    #[gpui_kit::test]
+    fn an_older_report_arriving_late_does_not_replace_a_newer_one(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        let (mut app, _script, online) = open(cx);
+        emit(&mut app, CoreEvent::OnlineRevised(numbered(3, lost(1))));
+        assert_eq!(
+            read(&mut app, &online, |online| online.phase),
+            Phase::Disconnected
+        );
+        emit(&mut app, CoreEvent::OnlineRevised(numbered(2, idle(1))));
+        assert_eq!(
+            read(&mut app, &online, |online| online.phase),
+            Phase::Disconnected
+        );
+        emit(&mut app, CoreEvent::OnlineState(idle(1)));
+        assert_eq!(
+            read(&mut app, &online, |online| online.phase),
+            Phase::Disconnected
+        );
+        emit(&mut app, CoreEvent::OnlineRevised(numbered(4, idle(1))));
+        assert_eq!(read(&mut app, &online, |online| online.phase), Phase::Idle);
+    }
+
+    #[gpui_kit::test]
+    fn a_report_sent_while_the_snapshot_is_read_is_kept(cx: &mut gpui_kit::TestAppContext) {
+        let (mut app, script, online) = open(cx);
+        script.answer::<calls::WatchOnline>(numbered(5, idle(1)));
+        let held = script.hold::<calls::WatchOnline>();
+        app.with_window(|_, cx| {
+            let events = cx.global::<AppCore>().events.clone();
+            events.update(cx, |_, cx| cx.emit(ClientEvent::Reconnected));
+        });
+        app.cx().run_until_parked();
+        emit(&mut app, CoreEvent::OnlineRevised(numbered(6, lost(1))));
+        held.release_one(0);
+        app.cx().run_until_parked();
+        assert_eq!(
+            read(&mut app, &online, |online| online.phase),
+            Phase::Disconnected
         );
     }
 

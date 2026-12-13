@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use futures::FutureExt as _;
 use gpui_kit::{App, AppContext as _, Context, Entity, Global, Task};
 use kchess_contracts::check::{GameId, OnlineGameOptions, PresenceUsers, Uci, Username};
+use kchess_contracts::subscription::{Follow, Followed};
 use kchess_contracts::types::{Assistance, Lane, OnlineConnection, OnlinePhase, Resumed};
 use kchess_contracts::types::{ChallengeColor, OnlineAction};
 use kchess_contracts::types::{
@@ -132,6 +133,14 @@ pub struct OnlineState {
     resumes: u64,
     pub assistance: Assistance,
     assistance_reports: u64,
+    reports: Reports,
+}
+
+pub const LEGACY: &str = "KCHESS_ONLINE_LEGACY";
+
+enum Reports {
+    Each,
+    Followed(Follow<Option<OnlineConnection>>),
 }
 
 impl OnlineState {
@@ -790,18 +799,12 @@ impl OnlineState {
                     });
                 }
             }
-            CoreEvent::OnlineState(report) => {
-                let kind = report.kind;
-                if report.lane == Lane::Game {
-                    self.failed_state = kind.is_some().then(|| report.clone());
-                    self.failure = kind;
-                } else if kind.is_some() {
-                    self.failure = kind;
-                }
-                self.transition(|model, ctx| model.connection(report, ctx), None, cx);
-                if report.lane == Lane::Game {
-                    self.alert_if_lost(report, cx);
-                }
+            CoreEvent::OnlineState(report) if matches!(self.reports, Reports::Each) => {
+                self.reported(report, cx)
+            }
+            CoreEvent::OnlineRevised(revised) => {
+                let revised = revised.clone();
+                self.followed(|follow| follow.revised(revised), cx)
             }
             CoreEvent::Assistance(assistance) => {
                 self.assistance_reports += 1;
@@ -892,7 +895,13 @@ pub fn init(cx: &mut App) {
             resumes: 0,
             assistance: Assistance::Unverified,
             assistance_reports: 0,
+            reports: if kchess_host::env::var_os(LEGACY).is_some() {
+                Reports::Each
+            } else {
+                Reports::Followed(Follow::new())
+            },
         };
+        state.watch(cx);
         state.read_assistance(cx);
         state.transition(Model::checking, None, cx);
         state
@@ -924,6 +933,10 @@ pub fn init(cx: &mut App) {
                 return;
             }
             state.update(cx, |state, cx| {
+                if let Reports::Followed(follow) = &mut state.reports {
+                    follow.reset();
+                }
+                state.watch(cx);
                 state.model.state_epoch = ConnectionEpoch::At(0);
                 if matches!(
                     state.model.online_phase,
@@ -986,6 +999,56 @@ fn resume_quietly(state: Entity<OnlineState>, quiet_first: bool, cx: &mut App) {
 }
 
 impl OnlineState {
+    fn reported(&mut self, report: &OnlineConnection, cx: &mut Context<Self>) {
+        let kind = report.kind;
+        if report.lane == Lane::Game {
+            self.failed_state = kind.is_some().then(|| report.clone());
+            self.failure = kind;
+        } else if kind.is_some() {
+            self.failure = kind;
+        }
+        self.transition(|model, ctx| model.connection(report, ctx), None, cx);
+        if report.lane == Lane::Game {
+            self.alert_if_lost(report, cx);
+        }
+    }
+
+    fn followed(
+        &mut self,
+        step: impl FnOnce(&mut Follow<Option<OnlineConnection>>) -> Followed,
+        cx: &mut Context<Self>,
+    ) {
+        let Reports::Followed(follow) = &mut self.reports else {
+            return;
+        };
+        match step(follow) {
+            Followed::Changed => {
+                if let Some(Some(report)) = follow.value().cloned() {
+                    self.reported(&report, cx);
+                }
+            }
+            Followed::Resync => self.watch(cx),
+            Followed::Unchanged => {}
+        }
+    }
+
+    fn watch(&mut self, cx: &mut Context<Self>) {
+        let Reports::Followed(follow) = &mut self.reports else {
+            return;
+        };
+        follow.subscribing();
+        let asked = cx.global::<AppCore>().request(calls::WatchOnline {});
+        cx.spawn(async move |this, cx| {
+            if let Some(snapshot) = asked.await.warn_on_err() {
+                this.update(cx, |state, cx| {
+                    state.followed(|follow| follow.snapshot(snapshot), cx)
+                })
+                .ok();
+            }
+        })
+        .detach();
+    }
+
     fn checked(&mut self, resumed: Result<Option<Resumed>, CoreError>, cx: &mut Context<Self>) {
         let reply = match resumed {
             Ok(found) => {

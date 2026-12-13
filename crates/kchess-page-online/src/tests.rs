@@ -58,6 +58,10 @@ fn open(cx: &mut gpui_kit::TestAppContext, accounts: &[&str], more: impl FnOnce(
         .answer::<calls::AcceptChallenge>(())
         .answer::<calls::DeclineChallenge>(())
         .answer::<calls::CancelChallenge>(())
+        .answer::<calls::WatchOnline>(kchess_contracts::types::Revised {
+            revision: 0,
+            value: None,
+        })
         .on::<calls::Presence>(|_| {
             Ok(PresenceReport {
                 users: Default::default(),
@@ -78,8 +82,11 @@ fn open(cx: &mut gpui_kit::TestAppContext, accounts: &[&str], more: impl FnOnce(
     app.with_window(|_, cx| {
         let events = cx.global::<AppCore>().events.clone();
         events.update(cx, |_, cx| {
-            cx.emit(ClientEvent::Event(CoreEvent::OnlineState(
-                no_game_in_progress,
+            cx.emit(ClientEvent::Event(CoreEvent::OnlineRevised(
+                kchess_contracts::types::Revised {
+                    revision: 1,
+                    value: Some(no_game_in_progress),
+                },
             )))
         });
     });
