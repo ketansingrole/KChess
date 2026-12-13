@@ -705,3 +705,50 @@ async fn the_event_stream_rides_out_a_long_outage_and_reconnects_once_the_networ
     );
     online.close();
 }
+
+type SeekStream = Arc<Mutex<Option<tokio::sync::mpsc::UnboundedSender<String>>>>;
+
+async fn seeking_alice() -> (fixtures::Fixture, SeekStream) {
+    let seek: SeekStream = Arc::default();
+    let seek_slot = Arc::clone(&seek);
+    let events: Senders = Arc::default();
+    let fixture = serve(move |seen| match (seen.method.as_str(), seen.path()) {
+        ("POST", "/api/board/seek") => {
+            let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+            *seek_slot.lock().unwrap() = Some(tx);
+            Reply::Stream(rx)
+        }
+        (_, "/api/stream/event") => {
+            let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+            events.lock().unwrap().push(tx);
+            Reply::Stream(rx)
+        }
+        (_, "/api/account/playing") => Reply::Json(200, json!({ "nowPlaying": [] }).to_string()),
+        (_, "/api/challenge") => Reply::Json(200, json!({ "in": [], "out": [] }).to_string()),
+        _ => Reply::Hang,
+    })
+    .await;
+    (fixture, seek)
+}
+
+#[tokio::test]
+async fn a_second_window_checking_for_a_game_leaves_the_first_windows_seek_open() {
+    let (fixture, seek) = seeking_alice().await;
+    let (host, store, tokens) = rig(&[("Alice", true)]);
+    let online = session(&fixture.base, &host, &store, &tokens);
+    let started = online
+        .start(&seek_options(None))
+        .await
+        .expect("the seek starts");
+    assert_eq!(started.seeking, Some(true));
+    fixture.requested("/api/board/seek", 1).await;
+    let stream = seek.lock().unwrap().clone().expect("the seek streams");
+
+    let found = online.resume().await.expect("the check is answered");
+
+    assert_eq!(found.map(|found| found.id), None);
+    let closed = tokio::time::timeout(Duration::from_millis(500), stream.closed()).await;
+    assert!(closed.is_err(), "the seek stream was closed by the check");
+    assert_eq!(fixture.to("/api/board/seek").len(), 1);
+    online.close();
+}
