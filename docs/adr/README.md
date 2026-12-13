@@ -763,3 +763,4 @@ the old one's status `Superseded by NNNN`.
 | [0910](0910-the-explorer-replays-games-in-batches-of-1024.md) | The explorer hands its replaying threads 1,024 games at a time, as measured |
 | [0911](0911-a-check-for-a-game-leaves-an-open-seek-alone.md) | A check for a game in progress leaves an open seek or challenge alone |
 | [0912](0912-choosing-the-engine-changes-only-the-engine-path.md) | Choosing the engine changes only the engine path, under the settings writer |
+| [0913](0913-a-game-controller-steps-on-typed-inputs-and-numbers-its-effects.md) | A game controller steps on typed inputs and numbers the effects it issues |

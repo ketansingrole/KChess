@@ -12,7 +12,9 @@
 use kchess_hack as _;
 
 pub mod broadcast;
+pub mod controller;
 pub mod history;
+pub mod local;
 pub mod puzzle;
 
 use kchess_domain::color::ColorChoice;
