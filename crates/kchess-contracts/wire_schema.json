@@ -5929,6 +5929,12 @@
         "minimum": 0
       }
     },
+    "watchNetwork": {
+      "params": [],
+      "answer": {
+        "$ref": "#/$defs/Revised"
+      }
+    },
     "watchPlayersGames": {
       "params": [
         {
@@ -5979,6 +5985,9 @@
     },
     "network:changed": {
       "$ref": "#/$defs/NetworkState"
+    },
+    "network:revised": {
+      "$ref": "#/$defs/Revised"
     },
     "online:assistance": {
       "$ref": "#/$defs/Assistance"
@@ -15316,6 +15325,23 @@
       "required": [
         "review",
         "summary"
+      ]
+    },
+    "Revised": {
+      "type": "object",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "value": {
+          "$ref": "#/$defs/NetworkState"
+        }
+      },
+      "required": [
+        "revision",
+        "value"
       ]
     },
     "RunBest": {

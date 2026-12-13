@@ -226,6 +226,13 @@ pub struct NetworkState {
     pub online: bool,
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Revised<T> {
+    pub revision: u64,
+    pub value: T,
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ProfileChange {

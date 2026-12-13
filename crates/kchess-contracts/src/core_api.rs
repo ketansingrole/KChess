@@ -955,5 +955,6 @@ core_api! {
         DeleteAllData = "deleteAllData" fn delete_all_data() -> ();
         CustomThemes = "customThemes" fn custom_themes() -> CustomThemeReport;
         Network = "network" fn network() -> crate::types::NetworkState;
+        WatchNetwork = "watchNetwork" fn watch_network() -> crate::types::Revised<crate::types::NetworkState>;
     }
 }

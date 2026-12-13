@@ -5126,6 +5126,16 @@
     "answer": 2
   },
   {
+    "method": "watchNetwork",
+    "args": [],
+    "answer": {
+      "revision": 0,
+      "value": {
+        "online": true
+      }
+    }
+  },
+  {
     "method": "watchPlayersGames",
     "args": [
       [

@@ -2381,6 +2381,16 @@
       "replaySafe": true,
       "note": "same as watchPlayersGames: new parallel session per call, old connection's sessions are forgotten on disconnect"
     },
+    "watchNetwork": {
+      "authority": "host",
+      "effect": "query",
+      "lifetime": "streams",
+      "events": [
+        "network:revised"
+      ],
+      "replaySafe": true,
+      "note": "answers the state with its revision; later revisions arrive as network:revised"
+    },
     "watchPlayersGames": {
       "authority": "lichess",
       "effect": "command",
@@ -2431,6 +2441,10 @@
     "network:changed": {
       "audience": "every client",
       "catchUp": "network"
+    },
+    "network:revised": {
+      "audience": "every client",
+      "catchUp": "watchNetwork"
     },
     "online:assistance": {
       "audience": "every client",

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use kchess_contracts::core_api::{AiApi as _, SystemApi};
-use kchess_contracts::types::{CustomThemeReport, NetworkState, UsageReport};
+use kchess_contracts::types::{CustomThemeReport, NetworkState, Revised, UsageReport};
 
 use crate::core::Core;
 use crate::host::Level;
@@ -110,5 +110,16 @@ impl SystemApi for Core {
         };
         connectivity.watch(Arc::clone(&self.host));
         Ok(connectivity.state())
+    }
+
+    async fn watch_network(&self) -> Result<Revised<NetworkState>> {
+        let Some(connectivity) = self.host.connectivity() else {
+            return Ok(Revised {
+                revision: 0,
+                value: NetworkState { online: true },
+            });
+        };
+        connectivity.watch(Arc::clone(&self.host));
+        Ok(connectivity.revised())
     }
 }
