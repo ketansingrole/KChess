@@ -37,9 +37,56 @@ pub struct OnlineConnection {
     pub kind: Option<ErrorKind>,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(try_from = "Number", into = "Number")]
+pub enum ConnectionEpoch {
+    #[default]
+    Unknown,
+    At(u64),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct NotAnEpoch(pub Number);
+
+impl std::fmt::Display for NotAnEpoch {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} is not a connection epoch", self.0)
+    }
+}
+
+impl std::error::Error for NotAnEpoch {}
+
+impl TryFrom<Number> for ConnectionEpoch {
+    type Error = NotAnEpoch;
+
+    fn try_from(number: Number) -> Result<Self, NotAnEpoch> {
+        if let Some(epoch) = number.as_u64() {
+            return Ok(ConnectionEpoch::At(epoch));
+        }
+        let whole = number.as_f64().filter(|whole| whole.fract() == 0.0);
+        match whole {
+            Some(-1.0) => Ok(ConnectionEpoch::Unknown),
+            Some(whole) if (0.0..u64::MAX as f64).contains(&whole) => {
+                Ok(ConnectionEpoch::At(whole as u64))
+            }
+            _ => Err(NotAnEpoch(number)),
+        }
+    }
+}
+
+impl From<ConnectionEpoch> for Number {
+    fn from(epoch: ConnectionEpoch) -> Number {
+        let wire = match epoch {
+            ConnectionEpoch::Unknown => -1.0,
+            ConnectionEpoch::At(epoch) => epoch as f64,
+        };
+        Number::from_f64(wire).unwrap_or_else(|| Number::from(-1))
+    }
+}
+
 impl OnlineConnection {
-    pub(crate) fn epoch(&self) -> f64 {
-        self.session.as_f64().unwrap_or(f64::NAN)
+    pub fn epoch(&self) -> Result<ConnectionEpoch, NotAnEpoch> {
+        ConnectionEpoch::try_from(self.session.clone())
     }
 
     pub fn checking(&self) -> bool {

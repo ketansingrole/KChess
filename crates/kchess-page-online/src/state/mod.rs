@@ -16,6 +16,7 @@ use kchess_contracts::types::{
     OngoingGame, PresenceReport,
 };
 use kchess_contracts::{CoreError, ErrorKind, Level};
+use kchess_domain::online_game::connection::ConnectionEpoch;
 use kchess_domain::online_game::model::{
     Call, ChatEntry, Ctx, Effect, GamePhase, Model, Op, Outcome, Rematch, Reply, View,
 };
@@ -135,7 +136,7 @@ pub struct OnlineState {
 
 impl OnlineState {
     #[cfg(any(test, feature = "test-support"))]
-    pub fn state_epoch(&self) -> f64 {
+    pub fn state_epoch(&self) -> ConnectionEpoch {
         self.model.state_epoch
     }
 
@@ -922,7 +923,7 @@ pub fn init(cx: &mut App) {
                 return;
             }
             state.update(cx, |state, cx| {
-                state.model.state_epoch = 0.0;
+                state.model.state_epoch = ConnectionEpoch::At(0);
                 if matches!(
                     state.model.online_phase,
                     GamePhase::Playing | GamePhase::Seeking | GamePhase::Disconnected

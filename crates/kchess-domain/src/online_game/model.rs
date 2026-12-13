@@ -6,7 +6,7 @@ use crate::records::challenge::OnlineOptions;
 use crate::said::Said;
 use crate::variant::Variant;
 
-use super::connection::OnlineConnection;
+use super::connection::{ConnectionEpoch, OnlineConnection};
 use crate::color::{self, Color};
 use crate::misc::constants::NotificationKind;
 use crate::replay::replay_setup;
@@ -107,7 +107,8 @@ pub struct Model {
     #[serde(skip)]
     pub chat_ahead: Vec<ChatEntry>,
     pub last_game: Option<FinishedGame>,
-    pub state_epoch: f64,
+    #[schemars(with = "i64")]
+    pub state_epoch: ConnectionEpoch,
     pub shown_game: String,
     pub generation: f64,
     #[serde(skip)]
@@ -240,13 +241,15 @@ pub enum Pending {
     Move {
         generation: f64,
         id: String,
-        epoch: f64,
+        #[schemars(with = "i64")]
+        epoch: ConnectionEpoch,
         sent: f64,
     },
     Action {
         generation: f64,
         id: String,
-        epoch: f64,
+        #[schemars(with = "i64")]
+        epoch: ConnectionEpoch,
         action: OnlineAction,
     },
     Chat {
@@ -511,7 +514,7 @@ impl Model {
             chat_heard: ChatHeard::default(),
             chat_ahead: Vec::new(),
             last_game: None,
-            state_epoch: -1.0,
+            state_epoch: ConnectionEpoch::Unknown,
             shown_game: String::new(),
             generation: 0.0,
             checking: false,

@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 use kchess_domain::color;
 use kchess_domain::js;
 use kchess_domain::named::Named;
+use kchess_domain::online_game::connection::ConnectionEpoch;
 use kchess_domain::online_game::model::{
     Call, Ctx, GamePhase, Left, Model, OnlineAction, Op, Outcome, Pending, Reply, Resumed, Run,
 };
@@ -140,6 +141,14 @@ fn op(name: &Value, input: &Value) -> Result<Op, String> {
     })
 }
 
+fn epoch(token: &Value) -> Result<ConnectionEpoch, String> {
+    let number = token
+        .get("epoch")
+        .and_then(Value::as_number)
+        .ok_or("a pending reply has no epoch")?;
+    ConnectionEpoch::try_from(number.clone()).map_err(|error| error.to_string())
+}
+
 fn pending(token: &Value) -> Result<Pending, String> {
     let number = |key: &str| token.get(key).and_then(Value::as_f64).unwrap_or(f64::NAN);
     let generation = number("generation");
@@ -173,13 +182,13 @@ fn pending(token: &Value) -> Result<Pending, String> {
         "move" => Pending::Move {
             generation: generation_of_identified_request(generation),
             id: text(token.get("id")),
-            epoch: number("epoch"),
+            epoch: epoch(token)?,
             sent: token.get("sent").and_then(Value::as_f64).unwrap_or(0.0),
         },
         "action" => Pending::Action {
             generation: generation_of_identified_request(generation),
             id: text(token.get("id")),
-            epoch: number("epoch"),
+            epoch: epoch(token)?,
             action: action(&text(token.get("action")))?,
         },
         "chat" => Pending::Chat {

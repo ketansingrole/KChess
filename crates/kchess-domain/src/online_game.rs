@@ -6,7 +6,7 @@ pub mod server;
 use crate::js;
 use crate::records::challenge::OnlineOptions;
 use crate::said;
-use connection::{OnlineConnection, OnlinePhase};
+use connection::{ConnectionEpoch, OnlineConnection, OnlinePhase};
 use model::{
     Call, ChatEntry, ChatHeard, ChatRoom, Ctx, GamePhase, Left, Model, Offer, OnlineAction, Op,
     Outcome, Pending, Reply, Run, View,
@@ -252,7 +252,7 @@ fn chat(run: Run, id: String) -> Outcome {
     run.call(Call::OnlineChat { id }, pending)
 }
 
-fn reply_still_applies(run: &Run, generation: f64, id: &str, epoch: f64) -> bool {
+fn reply_still_applies(run: &Run, generation: f64, id: &str, epoch: ConnectionEpoch) -> bool {
     generation == run.m.generation
         && run.m.online_phase != GamePhase::Finished
         && id == run.m.online_id

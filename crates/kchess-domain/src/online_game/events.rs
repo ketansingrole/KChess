@@ -40,7 +40,9 @@ impl Run<'_> {
     }
 
     pub(crate) fn read_connection(&mut self, report: &OnlineConnection) {
-        let session = report.epoch();
+        let Ok(session) = report.epoch() else {
+            return;
+        };
         if session < self.m.state_epoch {
             return;
         }
@@ -99,7 +101,7 @@ impl Run<'_> {
         self.m.online_phase = GamePhase::Disconnected;
         self.m.online_status = Some(said::CHECKING_LICHESS_FOR_AN_ONGOING_GAME);
         self.m.online_connection = Some(OnlineConnection {
-            session: Number::from_f64(self.m.state_epoch).unwrap_or_else(|| Number::from(-1)),
+            session: Number::from(self.m.state_epoch),
             account: self.m.online_account.clone(),
             game_id: self.m.online_id.clone(),
             lane: Lane::Game,
@@ -483,6 +485,7 @@ pub(crate) fn outcome_line(winner: Option<Color>, reason: &Named<GameStatus>, ou
 mod tests {
     use serde_json::json;
 
+    use super::super::connection::ConnectionEpoch;
     use super::super::model::{Ctx, Model};
     use super::*;
 
@@ -581,5 +584,59 @@ mod tests {
         assert_eq!(model.online_phase, GamePhase::Seeking);
         Run::new(&mut model, &ctx).read_connection(&idle(3));
         assert_eq!(model.online_phase, GamePhase::Idle);
+    }
+
+    #[test]
+    fn a_report_whose_session_is_not_an_epoch_is_ignored() {
+        let ctx = Ctx::default();
+        let report = |session: Number, phase: OnlinePhase| OnlineConnection {
+            session,
+            account: "tester".into(),
+            game_id: "AbCd1234".into(),
+            lane: Lane::Game,
+            phase,
+            message: None,
+            kind: None,
+        };
+        let mut model = Model::idle();
+        model.online_phase = GamePhase::Playing;
+        model.online_id = "AbCd1234".into();
+        model.state_epoch = ConnectionEpoch::At(2);
+        for session in [
+            Number::from_f64(2.5).unwrap(),
+            Number::from(-3),
+            Number::from_f64(1e300).unwrap(),
+        ] {
+            Run::new(&mut model, &ctx).read_connection(&report(session, OnlinePhase::Disconnected));
+            assert_eq!(model.online_phase, GamePhase::Playing);
+            assert_eq!(model.state_epoch, ConnectionEpoch::At(2));
+        }
+        Run::new(&mut model, &ctx)
+            .read_connection(&report(Number::from(3), OnlinePhase::Disconnected));
+        assert_eq!(model.online_phase, GamePhase::Disconnected);
+        assert_eq!(model.state_epoch, ConnectionEpoch::At(3));
+    }
+
+    #[test]
+    fn a_connection_epoch_keeps_its_wire_number() {
+        for (wire, epoch) in [
+            (json!(-1), ConnectionEpoch::Unknown),
+            (json!(-1.0), ConnectionEpoch::Unknown),
+            (json!(0), ConnectionEpoch::At(0)),
+            (json!(3.0), ConnectionEpoch::At(3)),
+        ] {
+            let read: ConnectionEpoch = serde_json::from_value(wire.clone()).unwrap();
+            assert_eq!(read, epoch, "{wire}");
+        }
+        assert_eq!(
+            serde_json::to_value(ConnectionEpoch::Unknown).unwrap(),
+            json!(-1.0)
+        );
+        assert_eq!(
+            serde_json::to_value(ConnectionEpoch::At(7)).unwrap(),
+            json!(7.0)
+        );
+        assert!(serde_json::from_value::<ConnectionEpoch>(json!(0.5)).is_err());
+        assert!(ConnectionEpoch::Unknown < ConnectionEpoch::At(0));
     }
 }
