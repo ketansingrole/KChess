@@ -1651,6 +1651,7 @@
       "effect": "command",
       "lifetime": "once",
       "events": [
+        "jobs:revised",
         "review:status"
       ],
       "replaySafe": true
@@ -1676,6 +1677,7 @@
       "effect": "command",
       "lifetime": "streams",
       "events": [
+        "jobs:revised",
         "review:status",
         "review:update"
       ],

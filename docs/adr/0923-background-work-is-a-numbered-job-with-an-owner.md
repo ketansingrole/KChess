@@ -31,8 +31,12 @@ should stop it, or which outcome won when a cancel and a completion crossed.
 - The tablebase and puzzle database downloads, game imports, Lichess and Chess.com syncs and
   the voice model install run as jobs. Their existing progress events and cancel calls stay
   as they were.
+- Each review is a job from the moment it is asked for or picked by the automatic pass until
+  it ends. A review that yields to a newer request goes back to queued and keeps its id;
+  cancelling it by id does what cancelling its key does. An automatic review stopped by power
+  or an online game is listed as cancelled, and the next pass lists a new one.
 
 ## Consequences
 - A frontend can list and cancel background work without knowing how each kind runs.
-- Reviews and readers join later. Reviews take engine time through the engine scheduler
-  (ADR 0924), so they become jobs without going through admission.
+- Readers join later. Reviews take engine time through the engine scheduler (ADR 0924), so
+  they are jobs without going through admission.

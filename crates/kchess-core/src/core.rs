@@ -215,10 +215,11 @@ fn chesscom(
     )
 }
 
-fn published_jobs(host: &Arc<dyn Host>) -> crate::jobs::Jobs {
+fn published_jobs(host: &Arc<dyn Host>, reviews: &Reviews) -> crate::jobs::Jobs {
     let jobs = crate::jobs::Jobs::default();
     let host = Arc::clone(host);
     jobs.publish_to(move |revised| host.emit(CoreEvent::JobsRevised(revised.clone())));
+    reviews.use_jobs(jobs.clone());
     jobs
 }
 
@@ -333,7 +334,7 @@ impl Core {
             voice_owner: Arc::new(AsyncMutex::new(None)),
             voice_model,
             tablebases,
-            jobs: published_jobs(&host),
+            jobs: published_jobs(&host, &reviews),
             admission: crate::admission::Admission::new(crate::admission::Budgets::for_cores(
                 kchess_host::env::cores(),
             )),

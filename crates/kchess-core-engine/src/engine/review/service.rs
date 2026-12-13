@@ -9,6 +9,7 @@ use tokio::sync::watch;
 
 use super::pump::{close_engine_locked, kick, review_status_of, schedule_recheck, send_status};
 use super::request::{account_in, empty_review, fairy_key, job_for, review_key};
+use super::run::listed;
 use super::{
     EngineSlot, IDLE, PendingReview, ReviewHost, ReviewRequest, ReviewStatus, ReviewStore, Reviews,
     Shared, State, StoredReview,
@@ -27,6 +28,7 @@ impl Reviews {
             shared: Arc::new(Shared {
                 engine: EngineSlot::new(ctx.clone(), IDLE),
                 tablebases: std::sync::OnceLock::new(),
+                jobs: std::sync::OnceLock::new(),
                 ctx,
                 storage,
                 state: Mutex::new(State::default()),
@@ -41,6 +43,15 @@ impl Reviews {
                 .ctx
                 .host
                 .log(Level::Warn, "review", "The tablebases were set twice.");
+        }
+    }
+
+    pub fn use_jobs(&self, jobs: crate::jobs::Jobs) {
+        if self.shared.jobs.set(jobs).is_err() {
+            self.shared
+                .ctx
+                .host
+                .log(Level::Warn, "review", "The jobs list was set twice.");
         }
     }
 
@@ -130,6 +141,7 @@ impl Reviews {
             if let Some(queued) = state.asked.iter().position(|other| other.key == key) {
                 state.asked.remove(queued);
             }
+            listed(s, &job);
             state.asked.insert(0, Arc::clone(&job));
             state.skipped.remove(&key);
             if state.cancelled.as_ref() == Some(&key) {
@@ -149,30 +161,7 @@ impl Reviews {
     }
 
     pub fn cancel_review(&self, key: &str) {
-        {
-            let mut state = lock(&self.shared.state);
-            let mut stopped = false;
-            for job in state.pending.iter().filter(|job| job.key == key) {
-                job.cancelled.store(true, Ordering::SeqCst);
-                stopped = true;
-            }
-            let asked = state.asked.len();
-            state.asked.retain(|job| job.key != key);
-            stopped |= state.asked.len() != asked;
-            if let Some(running) = state.running.clone()
-                && running.key == key
-            {
-                running.cancelled.store(true, Ordering::SeqCst);
-                stopped = true;
-                if let Some((_, token)) = &state.search {
-                    token.cancel();
-                }
-            }
-            if stopped {
-                state.cancelled = Some(key.to_string());
-            }
-        }
-        send_status(&self.shared);
+        cancel_key(&self.shared, key);
     }
 
     pub fn discard_account_reviews(&self, accounts: &[String]) {
@@ -250,4 +239,31 @@ impl Reviews {
         state.failed = None;
         state.waiting_background = 0;
     }
+}
+
+pub(super) fn cancel_key(s: &Shared, key: &str) {
+    {
+        let mut state = lock(&s.state);
+        let mut stopped = false;
+        for job in state.pending.iter().filter(|job| job.key == key) {
+            job.cancelled.store(true, Ordering::SeqCst);
+            stopped = true;
+        }
+        let asked = state.asked.len();
+        state.asked.retain(|job| job.key != key);
+        stopped |= state.asked.len() != asked;
+        if let Some(running) = state.running.clone()
+            && running.key == key
+        {
+            running.cancelled.store(true, Ordering::SeqCst);
+            stopped = true;
+            if let Some((_, token)) = &state.search {
+                token.cancel();
+            }
+        }
+        if stopped {
+            state.cancelled = Some(key.to_string());
+        }
+    }
+    send_status(s);
 }

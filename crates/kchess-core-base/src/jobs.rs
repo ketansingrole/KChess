@@ -302,6 +302,16 @@ impl Ticket {
         })
     }
 
+    pub fn wait(&self) -> bool {
+        self.jobs.update(self.id, |job| {
+            if job.phase != JobPhase::Running {
+                return false;
+            }
+            job.phase = JobPhase::Queued;
+            true
+        })
+    }
+
     pub fn progress(&self, done: u64, total: Option<u64>) {
         self.reporter().progress(done, total);
     }
@@ -331,6 +341,10 @@ impl Ticket {
 
     pub async fn cancelled(&self) {
         self.cancel.cancelled().await;
+    }
+
+    pub fn when_cancelled(&self) -> impl Future<Output = ()> + Send + 'static {
+        self.cancel.clone().cancelled_owned()
     }
 
     pub fn finish(mut self, result: &Result<(), CoreError>) -> JobPhase {
@@ -384,6 +398,7 @@ impl Drop for Ticket {
     fn drop(&mut self) {
         if !self.ended {
             self.end(JobPhase::Cancelled);
+            self.cancel.cancel();
         }
     }
 }

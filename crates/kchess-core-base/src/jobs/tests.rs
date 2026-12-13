@@ -275,3 +275,39 @@ fn a_running_job_that_cannot_stop_is_not_cancelled_but_a_queued_one_is() {
             .cancellable
     );
 }
+
+#[test]
+fn work_that_yields_waits_in_the_queue_and_starts_again() {
+    let jobs = Jobs::default();
+    let ticket = jobs.admit(JobKind::Review, JobOwner::Profile);
+    let id = ticket.id();
+    assert!(!ticket.wait());
+    assert!(ticket.start());
+    assert!(ticket.wait());
+    assert_eq!(phase_of(&jobs, id), Some(JobPhase::Queued));
+    assert!(ticket.start());
+    assert_eq!(ticket.finish(&Ok(())), JobPhase::Finished);
+}
+
+#[test]
+fn a_waiting_job_cancelled_never_starts_again() {
+    let jobs = Jobs::default();
+    let ticket = jobs.admit(JobKind::Review, JobOwner::Profile);
+    let id = ticket.id();
+    ticket.start();
+    ticket.wait();
+    assert!(jobs.cancel(id));
+    assert!(!ticket.start());
+    assert_eq!(phase_of(&jobs, id), Some(JobPhase::Cancelled));
+}
+
+#[tokio::test]
+async fn a_dropped_ticket_wakes_whoever_waits_for_its_cancel() {
+    let jobs = Jobs::default();
+    let ticket = jobs.admit(JobKind::Review, JobOwner::Profile);
+    let stopped = ticket.when_cancelled();
+    drop(ticket);
+    tokio::time::timeout(Duration::from_secs(1), stopped)
+        .await
+        .expect("the wait ends with the ticket");
+}

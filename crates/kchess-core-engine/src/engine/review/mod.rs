@@ -90,6 +90,7 @@ struct Job {
     cancelled: AtomicBool,
     discarded: AtomicBool,
     requested: u64,
+    listing: Mutex<Option<run::Listing>>,
 }
 
 #[derive(Default)]
@@ -115,6 +116,7 @@ struct State {
 struct Shared {
     ctx: EngineContext,
     tablebases: std::sync::OnceLock<crate::tablebase::Tablebases>,
+    jobs: std::sync::OnceLock<crate::jobs::Jobs>,
     engine: Arc<EngineSlot>,
     storage: ReviewStore,
     state: Mutex<State>,
