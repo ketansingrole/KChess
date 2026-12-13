@@ -773,3 +773,5 @@ the old one's status `Superseded by NNNN`.
 | [0920](0920-an-observer-reads-the-online-state-and-joins-a-running-check.md) | An observer reads the online state and joins a running check |
 | [0921](0921-windows-share-a-live-read-of-the-same-call.md) | Windows share a live read of the same call |
 | [0922](0922-the-online-page-follows-numbered-online-states.md) | The online page follows numbered online states |
+| [0923](0923-background-work-is-a-numbered-job-with-an-owner.md) | Background work is a numbered job with an owner |
+| [0924](0924-background-work-is-admitted-within-a-share-of-each-resource.md) | Background work is admitted within a share of each resource |

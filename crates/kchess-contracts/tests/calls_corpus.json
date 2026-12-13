@@ -444,6 +444,13 @@
     "answer": true
   },
   {
+    "method": "cancelJob",
+    "args": [
+      1
+    ],
+    "answer": true
+  },
+  {
     "method": "cancelOnline",
     "args": [],
     "answer": null
@@ -5124,6 +5131,14 @@
       ]
     ],
     "answer": 2
+  },
+  {
+    "method": "watchJobs",
+    "args": [],
+    "answer": {
+      "revision": 0,
+      "value": []
+    }
   },
   {
     "method": "watchNetwork",

@@ -19,6 +19,7 @@ pub mod crashes;
 pub mod interface_language;
 #[cfg(any(test, feature = "test-support"))]
 mod jitter;
+pub mod jobs;
 pub mod lichess_engines;
 pub mod live;
 pub mod loading;

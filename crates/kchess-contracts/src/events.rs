@@ -44,6 +44,7 @@ impl EventPayload for ProfileChange {}
 impl EventPayload for AlertOwner {}
 impl EventPayload for NetworkState {}
 impl EventPayload for Revised<NetworkState> {}
+impl EventPayload for Revised<Vec<crate::types::Job>> {}
 impl EventPayload for crate::host::HostAsk {}
 
 macro_rules! core_events {
@@ -119,6 +120,7 @@ core_events! {
     AlertsOwner = "alerts:owner" (AlertOwner),
     Network = "network:changed" (NetworkState),
     NetworkRevised = "network:revised" (Revised<NetworkState>),
+    JobsRevised = "jobs:revised" (Revised<Vec<crate::types::Job>>),
     HostRequest = "host:request" (crate::host::HostAsk),
 }
 

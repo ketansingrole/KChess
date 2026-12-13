@@ -190,3 +190,82 @@ async fn your_endgames_list_the_wins_your_moves_gave_away() {
     assert_eq!(found["endgames"][1]["number"], 1);
     core.close().await;
 }
+
+async fn job_phase(core: &Core) -> Option<String> {
+    let jobs = core
+        .call("watchJobs", vec![])
+        .await
+        .expect("lists the jobs");
+    jobs["value"]
+        .as_array()
+        .expect("a list")
+        .iter()
+        .find(|job| job["kind"] == "tablebaseDownload")
+        .map(|job| job["phase"]["state"].as_str().expect("a state").to_string())
+}
+
+#[tokio::test]
+async fn a_tablebase_download_is_a_job_that_can_be_cancelled_by_its_id() {
+    let profile = tempfile::tempdir().unwrap();
+    let lichess = fixtures::serve(|_| Reply::Hang).await;
+    let host = support::host();
+    let config = Config {
+        test: Some(TestSwitches {
+            lichess_origin: Some(lichess.base.clone()),
+            ..TestSwitches::default()
+        }),
+        ..Config::new(profile.path().to_path_buf())
+    };
+    let core = Arc::new(Core::open(config, host.clone()).expect("opens"));
+    assert_eq!(job_phase(&core).await, None);
+
+    let installing = {
+        let core = Arc::clone(&core);
+        tokio::spawn(async move { core.call("tablebaseInstall", vec![]).await })
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while lichess.requests().is_empty() {
+            tokio::task::yield_now().await;
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the download starts");
+    assert_eq!(job_phase(&core).await.as_deref(), Some("running"));
+
+    let jobs = core
+        .call("watchJobs", vec![])
+        .await
+        .expect("lists the jobs");
+    let id = jobs["value"][0]["id"].clone();
+    assert_eq!(
+        core.call("cancelJob", vec![id.clone()])
+            .await
+            .expect("cancels"),
+        json!(true)
+    );
+    tokio::time::timeout(std::time::Duration::from_secs(10), installing)
+        .await
+        .expect("the download stops")
+        .expect("joins")
+        .expect("a cancelled download answers its status");
+    assert_eq!(job_phase(&core).await.as_deref(), Some("cancelled"));
+    assert_eq!(
+        core.call("cancelJob", vec![id]).await.expect("answers"),
+        json!(false)
+    );
+
+    let phases: Vec<String> = host
+        .named("jobs:revised")
+        .iter()
+        .filter_map(|revised| {
+            revised["value"][0]["phase"]["state"]
+                .as_str()
+                .map(String::from)
+        })
+        .collect();
+    assert_eq!(phases.first().map(String::as_str), Some("queued"));
+    assert_eq!(phases.last().map(String::as_str), Some("cancelled"));
+    assert!(phases.iter().any(|phase| phase == "cancelling"));
+    core.close().await;
+}

@@ -10,6 +10,7 @@ use kchess_hack as _;
 
 pub(crate) mod ai;
 pub mod application;
+mod background;
 pub(crate) mod core;
 pub(crate) mod downloads;
 pub(crate) mod facade;
@@ -20,7 +21,7 @@ pub(crate) mod themes;
 #[cfg(test)]
 use kchess_core_base::test_host;
 pub(crate) use kchess_core_base::{
-    capabilities, connectivity, disk, download, ids, panics, secrets, sources, zst,
+    admission, capabilities, connectivity, disk, download, ids, jobs, panics, secrets, sources, zst,
 };
 pub use kchess_core_base::{
     connection, host, loopback, net, power, profile_lock, record, tasks, time,

@@ -25,6 +25,8 @@ core_api! {
         TablebaseInstall = "tablebaseInstall" fn tablebase_install(
         ) -> crate::types::TablebaseStatus;
         TablebaseCancel = "tablebaseCancel" fn tablebase_cancel() -> ();
+        WatchJobs = "watchJobs" fn watch_jobs() -> crate::types::Revised<Vec<crate::types::Job>>;
+        CancelJob = "cancelJob" fn cancel_job(id: crate::types::JobId) -> bool;
         #[writes(Tablebases)]
         TablebaseDelete = "tablebaseDelete" fn tablebase_delete() -> crate::types::TablebaseStatus;
         LichessStudies = "lichessStudies" fn lichess_studies(

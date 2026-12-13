@@ -284,6 +284,16 @@
       "events": [],
       "replaySafe": true
     },
+    "cancelJob": {
+      "authority": "core",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "jobs:revised"
+      ],
+      "replaySafe": true,
+      "note": "answers whether the job was still queued or running; the job's own terminal phase arrives as jobs:revised"
+    },
     "cancelOnline": {
       "authority": "lichess",
       "effect": "command",
@@ -604,7 +614,8 @@
       "effect": "command",
       "lifetime": "once",
       "events": [
-        "gamedb:progress"
+        "gamedb:progress",
+        "jobs:revised"
       ],
       "replaySafe": true
     },
@@ -679,6 +690,7 @@
       "lifetime": "streams",
       "events": [
         "gamedb:progress",
+        "jobs:revised",
         "profile:changed"
       ],
       "replaySafe": false
@@ -2054,6 +2066,7 @@
       "effect": "command",
       "lifetime": "once",
       "events": [
+        "jobs:revised",
         "tablebase:progress"
       ],
       "replaySafe": true,
@@ -2073,6 +2086,7 @@
       "effect": "command",
       "lifetime": "streams",
       "events": [
+        "jobs:revised",
         "profile:changed",
         "tablebase:progress"
       ],
@@ -2381,6 +2395,16 @@
       "replaySafe": true,
       "note": "same as watchPlayersGames: new parallel session per call, old connection's sessions are forgotten on disconnect"
     },
+    "watchJobs": {
+      "authority": "core",
+      "effect": "query",
+      "lifetime": "streams",
+      "events": [
+        "jobs:revised"
+      ],
+      "replaySafe": true,
+      "note": "answers the background jobs with their revision; later revisions arrive as jobs:revised"
+    },
     "watchNetwork": {
       "authority": "host",
       "effect": "query",
@@ -2447,6 +2471,10 @@
       "audience": "one chosen client",
       "catchUp": null,
       "note": "sent to every client when none is chosen; the first answer wins"
+    },
+    "jobs:revised": {
+      "audience": "every client",
+      "catchUp": "watchJobs"
     },
     "network:changed": {
       "audience": "every client",

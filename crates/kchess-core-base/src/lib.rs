@@ -8,6 +8,7 @@
 
 use kchess_hack as _;
 
+pub mod admission;
 pub mod archive;
 pub mod cache;
 pub mod capabilities;
@@ -19,6 +20,7 @@ pub mod download;
 pub mod external_engine;
 pub mod host;
 pub mod ids;
+pub mod jobs;
 pub mod loopback;
 pub mod meter;
 pub mod net;
