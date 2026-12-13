@@ -237,4 +237,20 @@ mod tests {
         assert_eq!(reason(black_stalemated), None);
         assert_eq!(reason(black_mated), None);
     }
+
+    #[test]
+    fn a_three_check_position_repeats_only_with_the_same_checks_left() {
+        let start = "7k/8/8/8/8/8/8/R3K3 w - - 0 1";
+        let checking_twice = [
+            "a1a8", "h8h7", "a8a1", "h7h8", "a1a8", "h8h7", "a8a1", "h7h8",
+        ];
+        assert_eq!(
+            setup_draw_reason(Variant::Standard, start, &checking_twice),
+            Some(said::THREEFOLD_REPETITION)
+        );
+        assert_eq!(
+            setup_draw_reason(Variant::ThreeCheck, start, &checking_twice),
+            None
+        );
+    }
 }
