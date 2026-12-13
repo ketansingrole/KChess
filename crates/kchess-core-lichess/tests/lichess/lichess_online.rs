@@ -801,3 +801,41 @@ async fn a_second_window_checking_for_a_game_leaves_the_first_windows_challenge_
     assert_eq!(fixture.to("/api/challenge/AbCd1234/cancel").len(), 1);
     online.close();
 }
+
+#[tokio::test]
+async fn two_windows_checking_at_once_share_one_check() {
+    let (open, gate) = tokio::sync::watch::channel(false);
+    let fixture = serve(move |seen| match (seen.method.as_str(), seen.path()) {
+        (_, "/api/account/playing") => Reply::Gated(
+            gate.clone(),
+            Box::new(Reply::Json(200, json!({ "nowPlaying": [] }).to_string())),
+        ),
+        (_, "/api/challenge") => Reply::Json(200, json!({ "in": [], "out": [] }).to_string()),
+        _ => Reply::Hang,
+    })
+    .await;
+    let (host, store, tokens) = rig(&[("Alice", true)]);
+    let online = session(&fixture.base, &host, &store, &tokens);
+
+    let first = tokio::spawn({
+        let online = online.clone();
+        async move { online.resume().await }
+    });
+    fixture.requested("/api/account/playing", 1).await;
+    let second = tokio::spawn({
+        let online = online.clone();
+        async move { online.resume().await }
+    });
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    open.send(true).unwrap();
+
+    let first = first.await.unwrap().expect("the first window's check");
+    let second = second.await.unwrap().expect("the second window's check");
+    assert_eq!(first, None);
+    assert_eq!(second, None);
+    assert_eq!(fixture.to("/api/account/playing").len(), 1);
+
+    online.resume().await.expect("a later check");
+    assert_eq!(fixture.to("/api/account/playing").len(), 2);
+    online.close();
+}

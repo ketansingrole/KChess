@@ -15,6 +15,10 @@ use super::super::challenges::ChallengeInbox;
 use crate::host::Host;
 use crate::lichess::stream::Backoff;
 
+pub(crate) type Resuming = futures_util::future::Shared<
+    futures_util::future::BoxFuture<'static, kchess_contracts::error::Result<Option<Resumed>>>,
+>;
+
 pub(crate) const MAX_RECONNECTS: u32 = 6;
 pub(crate) const ONGOING_DEBOUNCE: Duration = Duration::from_millis(750);
 pub(crate) const PRESENCE_TTL: Duration = Duration::from_millis(4000);
@@ -53,6 +57,9 @@ pub(crate) struct State {
     pub(crate) pending_challenge: Option<String>,
     pub(crate) epoch: u64,
     pub(crate) resume_attempt: u64,
+    pub(crate) resuming: Option<(u64, Resuming)>,
+    pub(crate) reported:
+        kchess_contracts::types::Revised<Option<kchess_contracts::types::OnlineConnection>>,
     pub(crate) attach_generation: u64,
     pub(crate) attaching_account: String,
     pub(crate) attaching_game: String,
@@ -218,6 +225,11 @@ impl State {
             pending_challenge: None,
             epoch: 0,
             resume_attempt: 0,
+            resuming: None,
+            reported: kchess_contracts::types::Revised {
+                revision: 0,
+                value: None,
+            },
             attach_generation: 0,
             attaching_account: String::new(),
             attaching_game: String::new(),

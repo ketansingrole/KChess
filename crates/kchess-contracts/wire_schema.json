@@ -5944,7 +5944,13 @@
     "watchNetwork": {
       "params": [],
       "answer": {
-        "$ref": "#/$defs/Revised"
+        "$ref": "#/$defs/RevisedNetworkState"
+      }
+    },
+    "watchOnline": {
+      "params": [],
+      "answer": {
+        "$ref": "#/$defs/RevisedNullable_OnlineConnection"
       }
     },
     "watchPlayersGames": {
@@ -5999,7 +6005,7 @@
       "$ref": "#/$defs/NetworkState"
     },
     "network:revised": {
-      "$ref": "#/$defs/Revised"
+      "$ref": "#/$defs/RevisedNetworkState"
     },
     "online:assistance": {
       "$ref": "#/$defs/Assistance"
@@ -6025,6 +6031,9 @@
           "type": "null"
         }
       ]
+    },
+    "online:revised": {
+      "$ref": "#/$defs/RevisedNullable_OnlineConnection"
     },
     "online:state": {
       "$ref": "#/$defs/OnlineConnection"
@@ -15339,7 +15348,7 @@
         "summary"
       ]
     },
-    "Revised": {
+    "RevisedNetworkState": {
       "type": "object",
       "properties": {
         "revision": {
@@ -15354,6 +15363,29 @@
       "required": [
         "revision",
         "value"
+      ]
+    },
+    "RevisedNullable_OnlineConnection": {
+      "type": "object",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OnlineConnection"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "revision"
       ]
     },
     "RunBest": {
@@ -23138,6 +23170,30 @@
         },
         "required": [
           "results"
+        ]
+      },
+      "RevisedNullable_OnlineConnection": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          },
+          "value": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/OnlineConnection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "revision",
+          "value"
         ]
       },
       "ServerChatLine": {

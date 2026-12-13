@@ -373,3 +373,42 @@ async fn a_move_made_on_a_board_lichess_has_moved_past_is_refused() {
         ]
     );
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_window_reading_the_online_state_asks_lichess_nothing() {
+    let mut open = Vec::new();
+    let fixture = serve(move |seen| match (seen.method.as_str(), seen.path()) {
+        ("GET", "/api/stream/event") => {
+            let (sender, stream) = tokio::sync::mpsc::unbounded_channel();
+            open.push(sender);
+            Reply::Stream(stream)
+        }
+        (_, "/api/account/playing") => Reply::Json(200, json!({ "nowPlaying": [] }).to_string()),
+        (_, "/api/challenge") => Reply::Json(200, json!({ "in": [], "out": [] }).to_string()),
+        _ => Reply::Hang,
+    })
+    .await;
+    let profile = signed_in::open(&fixture.base).await;
+    let core = &profile.core;
+    let cold = core.call("watchOnline", vec![]).await.unwrap();
+    assert_eq!(cold, json!({ "revision": 0, "value": null }));
+    assert!(fixture.requests().is_empty());
+
+    core.call("resumeOnline", vec![]).await.unwrap();
+    let asked = fixture.requests().len();
+    let watched = core.call("watchOnline", vec![]).await.unwrap();
+    let again = core.call("watchOnline", vec![]).await.unwrap();
+    assert_eq!(watched, again);
+    assert_eq!(fixture.requests().len(), asked);
+    let last = profile
+        .events()
+        .into_iter()
+        .rev()
+        .find(|(name, _)| name == "online:revised")
+        .map(|(_, revised)| revised)
+        .expect("each state is numbered");
+    assert_eq!(watched, last);
+    assert!(watched["revision"].as_u64().unwrap() > 0);
+    assert_eq!(watched["value"]["phase"], json!("idle"));
+    core.close().await;
+}

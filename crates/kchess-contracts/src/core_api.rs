@@ -256,6 +256,7 @@ core_api! {
         ) -> StartResult;
         ResumeOnline = "resumeOnline" fn resume_online() -> Option<Resumed>;
         AssistanceStatus = "assistanceStatus" fn assistance_status() -> crate::types::Assistance;
+        WatchOnline = "watchOnline" fn watch_online() -> crate::types::Revised<Option<crate::types::OnlineConnection>>;
         CancelOnline = "cancelOnline" fn cancel_online() -> ();
         PlayOnline = "playOnline" fn play_online(
             id: GameId,

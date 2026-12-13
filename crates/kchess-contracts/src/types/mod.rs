@@ -228,6 +228,7 @@ pub struct NetworkState {
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "Revised{T}")]
 pub struct Revised<T> {
     pub revision: u64,
     pub value: T,

@@ -2391,6 +2391,16 @@
       "replaySafe": true,
       "note": "answers the state with its revision; later revisions arrive as network:revised"
     },
+    "watchOnline": {
+      "authority": "core",
+      "effect": "query",
+      "lifetime": "streams",
+      "events": [
+        "online:revised"
+      ],
+      "replaySafe": true,
+      "note": "answers the last online state with its revision and asks Lichess nothing; later revisions arrive as online:revised"
+    },
     "watchPlayersGames": {
       "authority": "lichess",
       "effect": "command",
@@ -2469,6 +2479,10 @@
     "online:rechecked": {
       "audience": "every client",
       "catchUp": "resumeOnline"
+    },
+    "online:revised": {
+      "audience": "every client",
+      "catchUp": "watchOnline"
     },
     "online:state": {
       "audience": "every client",

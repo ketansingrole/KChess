@@ -4,6 +4,8 @@ use serde_json::Value;
 
 use std::sync::Arc;
 
+use futures_util::FutureExt;
+
 use crate::host::Level;
 use crate::lichess::client::Auth;
 use kchess_contracts::error::{CoreError, ErrorKind, Result as CoreResult};
@@ -191,15 +193,37 @@ impl OnlineSession {
     }
 
     pub async fn resume(&self) -> CoreResult<Option<Resumed>> {
-        let attempt = {
+        let check = {
             let mut st = self.st();
-            st.attach_generation += 1;
-            st.attaching_account.clear();
-            st.attaching_game.clear();
-            st.resume_attempt += 1;
-            st.recovery_unverified = true;
-            st.resume_attempt
+            match &st.resuming {
+                Some((attempt, check)) if *attempt == st.resume_attempt => check.clone(),
+                _ => {
+                    st.attach_generation += 1;
+                    st.attaching_account.clear();
+                    st.attaching_game.clear();
+                    st.resume_attempt += 1;
+                    st.recovery_unverified = true;
+                    let attempt = st.resume_attempt;
+                    let this = self.clone();
+                    let check = async move {
+                        let found = this.resume_attempt(attempt).await;
+                        let mut st = this.st();
+                        if st.resuming.as_ref().is_some_and(|(at, _)| *at == attempt) {
+                            st.resuming = None;
+                        }
+                        found
+                    }
+                    .boxed()
+                    .shared();
+                    st.resuming = Some((attempt, check.clone()));
+                    check
+                }
+            }
         };
+        check.await
+    }
+
+    async fn resume_attempt(&self, attempt: u64) -> CoreResult<Option<Resumed>> {
         let mut checking = Checking {
             began: self.st().elsewhere_changes,
             ..Checking::default()
