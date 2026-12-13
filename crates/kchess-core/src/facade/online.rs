@@ -54,6 +54,10 @@ impl OnlineApi for Core {
         Ok(self.services.online().revised())
     }
 
+    async fn watch_online_game(&self) -> Result<Revised<kchess_contracts::types::GameFacts>> {
+        Ok(self.services.online().game())
+    }
+
     async fn cancel_online(&self) -> Result<()> {
         self.services.online().cancel();
         Ok(())

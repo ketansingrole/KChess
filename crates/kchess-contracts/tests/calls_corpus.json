@@ -5159,6 +5159,28 @@
     }
   },
   {
+    "method": "watchOnlineGame",
+    "args": [],
+    "answer": {
+      "revision": 0,
+      "value": {
+        "phase": "idle",
+        "id": "",
+        "account": "",
+        "moves": [],
+        "color": "white",
+        "opponent": {
+          "id": "core-opponent"
+        },
+        "result": "",
+        "rated": false,
+        "opponentGone": false,
+        "drawOffer": "none",
+        "takebackOffer": "none"
+      }
+    }
+  },
+  {
     "method": "watchPlayersGames",
     "args": [
       [

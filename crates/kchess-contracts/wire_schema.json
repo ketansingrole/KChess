@@ -5975,6 +5975,12 @@
         "$ref": "#/$defs/RevisedNullable_OnlineConnection"
       }
     },
+    "watchOnlineGame": {
+      "params": [],
+      "answer": {
+        "$ref": "#/$defs/RevisedGameFacts"
+      }
+    },
     "watchPlayersGames": {
       "params": [
         {
@@ -6031,6 +6037,9 @@
     },
     "network:revised": {
       "$ref": "#/$defs/RevisedNetworkState"
+    },
+    "online-game:revised": {
+      "$ref": "#/$defs/RevisedGameFacts"
     },
     "online:assistance": {
       "$ref": "#/$defs/Assistance"
@@ -10401,6 +10410,59 @@
         "reason"
       ]
     },
+    "GameFacts": {
+      "type": "object",
+      "properties": {
+        "phase": {
+          "$ref": "#/$defs/GamePhase"
+        },
+        "id": {
+          "type": "string"
+        },
+        "account": {
+          "type": "string"
+        },
+        "moves": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "color": {
+          "$ref": "#/$defs/ColorName"
+        },
+        "opponent": {
+          "$ref": "#/$defs/Said"
+        },
+        "result": {
+          "type": "string"
+        },
+        "rated": {
+          "type": "boolean"
+        },
+        "opponentGone": {
+          "type": "boolean"
+        },
+        "drawOffer": {
+          "$ref": "#/$defs/Offer"
+        },
+        "takebackOffer": {
+          "$ref": "#/$defs/Offer"
+        }
+      },
+      "required": [
+        "phase",
+        "id",
+        "account",
+        "moves",
+        "color",
+        "opponent",
+        "rated",
+        "opponentGone",
+        "drawOffer",
+        "takebackOffer"
+      ]
+    },
     "GameFull": {
       "type": "object",
       "properties": {
@@ -10605,6 +10667,16 @@
       "required": [
         "offset",
         "limit"
+      ]
+    },
+    "GamePhase": {
+      "type": "string",
+      "enum": [
+        "idle",
+        "seeking",
+        "playing",
+        "finished",
+        "disconnected"
       ]
     },
     "GameRecord": {
@@ -13112,6 +13184,14 @@
         "games"
       ]
     },
+    "Offer": {
+      "type": "string",
+      "enum": [
+        "none",
+        "mine",
+        "theirs"
+      ]
+    },
     "OngoingGame": {
       "type": "object",
       "properties": {
@@ -15560,6 +15640,23 @@
           "items": {
             "$ref": "#/$defs/Job"
           }
+        }
+      },
+      "required": [
+        "revision",
+        "value"
+      ]
+    },
+    "RevisedGameFacts": {
+      "type": "object",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "value": {
+          "$ref": "#/$defs/GameFacts"
         }
       },
       "required": [
@@ -22271,6 +22368,60 @@
           "name",
           "federation",
           "inactive"
+        ]
+      },
+      "GameFacts": {
+        "type": "object",
+        "properties": {
+          "phase": {
+            "$ref": "#/$defs/GamePhase"
+          },
+          "id": {
+            "type": "string"
+          },
+          "account": {
+            "type": "string"
+          },
+          "moves": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "color": {
+            "$ref": "#/$defs/ColorName"
+          },
+          "opponent": {
+            "$ref": "#/$defs/Said"
+          },
+          "result": {
+            "type": "string"
+          },
+          "rated": {
+            "type": "boolean"
+          },
+          "opponentGone": {
+            "type": "boolean"
+          },
+          "drawOffer": {
+            "$ref": "#/$defs/Offer"
+          },
+          "takebackOffer": {
+            "$ref": "#/$defs/Offer"
+          }
+        },
+        "required": [
+          "phase",
+          "id",
+          "account",
+          "moves",
+          "color",
+          "opponent",
+          "result",
+          "rated",
+          "opponentGone",
+          "drawOffer",
+          "takebackOffer"
         ]
       },
       "GameFull": {

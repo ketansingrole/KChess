@@ -1,3 +1,4 @@
+pub(crate) mod game;
 pub(crate) mod ongoing;
 pub(crate) mod requests;
 pub mod session;

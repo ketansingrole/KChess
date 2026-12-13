@@ -81,6 +81,7 @@ impl OnlineSession {
                 state_hook: Mutex::new(None),
                 state_hook_turn: Mutex::new(()),
                 assistance_reported: Mutex::new(None),
+                game: Mutex::new(super::game::Followed::new()),
             }),
         }
     }
@@ -94,7 +95,11 @@ impl OnlineSession {
     }
 
     fn emit(&self, event: CoreEvent) {
+        let followed = lock(&self.inner.game).follow(&event, kchess_host::now_ms());
         self.inner.host.emit(event);
+        if let Some(revised) = followed {
+            self.inner.host.emit(CoreEvent::OnlineGameRevised(revised));
+        }
     }
 
     fn log(&self, level: Level, message: String) {
@@ -156,6 +161,10 @@ impl OnlineSession {
         };
         self.emit(CoreEvent::OnlineState(payload));
         self.emit(CoreEvent::OnlineRevised(revised));
+    }
+
+    pub fn game(&self) -> Revised<kchess_contracts::types::GameFacts> {
+        lock(&self.inner.game).revised()
     }
 
     pub fn revised(&self) -> Revised<Option<OnlineConnection>> {

@@ -554,3 +554,124 @@ async fn a_live_game_stops_the_analysis_running_and_refuses_another() {
     );
     core.close().await;
 }
+
+fn observed_by_a_window(events: &[(String, serde_json::Value)]) -> serde_json::Value {
+    use kchess_domain::online_game::connection::OnlineConnection;
+    use kchess_domain::online_game::model::{Ctx, Model};
+    use kchess_domain::online_game::server::ServerEvent;
+    let ctx = Ctx {
+        now: 0.0,
+        active_account: "Alice".into(),
+        chat_enabled: false,
+    };
+    let mut model = Model::idle();
+    for (name, payload) in events {
+        match name.as_str() {
+            "online:event" => {
+                let event: ServerEvent = serde_json::from_value(payload.clone()).unwrap();
+                model.event(&event, &ctx);
+            }
+            "online:state" => {
+                let report: OnlineConnection = serde_json::from_value(payload.clone()).unwrap();
+                model.connection(&report, &ctx);
+            }
+            _ => {}
+        }
+    }
+    serde_json::to_value(model.facts()).unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_core_follows_the_game_as_a_window_reading_the_same_stream_does() {
+    let games = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let streams = games.clone();
+    let mut open = Vec::new();
+    let fixture = serve(move |seen| match (seen.method.as_str(), seen.path()) {
+        ("GET", "/api/stream/event") => {
+            let (sender, stream) = tokio::sync::mpsc::unbounded_channel();
+            open.push(sender);
+            Reply::Stream(stream)
+        }
+        ("GET", "/api/board/game/stream/AbCd1234") => {
+            let (sender, stream) = tokio::sync::mpsc::unbounded_channel::<String>();
+            streams.lock().unwrap().push(sender);
+            Reply::Stream(stream)
+        }
+        (_, "/api/account/playing") => Reply::Json(
+            200,
+            json!({ "nowPlaying": [{ "gameId": "AbCd1234", "speed": "rapid" }] }).to_string(),
+        ),
+        ("POST", _) => Reply::Json(200, json!({ "ok": true }).to_string()),
+        _ => Reply::Hang,
+    })
+    .await;
+    let profile = signed_in::open(&fixture.base).await;
+    let core = &profile.core;
+    let before = core.call("watchOnlineGame", vec![]).await.unwrap();
+    assert_eq!(before["revision"], json!(0));
+    assert_eq!(before["value"]["phase"], json!("idle"));
+    core.call("resumeOnline", vec![]).await.unwrap();
+    let full = json!({
+        "type": "gameFull",
+        "id": "AbCd1234",
+        "rated": true,
+        "variant": { "key": "standard", "name": "Standard" },
+        "speed": "rapid",
+        "white": { "id": "alice", "name": "Alice", "rating": 1500 },
+        "black": { "id": "bob", "name": "Bob", "rating": 1500 },
+        "initialFen": "startpos",
+        "clock": { "initial": 600000, "increment": 0 },
+        "state": { "type": "gameState", "moves": "e2e4 e7e5", "wtime": 600000,
+                   "btime": 600000, "winc": 0, "binc": 0, "status": "started" },
+    });
+    let ended = json!({
+        "type": "gameState", "moves": "e2e4 e7e5 g1f3", "wtime": 590000, "btime": 600000,
+        "winc": 0, "binc": 0, "status": "resign", "winner": "white",
+    });
+    let stream = async {
+        loop {
+            if let Some(stream) = games.lock().unwrap().first() {
+                return stream.clone();
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    };
+    let stream = tokio::time::timeout(std::time::Duration::from_secs(5), stream)
+        .await
+        .expect("the game stream opens");
+    let followed = |moves: usize, phase: &'static str| async move {
+        loop {
+            let game = core.call("watchOnlineGame", vec![]).await.unwrap();
+            if game["value"]["moves"].as_array().map(Vec::len) == Some(moves)
+                && game["value"]["phase"] == json!(phase)
+            {
+                return game;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    };
+    stream.send(format!("{full}\n")).unwrap();
+    let playing = tokio::time::timeout(std::time::Duration::from_secs(5), followed(2, "playing"))
+        .await
+        .expect("the core follows the game");
+    assert_eq!(playing["value"]["id"], json!("AbCd1234"));
+    assert_eq!(playing["value"]["color"], json!("white"));
+    assert_eq!(playing["value"]["rated"], json!(true));
+    assert_eq!(playing["value"], observed_by_a_window(&profile.events()));
+
+    stream.send(format!("{ended}\n")).unwrap();
+    let finished = tokio::time::timeout(std::time::Duration::from_secs(5), followed(3, "finished"))
+        .await
+        .expect("the core follows the game to its end");
+    assert!(finished["revision"].as_u64() > playing["revision"].as_u64());
+    assert_eq!(finished["value"], observed_by_a_window(&profile.events()));
+    let last = profile
+        .events()
+        .into_iter()
+        .rev()
+        .find(|(name, _)| name == "online-game:revised")
+        .map(|(_, revised)| revised)
+        .expect("each change is numbered");
+    assert_eq!(last, finished);
+    core.close().await;
+}

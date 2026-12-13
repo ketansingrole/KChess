@@ -23,7 +23,7 @@ pub use kchess_domain::misc::documents::JoinedTournament;
 pub use kchess_domain::named::Named;
 pub use kchess_domain::online_game::connection::{Lane, OnlineConnection, OnlinePhase};
 pub use kchess_domain::online_game::model::{
-    CHAT_ROOMS, ChatRoom, ONLINE_ACTIONS, OnlineAction, Resumed,
+    CHAT_ROOMS, ChatRoom, GameFacts, ONLINE_ACTIONS, OnlineAction, Resumed,
 };
 pub use kchess_domain::records::challenge::{
     CHALLENGE_COLORS, ChallengeColor, ChallengeDirection, ChallengeInfo, OnlineOptions, PlayerRef,

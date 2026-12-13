@@ -121,6 +121,27 @@ pub struct Model {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct GameFacts {
+    pub phase: GamePhase,
+    pub id: String,
+    pub account: String,
+    pub moves: Vec<String>,
+    #[serde(with = "color::by_name")]
+    #[schemars(with = "color::ColorName")]
+    pub color: Color,
+    #[serde(deserialize_with = "crate::said::or_text")]
+    pub opponent: Said,
+    #[serde(default, with = "crate::result::empty_as_none")]
+    #[schemars(with = "String")]
+    pub result: Option<GameResult>,
+    pub rated: bool,
+    pub opponent_gone: bool,
+    pub draw_offer: Offer,
+    pub takeback_offer: Offer,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct ChatEntry {
     pub user: Option<String>,
     pub text: Option<String>,
@@ -526,6 +547,22 @@ impl Model {
             fen: (variant.is_none() && game.setup.fen != INITIAL_FEN)
                 .then(|| game.setup.fen.clone()),
         })
+    }
+
+    pub fn facts(&self) -> GameFacts {
+        GameFacts {
+            phase: self.online_phase,
+            id: self.online_id.clone(),
+            account: self.online_account.clone(),
+            moves: self.online_moves.clone(),
+            color: self.online_color,
+            opponent: self.online_opponent.clone(),
+            result: self.online_result,
+            rated: self.online_game_rated,
+            opponent_gone: self.opponent_gone,
+            draw_offer: self.draw_offer,
+            takeback_offer: self.takeback_offer,
+        }
     }
 
     pub fn starting() -> Model {

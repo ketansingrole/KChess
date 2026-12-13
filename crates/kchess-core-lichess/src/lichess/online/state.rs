@@ -270,6 +270,7 @@ pub(crate) struct Inner {
     pub(crate) state_hook: Mutex<Option<StateHook>>,
     pub(crate) state_hook_turn: Mutex<()>,
     pub(crate) assistance_reported: Mutex<Option<kchess_contracts::types::Assistance>>,
+    pub(crate) game: Mutex<super::game::Followed>,
 }
 
 #[derive(Clone)]
