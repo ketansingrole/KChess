@@ -33,6 +33,10 @@ that study and chapter unlinks the board from them: `AnalysisPage::persist_study
 rather than overwriting the other window's moves or having every later save refused.
 `AnalysisPage::close_study` writes the board again when an edit landed while it saved, but stops,
 keeping the board, once the board is no longer linked to its study: that copy is not written.
+Opening anything else on the board (`replace_read`) waits the same way (`settle_study`) while
+the board holds study edits not yet saved, or a save not yet answered, rather than replacing the
+board under a save that may be refused: a refused save leaves an unsaved copy, and the board asks
+before replacing it, as it does for any unsaved board.
 
 before a downloaded cloud copy is kept, the Studies page
 saves the board's own edits first (`kchess_ui_board::analysis::save_study`) and waits for that

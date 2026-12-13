@@ -4,6 +4,12 @@ use kchess_contracts::CoreError;
 use kchess_contracts::types::{StudyCommandFields, StudyCommandResult};
 use kchess_ui::text;
 
+pub(crate) enum Settled<T> {
+    Saved(T),
+    Moved,
+    Kept,
+}
+
 impl AnalysisPage {
     pub(super) fn persist_study(&mut self, cx: &mut Context<Self>) -> Option<StudySave> {
         self.study_save.cancel();
@@ -46,10 +52,7 @@ impl AnalysisPage {
                             && this.study == study
                             && this.chapter == chapter =>
                     {
-                        this.study.clear();
-                        this.chapter.clear();
-                        this.study_pgn.clear();
-                        this.study_error = Some(STALE_COPY.into());
+                        this.keep_stale_copy();
                     }
                     Err(cause) if this.study == study && this.chapter == chapter => {
                         if this.study_pgn == text {
@@ -67,19 +70,85 @@ impl AnalysisPage {
         Some(answer)
     }
 
+    fn keep_stale_copy(&mut self) {
+        self.study.clear();
+        self.chapter.clear();
+        self.study_pgn.clear();
+        self.study_error = Some(STALE_COPY.into());
+    }
+
+    fn pending_write(&mut self, cx: &mut Context<Self>) -> Option<StudySave> {
+        self.persist_study(cx)
+            .or_else(|| self.study_writing.as_ref().map(|(_, save)| save.clone()))
+    }
+
+    pub(crate) fn study_writes_pending(&self) -> bool {
+        self.unsaved_study_edits() || self.study_writing.is_some()
+    }
+
     pub(crate) fn flush_study(
         &mut self,
         cx: &mut Context<Self>,
     ) -> impl Future<Output = Result<(), Said>> + 'static + use<> {
-        let save = self
-            .persist_study(cx)
-            .or_else(|| self.study_writing.as_ref().map(|(_, save)| save.clone()));
+        let save = self.pending_write(cx);
         async move {
             match save {
                 Some(save) => save.await.map(|_| ()).map_err(|cause| cause.said),
                 None => Ok(()),
             }
         }
+    }
+
+    pub(crate) fn settle_study<T: 'static>(
+        &mut self,
+        cx: &mut Context<Self>,
+        saved: impl FnOnce(&mut Self, &mut Context<Self>) -> T + 'static,
+    ) -> Task<Settled<T>> {
+        use std::ops::ControlFlow::{Break, Continue};
+        let mut write = self.pending_write(cx);
+        let navigation = self.navigation;
+        let mut saved = Some(saved);
+        cx.spawn(async move |this, cx| {
+            loop {
+                let written = match write {
+                    Some(write) => write.await.map(|_| ()),
+                    None => Ok(()),
+                };
+                let next = this.update(cx, |this, cx| match written {
+                    _ if this.navigation != navigation => Break(Settled::Moved),
+                    Ok(()) if this.root.pgn_text() != this.study_pgn => {
+                        let again = this.pending_write(cx);
+                        if this.root.pgn_text() == this.study_pgn {
+                            Continue(again)
+                        } else {
+                            cx.notify();
+                            Break(Settled::Kept)
+                        }
+                    }
+                    Ok(()) => match saved.take() {
+                        Some(saved) => Break(Settled::Saved(saved(this, cx))),
+                        None => Break(Settled::Kept),
+                    },
+                    Err(cause) if crate::studies::is_stale(&cause) => {
+                        if !this.study.is_empty() {
+                            this.keep_stale_copy();
+                        }
+                        cx.notify();
+                        Break(Settled::Kept)
+                    }
+                    Err(cause) => {
+                        this.study_error = Some(cause.said);
+                        cx.notify();
+                        Break(Settled::Kept)
+                    }
+                });
+                match next {
+                    Ok(Continue(again)) => write = again,
+                    Ok(Break(settled)) => return settled,
+                    Err(_) => return Settled::Kept,
+                }
+            }
+        })
     }
 
     pub(crate) fn open_study(
@@ -162,42 +231,15 @@ impl AnalysisPage {
 
     #[doc(hidden)]
     pub fn close_study(&mut self, cx: &mut Context<Self>) -> Task<bool> {
-        use std::ops::ControlFlow::{Break, Continue};
-        let mut flush = self.flush_study(cx);
-        let navigation = self.navigation;
-        cx.spawn(async move |this, cx| {
-            loop {
-                let saved = flush.await;
-                let next = this.update(cx, |this, cx| match saved {
-                    _ if this.navigation != navigation => Break(true),
-                    Ok(()) if this.root.pgn_text() != this.study_pgn => {
-                        let again = this.flush_study(cx);
-                        if this.root.pgn_text() == this.study_pgn {
-                            Continue(again)
-                        } else {
-                            cx.notify();
-                            Break(false)
-                        }
-                    }
-                    Ok(()) => {
-                        this.study.clear();
-                        this.chapter.clear();
-                        this.study_pgn.clear();
-                        this.load(None, cx);
-                        Break(true)
-                    }
-                    Err(cause) => {
-                        this.study_error = Some(cause);
-                        cx.notify();
-                        Break(false)
-                    }
-                });
-                match next {
-                    Ok(Continue(again)) => flush = again,
-                    Ok(Break(closed)) => return closed,
-                    Err(_) => return false,
-                }
-            }
+        let settled = self.settle_study(cx, |this, cx| {
+            this.study.clear();
+            this.chapter.clear();
+            this.study_pgn.clear();
+            this.load(None, cx);
+        });
+        cx.spawn(async move |_, _| match settled.await {
+            Settled::Saved(()) | Settled::Moved => true,
+            Settled::Kept => false,
         })
     }
 

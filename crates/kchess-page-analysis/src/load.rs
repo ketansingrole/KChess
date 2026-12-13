@@ -17,6 +17,7 @@ use super::{AnalysisPage, Opening};
 use crate::core::AppCore;
 use crate::game::played::GameOrigin;
 use crate::game::session::SessionSaver;
+use crate::study::Settled;
 use kchess_ui_nav::link::Link;
 use kchess_ui_nav::page::Page;
 use kchess_ui_nav::sections::Section;
@@ -70,25 +71,51 @@ pub(crate) fn replace_read(
     cx: &mut App,
     load: impl Fn(&mut AnalysisPage, &mut Window, &mut Context<AnalysisPage>) -> bool + 'static,
 ) {
-    let load: Load = std::rc::Rc::new(load);
-    let run = {
-        let analysis = analysis.clone();
-        move |load: &dyn Fn(&mut AnalysisPage, &mut Window, &mut Context<AnalysisPage>) -> bool,
-              window: &mut Window,
-              cx: &mut App| {
-            if analysis.update(cx, |analysis, cx| load(analysis, window, cx)) {
-                kchess_ui_nav::shell::open(Page::Analysis, window, cx);
-            }
-        }
-    };
-    if !analysis.read(cx).unsaved() {
-        run(&*load, window, cx);
-        return;
+    replace_loaded(analysis, std::rc::Rc::new(load), window, cx);
+}
+
+fn replace_loaded(analysis: Entity<AnalysisPage>, load: Load, window: &mut Window, cx: &mut App) {
+    let board = analysis.read(cx);
+    if board.study_writes_pending() {
+        save_study_then(analysis, load, window, cx);
+    } else if board.unsaved() {
+        ask_first(analysis, load, window, cx);
+    } else {
+        run(&analysis, &*load, window, cx);
     }
-    let run = std::rc::Rc::new(run);
+}
+
+fn run(
+    analysis: &Entity<AnalysisPage>,
+    load: &dyn Fn(&mut AnalysisPage, &mut Window, &mut Context<AnalysisPage>) -> bool,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    if analysis.update(cx, |analysis, cx| load(analysis, window, cx)) {
+        kchess_ui_nav::shell::open(Page::Analysis, window, cx);
+    }
+}
+
+fn save_study_then(analysis: Entity<AnalysisPage>, load: Load, window: &mut Window, cx: &mut App) {
+    let turn = start_open(cx);
+    let settled = analysis.update(cx, |analysis, cx| analysis.settle_study(cx, |_, _| ()));
+    let task = window.spawn(cx, async move |cx| {
+        let settled = settled.await;
+        cx.update(|window, cx| match settled {
+            _ if !is_latest_open(turn, cx) => {}
+            Settled::Saved(()) => replace_loaded(analysis, load, window, cx),
+            Settled::Moved => {}
+            Settled::Kept => ask_first(analysis, load, window, cx),
+        })
+        .ok();
+    });
+    hold_open(task, cx);
+}
+
+fn ask_first(analysis: Entity<AnalysisPage>, load: Load, window: &mut Window, cx: &mut App) {
     crate::widgets::open_alert_dialog(window, cx, move |dialog, _, cx| {
         let palette = *cx.global::<crate::theme::Palette>();
-        let (discard_run, discard_load) = (run.clone(), load.clone());
+        let (discard_analysis, discard_load) = (analysis.clone(), load.clone());
         let discard = Button::new("replace-analysis-discard")
             .small()
             .outline()
@@ -96,19 +123,16 @@ pub(crate) fn replace_read(
             .label(text::analysis::DONT_SAVE)
             .on_click(move |_, window, cx| {
                 window.close_dialog(cx);
-                discard_run(&*discard_load, window, cx);
+                run(&discard_analysis, &*discard_load, window, cx);
             });
         let keep = Button::new("replace-analysis-cancel")
             .small()
             .outline()
             .label(text::CANCEL)
             .on_click(|_, window, cx| window.close_dialog(cx));
-        let (save_run, save_load) = (run.clone(), load.clone());
         let saving = {
-            let (analysis, run, load) = (analysis.clone(), save_run.clone(), save_load.clone());
-            move |window: &mut Window, cx: &mut App| {
-                save_then(&analysis, run.clone(), load.clone(), window, cx)
-            }
+            let (analysis, load) = (analysis.clone(), load.clone());
+            move |window: &mut Window, cx: &mut App| save_then(&analysis, load.clone(), window, cx)
         };
         let on_enter = saving.clone();
         let save = Button::new("replace-analysis-save")
@@ -137,19 +161,7 @@ pub(crate) fn replace_read(
 
 type Load = std::rc::Rc<dyn Fn(&mut AnalysisPage, &mut Window, &mut Context<AnalysisPage>) -> bool>;
 
-fn save_then(
-    analysis: &Entity<AnalysisPage>,
-    run: std::rc::Rc<
-        impl Fn(
-            &dyn Fn(&mut AnalysisPage, &mut Window, &mut Context<AnalysisPage>) -> bool,
-            &mut Window,
-            &mut App,
-        ) + 'static,
-    >,
-    load: Load,
-    window: &mut Window,
-    cx: &mut App,
-) {
+fn save_then(analysis: &Entity<AnalysisPage>, load: Load, window: &mut Window, cx: &mut App) {
     let name = analysis.read(cx).players().unwrap_or_else(|| {
         cx.global::<crate::studies::StudyHandle>()
             .0
@@ -157,6 +169,7 @@ fn save_then(
             .fresh_name(text::analysis::UNTITLED_STUDY.as_str())
     });
     let saved = analysis.update(cx, |analysis, cx| analysis.save_as_study(name.clone(), cx));
+    let analysis = analysis.clone();
     window
         .spawn(cx, async move |cx| {
             let saved = saved.await;
@@ -166,7 +179,7 @@ fn save_then(
                         Notice::success(text::analysis::saved_as_the_study(&name)),
                         cx,
                     );
-                    run(&*load, window, cx);
+                    run(&analysis, &*load, window, cx);
                 }
                 Err(cause) => kchess_ui_app::notifications::error(
                     Some(text::analysis::COULD_NOT_SAVE_THE_ANALYSIS.as_str()),
