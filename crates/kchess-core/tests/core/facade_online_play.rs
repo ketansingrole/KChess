@@ -123,3 +123,69 @@ async fn a_live_games_calls_reach_lichess_until_it_is_left() {
     assert_eq!(last_phase(), Some(json!("disconnected")));
     core.close().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_challenge_lichess_no_longer_has_leaves_the_inbox_on_its_answer() {
+    let mut open = Vec::new();
+    let fixture = serve(move |seen| match (seen.method.as_str(), seen.path()) {
+        ("GET", "/api/stream/event") => {
+            let (sender, stream) = tokio::sync::mpsc::unbounded_channel();
+            open.push(sender);
+            Reply::Stream(stream)
+        }
+        ("GET", "/api/account/playing") => {
+            Reply::Json(200, json!({ "nowPlaying": [] }).to_string())
+        }
+        ("GET", "/api/challenge") => Reply::Json(
+            200,
+            json!({
+                "in": [{
+                    "id": "AbCd1234",
+                    "status": "created",
+                    "challenger": { "id": "bob", "name": "Bob", "rating": 1700 },
+                    "destUser": { "id": "alice", "name": "Alice", "rating": 1650 },
+                    "variant": { "key": "standard", "name": "Standard" },
+                    "rated": true,
+                    "speed": "rapid",
+                    "timeControl": { "type": "clock", "limit": 600, "increment": 5 },
+                    "color": "white",
+                    "compat": { "board": true },
+                }],
+                "out": [],
+            })
+            .to_string(),
+        ),
+        ("POST", "/api/challenge/AbCd1234/decline") => {
+            Reply::Json(404, json!({ "error": "Not found" }).to_string())
+        }
+        _ => Reply::Hang,
+    })
+    .await;
+    let profile = signed_in::open(&fixture.base).await;
+    let core = &profile.core;
+    core.call("stayConnected", vec![json!("Alice")])
+        .await
+        .unwrap();
+    kchess_core_testkit::waits::until("the inbox lists the challenge", || {
+        profile
+            .events()
+            .iter()
+            .any(|(name, payload)| name == "challenge:received" && payload["id"] == "AbCd1234")
+    })
+    .await;
+    let listed = core.call("challenges", vec![]).await.unwrap();
+    assert_eq!(listed.as_array().map(Vec::len), Some(1));
+
+    let refused = core
+        .call(
+            "declineChallenge",
+            vec![json!("AbCd1234"), json!("generic")],
+        )
+        .await
+        .expect_err("Lichess no longer has the challenge");
+
+    assert_eq!(refused.message, "That challenge is no longer open.");
+    let listed = core.call("challenges", vec![]).await.unwrap();
+    assert_eq!(listed, json!([]));
+    assert_eq!(fixture.to("/api/challenge/AbCd1234/decline").len(), 1);
+}

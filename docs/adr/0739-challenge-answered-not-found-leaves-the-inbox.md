@@ -20,3 +20,4 @@ the inbox on the first answer to it.
 ## Where
 - `crates/kchess-core/src/facade/online.rs`: `Core::answered`, `Core::known_challenge`
 - `crates/kchess-domain/src/said/words.rs`: `THAT_CHALLENGE_IS_NO_LONGER_OPEN`
+- `crates/kchess-core/tests/core/facade_online_play.rs`: `a_challenge_lichess_no_longer_has_leaves_the_inbox_on_its_answer`
