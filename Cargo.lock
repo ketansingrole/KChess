@@ -4849,6 +4849,7 @@ dependencies = [
  "kchess-core-voice",
  "kchess-delta",
  "kchess-domain",
+ "kchess-games",
  "kchess-hack",
  "kchess-host",
  "kchess-testkit",

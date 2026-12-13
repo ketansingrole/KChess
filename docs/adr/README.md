@@ -764,3 +764,4 @@ the old one's status `Superseded by NNNN`.
 | [0911](0911-a-check-for-a-game-leaves-an-open-seek-alone.md) | A check for a game in progress leaves an open seek or challenge alone |
 | [0912](0912-choosing-the-engine-changes-only-the-engine-path.md) | Choosing the engine changes only the engine path, under the settings writer |
 | [0913](0913-a-game-controller-steps-on-typed-inputs-and-numbers-its-effects.md) | A game controller steps on typed inputs and numbers the effects it issues |
+| [0914](0914-a-session-owner-revokes-intake-before-it-cancels.md) | A session owner revokes intake before it cancels, and closes once |
