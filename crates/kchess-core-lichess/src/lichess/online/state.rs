@@ -60,6 +60,7 @@ pub(crate) struct State {
     pub(crate) resuming: Option<(u64, Resuming)>,
     pub(crate) reported:
         kchess_contracts::types::Revised<Option<kchess_contracts::types::OnlineConnection>>,
+    pub(crate) game_reported: Option<kchess_contracts::types::OnlineConnection>,
     pub(crate) attach_generation: u64,
     pub(crate) attaching_account: String,
     pub(crate) attaching_game: String,
@@ -98,6 +99,31 @@ pub(crate) struct LiveGame {
 }
 
 impl State {
+    pub(crate) fn attached(&self) -> Option<Resumed> {
+        let game = self
+            .live
+            .as_ref()
+            .filter(|game| !game.correspondence && game.id == self.protected_game)?;
+        let streaming = [&self.controller, &self.game_controller]
+            .into_iter()
+            .all(|handle| {
+                handle
+                    .as_ref()
+                    .is_some_and(|handle| !handle.token.is_cancelled())
+            });
+        let connected = self.game_reported.as_ref().is_some_and(|report| {
+            matches!(
+                report.phase,
+                OnlinePhase::Connecting | OnlinePhase::Connected | OnlinePhase::Reconnecting
+            ) && report.game_id == game.id
+        });
+        let verified = !self.recovery_unverified && !self.accounts_unchecked;
+        (streaming && connected && verified && self.resuming.is_none()).then(|| Resumed {
+            id: game.id.clone(),
+            account: self.protected_account.clone(),
+        })
+    }
+
     pub(crate) fn is_live(&self, id: &str) -> bool {
         self.live.as_ref().is_some_and(|game| game.id == id)
     }
@@ -226,6 +252,7 @@ impl State {
             epoch: 0,
             resume_attempt: 0,
             resuming: None,
+            game_reported: None,
             reported: kchess_contracts::types::Revised {
                 revision: 0,
                 value: None,

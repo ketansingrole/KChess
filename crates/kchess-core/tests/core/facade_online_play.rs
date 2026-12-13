@@ -675,3 +675,68 @@ async fn the_core_follows_the_game_as_a_window_reading_the_same_stream_does() {
     assert_eq!(last, finished);
     core.close().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_client_joining_a_live_game_starts_no_recovery_of_its_own() {
+    let mut open = Vec::new();
+    let fixture = serve(move |seen| match (seen.method.as_str(), seen.path()) {
+        ("GET", "/api/stream/event" | "/api/board/game/stream/AbCd1234") => {
+            let (sender, stream) = tokio::sync::mpsc::unbounded_channel();
+            open.push(sender);
+            Reply::Stream(stream)
+        }
+        (_, "/api/account/playing") => Reply::Json(
+            200,
+            json!({ "nowPlaying": [{ "gameId": "AbCd1234", "speed": "rapid" }] }).to_string(),
+        ),
+        (_, "/api/challenge") => Reply::Json(200, json!({ "in": [], "out": [] }).to_string()),
+        _ => Reply::Hang,
+    })
+    .await;
+    let profile = signed_in::open(&fixture.base).await;
+    let core = &profile.core;
+    let first = core.call("resumeOnline", vec![]).await.unwrap();
+    assert_eq!(first["id"], json!("AbCd1234"));
+    let checks = || {
+        profile
+            .events()
+            .into_iter()
+            .filter(|(name, state)| name == "online:state" && state["phase"] == json!("checking"))
+            .count()
+    };
+    let streams = || fixture.to("/api/board/game/stream/AbCd1234").len();
+    let attaching = || {
+        profile.events().into_iter().any(|(name, state)| {
+            name == "online:state"
+                && state["lane"] == json!("game")
+                && state["gameId"] == json!("AbCd1234")
+                && state["phase"] == json!("connecting")
+        })
+    };
+    let settled = std::time::Instant::now();
+    while streams() == 0 || fixture.to("/api/challenge").is_empty() || !attaching() {
+        assert!(
+            settled.elapsed() < std::time::Duration::from_secs(20),
+            "the game streams"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    let looked = || fixture.to("/api/account/playing").len();
+    let (checked, asked) = (checks(), looked());
+    let reported = profile.events().len();
+
+    let joined = core.call("resumeOnline", vec![]).await.unwrap();
+    assert_eq!(joined, first);
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert_eq!(checks(), checked, "{:?}", &profile.events()[reported..]);
+    assert_eq!(
+        looked(),
+        asked,
+        "Lichess is not asked for games in progress again"
+    );
+
+    core.call("cancelOnline", vec![]).await.unwrap();
+    core.call("resumeOnline", vec![]).await.unwrap();
+    assert!(checks() > checked, "a game left is looked for again");
+    core.close().await;
+}

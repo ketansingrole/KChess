@@ -153,6 +153,9 @@ impl OnlineSession {
         self.run_state_hook(live_game);
         let revised = {
             let mut st = self.st();
+            if lane == Lane::Game {
+                st.game_reported = Some(payload.clone());
+            }
             st.reported = Revised {
                 revision: st.reported.revision + 1,
                 value: Some(payload.clone()),
