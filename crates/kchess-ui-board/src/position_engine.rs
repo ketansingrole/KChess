@@ -228,3 +228,89 @@ impl EngineLook {
         kchess_ui_app::timer::after(after, cx, done)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use kchess_contracts::types::{AnalysisRequestFields, AnalysisUpdate};
+
+    use super::{PositionEngine, context_of};
+
+    const START: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+    const AFTER_E4: &str = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
+
+    fn request(fen: &str, moves: &[&str]) -> AnalysisRequestFields {
+        AnalysisRequestFields {
+            fen: fen.into(),
+            lines: 1,
+            infinite: Some(true),
+            root_fen: Some(START.into()),
+            moves: Some(moves.iter().map(|uci| (*uci).to_string()).collect()),
+            client_id: None,
+            variant: None,
+            lichess_engine: None,
+        }
+    }
+
+    fn update(
+        engine: &PositionEngine,
+        client: u64,
+        wanted: &AnalysisRequestFields,
+        id: u64,
+        done: bool,
+    ) -> AnalysisUpdate {
+        AnalysisUpdate {
+            id,
+            fen: wanted.fen.clone(),
+            depth: 10.0,
+            nps: None,
+            lines: Vec::new(),
+            done,
+            context: engine.context.clone(),
+            client_id: i64::try_from(client).ok(),
+            reason: None,
+            engine: "Stockfish".into(),
+            error: None,
+        }
+    }
+
+    #[test]
+    fn a_late_result_for_the_position_left_is_not_shown_on_the_new_one() {
+        let mut engine = PositionEngine::default();
+        let first = request(START, &[]);
+        let was = engine.forget(Some(&first));
+        let late = update(&engine, was, &first, 1, false);
+        let second = request(AFTER_E4, &["e2e4"]);
+        let now = engine.forget(Some(&second));
+        assert!(!engine.receive(&late));
+        assert!(engine.update.is_none());
+        assert!(engine.receive(&update(&engine, now, &second, 1, false)));
+    }
+
+    #[test]
+    fn the_same_position_reached_by_another_line_is_another_search() {
+        let through_e4 = request(AFTER_E4, &["e2e4"]);
+        let set_up = AnalysisRequestFields {
+            root_fen: Some(AFTER_E4.into()),
+            moves: Some(Vec::new()),
+            ..through_e4.clone()
+        };
+        assert_ne!(context_of(&through_e4), context_of(&set_up));
+        let mut engine = PositionEngine::default();
+        let client = engine.forget(Some(&through_e4));
+        let other_line = AnalysisUpdate {
+            context: context_of(&set_up),
+            ..update(&engine, client, &through_e4, 1, false)
+        };
+        assert!(!engine.receive(&other_line));
+    }
+
+    #[test]
+    fn an_older_update_of_the_same_search_does_not_replace_a_newer_one() {
+        let mut engine = PositionEngine::default();
+        let wanted = request(START, &[]);
+        let client = engine.forget(Some(&wanted));
+        assert!(engine.receive(&update(&engine, client, &wanted, 2, true)));
+        assert!(!engine.receive(&update(&engine, client, &wanted, 1, false)));
+        assert!(!engine.busy);
+    }
+}
