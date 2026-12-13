@@ -432,6 +432,66 @@ mod tests {
     }
 
     #[test]
+    fn runs_saved_before_save_keys_are_kept_by_the_migration_and_by_running_it_again() {
+        let db = Connection::open_in_memory().unwrap();
+        let keyed = MIGRATIONS
+            .iter()
+            .position(|sql| sql.contains("ADD COLUMN saveKey"))
+            .unwrap();
+        for sql in &MIGRATIONS[..keyed] {
+            db.execute_batch(sql).unwrap();
+        }
+        db.execute_batch(&format!("PRAGMA user_version = {keyed}"))
+            .unwrap();
+        for score in [12.0, 30.0] {
+            db.execute(
+                "INSERT INTO runs (kind, score, playedAt) VALUES ('storm', ?1, 1)",
+                [score],
+            )
+            .unwrap();
+        }
+        let kept = |db: &Connection| -> Vec<(f64, Option<String>)> {
+            db.prepare("SELECT score, saveKey FROM runs ORDER BY id")
+                .unwrap()
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+                .unwrap()
+                .collect::<rusqlite::Result<_>>()
+                .unwrap()
+        };
+        migrate(&db).unwrap();
+        assert_eq!(kept(&db), [(12.0, None), (30.0, None)]);
+        migrate(&db).unwrap();
+        assert_eq!(kept(&db), [(12.0, None), (30.0, None)]);
+    }
+
+    #[test]
+    fn a_migration_that_fails_part_way_leaves_the_profile_at_the_version_before_it() {
+        let db = Connection::open_in_memory().unwrap();
+        let newer = &kchess_contracts::said::THIS_PROFILE_WAS_USED_BY_A_NEWER;
+        let broken = [
+            "CREATE TABLE kept (x INTEGER); INSERT INTO kept VALUES (1);",
+            "CREATE TABLE half (y INTEGER); INSERT INTO missing VALUES (1);",
+        ];
+        assert!(sql::migrate(&db, &broken, newer).is_err());
+        assert_eq!(version(&db), 1);
+        let half: i64 = db
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE name = 'half'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(half, 0, "the failed step left nothing behind");
+        let fixed = [broken[0], "CREATE TABLE half (y INTEGER);"];
+        sql::migrate(&db, &fixed, newer).unwrap();
+        assert_eq!(version(&db), 2);
+        let rows: i64 = db
+            .query_row("SELECT count(*) FROM kept", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(rows, 1, "the step that committed ran once");
+    }
+
+    #[test]
     fn a_study_s_chapters_become_rows_with_ids_of_their_own() {
         let db = Connection::open_in_memory().unwrap();
         let split = MIGRATIONS
