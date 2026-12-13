@@ -100,3 +100,60 @@ async fn a_dropped_call_stops_its_work_in_the_core() {
         .expect("the client is still connected");
     service.abort();
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_older_client_is_refused_without_disturbing_the_window_attached() {
+    use kchess_service::protocol::{Frame, read_frame, write_frame};
+    use kchess_service::{discovery, transport};
+    let profile = tempfile::tempdir().expect("profile");
+    let service = spawn_service(profile.path(), Duration::from_secs(30)).await;
+    let (gpui, _events) = connect(profile.path(), "gpui").await;
+    gpui.call("loadData", vec![])
+        .await
+        .expect("the attached window works");
+
+    let canonical = discovery::canonical(profile.path()).expect("canonical");
+    let info = discovery::read_info(&canonical).expect("the core is listed");
+    let token = discovery::read_token(&canonical).expect("its token");
+    let stream = transport::connect(Path::new(&info.socket))
+        .await
+        .expect("a socket");
+    let (mut reader, mut writer) = tokio::io::split(stream);
+    write_frame(
+        &mut writer,
+        &Frame::Hello {
+            token,
+            kind: "cli".into(),
+            release: "2020.1.1".into(),
+            protocol: "an-older-protocol".into(),
+            capabilities: Vec::new(),
+        },
+    )
+    .await
+    .expect("the hello is sent");
+    let answer = tokio::time::timeout(WAIT, read_frame(&mut reader))
+        .await
+        .expect("an answer")
+        .expect("read")
+        .expect("a frame");
+    let Frame::Refuse {
+        reason,
+        sole,
+        clients,
+        ..
+    } = answer
+    else {
+        panic!("the older client was let in");
+    };
+    assert_eq!(reason, kchess_service::protocol::RefuseReason::Version);
+    assert!(!sole, "the service is not left to the older client");
+    assert_eq!(clients.len(), 1);
+    assert_eq!(clients[0].kind, "gpui");
+
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    gpui.call("loadData", vec![])
+        .await
+        .expect("the attached window still works");
+    assert!(!service.is_finished(), "the service kept running");
+    service.abort();
+}
