@@ -839,3 +839,50 @@ async fn two_windows_checking_at_once_share_one_check() {
     assert_eq!(fixture.to("/api/account/playing").len(), 2);
     online.close();
 }
+
+#[tokio::test]
+async fn withdrawing_a_challenge_during_a_check_cancels_only_that_one_as_its_own_account() {
+    let (open, gate) = tokio::sync::watch::channel(false);
+    let mut gated = true;
+    let fixture = serve(move |seen| match (seen.method.as_str(), seen.path()) {
+        (_, "/api/account/playing") if std::mem::take(&mut gated) => Reply::Gated(
+            gate.clone(),
+            Box::new(Reply::Json(200, json!({ "nowPlaying": [] }).to_string())),
+        ),
+        (_, "/api/account/playing") => Reply::Json(200, json!({ "nowPlaying": [] }).to_string()),
+        (_, "/api/challenge") => Reply::Json(200, json!({ "in": [], "out": [] }).to_string()),
+        ("POST", _) => Reply::Json(200, json!({ "ok": true }).to_string()),
+        _ => Reply::Hang,
+    })
+    .await;
+    let (host, store, tokens) = rig(&[("Alice", true), ("Bob", true)]);
+    let online = session(&fixture.base, &host, &store, &tokens);
+    let check = tokio::spawn({
+        let online = online.clone();
+        async move { online.resume().await }
+    });
+    fixture.requested("/api/account/playing", 1).await;
+
+    let bobs = incoming(json!({ "id": "BobChal1", "account": "Bob" }));
+    let withdrawn = tokio::spawn({
+        let online = online.clone();
+        async move { online.withdraw_challenge(&bobs).await }
+    });
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    open.send(true).unwrap();
+    check.await.unwrap().expect("the check answers");
+    withdrawn
+        .await
+        .unwrap()
+        .expect("Bob's challenge is withdrawn");
+
+    let cancels: Vec<_> = fixture
+        .requests()
+        .into_iter()
+        .filter(|seen| seen.method == "POST" && seen.path().ends_with("/cancel"))
+        .collect();
+    assert_eq!(cancels.len(), 1);
+    assert_eq!(cancels[0].path(), "/api/challenge/BobChal1/cancel");
+    assert_eq!(cancels[0].header("Authorization"), Some("Bearer Bob-token"));
+    online.close();
+}
