@@ -233,7 +233,20 @@ impl EngineLook {
 mod tests {
     use kchess_contracts::types::{AnalysisRequestFields, AnalysisUpdate};
 
+    use gpui_kit::AppContext as _;
+    use kchess_contracts::calls;
+
     use super::{PositionEngine, context_of};
+    use crate::testing::Started;
+
+    #[derive(Default)]
+    struct Searching {
+        engine: PositionEngine,
+    }
+
+    fn engine_of(page: &mut Searching) -> &mut PositionEngine {
+        &mut page.engine
+    }
 
     const START: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
     const AFTER_E4: &str = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
@@ -312,5 +325,33 @@ mod tests {
         assert!(engine.receive(&update(&engine, client, &wanted, 2, true)));
         assert!(!engine.receive(&update(&engine, client, &wanted, 1, false)));
         assert!(!engine.busy);
+    }
+
+    #[gpui_kit::test]
+    fn a_retry_starts_the_wanted_search_again_once(cx: &mut gpui_kit::TestAppContext) {
+        let (mut app, script) = Started::scripted(cx);
+        script
+            .answer::<calls::StartAnalysis>(1)
+            .answer::<calls::StopAnalysis>(());
+        let page = app.with_window(|_, cx| cx.new(|_| Searching::default()));
+        let wanted = request(START, &[]);
+        let search = wanted.clone();
+        app.with_window(|_, cx| {
+            page.update(cx, |page, cx| {
+                page.engine.search(Some(search), engine_of, cx)
+            })
+        });
+        app.cx().run_until_parked();
+        let again = wanted.clone();
+        app.with_window(|_, cx| {
+            page.update(cx, |page, cx| {
+                page.engine.search(Some(again), engine_of, cx)
+            })
+        });
+        app.cx().run_until_parked();
+        assert_eq!(script.count::<calls::StartAnalysis>(), 1);
+        app.with_window(|_, cx| page.update(cx, |page, cx| page.engine.retry(engine_of, cx)));
+        app.cx().run_until_parked();
+        assert_eq!(script.count::<calls::StartAnalysis>(), 2);
     }
 }
