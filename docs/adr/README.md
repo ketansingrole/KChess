@@ -771,3 +771,4 @@ the old one's status `Superseded by NNNN`.
 | [0918](0918-a-client-bounds-its-events-and-pending-calls.md) | A client bounds its events and its pending calls |
 | [0919](0919-a-live-move-names-the-position-it-was-made-from.md) | A live move names the position it was made from |
 | [0920](0920-an-observer-reads-the-online-state-and-joins-a-running-check.md) | An observer reads the online state and joins a running check |
+| [0921](0921-windows-share-a-live-read-of-the-same-call.md) | Windows share a live read of the same call |
