@@ -126,6 +126,7 @@ pub struct GameFacts {
     pub phase: GamePhase,
     pub id: String,
     pub account: String,
+    pub setup: Setup,
     pub moves: Vec<String>,
     #[serde(with = "color::by_name")]
     #[schemars(with = "color::ColorName")]
@@ -139,6 +140,28 @@ pub struct GameFacts {
     pub opponent_gone: bool,
     pub draw_offer: Offer,
     pub takeback_offer: Offer,
+    pub correspondence: bool,
+}
+
+impl GameFacts {
+    pub fn live(&self) -> bool {
+        let on = match self.phase {
+            GamePhase::Playing => true,
+            GamePhase::Disconnected => !self.id.is_empty(),
+            _ => false,
+        };
+        on && !self.correspondence
+    }
+
+    pub fn my_move(&self) -> bool {
+        self.phase == GamePhase::Playing && self.to_move() == self.color
+    }
+
+    fn to_move(&self) -> Color {
+        crate::replay::replay_setup(self.setup.variant, &self.setup.fen, &self.moves)
+            .and_then(|replay| crate::rules::setup_start(self.setup.variant, &replay.fen))
+            .map_or(Color::White, |position| shakmaty::Position::turn(&position))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -554,6 +577,7 @@ impl Model {
             phase: self.online_phase,
             id: self.online_id.clone(),
             account: self.online_account.clone(),
+            setup: self.online_setup.clone(),
             moves: self.online_moves.clone(),
             color: self.online_color,
             opponent: self.online_opponent.clone(),
@@ -562,6 +586,7 @@ impl Model {
             opponent_gone: self.opponent_gone,
             draw_offer: self.draw_offer,
             takeback_offer: self.takeback_offer,
+            correspondence: self.correspondence(),
         }
     }
 

@@ -237,6 +237,31 @@ impl Harness {
         self.cx.run_until_parked();
     }
 
+    pub(crate) fn core_game_at(&mut self, revision: u64, moves: &[&str]) {
+        let facts = serde_json::from_value(serde_json::json!({
+            "phase": "playing", "id": "AbCd1234", "account": "Alice",
+            "setup": { "variant": "standard", "fen": kchess_domain::rules::INITIAL_FEN },
+            "moves": moves, "color": "white", "opponent": "Bob", "result": "",
+            "rated": true, "opponentGone": false, "drawOffer": "none", "takebackOffer": "none",
+            "correspondence": false,
+        }))
+        .expect("facts the contract reads");
+        self.with_window(|_, cx| {
+            let events = cx.global::<kchess_ui_app::core::AppCore>().events.clone();
+            events.update(cx, |_, cx| {
+                cx.emit(kchess_ui_app::core::ClientEvent::Event(
+                    kchess_contracts::events::CoreEvent::OnlineGameRevised(
+                        kchess_contracts::types::Revised {
+                            revision,
+                            value: facts,
+                        },
+                    ),
+                ))
+            });
+        });
+        self.cx.run_until_parked();
+    }
+
     pub(crate) fn settle(&mut self) {
         let layout = |app: &mut Harness| {
             app.with_window(|window, _| {

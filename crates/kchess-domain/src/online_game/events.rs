@@ -494,6 +494,41 @@ mod tests {
     }
 
     #[test]
+    fn the_facts_say_whether_a_game_is_on_and_whose_move_it_is() {
+        let mut model = Model::idle();
+        model.online_id = "AbCd1234".into();
+        model.online_phase = super::super::model::GamePhase::Playing;
+        assert!(model.facts().live());
+        assert!(model.facts().my_move());
+        model.online_moves = vec!["e2e4".into()];
+        assert!(model.facts().live());
+        assert!(!model.facts().my_move());
+        model.online_color = shakmaty::Color::Black;
+        assert!(model.facts().my_move());
+        model.online_days_per_turn = Some(3.0);
+        assert!(!model.facts().live());
+        assert!(model.facts().my_move());
+        model.online_days_per_turn = None;
+        model.online_phase = super::super::model::GamePhase::Disconnected;
+        assert!(model.facts().live());
+        assert!(!model.facts().my_move());
+        model.online_id.clear();
+        assert!(!model.facts().live());
+    }
+
+    #[test]
+    fn whose_move_it_is_counts_from_the_games_own_start() {
+        let mut model = Model::idle();
+        model.online_id = "AbCd1234".into();
+        model.online_phase = super::super::model::GamePhase::Playing;
+        model.online_setup.fen = "4k3/8/8/8/8/8/8/4K3 b - - 0 1".into();
+        model.online_color = shakmaty::Color::Black;
+        assert!(model.facts().my_move());
+        model.online_moves = vec!["e8d8".into()];
+        assert!(!model.facts().my_move());
+    }
+
+    #[test]
     fn a_state_of_another_game_is_ignored() {
         let ctx = Ctx::default();
         let mut model = Model::idle();

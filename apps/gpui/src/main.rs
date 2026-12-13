@@ -174,6 +174,7 @@ fn start_models(profile: startup::Profile, cx: &mut App) {
     sound::init(cx);
     network::init(cx);
     jobs::init(cx);
+    kchess_ui_app::online_game::init(cx);
     cx.set_global(pages::online::host::Alerts {
         desktop: |kind, title, body, cx| {
             notifications::desktop(kind, title, body, cx);

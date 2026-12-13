@@ -301,13 +301,6 @@ impl OnlineState {
         outcome
     }
 
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn set_phase(&mut self, phase: GamePhase, cx: &mut Context<Self>) {
-        self.model.online_phase = phase;
-        self.sync_phase(cx);
-        cx.notify();
-    }
-
     pub fn phase(&self) -> Phase {
         self.phase
     }
@@ -851,6 +844,31 @@ impl Global for OnlineHandle {}
 
 pub fn handle(cx: &App) -> Entity<OnlineState> {
     cx.global::<OnlineHandle>().0.clone()
+}
+
+pub fn live_game_on(cx: &App) -> bool {
+    match kchess_ui_app::online_game::facts(cx) {
+        Some(facts) => facts.live(),
+        None => handle(cx).read(cx).live_game_on(),
+    }
+}
+
+pub fn my_move(cx: &App) -> bool {
+    match kchess_ui_app::online_game::facts(cx) {
+        Some(facts) => facts.my_move(),
+        None => {
+            let online = handle(cx).read(cx);
+            online.phase() == Phase::Playing
+                && kchess_ui_board::game::view::turn(
+                    kchess_ui_board::game::view::position_at(
+                        online.setup(),
+                        &online.moves(),
+                        usize::MAX,
+                    )
+                    .as_ref(),
+                ) == online.color()
+        }
+    }
 }
 
 pub use crate::accounts::set_active_account;

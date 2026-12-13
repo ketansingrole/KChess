@@ -58,7 +58,11 @@ pub(super) fn page_commands(cx: &App) -> Vec<Command> {
 pub(super) fn resume(cx: &App) -> Vec<Command> {
     let online = crate::online::handle(cx).read(cx);
     let mut list = Vec::new();
-    if online.phase() == Phase::Playing && crate::shell::current_page(cx) != Some(Page::Online) {
+    let playing = kchess_ui_app::online_game::facts(cx).map_or_else(
+        || online.phase() == Phase::Playing,
+        |facts| facts.phase == kchess_domain::online_game::model::GamePhase::Playing,
+    );
+    if playing && crate::shell::current_page(cx) != Some(Page::Online) {
         list.push(
             Command::new(
                 "resume:online",

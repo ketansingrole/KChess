@@ -5167,6 +5167,10 @@
         "phase": "idle",
         "id": "",
         "account": "",
+        "setup": {
+          "variant": "standard",
+          "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+        },
         "moves": [],
         "color": "white",
         "opponent": {
@@ -5176,7 +5180,8 @@
         "rated": false,
         "opponentGone": false,
         "drawOffer": "none",
-        "takebackOffer": "none"
+        "takebackOffer": "none",
+        "correspondence": false
       }
     }
   },

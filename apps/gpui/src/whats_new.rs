@@ -127,7 +127,7 @@ pub(crate) fn on_start(window: &mut Window, cx: &mut App) {
     if !shown.is_empty() {
         let live = cx
             .try_global::<crate::online::OnlineHandle>()
-            .is_some_and(|_| crate::online::handle(cx).read(cx).live_game_on());
+            .is_some_and(|_| crate::online::live_game_on(cx));
         if live {
             return;
         }

@@ -26,6 +26,7 @@ pub mod loading;
 pub mod log;
 pub mod network;
 pub mod notifications;
+pub mod online_game;
 pub mod played;
 pub mod prefs;
 pub mod quit;

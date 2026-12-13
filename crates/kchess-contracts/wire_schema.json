@@ -10422,6 +10422,9 @@
         "account": {
           "type": "string"
         },
+        "setup": {
+          "$ref": "#/$defs/Setup"
+        },
         "moves": {
           "type": "array",
           "items": {
@@ -10448,19 +10451,24 @@
         },
         "takebackOffer": {
           "$ref": "#/$defs/Offer"
+        },
+        "correspondence": {
+          "type": "boolean"
         }
       },
       "required": [
         "phase",
         "id",
         "account",
+        "setup",
         "moves",
         "color",
         "opponent",
         "rated",
         "opponentGone",
         "drawOffer",
-        "takebackOffer"
+        "takebackOffer",
+        "correspondence"
       ]
     },
     "GameFull": {
@@ -22382,6 +22390,9 @@
           "account": {
             "type": "string"
           },
+          "setup": {
+            "$ref": "#/$defs/Setup"
+          },
           "moves": {
             "type": "array",
             "items": {
@@ -22408,12 +22419,16 @@
           },
           "takebackOffer": {
             "$ref": "#/$defs/Offer"
+          },
+          "correspondence": {
+            "type": "boolean"
           }
         },
         "required": [
           "phase",
           "id",
           "account",
+          "setup",
           "moves",
           "color",
           "opponent",
@@ -22421,7 +22436,8 @@
           "rated",
           "opponentGone",
           "drawOffer",
-          "takebackOffer"
+          "takebackOffer",
+          "correspondence"
         ]
       },
       "GameFull": {
