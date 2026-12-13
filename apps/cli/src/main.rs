@@ -58,7 +58,7 @@ commands! {
         "" => "Print the library as JSON",
     }
     Status "status" [] {
-        "" => "Print account and engine status",
+        "" => "Print account, engine and online game status",
     }
     Login "login" [] {
         "" => "Connect a Lichess account in your browser",
@@ -349,7 +349,12 @@ async fn with_core(
             Command::Status => {
                 let data = core.request(calls::LoadData {}).await?;
                 let engine = core.request(calls::EngineStatus { variant: None }).await?;
-                print_json(&Status { data, engine });
+                let online_game = core.request(calls::WatchOnlineGame {}).await?.value;
+                print_json(&Status {
+                    data,
+                    engine,
+                    online_game,
+                });
             }
             Command::Login => {
                 print_json(&core.request(calls::ConnectLichess {}).await?);
@@ -803,9 +808,11 @@ fn opening_name(words: &[String]) -> Result<OpeningOutput, String> {
 }
 
 #[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 struct Status {
     data: kchess_contracts::types::AppData,
     engine: kchess_contracts::types::EngineStatus,
+    online_game: kchess_contracts::types::GameFacts,
 }
 
 #[derive(serde::Serialize, Debug, PartialEq)]

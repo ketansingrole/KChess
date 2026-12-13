@@ -4,7 +4,7 @@ Usage: kchess-cli [options] <command>
 
 Commands:
   library                          Print the library as JSON
-  status                           Print account and engine status
+  status                           Print account, engine and online game status
   login                            Connect a Lichess account in your browser
   call <method> '[arguments]'      Invoke any CoreApi method (JSON argument array)
   call <method> --args-file <path> Read arguments from a JSON file

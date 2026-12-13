@@ -121,6 +121,7 @@ fn a_local_game_is_played_through_stdin_and_kept_in_the_library() {
     let status = cli(profile.path(), &["status"], "");
     assert!(status.status.success(), "{status:?}");
     assert!(lines(&status)[0].get("engine").is_some());
+    assert_eq!(lines(&status)[0]["onlineGame"]["phase"], "idle");
 }
 
 #[test]
