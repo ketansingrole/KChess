@@ -81,10 +81,8 @@ impl PuzzlesApi for Core {
             stop: || self.puzzles.cancel(),
             stopped: |_: &PuzzleDbStatus| true,
         };
-        self.run_job(run, |_| {
-            self.puzzles.install(self.downloads.puzzles.clone())
-        })
-        .await
+        self.run_job(run, || self.puzzles.install(self.downloads.puzzles.clone()))
+            .await
     }
 
     async fn puzzle_db_cancel(&self) -> Result<()> {

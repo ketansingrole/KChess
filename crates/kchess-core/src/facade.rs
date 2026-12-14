@@ -38,6 +38,7 @@ pub(crate) struct GatedHost {
     inner: Arc<dyn Host>,
     closed: Arc<AtomicBool>,
     connectivity: Arc<crate::connectivity::Connectivity>,
+    jobs: crate::jobs::Jobs,
 }
 
 impl GatedHost {
@@ -45,11 +46,13 @@ impl GatedHost {
         inner: Arc<dyn Host>,
         closed: Arc<AtomicBool>,
         connectivity: Arc<crate::connectivity::Connectivity>,
+        jobs: crate::jobs::Jobs,
     ) -> GatedHost {
         GatedHost {
             inner,
             closed,
             connectivity,
+            jobs,
         }
     }
 }
@@ -60,6 +63,9 @@ impl Host for GatedHost {
     }
 
     fn emit(&self, event: CoreEvent) {
+        if let Some(detail) = kchess_contracts::types::JobDetail::of(&event) {
+            self.jobs.describe(&detail);
+        }
         if matches!(event, CoreEvent::HostRequest(_)) || !self.closed.load(Ordering::SeqCst) {
             self.inner.emit(event);
         }

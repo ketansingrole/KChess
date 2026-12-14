@@ -1,3 +1,5 @@
+use std::future::Future;
+
 use kchess_contracts::check::{
     DatabaseId, DatabaseName, Fen, GameDbGameId, GameDbGameIds, LibraryId, LichessId, LichessMonth,
     MasterMonths, Moves, PgnFilePath, PgnSavePath, PgnText, PlayerName, PlayerNames, StudyName,
@@ -8,7 +10,7 @@ use kchess_contracts::error::{CoreError, Result};
 use kchess_contracts::types::{
     BroadcastScope, DatabaseSource, GameDbImported, GameDbMerged, GameDbNameGroup, GameDbNovelty,
     GameDbOpeningReport, GameDbPage, GameDbPlayerReport, GameDbQuery, GameDbSaved, GameDbStatus,
-    GameSite, InsightsFilters, InsightsReport, LichessArchive, LichessGames, PlayerGames,
+    GameSite, InsightsFilters, InsightsReport, JobKind, LichessArchive, LichessGames, PlayerGames,
     TournamentSystem,
 };
 
@@ -27,6 +29,20 @@ fn selection(games: Option<GameDbGameIds>, search: Option<GameDbQuery>) -> Resul
     }
 }
 
+impl Core {
+    async fn importing<W>(&self, kind: JobKind, work: impl FnOnce() -> W) -> Result<GameDbImported>
+    where
+        W: Future<Output = Result<GameDbImported>>,
+    {
+        let run = crate::background::Run {
+            kind,
+            stop: || self.gamedb.cancel(),
+            stopped: |_: &GameDbImported| false,
+        };
+        self.run_job(run, work).await
+    }
+}
+
 impl GameDbApi for Core {
     async fn game_db_status(&self) -> Result<GameDbStatus> {
         self.gamedb.status().await
@@ -39,12 +55,7 @@ impl GameDbApi for Core {
         name: Option<DatabaseName>,
     ) -> Result<GameDbImported> {
         let packing = path.packing();
-        let run = crate::background::Run {
-            kind: kchess_contracts::types::JobKind::GameImport,
-            stop: || self.gamedb.cancel(),
-            stopped: |_: &GameDbImported| false,
-        };
-        self.run_job(run, |_| {
+        self.importing(JobKind::GameImport, || {
             self.gamedb.import(
                 path.into_string(),
                 packing,
@@ -57,8 +68,8 @@ impl GameDbApi for Core {
     }
 
     async fn game_db_cancel(&self) -> Result<()> {
-        self.jobs
-            .cancel_kind(kchess_contracts::types::JobKind::GameImport);
+        self.jobs.cancel_kind(JobKind::GameImport);
+        self.jobs.cancel_kind(JobKind::GameDownload);
         self.gamedb.cancel();
         Ok(())
     }
@@ -125,7 +136,10 @@ impl GameDbApi for Core {
     }
 
     async fn game_db_restore_deleted(&self, database: DatabaseId) -> Result<GameDbImported> {
-        self.gamedb.restore_deleted(database.as_str()).await
+        self.importing(JobKind::GameImport, || async move {
+            self.gamedb.restore_deleted(database.as_str()).await
+        })
+        .await
     }
 
     async fn game_db_opening_report(&self, fen: Fen) -> Result<GameDbOpeningReport> {
@@ -195,15 +209,18 @@ impl GameDbApi for Core {
         into: Option<DatabaseId>,
         name: Option<DatabaseName>,
     ) -> Result<GameDbImported> {
-        let selection = selection(games, search)?;
-        self.gamedb
-            .copy_games(
-                database.as_str(),
-                selection,
-                into.map(|id| id.into_string()),
-                name.map(|name| name.into_string()),
-            )
-            .await
+        self.importing(JobKind::GameImport, || async move {
+            let selection = selection(games, search)?;
+            self.gamedb
+                .copy_games(
+                    database.as_str(),
+                    selection,
+                    into.map(|id| id.into_string()),
+                    name.map(|name| name.into_string()),
+                )
+                .await
+        })
+        .await
     }
 
     async fn game_db_export(
@@ -340,20 +357,26 @@ impl GameDbApi for Core {
     }
 
     async fn game_db_master_install(&self, months: Option<MasterMonths>) -> Result<GameDbImported> {
-        self.gamedb
-            .master_install(
-                &self.downloads.broadcast_games,
-                months.map(|months| months.get()),
-                &*self.usage,
-            )
-            .await
+        self.importing(JobKind::GameDownload, || async move {
+            self.gamedb
+                .master_install(
+                    &self.downloads.broadcast_games,
+                    months.map(|months| months.get()),
+                    &*self.usage,
+                )
+                .await
+        })
+        .await
     }
 
     async fn game_db_tcec_install(&self) -> Result<GameDbImported> {
-        let downloads = &self.downloads;
-        self.gamedb
-            .tcec_install(&downloads.tcec_latest, &downloads.tcec_files, &*self.usage)
-            .await
+        self.importing(JobKind::GameDownload, || async move {
+            let downloads = &self.downloads;
+            self.gamedb
+                .tcec_install(&downloads.tcec_latest, &downloads.tcec_files, &*self.usage)
+                .await
+        })
+        .await
     }
 
     async fn game_db_lichess_months(&self) -> Result<LichessArchive> {
@@ -369,9 +392,12 @@ impl GameDbApi for Core {
     }
 
     async fn game_db_lichess_install(&self, request: LichessGames) -> Result<GameDbImported> {
-        self.gamedb
-            .lichess_install(&self.downloads.lichess_games, request, &*self.usage)
-            .await
+        self.importing(JobKind::GameDownload, || async move {
+            self.gamedb
+                .lichess_install(&self.downloads.lichess_games, request, &*self.usage)
+                .await
+        })
+        .await
     }
 
     async fn game_db_broadcast_install(
@@ -381,27 +407,30 @@ impl GameDbApi for Core {
         into: Option<DatabaseId>,
         name: Option<DatabaseName>,
     ) -> Result<GameDbImported> {
-        let lichess = self.services.lichess();
-        let label = format!("lichess:broadcast:{}:{}", scope.as_str(), id.as_str());
-        self.gamedb
-            .tournament_install(
-                &label,
-                into.map(|id| id.into_string()),
-                name.map(|name| name.into_string()),
-                |mut sink| async move {
-                    let cancel = sink.cancel();
-                    crate::lichess::watch::broadcast_games(
-                        lichess,
-                        scope,
-                        id.as_str(),
-                        &cancel,
-                        &mut |text| sink.pgn(text),
-                    )
-                    .await?;
-                    Ok(sink)
-                },
-            )
-            .await
+        self.importing(JobKind::GameDownload, || async move {
+            let lichess = self.services.lichess();
+            let label = format!("lichess:broadcast:{}:{}", scope.as_str(), id.as_str());
+            self.gamedb
+                .tournament_install(
+                    &label,
+                    into.map(|id| id.into_string()),
+                    name.map(|name| name.into_string()),
+                    |mut sink| async move {
+                        let cancel = sink.cancel();
+                        crate::lichess::watch::broadcast_games(
+                            lichess,
+                            scope,
+                            id.as_str(),
+                            &cancel,
+                            &mut |text| sink.pgn(text),
+                        )
+                        .await?;
+                        Ok(sink)
+                    },
+                )
+                .await
+        })
+        .await
     }
 
     async fn game_db_tournament_install(
@@ -411,65 +440,71 @@ impl GameDbApi for Core {
         into: Option<DatabaseId>,
         name: Option<DatabaseName>,
     ) -> Result<GameDbImported> {
-        let lichess = self.services.lichess();
-        let label = format!("lichess:{}:{}", system.as_str(), id.as_str());
-        self.gamedb
-            .tournament_install(
-                &label,
-                into.map(|id| id.into_string()),
-                name.map(|name| name.into_string()),
-                |mut sink| async move {
-                    let cancel = sink.cancel();
-                    crate::lichess::tournaments::tournament_games(
-                        lichess,
-                        system,
-                        id.as_str(),
-                        &cancel,
-                        &mut |text| sink.pgn(text),
-                    )
-                    .await?;
-                    Ok(sink)
-                },
-            )
-            .await
+        self.importing(JobKind::GameDownload, || async move {
+            let lichess = self.services.lichess();
+            let label = format!("lichess:{}:{}", system.as_str(), id.as_str());
+            self.gamedb
+                .tournament_install(
+                    &label,
+                    into.map(|id| id.into_string()),
+                    name.map(|name| name.into_string()),
+                    |mut sink| async move {
+                        let cancel = sink.cancel();
+                        crate::lichess::tournaments::tournament_games(
+                            lichess,
+                            system,
+                            id.as_str(),
+                            &cancel,
+                            &mut |text| sink.pgn(text),
+                        )
+                        .await?;
+                        Ok(sink)
+                    },
+                )
+                .await
+        })
+        .await
     }
 
     async fn game_db_player_install(&self, request: PlayerGames) -> Result<GameDbImported> {
-        let now = crate::time::now_ms();
-        let username = request.username.clone();
-        match request.site {
-            GameSite::Lichess => {
-                let query = player::lichess_query(&request, now);
-                let lichess = self.services.lichess();
-                self.gamedb
-                    .player_install(request, |mut sink| async move {
-                        let cancel = sink.cancel();
-                        lichess
-                            .export_pgn(&username, &query, &cancel, &mut |text| sink.pgn(text))
-                            .await?;
-                        Ok(sink)
-                    })
-                    .await
+        self.importing(JobKind::GameDownload, || async move {
+            let now = crate::time::now_ms();
+            let username = request.username.clone();
+            match request.site {
+                GameSite::Lichess => {
+                    let query = player::lichess_query(&request, now);
+                    let lichess = self.services.lichess();
+                    self.gamedb
+                        .player_install(request, |mut sink| async move {
+                            let cancel = sink.cancel();
+                            lichess
+                                .export_pgn(&username, &query, &cancel, &mut |text| sink.pgn(text))
+                                .await?;
+                            Ok(sink)
+                        })
+                        .await
+                }
+                GameSite::Chesscom => {
+                    let from = player::chesscom_from(&request, now);
+                    let wanted = request.clone();
+                    self.gamedb
+                        .player_install(request, |mut sink| async move {
+                            let cancel = sink.cancel();
+                            let mut on_game = |game: &kchess_domain::chesscom::ArchivedGame| {
+                                if !player::chesscom_keeps(&wanted, game) {
+                                    return Ok(());
+                                }
+                                sink.game(&game.pgn)
+                            };
+                            self.chesscom
+                                .player_games(&username, from.as_deref(), &cancel, &mut on_game)
+                                .await?;
+                            Ok(sink)
+                        })
+                        .await
+                }
             }
-            GameSite::Chesscom => {
-                let from = player::chesscom_from(&request, now);
-                let wanted = request.clone();
-                self.gamedb
-                    .player_install(request, |mut sink| async move {
-                        let cancel = sink.cancel();
-                        let mut on_game = |game: &kchess_domain::chesscom::ArchivedGame| {
-                            if !player::chesscom_keeps(&wanted, game) {
-                                return Ok(());
-                            }
-                            sink.game(&game.pgn)
-                        };
-                        self.chesscom
-                            .player_games(&username, from.as_deref(), &cancel, &mut on_game)
-                            .await?;
-                        Ok(sink)
-                    })
-                    .await
-            }
-        }
+        })
+        .await
     }
 }

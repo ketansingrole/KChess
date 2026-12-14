@@ -215,12 +215,13 @@ fn chesscom(
     )
 }
 
-fn published_jobs(host: &Arc<dyn Host>, reviews: &Reviews) -> crate::jobs::Jobs {
-    let jobs = crate::jobs::Jobs::default();
-    let host = Arc::clone(host);
-    jobs.publish_to(move |revised| host.emit(CoreEvent::JobsRevised(revised.clone())));
-    reviews.use_jobs(jobs.clone());
-    jobs
+fn publish_jobs(jobs: &crate::jobs::Jobs, host: &Arc<dyn Host>) {
+    let host = Arc::downgrade(host);
+    jobs.publish_to(move |revised| {
+        if let Some(host) = host.upgrade() {
+            host.emit(CoreEvent::JobsRevised(revised.clone()));
+        }
+    });
 }
 
 fn tablebases(
@@ -260,13 +261,25 @@ fn voice_services(
     (voice, voice_model)
 }
 
-fn gated(host: Arc<dyn Host>, closed: &Arc<AtomicBool>, testing: bool) -> Arc<dyn Host> {
+fn gated(
+    host: Arc<dyn Host>,
+    closed: &Arc<AtomicBool>,
+    testing: bool,
+) -> (Arc<dyn Host>, crate::jobs::Jobs) {
+    let jobs = crate::jobs::Jobs::default();
     let connectivity = if testing {
         crate::connectivity::Connectivity::pinned_online()
     } else {
         crate::connectivity::Connectivity::new()
     };
-    Arc::new(GatedHost::new(host, Arc::clone(closed), connectivity))
+    let host: Arc<dyn Host> = Arc::new(GatedHost::new(
+        host,
+        Arc::clone(closed),
+        connectivity,
+        jobs.clone(),
+    ));
+    publish_jobs(&jobs, &host);
+    (host, jobs)
 }
 
 impl Core {
@@ -282,7 +295,7 @@ impl Core {
         let testing = config.test_switches().is_some();
         let connections = Arc::new(Connections::new());
         let closed = Arc::new(AtomicBool::new(false));
-        let host = gated(host, &closed, testing);
+        let (host, jobs) = gated(host, &closed, testing);
         crate::panics::report_to(&host);
         let database = Arc::new(Database::new(config.clone(), Arc::clone(&host)));
         let capabilities = capabilities(&config, testing, &host, &connections);
@@ -306,6 +319,7 @@ impl Core {
         let downloads = crate::downloads::Downloads::new(test.lichess_origin.as_deref());
         let tablebases = tablebases(&host, &usage, &config, &downloads)?;
         reviews.use_tablebases(tablebases.clone());
+        reviews.use_jobs(jobs.clone());
         let services = Services::new(
             Arc::clone(&host),
             Arc::clone(&database),
@@ -334,7 +348,7 @@ impl Core {
             voice_owner: Arc::new(AsyncMutex::new(None)),
             voice_model,
             tablebases,
-            jobs: published_jobs(&host, &reviews),
+            jobs,
             admission: crate::admission::Admission::new(crate::admission::Budgets::for_cores(
                 kchess_host::env::cores(),
             )),

@@ -107,6 +107,7 @@ mod tests {
                 cancellable: true,
                 done: revision,
                 total: Some(10),
+                detail: None,
             }],
         }
     }

@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use kchess_contracts::CoreError;
-use kchess_contracts::types::{Job, JobId, JobKind, JobOwner, JobPhase, Revised};
+use kchess_contracts::types::{Job, JobDetail, JobId, JobKind, JobOwner, JobPhase, Revised};
 use tokio::sync::watch;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -43,6 +43,7 @@ pub fn policy(kind: JobKind) -> Policy {
         JobKind::TablebaseDownload | JobKind::PuzzleDbDownload => {
             policy(Resource::Network, Restart::FromCheckpoint, true)
         }
+        JobKind::GameDownload => policy(Resource::Network, Restart::FromStart, true),
         JobKind::VoiceModel => policy(Resource::Network, Restart::FromCheckpoint, false),
         JobKind::GameImport => policy(Resource::Disk, Restart::FromStart, true),
         JobKind::Review => policy(Resource::Cpu, Restart::FromStart, true),
@@ -134,6 +135,7 @@ impl Jobs {
                         cancellable: policy(kind).cancellable,
                         done: 0,
                         total: None,
+                        detail: None,
                     },
                     cancel: cancel.clone(),
                 },
@@ -170,6 +172,19 @@ impl Jobs {
 
     pub fn cancel(&self, id: JobId) -> bool {
         self.change(|ledger| cancel_in(ledger, id))
+    }
+
+    pub fn describe(&self, detail: &JobDetail) {
+        self.change(|ledger| {
+            let described = ledger.live.values_mut().find(|live| {
+                detail.describes(live.job.kind)
+                    && matches!(live.job.phase, JobPhase::Running | JobPhase::Cancelling)
+            });
+            if let Some(live) = described {
+                (live.job.done, live.job.total) = detail.amount();
+                live.job.detail = Some(detail.clone());
+            }
+        });
     }
 
     pub fn release(&self, owner: JobOwner) -> usize {
@@ -312,7 +327,14 @@ impl Ticket {
     }
 
     pub fn progress(&self, done: u64, total: Option<u64>) {
-        self.reporter().progress(done, total);
+        self.jobs.update(self.id, |job| {
+            if job.phase.is_terminal() || (job.done, job.total) == (done, total) {
+                return false;
+            }
+            job.done = done;
+            job.total = total;
+            true
+        });
     }
 
     pub async fn admitted(
@@ -325,13 +347,6 @@ impl Ticket {
             .await
             .ok()?;
         self.start().then_some(permit)
-    }
-
-    pub fn reporter(&self) -> Reporter {
-        Reporter {
-            jobs: self.jobs.clone(),
-            id: self.id,
-        }
     }
 
     pub fn is_cancelled(&self) -> bool {
@@ -371,25 +386,6 @@ impl Ticket {
             }
         });
         settled
-    }
-}
-
-#[derive(Clone)]
-pub struct Reporter {
-    jobs: Jobs,
-    id: JobId,
-}
-
-impl Reporter {
-    pub fn progress(&self, done: u64, total: Option<u64>) {
-        self.jobs.update(self.id, |job| {
-            if job.phase.is_terminal() || (job.done, job.total) == (done, total) {
-                return false;
-            }
-            job.done = done;
-            job.total = total;
-            true
-        });
     }
 }
 

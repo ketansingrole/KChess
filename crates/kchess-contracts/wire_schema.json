@@ -11516,6 +11516,16 @@
           ],
           "format": "uint64",
           "minimum": 0
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/JobDetail"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -11527,12 +11537,81 @@
         "done"
       ]
     },
+    "JobDetail": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "of": {
+              "type": "string",
+              "const": "tablebases"
+            },
+            "progress": {
+              "$ref": "#/$defs/TablebaseProgress"
+            }
+          },
+          "required": [
+            "of",
+            "progress"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "of": {
+              "type": "string",
+              "const": "puzzleDb"
+            },
+            "progress": {
+              "$ref": "#/$defs/PuzzleDbProgress"
+            }
+          },
+          "required": [
+            "of",
+            "progress"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "of": {
+              "type": "string",
+              "const": "gameDb"
+            },
+            "progress": {
+              "$ref": "#/$defs/GameDbProgress"
+            }
+          },
+          "required": [
+            "of",
+            "progress"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "of": {
+              "type": "string",
+              "const": "voiceModel"
+            },
+            "progress": {
+              "$ref": "#/$defs/Progress"
+            }
+          },
+          "required": [
+            "of",
+            "progress"
+          ]
+        }
+      ]
+    },
     "JobKind": {
       "type": "string",
       "enum": [
         "tablebaseDownload",
         "puzzleDbDownload",
         "gameImport",
+        "gameDownload",
         "review",
         "accountSync",
         "voiceModel"
