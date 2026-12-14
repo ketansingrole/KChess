@@ -315,6 +315,11 @@ pub fn write(path: &Path) -> Result {
         index.join("\n"),
         sections.join("\n")
     );
+    let asset_notices = include_str!("../../../apps/gpui/assets/ATTRIBUTION.md");
+    let lichess_license = include_str!("../../../apps/gpui/assets/LICHESS-AGPL-3.0.txt");
+    let body = format!(
+        "{body}\n\n{rule}\nBundled asset notices\n{rule}\n\n{asset_notices}\n\n{rule}\nGNU AGPL for Lichess assets\n{rule}\n\n{lichess_license}"
+    );
     std::fs::write(path, body).map_err(|cause| cause.to_string())?;
     say(&format!(
         "Collected licenses for {} Rust crates.",

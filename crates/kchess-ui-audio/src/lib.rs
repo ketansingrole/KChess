@@ -31,6 +31,7 @@ pub fn space_talks(cx: &App) -> bool {
 
 #[derive(rust_embed::RustEmbed)]
 #[folder = "../../apps/gpui/assets"]
+#[include = "sounds/**/*.mp3"]
 #[include = "sounds/*.mp3"]
 struct Sounds;
 

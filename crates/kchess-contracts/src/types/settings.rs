@@ -13,6 +13,49 @@ wire_enum!(#[doc = "How a pawn reaching the last rank is promoted: always ask, a
     Premove = "premove",
 });
 
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum SoundTheme {
+    #[default]
+    Standard,
+    Piano,
+    Nes,
+    Sfx,
+    Futuristic,
+}
+
+impl SoundTheme {
+    pub const ALL: [Self; 5] = [
+        Self::Standard,
+        Self::Piano,
+        Self::Nes,
+        Self::Sfx,
+        Self::Futuristic,
+    ];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Standard => "Standard",
+            Self::Piano => "Piano",
+            Self::Nes => "NES",
+            Self::Sfx => "SFX",
+            Self::Futuristic => "Futuristic",
+        }
+    }
+
+    pub const fn directory(self) -> Option<&'static str> {
+        match self {
+            Self::Standard => None,
+            Self::Piano => Some("piano"),
+            Self::Nes => Some("nes"),
+            Self::Sfx => Some("sfx"),
+            Self::Futuristic => Some("futuristic"),
+        }
+    }
+}
+
 wire_enum!(#[doc = "How long a piece takes to slide to its square."] PieceAnimation, PIECE_ANIMATIONS {
     None = "none",
     Fast = "fast",
@@ -110,6 +153,8 @@ pub struct FrontendPreferences {
     pub coordinates: CoordinateMode,
     pub sound_enabled: bool,
     pub sound_volume: f64,
+    #[serde(default)]
+    pub sound_theme: SoundTheme,
     pub premove: bool,
     pub promotion: PromotionMode,
     pub show_legal_moves: bool,

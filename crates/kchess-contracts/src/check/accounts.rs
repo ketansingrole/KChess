@@ -297,6 +297,8 @@ struct SentSettings {
     coordinates: String,
     sound_enabled: bool,
     sound_volume: f64,
+    #[serde(default)]
+    sound_theme: crate::types::SoundTheme,
     engine_path: String,
     premove: bool,
     promotion: String,
@@ -461,6 +463,7 @@ impl TryFrom<Value> for Settings {
                 coordinates: chosen(s.coordinates)?,
                 sound_enabled: s.sound_enabled,
                 sound_volume: s.sound_volume.clamp(0.0, 1.0),
+                sound_theme: s.sound_theme,
                 premove: s.premove,
                 promotion: chosen(s.promotion)?,
                 show_legal_moves: s.show_legal_moves,

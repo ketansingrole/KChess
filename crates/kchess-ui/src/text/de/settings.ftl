@@ -102,6 +102,7 @@ settings-diagnostics = Diagnose
 settings-exports-logs-without-tokens-games-or = Exportiert Protokolle ohne Tokens, Partien oder Kontodatenbanken
 settings-export-diagnostics = Diagnose exportieren
 settings-volume = Lautstärke
+settings-sound-theme = Klangthema
 settings-pawn-promotion = Bauernumwandlung
 settings-computer-levels = Computerstufen
 settings-check-correspondence-games = Fernschachpartien prüfen

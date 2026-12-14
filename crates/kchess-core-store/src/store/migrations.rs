@@ -302,6 +302,7 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     r#"ALTER TABLE settings ADD COLUMN confirmEveryMove INTEGER NOT NULL DEFAULT 0;"#,
     r#"ALTER TABLE runs ADD COLUMN saveKey TEXT;
   CREATE UNIQUE INDEX idx_runs_save_key ON runs (saveKey) WHERE saveKey IS NOT NULL;"#,
+    "ALTER TABLE settings ADD COLUMN soundTheme TEXT NOT NULL DEFAULT 'standard';",
 ];
 
 pub fn migrate(db: &Connection) -> Result<()> {

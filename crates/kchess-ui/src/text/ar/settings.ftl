@@ -102,6 +102,7 @@ settings-diagnostics = التشخيص
 settings-exports-logs-without-tokens-games-or = يصدّر السجلات دون رموز أو مباريات أو قواعد بيانات الحسابات
 settings-export-diagnostics = تصدير التشخيص
 settings-volume = مستوى الصوت
+settings-sound-theme = نمط الصوت
 settings-pawn-promotion = ترقية البيدق
 settings-computer-levels = مستويات الحاسوب
 settings-check-correspondence-games = التحقق من مباريات المراسلة

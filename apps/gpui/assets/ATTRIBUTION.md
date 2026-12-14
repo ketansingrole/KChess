@@ -3,22 +3,28 @@
 These assets are taken from Lichess open source projects. See the
 [lichess-org](https://github.com/lichess-org) organisation.
 
+The new collections are pinned to [lila revision 4f6400fdb0](https://github.com/lichess-org/lila/tree/4f6400fdb0fb67ab2373ac84a9d6b7760afce815). The [Lichess license text](LICHESS-AGPL-3.0.txt) is included.
+
 ## Board themes — `boards/`
 
 Source: [lichess-org/lila `public/images/board`](https://github.com/lichess-org/lila/tree/master/public/images/board)
 Authors: the lila authors and [pirouetti](https://lichess.org/@/pirouetti)
 License: AGPLv3+
 
+Newspaper is rasterized to PNG for the desktop board renderer. The original SVG ships alongside it. ChessboArt is excluded because its license restricts commercial reuse.
+
 ## Sound effects — `sounds/`
 
 Source: [lichess-org/lila `public/sound/standard`](https://github.com/lichess-org/lila/tree/master/public/sound/standard)
+The Piano, NES, SFX and Futuristic alternative clips are by [Enigmahack](https://github.com/Enigmahack), from the corresponding subdirectories of lila’s `public/sound`. No clip is modified. Other sets without a clear open redistribution grant are not bundled.
+
 License: AGPLv3+ (see [lila COPYING.md](https://github.com/lichess-org/lila/blob/master/COPYING.md))
 
 Lichess's standard `Check`/`Checkmate` clips are silence (they are symlinks to
 `Silence.mp3` in lila), so this app ships the move, capture, low-time and
-generic notification clips only.
+generic notification clips only for Standard.
 
-The sounds for a game won, lost or drawn, a berserk and an Atomic explosion are not files: KChess
+In the Standard theme, the sounds for a game won, lost or drawn, a berserk and an Atomic explosion are not files: KChess
 makes them from tones and noise in code ([`crates/kchess-ui-audio/src/sound/synth.rs`](../../../crates/kchess-ui-audio/src/sound/synth.rs)).
 They are original and covered by the project's GPL-3.0-or-later license.
 
@@ -58,3 +64,11 @@ Licenses are as listed in [lila COPYING.md](https://github.com/lichess-org/lila/
 | `celtic`    | [Maurizio Monge](https://github.com/maurimo/chess-art)            | MIT        |
 | `rhosgfx`   | [RhosGFX](https://rhosgfx.itch.io/)                               | CC0 1.0    |
 | `pixel`     | therealqtpi                                                       | AGPLv3+    |
+| `firi`      | [James Faure](https://github.com/jfaure/Firi-pieceset)               | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `kiwen-suwi` | [neverRare](https://github.com/neverRare)                           | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `shapes`    | [flugsio](https://github.com/flugsio/chess_shapes)                   | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+| `kosal`     | [Kosal Sen / Philatype](https://github.com/philatype/kosal) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+
+The added piece SVGs are unchanged and retain their individual terms. Sets in
+lila’s non-free exceptions, including sets with conflicting classification, are
+not included.

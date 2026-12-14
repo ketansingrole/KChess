@@ -24,6 +24,7 @@ impl AsSwitch for CoordinateMode {}
 impl AsSwitch for PieceAnimation {}
 impl AsSwitch for PromotionMode {}
 impl AsSwitch for ReviewAuto {}
+impl AsSwitch for crate::types::SoundTheme {}
 
 macro_rules! setting_keys {
     ($($variant:ident = $stored:literal => $part:ident . $field:ident,)+) => {
@@ -88,6 +89,7 @@ setting_keys! {
     Coordinates = "coordinates" => frontend.coordinates,
     SoundEnabled = "soundEnabled" => frontend.sound_enabled,
     SoundVolume = "soundVolume" => frontend.sound_volume,
+    SoundTheme = "soundTheme" => frontend.sound_theme,
     Premove = "premove" => frontend.premove,
     Promotion = "promotion" => frontend.promotion,
     ShowLegalMoves = "showLegalMoves" => frontend.show_legal_moves,

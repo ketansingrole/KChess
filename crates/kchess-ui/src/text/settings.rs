@@ -90,6 +90,7 @@ labels! {
     EXPORTS_LOGS_WITHOUT_TOKENS_GAMES_OR = "settings-exports-logs-without-tokens-games-or";
     EXPORT_DIAGNOSTICS = "settings-export-diagnostics";
     VOLUME = "settings-volume";
+    SOUND_THEME = "settings-sound-theme";
     PAWN_PROMOTION = "settings-pawn-promotion";
     COMPUTER_LEVELS = "settings-computer-levels";
     CHECK_CORRESPONDENCE_GAMES = "settings-check-correspondence-games";

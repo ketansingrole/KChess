@@ -56,7 +56,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use kchess_contracts::types::{
     AppTheme, Appearance, CloseAction, CoordinateMode, EngineLevel, EngineStatus, PieceAnimation,
-    ProfileArea, PromotionMode, SettingsFields,
+    ProfileArea, PromotionMode, SettingsFields, SoundTheme,
 };
 use kchess_ui::direction::h_flex;
 use shakmaty::{Color, Piece, Role};
@@ -288,6 +288,7 @@ pub struct SettingsPage {
     reveal: Option<Reveal>,
     reveals: u64,
     volume: Entity<SliderState>,
+    sound_theme: Entity<SelectState<Vec<SharedString>>>,
     poll: Entity<SelectState<Vec<SharedString>>>,
     zoom: Entity<SelectState<Vec<SharedString>>>,
     zoom_shown: Option<(crate::interface_zoom::Setting, u16, u16)>,
@@ -335,6 +336,13 @@ impl Focusable for SettingsPage {
 
 fn volume_in_hundredths(slider_step: f32) -> f64 {
     (f64::from(slider_step) * 100.).round() / 100.
+}
+
+fn sound_theme_row(theme: SoundTheme) -> Option<IndexPath> {
+    SoundTheme::ALL
+        .iter()
+        .position(|choice| *choice == theme)
+        .map(IndexPath::new)
 }
 
 fn volume_slider(volume: f64) -> SliderState {
@@ -404,16 +412,22 @@ impl SettingsPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let (volume, poll) = {
+        let (volume, poll, sound_theme) = {
             let settings = &handle.read(cx).settings;
             (
                 settings.frontend.sound_volume,
                 settings.core.correspondence_poll,
+                settings.frontend.sound_theme,
             )
         };
         self.volume.update(cx, |state, cx| {
             if (f64::from(state.value().start()) - volume).abs() > 0.001 {
                 state.set_value(volume as f32, window, cx);
+            }
+        });
+        self.sound_theme.update(cx, |state, cx| {
+            if state.selected_index(cx) != sound_theme_row(sound_theme) {
+                state.set_selected_index(sound_theme_row(sound_theme), window, cx);
             }
         });
         self.poll.update(cx, |state, cx| {
@@ -553,16 +567,34 @@ impl SettingsPage {
         }
     }
 
+    fn sound_theme_chosen(
+        &mut self,
+        state: &Entity<SelectState<Vec<SharedString>>>,
+        _: &SelectEvent<Vec<SharedString>>,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let row = state.read(cx).selected_index(cx).map(|index| index.row);
+        if let Some(&theme) = row.and_then(|row| SoundTheme::ALL.get(row)) {
+            crate::settings::change(cx, move |s| s.frontend.sound_theme = theme);
+        }
+    }
+
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> SettingsPage {
         let handle = cx.global::<SettingsHandle>().0.clone();
-        let (volume_now, poll_now) = {
+        let (volume_now, poll_now, sound_theme_now) = {
             let settings = &handle.read(cx).settings;
             (
                 settings.frontend.sound_volume,
                 settings.core.correspondence_poll,
+                settings.frontend.sound_theme,
             )
         };
         let volume = cx.new(|_| volume_slider(volume_now));
+        let sound_theme = cx.new(|cx| {
+            let names: Vec<SharedString> = SoundTheme::ALL.map(|theme| theme.label().into()).into();
+            SelectState::new(names, sound_theme_row(sound_theme_now), window, cx)
+        });
         let poll = cx.new(|cx| {
             kchess_ui::relabel::select(labels_of(&POLL_MINUTES), poll_row(poll_now), window, cx)
         });
@@ -592,6 +624,7 @@ impl SettingsPage {
             cx.subscribe_in(&zoom, window, Self::zoom_chosen),
             cx.observe_window_activation(window, Self::recheck_microphone_permission_on_return),
             cx.subscribe(&volume, Self::volume_changed),
+            cx.subscribe_in(&sound_theme, window, Self::sound_theme_chosen),
             cx.subscribe_in(&poll, window, Self::poll_chosen),
         ]);
         subscriptions.extend(Self::follow_app(&handle, window, cx));
@@ -604,6 +637,7 @@ impl SettingsPage {
             reveal: None,
             reveals: 0,
             volume,
+            sound_theme,
             poll,
             zoom,
             zoom_shown: None,
@@ -953,6 +987,21 @@ impl SettingsPage {
         let frontend = &settings.frontend;
         self.rows()
             .switch("sound", settings, true, palette)
+            .row(
+                text::settings::SOUND_THEME,
+                None,
+                widgets::setting_field(
+                    Select::new(&self.sound_theme)
+                        .disabled(!frontend.sound_enabled)
+                        .accessibility_label(text::settings::SOUND_THEME),
+                ),
+                Some(defaults::Reset::new(
+                    kchess_ui_app::settings::SettingKey::SoundTheme,
+                    settings,
+                    |d| d.frontend.sound_theme.label().into(),
+                )),
+                palette,
+            )
             .row(
                 text::settings::VOLUME,
                 Some(format!("{}%", (frontend.sound_volume * 100.).round()).into()),

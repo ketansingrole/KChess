@@ -113,6 +113,7 @@ settings-export-diagnostics = Export diagnostics
 ## Defaults
 
 settings-volume = Volume
+settings-sound-theme = Sound theme
 settings-pawn-promotion = Pawn promotion
 settings-computer-levels = Computer levels
 settings-check-correspondence-games = Check correspondence games

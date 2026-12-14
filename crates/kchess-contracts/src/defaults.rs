@@ -31,6 +31,7 @@ pub fn default_settings() -> Settings {
             coordinates: CoordinateMode::Inside,
             sound_enabled: true,
             sound_volume: DEFAULT_SOUND_VOLUME,
+            sound_theme: crate::types::SoundTheme::default(),
             premove: true,
             promotion: PromotionMode::Premove,
             show_legal_moves: true,
