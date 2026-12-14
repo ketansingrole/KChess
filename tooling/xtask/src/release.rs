@@ -103,6 +103,13 @@ pub fn next() -> Result {
         );
     }
     let tags = output("git", &["tag", "--list"])?;
+    let latest = tags
+        .lines()
+        .filter_map(|tag| Some((Version::of_release_tag(tag)?, tag)))
+        .max();
+    if let Some((_, tag)) = latest {
+        crate::upgrades::verify(tag)?;
+    }
     let (year, month, day) = utc_date();
     let next = next_version(&tags.lines().collect::<Vec<_>>(), year, month)?.to_string();
     let notes_path = root().join(NOTES);
