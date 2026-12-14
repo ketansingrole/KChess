@@ -550,6 +550,62 @@ async fn games_paired_before_the_lobby_took_the_stream_over_are_opened_by_it() {
 }
 
 #[tokio::test]
+async fn a_game_heard_of_before_the_connection_dropped_is_not_opened_on_its_word() {
+    let first: Arc<Mutex<Option<tokio::sync::mpsc::UnboundedSender<String>>>> = Arc::default();
+    let slot = Arc::clone(&first);
+    let mut asked = false;
+    let fixture = serve(move |seen| match seen.path() {
+        "/api/stream/event" if !std::mem::replace(&mut asked, true) => {
+            let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+            *slot.lock().unwrap() = Some(tx);
+            Reply::Stream(rx)
+        }
+        "/api/account/playing" => Reply::Json(200, json!({ "nowPlaying": [] }).to_string()),
+        _ => Reply::Hang,
+    })
+    .await;
+    let (host, store, tokens) = rig(&[("Alice", true)]);
+    let online = session(&fixture.base, &host, &store, &tokens);
+    assert_eq!(online.resume().await.unwrap().map(|found| found.id), None);
+    until("Alice's games are followed", || {
+        first.lock().unwrap().is_some()
+    })
+    .await;
+    let sender = first.lock().unwrap().take().unwrap();
+    let game = json!({ "gameId": "Paired12", "speed": "rapid", "compat": { "board": true } });
+    sender
+        .send(format!(
+            "{}\n",
+            json!({ "type": "gameStart", "game": game })
+        ))
+        .unwrap();
+    until("the game locks help", || {
+        online.assistance() == Assistance::LiveGame
+    })
+    .await;
+    drop(sender);
+    fixture.requested("/api/stream/event", 2).await;
+
+    online.stay_connected("Alice");
+
+    until("the lobby says it is not connected", || {
+        host.events
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(name, _)| name == "online:lobby")
+    })
+    .await;
+    let opening = tokio::time::timeout(
+        Duration::from_millis(300),
+        fixture.requested("/api/board/game/stream/Paired12", 1),
+    )
+    .await;
+    assert!(opening.is_err(), "Lichess says it again if it is still on");
+    online.close();
+}
+
+#[tokio::test]
 async fn a_game_started_on_another_account_locks_help_at_once() {
     let (fixture, _alice, bob) = two_accounts(None).await;
     let (host, store, tokens) = rig(&[("Alice", true), ("Bob", true)]);

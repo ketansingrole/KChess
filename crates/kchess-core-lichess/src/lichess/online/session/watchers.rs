@@ -40,6 +40,20 @@ impl Link {
     fn connected(&self) -> bool {
         matches!(self.phase, Some((OnlinePhase::Connected, _)))
     }
+
+    fn remember(&mut self, event: &Value, role: Role) {
+        match ServerEvent::read(event) {
+            ServerEvent::GameStart { game: Some(game) } if role == Role::Watch => {
+                let id = game.game_id.unwrap_or_default();
+                self.started_while_watched.insert(id, event.clone());
+            }
+            ServerEvent::GameFinish { game: Some(game) } => {
+                self.started_while_watched
+                    .remove(&game.game_id.unwrap_or_default());
+            }
+            _ => {}
+        }
+    }
 }
 
 fn covered(st: &State) -> Option<String> {
@@ -246,9 +260,9 @@ impl OnlineSession {
         }
         if connected {
             self.list_challenges_later(account, auth.clone());
-        }
-        for event in started.values() {
-            self.on_lobby_event(account, event);
+            for event in started.values() {
+                self.on_lobby_event(account, event);
+            }
         }
     }
 
@@ -307,31 +321,27 @@ impl OnlineSession {
             if cancel.is_cancelled() {
                 return;
             }
-            if *role.borrow() == Role::Lobby {
+            let now = *role.borrow();
+            crate::tasks::lock(&link).remember(&event, now);
+            if now == Role::Lobby {
                 this.on_lobby_event(&account, &event);
             } else {
-                this.on_watched_event(&event, &link);
+                this.on_watched_event(&event);
             }
         })
     }
 
-    fn on_watched_event(&self, event: &Value, link: &Mutex<Link>) {
+    fn on_watched_event(&self, event: &Value) {
         match ServerEvent::read(event) {
             ServerEvent::GameStart { game } => {
                 let game = game.unwrap_or_default();
                 let game_id = game.game_id.clone().unwrap_or_default();
-                crate::tasks::lock(link)
-                    .started_while_watched
-                    .insert(game_id.clone(), event.clone());
                 self.challenge_became_game(&game_id);
                 self.started_elsewhere(&game_id, game.correspondence());
                 self.ongoing_changed();
             }
             ServerEvent::GameFinish { game } => {
                 let game_id = game.and_then(|game| game.game_id).unwrap_or_default();
-                crate::tasks::lock(link)
-                    .started_while_watched
-                    .remove(&game_id);
                 self.finished_elsewhere(&game_id);
                 self.ongoing_changed();
             }
