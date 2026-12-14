@@ -28,7 +28,7 @@ impl ComputerPage {
     }
 
     fn voice_idle(&self) -> &'static str {
-        if self.game.result().is_some() {
+        if self.game().result().is_some() {
             text::computer::THE_GAME_IS_OVER_SAY_NEW.as_str()
         } else if self.ply() != self.moves().len() {
             text::computer::GO_TO_THE_LAST_MOVE_TO.as_str()
@@ -51,7 +51,7 @@ impl ComputerPage {
         let setup = self
             .position_at(self.moves().len())
             .map(|position| Setup {
-                variant: self.game.setup().variant,
+                variant: self.game().setup().variant,
                 fen: kchess_domain::rules::make_fen(&position),
             })
             .unwrap_or_else(|| Setup::standard_at(""));

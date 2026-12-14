@@ -284,5 +284,9 @@ async fn each_import_is_listed_as_a_job_with_how_it_ended() {
         [("gameImport", "finished"), ("gameImport", "failed")]
     );
     assert!(!jobs["value"][1]["phase"]["message"].is_null());
+    let detail = &jobs["value"][0]["detail"];
+    assert_eq!(detail["of"], "gameDb");
+    assert_eq!(detail["progress"]["phase"], "done");
+    assert!(detail["progress"]["games"].as_u64() > Some(0), "{detail}");
     core.close().await;
 }

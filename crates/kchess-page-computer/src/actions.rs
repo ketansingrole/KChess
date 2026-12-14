@@ -4,7 +4,7 @@ use kchess_ui::text;
 
 impl ComputerPage {
     pub(crate) fn select_level(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let row = self.levels.iter().position(|id| *id == self.game.level());
+        let row = self.levels.iter().position(|id| *id == self.game().level());
         self.level.update(cx, |state, cx| {
             state.set_selected_index(row.map(IndexPath::new), window, cx)
         });
@@ -12,11 +12,11 @@ impl ComputerPage {
 
     pub(crate) fn open_options(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let current = Current {
-            setup: self.game.setup().clone(),
-            clock: self.game.clock(),
+            setup: self.game().setup().clone(),
+            clock: self.game().clock(),
             color: self.user_color(),
-            level: self.game.level(),
-            opponent: self.game.opponent(),
+            level: self.game().level(),
+            opponent: self.game().opponent(),
         };
         let page = cx.entity().downgrade();
         let levels = level_choices(cx);
@@ -48,9 +48,9 @@ impl ComputerPage {
             move |this, window, cx| {
                 let chosen = Chosen {
                     setup,
-                    clock: this.game.clock(),
+                    clock: this.game().clock(),
                     color,
-                    level: this.game.level(),
+                    level: this.game().level(),
                     opponent: Opponent::Engine,
                 };
                 this.start_chosen(chosen, window, cx);
@@ -76,7 +76,7 @@ impl ComputerPage {
             move |this, window, cx| {
                 let chosen = Chosen {
                     setup: Setup::standard(),
-                    clock: this.game.clock(),
+                    clock: this.game().clock(),
                     color,
                     level,
                     opponent: Opponent::Engine,
@@ -97,31 +97,33 @@ impl ComputerPage {
         }
     }
 
-    fn begin(&mut self, chosen: Chosen, window: &mut Window, cx: &mut Context<Self>) {
-        self.game.set_level(chosen.level);
-        self.game.set_opponent(chosen.opponent);
-        self.turns.new_game();
-        self.game.set_color(chosen.color);
+    pub(crate) fn begin(&mut self, chosen: Chosen, window: &mut Window, cx: &mut Context<Self>) {
         self.flipped = false;
         self.reset_archive(cx);
-        let host = self.host();
-        let setup = chosen.setup;
-        let effects = self.game.start(Some(setup), Some(chosen.clock), &host);
-        self.perform(effects, cx);
+        self.step(
+            ComputerInput::Start(Box::new(NewGame {
+                setup: chosen.setup,
+                clock: chosen.clock,
+                color: chosen.color,
+                level: chosen.level,
+                opponent: chosen.opponent,
+            })),
+            cx,
+        );
         self.select_level(window, cx);
         self.changed(cx);
         self.check_engine(cx);
     }
 
     pub(crate) fn can_review(&self) -> bool {
-        self.game.result().is_some() && !self.moves().is_empty()
+        self.game().result().is_some() && !self.moves().is_empty()
     }
 
     pub(crate) fn act(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
         match action {
             Action::TakeBack if self.can_takeback() => self.takeback(cx),
             Action::TakeBack => {}
-            Action::Redo if self.game.can_redo() => self.redo(cx),
+            Action::Redo if self.game().can_redo() => self.redo(cx),
             Action::Redo => {}
             Action::Resign if self.in_progress() => self.ask(Question::Resign, window, cx),
             Action::Resign => {}
@@ -134,41 +136,30 @@ impl ComputerPage {
         }
     }
 
-    fn new_game(&mut self, cx: &mut Context<Self>) {
+    fn new_game(&mut self, color: Color, cx: &mut Context<Self>) {
         self.reset_archive(cx);
-        self.turns.new_game();
-        let host = self.host();
-        let effects = self.game.start(None, None, &host);
-        self.perform(effects, cx);
+        self.step(ComputerInput::Restart { color }, cx);
         self.changed(cx);
-        self.computer_turn(cx);
     }
 
     pub(crate) fn takeback(&mut self, cx: &mut Context<Self>) {
-        let host = self.host();
-        let effects = self.game.takeback(&host);
-        self.perform(Ok(effects), cx);
+        self.step(ComputerInput::Takeback, cx);
         self.changed(cx);
     }
 
     fn redo(&mut self, cx: &mut Context<Self>) {
-        let host = self.host();
-        let effects = self.game.redo(&host);
-        self.perform(Ok(effects), cx);
+        self.step(ComputerInput::Redo, cx);
         self.changed(cx);
     }
 
     fn resign(&mut self, cx: &mut Context<Self>) {
-        let effects = self.game.resign();
-        self.perform(Ok(effects), cx);
+        self.step(ComputerInput::Resign, cx);
         self.changed(cx);
     }
 
     pub(crate) fn switch_sides(&mut self, cx: &mut Context<Self>) {
-        let other = !self.user_color();
-        self.game.set_color(other);
         self.flipped = false;
-        self.new_game(cx);
+        self.new_game(!self.user_color(), cx);
     }
 
     fn flip(&mut self, cx: &mut Context<Self>) {
@@ -265,7 +256,7 @@ impl ComputerPage {
         cx: &mut Context<Self>,
     ) {
         match question {
-            Question::NewGame => self.new_game(cx),
+            Question::NewGame => self.new_game(self.user_color(), cx),
             Question::Resign => self.resign(cx),
             Question::SwitchSides => self.switch_sides(cx),
             Question::Options => {

@@ -3,11 +3,12 @@ use kchess_ui::direction::LogicalEdges as _;
 use kchess_ui::space;
 use kchess_ui::text;
 use kchess_ui::theme::font;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use kchess_games::drill::TimedRun;
 use kchess_ui::direction::h_flex;
 use kchess_ui_app::runs::Records;
 
@@ -26,62 +27,7 @@ pub(crate) const LENGTHS: [(u32, kchess_ui::text::Message); 5] = [
     (0, kchess_ui::text::Message::verbatim("∞")),
 ];
 
-#[derive(Default)]
-pub(crate) struct RunClock {
-    started: Option<Instant>,
-    total: Duration,
-    pub untimed: bool,
-    stopped_at: Option<Duration>,
-}
-
-impl RunClock {
-    pub(crate) fn start(&mut self, seconds: u32) {
-        self.untimed = seconds == 0;
-        self.total = Duration::from_secs(u64::from(seconds));
-        self.started = Some(Instant::now());
-        self.stopped_at = None;
-    }
-
-    pub(crate) fn stop(&mut self) {
-        self.stopped_at = Some(self.elapsed());
-    }
-
-    fn elapsed(&self) -> Duration {
-        self.stopped_at
-            .or_else(|| self.started.map(|started| started.elapsed()))
-            .unwrap_or_default()
-    }
-
-    fn left(&self) -> Duration {
-        self.total.saturating_sub(self.elapsed())
-    }
-
-    pub(crate) fn expired(&self) -> bool {
-        !self.untimed && self.started.is_some() && self.left().is_zero()
-    }
-
-    pub(crate) fn text(&self) -> String {
-        let ms = if self.untimed {
-            self.elapsed()
-        } else {
-            self.left()
-        }
-        .as_millis() as f64;
-        kchess_domain::training::rush::format_run_clock(ms)
-    }
-
-    pub(crate) fn low(&self) -> bool {
-        !self.untimed && self.left() < Duration::from_secs(10)
-    }
-}
-
-#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
-pub(crate) enum Stage {
-    #[default]
-    Idle,
-    Running,
-    Over,
-}
+pub(crate) use kchess_games::drill::{Stage, Tally};
 
 pub(crate) trait Drill: Sized + 'static {
     fn run(&mut self) -> &mut DrillRun;
@@ -90,22 +36,42 @@ pub(crate) trait Drill: Sized + 'static {
 
 #[derive(Default)]
 pub(crate) struct DrillRun {
-    pub stage: Stage,
-    pub clock: RunClock,
+    timed: TimedRun,
     pub records: Records,
-    pub is_best: bool,
     ticker: Option<Task<()>>,
 }
 
 impl DrillRun {
     pub(crate) fn running(&self) -> bool {
-        self.stage == Stage::Running
+        self.timed.running()
+    }
+
+    pub(crate) fn takes_answers(&self) -> bool {
+        self.timed.takes_answers(Instant::now())
+    }
+
+    pub(crate) fn stage(&self) -> Stage {
+        self.timed.stage()
+    }
+
+    pub(crate) fn untimed(&self) -> bool {
+        self.timed.untimed()
+    }
+
+    pub(crate) fn is_best(&self) -> bool {
+        self.timed.is_best()
+    }
+
+    pub(crate) fn clock(&self) -> String {
+        self.timed.clock(Instant::now())
+    }
+
+    pub(crate) fn low(&self) -> bool {
+        self.timed.low(Instant::now())
     }
 
     pub(crate) fn begin<V: Drill>(&mut self, seconds: u32, cx: &mut Context<V>) {
-        self.stage = Stage::Running;
-        self.is_best = false;
-        self.clock.start(seconds);
+        self.timed.begin(seconds, Instant::now());
         self.ticker = Some(crate::timer::every(
             crate::timer::TICK,
             cx,
@@ -114,7 +80,7 @@ impl DrillRun {
                 if !run.running() {
                     return false;
                 }
-                if run.clock.expired() {
+                if run.timed.expired(Instant::now()) {
                     view.finish(cx);
                     return false;
                 }
@@ -125,12 +91,7 @@ impl DrillRun {
     }
 
     pub(crate) fn end(&mut self) -> bool {
-        if !self.running() {
-            return false;
-        }
-        self.clock.stop();
-        self.stage = Stage::Over;
-        true
+        self.timed.end(Instant::now())
     }
 
     pub(crate) fn loaded<V: Drill>(kind: RunKind, cx: &mut Context<V>) -> Self {
@@ -141,12 +102,15 @@ impl DrillRun {
     }
 
     pub(crate) fn save<V: Drill>(&mut self, run: RunInputFields, cx: &mut Context<V>) {
+        let turn = self.timed.turn();
         self.records.save(
             run,
             "practice",
             |view: &mut V| &mut view.run().records,
-            |view: &mut V, saved, _| {
-                view.run().is_best = saved.is_ok_and(|saved| saved.is_best);
+            move |view: &mut V, saved, _| {
+                view.run()
+                    .timed
+                    .saved(turn, saved.is_ok_and(|saved| saved.is_best));
             },
             cx,
         );
@@ -159,31 +123,6 @@ impl DrillRun {
     #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn ticking(&self) -> bool {
         self.ticker.is_some()
-    }
-}
-
-#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
-pub(crate) struct Tally {
-    pub score: u32,
-    pub mistakes: u32,
-}
-
-impl Tally {
-    pub(crate) fn record(&mut self, correct: bool) {
-        if correct {
-            self.score += 1;
-        } else {
-            self.mistakes += 1;
-        }
-    }
-
-    pub(crate) fn accuracy(&self) -> u32 {
-        let total = self.score + self.mistakes;
-        if total == 0 {
-            0
-        } else {
-            (f64::from(self.score) / f64::from(total) * 100.).round() as u32
-        }
     }
 }
 
@@ -262,7 +201,7 @@ pub(crate) fn length_picker(
 }
 
 pub(crate) fn hud(
-    clock: &RunClock,
+    run: &DrillRun,
     score: f64,
     what: &'static str,
     palette: &Palette,
@@ -272,7 +211,7 @@ pub(crate) fn hud(
         .justify_between()
         .gap(space::M)
         .child(
-            crate::widgets::timer(clock.text(), px(40.)).text_color(if clock.low() {
+            crate::widgets::timer(run.clock(), px(40.)).text_color(if run.low() {
                 palette.loss
             } else {
                 palette.text

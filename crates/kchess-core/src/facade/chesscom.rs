@@ -38,7 +38,7 @@ impl ChesscomApi for Core {
             stop: || {},
             stopped: |_: &Vec<ChesscomAccount>| false,
         };
-        self.run_job(run, |_| {
+        self.run_job(run, || {
             self.chesscom
                 .sync(username.as_ref().map(|name| name.as_str()))
         })

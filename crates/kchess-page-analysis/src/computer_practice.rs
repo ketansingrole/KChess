@@ -57,7 +57,7 @@ impl AnalysisPage {
         Host {
             now: started.elapsed().as_secs_f64() * 1000.,
             allowed: Self::assistance_allowed(cx),
-            ready: self.engine_ready(),
+            ready: self.engine.local_ready() == Some(true),
         }
     }
 
@@ -141,7 +141,7 @@ impl AnalysisPage {
         let host = Host {
             now: computer.started.elapsed().as_secs_f64() * 1000.,
             allowed: Self::assistance_allowed(cx),
-            ready: self.engine_ready == Some(true),
+            ready: self.engine.local_ready() == Some(true),
         };
         let (played, effects) = computer.practice.play(uci, &host);
         if !played {
@@ -218,7 +218,7 @@ impl AnalysisPage {
         let host = Host {
             now: computer.started.elapsed().as_secs_f64() * 1000.,
             allowed: Self::assistance_allowed(cx),
-            ready: self.engine_ready == Some(true),
+            ready: self.engine.local_ready() == Some(true),
         };
         let Some(request) = computer.practice.next(&host) else {
             return false;
@@ -250,7 +250,7 @@ impl AnalysisPage {
         let host = Host {
             now: computer.started.elapsed().as_secs_f64() * 1000.,
             allowed: Self::assistance_allowed(cx),
-            ready: self.engine_ready == Some(true),
+            ready: self.engine.local_ready() == Some(true),
         };
         let effects = match reply {
             Ok(line) => computer.practice.answer(
@@ -284,7 +284,7 @@ impl AnalysisPage {
         let host = Host {
             now: computer.started.elapsed().as_secs_f64() * 1000.,
             allowed: Self::assistance_allowed(cx),
-            ready: self.engine_ready == Some(true),
+            ready: self.engine.local_ready() == Some(true),
         };
         let effects = computer.practice.takeback(&host);
         if effects.is_empty() {

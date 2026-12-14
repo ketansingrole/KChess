@@ -1,8 +1,9 @@
 use super::AnalysisPage;
-use crate::game::tree::{analysis_context, moves_of};
+use crate::game::tree::moves_of;
 use gpui_kit::*;
 use kchess_domain::result::GameResult;
 use kchess_domain::variant::{Setup, Variant};
+use kchess_games::analysis::Subject;
 use kchess_ui::text;
 use shakmaty::variant::VariantPosition;
 use shakmaty::{Position as _, Square};
@@ -75,10 +76,6 @@ impl AnalysisPage {
         (!self.standard_rules()).then(|| self.root.variant())
     }
 
-    pub(super) fn context(&self) -> String {
-        analysis_context(&self.root.fen, &moves_of(&self.path))
-    }
-
     pub(super) fn threat_position(&self) -> Option<String> {
         self.threat
             .then(|| threat_fen(self.root.variant(), &self.node().fen))
@@ -90,10 +87,13 @@ impl AnalysisPage {
             .unwrap_or_else(|| self.node().fen.clone())
     }
 
-    pub(super) fn engine_context(&self) -> String {
-        match self.threat_position() {
-            Some(fen) => analysis_context::<&str>(&fen, &[]),
-            None => self.context(),
+    pub(super) fn subject(&self) -> Subject {
+        Subject {
+            root_fen: self.root.fen.clone(),
+            moves: moves_of(&self.path),
+            fen: self.node().fen.clone(),
+            threat_fen: self.threat_position(),
+            variant: self.fairy_variant(),
         }
     }
 

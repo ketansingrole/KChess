@@ -16,6 +16,9 @@ shakmaty.workspace = true
 getrandom = "0.4"
 kchess-hack = { version = "0.1", path = "../kchess-hack" }
 
+[dev-dependencies]
+serde_json.workspace = true
+
 [features]
 test-support = []
 

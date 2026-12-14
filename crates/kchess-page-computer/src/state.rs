@@ -5,10 +5,9 @@ impl ComputerPage {
         if !self.saver.loaded() {
             return self.put_back_refused_move(cx);
         }
-        let host = self.host();
-        let (played, effects) = self.game.play(uci, &host);
-        self.perform(Ok(effects), cx);
-        if !played {
+        let plies = self.game().moves().len();
+        self.step(ComputerInput::Move(uci.to_string()), cx);
+        if self.game().moves().len() == plies {
             self.put_back_refused_move(cx);
         }
         self.changed(cx);
@@ -30,26 +29,26 @@ impl ComputerPage {
     }
 
     pub(crate) fn moves(&self) -> Vec<String> {
-        self.game.moves().to_vec()
+        self.game().moves().to_vec()
     }
 
     pub(crate) fn ply(&self) -> usize {
-        self.game.ply()
+        self.game().ply()
     }
 
     fn warn_low_time(&mut self, cx: &mut Context<Self>) {
         let host = self.host();
-        if self.game.over() {
+        if self.game().over() {
             return;
         }
         let color = self.user_color();
-        let initial = self.game.clock().map_or(0., |clock| clock.minutes) * 60.;
-        let remaining = self.game.remaining(color, host.now);
+        let initial = self.game().clock().map_or(0., |clock| clock.minutes) * 60.;
+        let remaining = self.game().remaining(color, host.now);
         self.low_time.warn(color, remaining, initial, cx);
     }
 
     pub(crate) fn user_color(&self) -> Color {
-        self.game.color()
+        self.game().color()
     }
 
     pub(crate) fn orientation(&self) -> Color {
@@ -62,31 +61,31 @@ impl ComputerPage {
 
     #[doc(hidden)]
     pub fn setup_variant(&self) -> Variant {
-        self.game.setup().variant
+        self.game().setup().variant
     }
 
     #[cfg(any(test, feature = "test-support"))]
     pub fn setup_fen(&self) -> String {
-        self.game.setup().fen.clone()
+        self.game().setup().fen.clone()
     }
 
     pub(crate) fn thinking(&self) -> bool {
-        self.game.thinking()
+        self.game().thinking()
     }
 
     pub(crate) fn position_at(&self, ply: usize) -> Option<shakmaty::variant::VariantPosition> {
-        view::board_position_at(self.game.board(), ply)
+        view::board_position_at(self.game().board(), ply)
     }
 
     pub(crate) fn sans(&self) -> Vec<String> {
-        self.game.board().sans().to_vec()
+        self.game().board().sans().to_vec()
     }
 
     pub(crate) fn interactive(&self) -> bool {
         self.saver.loaded()
             && self.engine == Engine::Ready
             && self.allowed
-            && !self.game.over()
+            && !self.game().over()
             && self.ply() == self.moves().len()
             && self
                 .position_at(self.ply())
@@ -98,21 +97,21 @@ impl ComputerPage {
         let user_to_move = self
             .position_at(moves)
             .is_some_and(|position| shakmaty::Position::turn(&position) == self.user_color());
-        !self.game.flagged() && (moves >= 2 || (moves == 1 && !user_to_move))
+        !self.game().flagged() && (moves >= 2 || (moves == 1 && !user_to_move))
     }
 
     pub(crate) fn in_progress(&self) -> bool {
-        !self.moves().is_empty() && self.game.result().is_none()
+        !self.moves().is_empty() && self.game().result().is_none()
     }
 
     pub(crate) fn changed(&mut self, cx: &mut Context<Self>) {
         let player = self.user_color();
         self.end_sound
-            .changed(self.game.outcome(), Some(player), cx);
+            .changed(self.game().outcome(), Some(player), cx);
         self.after_change(cx);
         SessionSaver::changed(self, cx);
         let has_play = !self.moves().is_empty();
-        let source = self.game.archive_snapshot();
+        let source = self.game().archive_snapshot();
         if let Some(history) = &mut self.history {
             history.save(false, source, has_play, cx);
         }
@@ -124,7 +123,7 @@ impl ComputerPage {
             return self.keep_history(None, cx);
         }
         let has_play = !self.moves().is_empty();
-        let source = self.game.archive_snapshot();
+        let source = self.game().archive_snapshot();
         if let Some(history) = &mut self.history {
             history.reset(source, has_play, cx);
         }
@@ -132,9 +131,9 @@ impl ComputerPage {
 
     pub(crate) fn after_change(&mut self, cx: &mut Context<Self>) {
         let interactive = self.interactive();
-        let live = self.game.result().is_none();
+        let live = self.game().result().is_none();
         let mut state = view::board_state(
-            self.game.setup(),
+            self.game().setup(),
             &self.moves(),
             self.ply(),
             self.orientation(),
@@ -145,19 +144,16 @@ impl ComputerPage {
         self.board
             .update(cx, |board, cx| board.set_state(state, cx));
         self.sync_voice(cx);
-        let running = self.game.timed() && !self.game.over();
+        let running = self.game().timed() && !self.game().over();
         if running && self.ticker.is_none() {
             self.ticker = Some(crate::timer::every(crate::timer::TICK, cx, |this, cx| {
-                let host = this.host();
-                let effects = this.game.expire(host.now);
-                let acted = !effects.is_empty();
-                this.perform(Ok(effects), cx);
+                let acted = this.step(ComputerInput::Tick, cx);
                 this.warn_low_time(cx);
                 let shown = [Color::White, Color::Black].map(|color| this.clock_text(color));
                 if this.faces.changed(shown) || acted {
                     cx.notify();
                 }
-                if this.game.over() {
+                if this.game().over() {
                     this.ticker = None;
                     this.changed(cx);
                     return false;
@@ -171,7 +167,7 @@ impl ComputerPage {
     }
 
     pub(crate) fn show_ply(&mut self, ply: usize, cx: &mut Context<Self>) {
-        self.game.show_ply(ply);
+        self.step(ComputerInput::ShowPly(ply), cx);
         self.changed(cx);
     }
 }

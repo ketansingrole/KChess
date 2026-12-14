@@ -40,6 +40,7 @@ mod sums;
 mod superseded;
 mod sweep;
 mod update_key;
+mod upgrades;
 mod util;
 mod voice;
 mod wire_schema;

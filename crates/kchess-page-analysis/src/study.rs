@@ -56,7 +56,11 @@ impl AnalysisPage {
                     }
                     Err(cause) if this.study == study && this.chapter == chapter => {
                         if this.study_pgn == text {
-                            this.study_pgn = previous;
+                            this.study_pgn = if cause.may_have_been_done() {
+                                String::new()
+                            } else {
+                                previous
+                            };
                         }
                         this.study_error = Some(crate::loading::failed("study", &cause));
                     }

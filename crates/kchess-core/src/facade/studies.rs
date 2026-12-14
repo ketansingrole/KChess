@@ -55,9 +55,8 @@ impl StudiesApi for Core {
             stop: || self.tablebases.cancel(),
             stopped: |status: &TablebaseStatus| !status.installed,
         };
-        self.run_job(run, |reporter| {
+        self.run_job(run, || {
             self.tablebases.install(move |progress| {
-                reporter.progress(progress.received, Some(progress.total));
                 host.emit(CoreEvent::TablebaseProgress(progress));
             })
         })

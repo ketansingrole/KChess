@@ -23,6 +23,10 @@ kchess-hack = { version = "0.1", path = "../kchess-hack" }
 
 [dev-dependencies]
 tempfile = "3"
+# The loopback Lichess (`loopback`) the windows' tests play on.
+kchess-testkit.workspace = true
+# The profile a signed-in test starts from (`store`).
+kchess-core-store.workspace = true
 
 [lints]
 workspace = true

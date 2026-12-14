@@ -42,7 +42,7 @@ impl AnalysisPage {
                 .as_deref()
                 .is_some_and(|(analysis, _)| self.mistakes_to_practice(&key, analysis));
         let chart = self.render_eval_chart(review.as_deref(), cx, palette);
-        let engine_status_known = self.engine_ready.is_some();
+        let engine_status_known = self.engine.local_ready().is_some();
         v_flex()
             .gap(space::S)
             .child(head)

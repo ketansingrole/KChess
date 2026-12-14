@@ -79,7 +79,7 @@ impl VoiceApi for Core {
             stop: || {},
             stopped: |_: &()| false,
         };
-        self.run_job(run, |_| async {
+        self.run_job(run, || async {
             self.voice_model.ensure().await?;
             Ok(())
         })

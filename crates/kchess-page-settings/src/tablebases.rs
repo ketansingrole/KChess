@@ -2,7 +2,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{Disableable as _, Sizable as _};
 use gpui_kit::*;
 use kchess_contracts::calls;
-use kchess_contracts::types::{TablebaseProgress, TablebaseStatus};
+use kchess_contracts::types::TablebaseStatus;
 use kchess_ui::text;
 
 use super::{Section, SettingsPage};
@@ -21,12 +21,9 @@ impl SettingsPage {
         self.tablebases.read(cx).value()
     }
 
-    pub(super) fn tablebase_progress(
-        &mut self,
-        progress: &TablebaseProgress,
-        cx: &mut Context<Self>,
-    ) {
-        if progress.phase.is_terminal() {
+    pub(super) fn downloads_changed(&mut self, cx: &mut Context<Self>) {
+        let downloading = self.downloads.read(cx).tablebases().is_some();
+        if std::mem::replace(&mut self.tablebases_downloading, downloading) && !downloading {
             self.tablebases.update(cx, |status, cx| {
                 status.edit(|status| status.busy = false, cx);
                 status.refresh(cx);

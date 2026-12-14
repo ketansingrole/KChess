@@ -16,6 +16,7 @@ kchess-ui-board.workspace = true
 kchess-ui-data.workspace = true
 kchess-contracts.workspace = true
 kchess-domain.workspace = true
+kchess-games.workspace = true
 # This computer's clock (`kchess_host::now_ms`).
 kchess-host.workspace = true
 kchess-ui-nav.workspace = true

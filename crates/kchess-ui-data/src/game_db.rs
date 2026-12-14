@@ -16,12 +16,13 @@ use kchess_contracts::check::{
 };
 use kchess_contracts::types::{
     BroadcastScope, DatabaseInfo, GameDbImported, GameDbPhase, GameDbProgress, GameDbQuery,
-    GameDbQueryFields, GameDbSaved, LichessGames, PlayerGames, TournamentSystem,
+    GameDbQueryFields, GameDbSaved, Job, JobDetail, JobKind, JobPhase, LichessGames, PlayerGames,
+    TournamentSystem,
 };
 use kchess_ui::direction::h_flex;
 use kchess_ui_app::log::ResultExt as _;
 
-use crate::core::{AppCore, ClientEvent, CoreEvent};
+use crate::core::AppCore;
 use crate::theme::Palette;
 use crate::widgets;
 use kchess_ui::icon;
@@ -30,6 +31,7 @@ use kchess_ui_app::live::Live;
 pub struct GameDb {
     status: Entity<Live<calls::GameDbStatus>>,
     progress: Option<GameDbProgress>,
+    running: bool,
     error: Option<kchess_contracts::said::Said>,
     cancelling: bool,
     _subscriptions: Vec<Subscription>,
@@ -109,23 +111,32 @@ pub struct GameDbHandle(pub Entity<GameDb>);
 impl Global for GameDbHandle {}
 
 pub fn init(cx: &mut App) {
-    let events = cx.global::<AppCore>().events.clone();
     let status = Live::new(calls::GameDbStatus {}, "game-db", cx);
     let db = cx.new(|cx: &mut Context<GameDb>| GameDb {
         status: status.clone(),
         progress: None,
+        running: false,
         error: None,
         cancelling: false,
-        _subscriptions: vec![
-            cx.observe(&status, |_, _, cx| cx.notify()),
-            cx.subscribe(&events, |this, _, event: &ClientEvent, cx| {
-                if let ClientEvent::Event(CoreEvent::GameDbProgress(progress)) = event {
-                    this.progressed(progress, cx);
-                }
-            }),
-        ],
+        _subscriptions: vec![cx.observe(&status, |_, _, cx| cx.notify())]
+            .into_iter()
+            .chain(follow_jobs(cx))
+            .collect(),
     });
     cx.set_global(GameDbHandle(db));
+}
+
+fn follow_jobs(cx: &mut Context<GameDb>) -> Option<Subscription> {
+    let jobs = kchess_ui_app::jobs::jobs(cx)?;
+    Some(cx.observe(&jobs, |db, jobs, cx| {
+        let running = jobs
+            .read(cx)
+            .running()
+            .filter(|job| matches!(job.kind, JobKind::GameImport | JobKind::GameDownload))
+            .find(|job| job.phase != JobPhase::Queued)
+            .cloned();
+        db.job_running(running.as_ref(), cx);
+    }))
 }
 
 impl GameDb {
@@ -144,18 +155,27 @@ impl GameDb {
             .or_else(|| self.status.read(cx).error())
     }
 
-    fn progressed(&mut self, progress: &GameDbProgress, cx: &mut Context<Self>) {
-        if progress.phase.is_terminal() {
-            let done = progress.phase == GameDbPhase::Done;
-            self.status.update(cx, |status, cx| {
-                status.edit(|status| status.busy = false, cx);
-                if done {
-                    status.refresh(cx);
+    fn job_running(&mut self, running: Option<&Job>, cx: &mut Context<Self>) {
+        match running {
+            Some(job) => {
+                self.running = true;
+                if let Some(JobDetail::GameDb(progress)) = &job.detail
+                    && !progress.phase.is_terminal()
+                {
+                    self.progress = Some(progress.clone());
                 }
-            });
+                cx.notify();
+            }
+            None if std::mem::take(&mut self.running) => {
+                self.progress = None;
+                self.status.update(cx, |status, cx| {
+                    status.edit(|status| status.busy = false, cx);
+                    status.refresh(cx);
+                });
+                cx.notify();
+            }
+            None => {}
         }
-        self.progress = Some(progress.clone());
-        cx.notify();
     }
 
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
@@ -525,10 +545,12 @@ impl GameDb {
     }
 
     pub fn busy(&self, cx: &App) -> bool {
-        self.status
-            .read(cx)
-            .value()
-            .is_some_and(|status| status.busy)
+        self.running
+            || self
+                .status
+                .read(cx)
+                .value()
+                .is_some_and(|status| status.busy)
             || self
                 .progress
                 .as_ref()

@@ -21,7 +21,7 @@ impl GamesApi for Core {
             stop: || {},
             stopped: |_: &()| false,
         };
-        self.run_job(run, |_| {
+        self.run_job(run, || {
             self.services.lichess().sync_games(username.as_deref())
         })
         .await?;

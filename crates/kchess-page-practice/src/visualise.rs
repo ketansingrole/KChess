@@ -184,7 +184,7 @@ impl Visualise {
         let Some(round) = &self.round else {
             return;
         };
-        if !self.run.running() || self.given.is_some() {
+        if !self.run.takes_answers() || self.given.is_some() {
             return;
         }
         let right = round.is_right(answer);
@@ -284,7 +284,7 @@ impl Visualise {
 
     fn redraw(&mut self, cx: &mut Context<Self>) {
         let mut state = match &self.round {
-            Some(round) if self.run.stage != Stage::Idle => {
+            Some(round) if self.run.stage() != Stage::Idle => {
                 let position = round.position_after(self.played_out);
                 let last = self
                     .played_out
@@ -418,7 +418,7 @@ impl Drill for Visualise {
             self.played_out = round.moves.len();
         }
         self.redraw(cx);
-        if self.run.clock.untimed {
+        if self.run.untimed() {
             return;
         }
         let run = run::input(
@@ -482,7 +482,7 @@ impl Visualise {
         let prompt = text::said(&round.question.prompt());
         panel = panel
             .child(run::hud(
-                &self.run.clock,
+                &self.run,
                 f64::from(self.tally.score),
                 "correct",
                 palette,
@@ -563,8 +563,8 @@ impl Visualise {
             ))
             .child(div().h(px(1.)).bg(palette.border));
         let best = self.run.best(&self.record_variant(cx));
-        if self.run.stage == Stage::Over {
-            let is_best = !self.run.clock.untimed && self.run.is_best;
+        if self.run.stage() == Stage::Over {
+            let is_best = self.run.is_best();
             panel = panel.child(
                 widgets::StatusBanner::new(
                     if is_best { Tone::Win } else { Tone::Plain },
@@ -578,8 +578,8 @@ impl Visualise {
                 )
                 .announce()
                 .detail(
-                    if self.run.clock.untimed {
-                        text::practice::in_text(self.run.clock.text())
+                    if self.run.untimed() {
+                        text::practice::in_text(self.run.clock())
                     } else if is_best {
                         text::practice::NEW_PERSONAL_BEST.to_string()
                     } else {
@@ -604,7 +604,7 @@ impl Visualise {
                 .large()
                 .w_full()
                 .icon(icon("play"))
-                .label(if self.run.stage == Stage::Over {
+                .label(if self.run.stage() == Stage::Over {
                     text::practice::PLAY_AGAIN
                 } else {
                     text::practice::START
