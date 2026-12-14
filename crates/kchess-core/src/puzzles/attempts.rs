@@ -46,8 +46,18 @@ CREATE INDEX IF NOT EXISTS idx_puzzle_attempts_day ON puzzle_attempts(day);",
         )
         .sql()?;
     }
+    let has_save_key = db
+        .prepare("SELECT 1 FROM pragma_table_info('puzzle_attempts') WHERE name = 'save_key'")
+        .and_then(|mut statement| statement.exists([]))
+        .sql()?;
+    if !has_save_key {
+        db.execute_batch("ALTER TABLE puzzle_attempts ADD COLUMN save_key TEXT")
+            .sql()?;
+    }
     db.execute_batch(
-        "CREATE INDEX IF NOT EXISTS idx_puzzle_attempts_puzzle ON puzzle_attempts(puzzle_id);",
+        "CREATE INDEX IF NOT EXISTS idx_puzzle_attempts_puzzle ON puzzle_attempts(puzzle_id);
+         CREATE UNIQUE INDEX IF NOT EXISTS idx_puzzle_attempts_save_key
+           ON puzzle_attempts(save_key) WHERE save_key IS NOT NULL;",
     )
     .sql()?;
     db.execute_batch(
@@ -86,8 +96,9 @@ pub(crate) fn record(
         .collect();
     db.execute(
         "INSERT INTO puzzle_attempts (at, day, puzzle_id, fen, last_move, solution, rating, themes,
-            game_id, mode, retry, outcome, hinted, found, total, tried, wrong_moves)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
+            game_id, mode, retry, outcome, hinted, found, total, tried, wrong_moves, save_key)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)
+         ON CONFLICT DO NOTHING",
         params![
             at_epoch_ms,
             attempt.day,
@@ -106,6 +117,7 @@ pub(crate) fn record(
             attempt.total.max(found),
             tried,
             wrong_moves.join(" "),
+            attempt.key,
         ],
     )
     .sql()?;
@@ -320,6 +332,7 @@ mod tests {
             total: 3,
             day: day.into(),
             wrong_moves: None,
+            key: None,
         }
     }
 
@@ -395,6 +408,44 @@ mod tests {
         create_schema(&db).expect("migrated");
         record(&db, &attempt("2026-10-19", true, 3, false, false), 1).expect("record");
         create_schema(&db).expect("migrated again");
+        assert_eq!(progress_at(&db, "2026-10-19")["all"]["attempts"], 1);
+    }
+
+    #[test]
+    fn an_attempt_saved_again_under_its_key_counts_once() {
+        let db = setup();
+        let keyed = PuzzleAttemptInputFields {
+            key: Some("k-1".into()),
+            ..attempt("2026-10-19", true, 3, false, false)
+        };
+        record(&db, &keyed, 1).expect("record");
+        record(&db, &keyed, 2).expect("record again");
+        record(&db, &attempt("2026-10-19", false, 0, false, false), 3).expect("record");
+        record(&db, &attempt("2026-10-19", false, 0, false, false), 4).expect("record");
+        let all = progress_at(&db, "2026-10-19")["all"].clone();
+        assert_eq!(all["attempts"], 3);
+    }
+
+    #[test]
+    fn a_log_from_before_save_keys_takes_them() {
+        let db = Connection::open_in_memory().expect("memory db");
+        db.execute_batch(
+            "CREATE TABLE puzzle_attempts (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL,
+               day TEXT NOT NULL, puzzle_id TEXT NOT NULL, fen TEXT NOT NULL, last_move TEXT,
+               solution TEXT NOT NULL, rating INTEGER NOT NULL, themes TEXT NOT NULL, game_id TEXT,
+               mode TEXT NOT NULL, retry INTEGER NOT NULL, outcome TEXT NOT NULL,
+               hinted INTEGER NOT NULL, found INTEGER NOT NULL, total INTEGER NOT NULL,
+               tried INTEGER NOT NULL, wrong_moves TEXT NOT NULL DEFAULT '');",
+        )
+        .expect("earlier log");
+        create_schema(&db).expect("migrated");
+        create_schema(&db).expect("migrated again");
+        let keyed = PuzzleAttemptInputFields {
+            key: Some("k-2".into()),
+            ..attempt("2026-10-19", true, 3, false, false)
+        };
+        record(&db, &keyed, 1).expect("record");
+        record(&db, &keyed, 2).expect("record again");
         assert_eq!(progress_at(&db, "2026-10-19")["all"]["attempts"], 1);
     }
 }

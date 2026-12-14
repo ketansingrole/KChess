@@ -25,6 +25,8 @@ core_api! {
         TablebaseInstall = "tablebaseInstall" fn tablebase_install(
         ) -> crate::types::TablebaseStatus;
         TablebaseCancel = "tablebaseCancel" fn tablebase_cancel() -> ();
+        WatchJobs = "watchJobs" fn watch_jobs() -> crate::types::Revised<Vec<crate::types::Job>>;
+        CancelJob = "cancelJob" fn cancel_job(id: crate::types::JobId) -> bool;
         #[writes(Tablebases)]
         TablebaseDelete = "tablebaseDelete" fn tablebase_delete() -> crate::types::TablebaseStatus;
         LichessStudies = "lichessStudies" fn lichess_studies(
@@ -77,6 +79,7 @@ core_api! {
         StoredSettings = "settings" fn stored_settings() -> CoreSettings;
         DesktopSettings = "desktopSettings" fn desktop_settings() -> Settings;
         SaveSettings = "saveSettings" fn save_settings(settings: CoreSettings) -> CoreSettings;
+        SaveEnginePath = "saveEnginePath" fn save_engine_path(path: EnginePath) -> CoreSettings;
         #[writes(DesktopSettings)]
         SaveDesktopSettings = "saveDesktopSettings" fn save_desktop_settings(
             settings: Settings;
@@ -255,8 +258,14 @@ core_api! {
         ) -> StartResult;
         ResumeOnline = "resumeOnline" fn resume_online() -> Option<Resumed>;
         AssistanceStatus = "assistanceStatus" fn assistance_status() -> crate::types::Assistance;
+        WatchOnline = "watchOnline" fn watch_online() -> crate::types::Revised<Option<crate::types::OnlineConnection>>;
+        WatchOnlineGame = "watchOnlineGame" fn watch_online_game() -> crate::types::Revised<crate::types::GameFacts>;
         CancelOnline = "cancelOnline" fn cancel_online() -> ();
-        PlayOnline = "playOnline" fn play_online(id: GameId, r#move: Uci) -> ();
+        PlayOnline = "playOnline" fn play_online(
+            id: GameId,
+            r#move: Uci;
+            after: Option<u32>
+        ) -> ();
         CorrespondenceTurn = "correspondenceTurn" fn correspondence_turn(
             account: Username,
             id: GameId,
@@ -954,5 +963,6 @@ core_api! {
         DeleteAllData = "deleteAllData" fn delete_all_data() -> ();
         CustomThemes = "customThemes" fn custom_themes() -> CustomThemeReport;
         Network = "network" fn network() -> crate::types::NetworkState;
+        WatchNetwork = "watchNetwork" fn watch_network() -> crate::types::Revised<crate::types::NetworkState>;
     }
 }

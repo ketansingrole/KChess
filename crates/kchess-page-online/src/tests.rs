@@ -6,7 +6,6 @@ use kchess_contracts::types::{
     Account, AppData, OnlineConnection, PresenceReport, StartResult, UsageReport,
 };
 use kchess_domain::online_game::server::ServerEvent;
-use kchess_ui_app::core::{AppCore, ClientEvent};
 use kchess_ui_app::scripted::Script;
 use kchess_ui_board::testing::{PageWindow, Started};
 use kchess_ui_nav::page::PageView as _;
@@ -58,6 +57,7 @@ fn open(cx: &mut gpui_kit::TestAppContext, accounts: &[&str], more: impl FnOnce(
         .answer::<calls::AcceptChallenge>(())
         .answer::<calls::DeclineChallenge>(())
         .answer::<calls::CancelChallenge>(())
+        .answer_online_game()
         .on::<calls::Presence>(|_| {
             Ok(PresenceReport {
                 users: Default::default(),
@@ -69,20 +69,16 @@ fn open(cx: &mut gpui_kit::TestAppContext, accounts: &[&str], more: impl FnOnce(
         kchess_ui_app::accounts::handle(cx).update(cx, |accounts, cx| accounts.refresh(cx))
     });
     app.cx().run_until_parked();
-    app.with_window(|_, cx| crate::state::init(cx));
+    app.with_window(|_, cx| {
+        kchess_ui_app::online_game::init(cx);
+        crate::state::init(cx)
+    });
     app.cx().run_until_parked();
     let no_game_in_progress: OnlineConnection = serde_json::from_value(json!({
         "session": 1, "account": PLAYER, "gameId": "", "lane": "game", "phase": "idle",
     }))
     .expect("a connection report");
-    app.with_window(|_, cx| {
-        let events = cx.global::<AppCore>().events.clone();
-        events.update(cx, |_, cx| {
-            cx.emit(ClientEvent::Event(CoreEvent::OnlineState(
-                no_game_in_progress,
-            )))
-        });
-    });
+    app.with_window(|_, cx| script.emit_online(cx, CoreEvent::OnlineState(no_game_in_progress)));
     app.cx().run_until_parked();
     let mut page = PageWindow::open(app, script, size(px(1280.), px(1000.)), OnlinePage::new);
     page.show();
@@ -90,10 +86,8 @@ fn open(cx: &mut gpui_kit::TestAppContext, accounts: &[&str], more: impl FnOnce(
 }
 
 fn core_sends(page: &mut Page, event: CoreEvent) {
-    page.in_window(|_, cx| {
-        let events = cx.global::<AppCore>().events.clone();
-        events.update(cx, |_, cx| cx.emit(ClientEvent::Event(event)));
-    });
+    let script = page.script.clone();
+    page.in_window(|_, cx| script.emit_online(cx, event));
 }
 
 fn lichess_streams(page: &mut Page, event: Value) {
@@ -222,7 +216,7 @@ fn a_correspondence_move_waits_for_confirm(cx: &mut gpui_kit::TestAppContext) {
     page.click("move-confirm");
     assert_eq!(
         page.script.calls::<calls::PlayOnline>(),
-        [vec![json!(GAME_ID), json!("e2e4")]]
+        [vec![json!(GAME_ID), json!("e2e4"), json!(0)]]
     );
     game_state(&mut page, "e2e4 e7e5", json!({}));
     page.on_page(|page, _, cx| page.board_move("g1f3".into(), cx));
@@ -238,6 +232,6 @@ fn a_live_move_is_sent_at_once(cx: &mut gpui_kit::TestAppContext) {
     page.on_page(|page, _, cx| page.board_move("e2e4".into(), cx));
     assert_eq!(
         page.script.calls::<calls::PlayOnline>(),
-        [vec![json!(GAME_ID), json!("e2e4")]]
+        [vec![json!(GAME_ID), json!("e2e4"), json!(0)]]
     );
 }

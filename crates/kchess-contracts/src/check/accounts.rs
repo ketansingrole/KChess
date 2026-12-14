@@ -388,6 +388,21 @@ impl TryFrom<Value> for SettingsFilePath {
     }
 }
 
+#[derive(Serialize, Debug, Clone, PartialEq, Eq, Hash, schemars::JsonSchema)]
+#[serde(transparent)]
+pub struct EnginePath(String);
+
+impl TryFrom<Value> for EnginePath {
+    type Error = Refusal;
+
+    fn try_from(value: Value) -> Result<Self, Refusal> {
+        const PATH: crate::said::Said = crate::said::CHECK_INVALID_ENGINE_PATH;
+        let path: String = decode(value, |_| Some(PATH))?;
+        max_chars(&path, 4096, Some(PATH), "")?;
+        Ok(EnginePath(path))
+    }
+}
+
 impl TryFrom<Value> for Settings {
     type Error = Refusal;
 
@@ -626,6 +641,7 @@ parsed!(
     FideQuery,
     CoreSettings,
     SettingsFilePath,
+    EnginePath,
     Settings,
     InsightsQuery,
     InsightsFilters,
@@ -638,7 +654,8 @@ text!(
     MessageText,
     NoteText,
     FideQuery,
-    SettingsFilePath
+    SettingsFilePath,
+    EnginePath
 );
 
 list!(FriendList);

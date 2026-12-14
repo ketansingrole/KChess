@@ -4,9 +4,9 @@ use kchess_contracts::check::{
 use kchess_contracts::core_api::{Assist, StudiesApi};
 use kchess_contracts::events::CoreEvent;
 use kchess_contracts::types::{
-    ChapterInput, CloudEval, LichessStudy, LichessStudyCopy, LichessStudyDownload, LookupOptions,
-    OpeningDescription, PopularityMonth, PositionLookup, PositionLookupKind, Reply, StudyExport,
-    StudySyncRequest, TablebaseStatus,
+    ChapterInput, CloudEval, Job, JobId, JobKind, LichessStudy, LichessStudyCopy,
+    LichessStudyDownload, LookupOptions, OpeningDescription, PopularityMonth, PositionLookup,
+    PositionLookupKind, Reply, Revised, StudyExport, StudySyncRequest, TablebaseStatus,
 };
 
 use crate::core::Core;
@@ -50,14 +50,32 @@ impl StudiesApi for Core {
 
     async fn tablebase_install(&self) -> Result<TablebaseStatus> {
         let host = std::sync::Arc::clone(&self.host);
-        self.tablebases
-            .install(move |progress| host.emit(CoreEvent::TablebaseProgress(progress)))
-            .await
+        let run = crate::background::Run {
+            kind: JobKind::TablebaseDownload,
+            stop: || self.tablebases.cancel(),
+            stopped: |status: &TablebaseStatus| !status.installed,
+        };
+        self.run_job(run, |reporter| {
+            self.tablebases.install(move |progress| {
+                reporter.progress(progress.received, Some(progress.total));
+                host.emit(CoreEvent::TablebaseProgress(progress));
+            })
+        })
+        .await
     }
 
     async fn tablebase_cancel(&self) -> Result<()> {
+        self.jobs.cancel_kind(JobKind::TablebaseDownload);
         self.tablebases.cancel();
         Ok(())
+    }
+
+    async fn watch_jobs(&self) -> Result<Revised<Vec<Job>>> {
+        Ok(self.jobs.snapshot())
+    }
+
+    async fn cancel_job(&self, id: JobId) -> Result<bool> {
+        Ok(self.jobs.cancel(id))
     }
 
     async fn tablebase_delete(&self) -> Result<TablebaseStatus> {

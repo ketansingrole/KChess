@@ -4,12 +4,12 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
+use crate::events::{EventQueue, Events, QUEUED_EVENTS};
 use kchess_contracts::calls::CoreCall;
 use kchess_contracts::{CoreError, CoreEvent, HostReply, HostRequest, Level};
 use kchess_host::config::Config;
 use kchess_host::lock;
 use serde_json::{Value, json};
-use tokio::sync::mpsc;
 
 use crate::client::{Client, ClientEvent, ConnectError, Hello, Start, connect_or_start};
 use crate::transport::Stream;
@@ -75,9 +75,7 @@ pub struct CoreHandle {
 }
 
 impl CoreHandle {
-    pub async fn open(
-        options: Options,
-    ) -> Result<(CoreHandle, mpsc::UnboundedReceiver<ClientEvent>), ConnectError> {
+    pub async fn open(options: Options) -> Result<(CoreHandle, Events), ConnectError> {
         let Options {
             config,
             hello,
@@ -87,7 +85,7 @@ impl CoreHandle {
             log,
             answer,
         } = options;
-        let (events, received) = mpsc::unbounded_channel();
+        let (events, received) = crate::events::queue(QUEUED_EVENTS);
         let focused: Arc<AtomicU8> = Arc::default();
         let (client, incoming, owned, restart) = match mode {
             Mode::Embedded => {
@@ -228,7 +226,7 @@ async fn reply_to(client: Option<Client>, id: u64, reply: HostReply) -> Result<(
 async fn deliver(
     slot: &Weak<Mutex<Option<Client>>>,
     event: ClientEvent,
-    events: &mpsc::UnboundedSender<ClientEvent>,
+    events: &mut EventQueue,
     answer: Option<&Answer>,
 ) {
     if let (Some(answer), ClientEvent::Event(CoreEvent::HostRequest(ask))) = (answer, &event) {
@@ -251,13 +249,13 @@ struct Restart {
 }
 
 impl Restart {
-    async fn reconnect(
-        &self,
-        slot: &Weak<Mutex<Option<Client>>>,
-    ) -> Option<mpsc::UnboundedReceiver<ClientEvent>> {
+    async fn reconnect(&self, slot: &Weak<Mutex<Option<Client>>>) -> Option<Events> {
         (self.log)(Level::Warn, "core", "The core stopped; reconnecting.");
         let mut delay = RESTART_FIRST;
         loop {
+            if closed(slot) {
+                return None;
+            }
             match connect_or_start(&self.profile, &self.hello, &self.start).await {
                 Ok((client, incoming)) => {
                     match self.focused.load(Ordering::SeqCst) {
@@ -280,15 +278,18 @@ impl Restart {
                     delay = (delay * 2).min(RESTART_LIMIT);
                 }
             }
-            slot.upgrade()?;
         }
     }
 }
 
+fn closed(slot: &Weak<Mutex<Option<Client>>>) -> bool {
+    slot.upgrade().is_none_or(|slot| lock(&slot).is_none())
+}
+
 async fn pump(
     slot: Weak<Mutex<Option<Client>>>,
-    mut incoming: mpsc::UnboundedReceiver<ClientEvent>,
-    events: mpsc::UnboundedSender<ClientEvent>,
+    mut incoming: Events,
+    mut events: EventQueue,
     answer: Option<Answer>,
     restart: Option<Restart>,
 ) {
@@ -297,10 +298,9 @@ async fn pump(
             if event == ClientEvent::Closed {
                 break;
             }
-            deliver(&slot, event, &events, answer.as_ref()).await;
+            deliver(&slot, event, &mut events, answer.as_ref()).await;
         }
-        let closed = slot.upgrade().is_none_or(|slot| lock(&slot).is_none());
-        let Some(restart) = restart.as_ref().filter(|_| !closed) else {
+        let Some(restart) = restart.as_ref().filter(|_| !closed(&slot)) else {
             let _ = events.send(ClientEvent::Closed);
             return;
         };
@@ -332,5 +332,43 @@ mod tests {
         let runtime = core_runtime().expect("runtime");
         let answer = runtime.block_on(async { tokio::spawn(async { deep(48) }).await });
         assert!(answer.is_ok());
+    }
+
+    #[tokio::test]
+    async fn a_closed_handle_stops_restarting_the_core_even_while_a_clone_is_held() {
+        let profile = tempfile::tempdir().expect("profile");
+        let attempts = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = Arc::clone(&attempts);
+        let restart = Restart {
+            profile: profile.path().to_path_buf(),
+            hello: Hello {
+                kind: "test".into(),
+                capabilities: Vec::new(),
+            },
+            start: Start {
+                binary: profile.path().join("no-such-core"),
+                config: Config::new(profile.path().to_path_buf()),
+                runtime: Some(profile.path().join("run")),
+            },
+            log: Arc::new(move |_, _, message: &str| {
+                if message.starts_with("The core could not restart") {
+                    counted.fetch_add(1, Ordering::SeqCst);
+                }
+            }),
+            focused: Arc::default(),
+        };
+        let closed_but_held: Slot = Arc::new(Mutex::new(None));
+
+        let reconnected = tokio::time::timeout(
+            Duration::from_secs(3),
+            restart.reconnect(&Arc::downgrade(&closed_but_held)),
+        )
+        .await;
+
+        assert!(
+            matches!(reconnected, Ok(None)),
+            "kept restarting after close"
+        );
+        assert_eq!(attempts.load(Ordering::SeqCst), 0);
     }
 }

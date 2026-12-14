@@ -37,9 +37,69 @@ pub struct OnlineConnection {
     pub kind: Option<ErrorKind>,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(try_from = "Number", into = "Number")]
+pub enum ConnectionEpoch {
+    #[default]
+    Unknown,
+    At(u64),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct NotAnEpoch(pub Number);
+
+impl std::fmt::Display for NotAnEpoch {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} is not a connection epoch", self.0)
+    }
+}
+
+impl std::error::Error for NotAnEpoch {}
+
+impl TryFrom<Number> for ConnectionEpoch {
+    type Error = NotAnEpoch;
+
+    fn try_from(number: Number) -> Result<Self, NotAnEpoch> {
+        match whole(&number) {
+            Some(Whole::MinusOne) => Ok(ConnectionEpoch::Unknown),
+            Some(Whole::Count(epoch)) => Ok(ConnectionEpoch::At(epoch)),
+            None => Err(NotAnEpoch(number)),
+        }
+    }
+}
+
+pub(crate) enum Whole {
+    MinusOne,
+    Count(u64),
+}
+
+pub(crate) fn whole(number: &Number) -> Option<Whole> {
+    if let Some(count) = number.as_u64() {
+        return Some(Whole::Count(count));
+    }
+    match number.as_f64().filter(|whole| whole.fract() == 0.0) {
+        Some(-1.0) => Some(Whole::MinusOne),
+        Some(count) if (0.0..u64::MAX as f64).contains(&count) => Some(Whole::Count(count as u64)),
+        _ => None,
+    }
+}
+
+pub(crate) fn wire_count(count: u64) -> Number {
+    Number::from_f64(count as f64).unwrap_or_else(|| Number::from(count))
+}
+
+impl From<ConnectionEpoch> for Number {
+    fn from(epoch: ConnectionEpoch) -> Number {
+        match epoch {
+            ConnectionEpoch::Unknown => Number::from_f64(-1.0).unwrap_or_else(|| Number::from(-1)),
+            ConnectionEpoch::At(epoch) => wire_count(epoch),
+        }
+    }
+}
+
 impl OnlineConnection {
-    pub(crate) fn epoch(&self) -> f64 {
-        self.session.as_f64().unwrap_or(f64::NAN)
+    pub fn epoch(&self) -> Result<ConnectionEpoch, NotAnEpoch> {
+        ConnectionEpoch::try_from(self.session.clone())
     }
 
     pub fn checking(&self) -> bool {

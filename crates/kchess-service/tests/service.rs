@@ -10,11 +10,11 @@
 use std::path::Path;
 use std::time::Duration;
 
+use kchess_client::Events;
 use kchess_core::Config;
 use kchess_service::server::{ServeOptions, start};
 use kchess_service::{Capability, Client, ClientEvent, Hello};
 use serde_json::Value;
-use tokio::sync::mpsc::UnboundedReceiver;
 
 const WAIT: Duration = Duration::from_secs(10);
 
@@ -34,13 +34,13 @@ async fn spawn_service(profile: &Path, idle: Duration) -> tokio::task::JoinHandl
     tokio::spawn(serving.run())
 }
 
-async fn connect(profile: &Path, kind: &str) -> (Client, UnboundedReceiver<ClientEvent>) {
+async fn connect(profile: &Path, kind: &str) -> (Client, Events) {
     Client::connect(profile, &window(kind))
         .await
         .unwrap_or_else(|error| panic!("could not connect: {error}"))
 }
 
-async fn event(events: &mut UnboundedReceiver<ClientEvent>, name: &str) -> Value {
+async fn event(events: &mut Events, name: &str) -> Value {
     tokio::time::timeout(WAIT, async {
         loop {
             match events.recv().await {
@@ -99,4 +99,112 @@ async fn a_dropped_call_stops_its_work_in_the_core() {
         .await
         .expect("the client is still connected");
     service.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_older_client_is_refused_without_disturbing_the_window_attached() {
+    use kchess_service::protocol::{Frame, read_frame, write_frame};
+    use kchess_service::{discovery, transport};
+    let profile = tempfile::tempdir().expect("profile");
+    let service = spawn_service(profile.path(), Duration::from_secs(30)).await;
+    let (gpui, _events) = connect(profile.path(), "gpui").await;
+    gpui.call("loadData", vec![])
+        .await
+        .expect("the attached window works");
+
+    let canonical = discovery::canonical(profile.path()).expect("canonical");
+    let info = discovery::read_info(&canonical).expect("the core is listed");
+    let token = discovery::read_token(&canonical).expect("its token");
+    let stream = transport::connect(Path::new(&info.socket))
+        .await
+        .expect("a socket");
+    let (mut reader, mut writer) = tokio::io::split(stream);
+    write_frame(
+        &mut writer,
+        &Frame::Hello {
+            token,
+            kind: "cli".into(),
+            release: "2020.1.1".into(),
+            protocol: "an-older-protocol".into(),
+            capabilities: Vec::new(),
+        },
+    )
+    .await
+    .expect("the hello is sent");
+    let answer = tokio::time::timeout(WAIT, read_frame(&mut reader))
+        .await
+        .expect("an answer")
+        .expect("read")
+        .expect("a frame");
+    let Frame::Refuse {
+        reason,
+        sole,
+        clients,
+        ..
+    } = answer
+    else {
+        panic!("the older client was let in");
+    };
+    assert_eq!(reason, kchess_service::protocol::RefuseReason::Version);
+    assert!(!sole, "the service is not left to the older client");
+    assert_eq!(clients.len(), 1);
+    assert_eq!(clients[0].kind, "gpui");
+
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    gpui.call("loadData", vec![])
+        .await
+        .expect("the attached window still works");
+    assert!(!service.is_finished(), "the service kept running");
+    service.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_window_gone_to_the_background_keeps_the_service_and_its_alerts() {
+    let profile = tempfile::tempdir().expect("profile");
+    let idle = Duration::from_millis(300);
+    let service = spawn_service(profile.path(), idle).await;
+    let (gpui, mut events) = connect(profile.path(), "gpui").await;
+    let me = gpui.connection();
+    gpui.focus(true);
+    assert_eq!(event(&mut events, "alerts:owner").await["connection"], me);
+
+    gpui.focus(false);
+    gpui.suspend();
+    tokio::time::sleep(idle * 3).await;
+    assert!(
+        !service.is_finished(),
+        "a window in the background keeps the service"
+    );
+    let cli_hello = Hello {
+        kind: "cli".into(),
+        capabilities: vec![Capability::Browser],
+    };
+    let (cli, _cli_events) = Client::connect(profile.path(), &cli_hello)
+        .await
+        .expect("the CLI connects");
+    cli.call("library", vec![])
+        .await
+        .expect("another client calls");
+    drop(cli);
+    gpui.call("library", vec![])
+        .await
+        .expect("the window in the background still calls");
+    let moved = tokio::time::timeout(
+        Duration::from_millis(500),
+        event(&mut events, "alerts:owner"),
+    )
+    .await;
+    assert!(
+        moved.is_err(),
+        "alerts stay with the window in the background: {moved:?}"
+    );
+
+    gpui.focus(true);
+    assert_eq!(gpui.connection(), me);
+    drop(gpui);
+    drop(events);
+    tokio::time::timeout(WAIT, service)
+        .await
+        .expect("the service stops once its last window has gone")
+        .expect("the service ends cleanly");
 }

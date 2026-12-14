@@ -26,6 +26,7 @@ use std::time::Instant;
 
 mod clock;
 mod draw;
+mod driver;
 mod new_game;
 use draw::*;
 use new_game::*;
@@ -80,6 +81,7 @@ use crate::theme::{Palette, radii};
 use crate::widgets::{KeyboardFocus as _, Side as PieceSide, Tone};
 use kchess_domain::games::Clock;
 use kchess_domain::games::local::{self, LocalClock, LocalGame};
+use kchess_games::local::{LocalEffect, LocalInput, LocalRefusal};
 use kchess_ui::icon;
 use kchess_ui_nav::part::Part;
 use kchess_ui_nav::play_layout::{PANEL_MAX, PANEL_MIN, PANEL_ZEN, PlayLayout, panel_style};
@@ -112,7 +114,8 @@ fn clock_layout(cx: &App) -> ClockLayout {
 pub struct LocalPage {
     voice: crate::voice::moves::VoiceMoves,
     turned: std::collections::HashMap<usize, (String, std::sync::Arc<RenderImage>)>,
-    game: LocalGame,
+    driver: driver::Driver,
+    drawn: kchess_games::controller::Revision,
     end_sound: sound::EndSound,
     board: Entity<ChessBoard>,
     exporter: Entity<Exporter>,
@@ -166,7 +169,7 @@ impl Resumes for LocalPage {
     }
 
     fn snapshot(&mut self, _: &mut Context<Self>) -> SessionDocument {
-        SessionDocument::Local(self.game.session(self.now()))
+        SessionDocument::Local(self.game().session(self.now()))
     }
 
     fn resume(&mut self, saved: Option<Sessions>, _: &mut Window, cx: &mut Context<Self>) {
@@ -175,7 +178,7 @@ impl Resumes for LocalPage {
                 match LocalGame::resume(Some(game.into()), self.now()) {
                     Ok(game) => {
                         self.end_sound = sound::EndSound::opened(game.over());
-                        self.game = game;
+                        self.driver = self.driver.replaced(game);
                     }
                     Err(cause) => crate::log::write(
                         Level::Warn,
@@ -184,7 +187,7 @@ impl Resumes for LocalPage {
                     ),
                 }
             }
-            let (source, has_play) = (self.game.archive_snapshot(), self.has_play());
+            let (source, has_play) = (self.game().archive_snapshot(), self.has_play());
             self.history = Some(HistoryPlace::new(
                 HistoryKind::Board,
                 saved.take_identity(HistoryKind::Board),
@@ -354,7 +357,8 @@ impl LocalPage {
             Some(page.update(cx, |page, cx| page.end_clock(cx)))
         });
         LocalPage {
-            game,
+            driver: driver::Driver::selected(game),
+            drawn: kchess_games::controller::Revision::FIRST,
             end_sound: sound::EndSound::default(),
             board,
             moves,
@@ -398,11 +402,11 @@ impl LocalPage {
     }
 
     fn moves(&self) -> Vec<String> {
-        self.game.moves().to_vec()
+        self.game().moves().to_vec()
     }
 
     fn setup(&self) -> &Setup {
-        self.game.setup()
+        self.game().setup()
     }
 
     fn shown_ply(&self) -> usize {
@@ -414,7 +418,7 @@ impl LocalPage {
     }
 
     fn has_play(&self) -> bool {
-        !self.moves().is_empty() || self.game.result().is_some()
+        !self.moves().is_empty() || self.game().result().is_some()
     }
 
     fn mode(&self, cx: &App) -> Mode {
@@ -430,35 +434,73 @@ impl LocalPage {
     }
 
     pub(crate) fn orientation(&self, cx: &App) -> Color {
-        if self.auto_flip(cx) && !self.game.over() {
+        if self.auto_flip(cx) && !self.game().over() {
             self.turn()
         } else {
             self.fixed_orientation
         }
     }
 
-    fn flagged(&mut self, flagged: bool, cx: &mut Context<Self>) {
-        if flagged {
-            crate::sound::play(crate::sound::Sound::LowTime, cx);
-        }
-    }
-
     fn interactive(&self) -> bool {
-        self.saver.loaded() && !self.game.over() && self.at_live()
+        self.saver.loaded() && !self.game().over() && self.at_live()
     }
 
     pub fn play(&mut self, uci: &str, cx: &mut Context<Self>) {
         if !self.interactive() {
             return self.after_change(cx);
         }
-        let now = self.now();
-        let (san, flagged) = self.game.play(uci, now);
-        if let Some(san) = san {
+        let input = LocalInput::Move {
+            uci: uci.to_string(),
+            seen: self.drawn,
+        };
+        let stepped = self.driver.step(input, self.now());
+        if stepped.moved() {
             self.shown = None;
-            crate::sound::move_sound_in(&san, self.setup().variant, cx);
         }
-        self.flagged(flagged, cx);
-        self.changed(cx);
+        self.performed(stepped, cx);
+    }
+
+    fn performed(&mut self, stepped: driver::Stepped, cx: &mut Context<Self>) {
+        if let Some(refused) = &stepped.refused {
+            crate::log::write(Level::Info, "local", &format!("{refused:?}"));
+        }
+        let applied = stepped.applied;
+        for effect in stepped.effects {
+            self.perform(effect, cx);
+        }
+        if applied {
+            self.end_sound.changed(self.game().outcome(), None, cx);
+        }
+        self.after_change(cx);
+    }
+
+    fn perform(&mut self, effect: LocalEffect, cx: &mut Context<Self>) {
+        match effect {
+            LocalEffect::MoveSound { san, variant } => {
+                crate::sound::move_sound_in(&san, variant, cx);
+            }
+            LocalEffect::LowTimeSound => crate::sound::play(crate::sound::Sound::LowTime, cx),
+            LocalEffect::Finished(_) => {}
+            LocalEffect::ResetHistory { previous, had_play } => match &mut self.history {
+                Some(history) => history.reset(previous, had_play, cx),
+                None => {
+                    self.history = Some(HistoryPlace::new(
+                        HistoryKind::Board,
+                        None,
+                        true,
+                        previous,
+                        had_play,
+                        cx,
+                    ))
+                }
+            },
+            LocalEffect::SaveSession(_) => SessionSaver::changed(self, cx),
+            LocalEffect::SaveHistory { snapshot, has_play } => {
+                if let Some(history) = &mut self.history {
+                    history.save(false, snapshot, has_play, cx);
+                }
+            }
+        }
     }
 
     fn voice_taking(&self) -> bool {
@@ -520,16 +562,6 @@ impl LocalPage {
         }
     }
 
-    fn changed(&mut self, cx: &mut Context<Self>) {
-        self.end_sound.changed(self.game.outcome(), None, cx);
-        self.after_change(cx);
-        SessionSaver::changed(self, cx);
-        let (source, has_play) = (self.game.archive_snapshot(), self.has_play());
-        if let Some(history) = &mut self.history {
-            history.save(false, source, has_play, cx);
-        }
-    }
-
     fn end_clock(&mut self, cx: &mut Context<Self>) -> crate::quit::BoxedSave {
         let now = self.now();
         self.clock.pause(now);
@@ -542,27 +574,25 @@ impl LocalPage {
 
     fn tick(&mut self, cx: &mut Context<Self>) -> bool {
         let now = self.now();
-        let flagged = self.game.expire(now);
-        let fell = flagged;
-        self.flagged(flagged, cx);
-        if fell {
+        let stepped = self.driver.step(LocalInput::Tick, now);
+        if stepped.applied {
             self.ticker = None;
-            self.changed(cx);
+            self.performed(stepped, cx);
             return false;
         }
-        if !self.game.over() {
+        if !self.game().over() {
             for color in [Color::White, Color::Black] {
                 let initial = self
-                    .game
+                    .game()
                     .clock()
                     .map_or(0., |clock| clock.side(color).minutes)
                     * 60.;
-                let remaining = self.game.remaining(color, now);
+                let remaining = self.game().remaining(color, now);
                 self.low_time.warn(color, remaining, initial, cx);
             }
         }
         let shown =
-            [Color::White, Color::Black].map(|color| clock_face(self.game.remaining(color, now)));
+            [Color::White, Color::Black].map(|color| clock_face(self.game().remaining(color, now)));
         let changed = self.game_faces.each_changed(shown);
         for (face, changed) in self.faces.iter().zip(changed) {
             if changed {
@@ -573,8 +603,9 @@ impl LocalPage {
     }
 
     fn after_change(&mut self, cx: &mut Context<Self>) {
+        self.drawn = self.driver.revision();
         self.sync_voice(cx);
-        let over = self.game.over();
+        let over = self.game().over();
         let moves = self.moves();
         let shown = self.shown_ply();
         let turn = self.turn();
@@ -588,7 +619,7 @@ impl LocalPage {
         surface::board_options(&mut state, !over, None, cx);
         self.board
             .update(cx, |board, cx| board.set_state(state, cx));
-        let running = self.game.timed() && !over;
+        let running = self.game().timed() && !over;
         if running && self.ticker.is_none() {
             self.ticker = Some(crate::timer::every(crate::timer::TICK, cx, Self::tick));
         } else if !running {
@@ -610,7 +641,7 @@ impl LocalPage {
     }
 
     fn set_auto_flip(&mut self, on: bool, cx: &mut Context<Self>) {
-        if !on && self.auto_flip(cx) && !self.game.over() {
+        if !on && self.auto_flip(cx) && !self.game().over() {
             self.fixed_orientation = self.turn();
         }
         crate::prefs::set(cx, ViewPreference::LocalAutoflip(Some(on)));
@@ -619,56 +650,48 @@ impl LocalPage {
 
     fn start(&mut self, setup: Setup, clock: Option<LocalClock>, cx: &mut Context<Self>) {
         self.saver.open();
-        let (source, has_play) = (self.game.archive_snapshot(), self.has_play());
-        match &mut self.history {
-            Some(history) => history.reset(source, has_play, cx),
-            None => {
-                self.history = Some(HistoryPlace::new(
-                    HistoryKind::Board,
-                    None,
-                    true,
-                    source,
-                    has_play,
-                    cx,
-                ))
-            }
-        }
-        let started = self.game.start(setup, clock, self.now());
-        if let Err(cause) = started {
+        let stepped = self
+            .driver
+            .step(LocalInput::Start { setup, clock }, self.now());
+        if let Some(LocalRefusal::Setup(cause)) = &stepped.refused {
             crate::log::write(Level::Warn, "local", &cause.message());
         }
         self.shown = None;
         self.fixed_orientation = Color::White;
-        self.changed(cx);
+        self.performed(stepped, cx);
     }
 
     fn takeback(&mut self, cx: &mut Context<Self>) {
-        self.game.takeback(self.now());
+        let stepped = self.driver.step(LocalInput::Takeback, self.now());
         self.shown = None;
-        self.changed(cx);
+        self.performed(stepped, cx);
     }
 
     fn redo(&mut self, cx: &mut Context<Self>) {
-        if self.game.redo(self.now()) {
+        let stepped = self.driver.step(LocalInput::Redo, self.now());
+        if stepped.applied {
             self.shown = None;
-            self.changed(cx);
+            self.performed(stepped, cx);
         }
     }
 
     fn resign(&mut self, color: Color, cx: &mut Context<Self>) {
-        self.game.resign(color);
-        self.changed(cx);
+        let stepped = self.driver.step(LocalInput::Resign(color), self.now());
+        self.performed(stepped, cx);
     }
 
     fn agree_draw(&mut self, cx: &mut Context<Self>) {
-        self.game.agree_draw();
-        self.changed(cx);
+        let stepped = self.driver.step(LocalInput::AgreeDraw, self.now());
+        self.performed(stepped, cx);
     }
 
     fn toggle_pause(&mut self, cx: &mut Context<Self>) {
-        let flagged = self.game.toggle_pause(self.now());
-        self.flagged(flagged, cx);
-        self.changed(cx);
+        let stepped = self.driver.step(LocalInput::TogglePause, self.now());
+        self.performed(stepped, cx);
+    }
+
+    fn game(&self) -> &LocalGame {
+        self.driver.game()
     }
 
     fn ask_resign(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -740,7 +763,7 @@ impl LocalPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.moves().is_empty() || self.game.over() {
+        if self.moves().is_empty() || self.game().over() {
             return self.start(setup, clock, cx);
         }
         let page = cx.entity().downgrade();
@@ -762,7 +785,7 @@ impl LocalPage {
 
     fn played_game(&self, cx: &App) -> PlayedGame {
         PlayedGame {
-            result: self.game.outcome(),
+            result: self.game().outcome(),
             ..PlayedGame::new(
                 self.setup().clone(),
                 self.moves(),
@@ -795,7 +818,10 @@ impl LocalPage {
             (tag::DATE, date.as_str()),
             (tag::WHITE, tag::WHITE),
             (tag::BLACK, tag::BLACK),
-            (tag::RESULT, GameResult::from(self.game.outcome()).as_str()),
+            (
+                tag::RESULT,
+                GameResult::from(self.game().outcome()).as_str(),
+            ),
         ];
         match crate::game::setup_pgn(self.setup(), &self.moves(), &headers) {
             Some(pgn) => {
@@ -826,7 +852,7 @@ impl LocalPage {
     }
 
     fn timed_out(&self) -> bool {
-        timed_out(&self.game)
+        timed_out(self.game())
     }
 }
 
@@ -958,7 +984,7 @@ impl PageView for LocalPage {
         if self.mode(cx) == Mode::Clock {
             return Vec::new();
         }
-        board_actions(&self.game)
+        board_actions(self.game())
     }
 
     fn act(this: &Entity<Self>, action: Action, window: &mut Window, cx: &mut App) {
@@ -1018,7 +1044,7 @@ mod tests {
                 assert_eq!(page.moves(), ["e2e4"]);
                 assert_eq!(page.turn(), Color::Black);
                 page.act(Action::Draw, window, cx);
-                assert!(page.game.over());
+                assert!(page.game().over());
                 assert!(!page.interactive());
                 page.play("e7e5", cx);
                 assert_eq!(page.moves(), ["e2e4"], "the game is over");

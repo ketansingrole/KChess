@@ -761,3 +761,23 @@ the old one's status `Superseded by NNNN`.
 | [0908](0908-managed-stockfish-suspends-every-core-using-its-folder.md) | Replacing managed Stockfish suspends every core that uses its folder |
 | [0909](0909-the-game-import-name-cache-is-bounded-by-memory.md) | The game database import's name cache is bounded by 32 MiB, first come first kept |
 | [0910](0910-the-explorer-replays-games-in-batches-of-1024.md) | The explorer hands its replaying threads 1,024 games at a time, as measured |
+| [0911](0911-a-check-for-a-game-leaves-an-open-seek-alone.md) | A check for a game in progress leaves an open seek or challenge alone |
+| [0912](0912-choosing-the-engine-changes-only-the-engine-path.md) | Choosing the engine changes only the engine path, under the settings writer |
+| [0913](0913-a-game-controller-steps-on-typed-inputs-and-numbers-its-effects.md) | A game controller steps on typed inputs and numbers the effects it issues |
+| [0914](0914-a-session-owner-revokes-intake-before-it-cancels.md) | A session owner revokes intake before it cancels, and closes once |
+| [0915](0915-controllers-are-replayed-by-a-seeded-synchronous-simulator.md) | Controllers are replayed by a seeded, synchronous simulator |
+| [0916](0916-the-local-page-drives-the-local-controller.md) | The local page drives the local controller; the old path stays one switch away |
+| [0917](0917-a-subscription-is-a-revised-snapshot-followed-by-newer-revisions.md) | A subscription is a revised snapshot followed by newer revisions |
+| [0918](0918-a-client-bounds-its-events-and-pending-calls.md) | A client bounds its events and its pending calls |
+| [0919](0919-a-live-move-names-the-position-it-was-made-from.md) | A live move names the position it was made from |
+| [0920](0920-an-observer-reads-the-online-state-and-joins-a-running-check.md) | An observer reads the online state and joins a running check |
+| [0921](0921-windows-share-a-live-read-of-the-same-call.md) | Windows share a live read of the same call |
+| [0922](0922-the-online-page-follows-numbered-online-states.md) | The online page follows numbered online states |
+| [0923](0923-background-work-is-a-numbered-job-with-an-owner.md) | Background work is a numbered job with an owner |
+| [0924](0924-background-work-is-admitted-within-a-share-of-each-resource.md) | Background work is admitted within a share of each resource |
+| [0925](0925-a-scored-result-is-saved-under-a-key-and-resent.md) | A scored result is saved under a key and resent |
+| [0926](0926-the-online-page-reads-its-phase-from-the-online-model.md) | The online page reads its phase from the online model |
+| [0927](0927-the-core-follows-the-online-game-and-numbers-its-facts.md) | The core follows the online game and numbers its facts |
+| [0928](0928-a-client-joining-a-live-game-starts-no-recovery.md) | A client joining a live game starts no recovery |
+| [0929](0929-the-computers-turn-is-planned-in-the-domain.md) | The computer's turn is planned in the domain |
+| [0930](0930-the-core-runs-the-online-game-and-windows-only-show-it.md) | The core runs the online game and windows only show it |

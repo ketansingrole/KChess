@@ -5,14 +5,12 @@ use gpui_kit::test::TestQueryExt as _;
 fn quitting_during_a_live_game_asks_first(cx: &mut gpui_kit::TestAppContext) {
     let mut app = Harness::start(cx);
     app.wait_for("the startup check to finish", |_, cx| {
-        crate::online::handle(cx).read(cx).phase != crate::online::Phase::Checking
+        crate::online::handle(cx).read(cx).phase() != crate::online::Phase::Checking
     });
+    app.core_game_at(1_000, &[]);
     app.with_window(|window, cx| {
         use gpui_kit::test::TestWindowExt as _;
-        crate::online::handle(cx).update(cx, |online, cx| {
-            online.set_phase(kchess_domain::online_game::model::GamePhase::Playing, cx)
-        });
-        assert!(crate::online::handle(cx).read(cx).live_game_on(), "on");
+        assert!(crate::online::live_game_on(cx), "on");
         window.press("secondary-q", cx);
     });
     app.cx.run_until_parked();
@@ -475,4 +473,45 @@ fn holding_the_shortcut_modifier_reveals_pages_and_search(cx: &mut gpui_kit::Tes
     app.find("palette-prefixes");
     assert!(!app.shows("held-shortcuts"));
     assert!(!app.shows("search-shortcut"));
+}
+#[gpui_kit::test]
+fn the_sidebar_marks_the_live_game_from_the_cores_facts(cx: &mut gpui_kit::TestAppContext) {
+    use crate::pages::PageExt as _;
+    let mut app = Harness::start(cx);
+    app.wait_for("the startup check to finish", |_, cx| {
+        crate::online::handle(cx).read(cx).phase() != crate::online::Phase::Checking
+    });
+    let online = crate::pages::Page::Online.info().label;
+    let named = |app: &mut Harness, label: String| {
+        app.wait_for(&label.clone(), move |window, _| {
+            window.try_find_by_label(&label).is_some()
+        });
+    };
+    app.core_game_at(1_000, &[]);
+    named(&mut app, kchess_ui::text::page_your_move(online));
+    app.core_game_at(1_001, &["e2e4"]);
+    named(&mut app, kchess_ui::text::page_game_in_progress(online));
+}
+#[gpui_kit::test]
+fn going_to_the_background_says_it_is_still_running_only_the_first_time(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut app = Harness::start(cx);
+    let told = |app: &mut Harness| {
+        app.cx.run_until_parked();
+        app.cx
+            .shown_system_notifications()
+            .iter()
+            .filter(|shown| {
+                shown.title.as_ref() == kchess_ui::text::app::KCHESS_IS_STILL_RUNNING.as_str()
+            })
+            .count()
+    };
+    app.cx.update(crate::background::went_to_background);
+    assert_eq!(told(&mut app), 1);
+    app.cx.update(crate::background::went_to_background);
+    assert_eq!(told(&mut app), 1);
+    app = app.restart();
+    app.cx.update(crate::background::went_to_background);
+    assert_eq!(told(&mut app), 0);
 }

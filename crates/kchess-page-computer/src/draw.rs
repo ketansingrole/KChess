@@ -417,7 +417,7 @@ impl Render for ComputerPage {
                     .text_color(palette.error)
                     .child(error)
             }))
-            .when(self.stalled, |panel| {
+            .when(self.turns.stalled(), |panel| {
                 panel.child(
                     h_flex().child(
                         widgets::try_again_beside("try-again")

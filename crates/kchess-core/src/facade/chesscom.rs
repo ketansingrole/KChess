@@ -33,9 +33,16 @@ impl ChesscomApi for Core {
         &self,
         username: Option<ChesscomUsername>,
     ) -> Result<Vec<ChesscomAccount>> {
-        self.chesscom
-            .sync(username.as_ref().map(|name| name.as_str()))
-            .await
+        let run = crate::background::Run {
+            kind: kchess_contracts::types::JobKind::AccountSync,
+            stop: || {},
+            stopped: |_: &Vec<ChesscomAccount>| false,
+        };
+        self.run_job(run, |_| {
+            self.chesscom
+                .sync(username.as_ref().map(|name| name.as_str()))
+        })
+        .await
     }
 
     async fn chesscom_player(&self, username: ChesscomUsername) -> Result<ChesscomPlayer> {

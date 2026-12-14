@@ -6,20 +6,20 @@ use kchess_ui::text;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-use futures::FutureExt as _;
 use gpui_kit::{App, AppContext as _, Context, Entity, Global, Task};
 use kchess_contracts::check::{GameId, OnlineGameOptions, PresenceUsers, Uci, Username};
-use kchess_contracts::types::{Assistance, Lane, OnlineConnection, OnlinePhase, Resumed};
+use kchess_contracts::types::{Assistance, OnlineConnection, Resumed};
 use kchess_contracts::types::{ChallengeColor, OnlineAction};
 use kchess_contracts::types::{
     ChallengeInfo, ChallengeTimeControl, ChatRoom, DeclineReason, LobbyState, NotificationKind,
     OngoingGame, PresenceReport,
 };
-use kchess_contracts::{CoreError, ErrorKind, Level};
+use kchess_contracts::{CoreError, Level};
+use kchess_domain::online_game::chat::{Chat, ChatEntry};
+use kchess_domain::online_game::facts::Watched;
 use kchess_domain::online_game::model::{
-    Call, ChatEntry, Ctx, Effect, GamePhase, Model, Op, Outcome, Rematch, Reply, View,
+    Call, Effect, GameFacts, GamePhase, Left, Op, Rematch, Reply,
 };
-use kchess_domain::online_game::server::ServerEvent;
 use kchess_domain::result::GameResult;
 use kchess_domain::training::clock::{ClockState, SetData, format_clock};
 use kchess_domain::variant::{Setup, Variant};
@@ -28,8 +28,11 @@ use kchess_ui_app::log::ResultExt as _;
 use kchess_ui_app::core::{AppCore, ClientEvent, CoreEvent};
 use kchess_ui_board::game::surface::Faces;
 
+mod asking;
 mod assistance;
 mod challenges;
+mod following;
+mod legacy;
 pub use assistance::*;
 pub use challenges::*;
 
@@ -98,9 +101,17 @@ pub fn notice(cx: &mut App, text: impl Into<gpui_kit::SharedString>) {
 }
 
 pub struct OnlineState {
-    pub phase: Phase,
-    model: Model,
+    phase: Phase,
+    watched: Watched,
+    synced: Option<u64>,
+    legacy: Option<legacy::OwnModel>,
+    chat: Chat,
     clock: ClockState,
+    pub(crate) first_move_by: Option<f64>,
+    pub(crate) claim_at: Option<f64>,
+    asks: Epoch,
+    opening: Option<Left>,
+    sought: bool,
     pub view_ply: Option<usize>,
     pub flipped: bool,
     pub form: Form,
@@ -118,8 +129,6 @@ pub struct OnlineState {
     pub ongoing: Vec<OngoingGame>,
     pub ongoing_loaded: bool,
     pub ongoing_loading: Loading,
-    pub failure: Option<ErrorKind>,
-    failed_state: Option<OnlineConnection>,
     lost: Option<String>,
     alerted: Option<String>,
     pub busy_challenge: String,
@@ -134,11 +143,6 @@ pub struct OnlineState {
 }
 
 impl OnlineState {
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn state_epoch(&self) -> f64 {
-        self.model.state_epoch
-    }
-
     pub(crate) fn busy_with_game(&self) -> bool {
         match self.phase {
             Phase::Playing | Phase::Seeking => true,
@@ -148,25 +152,29 @@ impl OnlineState {
     }
 
     #[doc(hidden)]
-    pub fn model(&self) -> &Model {
-        &self.model
+    pub fn game(&self) -> &GameFacts {
+        self.watched.facts()
     }
 
-    fn alert_if_lost(&mut self, report: &OnlineConnection, cx: &mut Context<Self>) {
-        let lost = matches!(
-            report.phase,
-            OnlinePhase::Disconnected | OnlinePhase::AuthRequired
-        );
-        if !lost {
+    pub(crate) fn chat(&self) -> &[ChatEntry] {
+        &self.chat
+    }
+
+    pub(crate) fn sought(&self) -> bool {
+        self.sought
+    }
+
+    fn alert_if_lost(&mut self, cx: &mut Context<Self>) {
+        if !self.game().lost {
             self.alerted = None;
             self.lost = None;
             return;
         }
-        let game = report.game_id.as_str();
-        if game.is_empty() || game != self.id() || self.alerted.as_deref() == Some(game) {
+        let game = self.id().to_string();
+        if self.alerted.as_ref() == Some(&game) {
             return;
         }
-        self.lost = Some(game.to_string());
+        self.lost = Some(game);
         cx.defer(|cx| {
             if let Some(window) = cx.active_window().or_else(|| cx.windows().first().copied()) {
                 window
@@ -178,7 +186,7 @@ impl OnlineState {
 
     #[doc(hidden)]
     pub fn id(&self) -> &str {
-        &self.model.online_id
+        &self.game().id
     }
 
     pub(crate) fn mark_alerted(&mut self) -> bool {
@@ -194,19 +202,19 @@ impl OnlineState {
 
     #[doc(hidden)]
     pub fn account(&self) -> &str {
-        &self.model.online_account
+        &self.game().account
     }
 
     pub fn moves(&self) -> Vec<String> {
-        self.model.online_moves.clone()
+        self.game().moves.clone()
     }
 
     pub fn setup(&self) -> &Setup {
-        &self.model.online_setup
+        &self.game().setup
     }
 
     pub fn color(&self) -> shakmaty::Color {
-        self.model.online_color
+        self.game().color
     }
 
     pub(crate) fn orientation(&self) -> shakmaty::Color {
@@ -230,21 +238,12 @@ impl OnlineState {
     }
 
     pub fn live_game_on(&self) -> bool {
-        let on = match self.phase {
-            Phase::Playing => true,
-            Phase::Disconnected => !self.id().is_empty(),
-            _ => false,
-        };
-        on && !self.correspondence()
-    }
-
-    pub(crate) fn view(&self) -> View {
-        self.model.view()
+        self.game().live()
     }
 
     #[doc(hidden)]
     pub fn correspondence(&self) -> bool {
-        self.model.correspondence()
+        self.game().correspondence
     }
 
     pub(crate) fn remaining(&self, color: &str) -> f64 {
@@ -257,217 +256,6 @@ impl OnlineState {
 
     pub(crate) fn clock_text(&self, color: &str) -> String {
         format_clock(self.remaining(color))
-    }
-
-    fn context(cx: &App) -> Ctx {
-        let accounts = crate::accounts::handle(cx).read(cx);
-        let chat = !accounts.kid_mode(cx)
-            && cx
-                .try_global::<crate::settings::SettingsHandle>()
-                .is_none_or(|settings| settings.0.read(cx).settings.core.online_chat);
-        Ctx {
-            now: now(),
-            active_account: accounts.active(cx).unwrap_or_default(),
-            chat_enabled: chat,
-        }
-    }
-
-    fn transition(
-        &mut self,
-        step: impl FnOnce(&mut Model, &Ctx) -> Outcome,
-        cause: Option<&str>,
-        cx: &mut Context<Self>,
-    ) -> Outcome {
-        let ctx = Self::context(cx);
-        let berserked = self.model.berserked;
-        let outcome = step(&mut self.model, &ctx);
-        if !berserked && self.model.berserked {
-            crate::sound::play(crate::sound::Sound::Berserk, cx);
-        }
-        self.sync_phase(cx);
-        for effect in &outcome.effects {
-            self.run(effect, cause, cx);
-        }
-        cx.notify();
-        outcome
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn set_phase(&mut self, phase: GamePhase, cx: &mut Context<Self>) {
-        self.model.online_phase = phase;
-        self.sync_phase(cx);
-        cx.notify();
-    }
-
-    fn sync_phase(&mut self, cx: &mut Context<Self>) {
-        let before = self.phase;
-        self.phase = match self.model.online_phase {
-            GamePhase::Seeking => Phase::Seeking,
-            GamePhase::Playing => Phase::Playing,
-            GamePhase::Finished => Phase::Finished,
-            GamePhase::Disconnected => Phase::Disconnected,
-            GamePhase::Idle if self.phase == Phase::Checking => Phase::Checking,
-            GamePhase::Idle => Phase::Idle,
-        };
-        if before == self.phase {
-            return;
-        }
-        self.presence_epoch.invalidate();
-        if self.phase == Phase::Playing {
-            self.start_ticking(cx);
-            self.poll_presence(cx);
-        } else {
-            self._ticker = None;
-            self._presence = None;
-            self.presence = None;
-            self.latency.clear();
-            self.move_ack = None;
-        }
-        if before == Phase::Playing && self.phase == Phase::Finished {
-            let sound = (self.model.online_result)
-                .and_then(GameResult::outcome)
-                .map_or(crate::sound::Sound::GenericNotify, |outcome| {
-                    crate::sound::Sound::ending(outcome, Some(self.model.online_color))
-                });
-            crate::sound::play(sound, cx);
-        }
-    }
-
-    fn run(&mut self, effect: &Effect, cause: Option<&str>, cx: &mut Context<Self>) {
-        match effect {
-            Effect::Warn { message } => log(&format!("{message} {}", cause.unwrap_or_default())),
-            Effect::Notify { kind, title, body } => {
-                crate::host::desktop(*kind, &text::said(title), &text::said(body), cx);
-            }
-            Effect::Moved { san } => crate::sound::move_sound_in(
-                san.as_deref().unwrap_or_default(),
-                self.model.online_setup.variant,
-                cx,
-            ),
-            Effect::ResetView => {
-                self.view_ply = None;
-                self.flipped = false;
-                self.presence = None;
-            }
-            Effect::ConnectionChanged => self.presence_epoch.invalidate(),
-            Effect::MoveAcknowledged { ms } => self.move_ack = Some(*ms),
-            Effect::Failed => {
-                if let Some(cause) = cause {
-                    notice(cx, cause.to_string());
-                }
-            }
-            Effect::ClockPause => self.clock.pause(now()),
-            Effect::ClockSet {
-                white,
-                black,
-                ticking,
-                initial_seconds,
-            } => {
-                let data = SetData {
-                    white: *white,
-                    black: *black,
-                    ticking: ticking.map(str::to_string),
-                    initial_seconds: *initial_seconds,
-                    delay_centis: None,
-                };
-                self.clock.set(&data, now());
-            }
-            Effect::LoadChat { id } => self.perform(Op::Chat(id.clone()), cx).detach(),
-        }
-    }
-
-    pub(crate) fn perform(&mut self, op: Op, cx: &mut Context<Self>) -> Task<Option<bool>> {
-        let begun = self.transition(|model, ctx| model.begin(op, ctx), None, cx);
-        self.make_call(begun, cx)
-    }
-
-    fn make_call(&mut self, outcome: Outcome, cx: &mut Context<Self>) -> Task<Option<bool>> {
-        let (Some(call), Some(pending)) = (outcome.call, outcome.pending) else {
-            return Task::ready(outcome.ret);
-        };
-        let core = cx.global::<AppCore>();
-        let done = |_| Reply::Done;
-        let call = match call {
-            Call::StartOnline(options) => {
-                let request = OnlineGameOptions::new(options)
-                    .map(|options| core.request(calls::StartOnline { options }));
-                reply(async move { request?.await }, |started| Reply::Started {
-                    challenge: started.url.is_some_and(|url| !url.is_empty()),
-                })
-            }
-            Call::CancelOnline => reply(core.request(calls::CancelOnline {}), done),
-            Call::ResumeOnline => reply(core.request(calls::ResumeOnline {}), Reply::Resumed),
-            Call::OpenGame { account, id } => reply(
-                core.request(calls::build(|| {
-                    Ok(calls::OpenGame {
-                        account: Username::new(account)?,
-                        id: GameId::new(id)?,
-                    })
-                })),
-                done,
-            ),
-            Call::PlayOnline { id, uci } => reply(
-                core.request(calls::build(|| {
-                    Ok(calls::PlayOnline {
-                        id: GameId::new(id)?,
-                        r#move: Uci::new(uci)?,
-                    })
-                })),
-                done,
-            ),
-            Call::OnlineAction { id, action } => reply(
-                core.request(calls::build(|| {
-                    Ok(calls::OnlineAction {
-                        id: GameId::new(id)?,
-                        action,
-                    })
-                })),
-                done,
-            ),
-            Call::OnlineChat { id } => reply(
-                core.request(calls::build(|| {
-                    Ok(calls::OnlineChat {
-                        id: GameId::new(id)?,
-                    })
-                })),
-                |lines| {
-                    Reply::Chat(
-                        lines
-                            .into_iter()
-                            .map(|line| ChatEntry {
-                                user: Some(line.user),
-                                text: Some(line.text),
-                                room: line.room,
-                            })
-                            .collect(),
-                    )
-                },
-            ),
-        };
-        cx.spawn(async move |this, cx| {
-            let answer = call.await;
-            this.update(cx, |this, cx| {
-                let (reply, cause) = match answer {
-                    Ok(reply) => (reply, None),
-                    Err(error) => (
-                        Reply::Failed,
-                        Some(kchess_ui_app::loading::failure("online-game", &error)),
-                    ),
-                };
-                let settled = this.transition(
-                    |model, ctx| model.settle(&pending, reply, ctx),
-                    cause.as_deref(),
-                    cx,
-                );
-                if settled.rethrow
-                    && let Some(cause) = cause
-                {
-                    notice(cx, cause);
-                }
-                settled.ret
-            })
-            .unwrap_or(None)
-        })
     }
 
     fn run_busy(&mut self, op: Op, cx: &mut Context<Self>) -> Task<Option<bool>> {
@@ -572,13 +360,13 @@ impl OnlineState {
     }
 
     pub(crate) fn rematch(&mut self, cx: &mut Context<Self>) {
-        if let Some(options) = self.view().rematch {
+        if let Some(options) = self.game().rematch() {
             self.start(Some(options), cx);
         }
     }
 
     pub(crate) fn new_opponent_form(&self) -> Option<Form> {
-        let options = self.view().rematch?;
+        let options = self.game().rematch()?;
         if options.days.is_some() || options.fen.is_some() {
             return None;
         }
@@ -651,12 +439,6 @@ impl OnlineState {
         })
     }
 
-    fn prepare_for_game(&mut self, account: &str, id: &str) {
-        self.model.online_account = account.to_string();
-        self.model.online_id = id.to_string();
-        self.model.online_status = Some(text::online::STARTING_THE_GAME.into());
-    }
-
     fn start_ticking(&mut self, cx: &mut Context<Self>) {
         self._ticker = Some(crate::timer::every(crate::timer::TICK, cx, |this, cx| {
             this.tick(cx);
@@ -672,15 +454,15 @@ impl OnlineState {
         if self.phase != Phase::Playing {
             return;
         }
-        if self.model.online_clock_config.is_some()
+        if self.game().clock_config.is_some()
             && let Some(turn) = self.clock_running().map(str::to_string)
             && self.clock.low_time_alert(&turn, now())
         {
             crate::sound::play(crate::sound::Sound::LowTime, cx);
-            let mine = kchess_domain::color::name(self.model.online_color) == turn;
+            let mine = kchess_domain::color::name(self.color()) == turn;
             if mine {
                 let left = self.clock_text(&turn);
-                let opponent = &text::said(&self.model.online_opponent);
+                let opponent = &text::said(&self.game().opponent);
                 crate::host::desktop(
                     NotificationKind::LowTime,
                     text::online::LOW_ON_TIME.as_str(),
@@ -695,8 +477,8 @@ impl OnlineState {
         let shown = (
             [self.clock_text("white"), self.clock_text("black")],
             [
-                seconds_until(self.model.first_move_by),
-                seconds_until(self.model.claim_at),
+                seconds_until(self.first_move_by),
+                seconds_until(self.claim_at),
             ],
         );
         if self.ticked.changed(shown) {
@@ -720,7 +502,7 @@ impl OnlineState {
         {
             return;
         }
-        let opponent = self.model.opponent_id.clone();
+        let opponent = self.game().opponent_id.clone();
         let ids = if opponent.is_empty() {
             PresenceUsers::new([me])
         } else {
@@ -756,51 +538,9 @@ impl OnlineState {
     #[doc(hidden)]
     pub fn receive(&mut self, event: &CoreEvent, cx: &mut Context<Self>) {
         match event {
-            CoreEvent::OnlineEvent(event) => {
-                let started = match event {
-                    ServerEvent::GameStart { game } => Some(game.clone().unwrap_or_default()),
-                    _ => None,
-                };
-                self.transition(|model, ctx| model.event(event, ctx), None, cx);
-                let Some(game) = started else {
-                    return;
-                };
-                if let Some(failed) = self.failed_state.clone()
-                    && game.game_id.as_ref() == Some(&failed.game_id)
-                {
-                    self.transition(|model, ctx| model.connection(&failed, ctx), None, cx);
-                }
-                if !game.correspondence() && game.board_compatible() {
-                    cx.defer(|cx| {
-                        if let Some(window) =
-                            cx.active_window().or_else(|| cx.windows().first().copied())
-                        {
-                            window
-                                .update(cx, |_, window, cx| {
-                                    kchess_ui_nav::shell::open(
-                                        kchess_ui_nav::page::Page::Online,
-                                        window,
-                                        cx,
-                                    )
-                                })
-                                .ok();
-                        }
-                    });
-                }
-            }
-            CoreEvent::OnlineState(report) => {
-                let kind = report.kind;
-                if report.lane == Lane::Game {
-                    self.failed_state = kind.is_some().then(|| report.clone());
-                    self.failure = kind;
-                } else if kind.is_some() {
-                    self.failure = kind;
-                }
-                self.transition(|model, ctx| model.connection(report, ctx), None, cx);
-                if report.lane == Lane::Game {
-                    self.alert_if_lost(report, cx);
-                }
-            }
+            CoreEvent::OnlineEvent(_)
+            | CoreEvent::OnlineRevised(_)
+            | CoreEvent::OnlineGameRevised(_) => self.follow(event, cx),
             CoreEvent::Assistance(assistance) => {
                 self.assistance_reports += 1;
                 self.assistance = *assistance;
@@ -846,6 +586,31 @@ pub fn handle(cx: &App) -> Entity<OnlineState> {
     cx.global::<OnlineHandle>().0.clone()
 }
 
+pub fn live_game_on(cx: &App) -> bool {
+    match kchess_ui_app::online_game::facts(cx) {
+        Some(facts) => facts.live(),
+        None => handle(cx).read(cx).live_game_on(),
+    }
+}
+
+pub fn my_move(cx: &App) -> bool {
+    match kchess_ui_app::online_game::facts(cx) {
+        Some(facts) => facts.my_move(),
+        None => {
+            let online = handle(cx).read(cx);
+            online.phase() == Phase::Playing
+                && kchess_ui_board::game::view::turn(
+                    kchess_ui_board::game::view::position_at(
+                        online.setup(),
+                        &online.moves(),
+                        usize::MAX,
+                    )
+                    .as_ref(),
+                ) == online.color()
+        }
+    }
+}
+
 pub use crate::accounts::set_active_account;
 
 fn tell_live_game(state: &Entity<OnlineState>, cx: &mut App) {
@@ -858,8 +623,18 @@ pub fn init(cx: &mut App) {
     let state = cx.new(|cx| {
         let mut state = OnlineState {
             phase: Phase::Checking,
-            model: Model::idle(),
+            watched: Watched::starting(),
+            synced: None,
+            legacy: kchess_ui_app::online_game::handle(cx)
+                .is_none()
+                .then(legacy::OwnModel::new),
+            chat: Chat::default(),
             clock: ClockState::initial(),
+            first_move_by: None,
+            claim_at: None,
+            asks: Epoch::default(),
+            opening: None,
+            sought: false,
             view_ply: None,
             flipped: false,
             form: Form::default(),
@@ -877,8 +652,6 @@ pub fn init(cx: &mut App) {
             ongoing: Vec::new(),
             ongoing_loaded: false,
             ongoing_loading: Loading::default(),
-            failure: None,
-            failed_state: None,
             lost: None,
             alerted: None,
             busy_challenge: String::new(),
@@ -892,10 +665,17 @@ pub fn init(cx: &mut App) {
             assistance_reports: 0,
         };
         state.read_assistance(cx);
-        state.transition(Model::checking, None, cx);
+        state.begin_following(cx);
         state
     });
     cx.set_global(OnlineHandle(state.clone()));
+    if let Some(game) = kchess_ui_app::online_game::handle(cx) {
+        let state = state.clone();
+        cx.observe(&game, move |_, cx| {
+            state.update(cx, |state, cx| state.sync(cx));
+        })
+        .detach();
+    }
     kchess_ui_board::live_game::init(cx);
     tell_live_game(&state, cx);
     cx.observe(&state, |state, cx| tell_live_game(&state, cx))
@@ -922,14 +702,7 @@ pub fn init(cx: &mut App) {
                 return;
             }
             state.update(cx, |state, cx| {
-                state.model.state_epoch = 0.0;
-                if matches!(
-                    state.model.online_phase,
-                    GamePhase::Playing | GamePhase::Seeking | GamePhase::Disconnected
-                ) {
-                    state.phase = Phase::Checking;
-                    state.transition(Model::checking, None, cx);
-                }
+                state.cut_off(cx);
                 state.read_assistance(cx);
             });
             resume(state.clone(), cx);
@@ -941,11 +714,9 @@ pub fn init(cx: &mut App) {
 
 pub fn account_connected(cx: &mut App) {
     let state = handle(cx);
-    let phase = state.read(cx).model.online_phase;
+    let phase = state.read(cx).game().phase;
     if !matches!(phase, GamePhase::Playing | GamePhase::Seeking) {
-        state.update(cx, |state, cx| {
-            state.transition(Model::checking, None, cx);
-        });
+        state.update(cx, |state, cx| state.check_begun(cx));
         resume_quietly(state, true, cx);
     }
 }
@@ -997,9 +768,7 @@ impl OnlineState {
                 Reply::Failed
             }
         };
-        self.phase = Phase::Idle;
-        let checked = self.transition(|model, ctx| model.checked(reply, ctx), None, cx);
-        self.make_call(checked, cx).detach();
+        self.check_answered(reply, cx);
         self.load_challenges(cx);
         self.stay_connected(cx);
         self.refresh_ongoing(cx);
@@ -1054,13 +823,6 @@ impl Wanted {
 
 fn is_your_move_now(game: &OngoingGame, before: Option<bool>, playing: &str) -> bool {
     game.correspondence() && game.is_my_turn && before == Some(false) && game.game_id != playing
-}
-
-fn reply<T: 'static>(
-    call: impl Future<Output = Result<T, CoreError>> + 'static,
-    read: impl FnOnce(T) -> Reply + 'static,
-) -> futures::future::LocalBoxFuture<'static, Result<Reply, CoreError>> {
-    call.map(|answer| answer.map(read)).boxed_local()
 }
 
 fn correspondence_started(target: Option<String>, computer: bool) -> String {

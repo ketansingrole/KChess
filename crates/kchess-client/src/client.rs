@@ -6,6 +6,8 @@ use std::time::Duration;
 
 use kchess_contracts::CoreError;
 use kchess_contracts::CoreEvent;
+
+use crate::events::{EventQueue, Events, QUEUED_EVENTS};
 use kchess_host::config::Config;
 use serde_json::Value;
 use tokio::io::{ReadHalf, WriteHalf};
@@ -91,7 +93,7 @@ async fn read_frames(
     mut reader: ReadHalf<transport::Stream>,
     mut written: oneshot::Receiver<()>,
     pending: Pending,
-    events: mpsc::UnboundedSender<ClientEvent>,
+    mut events: EventQueue,
 ) {
     loop {
         let frame = tokio::select! {
@@ -123,12 +125,18 @@ async fn read_frames(
     let _ = events.send(ClientEvent::Closed);
 }
 
+pub(crate) const MOST_PENDING_CALLS: usize = 4096;
+
+fn unanswered() -> CoreError {
+    CoreError::new(STOPPED).with_kind(kchess_contracts::ErrorKind::Unavailable)
+}
+
 type Pending = Arc<Mutex<Option<HashMap<u64, oneshot::Sender<Result<Value, CoreError>>>>>>;
 
 fn close(pending: &Pending) {
     let waiting = pending.lock().ok().and_then(|mut pending| pending.take());
     for (_, waiting) in waiting.into_iter().flatten() {
-        let _ = waiting.send(Err(CoreError::new(STOPPED)));
+        let _ = waiting.send(Err(unanswered()));
     }
 }
 
@@ -143,10 +151,7 @@ pub struct Client {
 
 impl Client {
     #[doc(hidden)]
-    pub async fn connect(
-        profile: &Path,
-        hello: &Hello,
-    ) -> Result<(Client, mpsc::UnboundedReceiver<ClientEvent>), ConnectError> {
+    pub async fn connect(profile: &Path, hello: &Hello) -> Result<(Client, Events), ConnectError> {
         tokio::time::timeout(HANDSHAKE_DEADLINE, Self::handshake(profile, hello))
             .await
             .unwrap_or_else(|_| {
@@ -156,10 +161,7 @@ impl Client {
             })
     }
 
-    async fn handshake(
-        profile: &Path,
-        hello: &Hello,
-    ) -> Result<(Client, mpsc::UnboundedReceiver<ClientEvent>), ConnectError> {
+    async fn handshake(profile: &Path, hello: &Hello) -> Result<(Client, Events), ConnectError> {
         let profile = discovery::canonical(profile).map_err(|error| {
             ConnectError::Failed(kchess_contracts::said::the_profile_is_unavailable(
                 error.to_string(),
@@ -179,7 +181,7 @@ impl Client {
         stream: transport::Stream,
         token: String,
         hello: &Hello,
-    ) -> Result<(Client, mpsc::UnboundedReceiver<ClientEvent>), ConnectError> {
+    ) -> Result<(Client, Events), ConnectError> {
         let (mut reader, mut writer) = tokio::io::split(stream);
         write_frame(
             &mut writer,
@@ -225,7 +227,7 @@ impl Client {
             Arc::clone(&pending),
             writer_done,
         ));
-        let (events, received) = mpsc::unbounded_channel();
+        let (events, received) = crate::events::queue(QUEUED_EVENTS);
         tokio::spawn(read_frames(reader, written, Arc::clone(&pending), events));
         Ok((
             Client {
@@ -257,12 +259,16 @@ impl Client {
     ) -> impl std::future::Future<Output = Result<Value, CoreError>> + Send + 'static + use<> {
         let id = self.next.fetch_add(1, Ordering::SeqCst);
         let (answer, answered) = oneshot::channel();
-        let admitted = self
-            .pending
-            .lock()
-            .ok()
-            .and_then(|mut pending| pending.as_mut().map(|p| p.insert(id, answer)))
-            .is_some();
+        let admitted = self.pending.lock().ok().and_then(|mut pending| {
+            let pending = pending.as_mut()?;
+            if pending.len() >= MOST_PENDING_CALLS {
+                return Some(false);
+            }
+            pending.insert(id, answer);
+            Some(true)
+        });
+        let overloaded = admitted == Some(false);
+        let admitted = admitted == Some(true);
         let frame = Frame::Call {
             id,
             method: method.to_string(),
@@ -276,6 +282,11 @@ impl Client {
             sent,
         };
         async move {
+            if overloaded {
+                return Err(CoreError::new(
+                    kchess_contracts::said::TOO_MANY_CALLS_WAIT_FOR_THE_CORE_RETRY,
+                ));
+            }
             if !call.sent {
                 return Err(CoreError::new(STOPPED));
             }
@@ -329,7 +340,7 @@ pub async fn connect_or_start(
     profile: &Path,
     hello: &Hello,
     start: &Start,
-) -> Result<(Client, mpsc::UnboundedReceiver<ClientEvent>), ConnectError> {
+) -> Result<(Client, Events), ConnectError> {
     connect_or_start_within(profile, hello, start, START_DEADLINE).await
 }
 
@@ -338,7 +349,7 @@ pub async fn connect_or_start_within(
     hello: &Hello,
     start: &Start,
     wait: Duration,
-) -> Result<(Client, mpsc::UnboundedReceiver<ClientEvent>), ConnectError> {
+) -> Result<(Client, Events), ConnectError> {
     let deadline = tokio::time::Instant::now() + wait;
     let mut closing = match Client::connect(profile, hello).await {
         Err(ConnectError::NotRunning) => false,
@@ -570,5 +581,55 @@ mod tests {
         );
         drop(start);
         assert!(matches!(queue.try_recv(), Ok(Frame::Cancel { id: 2 })));
+    }
+
+    #[tokio::test]
+    async fn a_call_cut_off_by_a_lost_connection_may_have_been_done() {
+        let (sender, _queue) = mpsc::unbounded_channel();
+        let pending: Pending = Arc::new(Mutex::new(Some(HashMap::new())));
+        let client = Client {
+            sender,
+            pending: Arc::clone(&pending),
+            next: Arc::new(AtomicU64::new(1)),
+            connection: 1,
+            release: String::new(),
+        };
+        let sent = client.call("saveSettings", Vec::new());
+        close(&pending);
+        let cut_off = sent.await.unwrap_err();
+        assert!(cut_off.may_have_been_done());
+        let never_sent = client.call("saveSettings", Vec::new()).await.unwrap_err();
+        assert!(!never_sent.may_have_been_done());
+    }
+
+    #[tokio::test]
+    async fn a_call_beyond_the_pending_limit_is_refused_before_it_is_queued() {
+        let (sender, mut queue) = mpsc::unbounded_channel();
+        let client = Client {
+            sender,
+            pending: Arc::new(Mutex::new(Some(HashMap::new()))),
+            next: Arc::new(AtomicU64::new(1)),
+            connection: 1,
+            release: String::new(),
+        };
+        let waiting: Vec<_> = (0..MOST_PENDING_CALLS)
+            .map(|_| client.call("usage", Vec::new()))
+            .collect();
+        let refused = client.call("usage", Vec::new()).await;
+        assert_eq!(
+            refused.unwrap_err(),
+            CoreError::new(kchess_contracts::said::TOO_MANY_CALLS_WAIT_FOR_THE_CORE_RETRY)
+        );
+        let mut queued = 0;
+        while let Ok(frame) = queue.try_recv() {
+            assert!(matches!(frame, Frame::Call { .. }));
+            queued += 1;
+        }
+        assert_eq!(queued, MOST_PENDING_CALLS);
+        drop(waiting);
+        let cancels = std::iter::from_fn(|| queue.try_recv().ok()).count();
+        assert_eq!(cancels, MOST_PENDING_CALLS);
+        drop(client.call("usage", Vec::new()));
+        assert!(matches!(queue.try_recv(), Ok(Frame::Call { .. })));
     }
 }

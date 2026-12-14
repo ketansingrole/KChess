@@ -444,6 +444,13 @@
     "answer": true
   },
   {
+    "method": "cancelJob",
+    "args": [
+      1
+    ],
+    "answer": true
+  },
+  {
     "method": "cancelOnline",
     "args": [],
     "answer": null
@@ -3970,6 +3977,31 @@
     }
   },
   {
+    "method": "saveEnginePath",
+    "args": [
+      "{profile}/stockfish"
+    ],
+    "answer": {
+      "enginePath": "{profile}/stockfish",
+      "voiceHistory": true,
+      "engineLevels": [
+        "beginner",
+        "club",
+        "expert",
+        "fm",
+        "im",
+        "gm",
+        "max"
+      ],
+      "reviewAuto": "recent",
+      "reviewOnBattery": false,
+      "receiveChallenges": true,
+      "onlineChat": true,
+      "correspondencePoll": 5.0,
+      "cloudEval": true
+    }
+  },
+  {
     "method": "saveRun",
     "args": [
       {
@@ -5099,6 +5131,80 @@
       ]
     ],
     "answer": 2
+  },
+  {
+    "method": "watchJobs",
+    "args": [],
+    "answer": {
+      "revision": 0,
+      "value": []
+    }
+  },
+  {
+    "method": "watchNetwork",
+    "args": [],
+    "answer": {
+      "revision": 0,
+      "value": {
+        "online": true
+      }
+    }
+  },
+  {
+    "method": "watchOnline",
+    "args": [],
+    "answer": {
+      "revision": 0,
+      "value": null
+    }
+  },
+  {
+    "method": "watchOnlineGame",
+    "args": [],
+    "answer": {
+      "revision": 0,
+      "value": {
+        "phase": "idle",
+        "checking": false,
+        "status": null,
+        "connection": null,
+        "failure": null,
+        "lost": false,
+        "id": "",
+        "shown": "",
+        "reads": 0,
+        "account": "",
+        "setup": {
+          "variant": "standard",
+          "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+        },
+        "moves": [],
+        "color": "white",
+        "opponent": {
+          "id": "core-opponent"
+        },
+        "opponentId": "",
+        "opponentRating": null,
+        "rating": null,
+        "result": "",
+        "endedBy": null,
+        "rated": false,
+        "opponentGone": false,
+        "drawOffer": "none",
+        "takebackOffer": "none",
+        "correspondence": false,
+        "clockConfig": null,
+        "tournament": "",
+        "berserked": false,
+        "lastGame": null,
+        "timing": {
+          "sample": 0,
+          "clock": null,
+          "firstMoveIn": null,
+          "claimIn": null
+        }
+      }
+    }
   },
   {
     "method": "watchPlayersGames",

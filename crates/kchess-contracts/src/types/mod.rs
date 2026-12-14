@@ -23,7 +23,7 @@ pub use kchess_domain::misc::documents::JoinedTournament;
 pub use kchess_domain::named::Named;
 pub use kchess_domain::online_game::connection::{Lane, OnlineConnection, OnlinePhase};
 pub use kchess_domain::online_game::model::{
-    CHAT_ROOMS, ChatRoom, ONLINE_ACTIONS, OnlineAction, Resumed,
+    CHAT_ROOMS, ChatRoom, GameFacts, ONLINE_ACTIONS, OnlineAction, Resumed,
 };
 pub use kchess_domain::records::challenge::{
     CHALLENGE_COLORS, ChallengeColor, ChallengeDirection, ChallengeInfo, OnlineOptions, PlayerRef,
@@ -49,6 +49,7 @@ mod engine;
 mod gamedb;
 mod games;
 mod insights;
+mod jobs;
 mod library;
 mod lookups;
 mod notifications;
@@ -77,6 +78,7 @@ pub use engine::*;
 pub use gamedb::*;
 pub use games::*;
 pub use insights::*;
+pub use jobs::*;
 pub use library::*;
 pub use lookups::*;
 pub use notifications::*;
@@ -224,6 +226,14 @@ pub struct AlertOwner {
 #[serde(rename_all = "camelCase")]
 pub struct NetworkState {
     pub online: bool,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(rename = "Revised{T}")]
+pub struct Revised<T> {
+    pub revision: u64,
+    pub value: T,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, schemars::JsonSchema)]

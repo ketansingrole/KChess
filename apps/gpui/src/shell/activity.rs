@@ -139,7 +139,7 @@ pub(crate) fn running(cx: &App) -> Vec<Activity> {
     }
     let online = crate::online::handle(cx).read(cx);
     if online.busy {
-        let label = if online.phase == crate::online::Phase::Seeking {
+        let label = if online.phase() == crate::online::Phase::Seeking {
             text::ACTIVITY_FINDING_OPPONENT
         } else {
             text::ACTIVITY_WAITING_FOR_LICHESS

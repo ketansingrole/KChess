@@ -19,17 +19,20 @@ pub mod crashes;
 pub mod interface_language;
 #[cfg(any(test, feature = "test-support"))]
 mod jitter;
+pub mod jobs;
 pub mod lichess_engines;
 pub mod live;
 pub mod loading;
 pub mod log;
 pub mod network;
 pub mod notifications;
+pub mod online_game;
 pub mod played;
 pub mod prefs;
 pub mod quit;
 pub mod reviews;
 pub mod runs;
+pub mod saves;
 #[cfg(any(test, feature = "test-support"))]
 #[allow(
     clippy::unwrap_used,

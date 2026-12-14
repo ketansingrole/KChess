@@ -100,16 +100,19 @@ pub fn save_run(host: &dyn Host, db: &Connection, run: &RunInput) -> Result<RunS
     let detail = js_json(&serde_json::to_value(&run.detail).map_err(|cause| {
         CoreError::caused_by(kchess_contracts::said::COULD_NOT_SAVE_THE_RUN, cause)
     })?);
+    let key = run.key.as_deref();
     let previous: Option<f64> = db
         .query_row(
-            "SELECT MAX(score) AS score FROM runs WHERE kind = ?1 AND variant = ?2",
-            params![kind, variant],
+            "SELECT MAX(score) AS score FROM runs
+             WHERE kind = ?1 AND variant = ?2 AND (?3 IS NULL OR saveKey IS NOT ?3)",
+            params![kind, variant, key],
             |row| row.get(0),
         )
         .sql()?;
     db.execute(
-        "INSERT INTO runs (kind, variant, score, detail, playedAt) VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![kind, variant, score, detail, now_ms()],
+        "INSERT INTO runs (kind, variant, score, detail, playedAt, saveKey)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT DO NOTHING",
+        params![kind, variant, score, detail, now_ms(), key],
     )
     .sql()?;
     let is_best = score > 0.0 && previous.is_none_or(|best| score > best);
@@ -226,5 +229,52 @@ mod tests {
             summary(&db, &host, RunKind::Storm)["recent"][0]["detail"],
             json!({ "moves": 30, "accuracy": 87.5, "combo": 4, "hard": true })
         );
+    }
+
+    fn rows(db: &Connection) -> i64 {
+        db.query_row("SELECT COUNT(*) FROM runs", [], |row| row.get(0))
+            .unwrap()
+    }
+
+    #[test]
+    fn a_run_saved_again_under_its_key_is_kept_once_and_answers_the_same() {
+        let db = database();
+        let host = TestHost::default();
+        save(&db, &host, json!({ "kind": "storm", "score": 10 }));
+        let run = json!({ "kind": "storm", "score": 21, "key": "a1b2-c3" });
+        let first = save(&db, &host, run.clone());
+        let again = save(&db, &host, run);
+        assert_eq!(rows(&db), 2);
+        assert_eq!(first["isBest"], json!(true));
+        assert_eq!(again, first);
+    }
+
+    #[test]
+    fn runs_without_a_key_are_each_kept_and_a_new_key_is_a_new_run() {
+        let db = database();
+        let host = TestHost::default();
+        save(&db, &host, json!({ "kind": "storm", "score": 5 }));
+        save(&db, &host, json!({ "kind": "storm", "score": 5 }));
+        save(
+            &db,
+            &host,
+            json!({ "kind": "storm", "score": 7, "key": "one" }),
+        );
+        let other = save(
+            &db,
+            &host,
+            json!({ "kind": "storm", "score": 7, "key": "two" }),
+        );
+        assert_eq!(rows(&db), 4);
+        assert_eq!(other["isBest"], json!(false));
+    }
+
+    #[test]
+    fn a_key_that_is_not_letters_digits_and_hyphens_is_refused() {
+        for key in [json!(""), json!("has space"), json!("x".repeat(65))] {
+            let sent =
+                json!({ "kind": "storm", "variant": "", "score": 1, "detail": {}, "key": key });
+            assert!(RunInput::try_from(sent).is_err(), "{key}");
+        }
     }
 }

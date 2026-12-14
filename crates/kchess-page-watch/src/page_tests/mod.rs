@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use super::WatchPage;
 
 mod broadcasts;
+mod reconnect;
 mod tv;
 
 pub(super) struct Watch {

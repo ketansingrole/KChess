@@ -20,6 +20,8 @@ impl EventPayload for () {}
 impl EventPayload for ServerEvent {}
 impl EventPayload for crate::said::Said {}
 impl EventPayload for OnlineConnection {}
+impl EventPayload for Revised<Option<OnlineConnection>> {}
+impl EventPayload for Box<Revised<GameFacts>> {}
 impl EventPayload for Assistance {}
 impl EventPayload for Option<Resumed> {}
 impl EventPayload for PuzzleDbProgress {}
@@ -42,6 +44,8 @@ impl EventPayload for CoreSettings {}
 impl EventPayload for ProfileChange {}
 impl EventPayload for AlertOwner {}
 impl EventPayload for NetworkState {}
+impl EventPayload for Revised<NetworkState> {}
+impl EventPayload for Revised<Vec<crate::types::Job>> {}
 impl EventPayload for crate::host::HostAsk {}
 
 macro_rules! core_events {
@@ -90,6 +94,8 @@ macro_rules! core_events {
 
 core_events! {
     OnlineState = "online:state" (OnlineConnection),
+    OnlineRevised = "online:revised" (Revised<Option<OnlineConnection>>),
+    OnlineGameRevised = "online-game:revised" (Box<Revised<GameFacts>>),
     OnlineEvent = "online:event" (ServerEvent),
     OnlineError = "online:error" (crate::said::Said),
     Assistance = "online:assistance" (Assistance),
@@ -115,6 +121,8 @@ core_events! {
     ProfileChanged = "profile:changed" (ProfileChange),
     AlertsOwner = "alerts:owner" (AlertOwner),
     Network = "network:changed" (NetworkState),
+    NetworkRevised = "network:revised" (Revised<NetworkState>),
+    JobsRevised = "jobs:revised" (Revised<Vec<crate::types::Job>>),
     HostRequest = "host:request" (crate::host::HostAsk),
 }
 

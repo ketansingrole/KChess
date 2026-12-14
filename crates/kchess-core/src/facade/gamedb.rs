@@ -39,18 +39,26 @@ impl GameDbApi for Core {
         name: Option<DatabaseName>,
     ) -> Result<GameDbImported> {
         let packing = path.packing();
-        self.gamedb
-            .import(
+        let run = crate::background::Run {
+            kind: kchess_contracts::types::JobKind::GameImport,
+            stop: || self.gamedb.cancel(),
+            stopped: |_: &GameDbImported| false,
+        };
+        self.run_job(run, |_| {
+            self.gamedb.import(
                 path.into_string(),
                 packing,
                 into.map(|id| id.into_string()),
                 name.map(|name| name.into_string()),
                 DatabaseSource::Imported,
             )
-            .await
+        })
+        .await
     }
 
     async fn game_db_cancel(&self) -> Result<()> {
+        self.jobs
+            .cancel_kind(kchess_contracts::types::JobKind::GameImport);
         self.gamedb.cancel();
         Ok(())
     }

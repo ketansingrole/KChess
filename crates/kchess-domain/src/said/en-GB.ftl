@@ -1078,6 +1078,7 @@ core-time-ran-out-mate-impossible = Time ran out, but mate was impossible
 core-tokens-is-not-an-object = tokens is not an object
 core-too-many-broadcast-alerts = Too many broadcast alerts.
 core-too-many-broadcast-alerts-remove-one-first = Too many broadcast alerts. Remove one first.
+core-too-many-calls-wait-for-the-core-retry = Too many requests are waiting for the KChess core. Retry shortly.
 core-too-many-engines-are-registered = Too many engines are registered.
 core-too-many-games = Too many games.
 core-too-many-joined-tournaments = Too many joined tournaments.

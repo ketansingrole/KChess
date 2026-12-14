@@ -1,10 +1,10 @@
 use std::future::Future;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::time::Duration;
 
 use kchess_contracts::CoreEvent;
-use kchess_contracts::types::NetworkState;
+use kchess_contracts::types::{NetworkState, Revised};
 
 use crate::host::Host;
 
@@ -17,6 +17,7 @@ const UNREACHED: u8 = 2;
 
 pub struct Connectivity {
     online: tokio::sync::watch::Sender<bool>,
+    revision: AtomicU64,
     pinned: bool,
     heard: AtomicU8,
     watching: AtomicBool,
@@ -43,6 +44,7 @@ impl Connectivity {
     pub fn pinned_online() -> Arc<Connectivity> {
         Arc::new(Connectivity {
             online: tokio::sync::watch::Sender::new(true),
+            revision: AtomicU64::new(0),
             pinned: true,
             heard: AtomicU8::new(NOTHING_HEARD),
             watching: AtomicBool::new(false),
@@ -55,6 +57,7 @@ impl Connectivity {
     pub fn looking_with(route_out: fn() -> bool) -> Arc<Connectivity> {
         Arc::new(Connectivity {
             online: tokio::sync::watch::Sender::new(route_out()),
+            revision: AtomicU64::new(0),
             pinned: false,
             heard: AtomicU8::new(NOTHING_HEARD),
             watching: AtomicBool::new(false),
@@ -67,6 +70,14 @@ impl Connectivity {
     pub fn state(&self) -> NetworkState {
         NetworkState {
             online: *self.online.borrow(),
+        }
+    }
+
+    pub fn revised(&self) -> Revised<NetworkState> {
+        let online = self.online.borrow();
+        Revised {
+            revision: self.revision.load(Ordering::SeqCst),
+            value: NetworkState { online: *online },
         }
     }
 
@@ -129,13 +140,19 @@ impl Connectivity {
             UNREACHED => (self.route_out)(),
             _ => self.answered_lately() || (self.route_out)(),
         };
-        let changed = self.online.send_if_modified(|was| {
+        let mut revised = None;
+        self.online.send_if_modified(|was| {
             let changed = *was != online;
             *was = online;
+            if changed {
+                revised = Some(self.revision.fetch_add(1, Ordering::SeqCst) + 1);
+            }
             changed
         });
-        if changed {
-            host.emit(CoreEvent::Network(NetworkState { online }));
+        if let Some(revision) = revised {
+            let value = NetworkState { online };
+            host.emit(CoreEvent::Network(value));
+            host.emit(CoreEvent::NetworkRevised(Revised { revision, value }));
             return SOONEST;
         }
         if online {
@@ -193,6 +210,32 @@ mod tests {
             changes(&host),
             [json!({ "online": false }), json!({ "online": true })]
         );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn each_change_is_numbered_and_a_snapshot_carries_its_number() {
+        static ROUTE: AtomicBool = AtomicBool::new(true);
+        let connectivity = Connectivity::looking_with(|| ROUTE.load(Ordering::SeqCst));
+        let host = TestHost::new();
+        assert_eq!(connectivity.revised().revision, 0);
+        connectivity.watch(host.clone());
+        settle().await;
+        ROUTE.store(false, Ordering::SeqCst);
+        connectivity.unreached();
+        settle().await;
+        let snapshot = connectivity.revised();
+        assert_eq!((snapshot.revision, snapshot.value.online), (1, false));
+        ROUTE.store(true, Ordering::SeqCst);
+        connectivity.answered();
+        settle().await;
+        assert_eq!(
+            host.named("network:revised"),
+            [
+                json!({ "revision": 1, "value": { "online": false } }),
+                json!({ "revision": 2, "value": { "online": true } }),
+            ]
+        );
+        assert_eq!(connectivity.revised().revision, 2);
     }
 
     #[tokio::test(start_paused = true)]

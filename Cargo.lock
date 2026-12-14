@@ -4849,6 +4849,7 @@ dependencies = [
  "kchess-core-voice",
  "kchess-delta",
  "kchess-domain",
+ "kchess-games",
  "kchess-hack",
  "kchess-host",
  "kchess-testkit",
@@ -5190,7 +5191,6 @@ dependencies = [
  "serde_json",
  "shakmaty",
  "tempfile",
- "tokio",
  "windows 0.62.2",
 ]
 
@@ -5456,6 +5456,7 @@ dependencies = [
  "kchess-domain",
  "kchess-games",
  "kchess-hack",
+ "kchess-host",
  "kchess-ui",
  "kchess-ui-app",
  "kchess-ui-board",

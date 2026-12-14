@@ -72,6 +72,8 @@ pub struct Core {
     pub(crate) usage: Arc<UsageBatch>,
     pub(crate) downloads: crate::downloads::Downloads,
     installs: Mutex<HashMap<u64, CancellationToken>>,
+    pub(crate) jobs: crate::jobs::Jobs,
+    pub(crate) admission: crate::admission::Admission,
     pub(crate) memberships: Arc<crate::facade::tournaments::MembershipChanges>,
     busy: Arc<AtomicBool>,
     pub(crate) closed: Arc<AtomicBool>,
@@ -200,6 +202,27 @@ fn capabilities(
     )
 }
 
+fn chesscom(
+    database: &Arc<Database>,
+    host: &Arc<dyn Host>,
+    origin: Option<String>,
+) -> Result<crate::chesscom::Chesscom> {
+    crate::chesscom::Chesscom::new(
+        Arc::clone(database),
+        Arc::clone(host),
+        origin,
+        CancellationToken::new(),
+    )
+}
+
+fn published_jobs(host: &Arc<dyn Host>, reviews: &Reviews) -> crate::jobs::Jobs {
+    let jobs = crate::jobs::Jobs::default();
+    let host = Arc::clone(host);
+    jobs.publish_to(move |revised| host.emit(CoreEvent::JobsRevised(revised.clone())));
+    reviews.use_jobs(jobs.clone());
+    jobs
+}
+
 fn tablebases(
     host: &Arc<dyn Host>,
     usage: &Arc<UsageBatch>,
@@ -297,12 +320,7 @@ impl Core {
         )?;
         let (voice, voice_model) =
             voice_services(&host, &usage, &config, test.voice_model.as_ref());
-        let chesscom = crate::chesscom::Chesscom::new(
-            Arc::clone(&database),
-            Arc::clone(&host),
-            test.chesscom_origin,
-            CancellationToken::new(),
-        )?;
+        let chesscom = chesscom(&database, &host, test.chesscom_origin)?;
         let route = crate::net::Route::from(host.as_ref());
         Ok(Core {
             data_dir: config.data_dir.clone(),
@@ -316,6 +334,10 @@ impl Core {
             voice_owner: Arc::new(AsyncMutex::new(None)),
             voice_model,
             tablebases,
+            jobs: published_jobs(&host, &reviews),
+            admission: crate::admission::Admission::new(crate::admission::Budgets::for_cores(
+                kchess_host::env::cores(),
+            )),
             host,
             capabilities,
             database,
@@ -433,6 +455,8 @@ impl Core {
         self.analysis.forget(connection);
         self.services.spectator().forget(connection);
         self.release_voice(connection);
+        self.jobs
+            .release(kchess_contracts::types::JobOwner::Connection { id: connection });
     }
 
     #[doc(hidden)]

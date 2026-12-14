@@ -380,7 +380,7 @@ impl OnlinePage {
         let (state, id) = {
             let online = cx.global::<OnlineHandle>().0.read(cx);
             if !matches!(
-                online.phase,
+                online.phase(),
                 Phase::Playing | Phase::Finished | Phase::Disconnected
             ) {
                 self.pending = None;
@@ -391,7 +391,7 @@ impl OnlinePage {
             let mut ply = online.ply();
             let can_play = game::can_play(online);
             if self.pending.as_ref().is_some_and(|pending| {
-                online.phase != Phase::Playing
+                online.phase() != Phase::Playing
                     || !can_play
                     || pending.game != online.id()
                     || pending.after != moves.len()
@@ -416,7 +416,7 @@ impl OnlinePage {
                 movable,
             );
             let frontend = &crate::settings::frontend(cx);
-            state.blindfold = frontend.blindfold && online.phase == Phase::Playing;
+            state.blindfold = frontend.blindfold && online.phase() == Phase::Playing;
             let premove = frontend.premove;
             if premove && can_play && self.pending.is_none() && !online.correspondence() {
                 state.premove = Some(online.color());
@@ -636,8 +636,8 @@ impl OnlinePage {
 
     fn seeking(&self, online: &OnlineState, palette: &Palette) -> Div {
         let status = online
-            .model()
-            .online_status
+            .game()
+            .status
             .as_ref()
             .map(text::said)
             .filter(|status| !status.is_empty())
@@ -650,7 +650,9 @@ impl OnlinePage {
                 .gap(space::M)
                 .child(widgets::spinner(widgets::SpinnerSize::Page).color(palette.primary))
                 .child(widgets::heading(status, palette))
-                .child(widgets::hint(summary(&online.form, label), palette))
+                .when(online.sought(), |card| {
+                    card.child(widgets::hint(summary(&online.form, label), palette))
+                })
                 .child(
                     Button::new("online-cancel")
                         .outline()
@@ -671,7 +673,7 @@ impl Render for OnlinePage {
         let online = online_entity.read(cx);
         let connected = !crate::accounts::handle(cx).read(cx).connected().is_empty();
         if matches!(
-            online.phase,
+            online.phase(),
             Phase::Playing | Phase::Finished | Phase::Disconnected
         ) && connected
         {
@@ -703,7 +705,7 @@ impl Render for OnlinePage {
                     ),
                 )
                 .into_any_element()
-        } else if online.phase == Phase::Seeking {
+        } else if online.phase() == Phase::Seeking {
             self.seeking(online, &palette).into_any_element()
         } else {
             let form = self.form(online, cx, &palette);
@@ -798,7 +800,7 @@ impl kchess_ui_nav::page::PageAction for game::LiveAction {
 fn shows_game(cx: &App) -> bool {
     let online = crate::state::handle(cx).read(cx);
     matches!(
-        online.phase,
+        online.phase(),
         Phase::Playing | Phase::Finished | Phase::Disconnected
     ) && !crate::accounts::handle(cx).read(cx).connected().is_empty()
 }
@@ -846,7 +848,7 @@ fn open_game(id: &str, cx: &mut App) {
     let (shown, account) = {
         let online = online.read(cx);
         (
-            online.id() == id && online.phase == Phase::Playing,
+            online.id() == id && online.phase() == Phase::Playing,
             crate::accounts::handle(cx)
                 .read(cx)
                 .active(cx)

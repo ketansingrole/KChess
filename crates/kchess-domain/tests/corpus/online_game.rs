@@ -4,8 +4,10 @@ use serde_json::{Value, json};
 use kchess_domain::color;
 use kchess_domain::js;
 use kchess_domain::named::Named;
+use kchess_domain::online_game::connection::ConnectionEpoch;
 use kchess_domain::online_game::model::{
-    Call, Ctx, GamePhase, Left, Model, OnlineAction, Op, Outcome, Pending, Reply, Resumed, Run,
+    Call, Ctx, GamePhase, Left, Model, OnlineAction, Op, Outcome, Pending, Reply,
+    RequestGeneration, Resumed, Run,
 };
 use kchess_domain::online_game::server::ServerEvent;
 
@@ -39,7 +41,7 @@ pub fn call(method: &str, args: &[Value]) -> Option<Out> {
             Ok(model.begin(op(argument(args, 1), argument(args, 2))?, ctx))
         }),
         "onlineGameSettle" => step(args, 3, |model, ctx| {
-            let pending = pending(argument(args, 1))?;
+            let pending = pending(argument(args, 1), model.generation.next())?;
             let outcome = argument(args, 2);
             let reply = if outcome.get("ok").and_then(Value::as_bool).unwrap_or(false) {
                 let value = outcome.get("value").unwrap_or(&NULL);
@@ -104,7 +106,7 @@ fn method_and_args(call: &Call) -> (&'static str, Vec<Value>) {
         Call::CancelOnline => ("cancelOnline", Vec::new()),
         Call::ResumeOnline => ("resumeOnline", Vec::new()),
         Call::OpenGame { account, id } => ("openGame", vec![json!(account), json!(id)]),
-        Call::PlayOnline { id, uci } => ("playOnline", vec![json!(id), json!(uci)]),
+        Call::PlayOnline { id, uci, .. } => ("playOnline", vec![json!(id), json!(uci)]),
         Call::OnlineAction { id, action } => ("onlineAction", vec![json!(id), json!(action)]),
         Call::OnlineChat { id } => ("onlineChat", vec![json!(id)]),
     }
@@ -140,12 +142,24 @@ fn op(name: &Value, input: &Value) -> Result<Op, String> {
     })
 }
 
-fn pending(token: &Value) -> Result<Pending, String> {
-    let number = |key: &str| token.get(key).and_then(Value::as_f64).unwrap_or(f64::NAN);
-    let generation = number("generation");
-    let generation_of_identified_request = |generation: f64| match js::string(token.get("id")) {
+fn epoch(token: &Value) -> Result<ConnectionEpoch, String> {
+    let number = token
+        .get("epoch")
+        .and_then(Value::as_number)
+        .ok_or("a pending reply has no epoch")?;
+    ConnectionEpoch::try_from(number.clone()).map_err(|error| error.to_string())
+}
+
+fn pending(token: &Value, never_current: RequestGeneration) -> Result<Pending, String> {
+    let generation = match token.get("generation").and_then(Value::as_number) {
+        Some(number) => {
+            RequestGeneration::try_from(number.clone()).map_err(|error| error.to_string())?
+        }
+        None => never_current,
+    };
+    let generation_of_identified_request = |generation| match js::string(token.get("id")) {
         Some(_) => generation,
-        None => f64::NAN,
+        None => never_current,
     };
     Ok(match js::string(token.get("op")).unwrap_or("") {
         "start" => Pending::Start {
@@ -173,13 +187,13 @@ fn pending(token: &Value) -> Result<Pending, String> {
         "move" => Pending::Move {
             generation: generation_of_identified_request(generation),
             id: text(token.get("id")),
-            epoch: number("epoch"),
+            epoch: epoch(token)?,
             sent: token.get("sent").and_then(Value::as_f64).unwrap_or(0.0),
         },
         "action" => Pending::Action {
             generation: generation_of_identified_request(generation),
             id: text(token.get("id")),
-            epoch: number("epoch"),
+            epoch: epoch(token)?,
             action: action(&text(token.get("action")))?,
         },
         "chat" => Pending::Chat {

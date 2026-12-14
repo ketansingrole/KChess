@@ -237,6 +237,31 @@ impl Harness {
         self.cx.run_until_parked();
     }
 
+    pub(crate) fn core_game_at(&mut self, revision: u64, moves: &[&str]) {
+        let facts = kchess_contracts::types::GameFacts {
+            phase: kchess_domain::online_game::model::GamePhase::Playing,
+            checking: false,
+            id: "AbCd1234".into(),
+            account: "Alice".into(),
+            moves: moves.iter().map(|uci| (*uci).to_string()).collect(),
+            ..kchess_contracts::types::GameFacts::starting()
+        };
+        self.with_window(|_, cx| {
+            let events = cx.global::<kchess_ui_app::core::AppCore>().events.clone();
+            events.update(cx, |_, cx| {
+                cx.emit(kchess_ui_app::core::ClientEvent::Event(
+                    kchess_contracts::events::CoreEvent::OnlineGameRevised(Box::new(
+                        kchess_contracts::types::Revised {
+                            revision,
+                            value: facts,
+                        },
+                    )),
+                ))
+            });
+        });
+        self.cx.run_until_parked();
+    }
+
     pub(crate) fn settle(&mut self) {
         let layout = |app: &mut Harness| {
             app.with_window(|window, _| {

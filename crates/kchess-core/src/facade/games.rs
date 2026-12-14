@@ -16,10 +16,15 @@ use kchess_contracts::error::{CoreError, Result};
 impl GamesApi for Core {
     async fn sync_games(&self, username: Option<Username>) -> Result<AppData> {
         let username = username.map(|name| name.into_string());
-        self.services
-            .lichess()
-            .sync_games(username.as_deref())
-            .await?;
+        let run = crate::background::Run {
+            kind: kchess_contracts::types::JobKind::AccountSync,
+            stop: || {},
+            stopped: |_: &()| false,
+        };
+        self.run_job(run, |_| {
+            self.services.lichess().sync_games(username.as_deref())
+        })
+        .await?;
         self.app_data().await
     }
 

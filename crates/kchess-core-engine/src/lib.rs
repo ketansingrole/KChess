@@ -11,7 +11,7 @@ use kchess_hack as _;
 #[cfg(test)]
 use kchess_core_base::test_host;
 pub(crate) use kchess_core_base::{
-    archive, capabilities, connection, download, external_engine, host, net, power, process,
+    archive, capabilities, connection, download, external_engine, host, jobs, net, power, process,
     sources, tasks, time,
 };
 

@@ -21,6 +21,7 @@ use kchess_ui_app::live::Live;
 pub struct PuzzleDb {
     status: Entity<Live<calls::PuzzleDbStatus>>,
     progress: Option<PuzzleDbProgress>,
+    running: Option<kchess_contracts::types::JobId>,
     action_failure: Option<kchess_contracts::said::Said>,
     _subscriptions: Vec<Subscription>,
 }
@@ -36,6 +37,7 @@ pub fn init(cx: &mut App) {
     let db = cx.new(|cx: &mut Context<PuzzleDb>| PuzzleDb {
         status: status.clone(),
         progress: None,
+        running: None,
         action_failure: None,
         _subscriptions: vec![
             cx.observe(&status, |_, _, cx| cx.notify()),
@@ -44,12 +46,59 @@ pub fn init(cx: &mut App) {
                     this.progressed(progress, cx);
                 }
             }),
-        ],
+        ]
+        .into_iter()
+        .chain(follow_jobs(cx))
+        .collect(),
     });
     cx.set_global(PuzzleDbHandle(db));
 }
 
+fn follow_jobs(cx: &mut Context<PuzzleDb>) -> Option<Subscription> {
+    let jobs = kchess_ui_app::jobs::jobs(cx)?;
+    Some(cx.observe(&jobs, |db, jobs, cx| {
+        let running = jobs
+            .read(cx)
+            .running()
+            .find(|job| job.kind == kchess_contracts::types::JobKind::PuzzleDbDownload)
+            .map(|job| job.id);
+        db.job_running(running, cx);
+    }))
+}
+
 impl PuzzleDb {
+    fn job_running(
+        &mut self,
+        running: Option<kchess_contracts::types::JobId>,
+        cx: &mut Context<Self>,
+    ) {
+        match running {
+            Some(id) => {
+                self.running = Some(id);
+                if self.progress.is_none() {
+                    self.progress = Some(PuzzleDbProgress {
+                        phase: PuzzleDbPhase::Downloading,
+                        received: 0,
+                        kept: 0,
+                        total: None,
+                        message: None,
+                    });
+                    cx.notify();
+                }
+            }
+            None => {
+                if self.running.take().is_some() && self.progress.is_some() {
+                    self.progress = None;
+                    self.status.update(cx, |status, cx| {
+                        status.edit(|status| status.busy = false, cx);
+                        status.refresh(cx);
+                    });
+                    cx.notify();
+                }
+            }
+        }
+    }
+
     pub fn status<'a>(&self, cx: &'a App) -> &'a PuzzleDbStatus {
         static NONE: std::sync::LazyLock<PuzzleDbStatus> =
             std::sync::LazyLock::new(PuzzleDbStatus::default);
@@ -420,4 +469,68 @@ pub fn card(compact: bool, cx: &App, palette: &Palette) -> impl IntoElement + us
                 .text_color(palette.error)
                 .child(error)
         }))
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::TestAppContext;
+    use kchess_contracts::CoreEvent;
+    use kchess_contracts::calls;
+    use kchess_contracts::types::{
+        Job, JobId, JobKind, JobOwner, JobPhase, PuzzleDbPhase, PuzzleDbProgress, PuzzleDbStatus,
+        Revised,
+    };
+
+    use super::{PuzzleDbHandle, init};
+
+    fn jobs(revision: u64, phase: JobPhase) -> Revised<Vec<Job>> {
+        Revised {
+            revision,
+            value: vec![Job {
+                id: JobId(3),
+                kind: JobKind::PuzzleDbDownload,
+                owner: JobOwner::Profile,
+                phase,
+                cancellable: true,
+                done: 0,
+                total: None,
+            }],
+        }
+    }
+
+    fn busy(cx: &mut TestAppContext) -> bool {
+        cx.update(|cx| cx.global::<PuzzleDbHandle>().0.read(cx).progress.is_some())
+    }
+
+    #[gpui_kit::test]
+    fn a_puzzle_download_that_ended_out_of_sight_stops_showing(cx: &mut TestAppContext) {
+        let script = cx.update(|cx| {
+            gpui_kit::init(cx);
+            kchess_ui_app::scripted::start(cx)
+        });
+        script.answer::<calls::WatchJobs>(jobs(1, JobPhase::Running));
+        script.answer::<calls::PuzzleDbStatus>(PuzzleDbStatus::default());
+        cx.update(|cx| {
+            kchess_ui_app::jobs::init(cx);
+            init(cx);
+        });
+        cx.run_until_parked();
+        assert!(busy(cx), "a download already running shows");
+        cx.update(|cx| {
+            script.emit(
+                cx,
+                CoreEvent::PuzzleDbProgress(PuzzleDbProgress {
+                    phase: PuzzleDbPhase::Downloading,
+                    received: 10,
+                    kept: 0,
+                    total: Some(100),
+                    message: None,
+                }),
+            )
+        });
+        cx.run_until_parked();
+        cx.update(|cx| script.emit(cx, CoreEvent::JobsRevised(jobs(2, JobPhase::Cancelled))));
+        cx.run_until_parked();
+        assert!(!busy(cx));
+    }
 }

@@ -40,6 +40,7 @@ pub mod events;
 pub mod host;
 pub use kchess_domain::said;
 pub mod setting_key;
+pub mod subscription;
 pub mod types;
 pub mod voice;
 #[expect(

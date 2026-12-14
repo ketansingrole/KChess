@@ -92,8 +92,6 @@ gpui-kit = "=0.13.0"
 serde.workspace = true
 serde_json.workspace = true
 shakmaty.workspace = true
-# The runtime the core's client runs on (`kchess_client::core_runtime`).
-tokio = { version = "1", features = ["rt-multi-thread", "time", "fs", "io-util"] }
 # Channels from the core's threads to the UI thread.
 futures = "0.3"
 # The app's icons, embedded (already in Cargo.lock through GPUI Kit).

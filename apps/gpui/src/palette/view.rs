@@ -119,6 +119,13 @@ impl CommandPalette {
             cx.observe(&accounts, |this, _, cx| this.inputs_changed(cx)),
             cx.observe(&online, |this, _, cx| this.inputs_changed(cx)),
         ];
+        if let Some(game) = cx
+            .try_global::<kchess_ui_app::online_game::OnlineGameHandle>()
+            .map(|game| game.0.clone())
+        {
+            self.watching
+                .push(cx.observe(&game, |this, _, cx| this.inputs_changed(cx)));
+        }
         let palette = cx.weak_entity();
         self.watching.extend(crate::shell::observe_shell(
             move |cx| {

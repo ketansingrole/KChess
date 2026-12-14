@@ -1,15 +1,19 @@
+pub mod chat;
 pub mod connection;
 pub(crate) mod events;
+pub mod facts;
 pub mod model;
 pub mod server;
+pub mod shared;
 
 use crate::js;
 use crate::records::challenge::OnlineOptions;
 use crate::said;
-use connection::{OnlineConnection, OnlinePhase};
+use chat::ChatHeard;
+use connection::{ConnectionEpoch, OnlineConnection, OnlinePhase};
 use model::{
-    Call, ChatEntry, ChatHeard, ChatRoom, Ctx, GamePhase, Left, Model, Offer, OnlineAction, Op,
-    Outcome, Pending, Reply, Run, View,
+    Call, Ctx, GamePhase, Left, Model, OnlineAction, Op, Outcome, Pending, Reply,
+    RequestGeneration, Run, View,
 };
 use server::ServerEvent;
 
@@ -42,6 +46,23 @@ impl Model {
         run.m.checking = true;
         run.checking();
         run.done()
+    }
+
+    pub fn reconnected(&mut self, ctx: &Ctx) -> Outcome {
+        self.state_epoch = ConnectionEpoch::At(0);
+        if matches!(
+            self.online_phase,
+            GamePhase::Playing | GamePhase::Seeking | GamePhase::Disconnected
+        ) {
+            return self.checking(ctx);
+        }
+        Run::new(self, ctx).done()
+    }
+
+    pub fn preparing(&mut self, account: &str, id: &str, status: crate::said::Said) {
+        self.online_account = account.to_string();
+        self.online_id = id.to_string();
+        self.online_status = Some(status);
     }
 
     pub fn checked(&mut self, reply: Reply, ctx: &Ctx) -> Outcome {
@@ -224,7 +245,8 @@ fn move_uci(run: Run, uci: String) -> Outcome {
         epoch: run.m.state_epoch,
         sent: run.ctx.now,
     };
-    run.call(Call::PlayOnline { id, uci }, pending)
+    let after = run.m.online_moves.len() as u32;
+    run.call(Call::PlayOnline { id, uci, after }, pending)
 }
 
 fn act(run: Run, action: OnlineAction) -> Outcome {
@@ -247,12 +269,17 @@ fn chat(run: Run, id: String) -> Outcome {
     }
     let pending = Pending::Chat {
         id: id.clone(),
-        heard: run.m.chat_heard.clone(),
+        heard: run.m.chat.heard(),
     };
     run.call(Call::OnlineChat { id }, pending)
 }
 
-fn reply_still_applies(run: &Run, generation: f64, id: &str, epoch: f64) -> bool {
+fn reply_still_applies(
+    run: &Run,
+    generation: RequestGeneration,
+    id: &str,
+    epoch: ConnectionEpoch,
+) -> bool {
     generation == run.m.generation
         && run.m.online_phase != GamePhase::Finished
         && id == run.m.online_id
@@ -364,20 +391,7 @@ fn settle_action(mut run: Run, action: OnlineAction, ok: bool, current: bool) ->
         return run.done();
     }
     if current {
-        match action {
-            OnlineAction::OfferDraw => run.m.draw_offer = Offer::Mine,
-            OnlineAction::DeclineDraw | OnlineAction::AcceptDraw => run.m.draw_offer = Offer::None,
-            OnlineAction::Takeback => {
-                run.m.takeback_offer = if run.m.takeback_offer == Offer::Theirs {
-                    Offer::None
-                } else {
-                    Offer::Mine
-                }
-            }
-            OnlineAction::DeclineTakeback => run.m.takeback_offer = Offer::None,
-            OnlineAction::Berserk => run.m.berserked = true,
-            _ => {}
-        }
+        run.m.acted(action);
     }
     run.done()
 }
@@ -392,62 +406,7 @@ fn settle_chat(mut run: Run, id: &str, heard: &ChatHeard, reply: Reply) -> Outco
         _ => Vec::new(),
     };
     if run.m.online_id == id {
-        let mut chat = Vec::new();
-        let mut ahead = Vec::new();
-        for room in [ChatRoom::Player, ChatRoom::Spectator] {
-            let shown: Vec<&ChatEntry> =
-                run.m.chat.iter().filter(|line| line.room == room).collect();
-            let mut lines: Vec<ChatEntry> = answer
-                .iter()
-                .filter(|line| line.room == room)
-                .cloned()
-                .collect();
-            if room == ChatRoom::Spectator && lines.is_empty() {
-                chat.extend(shown.into_iter().cloned());
-                ahead.extend(
-                    run.m
-                        .chat_ahead
-                        .iter()
-                        .filter(|line| line.room == room)
-                        .cloned(),
-                );
-                continue;
-            }
-            let since = run.m.chat_heard.of(room).saturating_sub(heard.of(room));
-            let since = usize::try_from(since).unwrap_or(usize::MAX);
-            let newer = &shown[shown.len().saturating_sub(since)..];
-            let (had, end) = (0..=newer.len().min(lines.len()))
-                .rev()
-                .find_map(|count| {
-                    let ends = |end: &usize| {
-                        lines[end - count..*end]
-                            .iter()
-                            .eq(newer[..count].iter().copied())
-                    };
-                    if count == newer.len() {
-                        (count..=lines.len())
-                            .rev()
-                            .find(ends)
-                            .map(|end| (count, end))
-                    } else {
-                        Some(lines.len()).filter(ends).map(|end| (count, end))
-                    }
-                })
-                .unwrap_or((0, lines.len()));
-            let end = match (newer.is_empty(), run.m.chat_heard.last(room)) {
-                (true, Some(last)) => lines
-                    .iter()
-                    .rposition(|line| line == last)
-                    .map_or(end, |at| at + 1),
-                (true, None) => 0,
-                (false, _) => end,
-            };
-            ahead.extend(lines[end..].iter().cloned());
-            lines.extend(newer[had..].iter().map(|line| (*line).clone()));
-            chat.extend(lines);
-        }
-        run.m.chat = chat;
-        run.m.chat_ahead = ahead;
+        run.m.chat.read(heard, &answer);
     }
     run.done()
 }
@@ -456,7 +415,7 @@ fn settle_chat(mut run: Run, id: &str, heard: &ChatHeard, reply: Reply) -> Outco
 mod tests {
     use serde_json::json;
 
-    use super::model::{ChatEntry, ChatRoom, Effect, Setup};
+    use super::model::{ChatEntry, ChatRoom, Effect, Offer, Setup};
     use super::server::ServerEvent;
     use super::*;
 
@@ -491,6 +450,27 @@ mod tests {
         let result = model.begin(seek(), &ctx(0.0));
         assert_eq!(result.ret, Some(false));
         assert!(result.call.is_none());
+    }
+
+    #[test]
+    fn a_reconnect_forgets_the_old_core_s_sessions_and_checks_a_game_in_progress() {
+        let mut model = playing();
+        model.state_epoch = ConnectionEpoch::At(7);
+        model.reconnected(&ctx(0.0));
+        assert_eq!(model.state_epoch, ConnectionEpoch::At(0));
+        assert!(model.checking);
+        assert_eq!(model.online_phase, GamePhase::Disconnected);
+    }
+
+    #[test]
+    fn a_reconnect_with_no_game_starts_no_check() {
+        let mut model = Model::idle();
+        model.state_epoch = ConnectionEpoch::At(7);
+        let outcome = model.reconnected(&ctx(0.0));
+        assert_eq!(model.state_epoch, ConnectionEpoch::At(0));
+        assert!(!model.checking);
+        assert_eq!(model.online_phase, GamePhase::Idle);
+        assert!(outcome.call.is_none());
     }
 
     #[test]
@@ -633,10 +613,8 @@ mod tests {
             room,
         };
         let mut model = playing();
-        model.chat = vec![
-            line("old", ChatRoom::Player),
-            line("watching", ChatRoom::Spectator),
-        ];
+        model.chat.line(line("old", ChatRoom::Player));
+        model.chat.line(line("watching", ChatRoom::Spectator));
         let begun = model.begin(Op::Chat("AbCd1234".into()), &ctx(0.0));
         let reply = Reply::Chat(vec![ChatEntry {
             user: Some("Bob".into()),
@@ -645,7 +623,7 @@ mod tests {
         }]);
         model.settle(&begun.pending.unwrap(), reply, &ctx(1.0));
         assert_eq!(
-            model.chat,
+            model.chat[..],
             [
                 line("new", ChatRoom::Player),
                 line("watching", ChatRoom::Spectator)
@@ -697,7 +675,7 @@ mod tests {
         let reply = Reply::Chat(vec![line("Bob", "hi"), line("Alice", "hello")]);
         model.settle(&begun.pending.unwrap(), reply, &ctx(4.0));
         assert_eq!(
-            model.chat,
+            model.chat[..],
             [
                 line("Bob", "hi"),
                 line("Alice", "hello"),
@@ -725,7 +703,10 @@ mod tests {
         model.event(&said("after"), &ctx(2.0));
         let reply = Reply::Chat(vec![line("first"), line("missed")]);
         model.settle(&begun.pending.unwrap(), reply, &ctx(3.0));
-        assert_eq!(model.chat, [line("first"), line("missed"), line("after")]);
+        assert_eq!(
+            model.chat[..],
+            [line("first"), line("missed"), line("after")]
+        );
     }
 
     #[test]
@@ -756,7 +737,7 @@ mod tests {
             model.event(&said("c"), &ctx(5.0));
             model.event(&said("d"), &ctx(6.0));
             assert_eq!(
-                model.chat,
+                model.chat[..],
                 [line("a"), line("b"), line("c"), line("d")],
                 "heard meanwhile: {heard_meanwhile}"
             );
@@ -782,7 +763,10 @@ mod tests {
         model.settle(&begun.pending.unwrap(), reply, &ctx(1.0));
         model.event(&said("hello"), &ctx(2.0));
         model.event(&said("next"), &ctx(3.0));
-        assert_eq!(model.chat, [line("earlier"), line("hello"), line("next")]);
+        assert_eq!(
+            model.chat[..],
+            [line("earlier"), line("hello"), line("next")]
+        );
     }
 
     #[test]
@@ -800,7 +784,7 @@ mod tests {
         }
         let players = model.chat.iter().filter(|line| line.players()).count();
         assert_eq!(players, 1);
-        assert_eq!(model.chat.len(), 1 + events::CHAT_KEPT);
+        assert_eq!(model.chat.len(), 1 + chat::KEPT);
     }
 
     #[test]
@@ -833,7 +817,8 @@ mod tests {
             begun.call,
             Some(Call::PlayOnline {
                 id: "AbCd1234".into(),
-                uci: "e2e4".into()
+                uci: "e2e4".into(),
+                after: 0
             })
         );
         let failed = model.settle(&begun.pending.unwrap(), Reply::Failed, &ctx(20.0));

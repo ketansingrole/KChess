@@ -17,6 +17,7 @@ use kchess_core_lichess::lichess::client::{LichessClient, TokenSource};
 use kchess_core_lichess::lichess::online::{OnlineOptions, OnlineSession};
 use kchess_core_lichess::lichess::policy::Policy;
 use kchess_core_lichess::lichess::stream::Backoff;
+use kchess_domain::online_game::model::GamePhase;
 use serde_json::{Number, Value, json};
 use tokio_util::sync::CancellationToken;
 
@@ -703,5 +704,241 @@ async fn the_event_stream_rides_out_a_long_outage_and_reconnects_once_the_networ
         "reconnected {:?} after the network returned",
         outage.began.elapsed() - back
     );
+    online.close();
+}
+
+type SeekStream = Arc<Mutex<Option<tokio::sync::mpsc::UnboundedSender<String>>>>;
+
+async fn seeking_alice() -> (fixtures::Fixture, SeekStream) {
+    let seek: SeekStream = Arc::default();
+    let seek_slot = Arc::clone(&seek);
+    let events: Senders = Arc::default();
+    let fixture = serve(move |seen| match (seen.method.as_str(), seen.path()) {
+        ("POST", "/api/board/seek") => {
+            let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+            *seek_slot.lock().unwrap() = Some(tx);
+            Reply::Stream(rx)
+        }
+        (_, "/api/stream/event") => {
+            let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+            events.lock().unwrap().push(tx);
+            Reply::Stream(rx)
+        }
+        (_, "/api/account/playing") => Reply::Json(200, json!({ "nowPlaying": [] }).to_string()),
+        (_, "/api/challenge") => Reply::Json(200, json!({ "in": [], "out": [] }).to_string()),
+        _ => Reply::Hang,
+    })
+    .await;
+    (fixture, seek)
+}
+
+async fn still_streaming(stream: &tokio::sync::mpsc::UnboundedSender<String>) -> bool {
+    for _ in 0..20 {
+        if stream.send("\n".into()).is_err() {
+            return false;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    !stream.is_closed()
+}
+
+#[tokio::test]
+async fn a_second_window_checking_for_a_game_leaves_the_first_windows_seek_open() {
+    let (fixture, seek) = seeking_alice().await;
+    let (host, store, tokens) = rig(&[("Alice", true)]);
+    let online = session(&fixture.base, &host, &store, &tokens);
+    let started = online
+        .start(&seek_options(None))
+        .await
+        .expect("the seek starts");
+    assert_eq!(started.seeking, Some(true));
+    fixture.requested("/api/board/seek", 1).await;
+    let stream = seek.lock().unwrap().clone().expect("the seek streams");
+    let seeking = online.game();
+    assert_eq!(seeking.value.phase, GamePhase::Seeking);
+
+    let found = online.resume().await.expect("the check is answered");
+
+    assert_eq!(found.map(|found| found.id), None);
+    let told: Vec<_> = host
+        .events
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(name, _)| name == "online-game:revised")
+        .map(|(_, told)| told)
+        .filter(|told| told["revision"].as_u64() > Some(seeking.revision))
+        .map(|told| told["value"]["phase"].clone())
+        .collect();
+    assert!(
+        told.iter().all(|phase| *phase == json!("seeking")),
+        "the seek every window shows was replaced: {told:?}"
+    );
+    assert_eq!(online.game().value.phase, GamePhase::Seeking);
+    assert!(still_streaming(&stream).await, "the check closed the seek");
+    assert_eq!(fixture.to("/api/board/seek").len(), 1);
+    online.cancel();
+    assert_eq!(online.game().value.phase, GamePhase::Idle);
+    online.close();
+}
+
+#[tokio::test]
+async fn a_second_window_checking_for_a_game_leaves_the_first_windows_challenge_waiting() {
+    let events: Senders = Arc::default();
+    let fixture = serve(move |seen| match (seen.method.as_str(), seen.path()) {
+        ("POST", "/api/challenge/Bob") => Reply::Json(
+            200,
+            json!({ "id": "AbCd1234", "url": "https://lichess.org/AbCd1234" }).to_string(),
+        ),
+        (_, "/api/stream/event") => {
+            let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+            events.lock().unwrap().push(tx);
+            Reply::Stream(rx)
+        }
+        (_, "/api/account/playing") => Reply::Json(200, json!({ "nowPlaying": [] }).to_string()),
+        (_, "/api/challenge") => Reply::Json(200, json!({ "in": [], "out": [] }).to_string()),
+        _ => Reply::Hang,
+    })
+    .await;
+    let (host, store, tokens) = rig(&[("Alice", true)]);
+    let online = session(&fixture.base, &host, &store, &tokens);
+    online
+        .start(&seek_options(Some("Bob")))
+        .await
+        .expect("the challenge is sent");
+
+    let found = online.resume().await.expect("the check is answered");
+
+    assert_eq!(found.map(|found| found.id), None);
+    let withdrawn = tokio::time::timeout(
+        Duration::from_millis(500),
+        fixture.requested("/api/challenge/AbCd1234/cancel", 1),
+    )
+    .await;
+    assert!(withdrawn.is_err(), "the check withdrew the challenge");
+    assert_eq!(online.game().value.phase, GamePhase::Seeking);
+    online.cancel();
+    fixture.requested("/api/challenge/AbCd1234/cancel", 1).await;
+    assert_eq!(fixture.to("/api/challenge/AbCd1234/cancel").len(), 1);
+    online.close();
+}
+
+#[tokio::test]
+async fn two_windows_checking_at_once_share_one_check() {
+    let (open, gate) = tokio::sync::watch::channel(false);
+    let fixture = serve(move |seen| match (seen.method.as_str(), seen.path()) {
+        (_, "/api/account/playing") => Reply::Gated(
+            gate.clone(),
+            Box::new(Reply::Json(200, json!({ "nowPlaying": [] }).to_string())),
+        ),
+        (_, "/api/challenge") => Reply::Json(200, json!({ "in": [], "out": [] }).to_string()),
+        _ => Reply::Hang,
+    })
+    .await;
+    let (host, store, tokens) = rig(&[("Alice", true)]);
+    let online = session(&fixture.base, &host, &store, &tokens);
+
+    let first = tokio::spawn({
+        let online = online.clone();
+        async move { online.resume().await }
+    });
+    fixture.requested("/api/account/playing", 1).await;
+    let second = tokio::spawn({
+        let online = online.clone();
+        async move { online.resume().await }
+    });
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    open.send(true).unwrap();
+
+    let first = first.await.unwrap().expect("the first window's check");
+    let second = second.await.unwrap().expect("the second window's check");
+    assert_eq!(first, None);
+    assert_eq!(second, None);
+    assert_eq!(fixture.to("/api/account/playing").len(), 1);
+
+    online.resume().await.expect("a later check");
+    assert_eq!(fixture.to("/api/account/playing").len(), 2);
+    online.close();
+}
+
+#[tokio::test]
+async fn withdrawing_a_challenge_during_a_check_cancels_only_that_one_as_its_own_account() {
+    let (open, gate) = tokio::sync::watch::channel(false);
+    let mut gated = true;
+    let fixture = serve(move |seen| match (seen.method.as_str(), seen.path()) {
+        (_, "/api/account/playing") if std::mem::take(&mut gated) => Reply::Gated(
+            gate.clone(),
+            Box::new(Reply::Json(200, json!({ "nowPlaying": [] }).to_string())),
+        ),
+        (_, "/api/account/playing") => Reply::Json(200, json!({ "nowPlaying": [] }).to_string()),
+        (_, "/api/challenge") => Reply::Json(200, json!({ "in": [], "out": [] }).to_string()),
+        ("POST", _) => Reply::Json(200, json!({ "ok": true }).to_string()),
+        _ => Reply::Hang,
+    })
+    .await;
+    let (host, store, tokens) = rig(&[("Alice", true), ("Bob", true)]);
+    let online = session(&fixture.base, &host, &store, &tokens);
+    let check = tokio::spawn({
+        let online = online.clone();
+        async move { online.resume().await }
+    });
+    fixture.requested("/api/account/playing", 1).await;
+
+    let bobs = incoming(json!({ "id": "BobChal1", "account": "Bob" }));
+    let withdrawn = tokio::spawn({
+        let online = online.clone();
+        async move { online.withdraw_challenge(&bobs).await }
+    });
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    open.send(true).unwrap();
+    check.await.unwrap().expect("the check answers");
+    withdrawn
+        .await
+        .unwrap()
+        .expect("Bob's challenge is withdrawn");
+
+    let cancels: Vec<_> = fixture
+        .requests()
+        .into_iter()
+        .filter(|seen| seen.method == "POST" && seen.path().ends_with("/cancel"))
+        .collect();
+    assert_eq!(cancels.len(), 1);
+    assert_eq!(cancels[0].path(), "/api/challenge/BobChal1/cancel");
+    assert_eq!(cancels[0].header("Authorization"), Some("Bearer Bob-token"));
+    online.close();
+}
+
+#[tokio::test]
+async fn a_challenge_withdrawn_from_the_inbox_ends_the_wait_for_it() {
+    let events: Senders = Arc::default();
+    let fixture = serve(move |seen| match (seen.method.as_str(), seen.path()) {
+        ("POST", "/api/challenge/Bob") => Reply::Json(
+            200,
+            json!({ "id": "AbCd1234", "url": "https://lichess.org/AbCd1234" }).to_string(),
+        ),
+        ("POST", _) => Reply::Json(200, json!({ "ok": true }).to_string()),
+        (_, "/api/stream/event") => {
+            let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+            events.lock().unwrap().push(tx);
+            Reply::Stream(rx)
+        }
+        _ => Reply::Hang,
+    })
+    .await;
+    let (host, store, tokens) = rig(&[("Alice", true)]);
+    let online = session(&fixture.base, &host, &store, &tokens);
+    online
+        .start(&seek_options(Some("Bob")))
+        .await
+        .expect("the challenge is sent");
+    let mut waiting = incoming(json!({}));
+    for (id, phase) in [
+        ("Other123", GamePhase::Seeking),
+        ("AbCd1234", GamePhase::Idle),
+    ] {
+        waiting.id = id.into();
+        online.withdraw_challenge(&waiting).await.unwrap();
+        assert_eq!(online.game().value.phase, phase, "{id}");
+    }
     online.close();
 }

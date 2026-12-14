@@ -104,6 +104,8 @@ pub struct RunInputFields {
     #[schemars(with = "f64")]
     pub score: f64,
     pub detail: RunDetail,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
 }
 
 #[derive(Serialize, Debug, Clone, PartialEq, schemars::JsonSchema)]

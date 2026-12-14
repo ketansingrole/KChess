@@ -748,4 +748,51 @@ mod tests {
             })
         );
     }
+
+    fn progress() -> CoreEvent {
+        CoreEvent::VoiceModelProgress(kchess_contracts::voice::Progress {
+            phase: kchess_contracts::voice::Phase::Checking,
+            received: 0,
+            total: None,
+        })
+    }
+
+    #[tokio::test]
+    async fn a_client_that_stops_reading_is_bounded_and_cut_off_without_holding_up_another() {
+        let host = ServiceHost::logging_to(Arc::new(|_, _, _| {}));
+        let (stalled, mut stalled_queue) = mpsc::channel::<Frame>(2);
+        let (healthy, mut healthy_queue) = mpsc::channel::<Frame>(QUEUED_FRAMES_PER_CLIENT);
+        let stalled_cut = Arc::new(Notify::new());
+        host.add(1, stalled.clone(), Arc::clone(&stalled_cut));
+        host.add(2, healthy.clone(), Arc::new(Notify::new()));
+
+        for _ in 0..10 {
+            host.send(1, &stalled, progress());
+            host.send(2, &healthy, progress());
+        }
+        assert_eq!(stalled.capacity(), 0);
+        assert!(
+            host.clients.lock().expect("clients").contains_key(&1),
+            "dropping progress cut it off"
+        );
+
+        host.send(1, &stalled, CoreEvent::OngoingChanged(()));
+        host.send(2, &healthy, CoreEvent::OngoingChanged(()));
+
+        tokio::time::timeout(Duration::from_secs(1), stalled_cut.notified())
+            .await
+            .expect("the stalled client is cut off");
+        assert!(!host.clients.lock().expect("clients").contains_key(&1));
+        assert!(host.clients.lock().expect("clients").contains_key(&2));
+        let mut queued = 0;
+        while stalled_queue.try_recv().is_ok() {
+            queued += 1;
+        }
+        assert_eq!(queued, 2);
+        let mut delivered = 0;
+        while healthy_queue.try_recv().is_ok() {
+            delivered += 1;
+        }
+        assert_eq!(delivered, 11);
+    }
 }

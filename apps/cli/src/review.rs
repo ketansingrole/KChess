@@ -1,3 +1,4 @@
+use crate::core::Events;
 use kchess_contracts::calls;
 use kchess_contracts::check::ReviewKey;
 use kchess_contracts::types::{
@@ -8,9 +9,8 @@ use kchess_domain::records::review::review_key;
 use kchess_domain::replay::replay_positions_in;
 use kchess_domain::review::{analyse, san_to_uci};
 use kchess_domain::variant::Variant;
-use tokio::sync::mpsc::UnboundedReceiver;
 
-use crate::core::{ClientEvent, CoreClient, CoreEvent};
+use crate::core::{CoreClient, CoreEvent};
 use crate::wait::{Next, Wait};
 
 #[derive(Debug, PartialEq)]
@@ -144,11 +144,7 @@ struct Fault {
     judgment: Judgment,
 }
 
-pub async fn run(
-    core: &CoreClient,
-    events: &mut UnboundedReceiver<ClientEvent>,
-    pgn: &str,
-) -> Result<Report, String> {
+pub async fn run(core: &CoreClient, events: &mut Events, pgn: &str) -> Result<Report, String> {
     let line = main_line(pgn)?;
     core.request(calls::ResumeOnline {}).await?;
     let request = ReviewRequestFields {

@@ -17,6 +17,7 @@ use kchess_hack as _;
 )]
 pub(crate) mod client;
 pub mod discovery;
+pub mod events;
 #[expect(
     clippy::disallowed_types,
     reason = "`call` by name carries JSON for the plumbing in core.rs; typed calls go through `request`"
@@ -34,6 +35,7 @@ pub mod transport;
 pub use client::{
     Client, ClientEvent, ConnectError, Hello, Start, connect_or_start, connect_or_start_within,
 };
+pub use events::{Events, QUEUED_EVENTS};
 pub use handle::{
     Answer, BoxFuture, CORE_STACK, CoreHandle, Embed, Embedding, InProcessCore, Log, Mode, Options,
     core_runtime,
