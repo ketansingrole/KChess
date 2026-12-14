@@ -11,11 +11,12 @@ use crate::events::{EventQueue, Events, QUEUED_EVENTS};
 use kchess_host::config::Config;
 use serde_json::Value;
 use tokio::io::{ReadHalf, WriteHalf};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{Notify, mpsc, oneshot};
 
 use crate::discovery;
 use crate::protocol::{
-    self, Capability, ClientSummary, Frame, RefuseReason, StartReport, read_frame, write_frame,
+    self, CallBudget, Capability, ClientSummary, Frame, MOST_PENDING_CALLS, RefuseReason,
+    StartReport, read_frame, write_frame,
 };
 use crate::transport;
 
@@ -73,14 +74,16 @@ impl std::fmt::Display for ConnectError {
     }
 }
 
+type Queued = (Frame, Option<protocol::Charge>);
+
 async fn write_frames(
     mut writer: WriteHalf<transport::Stream>,
-    mut queue: mpsc::UnboundedReceiver<Frame>,
+    mut queue: mpsc::Receiver<Queued>,
     pending: Pending,
     writer_done: oneshot::Sender<()>,
 ) {
     let _writer_done = writer_done;
-    while let Some(frame) = queue.recv().await {
+    while let Some((frame, _charge)) = queue.recv().await {
         if write_frame(&mut writer, &frame).await.is_err() {
             close(&pending);
             return;
@@ -110,7 +113,7 @@ async fn read_frames(
                     .ok()
                     .and_then(|mut p| p.as_mut().and_then(|p| p.remove(&id)));
                 if let Some(waiting) = waiting {
-                    let _ = waiting.send(answer.into_result());
+                    let _ = waiting.answer.send(answer.into_result());
                 }
             }
             Frame::Event { name, payload } => {
@@ -125,24 +128,32 @@ async fn read_frames(
     let _ = events.send(ClientEvent::Closed);
 }
 
-pub(crate) const MOST_PENDING_CALLS: usize = 4096;
+const CONTROL_SLOTS: usize = 2;
+const QUEUED_FRAMES: usize = MOST_PENDING_CALLS * 2 + CONTROL_SLOTS;
 
 fn unanswered() -> CoreError {
     CoreError::new(STOPPED).with_kind(kchess_contracts::ErrorKind::Unavailable)
 }
 
-type Pending = Arc<Mutex<Option<HashMap<u64, oneshot::Sender<Result<Value, CoreError>>>>>>;
+struct Waiting {
+    answer: oneshot::Sender<Result<Value, CoreError>>,
+    cancel: mpsc::OwnedPermit<Queued>,
+}
+
+type Pending = Arc<Mutex<Option<HashMap<u64, Waiting>>>>;
 
 fn close(pending: &Pending) {
     let waiting = pending.lock().ok().and_then(|mut pending| pending.take());
     for (_, waiting) in waiting.into_iter().flatten() {
-        let _ = waiting.send(Err(unanswered()));
+        let _ = waiting.answer.send(Err(unanswered()));
     }
 }
 
 #[derive(Clone)]
 pub struct Client {
-    sender: mpsc::UnboundedSender<Frame>,
+    sender: mpsc::Sender<Queued>,
+    budget: CallBudget,
+    stalled: Arc<Notify>,
     pending: Pending,
     next: Arc<AtomicU64>,
     connection: u64,
@@ -219,19 +230,24 @@ impl Client {
         };
 
         let pending: Pending = Arc::new(Mutex::new(Some(HashMap::new())));
-        let (sender, queue) = mpsc::unbounded_channel::<Frame>();
+        let (sender, queue) = mpsc::channel::<Queued>(QUEUED_FRAMES);
         let (writer_done, written) = oneshot::channel::<()>();
-        tokio::spawn(write_frames(
-            writer,
-            queue,
-            Arc::clone(&pending),
-            writer_done,
-        ));
+        let stalled = Arc::new(Notify::new());
+        let stop = Arc::clone(&stalled);
+        let writing = write_frames(writer, queue, Arc::clone(&pending), writer_done);
+        tokio::spawn(async move {
+            tokio::select! {
+                () = stop.notified() => {}
+                () = writing => {}
+            }
+        });
         let (events, received) = crate::events::queue(QUEUED_EVENTS);
         tokio::spawn(read_frames(reader, written, Arc::clone(&pending), events));
         Ok((
             Client {
                 sender,
+                stalled,
+                budget: CallBudget::default(),
                 pending,
                 next: Arc::new(AtomicU64::new(1)),
                 connection,
@@ -259,27 +275,34 @@ impl Client {
     ) -> impl std::future::Future<Output = Result<Value, CoreError>> + Send + 'static + use<> {
         let id = self.next.fetch_add(1, Ordering::SeqCst);
         let (answer, answered) = oneshot::channel();
+        let charge = self.budget.reserve(method, &args);
         let admitted = self.pending.lock().ok().and_then(|mut pending| {
             let pending = pending.as_mut()?;
-            if pending.len() >= MOST_PENDING_CALLS {
+            if pending.len() >= MOST_PENDING_CALLS || self.sender.capacity() < CONTROL_SLOTS + 2 {
                 return Some(false);
             }
-            pending.insert(id, answer);
+            let Some(charge) = charge else {
+                return Some(false);
+            };
+            let cancel = self.sender.clone().try_reserve_owned().ok()?;
+            self.sender
+                .try_send((
+                    Frame::Call {
+                        id,
+                        method: method.to_string(),
+                        args,
+                    },
+                    Some(charge),
+                ))
+                .ok()?;
+            pending.insert(id, Waiting { answer, cancel });
             Some(true)
         });
         let overloaded = admitted == Some(false);
-        let admitted = admitted == Some(true);
-        let frame = Frame::Call {
-            id,
-            method: method.to_string(),
-            args,
-        };
-        let sent = admitted && self.sender.send(frame).is_ok();
         let call = Unanswered {
             id,
-            sender: self.sender.clone(),
             pending: Arc::clone(&self.pending),
-            sent,
+            sent: admitted == Some(true),
         };
         async move {
             if overloaded {
@@ -300,18 +323,28 @@ impl Client {
 
     #[doc(hidden)]
     pub fn focus(&self, focused: bool) {
-        let _ = self.sender.send(Frame::Focus { focused });
+        self.control(Frame::Focus { focused });
     }
 
     #[doc(hidden)]
     pub fn suspend(&self) {
-        let _ = self.sender.send(Frame::Suspend);
+        self.control(Frame::Suspend);
+    }
+
+    fn control(&self, frame: Frame) {
+        let Ok(guard) = self.pending.lock() else {
+            return;
+        };
+        if guard.is_some() && self.sender.try_send((frame, None)).is_err() {
+            self.stalled.notify_one();
+            drop(guard);
+            close(&self.pending);
+        }
     }
 }
 
 struct Unanswered {
     id: u64,
-    sender: mpsc::UnboundedSender<Frame>,
     pending: Pending,
     sent: bool,
 }
@@ -323,8 +356,8 @@ impl Drop for Unanswered {
             .lock()
             .ok()
             .and_then(|mut pending| pending.as_mut().and_then(|p| p.remove(&self.id)));
-        if self.sent && waiting.is_some() {
-            let _ = self.sender.send(Frame::Cancel { id: self.id });
+        if let Some(waiting) = waiting {
+            waiting.cancel.send((Frame::Cancel { id: self.id }, None));
         }
     }
 }
@@ -572,21 +605,48 @@ mod tests {
         assert_eq!(service_binary(&bundled, None, false), bundled);
     }
 
-    #[tokio::test]
-    async fn calls_reach_the_core_in_the_order_they_were_made() {
-        let (sender, mut queue) = mpsc::unbounded_channel();
+    fn stalled_writer(capacity: usize) -> (Client, mpsc::Receiver<Queued>) {
+        let (sender, queue) = mpsc::channel(capacity);
         let client = Client {
             sender,
+            stalled: Arc::default(),
+            budget: CallBudget::default(),
             pending: Arc::new(Mutex::new(Some(HashMap::new()))),
             next: Arc::new(AtomicU64::new(1)),
             connection: 1,
             release: String::new(),
         };
+        (client, queue)
+    }
+
+    #[tokio::test]
+    async fn a_full_control_queue_disconnects_and_settles_each_outstanding_call() {
+        let (client, _queue) = stalled_writer(CONTROL_SLOTS + 2);
+        let sent = client.call("saveSettings", Vec::new());
+        client.focus(true);
+        client.suspend();
+        client.focus(false);
+        assert!(sent.await.unwrap_err().may_have_been_done());
+        assert!(
+            !client
+                .call("usage", vec![])
+                .await
+                .unwrap_err()
+                .may_have_been_done()
+        );
+        tokio::time::timeout(Duration::from_secs(1), client.stalled.notified())
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn calls_reach_the_core_in_the_order_they_were_made() {
+        let (client, mut queue) = stalled_writer(QUEUED_FRAMES);
         let stop = client.call("stopAnalysis", Vec::new());
         let start = client.call("startAnalysis", Vec::new());
         drop(stop);
         let mut sent = Vec::new();
-        while let Ok(frame) = queue.try_recv() {
+        while let Ok((frame, _)) = queue.try_recv() {
             sent.push(match frame {
                 Frame::Call { id, method, .. } => format!("call {id} {method}"),
                 Frame::Cancel { id } => format!("cancel {id}"),
@@ -598,20 +658,16 @@ mod tests {
             ["call 1 stopAnalysis", "call 2 startAnalysis", "cancel 1"]
         );
         drop(start);
-        assert!(matches!(queue.try_recv(), Ok(Frame::Cancel { id: 2 })));
+        assert!(matches!(
+            queue.try_recv().map(|item| item.0),
+            Ok(Frame::Cancel { id: 2 })
+        ));
     }
 
     #[tokio::test]
     async fn a_call_cut_off_by_a_lost_connection_may_have_been_done() {
-        let (sender, _queue) = mpsc::unbounded_channel();
-        let pending: Pending = Arc::new(Mutex::new(Some(HashMap::new())));
-        let client = Client {
-            sender,
-            pending: Arc::clone(&pending),
-            next: Arc::new(AtomicU64::new(1)),
-            connection: 1,
-            release: String::new(),
-        };
+        let (client, _queue) = stalled_writer(QUEUED_FRAMES);
+        let pending = Arc::clone(&client.pending);
         let sent = client.call("saveSettings", Vec::new());
         close(&pending);
         let cut_off = sent.await.unwrap_err();
@@ -621,15 +677,31 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn cancelling_calls_cannot_fill_a_stalled_writer_without_limit() {
+        let (client, mut queue) = stalled_writer(QUEUED_FRAMES);
+        for _ in 0..(MOST_PENDING_CALLS * 5) {
+            drop(client.call("usage", Vec::new()));
+        }
+        assert_eq!(queue.len(), MOST_PENDING_CALLS * 2);
+        let error = client.call("usage", Vec::new()).await.unwrap_err();
+        assert!(!error.may_have_been_done());
+        client.focus(true);
+        client.suspend();
+        for id in 1..=MOST_PENDING_CALLS as u64 {
+            assert!(
+                matches!(queue.try_recv().map(|item| item.0), Ok(Frame::Call { id: sent, .. }) if sent == id)
+            );
+            assert_eq!(queue.try_recv().unwrap().0, Frame::Cancel { id });
+        }
+        assert_eq!(queue.try_recv().unwrap().0, Frame::Focus { focused: true });
+        assert_eq!(queue.try_recv().unwrap().0, Frame::Suspend);
+        drop(client.call("usage", Vec::new()));
+        assert_eq!(queue.len(), 2);
+    }
+
+    #[tokio::test]
     async fn a_call_beyond_the_pending_limit_is_refused_before_it_is_queued() {
-        let (sender, mut queue) = mpsc::unbounded_channel();
-        let client = Client {
-            sender,
-            pending: Arc::new(Mutex::new(Some(HashMap::new()))),
-            next: Arc::new(AtomicU64::new(1)),
-            connection: 1,
-            release: String::new(),
-        };
+        let (client, mut queue) = stalled_writer(QUEUED_FRAMES);
         let waiting: Vec<_> = (0..MOST_PENDING_CALLS)
             .map(|_| client.call("usage", Vec::new()))
             .collect();
@@ -639,7 +711,7 @@ mod tests {
             CoreError::new(kchess_contracts::said::TOO_MANY_CALLS_WAIT_FOR_THE_CORE_RETRY)
         );
         let mut queued = 0;
-        while let Ok(frame) = queue.try_recv() {
+        while let Ok((frame, _)) = queue.try_recv() {
             assert!(matches!(frame, Frame::Call { .. }));
             queued += 1;
         }
@@ -648,6 +720,9 @@ mod tests {
         let cancels = std::iter::from_fn(|| queue.try_recv().ok()).count();
         assert_eq!(cancels, MOST_PENDING_CALLS);
         drop(client.call("usage", Vec::new()));
-        assert!(matches!(queue.try_recv(), Ok(Frame::Call { .. })));
+        assert!(matches!(
+            queue.try_recv().map(|item| item.0),
+            Ok(Frame::Call { .. })
+        ));
     }
 }
