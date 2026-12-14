@@ -41,7 +41,15 @@ async fn lichess() -> Lichess {
     };
     let fixture = serve(move |seen| match (seen.method.as_str(), seen.path()) {
         ("POST", "/api/board/seek") => stream(&seeking),
-        (_, "/api/stream/event") => stream(&telling),
+        (_, "/api/stream/event") => {
+            let opened = stream(&telling);
+            if *playing.lock().unwrap() {
+                let streams = telling.lock().unwrap();
+                let newest = streams.last().expect("the stream just opened");
+                newest.send(format!("{}\n", game_start())).ok();
+            }
+            opened
+        }
         (_, "/api/board/game/stream/AbCd1234") => {
             let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
             sender
@@ -70,6 +78,12 @@ async fn lichess() -> Lichess {
     }
 }
 
+fn game_start() -> Value {
+    json!({ "type": "gameStart", "game": {
+        "gameId": GAME, "fullId": GAME, "color": "white", "speed": "rapid", "source": "lobby",
+    }})
+}
+
 fn full_game(moves: &str) -> Value {
     json!({
         "type": "gameFull", "id": GAME, "rated": false,
@@ -85,11 +99,8 @@ fn full_game(moves: &str) -> Value {
 impl Lichess {
     fn pair(&self) {
         *self.paired.lock().unwrap() = true;
-        let started = json!({ "type": "gameStart", "game": {
-            "gameId": GAME, "fullId": GAME, "color": "white", "speed": "rapid", "source": "lobby",
-        }});
         for stream in self.events.lock().unwrap().iter() {
-            stream.send(format!("{started}\n")).ok();
+            stream.send(format!("{}\n", game_start())).ok();
         }
     }
 
@@ -253,6 +264,27 @@ impl Window {
     }
 }
 
+async fn both_show_the_game(first: &Window, second: &Window, lichess: &Lichess) {
+    let waiting = tokio::time::Instant::now();
+    loop {
+        let (one, other) = (first.game().await, second.game().await);
+        if one == other && one["phase"] == "playing" && one["moves"] == json!(["e2e4"]) {
+            return;
+        }
+        let asked: Vec<String> = lichess
+            .fixture
+            .requests()
+            .into_iter()
+            .map(|request| request.target)
+            .collect();
+        assert!(
+            waiting.elapsed() < WAIT,
+            "one game, two windows:\n{one}\n{other}\nasked: {asked:?}"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
 async fn two_windows_share_one_seek_and_one_game(setting: Setting, lichess: &Lichess) {
     let first = setting.window().await;
     let seek = json!({ "minutes": 10, "increment": 0, "color": "random", "rated": false });
@@ -271,13 +303,7 @@ async fn two_windows_share_one_seek_and_one_game(setting: Setting, lichess: &Lic
 
     let second = setting.window().await;
     lichess.pair();
-    let shown = first.until("playing").await;
-    assert_eq!(
-        second.until("playing").await,
-        shown,
-        "one game, two windows"
-    );
-    assert_eq!(shown["moves"], json!(["e2e4"]), "{shown}");
+    both_show_the_game(&first, &second, lichess).await;
     second.leave();
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert_eq!(first.game().await["phase"], json!("playing"));
