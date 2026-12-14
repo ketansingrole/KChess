@@ -59,6 +59,12 @@ jobs:
         env:
           ITERATIONS: '100'
         run: cargo nextest run -p kchess-core --locked simulation
+      # Counting what stays alive needs GPUI built for it, so this builds the app once more.
+      - name: Pages opened again and again
+        if: runner.os == 'Linux'
+        env:
+          GPUI_LEAK_DETECTION: '1'
+        run: cargo nextest run -p kchess-gpui --locked --run-ignored only pages_revisited
 
   # A scheduled run's failure opens an issue, and its next pass closes it (.github/actions/scheduled-report).
   report:
