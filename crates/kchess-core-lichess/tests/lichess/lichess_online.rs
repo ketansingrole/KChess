@@ -512,6 +512,44 @@ async fn two_accounts(bob: Option<Reply>) -> (fixtures::Fixture, Senders, Sender
 }
 
 #[tokio::test]
+async fn games_paired_before_the_lobby_took_the_stream_over_are_opened_by_it() {
+    let (fixture, alice, _bob) = two_accounts(None).await;
+    let (host, store, tokens) = rig(&[("Alice", true), ("Bob", true)]);
+    let online = session(&fixture.base, &host, &store, &tokens);
+    assert_eq!(online.resume().await.unwrap().map(|found| found.id), None);
+    until("Alice's games are followed", || {
+        !alice.lock().unwrap().is_empty()
+    })
+    .await;
+    let sender = alice.lock().unwrap()[0].clone();
+    let tell = |kind: &str, id: &str| {
+        let game = json!({ "gameId": id, "speed": "rapid", "compat": { "board": true } });
+        sender
+            .send(format!("{}\n", json!({ "type": kind, "game": game })))
+            .unwrap();
+    };
+    tell("gameStart", "Ended123");
+    tell("gameFinish", "Ended123");
+    tell("gameStart", "Paired12");
+    until("the pairing locks help", || {
+        online.assistance() == Assistance::LiveGame
+    })
+    .await;
+    let opened = |id: &str| {
+        !fixture
+            .to(&format!("/api/board/game/stream/{id}"))
+            .is_empty()
+    };
+    assert!(!opened("Paired12"), "a watched game is not opened");
+
+    online.stay_connected("Alice");
+
+    until("the paired game is opened", || opened("Paired12")).await;
+    assert!(!opened("Ended123"), "a finished game is not opened");
+    online.close();
+}
+
+#[tokio::test]
 async fn a_game_started_on_another_account_locks_help_at_once() {
     let (fixture, _alice, bob) = two_accounts(None).await;
     let (host, store, tokens) = rig(&[("Alice", true), ("Bob", true)]);
