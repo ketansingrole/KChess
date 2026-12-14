@@ -50,7 +50,8 @@ background jobs (`kchess_ui_app::jobs`) and the live game.
 
 - The recovery hooks of analysis, books and watch restart per-connection work the new
   connection does not have; they are kept, and a test holds each to restarting it once.
-- The settings page still reads tablebase and voice model progress from their own events; it
-  can move to the jobs list (ADR 0923), which carries the same units, once the page shows it.
+- Settings observes the shared downloads view. It reads active jobs when first opened and
+  follows later revisions. Voice input can also prepare a model outside a job, so the
+  downloads view keeps that progress event as a second source (ADR 0923).
 - Pages with no shared state keep their queries: each reads bounded data once and reads it
   again on `profile:changed` for the areas it shows.
