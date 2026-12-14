@@ -5,6 +5,7 @@ use serde_json::Value;
 use std::sync::Arc;
 
 use futures_util::FutureExt;
+use kchess_domain::online_game::shared::Shared;
 
 use crate::host::Level;
 use crate::lichess::client::Auth;
@@ -113,6 +114,7 @@ impl OnlineSession {
     }
 
     pub fn cancel(&self) {
+        self.share(Shared::left);
         self.cancel_inner();
         self.schedule_lobby();
     }
@@ -187,16 +189,22 @@ impl OnlineSession {
             st.controller = Some(handle.clone());
             handle
         };
+        let opened = resumed(account, id);
+        self.share(|game, now| game.opening(&opened, now));
         self.start_event_stream(auth.clone(), handle);
         self.begin_game(id, &auth);
         Ok(())
     }
 
     pub async fn resume(&self) -> CoreResult<Option<Resumed>> {
-        let attached = self.st().attached();
+        let clock = self.game().value.timing.clock;
+        let attached = self
+            .st()
+            .attached()
+            .map(|(resumed, game)| (resumed, game.replay(clock.as_ref())));
         if let Some((resumed, replay)) = attached {
             if let Some(event) = replay {
-                self.emit(CoreEvent::OnlineEvent(event));
+                self.inner.host.emit(CoreEvent::OnlineEvent(event));
             }
             return Ok(Some(resumed));
         }
@@ -213,16 +221,25 @@ impl OnlineSession {
                     let attempt = st.resume_attempt;
                     let this = self.clone();
                     let check = async move {
+                        this.share(Shared::checking);
                         let found = this.resume_attempt(attempt).await;
-                        let mut st = this.st();
-                        if st.resuming.as_ref().is_some_and(|(at, _)| *at == attempt) {
-                            st.resuming = None;
+                        let last = {
+                            let mut st = this.st();
+                            let last = st.resuming.as_ref().is_some_and(|(at, _)| *at == attempt);
+                            if last {
+                                st.resuming = None;
+                            }
+                            last
+                        };
+                        if last {
+                            this.share(|game, now| game.checked(found.is_err(), now));
                         }
                         found
                     }
                     .boxed()
                     .shared();
                     st.resuming = Some((attempt, check.clone()));
+                    crate::tasks::spawn(check.clone().map(drop));
                     check
                 }
             }
@@ -567,6 +584,8 @@ impl OnlineSession {
             st.controller = Some(handle.clone());
             handle
         };
+        let found = resumed(account, &id);
+        self.share(|game, now| game.found(&found, now));
         self.start_event_stream(auth.clone(), handle);
         self.begin_game(&id, &auth);
         {
@@ -574,10 +593,7 @@ impl OnlineSession {
             st.recovery_unverified = false;
             st.accounts_unchecked = checking.others_unchecked;
         }
-        Ok(Some(Resumed {
-            id,
-            account: account.to_string(),
-        }))
+        Ok(Some(found))
     }
 
     pub async fn ongoing(&self) -> CoreResult<Vec<OngoingGame>> {
@@ -744,5 +760,12 @@ impl OnlineSession {
             self.emit(CoreEvent::ChallengeReceived(Box::new(info)));
         }
         Ok(())
+    }
+}
+
+fn resumed(account: &str, id: &str) -> Resumed {
+    Resumed {
+        id: id.to_string(),
+        account: account.to_string(),
     }
 }

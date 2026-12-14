@@ -24,10 +24,10 @@ pub(crate) fn live_actions(online: &OnlineState) -> Vec<LiveAction> {
         Phase::Playing => playing_actions(online),
         Phase::Seeking => vec![LiveAction::CancelSeek],
         Phase::Finished => {
-            let model = online.model();
+            let game = online.game();
             let mut actions = Vec::new();
-            let tournament = !model.online_tournament.is_empty();
-            if model.last_game.is_some() && !tournament && !online.busy {
+            let tournament = !game.tournament.is_empty();
+            if game.last_game.is_some() && !tournament && !online.busy {
                 actions.push(LiveAction::Rematch);
                 if online.new_opponent_form().is_some() {
                     actions.push(LiveAction::NewOpponent);
@@ -42,26 +42,26 @@ pub(crate) fn live_actions(online: &OnlineState) -> Vec<LiveAction> {
 }
 
 fn playing_actions(online: &OnlineState) -> Vec<LiveAction> {
-    let model = online.model();
+    let game = online.game();
     let both_sides_moved = view::sans(online.setup(), &online.moves()).len() >= 2;
-    let berserk = !model.online_tournament.is_empty()
-        && model.online_clock_config.is_some()
-        && !model.berserked
-        && model.own_moves() == 0;
+    let berserk = !game.tournament.is_empty()
+        && game.clock_config.is_some()
+        && !game.berserked
+        && game.own_moves() == 0;
     let mut actions = Vec::new();
     if berserk {
         actions.push(LiveAction::Berserk);
     }
-    if both_sides_moved && model.takeback_offer == Offer::None {
+    if both_sides_moved && game.takeback_offer == Offer::None {
         actions.push(LiveAction::Takeback);
     }
-    if both_sides_moved && model.draw_offer == Offer::None {
+    if both_sides_moved && game.draw_offer == Offer::None {
         actions.push(LiveAction::OfferDraw);
     }
     if !online.correspondence()
-        && !model.opponent_id.is_empty()
-        && model.online_clock_config.is_some()
-        && model.online_tournament.is_empty()
+        && !game.opponent_id.is_empty()
+        && game.clock_config.is_some()
+        && game.tournament.is_empty()
     {
         actions.push(LiveAction::AddTime);
     }
@@ -145,12 +145,12 @@ fn action_button(id: &'static str) -> Button {
 }
 
 impl OnlinePage {
-    pub(super) fn actions(&self, online: &OnlineState, model: &Model, cx: &App) -> Div {
+    pub(super) fn actions(&self, online: &OnlineState, game: &GameFacts, cx: &App) -> Div {
         let playing = online.phase() == Phase::Playing;
         let finished = online.phase() == Phase::Finished;
         let live = live_actions(online);
-        let tournament = model.online_tournament.clone();
-        let last_game = model.last_game.is_some();
+        let tournament = game.tournament.clone();
+        let last_game = game.last_game.is_some();
         if playing {
             live_row(online, &live)
         } else {
@@ -228,10 +228,10 @@ impl OnlinePage {
 }
 
 fn game_export(online: &OnlineState) -> PlayedGame {
-    let model = online.model();
+    let game = online.game();
     let setup = online.setup();
     let me = online.account().to_string();
-    let opponent = model.online_opponent.english();
+    let opponent = game.opponent.english();
     let (white, black) = if online.color() == Color::White {
         (me, opponent)
     } else {
@@ -239,10 +239,10 @@ fn game_export(online: &OnlineState) -> PlayedGame {
     };
     PlayedGame {
         ply: Some(online.ply()),
-        result: model.online_result.and_then(GameResult::outcome),
+        result: game.result.and_then(GameResult::outcome),
         player: Some(online.color()),
         lichess_id: Some(online.id().to_string()).filter(|id| !id.is_empty()),
-        account: Some(model.online_account.clone()),
+        account: Some(game.account.clone()),
         ..PlayedGame::new(
             setup.clone(),
             online.moves(),
@@ -255,9 +255,9 @@ fn game_export(online: &OnlineState) -> PlayedGame {
 
 fn analyse(window: &mut Window, cx: &mut App) {
     let online = crate::state::handle(cx).read(cx);
-    let model = online.model();
+    let game = online.game();
     let color = online.color();
-    let opponent = text::said(&model.online_opponent);
+    let opponent = text::said(&game.opponent);
     let opponent = opponent.as_str();
     let (white, black) = if color == Color::White {
         (text::online::YOU.as_str(), opponent)
@@ -267,8 +267,8 @@ fn analyse(window: &mut Window, cx: &mut App) {
     let game = PlayedGame {
         ply: Some(online.ply()),
         player: Some(color),
-        lichess_id: Some(model.online_id.clone()),
-        account: Some(model.online_account.clone()),
+        lichess_id: Some(game.id.clone()),
+        account: Some(game.account.clone()),
         ..PlayedGame::new(online.setup().clone(), online.moves(), color, white, black)
     };
     kchess_ui_board::analysis::open(

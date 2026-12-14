@@ -34,7 +34,7 @@ background jobs (`kchess_ui_app::jobs`) and the live game.
 | home | `Live` read of the saved computer game (the continue card) | — | puzzle and run summaries | — | — |
 | insights | — | — | the insight report | — | — |
 | local | — | — | saved session slot | the game in play, through the local controller (ADR 0916) | — |
-| online | online state (`watchOnline`, ADR 0922), lobby, challenges, assistance | — | account data, ongoing games | the seek form | `Reconnected` resets and follows again; tested |
+| online | the game (`watchOnlineGame`, ADR 0930), online state (`watchOnline`, ADR 0922), lobby, challenges, assistance | — | account data, ongoing games | the seek form, the premove | `Reconnected` keeps the board, follows again and checks; tested |
 | openings | — | — | repertoire and misses | — | — |
 | players | — | — | player profiles and games | — | — |
 | practice | — | engine search (`Analysis`) | drills, mistakes, runs | the drill in play; results saved under a key (ADR 0925) | — |

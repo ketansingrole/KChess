@@ -2,7 +2,7 @@ use serde_json::Number;
 
 use super::connection::{Lane, OnlineConnection, OnlinePhase};
 use super::model::{
-    ChatEntry, ChatRoom, ClockConfig, Effect, FinishedGame, GamePhase, Offer, Run, Setup,
+    ChatEntry, ChatRoom, ClockConfig, Effect, FinishedGame, GamePhase, Offer, Run, Setup, Told,
 };
 use super::server::{ChatLine, GameFull, GameRef, GameState, OpponentGone, Player, ServerEvent};
 use crate::color::{self, Color};
@@ -15,7 +15,6 @@ use crate::said::{self, Said};
 use crate::variant::Variant;
 
 const LICHESS_DAYS_PER_MOVE: [f64; 7] = [1.0, 2.0, 3.0, 5.0, 7.0, 10.0, 14.0];
-pub(crate) const CHAT_KEPT: usize = 200;
 
 fn moves_of(text: Option<&str>) -> Vec<String> {
     js::trim(text.unwrap_or_default())
@@ -23,6 +22,21 @@ fn moves_of(text: Option<&str>) -> Vec<String> {
         .filter(|m| !m.is_empty())
         .map(str::to_owned)
         .collect()
+}
+
+impl Told {
+    fn hear(&mut self, report: &OnlineConnection) {
+        if report.lane != Lane::Game {
+            self.failure = report.kind.or(self.failure);
+            return;
+        }
+        self.failure = report.kind;
+        self.failed = report.kind.is_some().then(|| report.clone());
+        self.lost_game = match report.phase {
+            OnlinePhase::Disconnected | OnlinePhase::AuthRequired => report.game_id.clone(),
+            _ => String::new(),
+        };
+    }
 }
 
 impl Run<'_> {
@@ -56,6 +70,7 @@ impl Run<'_> {
             .as_ref()
             .is_some_and(OnlineConnection::checking);
         self.m.online_connection = Some(report.clone());
+        self.m.told.hear(report);
         if !report.account.is_empty() {
             self.m.online_account = report.account.clone();
         }
@@ -123,9 +138,11 @@ impl Run<'_> {
         m.takeback_offer = Offer::None;
         m.first_move_by = None;
         m.berserked = false;
-        m.chat = Vec::new();
-        m.chat_ahead = Vec::new();
-        m.chat_heard.last = Default::default();
+        m.chat.clear();
+        m.told.clock = None;
+        m.told.timings += 1;
+        m.told.reads = 0;
+        m.told.ended_by = None;
         m.online_initial = 0.0;
         m.online_setup = Setup::standard();
         m.online_unsupported = String::new();
@@ -142,6 +159,7 @@ impl Run<'_> {
         self.m.online_phase = GamePhase::Finished;
         self.m.online_status = Some(outcome_line(winner, reason, self.m.online_color));
         let aborted = reason.known().is_some_and(GameStatus::aborted);
+        self.m.told.ended_by = Some(reason.clone());
         self.m.online_result = Some(if winner.is_none() && aborted {
             GameResult::Unknown
         } else {
@@ -182,21 +200,9 @@ impl Run<'_> {
             });
         }
         if notify && previous == GamePhase::Playing {
-            let outcome = if *reason == GameStatus::Aborted {
-                said::GAME_ABORTED
-            } else if winner.is_none() {
-                said::DRAW_RESULT
-            } else if winner == Some(self.m.online_color) {
-                said::YOU_WON_NOTICE
-            } else {
-                said::YOU_LOST_NOTICE
-            };
-            let how = reason
-                .known()
-                .and_then(GameStatus::label)
-                .unwrap_or_else(|| Said::data(reason.to_string()));
-            let body = said::against_opponent_how(&self.m.online_opponent, how);
-            self.notify(NotificationKind::GameEvents, outcome, body);
+            let (title, body) =
+                ending(winner, reason, self.m.online_color, &self.m.online_opponent);
+            self.notify(NotificationKind::GameEvents, title, body);
         }
     }
 
@@ -222,6 +228,11 @@ impl Run<'_> {
             let body =
                 said::you_are_playing_as(&self.m.online_opponent, color::name(self.m.online_color));
             self.notify(NotificationKind::GameEvents, said::GAME_STARTED, body);
+        }
+        if let Some(failed) = self.m.told.failed.clone()
+            && failed.game_id == self.m.online_id
+        {
+            self.read_connection(&failed);
         }
     }
 
@@ -255,6 +266,7 @@ impl Run<'_> {
             .filter(|_| gone)
             .map(|seconds| self.ctx.now + seconds * 1000.0);
         self.m.claim_at = claim;
+        self.m.told.timings += 1;
         self.m.online_status = Some(if gone {
             said::OPPONENT_DISCONNECTED
         } else {
@@ -275,23 +287,7 @@ impl Run<'_> {
             text: event.text.clone(),
             room,
         };
-        let owed = self.m.chat_ahead.iter().position(|ahead| *ahead == line);
-        if let Some(at) = owed {
-            let mut kept = self.m.chat_ahead.split_off(at + 1);
-            self.m.chat_ahead.retain(|ahead| ahead.room != room);
-            self.m.chat_ahead.append(&mut kept);
-            self.m.chat_heard.heard(&line, false);
-            return;
-        }
-        self.m.chat_ahead.retain(|ahead| ahead.room != room);
-        self.m.chat_heard.heard(&line, true);
-        self.m.chat.push(line);
-        let in_room = self.m.chat.iter().filter(|line| line.room == room).count();
-        if in_room > CHAT_KEPT
-            && let Some(oldest) = self.m.chat.iter().position(|line| line.room == room)
-        {
-            self.m.chat.remove(oldest);
-        }
+        self.m.chat.line(line);
     }
 
     fn game_full(&mut self, full: &GameFull) {
@@ -367,15 +363,14 @@ impl Run<'_> {
                 self.m.berserked = true;
             }
         }
-        let ticking =
-            (running && self.m.online_moves.len() >= 2).then(|| color::name(self.m.turn()));
+        let ticking = (running && self.m.online_moves.len() >= 2).then(|| self.m.turn());
         let initial = self.m.online_initial;
-        self.effect(Effect::ClockSet {
-            white: white_left,
-            black: black_left,
+        self.clock_set(
+            white_left,
+            black_left,
             ticking,
-            initial_seconds: (initial != 0.0 && !initial.is_nan()).then_some(initial),
-        });
+            (initial != 0.0 && !initial.is_nan()).then_some(initial),
+        );
         if running {
             self.m.online_phase = GamePhase::Playing;
             if !self.m.opponent_gone {
@@ -393,6 +388,7 @@ impl Run<'_> {
             self.m.shown_game = id.clone();
         }
         self.effect(Effect::LoadChat { id: id.clone() });
+        self.m.told.reads += 1;
         self.m.online_id = id;
         let clock = event.clock.clone().unwrap_or_default();
         self.m.online_clock_config = clock.initial.map(|initial| ClockConfig {
@@ -454,6 +450,28 @@ impl Run<'_> {
         self.m.online_opponent_rating = opponent.rating;
         self.m.opponent_id = opponent.id.unwrap_or_default();
     }
+}
+
+pub(crate) fn ending(
+    winner: Option<Color>,
+    reason: &Named<GameStatus>,
+    ours: Color,
+    opponent: &Said,
+) -> (Said, Said) {
+    let outcome = if *reason == GameStatus::Aborted {
+        said::GAME_ABORTED
+    } else if winner.is_none() {
+        said::DRAW_RESULT
+    } else if winner == Some(ours) {
+        said::YOU_WON_NOTICE
+    } else {
+        said::YOU_LOST_NOTICE
+    };
+    let how = reason
+        .known()
+        .and_then(GameStatus::label)
+        .unwrap_or_else(|| Said::data(reason.to_string()));
+    (outcome, said::against_opponent_how(opponent, how))
 }
 
 pub(crate) fn outcome_line(winner: Option<Color>, reason: &Named<GameStatus>, ours: Color) -> Said {
@@ -521,7 +539,11 @@ mod tests {
         }
         let effects = model.event(&again, &ctx).effects;
         assert_eq!(model.online_moves, before.online_moves);
-        assert_eq!(model.facts(), before.facts());
+        let mut told = model.facts(0.0);
+        assert_eq!(told.reads, before.facts(0.0).reads + 1);
+        told.reads -= 1;
+        told.timing.sample -= 1;
+        assert_eq!(told, before.facts(0.0));
         assert!(
             !effects
                 .iter()
@@ -535,22 +557,22 @@ mod tests {
         let mut model = Model::idle();
         model.online_id = "AbCd1234".into();
         model.online_phase = super::super::model::GamePhase::Playing;
-        assert!(model.facts().live());
-        assert!(model.facts().my_move());
+        assert!(model.facts(0.0).live());
+        assert!(model.facts(0.0).my_move());
         model.online_moves = vec!["e2e4".into()];
-        assert!(model.facts().live());
-        assert!(!model.facts().my_move());
+        assert!(model.facts(0.0).live());
+        assert!(!model.facts(0.0).my_move());
         model.online_color = shakmaty::Color::Black;
-        assert!(model.facts().my_move());
+        assert!(model.facts(0.0).my_move());
         model.online_days_per_turn = Some(3.0);
-        assert!(!model.facts().live());
-        assert!(model.facts().my_move());
+        assert!(!model.facts(0.0).live());
+        assert!(model.facts(0.0).my_move());
         model.online_days_per_turn = None;
         model.online_phase = super::super::model::GamePhase::Disconnected;
-        assert!(model.facts().live());
-        assert!(!model.facts().my_move());
+        assert!(model.facts(0.0).live());
+        assert!(!model.facts(0.0).my_move());
         model.online_id.clear();
-        assert!(!model.facts().live());
+        assert!(!model.facts(0.0).live());
     }
 
     #[test]
@@ -560,9 +582,9 @@ mod tests {
         model.online_phase = super::super::model::GamePhase::Playing;
         model.online_setup.fen = "4k3/8/8/8/8/8/8/4K3 b - - 0 1".into();
         model.online_color = shakmaty::Color::Black;
-        assert!(model.facts().my_move());
+        assert!(model.facts(0.0).my_move());
         model.online_moves = vec!["e8d8".into()];
-        assert!(!model.facts().my_move());
+        assert!(!model.facts(0.0).my_move());
     }
 
     #[test]

@@ -30,10 +30,10 @@ impl OnlinePage {
         let palette = *cx.global::<Palette>();
         let online_entity = cx.global::<OnlineHandle>().0.clone();
         let online = online_entity.read(cx);
-        let model = online.model().clone();
+        let game = online.game().clone();
         let board_size = self.layout.board_size(window, cx);
         let page = cx.weak_entity();
-        self.game_panel(online, &model, page, cx, &palette)
+        self.game_panel(online, &game, page, cx, &palette)
             .h(self.layout.panel_height(board_size))
             .into_any_element()
     }
@@ -81,7 +81,7 @@ impl OnlinePage {
         let palette = *cx.global::<Palette>();
         let online_entity = cx.global::<OnlineHandle>().0.clone();
         let online = online_entity.read(cx);
-        let model = online.model().clone();
+        let game = online.game().clone();
         let settings = cx.global::<SettingsHandle>().0.read(cx).settings.clone();
         let setup = online.setup();
         let moves = online.moves();
@@ -90,15 +90,15 @@ impl OnlinePage {
         let orientation = online.orientation();
         let playing = online.phase() == Phase::Playing;
         let correspondence = online.correspondence();
-        let has_clock = model.online_clock_config.is_some() || correspondence;
+        let has_clock = game.clock_config.is_some() || correspondence;
         let position = view::position_at(setup, &moves, ply);
         let live_turn = view::turn(view::position_at(setup, &moves, moves.len()).as_ref());
         let fen = position
             .as_ref()
             .map(kchess_domain::rules::make_fen)
             .unwrap_or_default();
-        let opponent = text::said(&model.online_opponent);
-        let opponent_id = model.opponent_id.clone();
+        let opponent = text::said(&game.opponent);
+        let opponent_id = game.opponent_id.clone();
         let mut pockets = [
             crate::board::pocket(&self.board, Color::White, cx),
             crate::board::pocket(&self.board, Color::Black, cx),
@@ -107,9 +107,9 @@ impl OnlinePage {
             |side: Color| {
                 let mine = side == color;
                 let rating = if mine {
-                    model.online_rating
+                    game.rating
                 } else {
-                    model.online_opponent_rating
+                    game.opponent_rating
                 };
                 let shown = player_name(mine, rating, &opponent, &opponent_id, &palette);
                 let running = playing && live_turn == side;
@@ -169,7 +169,7 @@ impl OnlinePage {
     fn game_panel(
         &self,
         online: &OnlineState,
-        model: &Model,
+        game: &GameFacts,
         page: WeakEntity<OnlinePage>,
         cx: &App,
         palette: &Palette,
@@ -182,20 +182,16 @@ impl OnlinePage {
         let reviewing = playing && !can_play(online);
         let variant_name =
             (!setup.variant.is_standard()).then(|| text::variant_named(setup.variant).as_str());
-        let rated = model.online_game_rated;
-        let status = model
-            .online_status
-            .as_ref()
-            .map(text::said)
-            .unwrap_or_default();
-        let turn_line = playing.then(|| turn_line(online, model, reviewing));
+        let rated = game.rated;
+        let status = game.status.as_ref().map(text::said).unwrap_or_default();
+        let turn_line = playing.then(|| turn_line(online, game, reviewing));
         let banner = end_banner(online, &status);
-        let notices = self.notices(online, model, page, palette);
+        let notices = self.notices(online, game, page, palette);
         let select = move |ply: usize, _: &mut Window, cx: &mut App| {
             crate::state::handle(cx).update(cx, |online, cx| online.view_ply(ply, cx));
         };
         let flip: widgets::ClickHandler = Box::new(move |_, _, cx| flip(cx));
-        let actions = self.actions(online, model, cx);
+        let actions = self.actions(online, game, cx);
         widgets::side_panel(palette)
             .flex_1()
             .min_w(PANEL_MIN)
@@ -301,7 +297,7 @@ fn player_name(
     }
 }
 
-fn turn_line(online: &OnlineState, model: &Model, reviewing: bool) -> widgets::StatusBanner {
+fn turn_line(online: &OnlineState, game: &GameFacts, reviewing: bool) -> widgets::StatusBanner {
     let moves = online.moves();
     let setup = online.setup();
     if reviewing {
@@ -314,7 +310,7 @@ fn turn_line(online: &OnlineState, model: &Model, reviewing: bool) -> widgets::S
         widgets::StatusBanner::turn(if turn == online.color() {
             text::YOUR_MOVE.text()
         } else {
-            text::online::s_move(text::said(&model.online_opponent)).into()
+            text::online::s_move(text::said(&game.opponent)).into()
         })
     }
 }

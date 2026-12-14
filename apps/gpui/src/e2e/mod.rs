@@ -238,14 +238,14 @@ impl Harness {
     }
 
     pub(crate) fn core_game_at(&mut self, revision: u64, moves: &[&str]) {
-        let facts = serde_json::from_value(serde_json::json!({
-            "phase": "playing", "id": "AbCd1234", "account": "Alice",
-            "setup": { "variant": "standard", "fen": kchess_domain::rules::INITIAL_FEN },
-            "moves": moves, "color": "white", "opponent": "Bob", "result": "",
-            "rated": true, "opponentGone": false, "drawOffer": "none", "takebackOffer": "none",
-            "correspondence": false,
-        }))
-        .expect("facts the contract reads");
+        let facts = kchess_contracts::types::GameFacts {
+            phase: kchess_domain::online_game::model::GamePhase::Playing,
+            checking: false,
+            id: "AbCd1234".into(),
+            account: "Alice".into(),
+            moves: moves.iter().map(|uci| (*uci).to_string()).collect(),
+            ..kchess_contracts::types::GameFacts::starting()
+        };
         self.with_window(|_, cx| {
             let events = cx.global::<kchess_ui_app::core::AppCore>().events.clone();
             events.update(cx, |_, cx| {

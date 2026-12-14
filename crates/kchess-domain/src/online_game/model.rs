@@ -8,9 +8,12 @@ use crate::variant::Variant;
 
 use serde_json::Number;
 
+pub use super::chat::{Chat, ChatEntry, ChatHeard};
 use super::connection::{ConnectionEpoch, OnlineConnection, Whole, whole, wire_count};
+pub use super::facts::{ClockReading, GameFacts, Timing};
 use crate::color::{self, Color};
-use crate::misc::constants::NotificationKind;
+use crate::misc::constants::{ErrorKind, NotificationKind};
+use crate::records::games::GameStatus;
 use crate::replay::replay_setup;
 use crate::result::GameResult;
 use crate::rules::INITIAL_FEN;
@@ -66,6 +69,34 @@ pub struct FinishedGame {
     pub days: Option<f64>,
 }
 
+impl FinishedGame {
+    pub fn rematch(&self) -> Rematch {
+        let variant = (!self.setup.variant.is_standard()).then_some(self.setup.variant);
+        Rematch {
+            target: self.opponent.clone(),
+            account: self.account.clone(),
+            color: !self.color,
+            rated: self.rated,
+            minutes: self.minutes,
+            increment: self.increment,
+            days: self.days,
+            variant,
+            fen: (variant.is_none() && self.setup.fen != INITIAL_FEN)
+                .then(|| self.setup.fen.clone()),
+        }
+    }
+}
+
+pub(crate) fn own_moves(setup: &Setup, moves: &[String], color: Color) -> usize {
+    let white_first = crate::rules::fen_turn(&setup.fen).is_white();
+    let mine = usize::from(color == Color::Black);
+    moves
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| (if white_first { i % 2 } else { (i + 1) % 2 }) == mine)
+        .count()
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Model {
@@ -103,11 +134,8 @@ pub struct Model {
     pub takeback_offer: Offer,
     pub first_move_by: Option<f64>,
     pub berserked: bool,
-    pub chat: Vec<ChatEntry>,
-    #[serde(skip)]
-    pub chat_heard: ChatHeard,
-    #[serde(skip)]
-    pub chat_ahead: Vec<ChatEntry>,
+    #[schemars(with = "Vec<ChatEntry>")]
+    pub chat: Chat,
     pub last_game: Option<FinishedGame>,
     #[schemars(with = "i64")]
     pub state_epoch: ConnectionEpoch,
@@ -118,92 +146,46 @@ pub struct Model {
     pub checking: bool,
     #[serde(skip)]
     pub opening: Option<Left>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct GameFacts {
-    pub phase: GamePhase,
-    pub id: String,
-    pub account: String,
-    pub setup: Setup,
-    pub moves: Vec<String>,
-    #[serde(with = "color::by_name")]
-    #[schemars(with = "color::ColorName")]
-    pub color: Color,
-    #[serde(deserialize_with = "crate::said::or_text")]
-    pub opponent: Said,
-    #[serde(default, with = "crate::result::empty_as_none")]
-    #[schemars(with = "String")]
-    pub result: Option<GameResult>,
-    pub rated: bool,
-    pub opponent_gone: bool,
-    pub draw_offer: Offer,
-    pub takeback_offer: Offer,
-    pub correspondence: bool,
-}
-
-impl GameFacts {
-    pub fn live(&self) -> bool {
-        let on = match self.phase {
-            GamePhase::Playing => true,
-            GamePhase::Disconnected => !self.id.is_empty(),
-            _ => false,
-        };
-        on && !self.correspondence
-    }
-
-    pub fn my_move(&self) -> bool {
-        self.phase == GamePhase::Playing && self.to_move() == self.color
-    }
-
-    fn to_move(&self) -> Color {
-        crate::replay::replay_setup(self.setup.variant, &self.setup.fen, &self.moves)
-            .and_then(|replay| crate::rules::setup_start(self.setup.variant, &replay.fen))
-            .map_or(Color::White, |position| shakmaty::Position::turn(&position))
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
-pub struct ChatEntry {
-    pub user: Option<String>,
-    pub text: Option<String>,
-    pub room: ChatRoom,
-}
-
-impl ChatEntry {
-    pub fn players(&self) -> bool {
-        self.room == ChatRoom::Player
-    }
+    #[serde(skip)]
+    pub(crate) told: Told,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
-pub struct ChatHeard {
-    pub players: u64,
-    pub spectators: u64,
-    pub last: [Option<ChatEntry>; 2],
+pub(crate) struct Told {
+    pub clock: Option<ClockSample>,
+    pub timings: u64,
+    pub reads: u64,
+    pub ended_by: Option<Named<GameStatus>>,
+    pub failed: Option<OnlineConnection>,
+    pub failure: Option<ErrorKind>,
+    pub lost_game: String,
 }
 
-impl ChatHeard {
-    pub(crate) fn of(&self, room: ChatRoom) -> u64 {
-        match room {
-            ChatRoom::Player => self.players,
-            ChatRoom::Spectator => self.spectators,
-        }
-    }
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct ClockSample {
+    pub white: f64,
+    pub black: f64,
+    pub ticking: Option<Color>,
+    pub initial_seconds: Option<f64>,
+    pub at: f64,
+}
 
-    pub(crate) fn last(&self, room: ChatRoom) -> Option<&ChatEntry> {
-        self.last[usize::from(room == ChatRoom::Spectator)].as_ref()
-    }
-
-    pub(crate) fn heard(&mut self, line: &ChatEntry, added: bool) {
-        if added {
-            match line.room {
-                ChatRoom::Player => self.players += 1,
-                ChatRoom::Spectator => self.spectators += 1,
-            }
+impl ClockSample {
+    pub(crate) fn read(&self, now: f64) -> ClockReading {
+        let left = |color: Color, left: f64| {
+            let elapsed = if self.ticking == Some(color) {
+                (now - self.at).max(0.0)
+            } else {
+                0.0
+            };
+            (left - elapsed).max(0.0)
+        };
+        ClockReading {
+            white: left(Color::White, self.white),
+            black: left(Color::Black, self.black),
+            ticking: self.ticking,
+            initial_seconds: self.initial_seconds,
         }
-        self.last[usize::from(line.room == ChatRoom::Spectator)] = Some(line.clone());
     }
 }
 
@@ -230,6 +212,7 @@ pub enum Effect {
         san: Option<String>,
     },
     ResetView,
+    Started,
     ConnectionChanged,
     MoveAcknowledged {
         ms: f64,
@@ -438,6 +421,31 @@ pub(crate) struct Replayed {
     pub played: Vec<String>,
 }
 
+impl Replayed {
+    pub(crate) fn of(setup: &Setup, moves: &[String]) -> Replayed {
+        match replay_setup(setup.variant, &setup.fen, moves) {
+            None => Replayed {
+                setup: Setup::standard(),
+                played: Vec::new(),
+            },
+            Some(replay) => {
+                let fen = if replay.played.is_empty() {
+                    setup.fen.clone()
+                } else {
+                    replay.fen
+                };
+                Replayed {
+                    setup: Setup {
+                        variant: setup.variant,
+                        fen,
+                    },
+                    played: replay.played.into_iter().map(|m| m.san).collect(),
+                }
+            }
+        }
+    }
+}
+
 pub struct Run<'a> {
     pub m: &'a mut Model,
     pub fx: Vec<Effect>,
@@ -466,7 +474,43 @@ impl<'a> Run<'a> {
     }
 
     pub(crate) fn clock_pause(&mut self) {
+        let now = self.ctx.now;
+        let told = &mut self.m.told;
+        if let Some(clock) = &mut told.clock {
+            let read = clock.read(now);
+            *clock = ClockSample {
+                white: read.white,
+                black: read.black,
+                ticking: None,
+                initial_seconds: read.initial_seconds,
+                at: now,
+            };
+        }
+        told.timings += 1;
         self.fx.push(Effect::ClockPause);
+    }
+
+    pub(crate) fn clock_set(
+        &mut self,
+        white: f64,
+        black: f64,
+        ticking: Option<Color>,
+        initial_seconds: Option<f64>,
+    ) {
+        self.m.told.clock = Some(ClockSample {
+            white,
+            black,
+            ticking,
+            initial_seconds,
+            at: self.ctx.now,
+        });
+        self.m.told.timings += 1;
+        self.fx.push(Effect::ClockSet {
+            white,
+            black,
+            ticking: ticking.map(color::name),
+            initial_seconds,
+        });
     }
 
     pub(crate) fn next_generation(&mut self) -> RequestGeneration {
@@ -506,27 +550,7 @@ impl<'a> Run<'a> {
 
 impl Model {
     pub(crate) fn replayed(&self) -> Replayed {
-        let setup = &self.online_setup;
-        match replay_setup(setup.variant, &setup.fen, &self.online_moves) {
-            None => Replayed {
-                setup: Setup::standard(),
-                played: Vec::new(),
-            },
-            Some(replay) => {
-                let fen = if replay.played.is_empty() {
-                    setup.fen.clone()
-                } else {
-                    replay.fen
-                };
-                Replayed {
-                    setup: Setup {
-                        variant: setup.variant,
-                        fen,
-                    },
-                    played: replay.played.into_iter().map(|m| m.san).collect(),
-                }
-            }
-        }
+        Replayed::of(&self.online_setup, &self.online_moves)
     }
 
     pub(crate) fn turn(&self) -> Color {
@@ -539,13 +563,7 @@ impl Model {
     }
 
     pub fn own_moves(&self) -> usize {
-        let white_first = crate::rules::fen_turn(&self.online_setup.fen).is_white();
-        let mine = usize::from(self.online_color == Color::Black);
-        self.online_moves
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| (if white_first { i % 2 } else { (i + 1) % 2 }) == mine)
-            .count()
+        own_moves(&self.online_setup, &self.online_moves, self.online_color)
     }
 
     pub fn correspondence(&self) -> bool {
@@ -556,38 +574,7 @@ impl Model {
     }
 
     pub(crate) fn rematch(&self) -> Option<Rematch> {
-        let game = self.last_game.as_ref()?;
-        let variant = (!game.setup.variant.is_standard()).then_some(game.setup.variant);
-        Some(Rematch {
-            target: game.opponent.clone(),
-            account: game.account.clone(),
-            color: !game.color,
-            rated: game.rated,
-            minutes: game.minutes,
-            increment: game.increment,
-            days: game.days,
-            variant,
-            fen: (variant.is_none() && game.setup.fen != INITIAL_FEN)
-                .then(|| game.setup.fen.clone()),
-        })
-    }
-
-    pub fn facts(&self) -> GameFacts {
-        GameFacts {
-            phase: self.online_phase,
-            id: self.online_id.clone(),
-            account: self.online_account.clone(),
-            setup: self.online_setup.clone(),
-            moves: self.online_moves.clone(),
-            color: self.online_color,
-            opponent: self.online_opponent.clone(),
-            result: self.online_result,
-            rated: self.online_game_rated,
-            opponent_gone: self.opponent_gone,
-            draw_offer: self.draw_offer,
-            takeback_offer: self.takeback_offer,
-            correspondence: self.correspondence(),
-        }
+        self.last_game.as_ref().map(FinishedGame::rematch)
     }
 
     pub fn starting() -> Model {
@@ -625,15 +612,14 @@ impl Model {
             takeback_offer: Offer::None,
             first_move_by: None,
             berserked: false,
-            chat: Vec::new(),
-            chat_heard: ChatHeard::default(),
-            chat_ahead: Vec::new(),
+            chat: Chat::default(),
             last_game: None,
             state_epoch: ConnectionEpoch::Unknown,
             shown_game: String::new(),
             generation: RequestGeneration::default(),
             checking: false,
             opening: None,
+            told: Told::default(),
         }
     }
 }

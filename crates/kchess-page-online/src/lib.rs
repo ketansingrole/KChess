@@ -636,8 +636,8 @@ impl OnlinePage {
 
     fn seeking(&self, online: &OnlineState, palette: &Palette) -> Div {
         let status = online
-            .model()
-            .online_status
+            .game()
+            .status
             .as_ref()
             .map(text::said)
             .filter(|status| !status.is_empty())
@@ -650,7 +650,9 @@ impl OnlinePage {
                 .gap(space::M)
                 .child(widgets::spinner(widgets::SpinnerSize::Page).color(palette.primary))
                 .child(widgets::heading(status, palette))
-                .child(widgets::hint(summary(&online.form, label), palette))
+                .when(online.sought(), |card| {
+                    card.child(widgets::hint(summary(&online.form, label), palette))
+                })
                 .child(
                     Button::new("online-cancel")
                         .outline()

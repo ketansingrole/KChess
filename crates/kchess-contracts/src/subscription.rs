@@ -35,18 +35,19 @@ impl<T: Clone> Follow<T> {
         *self = Follow::Unsubscribed;
     }
 
-    pub fn value(&self) -> Option<&T> {
+    pub fn latest(&self) -> Option<&Revised<T>> {
         match self {
-            Follow::Live(current) => Some(&current.value),
+            Follow::Live(current) => Some(current),
             _ => None,
         }
     }
 
+    pub fn value(&self) -> Option<&T> {
+        self.latest().map(|current| &current.value)
+    }
+
     pub fn revision(&self) -> Option<u64> {
-        match self {
-            Follow::Live(current) => Some(current.revision),
-            _ => None,
-        }
+        self.latest().map(|current| current.revision)
     }
 
     pub fn snapshot(&mut self, snapshot: Revised<T>) -> Followed {

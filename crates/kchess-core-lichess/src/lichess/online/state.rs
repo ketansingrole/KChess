@@ -98,10 +98,14 @@ pub(crate) struct LiveGame {
     pub(crate) plies: Option<u32>,
     pub(crate) full: Option<kchess_domain::online_game::server::ServerEvent>,
     pub(crate) state: Option<kchess_domain::online_game::server::ServerEvent>,
+    pub(crate) unconfirmed: bool,
 }
 
 impl LiveGame {
-    pub(crate) fn replay(&self) -> Option<kchess_domain::online_game::server::ServerEvent> {
+    pub(crate) fn replay(
+        &self,
+        clock: Option<&kchess_domain::online_game::model::ClockReading>,
+    ) -> Option<kchess_domain::online_game::server::ServerEvent> {
         use kchess_domain::online_game::server::ServerEvent;
         let Some(ServerEvent::GameFull(full)) = &self.full else {
             return None;
@@ -110,21 +114,20 @@ impl LiveGame {
         if let Some(ServerEvent::GameState(state)) = &self.state {
             full.state = Some(state.clone());
         }
+        if let (Some(state), Some(clock)) = (&mut full.state, clock) {
+            state.wtime = Some(clock.white);
+            state.btime = Some(clock.black);
+        }
         Some(ServerEvent::GameFull(full))
     }
 }
 
 impl State {
-    pub(crate) fn attached(
-        &self,
-    ) -> Option<(
-        Resumed,
-        Option<kchess_domain::online_game::server::ServerEvent>,
-    )> {
+    pub(crate) fn attached(&self) -> Option<(Resumed, &LiveGame)> {
         let game = self
             .live
             .as_ref()
-            .filter(|game| !game.correspondence && game.id == self.protected_game)?;
+            .filter(|game| !game.unconfirmed && game.id == self.protected_game)?;
         let streaming = [&self.controller, &self.game_controller]
             .into_iter()
             .all(|handle| {
@@ -144,7 +147,7 @@ impl State {
                 id: game.id.clone(),
                 account: self.protected_account.clone(),
             };
-            (resumed, game.replay())
+            (resumed, game)
         })
     }
 
@@ -321,7 +324,7 @@ pub(crate) struct Inner {
     pub(crate) state_hook: Mutex<Option<StateHook>>,
     pub(crate) state_hook_turn: Mutex<()>,
     pub(crate) assistance_reported: Mutex<Option<kchess_contracts::types::Assistance>>,
-    pub(crate) game: Mutex<super::game::Followed>,
+    pub(crate) game: Mutex<kchess_domain::online_game::shared::Shared>,
 }
 
 #[derive(Clone)]

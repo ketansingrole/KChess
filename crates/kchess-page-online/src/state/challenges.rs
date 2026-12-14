@@ -165,16 +165,9 @@ impl OnlineState {
         let id = challenge.id.clone();
         let live = matches!(challenge.time_control, ChallengeTimeControl::Clock { .. });
         let prepare = live && !self.live_game_on();
-        let before = prepare.then(|| {
-            (
-                self.model.online_account.clone(),
-                self.model.online_id.clone(),
-                self.model.online_status.clone(),
-            )
-        });
-        if prepare {
-            self.prepare_for_game(&challenge.account, &id);
-        }
+        let before = prepare
+            .then(|| self.prepare_own_model(&challenge.account, &id))
+            .flatten();
         let opponent = challenge.opponent.name.clone();
         let call = cx.global::<AppCore>().request(calls::build(|| {
             Ok(calls::AcceptChallenge {
@@ -184,16 +177,9 @@ impl OnlineState {
         let done = self.challenge_act(id.clone(), call, cx);
         cx.spawn(async move |this, cx| {
             let done = done.await;
-            if let (false, Some((account, previous, status))) = (done, before) {
-                this.update(cx, |this, cx| {
-                    if this.model.online_id == id {
-                        this.model.online_account = account;
-                        this.model.online_id = previous;
-                        this.model.online_status = status;
-                        cx.notify();
-                    }
-                })
-                .ok();
+            if let (false, Some(before)) = (done, before) {
+                this.update(cx, |this, _| this.unprepare_own_model(before))
+                    .ok();
             }
             if done && !live {
                 this.update(cx, |this, cx| {
@@ -236,7 +222,7 @@ impl OnlineState {
     }
 
     pub(crate) fn rematch_offer(&self) -> Option<ChallengeInfo> {
-        let last = self.model.last_game.as_ref()?.id.as_str();
+        let last = self.game().last_game.as_ref()?.id.as_str();
         self.challenges
             .iter()
             .find(|c| {

@@ -1,61 +1,43 @@
 use kchess_contracts::CoreEvent;
 use kchess_contracts::types::{GameFacts, Revised};
-use kchess_domain::online_game::model::{Ctx, Model};
+use kchess_domain::online_game::shared::Shared;
 
-pub(crate) struct Followed {
-    model: Model,
-    account: String,
-    revised: Revised<GameFacts>,
+use super::state::{OnlineSession, lock};
+
+pub(crate) type Told = Option<(u64, GameFacts)>;
+
+#[allow(
+    clippy::cast_precision_loss,
+    reason = "a time in milliseconds since 1970 is far below 2^53"
+)]
+fn now() -> f64 {
+    kchess_host::now_ms() as f64
 }
 
-impl Followed {
-    pub(crate) fn new() -> Followed {
-        let model = Model::idle();
-        let revised = Revised {
-            revision: 0,
-            value: model.facts(),
-        };
-        Followed {
-            model,
-            account: String::new(),
-            revised,
-        }
+fn numbered((revision, value): (u64, GameFacts)) -> Revised<GameFacts> {
+    Revised { revision, value }
+}
+
+pub(crate) fn follow(shared: &mut Shared, event: &CoreEvent) -> Option<Revised<GameFacts>> {
+    let told = match event {
+        CoreEvent::OnlineEvent(event) => shared.event(event, now()),
+        CoreEvent::OnlineState(report) => shared.report(report, now()),
+        _ => None,
+    };
+    told.map(numbered)
+}
+
+impl OnlineSession {
+    pub fn game(&self) -> Revised<GameFacts> {
+        numbered(lock(&self.inner.game).at(now()))
     }
 
-    pub(crate) fn revised(&self) -> Revised<GameFacts> {
-        self.revised.clone()
-    }
-
-    #[allow(
-        clippy::cast_precision_loss,
-        reason = "a time in milliseconds since 1970 is far below 2^53"
-    )]
-    pub(crate) fn follow(&mut self, event: &CoreEvent, now_ms: i64) -> Option<Revised<GameFacts>> {
-        let ctx = |account: &str| Ctx {
-            now: now_ms as f64,
-            active_account: account.to_string(),
-            chat_enabled: false,
-        };
-        match event {
-            CoreEvent::OnlineEvent(event) => {
-                self.model.event(event, &ctx(&self.account));
-            }
-            CoreEvent::OnlineState(report) => {
-                if !report.account.is_empty() {
-                    self.account.clone_from(&report.account);
-                }
-                self.model.connection(report, &ctx(&self.account));
-            }
-            _ => return None,
+    pub(crate) fn share(&self, step: impl FnOnce(&mut Shared, f64) -> Told) {
+        let told = step(&mut lock(&self.inner.game), now());
+        if let Some(told) = told {
+            self.inner
+                .host
+                .emit(CoreEvent::OnlineGameRevised(numbered(told)));
         }
-        let facts = self.model.facts();
-        if facts == self.revised.value {
-            return None;
-        }
-        self.revised = Revised {
-            revision: self.revised.revision + 1,
-            value: facts,
-        };
-        Some(self.revised.clone())
     }
 }

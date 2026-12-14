@@ -12,8 +12,8 @@ nothing until its own `resumeOnline` answered.
 - The page follows `online:revised` (ADR 0920) with `Follow` (ADR 0917): it reads the
   `watchOnline` snapshot when it starts and after every reconnect, holds reports that arrive
   meanwhile, and applies a report only when its revision is newer than the one it shows.
-- `online:state` is ignored while the page follows. `KCHESS_ONLINE_LEGACY` keeps the old
-  path, which applies each `online:state` as it arrives, for one release.
+- `online:state` is ignored while the page follows. The switch that kept the old path,
+  `KCHESS_ONLINE_LEGACY`, went with ADR 0930: the page no longer works the game out itself.
 - Reading the snapshot is not a recovery: the page still asks `resumeOnline` when it starts
   and after a reconnect, as before, and that check is shared (ADR 0920).
 

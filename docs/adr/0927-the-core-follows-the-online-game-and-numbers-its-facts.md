@@ -26,9 +26,8 @@ a window reading one stream agree.
 - A frontend can show the online game from the core's facts alone. The desktop's sidebar mark,
   the palette's resume entry, the question before quitting and the updater's and What's new's
   wait for a live game read the facts; with `KCHESS_ONLINE_GAME_LEGACY` set the desktop does
-  not follow them and they all read the online page as before. The online page still reads the
-  events itself; it moves to the facts in a later step, with the same switch kept until the
-  page's tests pass on both paths.
+  not follow them and they all read the online page as before. The online page reads them
+  too (ADR 0930).
 - The CLI's `status` prints the facts as `onlineGame`, read without recovering anything.
 - The core spends one model's worth of work on each online event, which is small next to
   reading the stream.

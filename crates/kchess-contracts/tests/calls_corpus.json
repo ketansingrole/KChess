@@ -5165,7 +5165,14 @@
       "revision": 0,
       "value": {
         "phase": "idle",
+        "checking": false,
+        "status": null,
+        "connection": null,
+        "failure": null,
+        "lost": false,
         "id": "",
+        "shown": "",
+        "reads": 0,
         "account": "",
         "setup": {
           "variant": "standard",
@@ -5176,12 +5183,26 @@
         "opponent": {
           "id": "core-opponent"
         },
+        "opponentId": "",
+        "opponentRating": null,
+        "rating": null,
         "result": "",
+        "endedBy": null,
         "rated": false,
         "opponentGone": false,
         "drawOffer": "none",
         "takebackOffer": "none",
-        "correspondence": false
+        "correspondence": false,
+        "clockConfig": null,
+        "tournament": "",
+        "berserked": false,
+        "lastGame": null,
+        "timing": {
+          "sample": 0,
+          "clock": null,
+          "firstMoveIn": null,
+          "claimIn": null
+        }
       }
     }
   },

@@ -11,7 +11,6 @@ publish.workspace = true
 test-support = ["kchess-ui-board/test-support"]
 
 [dependencies]
-kchess-host.workspace = true
 kchess-ui-app.workspace = true
 kchess-ui-board.workspace = true
 kchess-ui-data.workspace = true

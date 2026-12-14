@@ -17,6 +17,7 @@ use kchess_core_lichess::lichess::client::{LichessClient, TokenSource};
 use kchess_core_lichess::lichess::online::{OnlineOptions, OnlineSession};
 use kchess_core_lichess::lichess::policy::Policy;
 use kchess_core_lichess::lichess::stream::Backoff;
+use kchess_domain::online_game::model::GamePhase;
 use serde_json::{Number, Value, json};
 use tokio_util::sync::CancellationToken;
 
@@ -753,12 +754,31 @@ async fn a_second_window_checking_for_a_game_leaves_the_first_windows_seek_open(
     assert_eq!(started.seeking, Some(true));
     fixture.requested("/api/board/seek", 1).await;
     let stream = seek.lock().unwrap().clone().expect("the seek streams");
+    let seeking = online.game();
+    assert_eq!(seeking.value.phase, GamePhase::Seeking);
 
     let found = online.resume().await.expect("the check is answered");
 
     assert_eq!(found.map(|found| found.id), None);
+    let told: Vec<_> = host
+        .events
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(name, _)| name == "online-game:revised")
+        .map(|(_, told)| told)
+        .filter(|told| told["revision"].as_u64() > Some(seeking.revision))
+        .map(|told| told["value"]["phase"].clone())
+        .collect();
+    assert!(
+        told.iter().all(|phase| *phase == json!("seeking")),
+        "the seek every window shows was replaced: {told:?}"
+    );
+    assert_eq!(online.game().value.phase, GamePhase::Seeking);
     assert!(still_streaming(&stream).await, "the check closed the seek");
     assert_eq!(fixture.to("/api/board/seek").len(), 1);
+    online.cancel();
+    assert_eq!(online.game().value.phase, GamePhase::Idle);
     online.close();
 }
 

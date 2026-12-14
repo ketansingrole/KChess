@@ -269,6 +269,15 @@ async fn a_move_whose_answer_is_lost_is_not_sent_again() {
     core.call("playOnline", vec![json!("AbCd1234"), json!("e2e4")])
         .await
         .expect_err("the answer was lost");
+    let game = core.call("watchOnlineGame", vec![]).await.unwrap();
+    assert_eq!(game["value"]["phase"], json!("disconnected"));
+    assert_eq!(game["value"]["id"], json!("AbCd1234"));
+    let looked = fixture.to("/api/account/playing").len();
+    core.call("resumeOnline", vec![]).await.unwrap();
+    assert!(
+        fixture.to("/api/account/playing").len() > looked,
+        "reconnecting after a lost move asks Lichess what happened"
+    );
     tokio::time::sleep(std::time::Duration::from_secs(2)).await;
 
     let sent = fixture
@@ -578,7 +587,30 @@ fn observed_by_a_window(events: &[(String, serde_json::Value)]) -> serde_json::V
             _ => {}
         }
     }
-    serde_json::to_value(model.facts()).unwrap()
+    played(&serde_json::to_value(model.facts(0.0)).unwrap())
+}
+
+fn played(facts: &serde_json::Value) -> serde_json::Value {
+    let told = [
+        "phase",
+        "id",
+        "shown",
+        "account",
+        "setup",
+        "moves",
+        "color",
+        "opponent",
+        "opponentId",
+        "result",
+        "rated",
+        "status",
+        "drawOffer",
+        "lastGame",
+    ];
+    told.into_iter()
+        .map(|fact| (fact.to_string(), facts[fact].clone()))
+        .collect::<serde_json::Map<_, _>>()
+        .into()
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -657,14 +689,29 @@ async fn the_core_follows_the_game_as_a_window_reading_the_same_stream_does() {
     assert_eq!(playing["value"]["id"], json!("AbCd1234"));
     assert_eq!(playing["value"]["color"], json!("white"));
     assert_eq!(playing["value"]["rated"], json!(true));
-    assert_eq!(playing["value"], observed_by_a_window(&profile.events()));
+    assert_eq!(
+        played(&playing["value"]),
+        observed_by_a_window(&profile.events())
+    );
+
+    core.call("onlineAction", vec![json!("AbCd1234"), json!("offerDraw")])
+        .await
+        .unwrap();
+    let offered = core.call("watchOnlineGame", vec![]).await.unwrap();
+    assert_ne!(
+        offered["value"]["drawOffer"], playing["value"]["drawOffer"],
+        "an offer made by one window is known to all"
+    );
 
     stream.send(format!("{ended}\n")).unwrap();
     let finished = tokio::time::timeout(std::time::Duration::from_secs(5), followed(3, "finished"))
         .await
         .expect("the core follows the game to its end");
     assert!(finished["revision"].as_u64() > playing["revision"].as_u64());
-    assert_eq!(finished["value"], observed_by_a_window(&profile.events()));
+    assert_eq!(
+        played(&finished["value"]),
+        observed_by_a_window(&profile.events())
+    );
     let last = profile
         .events()
         .into_iter()

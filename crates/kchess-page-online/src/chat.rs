@@ -4,7 +4,7 @@ use gpui_kit::component::input::Input;
 use gpui_kit::component::{Disableable as _, Sizable as _, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use kchess_domain::online_game::model::ChatEntry;
+use kchess_domain::online_game::chat::ChatEntry;
 use kchess_ui::direction::LogicalEdges as _;
 use kchess_ui::direction::h_flex;
 use kchess_ui::space;
@@ -34,8 +34,7 @@ impl OnlinePage {
         cx.global::<OnlineHandle>()
             .0
             .read(cx)
-            .model()
-            .chat
+            .chat()
             .iter()
             .filter(|line| spectators || line.players())
             .cloned()

@@ -67,17 +67,17 @@ impl OnlinePage {
     pub(super) fn notices(
         &self,
         online: &OnlineState,
-        model: &Model,
+        game: &GameFacts,
         page: WeakEntity<OnlinePage>,
         palette: &Palette,
     ) -> Vec<AnyElement> {
         let playing = online.phase() == Phase::Playing;
-        let opponent = text::said(&model.online_opponent);
+        let opponent = text::said(&game.opponent);
         let now = crate::state::now();
         let seconds_until = |at: Option<f64>| at.map(|at| ((at - now) / 1000.).ceil().max(0.));
-        let first_move_in = seconds_until(model.first_move_by).filter(|_| playing);
-        let claim_in = (playing && model.opponent_gone)
-            .then(|| seconds_until(model.claim_at))
+        let first_move_in = seconds_until(online.first_move_by).filter(|_| playing);
+        let claim_in = (playing && game.opponent_gone)
+            .then(|| seconds_until(online.claim_at))
             .flatten();
         let mut notices: Vec<AnyElement> = Vec::new();
         notices.extend(self.pending_notice(online, page, palette));
@@ -93,7 +93,7 @@ impl OnlinePage {
             );
         }
         if playing {
-            notices.extend(offer_notices(model, palette));
+            notices.extend(offer_notices(game, palette));
         }
         if let Some(seconds) = claim_in {
             notices.push(
@@ -144,10 +144,10 @@ fn small(id: &'static str, label: &'static str, primary: bool, run: OnlineAction
         .into_any_element()
 }
 
-fn offer_notices(model: &Model, palette: &Palette) -> Vec<AnyElement> {
-    let opponent = text::said(&model.online_opponent);
+fn offer_notices(game: &GameFacts, palette: &Palette) -> Vec<AnyElement> {
+    let opponent = text::said(&game.opponent);
     let mut notices = Vec::new();
-    match model.draw_offer {
+    match game.draw_offer {
         Offer::Theirs => notices.push(
             offer(
                 "handshake",
@@ -186,7 +186,7 @@ fn offer_notices(model: &Model, palette: &Palette) -> Vec<AnyElement> {
         ),
         Offer::None => {}
     }
-    match model.takeback_offer {
+    match game.takeback_offer {
         Offer::Theirs => notices.push(
             offer(
                 "undo-2",

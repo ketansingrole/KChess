@@ -121,6 +121,7 @@ impl OnlineSession {
                 plies: None,
                 full: None,
                 state: None,
+                unconfirmed: false,
             });
             st.protected_game = id.to_string();
             st.protected_account = st.current_account.clone();
@@ -174,6 +175,7 @@ impl OnlineSession {
                     game.plies = Some(plies(moves));
                     game.full = Some(event.clone());
                     game.state = None;
+                    game.unconfirmed = false;
                 }
                 full.state.as_ref().and_then(|state| state.status.clone())
             }
@@ -182,6 +184,7 @@ impl OnlineSession {
                 if let Some(game) = st.live.as_mut().filter(|game| game.id == game_id) {
                     game.plies = Some(plies(state.moves.as_deref()));
                     game.state = Some(event.clone());
+                    game.unconfirmed = false;
                 }
                 state.status.clone()
             }
@@ -363,7 +366,22 @@ impl OnlineSession {
             path_segment(id),
             path_segment(uci)
         );
-        self.send_action(&auth, &path, &[]).await
+        let before = self.st().live_plies(id);
+        let sent = self.send_action(&auth, &path, &[]).await;
+        if sent.is_err() {
+            if before.is_some() && self.st().live_plies(id) > before {
+                return Ok(());
+            }
+            self.move_unconfirmed(id);
+        }
+        sent
+    }
+
+    fn move_unconfirmed(&self, id: &str) {
+        if let Some(game) = self.st().live.as_mut().filter(|game| game.id == id) {
+            game.unconfirmed = true;
+        }
+        self.share(|game, now| game.unconfirmed(id, now));
     }
 
     pub async fn correspondence_turn(&self, account: &str, id: &str, fen: &str) -> CoreResult<u32> {
@@ -670,7 +688,9 @@ impl OnlineSession {
                 vec![],
             ),
         };
-        self.send_action(&auth, &path, &form).await
+        self.send_action(&auth, &path, &form).await?;
+        self.share(|game, now| game.acted(id, action, now));
+        Ok(())
     }
 
     pub fn logout(&self, accounts: Option<&[String]>) {

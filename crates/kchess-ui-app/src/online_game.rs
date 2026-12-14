@@ -24,6 +24,16 @@ pub struct OnlineGameHandle(pub Entity<OnlineGame>);
 
 impl Global for OnlineGameHandle {}
 
+pub fn handle(cx: &App) -> Option<Entity<OnlineGame>> {
+    cx.try_global::<OnlineGameHandle>()
+        .map(|game| game.0.clone())
+}
+
+pub fn revised(cx: &App) -> Option<&Revised<GameFacts>> {
+    cx.try_global::<OnlineGameHandle>()
+        .and_then(|game| game.0.read(cx).follow.latest())
+}
+
 pub fn facts(cx: &App) -> Option<&GameFacts> {
     cx.try_global::<OnlineGameHandle>()
         .and_then(|game| game.0.read(cx).facts())
@@ -87,21 +97,18 @@ mod tests {
     use kchess_contracts::CoreEvent;
     use kchess_contracts::calls;
     use kchess_contracts::types::{GameFacts, Revised};
-    use serde_json::json;
 
     use super::{facts, init};
 
     fn facts_at(revision: u64, played: usize) -> Revised<GameFacts> {
-        let moves: Vec<&str> = ["e2e4", "e7e5", "g1f3"].into_iter().take(played).collect();
+        let moves = ["e2e4", "e7e5", "g1f3"].into_iter().take(played);
         Revised {
             revision,
-            value: serde_json::from_value(json!({
-                "phase": "playing", "id": "AbCd1234", "account": "Alice",
-                "setup": { "variant": "standard", "fen": kchess_domain::rules::INITIAL_FEN },
-                "moves": moves, "color": "white", "opponent": "Bob", "result": "",
-                "rated": true, "opponentGone": false, "drawOffer": "none", "takebackOffer": "none", "correspondence": false,
-            }))
-            .expect("facts the contract reads"),
+            value: GameFacts {
+                id: "AbCd1234".into(),
+                moves: moves.map(str::to_string).collect(),
+                ..GameFacts::starting()
+            },
         }
     }
 

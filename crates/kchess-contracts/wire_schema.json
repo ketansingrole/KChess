@@ -8129,11 +8129,62 @@
         "opponent"
       ]
     },
+    "ClockConfig": {
+      "type": "object",
+      "properties": {
+        "initial": {
+          "type": "number",
+          "format": "double"
+        },
+        "increment": {
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "initial",
+        "increment"
+      ]
+    },
     "ClockLayout": {
       "type": "string",
       "enum": [
         "horizontal",
         "vertical"
+      ]
+    },
+    "ClockReading": {
+      "type": "object",
+      "properties": {
+        "white": {
+          "type": "number",
+          "format": "double"
+        },
+        "black": {
+          "type": "number",
+          "format": "double"
+        },
+        "ticking": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ColorName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "initialSeconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        }
+      },
+      "required": [
+        "white",
+        "black"
       ]
     },
     "ClockRotation": {
@@ -9184,6 +9235,58 @@
         "year",
         "month",
         "rating"
+      ]
+    },
+    "FinishedGame": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "account": {
+          "type": "string"
+        },
+        "opponent": {
+          "type": "string"
+        },
+        "color": {
+          "$ref": "#/$defs/ColorName"
+        },
+        "rated": {
+          "type": "boolean"
+        },
+        "setup": {
+          "$ref": "#/$defs/Setup"
+        },
+        "minutes": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "increment": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "days": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        }
+      },
+      "required": [
+        "id",
+        "account",
+        "opponent",
+        "color",
+        "rated",
+        "setup"
       ]
     },
     "FollowedGameStarted": {
@@ -10416,8 +10519,52 @@
         "phase": {
           "$ref": "#/$defs/GamePhase"
         },
+        "checking": {
+          "type": "boolean"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Said"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "connection": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OnlineConnection"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "failure": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorKind"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lost": {
+          "type": "boolean"
+        },
         "id": {
           "type": "string"
+        },
+        "shown": {
+          "type": "string"
+        },
+        "reads": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
         },
         "account": {
           "type": "string"
@@ -10437,8 +10584,35 @@
         "opponent": {
           "$ref": "#/$defs/Said"
         },
+        "opponentId": {
+          "type": "string"
+        },
+        "opponentRating": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "rating": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
         "result": {
           "type": "string"
+        },
+        "endedBy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Named_GameStatus"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "rated": {
           "type": "boolean"
@@ -10454,21 +10628,58 @@
         },
         "correspondence": {
           "type": "boolean"
+        },
+        "clockConfig": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClockConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tournament": {
+          "type": "string"
+        },
+        "berserked": {
+          "type": "boolean"
+        },
+        "lastGame": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FinishedGame"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "timing": {
+          "$ref": "#/$defs/Timing"
         }
       },
       "required": [
         "phase",
+        "checking",
+        "lost",
         "id",
+        "shown",
+        "reads",
         "account",
         "setup",
         "moves",
         "color",
         "opponent",
+        "opponentId",
         "rated",
         "opponentGone",
         "drawOffer",
         "takebackOffer",
-        "correspondence"
+        "correspondence",
+        "tournament",
+        "berserked",
+        "timing"
       ]
     },
     "GameFull": {
@@ -17921,6 +18132,43 @@
         "black"
       ]
     },
+    "Timing": {
+      "type": "object",
+      "properties": {
+        "sample": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "clock": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClockReading"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "firstMoveIn": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "claimIn": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        }
+      },
+      "required": [
+        "sample"
+      ]
+    },
     "TopList": {
       "type": "object",
       "properties": {
@@ -22103,6 +22351,42 @@
           "ratingHistory"
         ]
       },
+      "ClockReading": {
+        "type": "object",
+        "properties": {
+          "white": {
+            "type": "number",
+            "format": "double"
+          },
+          "black": {
+            "type": "number",
+            "format": "double"
+          },
+          "ticking": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ColorName"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "initialSeconds": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          }
+        },
+        "required": [
+          "white",
+          "black",
+          "ticking",
+          "initialSeconds"
+        ]
+      },
       "ClockRotation": {
         "type": "object",
         "properties": {
@@ -22384,8 +22668,52 @@
           "phase": {
             "$ref": "#/$defs/GamePhase"
           },
+          "checking": {
+            "type": "boolean"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Said"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "connection": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/OnlineConnection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ErrorKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lost": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
+          },
+          "shown": {
+            "type": "string"
+          },
+          "reads": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
           },
           "account": {
             "type": "string"
@@ -22405,8 +22733,35 @@
           "opponent": {
             "$ref": "#/$defs/Said"
           },
+          "opponentId": {
+            "type": "string"
+          },
+          "opponentRating": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "rating": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
           "result": {
             "type": "string"
+          },
+          "endedBy": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Named_GameStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "rated": {
             "type": "boolean"
@@ -22422,22 +22777,67 @@
           },
           "correspondence": {
             "type": "boolean"
+          },
+          "clockConfig": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ClockConfig"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tournament": {
+            "type": "string"
+          },
+          "berserked": {
+            "type": "boolean"
+          },
+          "lastGame": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/FinishedGame"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "timing": {
+            "$ref": "#/$defs/Timing"
           }
         },
         "required": [
           "phase",
+          "checking",
+          "status",
+          "connection",
+          "failure",
+          "lost",
           "id",
+          "shown",
+          "reads",
           "account",
           "setup",
           "moves",
           "color",
           "opponent",
+          "opponentId",
+          "opponentRating",
+          "rating",
           "result",
+          "endedBy",
           "rated",
           "opponentGone",
           "drawOffer",
           "takebackOffer",
-          "correspondence"
+          "correspondence",
+          "clockConfig",
+          "tournament",
+          "berserked",
+          "lastGame",
+          "timing"
         ]
       },
       "GameFull": {
@@ -23852,6 +24252,46 @@
           "moves",
           "errors",
           "combo"
+        ]
+      },
+      "Timing": {
+        "type": "object",
+        "properties": {
+          "sample": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          },
+          "clock": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ClockReading"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "firstMoveIn": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "claimIn": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          }
+        },
+        "required": [
+          "sample",
+          "clock",
+          "firstMoveIn",
+          "claimIn"
         ]
       },
       "VariantKey": {
