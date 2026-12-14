@@ -458,6 +458,22 @@ fn service_binary(bundled: &Path, runtime: Option<&Path>, sandboxed: bool) -> Pa
     }
 }
 
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn keep_own_output() {
+    use std::os::windows::io::AsRawHandle as _;
+    use windows_sys::Win32::Foundation::{HANDLE_FLAG_INHERIT, SetHandleInformation};
+    for own in [
+        std::io::stdin().as_raw_handle(),
+        std::io::stdout().as_raw_handle(),
+        std::io::stderr().as_raw_handle(),
+    ] {
+        if !own.is_null() {
+            unsafe { SetHandleInformation(own, HANDLE_FLAG_INHERIT, 0) };
+        }
+    }
+}
+
 fn launch(profile: &Path, start: &Start) -> Result<oneshot::Receiver<Launched>, ConnectError> {
     let binary = service_binary(
         &start.binary,
@@ -491,6 +507,7 @@ fn launch(profile: &Path, start: &Start) -> Result<oneshot::Receiver<Launched>, 
         const DETACHED_PROCESS: u32 = 0x0000_0008;
         const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
         command.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
+        keep_own_output();
     }
     let mut child = kchess_host::executables::spawn_child(|| command.spawn()).map_err(|error| {
         ConnectError::Failed(kchess_contracts::said::the_kchess_core_could_not_start(

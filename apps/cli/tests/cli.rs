@@ -232,7 +232,12 @@ fn a_mistyped_command_fails_and_names_the_one_meant() {
 
 #[test]
 fn a_shared_core_prints_what_an_embedded_one_does() {
-    let service = kchess_testkit::build::workspace_binary("kchess-service", "kchess-service")
+    let programs = tempfile::tempdir().expect("programs");
+    let service = programs
+        .path()
+        .join(format!("kchess-service{}", std::env::consts::EXE_SUFFIX));
+    kchess_testkit::build::workspace_binary("kchess-service", "kchess-service")
+        .and_then(|built| built.copy_to(&service))
         .expect("the service builds");
     let runtime = tempfile::tempdir().expect("runtime");
     let profile = tempfile::tempdir().expect("profile");
@@ -244,7 +249,7 @@ fn a_shared_core_prints_what_an_embedded_one_does() {
             .args(args)
             .env("KCHESS_USER_DATA_DIR", profile.path())
             .env("KCHESS_CORE_MODE", "service")
-            .env("KCHESS_SERVICE_BINARY", service.path())
+            .env("KCHESS_SERVICE_BINARY", &service)
             .env("KCHESS_RUNTIME_DIR", runtime.path());
         answered(&mut command, input)
     };
