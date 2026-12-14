@@ -43,7 +43,8 @@ should stop it, or which outcome won when a cancel and a completion crossed.
 - Reading a book's pages and recognising a pictured position stay in the window that shows
   them: they draw and read pictures there, and stop when the window closes. They are not
   jobs, and there is no job kind for them until that work moves into the core.
-- The app's download indicators take from the jobs whether a tablebase or speech model download
-  is still running: a window opened mid-download shows it at once, and one that missed the end
-  (a reconnect, or a failure, which the speech model's progress never reports) stops showing it.
-  The progress events still give the detail (checking, verifying, messages).
+- The app's download indicators take from the jobs whether a tablebase, puzzle database or
+  speech model download is still running: a window opened mid-download shows it at once, and
+  one that missed the end (a reconnect, or a failure, which the speech model's progress never
+  reports) stops showing it. The progress events still give the detail (checking, verifying,
+  messages).
