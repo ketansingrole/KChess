@@ -21,8 +21,8 @@ impl WatchPage {
         if self.tv_unreachable() {
             return notices;
         }
-        let over = self.live.frame.as_ref().is_some_and(|frame| frame.finished);
-        let failed = match self.phase {
+        let over = self.live.game.frame().is_some_and(|frame| frame.finished);
+        let failed = match self.live.game.phase() {
             Some(WatchPhase::Error) => !matches!(
                 self.failure,
                 Some(ErrorKind::Refused | ErrorKind::NotFound | ErrorKind::Login)
@@ -71,7 +71,7 @@ impl Render for WatchPage {
                 .ok();
         };
         let available = self.tab == Tab::Tv
-            && self.live.frame.as_ref().is_some_and(|frame| {
+            && self.live.game.frame().is_some_and(|frame| {
                 !self.games.more.is_empty()
                     || frame
                         .previous
@@ -158,7 +158,7 @@ impl WatchPage {
         self.tab == Tab::Tv
             && self.channels.is_empty()
             && (self.error.is_some() || self.channels_error.is_some())
-            && self.live.frame.is_none()
+            && self.live.game.frame().is_none()
     }
 
     fn tv_error(&self, cx: &mut Context<Self>, palette: &Palette) -> AnyElement {

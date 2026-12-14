@@ -3,7 +3,7 @@ use kchess_contracts::check::Username;
 use kchess_contracts::types::{Crosstable, Named, TvPastGame, WatchFrame, WatchPhase, WatchSource};
 use kchess_domain::perf::Speed;
 use kchess_domain::training::clock::format_clock;
-use kchess_domain::variant::{Setup, Variant};
+use kchess_domain::variant::Variant;
 use kchess_ui::direction::LogicalEdges as _;
 use kchess_ui::space;
 use kchess_ui::text;
@@ -19,6 +19,8 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use kchess_ui::direction::h_flex;
 use shakmaty::Color;
+
+use kchess_games::watch::WatchedGame;
 
 use super::{WatchPage, label, live_badge, origin_of, player_of};
 use crate::board::{BoardState, ChessBoard};
@@ -180,10 +182,7 @@ struct CrossRows {
 }
 
 pub(crate) struct Live {
-    pub frame: Option<WatchFrame>,
-    frame_at: Instant,
-    ply: Option<usize>,
-    flipped: bool,
+    pub game: WatchedGame,
     board: Entity<ChessBoard>,
     head_to_head: Option<(String, Crosstable)>,
     pairing: String,
@@ -204,10 +203,7 @@ fn placement(fen: &str) -> String {
 impl Live {
     pub(crate) fn new(cx: &mut App) -> Live {
         Live {
-            frame: None,
-            frame_at: Instant::now(),
-            ply: None,
-            flipped: false,
+            game: WatchedGame::new(Instant::now()),
             board: cx.new(|_| {
                 ChessBoard::new(BoardState::shown(
                     "8/8/8/8/8/8/8/8 w",
@@ -222,19 +218,9 @@ impl Live {
         }
     }
 
-    pub(crate) fn clear(&mut self) {
-        self.frame = None;
-        self.ply = None;
-    }
-
     pub(crate) fn set_frame(&mut self, frame: WatchFrame, cx: &mut Context<WatchPage>) {
-        if self.frame.as_ref().map(|old| &old.game_id) != Some(&frame.game_id) {
-            self.ply = None;
-            self.flipped = false;
-        }
         let pairing = format!("{}|{}", frame.white.name, frame.black.name);
-        self.frame = Some(frame);
-        self.frame_at = Instant::now();
+        self.game.show(frame, Instant::now());
         if pairing != self.pairing {
             self.pairing = pairing.clone();
             self.head_to_head = None;
@@ -270,97 +256,28 @@ impl Live {
         .detach();
     }
 
-    pub(crate) fn freeze_clock(&mut self) {
-        let elapsed = self.frame_at.elapsed().as_secs_f64();
-        if let Some(frame) = &mut self.frame
-            && !frame.finished
-            && frame.last_move.is_some()
-        {
-            let clock = if kchess_domain::rules::fen_turn(&frame.fen) == Color::Black {
-                &mut frame.black_clock
-            } else {
-                &mut frame.white_clock
-            };
-            if let Some(left) = clock {
-                *left = (*left - elapsed).max(0.);
-            }
-        }
-        self.frame_at = Instant::now();
-    }
-
-    fn setup(&self) -> Option<Setup> {
-        let frame = self.frame.as_ref()?;
-        let fen = frame.start_fen.clone()?;
-        let variant = frame.variant.known()?;
-        frame.moves.is_some().then_some(Setup { variant, fen })
-    }
-
-    fn moves(&self) -> Vec<String> {
-        if self.setup().is_none() {
-            return Vec::new();
-        }
-        self.frame
-            .as_ref()
-            .and_then(|frame| frame.moves.clone())
-            .unwrap_or_default()
-    }
-
-    fn behind(&self) -> u32 {
-        if self.setup().is_none() {
-            return 0;
-        }
-        self.frame
-            .as_ref()
-            .and_then(|frame| frame.moves_behind)
-            .unwrap_or(0)
-    }
-
-    fn end(&self) -> usize {
-        self.moves().len() + usize::from(self.behind() > 0)
-    }
-
-    fn shown_ply(&self) -> usize {
-        let end = self.end();
-        self.ply.unwrap_or(end).min(end)
-    }
-
-    fn browsing(&self) -> bool {
-        self.setup().is_some() && self.ply.is_some() && self.shown_ply() < self.end()
-    }
-
-    fn orientation(&self) -> Color {
-        let side = self
-            .frame
-            .as_ref()
-            .map_or(Color::White, |frame| frame.orientation);
-        if self.flipped { !side } else { side }
-    }
-
-    fn select(&mut self, ply: usize) {
-        self.ply = (ply < self.end()).then_some(ply);
-    }
-
     pub(crate) fn redraw(&mut self, cx: &mut App) {
-        let Some(frame) = &self.frame else {
+        let Some(frame) = self.game.frame() else {
             return;
         };
-        let orientation = self.orientation();
+        let orientation = self.game.orientation();
         let fen = frame.fen.as_str();
         let crazyhouse = frame.variant == Variant::Crazyhouse;
-        let moves = self.moves();
+        let moves = self.game.moves();
         let replayed = self
+            .game
             .setup()
             .map(|setup| (setup, moves.len()))
-            .filter(|_| self.browsing() || crazyhouse)
+            .filter(|_| self.game.browsing() || crazyhouse)
             .map(|(setup, live)| {
-                let ply = if self.browsing() {
-                    self.shown_ply()
+                let ply = if self.game.browsing() {
+                    self.game.shown_ply()
                 } else {
                     live
                 };
-                view::board_state(&setup, &moves, ply, orientation, None)
+                view::board_state(&setup, moves, ply, orientation, None)
             })
-            .filter(|state| self.browsing() || placement(&state.fen) == placement(fen));
+            .filter(|state| self.game.browsing() || placement(&state.fen) == placement(fen));
         let state = replayed.unwrap_or_else(|| {
             let mut state = BoardState::shown(
                 fen,
@@ -378,41 +295,26 @@ impl Live {
     }
 
     pub(crate) fn steps(&self) -> Option<(usize, usize)> {
-        self.frame.as_ref()?;
-        self.setup()?;
-        Some((self.shown_ply(), self.end()))
+        self.game.frame()?;
+        self.game.setup()?;
+        Some((self.game.shown_ply(), self.game.end()))
     }
 
     pub(crate) fn go_to(&mut self, ply: usize, cx: &mut App) {
-        self.select(ply);
+        self.game.select(ply);
         self.redraw(cx);
     }
 
-    pub(super) fn clock(&self, color: Color, connected: bool) -> Option<(String, bool)> {
-        let frame = self.frame.as_ref()?;
-        let base = if color == Color::White {
-            frame.white_clock
-        } else {
-            frame.black_clock
-        }?;
-        let running = connected
-            && !frame.finished
-            && kchess_domain::rules::fen_turn(&frame.fen) == color
-            && frame.last_move.is_some();
-        let elapsed = if running {
-            self.frame_at.elapsed().as_secs_f64()
-        } else {
-            0.
-        };
-        let millis = (base - elapsed).max(0.) * 1000.;
-        Some((format_clock(millis), running))
+    pub(super) fn clock(&self, color: Color) -> Option<(String, bool)> {
+        let (left, running) = self.game.clock(color, Instant::now())?;
+        Some((format_clock(left.as_secs_f64() * 1000.), running))
     }
 
     fn crosstable(&self) -> Option<CrossRows> {
-        let (Some((_, table)), Some(frame)) = (&self.head_to_head, &self.frame) else {
+        let (Some((_, table)), Some(frame)) = (&self.head_to_head, self.game.frame()) else {
             return None;
         };
-        let bottom = self.orientation();
+        let bottom = self.game.orientation();
         let matchup = table.matchup.as_ref().filter(|today| today.nb_games > 0);
         let row = |side: Color| {
             let player = player_of(&frame.white, &frame.black, side);
@@ -433,7 +335,7 @@ impl Live {
     }
 
     pub(crate) fn past_games(&mut self, cx: &mut App, palette: &Palette) -> Option<AnyElement> {
-        let previous = self.frame.as_ref()?.previous.clone()?;
+        let previous = self.game.frame()?.previous.clone()?;
         self.past
             .retain(|id, _| previous.iter().any(|entry| entry.game_id == *id));
         if previous.is_empty() {
@@ -523,7 +425,7 @@ impl Live {
 impl WatchPage {
     fn live_banner(&self, frame: &WatchFrame, palette: &Palette, cx: &Context<Self>) -> Div {
         let finished = frame.finished;
-        let browsing = self.live.browsing();
+        let browsing = self.live.game.browsing();
         let info = info_line(frame, &self.channels);
         let banner_icon = if finished {
             icon("flag")
@@ -552,7 +454,7 @@ impl WatchPage {
                     .icon(icon("radio"))
                     .label(text::watch::BACK_TO_LIVE)
                     .on_click(cx.listener(|this, _, _, cx| {
-                        this.live.ply = None;
+                        this.live.game.back_to_live();
                         this.live.redraw(cx);
                         cx.notify();
                     }))
@@ -629,7 +531,7 @@ impl WatchPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let Some(frame) = self.live.frame.clone() else {
+        let Some(frame) = self.live.game.frame().cloned() else {
             return div().into_any_element();
         };
         let palette = &{ *cx.global::<Palette>() };
@@ -641,11 +543,11 @@ impl WatchPage {
             .live
             .crosstable()
             .map(|table| head_to_head(&table, palette));
-        let setup = self.live.setup();
-        let moves = self.live.moves();
+        let setup = self.live.game.setup();
+        let moves = self.live.game.moves();
         let sans = setup
             .as_ref()
-            .map(|setup| view::sans(setup, &moves))
+            .map(|setup| view::sans(setup, moves))
             .unwrap_or_default();
         let empty = moves_placeholder(&frame);
         let moves_retry = self.moves_retry(&frame, palette, cx);
@@ -667,7 +569,7 @@ impl WatchPage {
                             "watch-moves",
                             widgets::MoveSheet {
                                 sans: &sans,
-                                shown: self.live.shown_ply(),
+                                shown: self.live.game.shown_ply(),
                                 first: setup.as_ref().map(view::first_move).unwrap_or_default(),
                             },
                             empty,
@@ -678,11 +580,11 @@ impl WatchPage {
                         .into_any_element()
                     })),
             )
-            .children(behind_hint(self.live.behind(), palette))
+            .children(behind_hint(self.live.game.behind(), palette))
             .children(self.chat_section(palette))
             .child(widgets::move_controls(
-                self.live.shown_ply(),
-                self.live.end(),
+                self.live.game.shown_ply(),
+                self.live.game.end(),
                 select,
                 widgets::TurnButton::Flip(flip),
             ))
@@ -708,7 +610,7 @@ impl WatchPage {
             super::Tab::Simuls => self.simuls_list(cx, &palette),
             _ => self.channel_list(cx, &palette),
         };
-        if self.live.frame.is_none() || self.layout.is_stacked() {
+        if self.live.game.frame().is_none() || self.layout.is_stacked() {
             return list.into_any_element();
         }
         let board_size = self
@@ -720,8 +622,7 @@ impl WatchPage {
 
     pub(super) fn render_live_face(&mut self, color: Color, cx: &mut Context<Self>) -> AnyElement {
         let palette = *cx.global::<Palette>();
-        let connected = self.phase == Some(WatchPhase::Connected);
-        let shown = self.live.clock(color, connected);
+        let shown = self.live.clock(color);
         match shown {
             Some((text, running)) => {
                 widgets::clock(color, text.into(), running, &palette).into_any_element()
@@ -743,7 +644,7 @@ impl WatchPage {
             .child(list)
             .child(widgets::card(palette).flex_1().child(widgets::empty_state(
                 icon("tv"),
-                placeholder(self.target.is_some(), self.phase),
+                placeholder(self.target.is_some(), self.live.game.phase()),
                 text::watch::A_GAME_SHOWN_HERE_FOLLOWS_THE,
                 palette,
             )))
@@ -756,12 +657,11 @@ impl WatchPage {
         cx: &mut Context<Self>,
         palette: &Palette,
     ) -> AnyElement {
-        let Some(frame) = self.live.frame.clone() else {
+        let Some(frame) = self.live.game.frame().cloned() else {
             return self.live_empty(window, cx, palette);
         };
         let set = crate::settings::frontend(cx).piece_set.clone();
-        let connected = self.phase == Some(WatchPhase::Connected);
-        let orientation = self.live.orientation();
+        let orientation = self.live.game.orientation();
         let fen = frame.fen.clone();
         let crazyhouse = frame.variant == Variant::Crazyhouse;
         let turn = kchess_domain::rules::fen_turn(&frame.fen);
@@ -801,7 +701,7 @@ impl WatchPage {
             let ix = usize::from(color == Color::Black);
             let clock = self
                 .live
-                .clock(color, connected)
+                .clock(color)
                 .map(|_| self.live_faces[ix].clone().into_any_element());
             widgets::player_line(identity, None, clock)
         };
@@ -865,7 +765,7 @@ impl WatchPage {
                 Vec::new()
             };
         }
-        let Some(frame) = &self.live.frame else {
+        let Some(frame) = self.live.game.frame() else {
             return Vec::new();
         };
         let mut actions = vec![Action::Flip];
@@ -888,7 +788,7 @@ impl WatchPage {
                 cx.notify();
             }
             Action::Flip => {
-                self.live.flipped = !self.live.flipped;
+                self.live.game.flip();
                 self.live.redraw(cx);
                 cx.notify();
             }
@@ -900,26 +800,31 @@ impl WatchPage {
     }
 
     fn analyse(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(frame) = self.live.frame.clone() else {
+        let Some(frame) = self.live.game.frame().cloned() else {
             return;
         };
-        let orientation = self.live.orientation();
+        let orientation = self.live.game.orientation();
         let origin = GameOrigin {
             game_id: Some(frame.game_id.clone()),
             ..origin_of(&frame.white, &frame.black)
         };
-        if let Some(setup) = self.live.setup().filter(|_| self.live.behind() == 0) {
+        if let Some(setup) = self
+            .live
+            .game
+            .setup()
+            .filter(|_| self.live.game.behind() == 0)
+        {
             let pgn = kchess_domain::pgn::setup_pgn(
                 setup.variant,
                 &setup.fen,
-                &self.live.moves(),
+                self.live.game.moves(),
                 &[
                     (text::SIDE_WHITE.as_str(), &frame.white.name),
                     (text::SIDE_BLACK.as_str(), &frame.black.name),
                 ],
             );
             if let Ok(pgn) = pgn {
-                let ply = self.live.shown_ply();
+                let ply = self.live.game.shown_ply();
                 window.defer(cx, move |window, cx| {
                     kchess_ui_board::analysis::open(
                         kchess_ui_board::analysis::Open::Pgn {
@@ -1111,7 +1016,7 @@ fn select_live_ply(
 ) -> impl Fn(usize, &mut Window, &mut App) + Clone + 'static {
     move |ply: usize, _: &mut Window, cx: &mut App| {
         page.update(cx, |page, cx| {
-            page.live.select(ply);
+            page.live.game.select(ply);
             page.live.redraw(cx);
             cx.notify();
         })
@@ -1123,7 +1028,7 @@ fn flip_live(flip_page: WeakEntity<WatchPage>) -> widgets::ClickHandler {
     Box::new(move |_, _, cx| {
         flip_page
             .update(cx, |page, cx| {
-                page.live.flipped = !page.live.flipped;
+                page.live.game.flip();
                 page.live.redraw(cx);
                 cx.notify();
             })

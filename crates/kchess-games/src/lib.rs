@@ -21,6 +21,7 @@ pub mod puzzle;
 pub mod rush;
 #[cfg(any(test, feature = "test-support"))]
 pub mod sim;
+pub mod watch;
 
 use kchess_domain::color::ColorChoice;
 use shakmaty::Color;
