@@ -10,17 +10,16 @@ use crate::js;
 
 pub const INITIAL_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
-pub(crate) fn repetition_key(fen: &str) -> &str {
-    let mut seen = 0;
-    for (index, byte) in fen.bytes().enumerate() {
-        if byte == b' ' {
-            seen += 1;
-            if seen == 4 {
-                return &fen[..index];
-            }
-        }
-    }
-    fen
+pub(crate) fn repetition_key(fen: &str) -> String {
+    let fields: Vec<&str> = fen.split(' ').collect();
+    let checks_left = fields.iter().skip(4).find(|field| field.contains('+'));
+    fields
+        .iter()
+        .take(4)
+        .chain(checks_left)
+        .copied()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 pub(crate) struct Repetitions(std::collections::HashMap<String, u32>);
@@ -33,7 +32,7 @@ impl Repetitions {
     }
 
     pub(crate) fn reached(&mut self, fen: &str) -> bool {
-        let count = self.0.entry(repetition_key(fen).to_string()).or_insert(0);
+        let count = self.0.entry(repetition_key(fen)).or_insert(0);
         *count += 1;
         *count >= 3
     }
