@@ -1,4 +1,4 @@
-use kchess_contracts::check::{SettingsFilePath, check};
+use kchess_contracts::check::{EnginePath, SettingsFilePath, check};
 use kchess_contracts::core_api::SettingsApi;
 use kchess_contracts::setting_key::SettingKey;
 use kchess_contracts::types::{AppData, CoreSettings, Settings};
@@ -23,6 +23,13 @@ impl SettingsApi for Core {
         let _writing = self.settings_writes.lock().await;
         let mut merged = self.get_settings().await?.into_inner();
         merged.core = settings.into_inner();
+        Ok(self.persist_settings(Settings::new(merged)?).await?.core())
+    }
+
+    async fn save_engine_path(&self, path: EnginePath) -> Result<CoreSettings> {
+        let _writing = self.settings_writes.lock().await;
+        let mut merged = self.get_settings().await?.into_inner();
+        merged.core.engine_path = path.as_str().to_string();
         Ok(self.persist_settings(Settings::new(merged)?).await?.core())
     }
 
@@ -55,7 +62,10 @@ impl SettingsApi for Core {
         .map_err(|cause| {
             CoreError::caused_by(kchess_contracts::said::COULD_NOT_WRITE_THE_SETTINGS, cause)
         })?;
-        std::fs::write(path.as_str(), text).map_err(|cause| {
+        kchess_core_base::disk::replace_file(std::path::Path::new(path.as_str()), |out| {
+            out.write_all(text.as_bytes())
+        })
+        .map_err(|cause| {
             CoreError::caused_by(
                 kchess_contracts::said::COULD_NOT_SAVE_THE_SETTINGS_THERE,
                 cause,

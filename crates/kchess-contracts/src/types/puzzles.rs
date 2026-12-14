@@ -123,6 +123,8 @@ pub struct PuzzleAttemptInputFields {
     pub day: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wrong_moves: Option<Vec<PuzzleWrongMove>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
 }
 
 #[derive(Serialize, Debug, Clone, PartialEq, schemars::JsonSchema)]

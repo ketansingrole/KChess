@@ -138,6 +138,7 @@ mod editing;
 mod import;
 mod lookups;
 mod opens;
+mod reconnect;
 mod study;
 
 pub(crate) struct Board(kchess_ui_board::testing::PageWindow<AnalysisPage>);

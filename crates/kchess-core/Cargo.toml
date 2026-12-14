@@ -12,6 +12,7 @@ publish.workspace = true
 kchess-contracts.workspace = true
 # What every area stands on: tasks, clocks, network, downloads, host, secrets.
 kchess-core-base.workspace = true
+kchess-games.workspace = true
 # The services in crates of their own (`kchess-core-*`), named here under their old paths.
 kchess-core-store.workspace = true
 kchess-core-lichess.workspace = true

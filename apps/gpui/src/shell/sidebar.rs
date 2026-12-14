@@ -528,13 +528,11 @@ fn game_dot(mark: GameMark, cx: &App) -> Div {
 
 fn game_mark(cx: &App) -> Option<GameMark> {
     let online = crate::online::handle(cx).read(cx);
-    let live = online.phase == crate::online::Phase::Playing;
-    let my_turn = live && {
-        let moves = online.moves();
-        let setup = online.setup();
-        crate::game::view::turn(crate::game::view::position_at(setup, &moves, moves.len()).as_ref())
-            == online.color()
+    let live = match kchess_ui_app::online_game::facts(cx) {
+        Some(facts) => facts.phase == kchess_domain::online_game::model::GamePhase::Playing,
+        None => online.phase() == crate::online::Phase::Playing,
     };
+    let my_turn = crate::online::my_move(cx);
     let correspondence_turn = online
         .ongoing
         .iter()

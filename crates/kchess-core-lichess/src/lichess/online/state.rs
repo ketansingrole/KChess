@@ -15,6 +15,10 @@ use super::super::challenges::ChallengeInbox;
 use crate::host::Host;
 use crate::lichess::stream::Backoff;
 
+pub(crate) type Resuming = futures_util::future::Shared<
+    futures_util::future::BoxFuture<'static, kchess_contracts::error::Result<Option<Resumed>>>,
+>;
+
 pub(crate) const MAX_RECONNECTS: u32 = 6;
 pub(crate) const ONGOING_DEBOUNCE: Duration = Duration::from_millis(750);
 pub(crate) const PRESENCE_TTL: Duration = Duration::from_millis(4000);
@@ -53,6 +57,10 @@ pub(crate) struct State {
     pub(crate) pending_challenge: Option<String>,
     pub(crate) epoch: u64,
     pub(crate) resume_attempt: u64,
+    pub(crate) resuming: Option<(u64, Resuming)>,
+    pub(crate) reported:
+        kchess_contracts::types::Revised<Option<kchess_contracts::types::OnlineConnection>>,
+    pub(crate) game_reported: Option<kchess_contracts::types::OnlineConnection>,
     pub(crate) attach_generation: u64,
     pub(crate) attaching_account: String,
     pub(crate) attaching_game: String,
@@ -87,15 +95,79 @@ pub(crate) fn reports_live_game(phase: OnlinePhase, game_id: &str) -> bool {
 pub(crate) struct LiveGame {
     pub(crate) id: String,
     pub(crate) correspondence: bool,
+    pub(crate) plies: Option<u32>,
+    pub(crate) full: Option<kchess_domain::online_game::server::ServerEvent>,
+    pub(crate) state: Option<kchess_domain::online_game::server::ServerEvent>,
+    pub(crate) unconfirmed: bool,
+}
+
+impl LiveGame {
+    pub(crate) fn replay(
+        &self,
+        clock: Option<&kchess_domain::online_game::model::ClockReading>,
+    ) -> Option<kchess_domain::online_game::server::ServerEvent> {
+        use kchess_domain::online_game::server::ServerEvent;
+        let Some(ServerEvent::GameFull(full)) = &self.full else {
+            return None;
+        };
+        let mut full = full.clone();
+        if let Some(ServerEvent::GameState(state)) = &self.state {
+            full.state = Some(state.clone());
+        }
+        if let (Some(state), Some(clock)) = (&mut full.state, clock) {
+            state.wtime = Some(clock.white);
+            state.btime = Some(clock.black);
+        }
+        Some(ServerEvent::GameFull(full))
+    }
 }
 
 impl State {
+    pub(crate) fn attached(&self) -> Option<(Resumed, &LiveGame)> {
+        let game = self
+            .live
+            .as_ref()
+            .filter(|game| !game.unconfirmed && game.id == self.protected_game)?;
+        let streaming = [&self.controller, &self.game_controller]
+            .into_iter()
+            .all(|handle| {
+                handle
+                    .as_ref()
+                    .is_some_and(|handle| !handle.token.is_cancelled())
+            });
+        let connected = self.game_reported.as_ref().is_some_and(|report| {
+            matches!(
+                report.phase,
+                OnlinePhase::Connecting | OnlinePhase::Connected | OnlinePhase::Reconnecting
+            ) && report.game_id == game.id
+        });
+        let verified = !self.recovery_unverified && !self.accounts_unchecked;
+        (streaming && connected && verified && self.resuming.is_none()).then(|| {
+            let resumed = Resumed {
+                id: game.id.clone(),
+                account: self.protected_account.clone(),
+            };
+            (resumed, game)
+        })
+    }
+
     pub(crate) fn is_live(&self, id: &str) -> bool {
         self.live.as_ref().is_some_and(|game| game.id == id)
     }
 
     pub(crate) fn live_id(&self) -> &str {
         self.live.as_ref().map_or("", |game| game.id.as_str())
+    }
+
+    pub(crate) fn live_plies(&self, id: &str) -> Option<u32> {
+        self.live
+            .as_ref()
+            .filter(|game| game.id == id)
+            .and_then(|game| game.plies)
+    }
+
+    pub(crate) fn waiting_for_opponent(&self) -> bool {
+        self.live.is_none() && (self.game_controller.is_some() || self.pending_challenge.is_some())
     }
 
     pub(crate) fn realtime_live(&self) -> bool {
@@ -206,6 +278,12 @@ impl State {
             pending_challenge: None,
             epoch: 0,
             resume_attempt: 0,
+            resuming: None,
+            game_reported: None,
+            reported: kchess_contracts::types::Revised {
+                revision: 0,
+                value: None,
+            },
             attach_generation: 0,
             attaching_account: String::new(),
             attaching_game: String::new(),
@@ -246,6 +324,7 @@ pub(crate) struct Inner {
     pub(crate) state_hook: Mutex<Option<StateHook>>,
     pub(crate) state_hook_turn: Mutex<()>,
     pub(crate) assistance_reported: Mutex<Option<kchess_contracts::types::Assistance>>,
+    pub(crate) game: Mutex<kchess_domain::online_game::shared::Shared>,
 }
 
 #[derive(Clone)]

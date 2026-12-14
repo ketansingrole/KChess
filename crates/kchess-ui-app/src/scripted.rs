@@ -6,9 +6,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use futures::channel::oneshot;
 use gpui_kit::{App, AppContext as _};
-use kchess_contracts::calls::CoreCall;
-use kchess_contracts::types::{ProfileArea, ProfileChange};
+use kchess_contracts::calls::{CoreCall, WatchOnlineGame};
+use kchess_contracts::types::{GameFacts, ProfileArea, ProfileChange, Revised};
 use kchess_contracts::{CoreError, CoreEvent};
+use kchess_domain::online_game::shared::Shared;
 use serde_json::Value;
 
 use crate::core::{AppCore, ClientEvent, CoreBridge, CoreEvents};
@@ -26,6 +27,7 @@ struct Inner {
     calls: Vec<(&'static str, Vec<Value>)>,
     holding: HashMap<&'static str, Vec<oneshot::Sender<()>>>,
     unscripted: Vec<&'static str>,
+    online: Arc<Mutex<Shared>>,
 }
 
 impl Script {
@@ -90,6 +92,43 @@ impl Script {
     pub fn emit(&self, cx: &mut App, event: CoreEvent) {
         let events = cx.global::<AppCore>().events.clone();
         events.update(cx, |_, cx| cx.emit(ClientEvent::Event(event)));
+    }
+
+    pub fn emit_online(&self, cx: &mut App, event: CoreEvent) {
+        self.share_online(cx, |game| match &event {
+            CoreEvent::OnlineEvent(event) => game.event(event, 0.),
+            CoreEvent::OnlineState(report) => game.report(report, 0.),
+            _ => None,
+        });
+        self.emit(cx, event);
+    }
+
+    pub fn share_online(
+        &self,
+        cx: &mut App,
+        step: impl FnOnce(&mut Shared) -> Option<(u64, GameFacts)>,
+    ) {
+        let online = self.inner().online.clone();
+        let told = step(&mut kchess_host::lock(&online));
+        if let Some((revision, value)) = told {
+            self.emit(
+                cx,
+                CoreEvent::OnlineGameRevised(Box::new(Revised { revision, value })),
+            );
+        }
+    }
+
+    pub fn answer_online_game(&self) -> &Script {
+        let online = self.inner().online.clone();
+        self.on::<WatchOnlineGame>(move |_| {
+            let (revision, value) = kchess_host::lock(&online).at(0.);
+            Ok(Revised { revision, value })
+        })
+    }
+
+    pub fn restart_online_game(&self) {
+        let online = self.inner().online.clone();
+        *kchess_host::lock(&online) = Shared::new();
     }
 
     pub fn changed_elsewhere(&self, cx: &mut App, areas: Vec<ProfileArea>) {

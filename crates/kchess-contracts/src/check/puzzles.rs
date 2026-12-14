@@ -321,6 +321,8 @@ struct SentAttempt {
     day: String,
     #[serde(rename = "wrongMoves")]
     wrong_moves: Option<Vec<SentWrongMove>>,
+    #[serde(default)]
+    key: Option<String>,
 }
 
 impl TryFrom<Value> for PuzzleAttemptInput {
@@ -372,9 +374,11 @@ impl TryFrom<Value> for PuzzleAttemptInput {
                 uci(&entry.uci)?;
             }
         }
+        save_key(sent.key.as_deref(), MSG)?;
         let SentAttempt {
             puzzle,
             wrong_moves,
+            key,
             ..
         } = sent;
         Ok(PuzzleAttemptInput(PuzzleAttemptInputFields {
@@ -407,6 +411,7 @@ impl TryFrom<Value> for PuzzleAttemptInput {
                     })
                     .collect()
             }),
+            key,
         }))
     }
 }
@@ -440,6 +445,23 @@ struct SentRun {
     variant: String,
     score: f64,
     detail: crate::types::RunDetail,
+    #[serde(default)]
+    key: Option<String>,
+}
+
+pub(crate) fn save_key(key: Option<&str>, msg: Option<crate::said::Said>) -> Result<(), Refusal> {
+    let Some(key) = key else {
+        return Ok(());
+    };
+    ensure(
+        (1..=64).contains(&key.len())
+            && key
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-'),
+        msg,
+        "key",
+        || "letters, digits and hyphens".into(),
+    )
 }
 
 impl TryFrom<Value> for RunInput {
@@ -478,12 +500,14 @@ impl TryFrom<Value> for RunInput {
                 RunDetailValue::Flag(_) => {}
             }
         }
-        max_items(&sent.detail.0, 20, msg, "")?;
+        max_items(&sent.detail.0, 20, msg.clone(), "")?;
+        save_key(sent.key.as_deref(), msg)?;
         Ok(RunInput(RunInputFields {
             kind: wire(sent.kind)?,
             variant: sent.variant,
             score: sent.score,
             detail: sent.detail,
+            key: sent.key,
         }))
     }
 }

@@ -141,3 +141,72 @@ async fn a_position_the_tables_on_disk_do_not_cover_is_left_to_lichess() {
             .is_none()
     );
 }
+
+fn served(dir: &tempfile::TempDir, base: String) -> Tablebases {
+    Tablebases::new(
+        TestHost::quiet(),
+        Arc::new(Unmetered),
+        dir.path().to_path_buf(),
+        base,
+        fixture_files(),
+    )
+}
+
+#[tokio::test]
+async fn a_download_whose_source_changed_is_refused_and_keeps_what_was_there() {
+    let (dir, _) = installed(fixture_files());
+    let missing = "KQvK.rtbw";
+    std::fs::remove_file(dir.path().join(missing)).unwrap();
+    let kept: Vec<(String, Vec<u8>)> = fixture_files()
+        .into_iter()
+        .filter(|file| file.name != missing)
+        .map(|file| {
+            let bytes = std::fs::read(dir.path().join(&file.name)).unwrap();
+            (file.name, bytes)
+        })
+        .collect();
+    let mut altered = std::fs::read(fixtures().join(missing)).unwrap();
+    let middle = altered.len() / 2;
+    altered[middle] ^= 0xff;
+    let fixture = kchess_testkit::loopback::serve(move |_| {
+        kchess_testkit::loopback::Reply::Bytes(200, Vec::new(), altered.clone())
+    })
+    .await;
+
+    let refused = served(&dir, fixture.base.clone())
+        .install(|_| {})
+        .await
+        .expect_err("a changed file is refused");
+    assert_eq!(refused.said, MISMATCH);
+    assert!(!dir.path().join(missing).exists());
+    for (name, bytes) in kept {
+        assert_eq!(
+            std::fs::read(dir.path().join(&name)).unwrap(),
+            bytes,
+            "{name}"
+        );
+    }
+    let parts = std::fs::read_dir(dir.path())
+        .unwrap()
+        .filter(|entry| {
+            entry
+                .as_ref()
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .ends_with(".part")
+        })
+        .count();
+    assert_eq!(parts, 0);
+
+    let original = std::fs::read(fixtures().join(missing)).unwrap();
+    let good = kchess_testkit::loopback::serve(move |_| {
+        kchess_testkit::loopback::Reply::Bytes(200, Vec::new(), original.clone())
+    })
+    .await;
+    served(&dir, good.base.clone())
+        .install(|_| {})
+        .await
+        .expect("the unchanged file installs");
+    assert!(dir.path().join(missing).exists());
+}

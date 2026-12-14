@@ -65,7 +65,7 @@ mod train_view;
 
 use panel::status_panel;
 use themes::*;
-use train::{Settle, as_contract, train_theme};
+use train::{Settle, train_theme};
 
 use crate::widgets::Pressable as _;
 use crate::widgets::{Choice, Pill, Tone};
@@ -272,7 +272,7 @@ impl PuzzlesPage {
             page.update(cx, |page, cx| {
                 let record = page.session.invalidate(&local_day()).record?;
                 let save = cx.global::<AppCore>().request(calls::RecordPuzzleAttempt {
-                    attempt: as_contract(&record).ok()?,
+                    attempt: train::keyed(&record).ok()?,
                 });
                 Some(
                     Box::pin(async move { save.await.map(|_| ()).map_err(|cause| cause.message) })

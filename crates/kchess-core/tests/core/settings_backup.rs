@@ -48,3 +48,46 @@ async fn settings_are_backed_up_and_restored() {
     );
     core.close().await;
 }
+
+#[tokio::test]
+async fn choosing_the_engine_keeps_a_desktop_change_saved_in_between() {
+    let (profile, files) = (
+        tempfile::tempdir().expect("profile"),
+        tempfile::tempdir().expect("files"),
+    );
+    let core =
+        Core::open(Config::new(profile.path().to_path_buf()), support::host()).expect("opens");
+    let read_before_choosing = core.call("settings", vec![]).await.expect("reads");
+    let mut desktop = core.call("desktopSettings", vec![]).await.expect("reads");
+    let cloud_eval = !read_before_choosing["cloudEval"].as_bool().expect("a flag");
+    desktop["cloudEval"] = json!(cloud_eval);
+    core.call("saveDesktopSettings", vec![desktop])
+        .await
+        .expect("saves");
+    let engine = files.path().join("stockfish");
+    std::fs::write(&engine, b"").expect("writes");
+    let engine = json!(engine.to_string_lossy());
+    core.call("trustEnginePath", vec![engine.clone()])
+        .await
+        .expect("trusts");
+
+    let saved = core
+        .call("saveEnginePath", vec![engine.clone()])
+        .await
+        .expect("saves the engine");
+
+    assert_eq!(saved["enginePath"], engine);
+    assert_eq!(saved["cloudEval"], json!(cloud_eval));
+    let stored = core.call("settings", vec![]).await.expect("reads");
+    assert_eq!(stored, saved);
+    let untrusted = files.path().join("other");
+    let refused = core
+        .call("saveEnginePath", vec![json!(untrusted.to_string_lossy())])
+        .await
+        .expect_err("an untrusted engine");
+    assert_eq!(
+        refused.said,
+        kchess_contracts::said::CHOOSE_THE_STOCKFISH_EXECUTABLE_WITH_THE_FILE
+    );
+    core.close().await;
+}

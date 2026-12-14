@@ -1,12 +1,12 @@
+use crate::core::Events;
 use kchess_contracts::calls;
 use kchess_contracts::check::PuzzleId;
 use kchess_contracts::types::Puzzle;
 use kchess_domain::position::{play_san, play_uci};
 use kchess_domain::rules::setup_start;
 use kchess_games::puzzle::OnBoard;
-use tokio::sync::mpsc::UnboundedReceiver;
 
-use crate::core::{ClientEvent, CoreClient};
+use crate::core::CoreClient;
 use crate::wait::{Next, Wait};
 
 pub struct Solving {
@@ -134,7 +134,7 @@ pub fn named(word: &str) -> String {
 
 pub async fn interactive(
     core: &CoreClient,
-    events: &mut UnboundedReceiver<ClientEvent>,
+    events: &mut Events,
     id: Option<&str>,
 ) -> Result<(), String> {
     let puzzle = match id {

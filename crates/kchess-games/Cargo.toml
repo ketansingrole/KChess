@@ -16,5 +16,8 @@ shakmaty.workspace = true
 getrandom = "0.4"
 kchess-hack = { version = "0.1", path = "../kchess-hack" }
 
+[features]
+test-support = []
+
 [lints]
 workspace = true

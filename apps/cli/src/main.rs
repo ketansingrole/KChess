@@ -18,10 +18,10 @@ mod review;
 mod wait;
 
 use kchess_contracts::calls;
-use kchess_contracts::check::{Fen, GameId, LichessId, NotificationId, StudyId};
+use kchess_contracts::check::{EnginePath, Fen, GameId, LichessId, NotificationId, StudyId};
 use kchess_contracts::types::{
-    AnalysisReason, AnalysisRequest, AnalysisRequestFields, CoreSettings, LookupOptions,
-    LookupOptionsFields, PositionLookupKind, WatchPhase, WatchTarget, WatchTargetFields,
+    AnalysisReason, AnalysisRequest, AnalysisRequestFields, LookupOptions, LookupOptionsFields,
+    PositionLookupKind, WatchPhase, WatchTarget, WatchTargetFields,
 };
 use kchess_domain::variant::Variant;
 use std::path::PathBuf;
@@ -58,7 +58,7 @@ commands! {
         "" => "Print the library as JSON",
     }
     Status "status" [] {
-        "" => "Print account and engine status",
+        "" => "Print account, engine and online game status",
     }
     Login "login" [] {
         "" => "Connect a Lichess account in your browser",
@@ -337,11 +337,9 @@ async fn with_core(
                 path: engine.clone(),
             })
             .await?;
-            let mut settings = core.request(calls::StoredSettings {}).await?.into_inner();
-            settings.engine_path = engine;
             core.request(calls::build(|| {
-                Ok(calls::SaveSettings {
-                    settings: CoreSettings::new(settings)?,
+                Ok(calls::SaveEnginePath {
+                    path: EnginePath::new(engine)?,
                 })
             }))
             .await?;
@@ -351,7 +349,12 @@ async fn with_core(
             Command::Status => {
                 let data = core.request(calls::LoadData {}).await?;
                 let engine = core.request(calls::EngineStatus { variant: None }).await?;
-                print_json(&Status { data, engine });
+                let online_game = core.request(calls::WatchOnlineGame {}).await?.value;
+                print_json(&Status {
+                    data,
+                    engine,
+                    online_game,
+                });
             }
             Command::Login => {
                 print_json(&core.request(calls::ConnectLichess {}).await?);
@@ -438,7 +441,7 @@ async fn call_method(core: &CoreClient, rest: &[String]) -> Result<(), String> {
 
 async fn analyze(
     core: &CoreClient,
-    events: &mut tokio::sync::mpsc::UnboundedReceiver<core::ClientEvent>,
+    events: &mut crate::core::Events,
     rest: &[String],
 ) -> Result<(), String> {
     let request = analysis_request("analyze", rest)?;
@@ -478,7 +481,7 @@ async fn analyze(
 
 async fn watch(
     core: &CoreClient,
-    events: &mut tokio::sync::mpsc::UnboundedReceiver<core::ClientEvent>,
+    events: &mut crate::core::Events,
     rest: &[String],
 ) -> Result<(), String> {
     let target = watch_target(rest)?;
@@ -602,10 +605,7 @@ fn watch_target(words: &[String]) -> Result<Watched, String> {
         })
 }
 
-async fn watch_frames(
-    events: &mut tokio::sync::mpsc::UnboundedReceiver<core::ClientEvent>,
-    session: u64,
-) -> Result<(), String> {
+async fn watch_frames(events: &mut crate::core::Events, session: u64) -> Result<(), String> {
     let mut wait = Wait::new(events);
     loop {
         match wait.next().await {
@@ -808,9 +808,11 @@ fn opening_name(words: &[String]) -> Result<OpeningOutput, String> {
 }
 
 #[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 struct Status {
     data: kchess_contracts::types::AppData,
     engine: kchess_contracts::types::EngineStatus,
+    online_game: kchess_contracts::types::GameFacts,
 }
 
 #[derive(serde::Serialize, Debug, PartialEq)]

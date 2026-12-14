@@ -53,8 +53,8 @@ use kchess_contracts::Level;
 use kchess_ui::text;
 use kchess_ui::{dates, motion, quick_pick};
 use kchess_ui_app::{
-    accounts, lichess_engines, log, network, played, prefs, quit, reviews, settings, slow_calls,
-    studies, timer,
+    accounts, jobs, lichess_engines, log, network, played, prefs, quit, reviews, settings,
+    slow_calls, studies, timer,
 };
 use kchess_ui_board::{ai, export, game, sound, voice, widgets};
 use kchess_ui_data::{game_db, player_search, puzzle_db};
@@ -167,12 +167,14 @@ fn start_models(profile: startup::Profile, cx: &mut App) {
     accounts::init(cx);
     ai::init(cx);
     lichess_engines::init(cx);
+    jobs::init(cx);
     puzzle_db::init(cx);
     kchess_ui_data::downloads::handle(cx);
     game_db::init(cx);
     updates::init(cx);
     sound::init(cx);
     network::init(cx);
+    kchess_ui_app::online_game::init(cx);
     cx.set_global(pages::online::host::Alerts {
         desktop: |kind, title, body, cx| {
             notifications::desktop(kind, title, body, cx);

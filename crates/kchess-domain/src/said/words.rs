@@ -824,6 +824,7 @@ said! {
     const TOKENS_IS_NOT_AN_OBJECT = "core-tokens-is-not-an-object";
     const TOO_MANY_BROADCAST_ALERTS = "core-too-many-broadcast-alerts";
     const TOO_MANY_BROADCAST_ALERTS_REMOVE_ONE_FIRST = "core-too-many-broadcast-alerts-remove-one-first";
+    const TOO_MANY_CALLS_WAIT_FOR_THE_CORE_RETRY = "core-too-many-calls-wait-for-the-core-retry";
     const TOO_MANY_ENGINES_ARE_REGISTERED = "core-too-many-engines-are-registered";
     const TOO_MANY_GAMES = "core-too-many-games";
     const TOO_MANY_JOINED_TOURNAMENTS = "core-too-many-joined-tournaments";

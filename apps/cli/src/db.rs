@@ -6,11 +6,11 @@ use kchess_contracts::types::{
     PlayerGamesFields, Speed,
 };
 
-use crate::core::{ClientEvent, CoreClient, CoreEvent, absolute};
+use crate::core::{CoreClient, CoreEvent, absolute};
 use crate::wait::{Next, Wait};
 use crate::{print, print_json};
 
-type ClientEvents = tokio::sync::mpsc::UnboundedReceiver<ClientEvent>;
+type ClientEvents = crate::core::Events;
 
 #[derive(Debug, PartialEq)]
 pub enum Db {

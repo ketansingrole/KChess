@@ -1,18 +1,21 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use kchess_contracts::types::ReviewSource;
+use kchess_contracts::types::{JobKind, JobOwner, ReviewSource};
+use tokio::task::AbortHandle;
 
 use super::background::background_block;
 use super::pump::{close_engine, host_log, host_of, send_status};
 use super::request::empty_review;
 use super::scores::{has_score, settled, tablebase_evals};
 use super::search::{open_engine, search};
+use super::service::cancel_key;
 use super::{
     FULL_DEPTH, FULL_MS, Job, Pause, QUICK_DEPTH, QUICK_MS, ReviewFailure, ReviewProgress,
     SAVE_EVERY, Shared, StoredReview,
 };
 use crate::host::Level;
+use crate::jobs::Ticket;
 use crate::tasks::lock;
 use kchess_contracts::error::Result;
 
@@ -56,10 +59,95 @@ pub(super) async fn should_yield(s: &Arc<Shared>, job: &Job) -> Result<bool> {
     Ok(background_block(s).await?.is_some())
 }
 
+pub(super) struct Listing {
+    ticket: Ticket,
+    watcher: AbortHandle,
+}
+
+enum Ended {
+    Yielded,
+    Done(Result<()>),
+}
+
+pub(super) fn listed(s: &Arc<Shared>, job: &Arc<Job>) {
+    let Some(jobs) = s.jobs.get() else {
+        return;
+    };
+    let mut listing = lock(&job.listing);
+    if listing.is_some() {
+        return;
+    }
+    let ticket = jobs.admit(JobKind::Review, JobOwner::Profile);
+    let stopped = ticket.when_cancelled();
+    let shared = Arc::downgrade(s);
+    let reviewed = Arc::downgrade(job);
+    let watcher = crate::tasks::spawn(async move {
+        stopped.await;
+        if let (Some(shared), Some(job)) = (shared.upgrade(), reviewed.upgrade()) {
+            cancel_key(&shared, &job.key);
+        }
+    })
+    .abort_handle();
+    *listing = Some(Listing { ticket, watcher });
+}
+
+fn started(job: &Job) -> bool {
+    lock(&job.listing)
+        .as_ref()
+        .is_none_or(|listing| listing.ticket.start())
+}
+
+fn reported(job: &Job, done: usize, total: usize) {
+    if let Some(listing) = lock(&job.listing).as_ref() {
+        listing.ticket.progress(done as u64, Some(total as u64));
+    }
+}
+
+fn settle(s: &Shared, job: &Arc<Job>, ended: Ended) {
+    let requeued = lock(&s.state)
+        .asked
+        .iter()
+        .any(|queued| Arc::ptr_eq(queued, job));
+    let mut listing = lock(&job.listing);
+    if requeued && !job.cancelled.load(Ordering::SeqCst) {
+        if let Some(listing) = listing.as_ref() {
+            listing.ticket.wait();
+        }
+        return;
+    }
+    let Some(Listing { ticket, watcher }) = listing.take() else {
+        return;
+    };
+    watcher.abort();
+    if job.cancelled.load(Ordering::SeqCst) {
+        if let Some(jobs) = s.jobs.get() {
+            jobs.cancel(ticket.id());
+        }
+        ticket.finish(&Err(crate::tasks::aborted()));
+        return;
+    }
+    match ended {
+        Ended::Yielded => drop(ticket),
+        Ended::Done(result) => {
+            ticket.finish(&result);
+        }
+    }
+}
+
 pub(super) async fn run(s: &Arc<Shared>, job: Arc<Job>) {
     if host_of(s).is_none() {
         return;
     }
+    listed(s, &job);
+    if !started(&job) {
+        return;
+    }
+    let ended = review(s, &job).await;
+    settle(s, &job, ended);
+}
+
+async fn review(s: &Arc<Shared>, job: &Arc<Job>) -> Ended {
+    let job = Arc::clone(job);
     lock(&s.state).running = Some(Arc::clone(&job));
     let mut review = match s.storage.read_review(&job.key).await {
         Ok(Some(stored)) => stored,
@@ -80,88 +168,103 @@ pub(super) async fn run(s: &Arc<Shared>, job: Arc<Job>) {
                 drop(state);
                 send_status(s);
             }
-            return;
+            return Ended::Done(Err(cause));
         }
     };
     if review.source == ReviewSource::Lichess && review.complete {
         lock(&s.state).running = None;
-        return;
+        return Ended::Done(Ok(()));
     }
-    if let Err(cause) = run_job(s, &job, &mut review).await {
-        let search_aborted = lock(&s.state)
-            .search
-            .as_ref()
-            .is_some_and(|(_, token)| token.is_cancelled())
-            && s.engine.healthy();
-        let interrupted = job.cancelled.load(Ordering::SeqCst) || cause.aborted || search_aborted;
-        if interrupted {
-            host_log(
-                s,
-                Level::Debug,
-                &format!("Review interrupted: {} {cause}", job.key),
-            );
-            if review.evals.iter().any(Option::is_some)
-                && let Err(saved) = publish(s, &job, review.clone()).await
-            {
-                host_log(
-                    s,
-                    Level::Warn,
-                    &format!("Review save failed: {} {saved}", job.key),
-                );
-            }
-            if !job.cancelled.load(Ordering::SeqCst)
-                && !job.background.load(Ordering::SeqCst)
-                && host_of(s).is_some()
-            {
-                lock(&s.state).asked.push(Arc::clone(&job));
-            }
-        } else {
+    let ended = match run_job(s, &job, &mut review).await {
+        Ok(true) => Ended::Done(Ok(())),
+        Ok(false) => Ended::Yielded,
+        Err(cause) => {
+            interrupted_or_failed(s, &job, &review, &cause).await;
+            Ended::Done(Err(cause))
+        }
+    };
+    lock(&s.state).running = None;
+    ended
+}
+
+async fn interrupted_or_failed(
+    s: &Arc<Shared>,
+    job: &Arc<Job>,
+    review: &StoredReview,
+    cause: &kchess_contracts::CoreError,
+) {
+    let search_aborted = lock(&s.state)
+        .search
+        .as_ref()
+        .is_some_and(|(_, token)| token.is_cancelled())
+        && s.engine.healthy();
+    let interrupted = job.cancelled.load(Ordering::SeqCst) || cause.aborted || search_aborted;
+    if interrupted {
+        host_log(
+            s,
+            Level::Debug,
+            &format!("Review interrupted: {} {cause}", job.key),
+        );
+        if review.evals.iter().any(Option::is_some)
+            && let Err(saved) = publish(s, job, review.clone()).await
+        {
             host_log(
                 s,
                 Level::Warn,
-                &format!(
-                    "Review failed: {} {} {cause}",
-                    job.key,
-                    job.game_id.clone().unwrap_or_default()
-                ),
+                &format!("Review save failed: {} {saved}", job.key),
             );
-            lock(&s.state)
-                .skipped
-                .insert(job.game_id.clone().unwrap_or_else(|| job.key.clone()));
-            if !job.background.load(Ordering::SeqCst) {
-                lock(&s.state).failed = Some(ReviewFailure {
-                    key: job.key.clone(),
-                    message: if cause.message.is_empty() {
-                        kchess_contracts::said::STOCKFISH_COULD_NOT_REVIEW_THIS_GAME
-                    } else {
-                        cause.said.clone()
-                    },
-                });
-                send_status(s);
-            }
-            close_engine(s);
-            if review.evals.iter().any(Option::is_some)
-                && let Err(saved) = publish(s, &job, review.clone()).await
-            {
-                host_log(
-                    s,
-                    Level::Warn,
-                    &format!("Review save failed: {} {saved}", job.key),
-                );
-            }
+        }
+        if !job.cancelled.load(Ordering::SeqCst)
+            && !job.background.load(Ordering::SeqCst)
+            && host_of(s).is_some()
+        {
+            lock(&s.state).asked.push(Arc::clone(job));
+        }
+    } else {
+        host_log(
+            s,
+            Level::Warn,
+            &format!(
+                "Review failed: {} {} {cause}",
+                job.key,
+                job.game_id.clone().unwrap_or_default()
+            ),
+        );
+        lock(&s.state)
+            .skipped
+            .insert(job.game_id.clone().unwrap_or_else(|| job.key.clone()));
+        if !job.background.load(Ordering::SeqCst) {
+            lock(&s.state).failed = Some(ReviewFailure {
+                key: job.key.clone(),
+                message: if cause.message.is_empty() {
+                    kchess_contracts::said::STOCKFISH_COULD_NOT_REVIEW_THIS_GAME
+                } else {
+                    cause.said.clone()
+                },
+            });
+            send_status(s);
+        }
+        close_engine(s);
+        if review.evals.iter().any(Option::is_some)
+            && let Err(saved) = publish(s, job, review.clone()).await
+        {
+            host_log(
+                s,
+                Level::Warn,
+                &format!("Review save failed: {} {saved}", job.key),
+            );
         }
     }
-    lock(&s.state).running = None;
 }
 
 pub(super) async fn run_job(
     s: &Arc<Shared>,
     job: &Arc<Job>,
     review: &mut StoredReview,
-) -> Result<()> {
+) -> Result<bool> {
     let total = job.positions.len();
     if let Some(matched) = lichess_analysis(s, job).await {
-        return publish(s, job, matched).await;
+        return publish(s, job, matched).await.map(|()| true);
     }
     let previous_game = review.game_id.take();
     review.game_id = job.game_id.clone().or(previous_game);
@@ -169,11 +272,11 @@ pub(super) async fn run_job(
         review.evals.push(None);
     }
     let Some(host) = host_of(s) else {
-        return Ok(());
+        return Ok(false);
     };
     let settings = host.settings().await?;
     if job.cancelled.load(Ordering::SeqCst) || host_of(s).is_none() {
-        return Ok(());
+        return Ok(false);
     }
     if let Some(variant) = job.variant {
         review.variant = Some(variant.into());
@@ -207,7 +310,7 @@ pub(super) async fn run_job(
                     {
                         lock(&s.state).asked.push(Arc::clone(job));
                     }
-                    return Ok(());
+                    return Ok(false);
                 }
                 let score = search(s, &target, job, index, depth, ms).await?;
                 if has_score(Some(&score)) {
@@ -223,6 +326,7 @@ pub(super) async fn run_job(
                 background: job.background.load(Ordering::SeqCst),
             });
             send_status(s);
+            reported(job, index + 1, total);
             if depth == QUICK_DEPTH || since_save >= SAVE_EVERY {
                 publish(s, job, review.clone()).await?;
                 since_save = 0;
@@ -237,7 +341,7 @@ pub(super) async fn run_job(
     if !review.complete {
         left_incomplete(s, job);
     }
-    Ok(())
+    Ok(true)
 }
 
 pub(super) async fn lichess_analysis(s: &Shared, job: &Job) -> Option<StoredReview> {

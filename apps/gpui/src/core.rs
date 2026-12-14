@@ -87,16 +87,7 @@ fn no_service() -> String {
     }
 }
 
-fn open(
-    config: Config,
-    mode: Mode,
-) -> Result<
-    (
-        CoreBridge,
-        tokio::sync::mpsc::UnboundedReceiver<ClientEvent>,
-    ),
-    String,
-> {
+fn open(config: Config, mode: Mode) -> Result<(CoreBridge, kchess_client::Events), String> {
     let runtime =
         kchess_client::core_runtime().map_err(|e| text::app::the_core_could_not_start(&e))?;
     let options = kchess_client::Options {
@@ -119,7 +110,7 @@ fn open(
 
 pub(crate) struct Opened {
     bridge: CoreBridge,
-    receiver: tokio::sync::mpsc::UnboundedReceiver<ClientEvent>,
+    receiver: kchess_client::Events,
     test: Option<Arc<TestSwitches>>,
 }
 

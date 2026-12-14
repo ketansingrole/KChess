@@ -18,7 +18,7 @@ use crate::widgets::{self, Look};
 pub(crate) fn restart_cost(cx: &App) -> Option<&'static str> {
     let live = cx
         .try_global::<crate::online::OnlineHandle>()
-        .is_some_and(|_| crate::online::handle(cx).read(cx).live_game_on());
+        .is_some_and(|_| crate::online::live_game_on(cx));
     if live {
         return Some(text::app::YOUR_LICHESS_GAME_IS_STILL_ON_2.as_str());
     }
@@ -83,7 +83,7 @@ impl ButtonInputs {
         let updates = cx.global::<UpdatesHandle>().0.read(cx);
         ButtonInputs {
             phase: updates.phase,
-            live_game: crate::online::handle(cx).read(cx).live_game_on(),
+            live_game: crate::online::live_game_on(cx),
             version: updates.version.clone(),
             current: updates.current.clone(),
             progress: updates.progress,
@@ -93,7 +93,7 @@ impl ButtonInputs {
 }
 
 pub(crate) fn title_bar_button(cx: &App) -> Option<impl IntoElement + use<>> {
-    if crate::online::handle(cx).read(cx).live_game_on() {
+    if crate::online::live_game_on(cx) {
         return None;
     }
     let handle = cx.global::<UpdatesHandle>().0.clone();

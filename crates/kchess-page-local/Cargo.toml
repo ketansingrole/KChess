@@ -16,6 +16,8 @@ kchess-ui-board.workspace = true
 kchess-contracts.workspace = true
 kchess-domain.workspace = true
 kchess-games.workspace = true
+# The switch that selects the legacy local path (`kchess_host::env::var_os`).
+kchess-host.workspace = true
 kchess-ui-nav.workspace = true
 kchess-ui.workspace = true
 # Pinned with the app's (apps/gpui/Cargo.toml).

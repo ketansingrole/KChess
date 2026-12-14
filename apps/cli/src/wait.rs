@@ -2,8 +2,8 @@ use std::future::Future;
 use std::pin::Pin;
 use std::time::Duration;
 
+use crate::core::Events;
 use tokio::io::{AsyncBufReadExt, BufReader, Lines, Stdin};
-use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::time::Interval;
 
 use crate::core::{ClientEvent, CoreEvent};
@@ -18,7 +18,7 @@ pub enum Next {
 }
 
 pub struct Wait<'a> {
-    events: &'a mut UnboundedReceiver<ClientEvent>,
+    events: &'a mut Events,
     interrupt: Pin<Box<dyn Future<Output = std::io::Result<()>> + Send>>,
     interrupted: bool,
     lines: Option<Lines<BufReader<Stdin>>>,
@@ -26,7 +26,7 @@ pub struct Wait<'a> {
 }
 
 impl<'a> Wait<'a> {
-    pub fn new(events: &'a mut UnboundedReceiver<ClientEvent>) -> Wait<'a> {
+    pub fn new(events: &'a mut Events) -> Wait<'a> {
         Wait {
             events,
             interrupt: Box::pin(tokio::signal::ctrl_c()),

@@ -77,14 +77,20 @@ impl Records {
         cx: &mut Context<V>,
     ) {
         let turn = self.requests.start();
-        let call = calls::build(|| {
-            Ok(calls::SaveRun {
-                run: RunInput::new(run)?,
-            })
-        });
-        let answer = cx.global::<AppCore>().request(call);
+        let run = RunInputFields {
+            key: run.key.or_else(|| Some(crate::saves::key())),
+            ..run
+        };
+        let core = cx.global::<AppCore>().clone();
         cx.spawn(async move |this, cx| {
-            let answer = answer.await;
+            let answer = crate::saves::resent_until_answered(&core, cx, || {
+                calls::build(|| {
+                    Ok(calls::SaveRun {
+                        run: RunInput::new(run.clone())?,
+                    })
+                })
+            })
+            .await;
             if let Err(cause) = &answer {
                 crate::log::write(
                     Level::Warn,
@@ -118,6 +124,7 @@ pub fn input<const N: usize>(
     detail: [(&str, Detail); N],
 ) -> RunInputFields {
     RunInputFields {
+        key: None,
         kind,
         variant: variant.into(),
         score,

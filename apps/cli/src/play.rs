@@ -6,6 +6,7 @@ use kchess_contracts::types::{
 };
 use std::time::{Duration, Instant};
 
+use crate::core::Events;
 use kchess_domain::color::ColorChoice;
 use kchess_domain::games::Outcome;
 use kchess_domain::games::archive::Snapshot;
@@ -15,9 +16,8 @@ use kchess_domain::games::{Host, Setup};
 use kchess_domain::result::GameResult;
 use kchess_domain::variant::Variant;
 use kchess_games::history::{self, HistoryPlace, Write};
-use tokio::sync::mpsc::UnboundedReceiver;
 
-use crate::core::{ClientEvent, CoreClient};
+use crate::core::CoreClient;
 use crate::wait::{Next, Wait};
 
 enum Game {
@@ -564,7 +564,7 @@ impl Session<'_> {
         }
     }
 
-    async fn play(&mut self, events: &mut UnboundedReceiver<ClientEvent>) {
+    async fn play(&mut self, events: &mut Events) {
         let mut wait = Wait::new(events)
             .typed()
             .ticking(Duration::from_millis(100));
@@ -595,7 +595,7 @@ impl Session<'_> {
 
 pub async fn interactive(
     core: &CoreClient,
-    events: &mut UnboundedReceiver<ClientEvent>,
+    events: &mut Events,
     computer: bool,
     level: Option<EngineLevel>,
     color: Option<ColorChoice>,

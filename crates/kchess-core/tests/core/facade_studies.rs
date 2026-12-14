@@ -83,3 +83,41 @@ async fn a_linked_chapter_is_deleted_on_lichess_and_here() {
     assert!(!baseline.contains("Chapter2"));
     core.close().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn two_editors_of_one_chapter_conflict_and_of_two_chapters_both_save() {
+    let fixture = serve(|_| Reply::Hang).await;
+    let profile = signed_in::open(&fixture.base).await;
+    let core = &profile.core;
+    let (id, chapters) = linked_study(core).await;
+    let read = |study: &Value, index: usize| study["chapters"][index]["pgn"].clone();
+    let opened = study(core, &id).await;
+    let (first, second) = (read(&opened, 0), read(&opened, 1));
+    let save = |chapter: &str, moves: &str, based_on: &Value| {
+        let pgn = format!("[ChapterName \"{chapter}\"]\n\n{moves}");
+        let command = json!({ "op": "save", "name": "Cloud", "pgn": pgn, "id": id,
+                              "chapterId": chapter });
+        core.call("studyCommand", vec![command, Value::Null, based_on.clone()])
+    };
+
+    save(&chapters[0], "1. e4 e5 *", &first)
+        .await
+        .expect("the first editor saves");
+    let refused = save(&chapters[0], "1. e4 c5 *", &first)
+        .await
+        .expect_err("the second editor started from the same chapter");
+    assert_eq!(refused.kind, Some(kchess_contracts::ErrorKind::Conflict));
+    let after = study(core, &id).await;
+    assert!(
+        read(&after, 0).as_str().unwrap().contains("e5"),
+        "the first editor's chapter is kept"
+    );
+
+    save(&chapters[1], "1. d4 d5 *", &second)
+        .await
+        .expect("an edit of another chapter saves");
+    let after = study(core, &id).await;
+    assert!(read(&after, 0).as_str().unwrap().contains("e5"));
+    assert!(read(&after, 1).as_str().unwrap().contains("d5"));
+    core.close().await;
+}

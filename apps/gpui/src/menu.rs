@@ -137,7 +137,7 @@ pub(crate) fn close_window(window: AnyWindowHandle, cx: &mut App) {
 fn unless_leaving_a_game(leave: &'static str, cx: &mut App, then: impl FnOnce(&mut App) + 'static) {
     let on = cx
         .try_global::<crate::online::OnlineHandle>()
-        .is_some_and(|_| crate::online::handle(cx).read(cx).live_game_on());
+        .is_some_and(|_| crate::online::live_game_on(cx));
     if !on {
         return then(cx);
     }

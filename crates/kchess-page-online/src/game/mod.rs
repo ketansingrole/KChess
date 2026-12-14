@@ -20,7 +20,7 @@ use crate::widgets::Pressable as _;
 use crate::widgets::{self, KeyboardFocus as _, Side, Tone};
 use kchess_contracts::ErrorKind;
 use kchess_contracts::types::{DeclineReason, OnlineAction, OnlinePhase};
-use kchess_domain::online_game::model::{Model, Offer};
+use kchess_domain::online_game::model::{GameFacts, Offer};
 use kchess_domain::result::GameResult;
 use kchess_ui::icon;
 use kchess_ui_board::game::played::PlayedGame;
@@ -29,7 +29,7 @@ use kchess_ui_board::game::view;
 use kchess_ui_nav::link::{Link, follow};
 
 pub(crate) fn can_play(online: &OnlineState) -> bool {
-    online.phase == Phase::Playing && online.view_ply.is_none()
+    online.phase() == Phase::Playing && online.view_ply.is_none()
 }
 
 fn action(name: OnlineAction) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {

@@ -11,7 +11,8 @@ use kchess_ui_board::testing::{PageWindow, Started};
 use kchess_ui_nav::page::PageTab as _;
 use serde_json::{Value, json};
 
-use super::{PuzzlesPage, Tab, as_contract};
+use super::train::as_contract;
+use super::{PuzzlesPage, Tab};
 use kchess_contracts::types::LocalLadderQuery;
 
 pub(super) struct Page {

@@ -427,7 +427,10 @@ const PREWARM_AFTER: std::time::Duration = std::time::Duration::from_millis(1500
 impl Workspace {
     fn follow_shared(cx: &mut Context<Self>) -> Vec<Subscription> {
         let downloads = kchess_ui_data::downloads::handle(cx);
-        vec![
+        let game = cx
+            .try_global::<kchess_ui_app::online_game::OnlineGameHandle>()
+            .map(|game| game.0.clone());
+        let mut followed = vec![
             cx.observe(
                 &cx.global::<crate::updates::UpdatesHandle>().0.clone(),
                 |this, _, cx| this.shared_changed(cx),
@@ -468,7 +471,11 @@ impl Workspace {
                     .clone(),
                 |_, _, cx| cx.notify(),
             ),
-        ]
+        ];
+        if let Some(game) = game {
+            followed.push(cx.observe(&game, |this, _, cx| this.shared_changed(cx)));
+        }
+        followed
     }
 
     fn follow_window(

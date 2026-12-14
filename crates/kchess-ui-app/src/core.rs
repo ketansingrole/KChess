@@ -135,10 +135,7 @@ impl CoreBridge {
         }
     }
 
-    pub fn deliver(
-        &self,
-        events: tokio::sync::mpsc::UnboundedReceiver<ClientEvent>,
-    ) -> tokio::sync::mpsc::UnboundedReceiver<ClientEvent> {
+    pub fn deliver(&self, events: kchess_client::Events) -> kchess_client::Events {
         #[cfg(any(test, feature = "test-support"))]
         if let Some(jitter) = self.jitter.clone() {
             let (delivered, order) = delayed(
@@ -428,7 +425,7 @@ impl CoreBridge {
 
 #[cfg(any(test, feature = "test-support"))]
 struct Order<E> {
-    source: Arc<std::sync::Mutex<tokio::sync::mpsc::UnboundedReceiver<E>>>,
+    source: Arc<std::sync::Mutex<tokio::sync::mpsc::Receiver<E>>>,
     taken: Arc<std::sync::atomic::AtomicU64>,
     delivered: tokio::sync::watch::Receiver<u64>,
 }
@@ -452,16 +449,16 @@ impl<E> Order<E> {
 #[cfg(any(test, feature = "test-support"))]
 fn delayed<E: Send + 'static>(
     runtime: &tokio::runtime::Handle,
-    events: tokio::sync::mpsc::UnboundedReceiver<E>,
+    events: tokio::sync::mpsc::Receiver<E>,
     jitter: Arc<crate::jitter::Jitter>,
     waiting: &Arc<AtomicUsize>,
     (closing, tasks): (
         &tokio_util::sync::CancellationToken,
         &tokio_util::task::TaskTracker,
     ),
-) -> (tokio::sync::mpsc::UnboundedReceiver<E>, Order<E>) {
+) -> (tokio::sync::mpsc::Receiver<E>, Order<E>) {
     let (timed, mut due) = tokio::sync::mpsc::unbounded_channel();
-    let (send, delivered) = tokio::sync::mpsc::unbounded_channel();
+    let (send, delivered) = tokio::sync::mpsc::channel(kchess_client::QUEUED_EVENTS);
     let (handed, handed_count) = tokio::sync::watch::channel(0u64);
     let order = Order {
         source: Arc::new(std::sync::Mutex::new(events)),
@@ -500,7 +497,7 @@ fn delayed<E: Send + 'static>(
                 closing.run_until_cancelled(due.recv()).await
             {
                 let slept = closing.run_until_cancelled(tokio::time::sleep_until(at));
-                if slept.await.is_none() || send.send(event).is_err() {
+                if slept.await.is_none() || send.send(event).await.is_err() {
                     break;
                 }
                 handed.send_replace(number);

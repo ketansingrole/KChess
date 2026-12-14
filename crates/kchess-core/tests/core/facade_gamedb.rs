@@ -248,3 +248,41 @@ async fn your_games_are_a_database_the_core_keeps() {
     );
     core.close().await;
 }
+
+#[tokio::test]
+async fn each_import_is_listed_as_a_job_with_how_it_ended() {
+    let (profile, files) = (
+        tempfile::tempdir().expect("profile"),
+        tempfile::tempdir().expect("files"),
+    );
+    let host = support::host();
+    let core = Core::open(Config::new(profile.path().to_path_buf()), host.clone()).expect("opens");
+    core.call("gameDbImport", vec![json!(pgn_file(files.path(), GAMES))])
+        .await
+        .expect("imports");
+    let missing = files.path().join("missing.pgn");
+    core.call("gameDbImport", vec![json!(missing.to_string_lossy())])
+        .await
+        .expect_err("a missing file is not imported");
+    let jobs = core
+        .call("watchJobs", vec![])
+        .await
+        .expect("lists the jobs");
+    let ended: Vec<(&str, &str)> = jobs["value"]
+        .as_array()
+        .expect("a list")
+        .iter()
+        .map(|job| {
+            (
+                job["kind"].as_str().expect("a kind"),
+                job["phase"]["state"].as_str().expect("a state"),
+            )
+        })
+        .collect();
+    assert_eq!(
+        ended,
+        [("gameImport", "finished"), ("gameImport", "failed")]
+    );
+    assert!(!jobs["value"][1]["phase"]["message"].is_null());
+    core.close().await;
+}

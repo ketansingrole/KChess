@@ -53,11 +53,7 @@ fn open(cx: &mut App, origin: Option<String>, deliver: bool) -> TestCore {
 #[cfg(any(test, feature = "real-core"))]
 pub(crate) fn embedded(
     origin: Option<String>,
-) -> (
-    tempfile::TempDir,
-    CoreBridge,
-    tokio::sync::mpsc::UnboundedReceiver<crate::core::ClientEvent>,
-) {
+) -> (tempfile::TempDir, CoreBridge, kchess_client::Events) {
     let profile = tempfile::tempdir().expect("a profile");
     let runtime = kchess_client::core_runtime().expect("the core's runtime");
     let mut config = kchess_core::Config::new(profile.path().to_path_buf());

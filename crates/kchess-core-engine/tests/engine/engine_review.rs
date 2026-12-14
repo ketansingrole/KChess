@@ -1,4 +1,6 @@
 use crate::support;
+use kchess_contracts::types::{JobKind, JobPhase};
+use kchess_core_base::jobs::Jobs;
 use kchess_core_base::time::now_ms;
 
 use std::path::PathBuf;
@@ -208,5 +210,59 @@ async fn the_review_of_the_moves_that_play_is_found() {
         .expect("the read")
         .expect("the review of the moves that play");
     assert_eq!(found.key, key_of(START, &["e2e4", "e7e5"]));
+    rig.reviews.stop_reviews().await;
+}
+
+async fn review_job(jobs: &Jobs, phase: JobPhase) -> kchess_contracts::types::Job {
+    tokio::time::timeout(std::time::Duration::from_secs(10), async move {
+        loop {
+            let listed = jobs
+                .snapshot()
+                .value
+                .into_iter()
+                .find(|job| job.kind == JobKind::Review);
+            if let Some(job) = listed.filter(|job| job.phase == phase) {
+                return job;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the review is listed")
+}
+
+#[tokio::test]
+async fn a_review_asked_for_is_a_job_that_stops_when_cancelled_by_its_id() {
+    let rig = rig("stall", "review-job", false, "off", true);
+    let jobs = Jobs::default();
+    rig.reviews.use_jobs(jobs.clone());
+    rig.reviews
+        .request_review(asked(&SCHOLARS_MATE, |_| {}))
+        .await
+        .expect("the request");
+    let running = review_job(&jobs, JobPhase::Running).await;
+    assert!(running.cancellable);
+    assert!(jobs.cancel(running.id));
+    let ended = review_job(&jobs, JobPhase::Cancelled).await;
+    assert_eq!(ended.id, running.id);
+    assert_eq!(
+        rig.reviews.review_status().cancelled,
+        Some(key_of(START, &SCHOLARS_MATE))
+    );
+    rig.reviews.stop_reviews().await;
+}
+
+#[tokio::test]
+async fn a_review_cancelled_by_its_key_ends_its_job_as_cancelled() {
+    let rig = rig("stall", "review-job-key", false, "off", true);
+    let jobs = Jobs::default();
+    rig.reviews.use_jobs(jobs.clone());
+    rig.reviews
+        .request_review(asked(&SCHOLARS_MATE, |_| {}))
+        .await
+        .expect("the request");
+    let running = review_job(&jobs, JobPhase::Running).await;
+    rig.reviews.cancel_review(&key_of(START, &SCHOLARS_MATE));
+    assert_eq!(review_job(&jobs, JobPhase::Cancelled).await.id, running.id);
     rig.reviews.stop_reviews().await;
 }

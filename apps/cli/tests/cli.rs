@@ -121,6 +121,7 @@ fn a_local_game_is_played_through_stdin_and_kept_in_the_library() {
     let status = cli(profile.path(), &["status"], "");
     assert!(status.status.success(), "{status:?}");
     assert!(lines(&status)[0].get("engine").is_some());
+    assert_eq!(lines(&status)[0]["onlineGame"]["phase"], "idle");
 }
 
 #[test]
@@ -200,4 +201,27 @@ fn analyze_streams_until_its_search_ends() {
     let last = updates.last().expect("an update");
     assert_eq!(last["done"], true, "{last}");
     let _ = std::fs::remove_dir_all(engine.parent().expect("engine folder"));
+}
+
+#[test]
+fn the_help_names_every_command_as_it_always_has() {
+    let profile = tempfile::tempdir().expect("a scratch profile");
+    let output = cli(profile.path(), &["help"], "");
+    assert!(output.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n"),
+        include_str!("help.golden").replace("\r\n", "\n")
+    );
+}
+
+#[test]
+fn a_mistyped_command_fails_and_names_the_one_meant() {
+    let profile = tempfile::tempdir().expect("a scratch profile");
+    let output = cli(profile.path(), &["statsu"], "");
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    assert!(
+        String::from_utf8_lossy(&output.stderr)
+            .contains("Unknown command: statsu. Did you mean status?")
+    );
 }

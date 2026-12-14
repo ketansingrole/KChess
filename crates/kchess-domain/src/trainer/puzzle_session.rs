@@ -1189,4 +1189,29 @@ mod tests {
         session.played(1, false, Some("e2e4"));
         assert_eq!(tries(&session), 1);
     }
+
+    #[test]
+    fn a_result_that_answers_after_the_puzzle_was_skipped_scores_nothing() {
+        let rated = signed_in(PuzzleTrainMode::Rated);
+        let mut session = PuzzleSession::new();
+        session.show(puzzle("first"), &rated, "");
+        let sent = session.report_begin(true, None, &rated);
+        let call = sent.call.expect("a rated result is sent to Lichess");
+        session.show(puzzle("second"), &rated, "");
+        let late = Ok(Answer::Solved {
+            rating_diff: Some(12.0),
+        });
+        let step = session.report_settled(call.resume, late, &rated);
+        assert!(step.record.is_none());
+        assert!(step.call.is_none());
+        assert!(
+            session
+                .state()
+                .last_report
+                .as_ref()
+                .is_none_or(|report| report.rating_diff.is_none()),
+            "the second puzzle shows no score from the first"
+        );
+        assert_eq!(session.current().map(|p| p.id.as_str()), Some("second"));
+    }
 }

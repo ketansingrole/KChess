@@ -74,8 +74,16 @@ impl VoiceApi for Core {
     }
 
     async fn voice_model_install(&self) -> Result<()> {
-        self.voice_model.ensure().await?;
-        Ok(())
+        let run = crate::background::Run {
+            kind: kchess_contracts::types::JobKind::VoiceModel,
+            stop: || {},
+            stopped: |_: &()| false,
+        };
+        self.run_job(run, |_| async {
+            self.voice_model.ensure().await?;
+            Ok(())
+        })
+        .await
     }
 
     async fn voice_model_delete(&self) -> Result<()> {

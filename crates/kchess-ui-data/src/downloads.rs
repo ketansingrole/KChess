@@ -1,5 +1,7 @@
 use gpui_kit::*;
-use kchess_contracts::types::{ProfileArea, TablebasePhase, TablebaseProgress};
+use kchess_contracts::types::{
+    Job, JobId, JobKind, ProfileArea, TablebasePhase, TablebaseProgress,
+};
 use kchess_contracts::voice::{Phase, Progress};
 
 use crate::core::{AppCore, ClientEvent, CoreEvent};
@@ -10,6 +12,8 @@ pub struct Downloads {
     tablebases: Option<TablebaseProgress>,
     speech: Option<Progress>,
     stockfish: bool,
+    running: Running,
+    _jobs: Option<Subscription>,
     _heard: Subscription,
     _speech_changed: Subscription,
 }
@@ -28,6 +32,8 @@ pub fn handle(cx: &mut App) -> Entity<Downloads> {
         tablebases: None,
         speech: None,
         stockfish: false,
+        running: Running::default(),
+        _jobs: follow_jobs(cx),
         _speech_changed: speech_changed(cx),
         _heard: cx.subscribe(&events, |this, _, event: &ClientEvent, cx| match event {
             ClientEvent::Event(CoreEvent::TablebaseProgress(progress)) => {
@@ -106,6 +112,47 @@ impl Downloads {
     }
 }
 
+#[derive(Default)]
+struct Running {
+    tablebases: Option<JobId>,
+    speech: Option<JobId>,
+}
+
+fn follow_jobs(cx: &mut Context<Downloads>) -> Option<Subscription> {
+    let jobs = kchess_ui_app::jobs::jobs(cx)?;
+    Some(cx.observe(&jobs, |downloads, jobs, cx| {
+        let running = jobs.read(cx).running().cloned().collect::<Vec<_>>();
+        downloads.jobs_changed(&running, cx)
+    }))
+}
+
+impl Downloads {
+    fn jobs_changed(&mut self, running: &[Job], cx: &mut Context<Self>) {
+        let running = |kind| running.iter().find(|job| job.kind == kind);
+        match running(JobKind::TablebaseDownload) {
+            Some(job) => {
+                self.running.tablebases = Some(job.id);
+                if self.tablebases.is_none() {
+                    self.tablebases_started(job.done, job.total.unwrap_or(0), cx);
+                }
+            }
+            None => {
+                if self.running.tablebases.take().is_some() {
+                    self.tablebases_ended(cx);
+                }
+            }
+        }
+        match running(JobKind::VoiceModel) {
+            Some(job) => self.running.speech = Some(job.id),
+            None => {
+                if self.running.speech.take().is_some() {
+                    self.speech_ended(cx);
+                }
+            }
+        }
+    }
+}
+
 fn speech_changed(cx: &mut Context<Downloads>) -> Subscription {
     let downloads = cx.entity().downgrade();
     crate::core::profile_changes(cx, &[ProfileArea::VoiceModel], move |cx| {
@@ -143,5 +190,174 @@ pub fn speech_line(progress: &Progress) -> (Option<f32>, String) {
                 },
             )
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::TestAppContext;
+    use kchess_contracts::CoreEvent;
+    use kchess_contracts::calls;
+    use kchess_contracts::types::{Job, JobId, JobKind, JobOwner, JobPhase, Revised};
+    use kchess_contracts::voice::{Phase, Progress};
+    use kchess_ui_app::scripted::Script;
+
+    use super::handle;
+
+    fn job(kind: JobKind, phase: JobPhase, done: u64, total: Option<u64>) -> Job {
+        Job {
+            id: JobId(7),
+            kind,
+            owner: JobOwner::Profile,
+            phase,
+            cancellable: true,
+            done,
+            total,
+        }
+    }
+
+    fn started(cx: &mut TestAppContext, jobs: Vec<Job>) -> Script {
+        let script = cx.update(|cx| {
+            gpui_kit::init(cx);
+            kchess_ui_app::scripted::start(cx)
+        });
+        script.answer::<calls::WatchJobs>(Revised {
+            revision: 1,
+            value: jobs,
+        });
+        cx.update(|cx| {
+            kchess_ui_app::jobs::init(cx);
+            handle(cx);
+        });
+        cx.run_until_parked();
+        script
+    }
+
+    fn revised(cx: &mut TestAppContext, script: &Script, revision: u64, jobs: Vec<Job>) {
+        cx.update(|cx| {
+            script.emit(
+                cx,
+                CoreEvent::JobsRevised(Revised {
+                    revision,
+                    value: jobs,
+                }),
+            )
+        });
+        cx.run_until_parked();
+    }
+
+    fn tablebases(cx: &mut TestAppContext) -> Option<Option<f32>> {
+        cx.update(|cx| {
+            handle(cx)
+                .read(cx)
+                .tablebases_line()
+                .map(|(share, _)| share)
+        })
+    }
+
+    #[gpui_kit::test]
+    fn a_window_opened_during_a_download_shows_it_at_once(cx: &mut TestAppContext) {
+        let running = job(
+            JobKind::TablebaseDownload,
+            JobPhase::Running,
+            250,
+            Some(1000),
+        );
+        let script = started(cx, vec![running]);
+        assert_eq!(tablebases(cx), Some(Some(0.25)));
+        let ended = job(
+            JobKind::TablebaseDownload,
+            JobPhase::Finished,
+            1000,
+            Some(1000),
+        );
+        revised(cx, &script, 2, vec![ended]);
+        assert_eq!(tablebases(cx), None);
+    }
+
+    #[gpui_kit::test]
+    fn a_download_that_ended_while_disconnected_is_not_shown_after_reconnecting(
+        cx: &mut TestAppContext,
+    ) {
+        let running = job(
+            JobKind::TablebaseDownload,
+            JobPhase::Running,
+            250,
+            Some(1000),
+        );
+        let script = started(cx, vec![running]);
+        cx.update(|cx| {
+            script.emit(
+                cx,
+                CoreEvent::TablebaseProgress(kchess_contracts::types::TablebaseProgress {
+                    phase: kchess_contracts::types::TablebasePhase::Downloading,
+                    received: 500,
+                    total: 1000,
+                    message: None,
+                }),
+            )
+        });
+        cx.run_until_parked();
+        assert_eq!(tablebases(cx), Some(Some(0.5)));
+        script.answer::<calls::WatchJobs>(Revised {
+            revision: 5,
+            value: vec![],
+        });
+        cx.update(|cx| {
+            let events = cx.global::<kchess_ui_app::core::AppCore>().events.clone();
+            events.update(cx, |_, cx| {
+                cx.emit(kchess_ui_app::core::ClientEvent::Reconnected)
+            });
+        });
+        cx.run_until_parked();
+        assert_eq!(tablebases(cx), None);
+    }
+
+    #[gpui_kit::test]
+    fn a_download_started_here_is_not_cleared_by_an_older_list(cx: &mut TestAppContext) {
+        let script = started(cx, vec![]);
+        cx.update(|cx| {
+            handle(cx).update(cx, |downloads, cx| {
+                downloads.tablebases_started(0, 1000, cx)
+            })
+        });
+        revised(cx, &script, 2, vec![]);
+        assert_eq!(tablebases(cx), Some(Some(0.)));
+    }
+
+    #[gpui_kit::test]
+    fn a_failed_speech_model_download_stops_showing_in_every_window(cx: &mut TestAppContext) {
+        let script = started(
+            cx,
+            vec![job(JobKind::VoiceModel, JobPhase::Running, 0, None)],
+        );
+        cx.update(|cx| {
+            script.emit(
+                cx,
+                CoreEvent::VoiceModelProgress(Progress {
+                    phase: Phase::Downloading,
+                    received: 10,
+                    total: Some(100),
+                }),
+            )
+        });
+        cx.run_until_parked();
+        let speech =
+            |cx: &mut TestAppContext| cx.update(|cx| handle(cx).read(cx).speech().is_some());
+        assert!(speech(cx));
+        revised(
+            cx,
+            &script,
+            2,
+            vec![job(
+                JobKind::VoiceModel,
+                JobPhase::Failed {
+                    message: kchess_contracts::said::READ,
+                },
+                0,
+                None,
+            )],
+        );
+        assert!(!speech(cx));
     }
 }

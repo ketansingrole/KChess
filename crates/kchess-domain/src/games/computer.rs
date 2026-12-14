@@ -1019,6 +1019,28 @@ mod tests {
     }
 
     #[test]
+    fn an_engine_reply_to_a_position_taken_back_is_not_played() {
+        let mut game = game_of(&["e2e4"], Color::White);
+        let old = game.search_start(&host(1.)).expect("the computer thinks");
+        game.takeback(&host(2.));
+        let (played, _) = game.play("e2e4", &host(3.));
+        assert!(played, "the same move is played again");
+        let new = game
+            .search_start(&host(4.))
+            .expect("the computer thinks again");
+        assert_eq!(old.moves, new.moves);
+
+        game.search_reply(&old, "c7c5", &host(5.));
+        assert_eq!(
+            game.moves(),
+            ["e2e4"],
+            "the old search's move is not played"
+        );
+        game.search_reply(&new, "e7e5", &host(6.));
+        assert_eq!(game.moves(), ["e2e4", "e7e5"]);
+    }
+
+    #[test]
     fn a_takeback_is_redone_along_its_line() {
         let mut game = game_of(&["e2e4", "e7e5", "g1f3", "b8c6"], Color::White);
         assert!(!game.can_redo());
@@ -1154,6 +1176,56 @@ mod tests {
             ..host(2.)
         };
         assert!(!played(&mut game, request.epoch, request.count, refused));
+    }
+
+    #[test]
+    fn a_reply_to_the_game_before_a_new_one_is_not_played_in_it() {
+        let mut game = ComputerGame::resume(None, &host(0.)).unwrap();
+        game.set_color(Color::Black);
+        game.start(None, None, &host(0.)).unwrap();
+        let before = game.search_start(&host(1.)).expect("the engine opens");
+        game.start(None, None, &host(2.)).unwrap();
+        assert_eq!(before.count, 0);
+        assert!(game.search_reply(&before, "e2e4", &host(3.)).is_empty());
+        assert!(game.moves().is_empty());
+        let now = game.search_start(&host(4.)).expect("the new game's search");
+        game.search_reply(&now, "d2d4", &host(5.));
+        assert_eq!(game.moves(), ["d2d4"]);
+    }
+
+    #[test]
+    fn a_reply_after_the_engines_flag_fell_during_its_search_is_not_played() {
+        let mut game = ComputerGame::resume(None, &host(0.)).unwrap();
+        game.start(None, one_minute(), &host(0.)).unwrap();
+        assert!(game.play("e2e4", &host(0.)).0);
+        let opening = game.search_start(&host(0.)).unwrap();
+        game.search_reply(&opening, "e7e5", &host(500.));
+        assert!(game.play("d2d4", &host(1_000.)).0);
+        let request = game.search_start(&host(1_000.)).unwrap();
+        let effects = game.search_reply(&request, "d7d5", &host(61_000.));
+        assert_eq!(effects, [Effect::StopEngine, Effect::Flagged]);
+        assert_eq!(game.moves(), ["e2e4", "e7e5", "d2d4"]);
+        assert!(!game.thinking());
+        assert!(game.search_start(&host(61_001.)).is_none());
+    }
+
+    #[test]
+    fn a_search_stopped_while_assistance_is_refused_starts_again_once_allowed() {
+        let mut game = ComputerGame::resume(None, &host(0.)).unwrap();
+        assert!(game.play("e2e4", &host(0.)).0);
+        let stopped = game.search_start(&host(1.)).unwrap();
+        let refused = Host {
+            allowed: false,
+            ..host(2.)
+        };
+        assert_eq!(game.availability_changed(&refused), [Effect::StopEngine]);
+        assert!(game.search_reply(&stopped, "e7e5", &host(3.)).is_empty());
+        assert!(game.search_start(&refused).is_none());
+        assert!(game.availability_changed(&host(4.)).is_empty());
+        let again = game.search_start(&host(4.)).expect("the search again");
+        assert_ne!(again.epoch, stopped.epoch);
+        game.search_reply(&again, "e7e5", &host(5.));
+        assert_eq!(game.moves(), ["e2e4", "e7e5"]);
     }
 
     #[test]

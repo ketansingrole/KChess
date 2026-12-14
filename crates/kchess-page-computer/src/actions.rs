@@ -100,7 +100,7 @@ impl ComputerPage {
     fn begin(&mut self, chosen: Chosen, window: &mut Window, cx: &mut Context<Self>) {
         self.game.set_level(chosen.level);
         self.game.set_opponent(chosen.opponent);
-        self.out_of_games = None;
+        self.turns.new_game();
         self.game.set_color(chosen.color);
         self.flipped = false;
         self.reset_archive(cx);
@@ -136,7 +136,7 @@ impl ComputerPage {
 
     fn new_game(&mut self, cx: &mut Context<Self>) {
         self.reset_archive(cx);
-        self.out_of_games = None;
+        self.turns.new_game();
         let host = self.host();
         let effects = self.game.start(None, None, &host);
         self.perform(effects, cx);

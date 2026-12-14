@@ -4,7 +4,8 @@ use kchess_contracts::check::{
 use kchess_contracts::core_api::OnlineApi;
 use kchess_contracts::types::{
     Assistance, ChallengeInfo, ChatLine, ChatRoom, DeclineReason, GameLinks, OngoingGame,
-    OnlineAction, OnlineBot, PresenceReport, Reply, Resumed, StartResult,
+    OnlineAction, OnlineBot, OnlineConnection, PresenceReport, Reply, Resumed, Revised,
+    StartResult,
 };
 
 use crate::core::Core;
@@ -49,15 +50,23 @@ impl OnlineApi for Core {
         Ok(self.services.online().assistance())
     }
 
+    async fn watch_online(&self) -> Result<Revised<Option<OnlineConnection>>> {
+        Ok(self.services.online().revised())
+    }
+
+    async fn watch_online_game(&self) -> Result<Revised<kchess_contracts::types::GameFacts>> {
+        Ok(self.services.online().game())
+    }
+
     async fn cancel_online(&self) -> Result<()> {
         self.services.online().cancel();
         Ok(())
     }
 
-    async fn play_online(&self, id: GameId, r#move: Uci) -> Result<()> {
+    async fn play_online(&self, id: GameId, r#move: Uci, after: Option<u32>) -> Result<()> {
         self.services
             .online()
-            .move_uci(id.as_str(), &r#move.into_string())
+            .move_uci(id.as_str(), &r#move.into_string(), after)
             .await
     }
 

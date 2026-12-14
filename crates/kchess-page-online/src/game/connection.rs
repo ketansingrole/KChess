@@ -9,7 +9,7 @@ pub(crate) fn connection_lost(window: &mut Window, cx: &mut App) {
         return;
     }
     let handle = crate::state::handle(cx);
-    if handle.read(cx).phase != Phase::Disconnected
+    if handle.read(cx).phase() != Phase::Disconnected
         || !handle.update(cx, |online, _| online.mark_alerted())
     {
         return;
@@ -17,8 +17,8 @@ pub(crate) fn connection_lost(window: &mut Window, cx: &mut App) {
     let online = handle.read(cx);
     let failure = connection_failure(online);
     let status = online
-        .model()
-        .online_status
+        .game()
+        .status
         .as_ref()
         .map(text::said)
         .unwrap_or_default();
@@ -203,14 +203,14 @@ fn own_connection_panel(cx: &App, palette: &Palette) -> Stateful<Div> {
 
 fn opponent_connection_panel(cx: &App, palette: &Palette) -> Stateful<Div> {
     let online = crate::state::handle(cx).read(cx);
-    let model = online.model();
-    let name = text::said(&model.online_opponent);
-    let them = model.opponent_id.to_lowercase();
+    let game = online.game();
+    let name = text::said(&game.opponent);
+    let them = game.opponent_id.to_lowercase();
     let entry = online
         .presence
         .as_ref()
         .and_then(|report| report.users.get(&them));
-    let (status, signal) = if model.opponent_gone {
+    let (status, signal) = if game.opponent_gone {
         (text::online::DISCONNECTED.to_string(), "—".to_string())
     } else {
         match entry {
@@ -261,7 +261,7 @@ pub(super) fn connection(
     mine: bool,
     palette: &Palette,
 ) -> Option<AnyElement> {
-    if online.phase != Phase::Playing || online.correspondence() {
+    if online.phase() != Phase::Playing || online.correspondence() {
         return None;
     }
     let report = online.presence.as_ref();
@@ -290,10 +290,10 @@ pub(super) fn connection(
                 )
             }
         }
-    } else if online.model().opponent_gone {
+    } else if online.game().opponent_gone {
         (text::online::AWAY.to_string(), palette.warning)
     } else {
-        let them = online.model().opponent_id.to_lowercase();
+        let them = online.game().opponent_id.to_lowercase();
         match report.and_then(|r| r.users.get(&them)) {
             Some(entry) => {
                 if entry.online {
@@ -425,11 +425,11 @@ impl Failure {
 
 pub(super) fn connection_failure(online: &OnlineState) -> Failure {
     let phase = online
-        .model()
-        .online_connection
+        .game()
+        .connection
         .as_ref()
         .map(|connection| connection.phase);
-    match (phase, online.failure) {
+    match (phase, online.game().failure) {
         (Some(OnlinePhase::Checking), _) => Failure::Checking,
         (Some(OnlinePhase::AuthRequired), _) | (_, Some(ErrorKind::Login)) => Failure::Login,
         (_, Some(ErrorKind::Refused | ErrorKind::NotFound)) => Failure::Refused,

@@ -16,8 +16,8 @@ impl OnlineState {
         }
         let checking = self.phase == Phase::Checking
             || self
-                .model
-                .online_connection
+                .game()
+                .connection
                 .as_ref()
                 .is_some_and(OnlineConnection::checking);
         Some(if checking {
@@ -65,7 +65,7 @@ pub(crate) fn check_again(cx: &mut App) {
         if state.pause() != Some(Pause::Unverified) {
             return false;
         }
-        state.transition(Model::checking, None, cx);
+        state.check_begun(cx);
         true
     });
     if failed {

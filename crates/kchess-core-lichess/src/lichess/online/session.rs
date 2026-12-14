@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
-use kchess_contracts::types::{OnlineConnection, OnlinePhase};
+use kchess_contracts::types::{OnlineConnection, OnlinePhase, Revised};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
@@ -81,6 +81,7 @@ impl OnlineSession {
                 state_hook: Mutex::new(None),
                 state_hook_turn: Mutex::new(()),
                 assistance_reported: Mutex::new(None),
+                game: Mutex::new(kchess_domain::online_game::shared::Shared::new()),
             }),
         }
     }
@@ -94,7 +95,13 @@ impl OnlineSession {
     }
 
     fn emit(&self, event: CoreEvent) {
+        let followed = super::game::follow(&mut lock(&self.inner.game), &event);
         self.inner.host.emit(event);
+        if let Some(revised) = followed {
+            self.inner
+                .host
+                .emit(CoreEvent::OnlineGameRevised(Box::new(revised)));
+        }
     }
 
     fn log(&self, level: Level, message: String) {
@@ -146,7 +153,23 @@ impl OnlineSession {
         };
         let live_game = super::state::reports_live_game(phase, game_id);
         self.run_state_hook(live_game);
+        let revised = {
+            let mut st = self.st();
+            if lane == Lane::Game {
+                st.game_reported = Some(payload.clone());
+            }
+            st.reported = Revised {
+                revision: st.reported.revision + 1,
+                value: Some(payload.clone()),
+            };
+            st.reported.clone()
+        };
         self.emit(CoreEvent::OnlineState(payload));
+        self.emit(CoreEvent::OnlineRevised(revised));
+    }
+
+    pub fn revised(&self) -> Revised<Option<OnlineConnection>> {
+        self.st().reported.clone()
     }
 
     fn report(&self, cause: &CoreError, refused: Option<&Said>) {

@@ -140,7 +140,19 @@ folders (Deno's `ext/`, Servo's `components/shared/`) drifted from their package
 outside GPUI (`kchess-background`, `kchess-books`, `kchess-recognise`).
 
 A frontend reaches the core only through `core_api!` (`crates/kchess-contracts/src/core_api.rs`);
-xtask's `boundaries` tests (`tooling/xtask/src/boundaries.rs`) hold each side to what it owns.
+xtask's `boundaries` tests (`tooling/xtask/src/boundaries.rs`) hold each side to what it owns:
+no frontend names the core, the service outside where it starts it, `reqwest` or `rusqlite`; no
+headless library reaches GPUI, a `kchess-ui*` or page crate, the app or the service, directly or
+through another library (`boundaries/headless.rs`); and no shipped `[dependencies]` entry turns
+on `test-support` or `real-core` (`boundaries/test_hooks.rs`).
+
+State that every window shares is answered with its revision (`Revised<T>`) and followed with
+`Follow` (`crates/kchess-contracts/src/subscription.rs`): a client reads the snapshot, holds the
+revisions that arrive meanwhile and applies only newer ones, so no reordering replaces a newer
+state (the network state, the online session, background jobs; ADRs 0917, 0920, 0922). Background work
+is a numbered job with an owner (`kchess_core_base::jobs`, ADR 0923), admitted within a share of
+its resource (`kchess_core_base::admission`, ADR 0924).
+What each page reads, shares, drafts and recovers is recorded in `docs/page-ownership.md`.
 
 The chess and document rules are one Rust implementation (`crates/kchess-domain`), a library of
 typed functions the core, the games, the app and the CLI call directly. `tests/rules_corpus.rs`

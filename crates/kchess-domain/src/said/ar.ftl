@@ -1092,6 +1092,7 @@ core-time-ran-out-mate-impossible = نفد الوقت، لكن الكش مات �
 core-tokens-is-not-an-object = tokens ليس كائناً
 core-too-many-broadcast-alerts = تنبيهات البث كثيرة جداً.
 core-too-many-broadcast-alerts-remove-one-first = تنبيهات البث كثيرة جداً. أزل واحداً أولاً.
+core-too-many-calls-wait-for-the-core-retry = الطلبات التي تنتظر نواة KChess كثيرة جداً. أعد المحاولة بعد قليل.
 core-too-many-engines-are-registered = المحركات المسجلة كثيرة جداً.
 core-too-many-games = المباريات كثيرة جداً.
 core-too-many-joined-tournaments = البطولات المنضم إليها كثيرة جداً.

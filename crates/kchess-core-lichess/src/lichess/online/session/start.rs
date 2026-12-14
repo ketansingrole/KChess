@@ -17,6 +17,7 @@ use crate::lichess::online::state::{
     Handle, Lane, OnlineOptions, OnlineSession, SEEK_REJECTED, StartResult, js_number,
 };
 use kchess_domain::online_game::server::ServerEvent;
+use kchess_domain::online_game::shared::Shared;
 use kchess_domain::records::time_control::{can_board_seek, can_direct_challenge, perf_for};
 
 #[derive(Default, Deserialize)]
@@ -80,6 +81,11 @@ impl OnlineSession {
             st.controller = Some(handle.clone());
             handle
         };
+        if correspondence {
+            self.share(Shared::seek_ended);
+        } else {
+            self.share(|game, now| game.seeking(handle.id, options.account.as_deref(), now));
+        }
         let mut abandoned = Abandoned {
             session: self.clone(),
             handle: Some(handle.clone()),
@@ -98,7 +104,12 @@ impl OnlineSession {
             .await;
         let handle = abandoned.handle.take();
         match started {
-            Ok(result) => Ok(result),
+            Ok(result) => {
+                if result.url.as_deref().is_some_and(|url| !url.is_empty()) {
+                    self.share(Shared::challenged);
+                }
+                Ok(result)
+            }
             Err(cause) => {
                 if let Some(handle) = handle {
                     self.end_start(&handle);
@@ -109,6 +120,7 @@ impl OnlineSession {
     }
 
     fn end_start(&self, handle: &Handle) {
+        self.share(|game, now| game.seek_over(handle.id, now));
         handle.token.cancel();
         let released = {
             let mut st = self.st();
@@ -502,11 +514,13 @@ impl OnlineSession {
             .lichess
             .signed_in(&challenge.account, kchess_contracts::types::UsageKind::Play)
             .await?;
-        {
-            let mut st = self.st();
-            if st.pending_challenge.as_deref() == Some(challenge.id.as_str()) {
-                st.pending_challenge = None;
-            }
+        let waited_for = self
+            .st()
+            .pending_challenge
+            .take_if(|pending| *pending == challenge.id)
+            .is_some();
+        if waited_for {
+            self.share(Shared::seek_ended);
         }
         let path = format!("/api/challenge/{}/cancel", path_segment(&challenge.id));
         self.challenge_post(&auth, &path, &[]).await
