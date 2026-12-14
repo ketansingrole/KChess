@@ -781,3 +781,4 @@ the old one's status `Superseded by NNNN`.
 | [0928](0928-a-client-joining-a-live-game-starts-no-recovery.md) | A client joining a live game starts no recovery |
 | [0929](0929-the-computers-turn-is-planned-in-the-domain.md) | The computer's turn is planned in the domain |
 | [0930](0930-the-core-runs-the-online-game-and-windows-only-show-it.md) | The core runs the online game and windows only show it |
+| [0931](0931-a-saved-document-is-checked-by-its-content.md) | A saved document is checked by its content, and a repeated save is accepted |
