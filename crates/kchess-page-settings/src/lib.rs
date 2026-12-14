@@ -317,6 +317,7 @@ pub struct SettingsPage {
     voice_model: Option<kchess_contracts::voice::Status>,
     voice_model_error: Option<kchess_contracts::said::Said>,
     voice_downloading: bool,
+    following_speech: bool,
     tablebases_downloading: bool,
     tablebases: Entity<kchess_ui_app::live::Live<kchess_contracts::calls::TablebaseStatus>>,
     downloads: Entity<kchess_ui_data::downloads::Downloads>,
@@ -475,16 +476,10 @@ impl SettingsPage {
                 }
             }),
             cx.observe(tablebases, |_, _, cx| cx.notify()),
-            cx.observe(&download, |this, _, cx| this.downloads_changed(cx)),
-            cx.subscribe(
-                &cx.global::<crate::core::AppCore>().events.clone(),
-                |this, _, event: &crate::core::ClientEvent, cx| {
-                    use crate::core::{ClientEvent, CoreEvent};
-                    if let ClientEvent::Event(CoreEvent::VoiceModelProgress(progress)) = event {
-                        this.voice_model_progress(progress, cx);
-                    }
-                },
-            ),
+            cx.observe(&download, |this, _, cx| {
+                this.follow_speech(cx);
+                this.downloads_changed(cx);
+            }),
             crate::core::profile_changes(cx, &[ProfileArea::VoiceHistory], {
                 let page = page.clone();
                 move |cx| {
@@ -628,6 +623,7 @@ impl SettingsPage {
             voice_model: None,
             voice_model_error: None,
             voice_downloading: false,
+            following_speech: false,
             tablebases_downloading: false,
             tablebases,
             downloads: kchess_ui_data::downloads::handle(cx),

@@ -14,13 +14,18 @@ const MODEL_TAKES: u64 = MODEL_DOWNLOAD + MODEL_UNPACKED_AT_MOST;
 
 impl SettingsPage {
     pub(super) fn refresh_voice_model(&mut self, cx: &mut Context<Self>) {
+        if let Some(progress) = self.downloads.read(cx).speech().cloned() {
+            self.voice_model_progress(&progress, cx);
+            return;
+        }
+        self.following_speech = false;
         let status = cx
             .global::<crate::core::AppCore>()
             .request(kchess_contracts::calls::VoiceModelStatus {});
         cx.spawn(async move |this, cx| {
             let status = status.await;
             this.update(cx, |this, cx| {
-                if !this.voice_downloading {
+                if !this.voice_downloading && !this.following_speech {
                     match status {
                         Ok(status) => this.voice_model = Some(status),
                         Err(cause) => {
@@ -36,7 +41,16 @@ impl SettingsPage {
         .detach();
     }
 
-    pub(super) fn voice_model_progress(&mut self, progress: &Progress, cx: &mut Context<Self>) {
+    pub(super) fn follow_speech(&mut self, cx: &mut Context<Self>) {
+        if let Some(progress) = self.downloads.read(cx).speech().cloned() {
+            self.voice_model_progress(&progress, cx);
+        } else if std::mem::take(&mut self.following_speech) && !self.voice_downloading {
+            self.voice_model_changed(cx);
+        }
+    }
+
+    fn voice_model_progress(&mut self, progress: &Progress, cx: &mut Context<Self>) {
+        self.following_speech = true;
         self.voice_model = Some(Status {
             installed: false,
             bytes: 0,

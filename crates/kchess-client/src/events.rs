@@ -8,18 +8,18 @@ pub type Events = mpsc::Receiver<ClientEvent>;
 
 pub(crate) struct EventQueue {
     sender: mpsc::Sender<ClientEvent>,
-    missed: bool,
+    ends_in_resync: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Gone;
 
 pub(crate) fn queue(capacity: usize) -> (EventQueue, Events) {
-    let (sender, receiver) = mpsc::channel(capacity.max(2));
+    let (sender, receiver) = mpsc::channel(capacity.max(2) + 1);
     (
         EventQueue {
             sender,
-            missed: false,
+            ends_in_resync: false,
         },
         receiver,
     )
@@ -30,26 +30,17 @@ impl EventQueue {
         if event == ClientEvent::Closed {
             return self.close();
         }
-        if self.missed {
-            match self.sender.try_send(ClientEvent::Reconnected) {
-                Ok(()) => self.missed = false,
-                Err(mpsc::error::TrySendError::Full(_)) => return Ok(()),
-                Err(mpsc::error::TrySendError::Closed(_)) => return Err(Gone),
-            }
-            if event == ClientEvent::Reconnected {
-                return Ok(());
-            }
+        if self.sender.is_closed() {
+            return Err(Gone);
         }
-        match self.sender.try_send(event) {
-            Ok(()) => Ok(()),
-            Err(mpsc::error::TrySendError::Closed(_)) => Err(Gone),
-            Err(mpsc::error::TrySendError::Full(event)) => {
-                if !droppable(&event) {
-                    self.missed = true;
-                }
-                Ok(())
-            }
-        }
+        let next = match self.sender.capacity() {
+            0 => return Ok(()),
+            1 if self.ends_in_resync || droppable(&event) => return Ok(()),
+            1 => ClientEvent::Reconnected,
+            _ => event,
+        };
+        self.ends_in_resync = next == ClientEvent::Reconnected;
+        self.sender.try_send(next).map_err(|_| Gone)
     }
 
     fn close(&mut self) -> Result<(), Gone> {
@@ -98,13 +89,12 @@ mod tests {
         for index in 0..100 {
             queue.send(network(index % 2 == 0)).unwrap();
         }
-        assert_eq!(drained(&mut events).len(), 4);
-        queue.send(network(true)).unwrap();
-        queue.send(network(false)).unwrap();
+        let received = drained(&mut events);
         assert_eq!(
-            drained(&mut events),
-            [ClientEvent::Reconnected, network(true), network(false)]
+            &received[..4],
+            &[network(true), network(false), network(true), network(false)]
         );
+        assert_eq!(&received[4..], &[ClientEvent::Reconnected]);
         queue.send(network(true)).unwrap();
         assert_eq!(drained(&mut events), [network(true)]);
     }
@@ -121,9 +111,23 @@ mod tests {
             message: None,
         }));
         queue.send(progress).unwrap();
-        drained(&mut events);
+        assert_eq!(drained(&mut events), [network(true), network(false)]);
         queue.send(network(true)).unwrap();
         assert_eq!(drained(&mut events), [network(true)]);
+    }
+
+    #[tokio::test]
+    async fn a_partial_drain_does_not_queue_another_resync_behind_the_first() {
+        let (mut queue, mut events) = queue(2);
+        for _ in 0..3 {
+            queue.send(network(true)).unwrap();
+        }
+        assert_eq!(events.try_recv().unwrap(), network(true));
+        queue.send(network(false)).unwrap();
+        assert_eq!(
+            drained(&mut events),
+            [network(true), ClientEvent::Reconnected]
+        );
     }
 
     #[tokio::test]
@@ -131,9 +135,11 @@ mod tests {
         let (mut queue, mut events) = queue(2);
         queue.send(network(true)).unwrap();
         queue.send(network(false)).unwrap();
+        queue.send(network(true)).unwrap();
         queue.send(ClientEvent::Closed).unwrap();
         assert_eq!(events.recv().await, Some(network(true)));
         assert_eq!(events.recv().await, Some(network(false)));
+        assert_eq!(events.recv().await, Some(ClientEvent::Reconnected));
         assert_eq!(events.recv().await, Some(ClientEvent::Closed));
     }
 
