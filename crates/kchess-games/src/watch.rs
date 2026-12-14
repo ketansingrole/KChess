@@ -73,6 +73,24 @@ impl<T> Feed<T> {
     }
 }
 
+pub fn deliver<T: Clone>(
+    first: &mut Feed<T>,
+    second: &mut Feed<T>,
+    session: u64,
+    update: T,
+) -> (Option<T>, Option<T>) {
+    if first.session() == Some(session) {
+        (first.admit(session, update), None)
+    } else if second.session() == Some(session) {
+        (None, second.admit(session, update))
+    } else {
+        (
+            first.admit(session, update.clone()),
+            second.admit(session, update),
+        )
+    }
+}
+
 pub struct WatchedGame {
     frame: Option<WatchFrame>,
     frame_at: Instant,

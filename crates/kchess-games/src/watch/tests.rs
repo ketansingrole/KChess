@@ -98,3 +98,26 @@ fn looking_back_holds_through_new_moves_and_ends_with_the_game() {
     assert!(!game.browsing());
     assert_eq!(game.orientation(), Color::White);
 }
+
+#[test]
+fn a_busy_feed_does_not_push_out_the_first_update_of_one_starting() {
+    let (mut busy, mut starting) = (Feed::default(), Feed::default());
+    busy.start();
+    busy.follow(1);
+    starting.start();
+    assert_eq!(
+        deliver(&mut busy, &mut starting, 2, "the boards"),
+        (None, None)
+    );
+    for _ in 0..=MOST_EARLY_UPDATES_KEPT {
+        assert_eq!(
+            deliver(&mut busy, &mut starting, 1, "busy"),
+            (Some("busy"), None)
+        );
+    }
+    assert_eq!(starting.follow(2), ["the boards"]);
+    assert_eq!(
+        deliver(&mut busy, &mut starting, 2, "next"),
+        (None, Some("next"))
+    );
+}

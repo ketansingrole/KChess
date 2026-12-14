@@ -176,8 +176,12 @@ impl WatchPage {
 
     pub(super) fn receive_games(&mut self, update: GamesUpdate, cx: &mut Context<Self>) {
         let session = update.session;
-        let following = self.games.following_feed.admit(session, update.clone());
-        let boards = self.games.boards_feed.admit(session, update);
+        let (following, boards) = kchess_games::watch::deliver(
+            &mut self.games.following_feed,
+            &mut self.games.boards_feed,
+            session,
+            update,
+        );
         if following.is_none() && boards.is_none() {
             return;
         }
