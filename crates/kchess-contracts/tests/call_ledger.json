@@ -1758,7 +1758,7 @@
         "profile:changed"
       ],
       "replaySafe": true,
-      "note": "with based_on set, a resend is refused as a conflict instead of saving again"
+      "note": "with based_on set, a resend of what is already stored is accepted and changes nothing; anything else over a changed session is a conflict (ADR 0931)"
     },
     "saveSettings": {
       "authority": "profile",
@@ -2025,7 +2025,7 @@
         "profile:changed"
       ],
       "replaySafe": false,
-      "note": "depends on the command variant: AddChapter and DuplicateChapter add again on a resend; Save, Rename and Remove are idempotent sets"
+      "note": "depends on the command variant: AddChapter and DuplicateChapter add again on a resend; Save, Rename and Remove are idempotent sets, and a Save already stored is accepted whatever its based_on (ADR 0931)"
     },
     "swissTrf": {
       "authority": "lichess",

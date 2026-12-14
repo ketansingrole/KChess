@@ -254,8 +254,11 @@ pub(crate) fn check_based_on(
             Some(chapter_id) => study.chapter(chapter_id),
             None => study.chapters.first(),
         });
+    let repeated = |chapter: &StudyChapter| matches!(command, StudyCommandFields::Save { pgn, .. } if *pgn == chapter.pgn);
     match (&study, chapter) {
-        (Some(study), Some(chapter)) if chapter.pgn == based_on => Ok(Some(study.name.clone())),
+        (Some(study), Some(chapter)) if chapter.pgn == based_on || repeated(chapter) => {
+            Ok(Some(study.name.clone()))
+        }
         _ => Err(CoreError::new(STALE_STUDY).with_kind(ErrorKind::Conflict)),
     }
 }

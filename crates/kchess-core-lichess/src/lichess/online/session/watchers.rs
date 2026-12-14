@@ -33,11 +33,26 @@ impl AccountStream {
 #[derive(Default)]
 struct Link {
     phase: Option<(OnlinePhase, Option<kchess_contracts::said::Said>)>,
+    started_while_watched: BTreeMap<String, Value>,
 }
 
 impl Link {
     fn connected(&self) -> bool {
         matches!(self.phase, Some((OnlinePhase::Connected, _)))
+    }
+
+    fn remember(&mut self, event: &Value, role: Role) {
+        match ServerEvent::read(event) {
+            ServerEvent::GameStart { game: Some(game) } if role == Role::Watch => {
+                let id = game.game_id.unwrap_or_default();
+                self.started_while_watched.insert(id, event.clone());
+            }
+            ServerEvent::GameFinish { game: Some(game) } => {
+                self.started_while_watched
+                    .remove(&game.game_id.unwrap_or_default());
+            }
+            _ => {}
+        }
     }
 }
 
@@ -203,7 +218,7 @@ impl OnlineSession {
         };
         let link: Arc<Mutex<Link>> = Arc::default();
         let quiet = self.stream_quiet(account, key, cancel, &auth, &role, &link);
-        let emit = self.stream_emit(account, cancel, &role);
+        let emit = self.stream_emit(account, cancel, &role, &link);
         let options = Listen {
             lane: Lane::Events,
             reconnect: true,
@@ -235,15 +250,19 @@ impl OnlineSession {
     }
 
     fn lobby_taken(&self, account: &str, auth: &Auth, link: &Mutex<Link>) {
-        let (phase, connected) = {
-            let link = crate::tasks::lock(link);
-            (link.phase.clone(), link.connected())
+        let (phase, connected, started) = {
+            let mut link = crate::tasks::lock(link);
+            let started = std::mem::take(&mut link.started_while_watched);
+            (link.phase.clone(), link.connected(), started)
         };
         if let Some((phase, message)) = phase {
             self.lobby_state(account, phase, message.as_ref());
         }
         if connected {
             self.list_challenges_later(account, auth.clone());
+            for event in started.values() {
+                self.on_lobby_event(account, event);
+            }
         }
     }
 
@@ -268,6 +287,9 @@ impl OnlineSession {
             let opened = {
                 let mut link = crate::tasks::lock(&link);
                 let opened = phase == OnlinePhase::Connected && !link.connected();
+                if opened {
+                    link.started_while_watched.clear();
+                }
                 link.phase = Some((phase, message.cloned()));
                 opened
             };
@@ -290,14 +312,18 @@ impl OnlineSession {
         account: &str,
         cancel: &CancellationToken,
         role: &watch::Receiver<Role>,
+        link: &Arc<Mutex<Link>>,
     ) -> Emitter {
         let this = self.clone();
         let (account, cancel, role) = (account.to_string(), cancel.clone(), role.clone());
+        let link = Arc::clone(link);
         Arc::new(move |event: Value| {
             if cancel.is_cancelled() {
                 return;
             }
-            if *role.borrow() == Role::Lobby {
+            let now = *role.borrow();
+            crate::tasks::lock(&link).remember(&event, now);
+            if now == Role::Lobby {
                 this.on_lobby_event(&account, &event);
             } else {
                 this.on_watched_event(&event);

@@ -83,15 +83,12 @@ impl WatchPage {
             tab,
             channels: Vec::new(),
             target: None,
-            phase: None,
             failure: None,
             error: None,
             channels_error: None,
             channel_reads: Epoch::default(),
-            session: None,
-            round_session: None,
-            pending: None,
-            early: Vec::new(),
+            watching: Feed::default(),
+            watching_round: Feed::default(),
             epoch: Epoch::default(),
             feed_started: None,
             live: Live::new(cx),
@@ -158,7 +155,7 @@ impl WatchPage {
         self._tick = Some(crate::timer::every(TICK, cx, |this, cx| {
             if this.broadcasts.ticking() {
                 cx.notify();
-            } else if this.live.frame.is_some() {
+            } else if this.live.game.frame().is_some() {
                 this.redraw_faces_if_ticked(cx);
             }
             true
@@ -166,8 +163,7 @@ impl WatchPage {
     }
 
     fn redraw_faces_if_ticked(&mut self, cx: &mut Context<Self>) {
-        let connected = self.phase == Some(WatchPhase::Connected);
-        let shown = [Color::White, Color::Black].map(|color| self.live.clock(color, connected));
+        let shown = [Color::White, Color::Black].map(|color| self.live.clock(color));
         let clocks = shown.each_ref().map(Option::is_some);
         let changed = self.live_faces_shown.each_changed(shown);
         if self.live_clocks.changed(clocks) {
@@ -190,9 +186,9 @@ impl WatchPage {
             self.follow_players_games(cx);
         }
         self.start_boards(cx);
-        if let (Some(target), Some(_)) = (self.target.clone(), self.session) {
+        if let (Some(target), Some(_)) = (self.target.clone(), self.watching.session()) {
             self.watch(target, cx);
-        } else if self.round_session.is_some()
+        } else if self.watching_round.session().is_some()
             && let Some(round) = self.broadcasts.resumable()
         {
             let game = self.broadcasts.selected.clone();

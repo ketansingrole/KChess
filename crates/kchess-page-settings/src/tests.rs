@@ -258,6 +258,7 @@ fn open_with(cx: &mut gpui_kit::TestAppContext, change: impl FnOnce(&Script)) ->
 }
 
 fn start_what_the_page_reads_beside_it(cx: &mut gpui_kit::App) {
+    kchess_ui_app::jobs::init(cx);
     kchess_ui_app::reviews::init(cx);
     kchess_ui_app::lichess_engines::init(cx);
     kchess_ui_board::ai::init(cx);

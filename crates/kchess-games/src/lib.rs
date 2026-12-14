@@ -11,13 +11,19 @@
 
 use kchess_hack as _;
 
+pub mod analysis;
 pub mod broadcast;
+pub mod computer;
 pub mod controller;
+pub mod drill;
+mod evaluations;
 pub mod history;
 pub mod local;
 pub mod puzzle;
+pub mod rush;
 #[cfg(any(test, feature = "test-support"))]
 pub mod sim;
+pub mod watch;
 
 use kchess_domain::color::ColorChoice;
 use shakmaty::Color;

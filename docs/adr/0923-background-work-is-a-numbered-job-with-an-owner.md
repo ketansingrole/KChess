@@ -28,9 +28,13 @@ should stop it, or which outcome won when a cancel and a completion crossed.
   that changes nothing publishes nothing.
 - Ended jobs are kept for an hour, at most twenty, then forgotten; history beyond that stays
   out of memory.
-- The tablebase and puzzle database downloads, game imports, Lichess and Chess.com syncs and
-  the voice model install run as jobs. Their existing progress events and cancel calls stay
-  as they were.
+- The tablebase and puzzle database downloads, game imports and downloads, copies between
+  game databases, Lichess and Chess.com syncs and the voice model install run as jobs. Their
+  existing progress events and cancel calls stay as they were, for the command line.
+- A job carries the detail of its own kind (`JobDetail`): what its progress event last said,
+  with the phase, counts and units. The host every service reports through
+  (`crates/kchess-core/src/facade.rs`, `GatedHost`) gives each progress event to the running
+  job it describes before sending it, so the two never disagree.
 - Each review is a job from the moment it is asked for or picked by the automatic pass until
   it ends. A review that yields to a newer request goes back to queued and keeps its id;
   cancelling it by id does what cancelling its key does. An automatic review stopped by power
@@ -43,8 +47,7 @@ should stop it, or which outcome won when a cancel and a completion crossed.
 - Reading a book's pages and recognising a pictured position stay in the window that shows
   them: they draw and read pictures there, and stop when the window closes. They are not
   jobs, and there is no job kind for them until that work moves into the core.
-- The app's download indicators take from the jobs whether a tablebase, puzzle database or
-  speech model download is still running: a window opened mid-download shows it at once, and
-  one that missed the end (a reconnect, or a failure, which the speech model's progress never
-  reports) stops showing it. The progress events still give the detail (checking, verifying,
-  messages).
+- The app's download indicators show tablebase, puzzle database and game database work from
+  the jobs alone: a window opened midway shows the amount and step at once, and one that
+  missed the end (a reconnect, or a failure) stops showing it. The speech model also follows
+  its progress event, since voice input prepares the model without a job.

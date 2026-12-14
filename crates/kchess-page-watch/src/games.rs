@@ -17,24 +17,21 @@ use std::time::Instant;
 const CHAT_TIMER: Duration = Duration::from_secs(1);
 pub(super) const MOST_BOARDS: usize = 12;
 const LICHESS_MOST_STREAMED_PLAYERS: usize = 300;
-const MOST_EARLY_UPDATES_KEPT: usize = 8;
 const BOARD_MIN_WIDTH: Pixels = px(220.);
 const BOARD_GAP: Pixels = kchess_ui::space::CARD_GAP;
 
 #[derive(Default)]
 pub(crate) struct Games {
     pub(super) following: Vec<LiveGame>,
-    following_session: Option<u64>,
+    following_feed: Feed<GamesUpdate>,
     following_turn: Epoch,
     pub(super) following_error: Option<Said>,
     pub(super) picked: Vec<String>,
     pub(super) boards: Vec<LiveGame>,
-    boards_session: Option<u64>,
+    boards_feed: Feed<GamesUpdate>,
     boards_turn: Epoch,
-    boards_starting: bool,
     pub(super) boards_error: Option<Said>,
     board_previews: Previews,
-    early: Vec<GamesUpdate>,
     pub(super) more: Vec<LiveGame>,
     pub(super) expanded: bool,
     pub(super) more_load: Loading,
@@ -135,6 +132,7 @@ impl WatchPage {
             return;
         }
         let turn = self.games.following_turn.start();
+        self.games.following_feed.start();
         let asked = cx.global::<AppCore>().request(calls::build(|| {
             Ok(calls::WatchPlayersGames {
                 usernames: StreamUsers::new(names)?,
@@ -152,10 +150,12 @@ impl WatchPage {
                 }
                 match answer {
                     Ok(session) => {
-                        this.games.following_session = Some(session);
-                        this.replay_early_games(cx);
+                        for update in this.games.following_feed.follow(session) {
+                            this.take_following(update);
+                        }
                     }
                     Err(cause) => {
+                        this.games.following_feed.stop();
                         this.games.following_error =
                             Some(kchess_ui_app::loading::failed("watch", &cause))
                     }
@@ -169,60 +169,62 @@ impl WatchPage {
 
     pub(super) fn stop_following(&mut self, cx: &mut Context<Self>) {
         self.games.following_turn.invalidate();
-        stop_games(self.games.following_session.take(), cx);
+        stop_games(self.games.following_feed.stop(), cx);
         self.games.following.clear();
         self.games.following_error = None;
     }
 
     pub(super) fn receive_games(&mut self, update: GamesUpdate, cx: &mut Context<Self>) {
-        let ended = update.ended == Some(true);
-        if Some(update.session) == self.games.following_session {
-            self.games.following = update.games;
-            if ended {
-                self.games.following_session = None;
-                self.games.following_error = Some(
-                    update
-                        .error
-                        .unwrap_or_else(|| text::watch::THE_LIST_STOPPED_UPDATING.into()),
-                );
-            }
-        } else if Some(update.session) == self.games.boards_session {
-            let picked = &self.games.picked;
-            self.games.boards = update
-                .games
-                .into_iter()
-                .filter(|game| picked.contains(&game.id))
-                .collect();
-            for game in &self.games.boards {
-                if let Some(state) = preview_state(game) {
-                    self.games.board_previews.show(game.id.clone(), state, cx);
-                }
-            }
-            if ended {
-                self.games.boards_session = None;
-                self.games.boards_error = Some(
-                    update
-                        .error
-                        .unwrap_or_else(|| text::watch::THE_BOARDS_STOPPED_UPDATING.into()),
-                );
-            }
-        } else {
-            self.games.early.push(update);
-            if self.games.early.len() > MOST_EARLY_UPDATES_KEPT {
-                self.games.early.remove(0);
-            }
+        let session = update.session;
+        let (following, boards) = kchess_games::watch::deliver(
+            &mut self.games.following_feed,
+            &mut self.games.boards_feed,
+            session,
+            update,
+        );
+        if following.is_none() && boards.is_none() {
             return;
+        }
+        if let Some(update) = following {
+            self.take_following(update);
+        }
+        if let Some(update) = boards {
+            self.take_boards(update, cx);
         }
         cx.notify();
     }
 
-    fn replay_early_games(&mut self, cx: &mut Context<Self>) {
-        let sessions = [self.games.following_session, self.games.boards_session];
-        let early = std::mem::take(&mut self.games.early);
-        for update in early {
-            if sessions.contains(&Some(update.session)) {
-                self.receive_games(update, cx);
+    fn take_following(&mut self, update: GamesUpdate) {
+        self.games.following = update.games;
+        if update.ended == Some(true) {
+            self.games.following_feed.stop();
+            self.games.following_error = Some(
+                update
+                    .error
+                    .unwrap_or_else(|| text::watch::THE_LIST_STOPPED_UPDATING.into()),
+            );
+        }
+    }
+
+    fn take_boards(&mut self, update: GamesUpdate, cx: &mut Context<Self>) {
+        let picked = &self.games.picked;
+        self.games.boards = update
+            .games
+            .into_iter()
+            .filter(|game| picked.contains(&game.id))
+            .collect();
+        for game in &self.games.boards {
+            if let Some(state) = preview_state(game) {
+                self.games.board_previews.show(game.id.clone(), state, cx);
             }
+        }
+        if update.ended == Some(true) {
+            self.games.boards_feed.stop();
+            self.games.boards_error = Some(
+                update
+                    .error
+                    .unwrap_or_else(|| text::watch::THE_BOARDS_STOPPED_UPDATING.into()),
+            );
         }
     }
 
@@ -239,9 +241,9 @@ impl WatchPage {
             return;
         }
         self.games.picked.push(id.clone());
-        match self.games.boards_session {
+        match self.games.boards_feed.session() {
             Some(session) => self.add_to_boards(session, vec![id], cx),
-            None if !self.games.boards_starting => self.start_boards(cx),
+            None if !self.games.boards_feed.starting() => self.start_boards(cx),
             None => {}
         }
         cx.notify();
@@ -271,7 +273,7 @@ impl WatchPage {
         self.games.boards_error = None;
         let ids = self.games.picked.clone();
         let turn = self.games.boards_turn.start();
-        self.games.boards_starting = true;
+        self.games.boards_feed.start();
         let asked = cx.global::<AppCore>().request(calls::build(|| {
             Ok(calls::WatchGames {
                 ids: GameIds::new(ids.clone())?,
@@ -287,11 +289,11 @@ impl WatchPage {
                     }
                     return;
                 }
-                this.games.boards_starting = false;
                 match answer {
                     Ok(session) => {
-                        this.games.boards_session = Some(session);
-                        this.replay_early_games(cx);
+                        for update in this.games.boards_feed.follow(session) {
+                            this.take_boards(update, cx);
+                        }
                         let picked_while_starting: Vec<String> = this
                             .games
                             .picked
@@ -304,6 +306,7 @@ impl WatchPage {
                         }
                     }
                     Err(cause) => {
+                        this.games.boards_feed.stop();
                         this.games.boards_error =
                             Some(kchess_ui_app::loading::failed("watch", &cause))
                     }
@@ -341,8 +344,7 @@ impl WatchPage {
 
     pub(super) fn stop_boards(&mut self, cx: &mut Context<Self>) {
         self.games.boards_turn.invalidate();
-        self.games.boards_starting = false;
-        stop_games(self.games.boards_session.take(), cx);
+        stop_games(self.games.boards_feed.stop(), cx);
     }
 
     fn more_games_shown_or_on_their_way(&self, channel: &str) -> bool {
@@ -451,7 +453,7 @@ impl WatchPage {
     }
 
     pub(super) fn read_chat(&mut self, cx: &mut Context<Self>) {
-        let Some(frame) = &self.live.frame else {
+        let Some(frame) = self.live.game.frame() else {
             return;
         };
         let (id, finished) = (frame.game_id.clone(), frame.finished);
@@ -816,7 +818,7 @@ impl WatchPage {
         cx: &mut Context<Self>,
         palette: &Palette,
     ) -> Option<AnyElement> {
-        if self.tab != Tab::Tv || self.live.frame.is_none() {
+        if self.tab != Tab::Tv || self.live.game.frame().is_none() {
             return None;
         }
         if let Some(error) = self.games.more_load.error() {

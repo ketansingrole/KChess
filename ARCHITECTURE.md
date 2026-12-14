@@ -16,7 +16,8 @@ crates/
                          pasted text is
   kchess-readers/        Pure readers of what Lichess and Chess.com send (stream events, error
                          responses, archive games), for their service crates and `fuzz/`
-  kchess-games/          Sessions as frontends drive them: computer, over-the-board, puzzle,
+  kchess-games/          Sessions as frontends drive them: computer, over-the-board, puzzle
+                         and rush, practice drills, watched games, what analysis searches,
                          archive and Game history, and the round a broadcast opens at
   kchess-contracts/      `CoreApi`, its typed calls, its events and the serde types frontends decode
   kchess-core-base/      What the core's services stand on: its task scope, clock, network and

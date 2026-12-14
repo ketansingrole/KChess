@@ -1,6 +1,5 @@
 use super::*;
 
-const MOST_EARLY_FEED_UPDATES_KEPT: usize = 8;
 const PRESENCE_NAMES_PER_REQUEST: usize = 50;
 
 #[derive(Clone, PartialEq)]
@@ -71,10 +70,7 @@ impl WatchPage {
                     })
                 }))
             },
-            |this, session, cx| {
-                this.session = Some(session);
-                this.replay_early(cx);
-            },
+            |_, _| {},
             |this| this.target = None,
             cx,
         );
@@ -84,20 +80,18 @@ impl WatchPage {
         &mut self,
         pending: Pending,
         call: impl FnOnce(&AppCore) -> F + 'static,
-        started: impl FnOnce(&mut Self, u64, &mut Context<Self>) + 'static,
+        started: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
         failed: impl FnOnce(&mut Self) + 'static,
         cx: &mut Context<Self>,
     ) where
         F: std::future::Future<Output = Result<u64, kchess_contracts::CoreError>> + 'static,
     {
         let epoch = self.epoch.start();
-        self.early.clear();
-        self.session = None;
-        self.round_session = None;
-        self.phase = None;
+        self.watching.stop();
+        self.watching_round.stop();
+        self.feed(pending).start();
         self.error = None;
-        self.live.clear();
-        self.pending = Some(pending);
+        self.live.game.clear();
         cx.notify();
         let (before, answered) = self.next_feed();
         cx.spawn(async move |this, cx| {
@@ -118,10 +112,14 @@ impl WatchPage {
                     return;
                 }
                 match answer {
-                    Ok(session) => started(this, session, cx),
+                    Ok(session) => {
+                        for event in this.feed(pending).follow(session) {
+                            this.take(event, cx);
+                        }
+                        started(this, cx);
+                    }
                     Err(cause) => {
-                        this.pending = None;
-                        this.early.clear();
+                        this.feed(pending).stop();
                         this.error = Some(kchess_ui_app::loading::failed("watch", &cause));
                         failed(this);
                     }
@@ -144,66 +142,56 @@ impl WatchPage {
 
     pub(crate) fn stop(&mut self, cx: &mut Context<Self>) {
         self.epoch.invalidate();
-        self.early.clear();
-        self.pending = None;
-        stop_watching(self.session.take(), cx);
-        stop_watching(self.round_session.take(), cx);
-        self.phase = None;
+        stop_watching(self.watching.stop(), cx);
+        stop_watching(self.watching_round.stop(), cx);
         self.target = None;
-        self.live.clear();
+        self.live.game.clear();
         self.clear_chat();
         self.broadcasts.pause_clocks();
         cx.notify();
     }
 
-    pub(crate) fn replay_early(&mut self, cx: &mut Context<Self>) {
-        self.pending = None;
-        for event in std::mem::take(&mut self.early) {
-            self.receive(event, cx);
+    fn feed(&mut self, pending: Pending) -> &mut Feed<CoreEvent> {
+        match pending {
+            Pending::Watch => &mut self.watching,
+            Pending::Round => &mut self.watching_round,
         }
     }
 
     pub(crate) fn receive(&mut self, event: CoreEvent, cx: &mut Context<Self>) {
-        let round = matches!(event, CoreEvent::WatchBroadcast(_));
-        if self.pending
-            == Some(if round {
-                Pending::Round
-            } else {
-                Pending::Watch
-            })
-        {
-            self.early.push(event);
-            if self.early.len() > MOST_EARLY_FEED_UPDATES_KEPT {
-                self.early.remove(0);
-            }
-            return;
+        let (feed, session) = match &event {
+            CoreEvent::WatchFrame(frame) => (&mut self.watching, frame.session),
+            CoreEvent::WatchState(state) => (&mut self.watching, state.session),
+            CoreEvent::WatchBroadcast(update) => (&mut self.watching_round, update.session),
+            _ => return,
+        };
+        if let Some(event) = feed.admit(session, event) {
+            self.take(event, cx);
+            cx.notify();
         }
+    }
+
+    fn take(&mut self, event: CoreEvent, cx: &mut Context<Self>) {
         match event {
-            CoreEvent::WatchFrame(frame) if Some(frame.session) == self.session => {
-                self.phase = Some(WatchPhase::Connected);
+            CoreEvent::WatchFrame(frame) => {
                 self.live.set_frame(*frame, cx);
                 self.read_chat(cx);
             }
-            CoreEvent::WatchState(state) if Some(state.session) == self.session => {
-                let connected = Some(WatchPhase::Connected);
-                if Some(state.phase) != connected && self.phase == connected {
-                    self.live.freeze_clock();
-                }
+            CoreEvent::WatchState(state) => {
+                self.live.game.connection(state.phase, Instant::now());
                 if let Some(message) = state.message {
                     self.error = Some(message);
                 }
                 self.failure = state.kind;
-                self.phase = Some(state.phase);
             }
-            CoreEvent::WatchBroadcast(update) if Some(update.session) == self.round_session => {
+            CoreEvent::WatchBroadcast(update) => {
                 if let Some(error) = self.broadcasts.update(&update) {
                     self.error = Some(error);
                 }
                 self.engine_games_changed(cx);
             }
-            _ => return,
+            _ => {}
         }
-        cx.notify();
     }
 
     pub(crate) fn refresh_presence(&mut self, cx: &mut Context<Self>) {

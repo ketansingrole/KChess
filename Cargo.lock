@@ -5126,6 +5126,7 @@ dependencies = [
  "kchess-domain",
  "kchess-hack",
  "kchess-host",
+ "serde_json",
  "shakmaty",
 ]
 
@@ -5545,6 +5546,7 @@ dependencies = [
  "jiff 1.1.0",
  "kchess-contracts",
  "kchess-domain",
+ "kchess-games",
  "kchess-hack",
  "kchess-host",
  "kchess-ui",
@@ -5681,8 +5683,10 @@ dependencies = [
  "kchess-client",
  "kchess-contracts",
  "kchess-core",
+ "kchess-core-store",
  "kchess-hack",
  "kchess-host",
+ "kchess-testkit",
  "serde",
  "serde_json",
  "tempfile",

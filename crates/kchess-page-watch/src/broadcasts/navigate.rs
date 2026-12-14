@@ -208,11 +208,7 @@ impl WatchPage {
                     }))
                     .boxed_local(),
             },
-            |this, session, cx| {
-                this.round_session = Some(session);
-                this.replay_early(cx);
-                this.broadcasts.redraw(cx);
-            },
+            |this, cx| this.broadcasts.redraw(cx),
             |_| {},
             cx,
         );

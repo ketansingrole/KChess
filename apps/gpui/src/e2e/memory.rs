@@ -1,4 +1,5 @@
 use super::Harness;
+use crate::pages::PageExt as _;
 
 fn clock_with_faces_turned(cx: &mut gpui_kit::TestAppContext) -> Harness {
     let mut app = Harness::start(cx);
@@ -52,4 +53,52 @@ fn turned_clock_faces_counting_down(cx: &mut gpui_kit::TestAppContext) {
             .collect::<Vec<_>>()
             .join(" → ")
     );
+}
+
+#[gpui_kit::test]
+#[ignore = "needs leak detection: GPUI_LEAK_DETECTION=1 cargo test -p kchess-gpui pages_revisited -- --ignored"]
+fn pages_revisited_leave_nothing_more_listening(cx: &mut gpui_kit::TestAppContext) {
+    assert!(
+        option_env!("GPUI_LEAK_DETECTION").is_some(),
+        "build with GPUI_LEAK_DETECTION=1, or nothing is counted"
+    );
+    let mut app = Harness::start(cx);
+    let home = crate::pages::Page::Dashboard.info().label.text();
+    let pages: Vec<_> = crate::shell::nav_groups()
+        .into_iter()
+        .flat_map(|(_, pages)| pages)
+        .collect();
+    let visit_all = |app: &mut Harness, times: usize| {
+        for _ in 0..times {
+            for page in &pages {
+                app.open(&page.info().label.text());
+                app.wait_for_page(*page);
+                app.settle();
+            }
+        }
+        app.open(&home);
+        app.wait_for_page(crate::pages::Page::Dashboard);
+        app.settle();
+    };
+    visit_all(&mut app, 2);
+    let mut alive_after = |rounds: usize| {
+        let before = app.with_window(|_, cx| cx.leak_detector_snapshot());
+        visit_all(&mut app, rounds);
+        app.with_window(|_, cx| new_handles(cx, &before))
+    };
+    let redrawn = alive_after(1);
+    let after_many = alive_after(6);
+    assert_eq!(
+        after_many, redrawn,
+        "six rounds keep no more than the last page drawn does"
+    );
+}
+
+fn new_handles(cx: &gpui_kit::App, before: &gpui_kit::LeakDetectorSnapshot) -> usize {
+    let check = std::panic::AssertUnwindSafe(|| cx.assert_no_new_leaks(before));
+    let Err(cause) = std::panic::catch_unwind(check) else {
+        return 0;
+    };
+    let listed = cause.downcast::<String>().expect("the leaks are listed");
+    listed.matches("Leaked handle").count()
 }

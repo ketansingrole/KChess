@@ -75,7 +75,8 @@ pub fn save_session_over(
         if stored != base_as_stored {
             let expected = base.and_then(|base| base.checked(kind).ok());
             let stored = stored.and_then(|stored| SessionDocument::from_stored(kind, &stored));
-            if stored != expected {
+            let repeated = stored.as_ref() == Some(session);
+            if stored != expected && !repeated {
                 return Err(CoreError::new(STALE_SESSION).with_kind(ErrorKind::Conflict));
             }
         }
@@ -843,7 +844,9 @@ mod tests {
 
         let second = session(&["e2e4", "e7e5"]);
         save(second.clone(), Some(Some(first.clone()))).expect("over the first");
-        save(session(&["c2c4"]), Some(Some(first))).expect_err("over the first again");
+        save(session(&["c2c4"]), Some(Some(first.clone()))).expect_err("over the first again");
+        assert_eq!(stored(), Some(second.clone()));
+        save(second.clone(), Some(Some(first))).expect("the same save sent twice");
         assert_eq!(stored(), Some(second));
 
         let replaced = session(&["g1f3"]);
@@ -987,6 +990,7 @@ mod tests {
         );
         check_based_on(&db, &save("1. d4 *"), "1. e4 *").expect("based on the current chapter");
         study_command(&db, &save("1. d4 *"), 1.0, true).expect("first window saves");
+        check_based_on(&db, &save("1. d4 *"), "1. e4 *").expect("the same save sent twice");
         let stale = check_based_on(&db, &save("1. e4 e5 *"), "1. e4 *").expect_err("second window");
         assert_eq!(stale.said, super::super::studies::STALE_STUDY);
         assert_eq!(

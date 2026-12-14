@@ -91,3 +91,40 @@ async fn choosing_the_engine_keeps_a_desktop_change_saved_in_between() {
     );
     core.close().await;
 }
+
+#[tokio::test]
+async fn a_window_saving_from_an_older_read_changes_only_what_it_changed() {
+    let (profile, files) = (
+        tempfile::tempdir().expect("profile"),
+        tempfile::tempdir().expect("files"),
+    );
+    let core =
+        Core::open(Config::new(profile.path().to_path_buf()), support::host()).expect("opens");
+    let read_by_both = core.call("desktopSettings", vec![]).await.expect("reads");
+    let engine = files.path().join("stockfish");
+    std::fs::write(&engine, b"").expect("writes");
+    let engine = json!(engine.to_string_lossy());
+    core.call("trustEnginePath", vec![engine.clone()])
+        .await
+        .expect("trusts");
+    core.call("saveEnginePath", vec![engine.clone()])
+        .await
+        .expect("the command line chooses an engine");
+
+    let zen = !read_by_both["zenMode"].as_bool().expect("a flag");
+    for (key, value) in [("soundVolume", json!(0.25)), ("zenMode", json!(zen))] {
+        let mut wanted = read_by_both.clone();
+        wanted[key] = value;
+        core.call("saveDesktopSettings", vec![wanted, read_by_both.clone()])
+            .await
+            .expect("a window saves");
+    }
+
+    let mut all = read_by_both;
+    all["enginePath"] = engine;
+    all["soundVolume"] = json!(0.25);
+    all["zenMode"] = json!(zen);
+    let stored = core.call("desktopSettings", vec![]).await.expect("reads");
+    assert_eq!(stored, all);
+    core.close().await;
+}

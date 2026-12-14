@@ -59,6 +59,7 @@ pub fn init(library: &Library, cx: &mut App) {
         send: Box::new(move |call| Box::pin(core.request(call))),
         unsaved: HashMap::new(),
         bases: Bases::new(),
+        in_doubt: HashMap::new(),
         answers,
     };
     let writes = Writer::start(saving, CLOSED.as_str(), cx);
@@ -134,6 +135,7 @@ struct Saving {
     send: SendCommand,
     unsaved: HashMap<(String, String), (StudyCommand, String)>,
     bases: Bases,
+    in_doubt: HashMap<(String, String), Vec<String>>,
     answers: mpsc::UnboundedSender<Result<StudyCommandResult, CoreError>>,
 }
 
@@ -146,25 +148,56 @@ type SendCommand = Box<
 >;
 
 impl Saving {
+    async fn send_over(
+        &mut self,
+        command: &StudyCommand,
+        based_on: Option<String>,
+    ) -> Result<StudyCommandResult, CoreError> {
+        let based_on = based_on
+            .map(kchess_contracts::check::ChapterPgn::new)
+            .transpose()?;
+        (self.send)(calls::StudyCommand {
+            command: command.clone(),
+            incremental: Some(true),
+            based_on,
+        })
+        .await
+    }
+
     async fn run(
         &mut self,
         command: StudyCommand,
         reply: Option<oneshot::Sender<Result<StudyCommandResult, CoreError>>>,
     ) {
-        let based_on =
-            existing_chapter_saved(&command).and_then(|key| self.bases.get(&key).cloned());
-        let call = based_on
-            .map(kchess_contracts::check::ChapterPgn::new)
-            .transpose()
-            .map(|based_on| calls::StudyCommand {
-                command: command.clone(),
-                incremental: Some(true),
-                based_on,
-            });
-        let result = match call {
-            Ok(call) => (self.send)(call).await,
-            Err(refused) => Err(refused),
-        };
+        let key = existing_chapter_saved(&command);
+        let base = key.as_ref().and_then(|key| self.bases.get(key).cloned());
+        let mut result = self.send_over(&command, base.clone()).await;
+        if base.is_some() {
+            let in_doubt = key.as_ref().and_then(|key| self.in_doubt.get(key));
+            for written in in_doubt.cloned().unwrap_or_default().into_iter().rev() {
+                if !result.as_ref().is_err_and(is_stale) {
+                    break;
+                }
+                result = self.send_over(&command, Some(written)).await;
+            }
+        }
+        if let Some(key) = &key
+            && let StudyCommandFields::Save { pgn, .. } = &*command
+        {
+            match &result {
+                Err(cause) if cause.may_have_been_done() => {
+                    // gpui-lints: allow(unlogged_failure) logged below, with its command
+                    self.in_doubt
+                        .entry(key.clone())
+                        .or_default()
+                        .push(pgn.clone());
+                }
+                Err(cause) if !is_stale(cause) => {}
+                _ => {
+                    self.in_doubt.remove(key);
+                }
+            }
+        }
         let result = result.inspect_err(|cause| {
             let op = command.op();
             crate::log::write(
@@ -173,7 +206,7 @@ impl Saving {
                 &format!("saving the study library failed: {op} {}", cause.message),
             );
         });
-        if let Some(key) = existing_chapter_saved(&command) {
+        if let Some(key) = key {
             match &result {
                 Err(cause) if !is_stale(cause) => {
                     // gpui-lints: allow(unlogged_failure) logged above, with its command
@@ -190,6 +223,7 @@ impl Saving {
         {
             forget_removed(&mut self.unsaved, study, chapter);
             forget_removed(&mut self.bases, study, chapter);
+            forget_removed(&mut self.in_doubt, study, chapter);
         }
         if let Ok(result) = &result
             && let Some((key, pgn)) = written_chapter(&command, result)
@@ -211,6 +245,7 @@ impl Store for Saving {
             Write::Command { command, reply } => self.run(command, reply).await,
             Write::Track { key, pgn } => {
                 self.unsaved.remove(&key);
+                self.in_doubt.remove(&key);
                 match pgn {
                     Some(pgn) => self.bases.insert(key, pgn),
                     None => self.bases.remove(&key),
@@ -450,8 +485,8 @@ mod tests {
     use futures::channel::mpsc;
     use futures::executor::LocalPool;
     use futures::task::LocalSpawnExt as _;
-    use kchess_contracts::CoreError;
     use kchess_contracts::types::{Study, StudyChapter, StudyCommandFields, StudyCommandResult};
+    use kchess_contracts::{CoreError, ErrorKind};
     use std::collections::HashMap;
     use std::rc::Rc;
     use std::sync::{Arc, Mutex};
@@ -479,6 +514,7 @@ mod tests {
             }),
             unsaved: HashMap::new(),
             bases: Bases::new(),
+            in_doubt: HashMap::new(),
             answers,
         };
         let (writes, queue) = Writer::queued(CLOSED.as_str());
@@ -512,6 +548,76 @@ mod tests {
         assert_eq!(*saved.lock().unwrap(), ["1. e4 *"]);
         assert_eq!(pool.run_until(library.flushed()), Ok(()));
         assert_eq!(saved.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn an_edit_after_a_save_whose_answer_was_lost_is_not_refused() {
+        for committed in [true, false] {
+            let mut pool = LocalPool::new();
+            let stored = Arc::new(Mutex::new("1. d4 *".to_string()));
+            let lost = Arc::new(Mutex::new(true));
+            let (answers, _answered) = mpsc::unbounded();
+            let saving = Saving {
+                send: Box::new({
+                    let (stored, lost) = (Arc::clone(&stored), Arc::clone(&lost));
+                    move |call| {
+                        let StudyCommandFields::Save { pgn, .. } = &*call.command else {
+                            panic!("a save");
+                        };
+                        let losing = *lost.lock().unwrap();
+                        let mut stored = stored.lock().unwrap();
+                        let base = call.based_on.as_ref().expect("a base").as_str().to_string();
+                        let result = if base != *stored && pgn != &*stored {
+                            Err(CoreError::new(kchess_contracts::said::READ)
+                                .with_kind(ErrorKind::Conflict))
+                        } else {
+                            if committed || !losing {
+                                stored.clone_from(pgn);
+                            }
+                            if losing {
+                                Err(CoreError::new(kchess_contracts::said::READ)
+                                    .with_kind(ErrorKind::Offline))
+                            } else {
+                                Ok(StudyCommandResult::default())
+                            }
+                        };
+                        Box::pin(async move { result })
+                    }
+                }),
+                unsaved: HashMap::new(),
+                bases: Bases::new(),
+                in_doubt: HashMap::new(),
+                answers,
+            };
+            let (writes, queue) = Writer::queued(CLOSED.as_str());
+            pool.spawner()
+                .spawn_local(write_in_order(saving, queue))
+                .unwrap();
+            let library = StudyLibrary {
+                items: Rc::new(vec![study("a", "A", &[("c", "C", "1. d4 *")])]),
+                error: None,
+                writes,
+                reads: Default::default(),
+            };
+            library.track("a", "c");
+            let save = |pgn: &str| library.command(chapter_save(Some("a"), Some("c"), pgn));
+            for pgn in ["1. d4 d5 *", "1. d4 d5 2. c4 *"] {
+                assert!(pool.run_until(save(pgn)).is_err());
+            }
+            *lost.lock().unwrap() = false;
+            assert!(
+                pool.run_until(save("1. d4 d5 2. c4 e6 *")).is_ok(),
+                "{committed}"
+            );
+            assert_eq!(*stored.lock().unwrap(), "1. d4 d5 2. c4 e6 *");
+            *stored.lock().unwrap() = "1. e4 *".into();
+            let refused = pool.run_until(save("1. d4 *"));
+            assert!(
+                refused.is_err(),
+                "another window's edit is still a conflict"
+            );
+            assert_eq!(*stored.lock().unwrap(), "1. e4 *");
+        }
     }
 
     #[test]

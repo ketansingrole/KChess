@@ -55,13 +55,17 @@ use crate::played::PlayedHandle;
 use crate::settings::SettingsHandle;
 use crate::theme::{Palette, radii};
 use kchess_domain::games::Host;
-use kchess_domain::games::computer::{
-    self, ComputerGame, Effect, Opponent, SearchRequest, Sparring,
-};
+use kchess_domain::games::computer::{self, ComputerGame, Opponent};
 use kchess_domain::games::human;
+use kchess_games::computer::{
+    Answer, ComputerContext, ComputerController, ComputerEffect, ComputerInput, ComputerRefusal,
+    NewGame, Search,
+};
+use kchess_games::controller::{Controller as _, SessionId, Verdict};
 use kchess_ui::icon;
 use kchess_ui_app::core::AppCore;
 use options::{Chosen, Current, GameOptions};
+use search::new_session;
 use widgets::{Side, Tone};
 
 mod actions;
@@ -105,7 +109,7 @@ enum Question {
 }
 
 pub struct ComputerPage {
-    game: ComputerGame,
+    session: ComputerController,
     end_sound: crate::sound::EndSound,
     board: Entity<ChessBoard>,
     exporter: Entity<Exporter>,
@@ -122,7 +126,6 @@ pub struct ComputerPage {
     low_time: crate::game::low_time::LowTime,
     faces: Faces<[Option<SharedString>; 2]>,
     error: Option<kchess_contracts::said::Said>,
-    turns: kchess_domain::games::turns::Turns,
     pending: Option<Chosen>,
     history: Option<HistoryPlace>,
     voice: kchess_ui_board::voice::moves::VoiceMoves,
