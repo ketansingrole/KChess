@@ -783,3 +783,4 @@ the old one's status `Superseded by NNNN`.
 | [0930](0930-the-core-runs-the-online-game-and-windows-only-show-it.md) | The core runs the online game and windows only show it |
 | [0931](0931-a-saved-document-is-checked-by-its-content.md) | A saved document is checked by its content, and a repeated save is accepted |
 | [0932](0932-the-computer-game-runs-in-a-controller.md) | The computer game runs in a controller, and only its own search can answer it |
+| [0933](0933-pages-keep-drawing-and-the-games-crate-keeps-rules-of-a-session.md) | A page draws a session; what the session does lives in kchess-games |

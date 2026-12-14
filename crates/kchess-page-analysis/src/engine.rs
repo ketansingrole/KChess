@@ -3,14 +3,14 @@ use super::*;
 use crate::prefs::ViewPreference;
 use kchess_contracts::calls;
 use kchess_contracts::check::{Bounded, Position};
-use kchess_contracts::types::{
-    AnalysisReason, AnalysisRequestFields, EngineLine, LichessEngineChoice,
-};
+use kchess_contracts::types::{AnalysisReason, EngineLine, LichessEngineChoice};
+use kchess_games::analysis::{Plan, Wanted};
 use kchess_ui::space;
 use kchess_ui::text;
 use kchess_ui::theme::font;
 use kchess_ui::theme::icon_size;
 use kchess_ui_app::log::ResultExt as _;
+use shakmaty::Position as _;
 
 impl AnalysisPage {
     pub fn engine_on(cx: &App) -> bool {
@@ -36,18 +36,11 @@ impl AnalysisPage {
     }
 
     pub(crate) fn engine_ready(&self) -> bool {
-        self.engine_ready == Some(true)
+        self.engine.local_ready() == Some(true)
     }
 
     pub(super) fn analysis_ready(&self) -> bool {
-        self.engine_ready() || self.lichess_engine.is_some()
-    }
-
-    fn current_engine(&self) -> Option<String> {
-        match &self.lichess_engine {
-            Some(choice) => Some(format!("lichess:{}", choice.id)),
-            None => self.engine_identity.clone(),
-        }
+        self.engine.ready()
     }
 
     fn chosen_lichess_engine(&self, cx: &App) -> Option<LichessEngineChoice> {
@@ -64,12 +57,11 @@ impl AnalysisPage {
 
     fn follow_lichess_engine(&mut self, cx: &App) -> bool {
         let chosen = self.chosen_lichess_engine(cx);
-        if chosen == self.lichess_engine {
-            return false;
+        let changed = self.engine.choose_remote(chosen);
+        if changed {
+            self.search.update = None;
         }
-        self.lichess_engine = chosen;
-        self.clear_evaluations();
-        true
+        changed
     }
 
     pub(super) fn pick_lichess_engine(&mut self, cx: &mut Context<Self>) {
@@ -89,12 +81,7 @@ impl AnalysisPage {
         cx.spawn(async move |this, cx| {
             let status = status.await.warn_on_err();
             this.update(cx, |this, cx| {
-                this.engine_ready = Some(status.as_ref().is_some_and(|status| status.ready));
-                let identity = status.and_then(|status| status.identity);
-                if identity != this.engine_identity {
-                    this.engine_identity = identity;
-                    this.clear_evaluations();
-                }
+                this.engine.status(status);
                 this.engine_changed(cx);
             })
             .ok();
@@ -116,6 +103,7 @@ impl AnalysisPage {
         }
         self.attached = false;
         self.cloud_task = None;
+        self.cloud.stop();
         self.stop_computer_practice(cx);
         self.search.stop(true, cx);
     }
@@ -131,54 +119,27 @@ impl AnalysisPage {
             return;
         }
         self.follow_lichess_engine(cx);
-        let fen = self.engine_fen();
-        let threat = self.threat_position().is_some();
-        let engine_on = Self::engine_on(cx);
-        let lines = prefs_lines(cx);
-        let infinite = crate::prefs::get(cx).analysis_infinite.unwrap_or(false);
         let position = self.position();
-        if !engine_on
-            || !self.analysis_ready()
-            || position.is_none()
-            || game_over(position.as_ref()).is_some()
-            || !Self::assistance_allowed(cx)
-            || self.reviewing(cx).is_some()
-            || self.computer.is_some()
-        {
-            self.search.stop(!engine_on, cx);
-            cx.notify();
-            return;
-        }
-        let context = self.engine_context();
-        if !infinite
-            && self
-                .evaluations
-                .settled(&context, self.current_engine().as_deref(), lines)
-        {
-            self.search.stop(false, cx);
-            cx.notify();
-            return;
-        }
-        let asked = AnalysisRequestFields {
-            fen: fen.clone(),
-            lines: lines.clamp(1, 5) as u32,
-            infinite: Some(infinite),
-            root_fen: Some(if threat {
-                fen.clone()
-            } else {
-                self.root.fen.clone()
-            }),
-            moves: Some(if threat {
-                Vec::new()
-            } else {
-                moves_of(&self.path)
-            }),
-            client_id: None,
-            variant: self.fairy_variant(),
-            lichess_engine: self.lichess_engine.clone(),
+        let over = game_over(position.as_ref()).is_some();
+        let wanted = Wanted {
+            engine_on: Self::engine_on(cx),
+            lines: prefs_lines(cx),
+            infinite: crate::prefs::get(cx).analysis_infinite.unwrap_or(false),
+            allowed: Self::assistance_allowed(cx)
+                && self.reviewing(cx).is_none()
+                && self.computer.is_none(),
+            legal_moves: position
+                .filter(|_| !over)
+                .map_or(0, |position| position.legal_moves().len()),
         };
-        self.search
-            .restart(Some(asked), |page: &mut AnalysisPage| &mut page.search, cx);
+        match self.engine.plan(&self.subject(), &wanted) {
+            Plan::Search(asked) => {
+                self.search
+                    .restart(Some(*asked), |page: &mut AnalysisPage| &mut page.search, cx)
+            }
+            Plan::Settled => self.search.stop(false, cx),
+            Plan::Rest { release_engine } => self.search.stop(release_engine, cx),
+        }
         cx.notify();
     }
 
@@ -196,30 +157,19 @@ impl AnalysisPage {
     }
 
     pub(super) fn remember(&mut self, update: &AnalysisUpdate) {
-        self.evaluations.remember(update);
+        self.engine.remember(update);
     }
 
     pub(super) fn evaluation(&self, cx: &App) -> Option<&AnalysisUpdate> {
         if !Self::assistance_allowed(cx) {
             return None;
         }
-        let context = self.engine_context();
-        if let Some(live) = &self.search.update
-            && live.fen == self.engine_fen()
-            && live.context == context
-        {
-            return Some(live);
-        }
-        self.evaluations.get(&context)
+        self.engine
+            .shown(self.search.update.as_ref(), &self.subject())
     }
 
     pub(super) fn ask_cloud(&mut self, cx: &mut Context<Self>) {
         self.cloud_task = None;
-        let fen = self.node().fen.clone();
-        if self.cloud.as_ref().map(|cloud| cloud.fen.as_str()) != Some(fen.as_str()) {
-            self.cloud = None;
-        }
-        self.cloud_error = None;
         let cloud_on = cx
             .global::<SettingsHandle>()
             .0
@@ -233,17 +183,19 @@ impl AnalysisPage {
             || !Self::assistance_allowed(cx)
             || game_over(self.position().as_ref()).is_some()
         {
-            self.cloud = None;
-            self.cloud_busy = false;
+            self.cloud.stop();
             return;
         }
+        let fen = self.node().fen.clone();
+        let turn = self.cloud.begin(&fen);
         let lines = prefs_lines(cx).clamp(1, 5);
         let core = cx.global::<AppCore>().clone();
         self.cloud_task = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(CLOUD_DELAY).await;
             this.update(cx, |this, cx| {
-                this.cloud_busy = true;
-                cx.notify();
+                if this.cloud.asked(turn) {
+                    cx.notify();
+                }
             })
             .ok();
             let answer = core
@@ -255,17 +207,16 @@ impl AnalysisPage {
                 }))
                 .await;
             this.update(cx, |this, cx| {
-                this.cloud_busy = false;
-                match answer {
-                    Ok(cloud) => this.cloud = cloud,
-                    Err(cause) => {
-                        crate::log::write(
-                            Level::Warn,
-                            "analysis",
-                            &format!("cloud evaluation failed: {}", cause.message),
-                        );
-                        this.cloud_error = Some(cause.said);
-                    }
+                let answer = answer.map_err(|cause| {
+                    crate::log::write(
+                        Level::Warn,
+                        "analysis",
+                        &format!("cloud evaluation failed: {}", cause.message),
+                    );
+                    cause.said
+                });
+                if !this.cloud.answered(turn, answer) {
+                    return;
                 }
                 this.redraw(cx);
             })
@@ -274,20 +225,10 @@ impl AnalysisPage {
     }
 
     pub(super) fn cloud_lines(&self, cx: &App) -> Vec<EngineLine> {
-        match &self.cloud {
-            Some(cloud) if Self::assistance_allowed(cx) && cloud.fen == self.node().fen => cloud
-                .lines
-                .iter()
-                .map(|line| EngineLine {
-                    rank: line.rank,
-                    depth: line.depth as f64,
-                    cp: line.cp.map(|cp| cp as f64),
-                    mate: line.mate.map(|mate| mate as f64),
-                    pv: line.pv.clone(),
-                })
-                .collect(),
-            _ => Vec::new(),
+        if !Self::assistance_allowed(cx) {
+            return Vec::new();
         }
+        self.cloud.lines(&self.node().fen)
     }
 
     pub(super) fn using_cloud(&self, cx: &App) -> bool {
@@ -299,8 +240,8 @@ impl AnalysisPage {
     pub(super) fn bar_line(&self, cx: &App) -> Option<EngineLine> {
         if self.threat_position().is_some() {
             return self
-                .evaluations
-                .get(&self.context())?
+                .engine
+                .kept(&self.subject().played_context())?
                 .lines
                 .first()
                 .cloned();
@@ -345,12 +286,12 @@ impl AnalysisPage {
 
     pub(super) fn engine_status(&self, cx: &App) -> String {
         if self.using_cloud(cx)
-            && let Some(cloud) = &self.cloud
+            && let Some(cloud) = self.cloud.of(&self.node().fen)
         {
             return cloud_status(cloud.depth, cloud.knodes);
         }
-        match self.engine_ready {
-            _ if self.lichess_engine.is_some() => {}
+        match self.engine.local_ready() {
+            _ if self.engine.remote().is_some() => {}
             None => return String::new(),
             Some(false) => return kchess_ui_nav::engine_setup::TITLE.into(),
             Some(true) => {}
@@ -434,8 +375,8 @@ impl AnalysisPage {
         let threat = self.threat_position().is_some();
         let cloud_line = (cloud_on && allowed && !using_cloud && !threat)
             .then(|| self.render_cloud_line(cx, palette));
-        let body: Option<AnyElement> = if self.engine_ready == Some(false)
-            && self.lichess_engine.is_none()
+        let body: Option<AnyElement> = if self.engine.local_ready() == Some(false)
+            && self.engine.remote().is_none()
             && !using_cloud
         {
             Some(setup_stockfish(palette))
@@ -492,7 +433,7 @@ impl AnalysisPage {
                     .child(widgets::spoken(text::analysis::lichess_cloud_at_depth(
                         format_eval(Some(best)),
                         self.cloud
-                            .as_ref()
+                            .of(&self.node().fen)
                             .map(|cloud| cloud.depth)
                             .unwrap_or_default(),
                     )))
@@ -510,11 +451,11 @@ impl AnalysisPage {
                     )
                     .into_any_element()
             }
-            None => widgets::spoken(if self.cloud_busy {
+            None => widgets::spoken(if self.cloud.asking() {
                 text::analysis::ASKING_LICHESS_CLOUD.to_string()
             } else {
-                self.cloud_error
-                    .as_ref()
+                self.cloud
+                    .error()
                     .map(text::said)
                     .unwrap_or_else(|| text::analysis::LICHESS_CLOUD_HAS_NO_EVALUATION_OF.into())
             })

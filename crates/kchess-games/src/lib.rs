@@ -11,10 +11,12 @@
 
 use kchess_hack as _;
 
+pub mod analysis;
 pub mod broadcast;
 pub mod computer;
 pub mod controller;
 pub mod drill;
+mod evaluations;
 pub mod history;
 pub mod local;
 pub mod puzzle;
