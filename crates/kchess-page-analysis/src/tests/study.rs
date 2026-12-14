@@ -354,3 +354,34 @@ fn opening_a_game_saves_the_study_edit_first(cx: &mut gpui_kit::TestAppContext) 
     let kept = shelf.study("openings").chapters[0].pgn.clone();
     assert!(kept.contains("Nf6"), "{kept}");
 }
+
+#[gpui_kit::test]
+fn an_edit_taken_back_after_a_save_whose_answer_was_lost_is_taken_back_in_the_study(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let (mut board, shelf) = shelved(cx, vec![openings()]);
+    open_study(&mut board, "openings");
+    let core = shelf.clone();
+    board.script.on::<calls::StudyCommand>(move |call| {
+        core.answer(call.command.into_inner())?;
+        Err(
+            CoreError::new(kchess_contracts::said::Said::data("The answer was lost"))
+                .with_kind(kchess_contracts::ErrorKind::Offline),
+        )
+    });
+    board.click("analysis-end");
+    board.drag_square("g8", "f6", true);
+    board.wait(std::time::Duration::from_secs(5));
+    let stored = || shelf.study("openings").chapters[0].pgn.clone();
+    assert!(stored().contains("Nf6"), "{}", stored());
+
+    let core = shelf.clone();
+    board
+        .script
+        .on::<calls::StudyCommand>(move |call| core.answer(call.command.into_inner()));
+    let page = board.page.clone();
+    board.in_window(move |window, cx| page.update(cx, |page, cx| page.undo(window, cx)));
+    board.wait(std::time::Duration::from_secs(5));
+    assert!(!board.pgn().contains("Nf6"), "{}", board.pgn());
+    assert!(!stored().contains("Nf6"), "{}", stored());
+}
