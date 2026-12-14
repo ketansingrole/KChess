@@ -816,6 +816,7 @@ async fn a_second_window_checking_for_a_game_leaves_the_first_windows_challenge_
     )
     .await;
     assert!(withdrawn.is_err(), "the check withdrew the challenge");
+    assert_eq!(online.game().value.phase, GamePhase::Seeking);
     online.cancel();
     fixture.requested("/api/challenge/AbCd1234/cancel", 1).await;
     assert_eq!(fixture.to("/api/challenge/AbCd1234/cancel").len(), 1);
@@ -904,5 +905,40 @@ async fn withdrawing_a_challenge_during_a_check_cancels_only_that_one_as_its_own
     assert_eq!(cancels.len(), 1);
     assert_eq!(cancels[0].path(), "/api/challenge/BobChal1/cancel");
     assert_eq!(cancels[0].header("Authorization"), Some("Bearer Bob-token"));
+    online.close();
+}
+
+#[tokio::test]
+async fn a_challenge_withdrawn_from_the_inbox_ends_the_wait_for_it() {
+    let events: Senders = Arc::default();
+    let fixture = serve(move |seen| match (seen.method.as_str(), seen.path()) {
+        ("POST", "/api/challenge/Bob") => Reply::Json(
+            200,
+            json!({ "id": "AbCd1234", "url": "https://lichess.org/AbCd1234" }).to_string(),
+        ),
+        ("POST", _) => Reply::Json(200, json!({ "ok": true }).to_string()),
+        (_, "/api/stream/event") => {
+            let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+            events.lock().unwrap().push(tx);
+            Reply::Stream(rx)
+        }
+        _ => Reply::Hang,
+    })
+    .await;
+    let (host, store, tokens) = rig(&[("Alice", true)]);
+    let online = session(&fixture.base, &host, &store, &tokens);
+    online
+        .start(&seek_options(Some("Bob")))
+        .await
+        .expect("the challenge is sent");
+    let mut waiting = incoming(json!({}));
+    for (id, phase) in [
+        ("Other123", GamePhase::Seeking),
+        ("AbCd1234", GamePhase::Idle),
+    ] {
+        waiting.id = id.into();
+        online.withdraw_challenge(&waiting).await.unwrap();
+        assert_eq!(online.game().value.phase, phase, "{id}");
+    }
     online.close();
 }

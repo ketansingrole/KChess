@@ -285,6 +285,7 @@ pub struct Watched {
     facts: GameFacts,
     awaiting: bool,
     cut_off: bool,
+    joined: bool,
 }
 
 impl Watched {
@@ -293,6 +294,7 @@ impl Watched {
             facts: GameFacts::starting(),
             awaiting: true,
             cut_off: false,
+            joined: false,
         }
     }
 
@@ -337,12 +339,23 @@ impl Watched {
             return Vec::new();
         }
         self.cut_off = false;
-        if self.facts.phase == GamePhase::Finished && facts.phase == GamePhase::Idle {
+        let joining = !std::mem::replace(&mut self.joined, true);
+        let without_a_game = match facts.phase {
+            GamePhase::Idle => true,
+            GamePhase::Disconnected => facts.id.is_empty(),
+            _ => false,
+        };
+        if self.facts.phase == GamePhase::Finished && without_a_game {
             self.facts.checking = facts.checking;
+            self.facts.connection = facts.connection;
+            self.facts.failure = facts.failure;
             return Vec::new();
         }
         let facts = facts.until_read(&self.facts);
-        let effects = facts.changes_since(&self.facts);
+        let mut effects = facts.changes_since(&self.facts);
+        if joining {
+            effects.retain(|effect| !matches!(effect, Effect::Started | Effect::Notify { .. }));
+        }
         self.facts = facts;
         effects
     }

@@ -488,7 +488,7 @@ mod scripted {
         cx: &mut gpui_kit::TestAppContext,
     ) {
         let (mut app, script, online) = open(cx);
-        share(&mut app, &script, |game| game.seeking(Some(ME), 0.));
+        share(&mut app, &script, |game| game.seeking(1, Some(ME), 0.));
         let shown = |online: &OnlineState| (online.phase(), online.sought());
         assert_eq!(read(&mut app, &online, shown), (Phase::Seeking, false));
         act(&mut app, &online, |online, cx| online.start(None, cx));
@@ -502,7 +502,7 @@ mod scripted {
         share(&mut app, &script, |game| game.left(0.));
         assert_eq!(read(&mut app, &online, shown), (Phase::Idle, false));
         act(&mut app, &online, |online, cx| online.start(None, cx));
-        share(&mut app, &script, |game| game.seeking(Some(ME), 0.));
+        share(&mut app, &script, |game| game.seeking(1, Some(ME), 0.));
         assert_eq!(read(&mut app, &online, shown), (Phase::Seeking, true));
     }
 

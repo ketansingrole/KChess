@@ -82,9 +82,9 @@ impl OnlineSession {
             handle
         };
         if correspondence {
-            self.share(Shared::seek_over);
+            self.share(Shared::seek_ended);
         } else {
-            self.share(|game, now| game.seeking(options.account.as_deref(), now));
+            self.share(|game, now| game.seeking(handle.id, options.account.as_deref(), now));
         }
         let mut abandoned = Abandoned {
             session: self.clone(),
@@ -120,9 +120,7 @@ impl OnlineSession {
     }
 
     fn end_start(&self, handle: &Handle) {
-        if !handle.token.is_cancelled() {
-            self.share(Shared::seek_over);
-        }
+        self.share(|game, now| game.seek_over(handle.id, now));
         handle.token.cancel();
         let released = {
             let mut st = self.st();
@@ -516,11 +514,13 @@ impl OnlineSession {
             .lichess
             .signed_in(&challenge.account, kchess_contracts::types::UsageKind::Play)
             .await?;
-        {
-            let mut st = self.st();
-            if st.pending_challenge.as_deref() == Some(challenge.id.as_str()) {
-                st.pending_challenge = None;
-            }
+        let waited_for = self
+            .st()
+            .pending_challenge
+            .take_if(|pending| *pending == challenge.id)
+            .is_some();
+        if waited_for {
+            self.share(Shared::seek_ended);
         }
         let path = format!("/api/challenge/{}/cancel", path_segment(&challenge.id));
         self.challenge_post(&auth, &path, &[]).await

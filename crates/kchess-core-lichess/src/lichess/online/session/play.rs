@@ -378,10 +378,10 @@ impl OnlineSession {
     }
 
     fn move_unconfirmed(&self, id: &str) {
+        self.share(|game, now| game.unconfirmed(id, now));
         if let Some(game) = self.st().live.as_mut().filter(|game| game.id == id) {
             game.unconfirmed = true;
         }
-        self.share(|game, now| game.unconfirmed(id, now));
     }
 
     pub async fn correspondence_turn(&self, account: &str, id: &str, fen: &str) -> CoreResult<u32> {

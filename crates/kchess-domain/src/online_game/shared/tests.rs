@@ -116,7 +116,7 @@ fn a_window_hears_from_the_snapshots_what_the_stream_told_it() {
 #[test]
 fn another_windows_check_leaves_a_seek_and_a_finished_board() {
     let mut seeking = Shared::new();
-    seeking.seeking(Some("Alice"), 0.0);
+    seeking.seeking(1, Some("Alice"), 0.0);
     let mut finished = playing("e2e4 e7e5");
     finished.event(&event(state("e2e4 e7e5", json!({ "status": "draw" }))), 0.0);
     for (mut shared, kept) in [
@@ -168,7 +168,7 @@ fn a_check_that_finds_nothing_ends_idle_and_a_failed_one_keeps_a_lost_game() {
 #[test]
 fn a_seek_ends_on_the_game_it_found_and_a_late_failure_leaves_the_game() {
     let mut shared = Shared::new();
-    shared.seeking(Some("Alice"), 0.0);
+    shared.seeking(1, Some("Alice"), 0.0);
     shared.challenged(0.0);
     assert_eq!(
         shared.at(0.0).1.status,
@@ -176,15 +176,15 @@ fn a_seek_ends_on_the_game_it_found_and_a_late_failure_leaves_the_game() {
     );
     shared.event(&start(), 0.0);
     shared.event(&full(""), 0.0);
-    assert!(shared.seek_over(0.0).is_none());
+    assert!(shared.seek_over(1, 0.0).is_none());
     assert_eq!(phase(&shared), GamePhase::Playing);
     assert!(
         shared.left(0.0).is_none(),
         "a game is not left by a late cancel"
     );
     let mut failed = Shared::new();
-    failed.seeking(None, 0.0);
-    failed.seek_over(0.0);
+    failed.seeking(1, None, 0.0);
+    failed.seek_over(1, 0.0);
     assert_eq!(phase(&failed), GamePhase::Idle);
 }
 
@@ -270,8 +270,67 @@ fn an_offer_made_shows_until_the_stream_says_otherwise() {
 #[test]
 fn each_change_is_numbered_once_and_a_repeat_is_not() {
     let mut shared = Shared::new();
-    let first = shared.seeking(Some("Alice"), 0.0).unwrap();
+    let first = shared.seeking(1, Some("Alice"), 0.0).unwrap();
     assert_eq!(first.0, 1);
-    assert!(shared.seeking(Some("Alice"), 5.0).is_none());
-    assert_eq!(shared.seek_over(6.0).unwrap().0, 2);
+    assert!(shared.seeking(1, Some("Alice"), 5.0).is_none());
+    assert_eq!(shared.seek_over(1, 6.0).unwrap().0, 2);
+}
+
+fn finished() -> Shared {
+    let mut shared = playing("e2e4 e7e5");
+    shared.event(&event(state("e2e4 e7e5", json!({ "status": "draw" }))), 0.0);
+    shared
+}
+
+#[test]
+fn a_refused_rematch_gives_the_finished_game_back() {
+    let mut shared = finished();
+    let before = shared.at(0.0).1;
+    shared.seeking(1, Some("Alice"), 0.0);
+    shared.challenged(0.0);
+    shared.seek_over(1, 0.0);
+    assert_eq!(shared.at(0.0).1, before);
+}
+
+#[test]
+fn a_refused_seek_gives_the_correspondence_game_back() {
+    let mut shared = Shared::new();
+    shared.report(&report("connecting", GAME), 0.0);
+    shared.event(
+        &event(json!({ "type": "gameStart", "game": {
+            "gameId": GAME, "speed": "correspondence", "color": "white",
+            "opponent": { "id": "bob", "username": "Bob" }, "compat": { "board": true },
+        } })),
+        0.0,
+    );
+    let before = shared.at(0.0).1;
+    assert!(before.may_start());
+    shared.seeking(1, Some("Alice"), 0.0);
+    shared.seek_over(1, 0.0);
+    let after = shared.at(0.0).1;
+    assert_eq!((after.phase, after.id), (before.phase, before.id));
+}
+
+#[test]
+fn a_seek_that_ends_late_leaves_the_one_that_replaced_it() {
+    let mut shared = Shared::new();
+    shared.seeking(1, Some("Alice"), 0.0);
+    shared.seeking(2, Some("Alice"), 0.0);
+    assert!(shared.seek_over(1, 0.0).is_none());
+    assert_eq!(phase(&shared), GamePhase::Seeking);
+    shared.seek_over(2, 0.0);
+    assert_eq!(phase(&shared), GamePhase::Idle);
+}
+
+#[test]
+fn a_finished_game_put_away_is_not_lost_when_a_later_check_fails() {
+    let mut shared = finished();
+    shared.left(0.0);
+    shared.checking(0.0);
+    shared.report(&report("checking", ""), 0.0);
+    shared.report(&report("disconnected", ""), 0.0);
+    shared.checked(true, 0.0);
+    let facts = shared.at(0.0).1;
+    assert!(!facts.in_progress(), "{facts:?}");
+    assert!(facts.may_start());
 }

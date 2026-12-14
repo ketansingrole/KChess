@@ -10,6 +10,15 @@ pub struct Shared {
     model: Model,
     account: String,
     revision: u64,
+    seek: Option<Seek>,
+}
+
+struct Seek {
+    by: u64,
+    phase: GamePhase,
+    id: String,
+    account: String,
+    status: Option<said::Said>,
 }
 
 impl Default for Shared {
@@ -24,6 +33,7 @@ impl Shared {
             model: Model::idle(),
             account: String::new(),
             revision: 0,
+            seek: None,
         }
     }
 
@@ -139,7 +149,23 @@ impl Shared {
         })
     }
 
-    pub fn seeking(&mut self, account: Option<&str>, now: f64) -> Option<(u64, GameFacts)> {
+    pub fn seeking(
+        &mut self,
+        by: u64,
+        account: Option<&str>,
+        now: f64,
+    ) -> Option<(u64, GameFacts)> {
+        let model = &self.model;
+        self.seek = Some(match self.seek.take() {
+            Some(seek) if model.online_phase == GamePhase::Seeking => Seek { by, ..seek },
+            _ => Seek {
+                by,
+                phase: model.online_phase,
+                id: model.online_id.clone(),
+                account: model.online_account.clone(),
+                status: model.online_status.clone(),
+            },
+        });
         if let Some(account) = account {
             self.account = account.to_string();
         }
@@ -160,9 +186,29 @@ impl Shared {
         })
     }
 
-    pub fn seek_over(&mut self, now: f64) -> Option<(u64, GameFacts)> {
+    pub fn seek_over(&mut self, by: u64, now: f64) -> Option<(u64, GameFacts)> {
+        if self.seek.as_ref().is_some_and(|seek| seek.by == by) {
+            self.seek_ended(now)
+        } else {
+            None
+        }
+    }
+
+    pub fn seek_ended(&mut self, now: f64) -> Option<(u64, GameFacts)> {
+        let before = self.seek.take().filter(|before| {
+            matches!(before.phase, GamePhase::Playing | GamePhase::Finished)
+                && !before.id.is_empty()
+        });
         self.step(now, |model, _| {
-            if model.online_phase == GamePhase::Seeking {
+            if model.online_phase != GamePhase::Seeking {
+                return;
+            }
+            if let Some(before) = before {
+                model.online_phase = before.phase;
+                model.online_id = before.id;
+                model.online_account = before.account;
+                model.online_status = before.status;
+            } else {
                 model.online_phase = GamePhase::Idle;
                 model.online_status = None;
             }
@@ -177,6 +223,7 @@ impl Shared {
                 _ => false,
             };
             if !keeps_a_game {
+                model.online_id.clear();
                 model.online_phase = GamePhase::Idle;
                 model.online_status = None;
             }

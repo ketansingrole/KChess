@@ -35,6 +35,12 @@ fn a_window_joining_a_game_hears_no_move_it_did_not_see() {
             .any(|effect| matches!(effect, Effect::Moved { .. })),
         "{effects:?}"
     );
+    assert!(
+        !effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Started | Effect::Notify { .. })),
+        "the game began before this window opened: {effects:?}"
+    );
     assert_eq!(window.facts().moves.len(), 2);
 }
 
@@ -84,6 +90,13 @@ fn a_finished_board_stays_until_this_window_dismisses_it() {
     let mut window = on_the_board(over);
     window.told(idle());
     assert_eq!(window.facts().phase, GamePhase::Finished);
+    let mut another_windows_check = idle();
+    another_windows_check.phase = GamePhase::Disconnected;
+    another_windows_check.checking = true;
+    window.told(another_windows_check);
+    assert_eq!(window.facts().phase, GamePhase::Finished);
+    assert!(window.checking());
+    window.told(idle());
     window.dismissed();
     window.told(idle());
     assert_eq!(window.facts().phase, GamePhase::Idle);

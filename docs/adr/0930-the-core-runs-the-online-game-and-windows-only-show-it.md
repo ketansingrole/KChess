@@ -24,6 +24,9 @@ could disagree, and the online page could write a phase the core did not hold.
 - Each window keeps the forms, the ply it looks at, the flipped board, the premove, the painted
   clock, and what it alone measures or is allowed to see: latency, presence polling and chat.
   Challenges keep their own list, which is already sent whole.
+- A seek remembers what was on the board. One that is refused gives the finished or
+  correspondence game back, and one that ends late does not end the seek that replaced it.
+- A window's first snapshot raises no alert and opens no page: that game was already under way.
 - A check that finds no game leaves a seek, or a finished game on the board, as it was.
 - After a move whose answer was lost, the game is disconnected for every window, and the next
   `resumeOnline` asks Lichess instead of answering from memory (an exception to ADR 0928).
