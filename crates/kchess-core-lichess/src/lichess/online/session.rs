@@ -98,7 +98,9 @@ impl OnlineSession {
         let followed = super::game::follow(&mut lock(&self.inner.game), &event);
         self.inner.host.emit(event);
         if let Some(revised) = followed {
-            self.inner.host.emit(CoreEvent::OnlineGameRevised(revised));
+            self.inner
+                .host
+                .emit(CoreEvent::OnlineGameRevised(Box::new(revised)));
         }
     }
 

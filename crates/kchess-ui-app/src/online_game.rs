@@ -79,7 +79,7 @@ pub fn init(cx: &mut App) {
     let events = cx.global::<AppCore>().events.clone();
     cx.subscribe(&events, move |_, event: &ClientEvent, cx| match event {
         ClientEvent::Event(CoreEvent::OnlineGameRevised(revised)) => {
-            let revised: Revised<GameFacts> = revised.clone();
+            let revised = Revised::clone(revised);
             followed(&game, |follow| follow.revised(revised), cx);
         }
         ClientEvent::Reconnected => {
@@ -126,12 +126,12 @@ mod tests {
         let held = script.hold::<calls::WatchOnlineGame>();
         cx.update(init);
         cx.run_until_parked();
-        cx.update(|cx| script.emit(cx, CoreEvent::OnlineGameRevised(facts_at(3, 3))));
+        cx.update(|cx| script.emit(cx, CoreEvent::OnlineGameRevised(Box::new(facts_at(3, 3)))));
         cx.run_until_parked();
         held.release_one(0);
         cx.run_until_parked();
         assert_eq!(moves(cx), Some(3));
-        cx.update(|cx| script.emit(cx, CoreEvent::OnlineGameRevised(facts_at(2, 2))));
+        cx.update(|cx| script.emit(cx, CoreEvent::OnlineGameRevised(Box::new(facts_at(2, 2)))));
         cx.run_until_parked();
         assert_eq!(moves(cx), Some(3), "an older revision changes nothing");
         assert_eq!(script.count::<calls::WatchOnlineGame>(), 1);

@@ -113,7 +113,7 @@ impl Script {
         if let Some((revision, value)) = told {
             self.emit(
                 cx,
-                CoreEvent::OnlineGameRevised(Revised { revision, value }),
+                CoreEvent::OnlineGameRevised(Box::new(Revised { revision, value })),
             );
         }
     }

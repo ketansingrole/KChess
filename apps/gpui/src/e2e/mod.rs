@@ -250,12 +250,12 @@ impl Harness {
             let events = cx.global::<kchess_ui_app::core::AppCore>().events.clone();
             events.update(cx, |_, cx| {
                 cx.emit(kchess_ui_app::core::ClientEvent::Event(
-                    kchess_contracts::events::CoreEvent::OnlineGameRevised(
+                    kchess_contracts::events::CoreEvent::OnlineGameRevised(Box::new(
                         kchess_contracts::types::Revised {
                             revision,
                             value: facts,
                         },
-                    ),
+                    )),
                 ))
             });
         });

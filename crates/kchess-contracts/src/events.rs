@@ -21,7 +21,7 @@ impl EventPayload for ServerEvent {}
 impl EventPayload for crate::said::Said {}
 impl EventPayload for OnlineConnection {}
 impl EventPayload for Revised<Option<OnlineConnection>> {}
-impl EventPayload for Revised<GameFacts> {}
+impl EventPayload for Box<Revised<GameFacts>> {}
 impl EventPayload for Assistance {}
 impl EventPayload for Option<Resumed> {}
 impl EventPayload for PuzzleDbProgress {}
@@ -95,7 +95,7 @@ macro_rules! core_events {
 core_events! {
     OnlineState = "online:state" (OnlineConnection),
     OnlineRevised = "online:revised" (Revised<Option<OnlineConnection>>),
-    OnlineGameRevised = "online-game:revised" (Revised<GameFacts>),
+    OnlineGameRevised = "online-game:revised" (Box<Revised<GameFacts>>),
     OnlineEvent = "online:event" (ServerEvent),
     OnlineError = "online:error" (crate::said::Said),
     Assistance = "online:assistance" (Assistance),

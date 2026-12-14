@@ -37,7 +37,7 @@ impl OnlineSession {
         if let Some(told) = told {
             self.inner
                 .host
-                .emit(CoreEvent::OnlineGameRevised(numbered(told)));
+                .emit(CoreEvent::OnlineGameRevised(Box::new(numbered(told))));
         }
     }
 }
