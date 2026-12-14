@@ -32,7 +32,11 @@ fn cli(profile: &std::path::Path, args: &[&str], input: &str) -> Output {
         .args(["--embedded", "--no-credentials", "--data-dir"])
         .arg(profile)
         .args(args);
-    let mut child = confined_to_profile(&mut command, profile)
+    answered(confined_to_profile(&mut command, profile), input)
+}
+
+fn answered(command: &mut Command, input: &str) -> Output {
+    let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -224,4 +228,64 @@ fn a_mistyped_command_fails_and_names_the_one_meant() {
         String::from_utf8_lossy(&output.stderr)
             .contains("Unknown command: statsu. Did you mean status?")
     );
+}
+
+#[test]
+fn a_shared_core_prints_what_an_embedded_one_does() {
+    let service = kchess_testkit::build::workspace_binary("kchess-service", "kchess-service")
+        .expect("the service builds");
+    let runtime = tempfile::tempdir().expect("runtime");
+    let profile = tempfile::tempdir().expect("profile");
+    let shared = |args: &[&str], input: &str| {
+        let mut command = kchess_cli_without_environment_engines();
+        command
+            .args(["--no-credentials", "--data-dir"])
+            .arg(profile.path())
+            .args(args)
+            .env("KCHESS_USER_DATA_DIR", profile.path())
+            .env("KCHESS_CORE_MODE", "service")
+            .env("KCHESS_SERVICE_BINARY", service.path())
+            .env("KCHESS_RUNTIME_DIR", runtime.path());
+        answered(&mut command, input)
+    };
+    let game = "new\ne2e4\nzzzz\ne7e5\nundo\ndraw\nquit\n";
+    let commands: [&[&str]; 8] = [
+        &["library"],
+        &["status"],
+        &["call", "loadData"],
+        &["notifications"],
+        &["db", "list"],
+        &["opening", "e4 e5 Nf3"],
+        &["position", "startpos"],
+        &["call", "noSuchMethod"],
+    ];
+    let printed = |output: &Output| {
+        (
+            output.status.code(),
+            String::from_utf8_lossy(&output.stdout).into_owned(),
+            String::from_utf8_lossy(&output.stderr).into_owned(),
+        )
+    };
+
+    cli(profile.path(), &["local"], game);
+    let embedded_game = cli(profile.path(), &["local"], game);
+    assert!(embedded_game.status.success(), "{embedded_game:?}");
+    let embedded = commands.map(|args| printed(&cli(profile.path(), args, "")));
+
+    let from_shared = commands.map(|args| printed(&shared(args, "")));
+    let info = kchess_service::discovery::read_info(profile.path());
+    assert!(info.is_some(), "the commands went through the service");
+    for ((args, embedded), shared) in commands.iter().zip(embedded).zip(from_shared) {
+        assert_eq!(shared, embedded, "{args:?}");
+    }
+    assert_eq!(printed(&shared(&["local"], game)), printed(&embedded_game));
+
+    let stopping = std::time::Instant::now();
+    while kchess_service::discovery::read_info(profile.path()).is_some() {
+        assert!(
+            stopping.elapsed() < std::time::Duration::from_secs(30),
+            "the service stops when idle"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
 }
