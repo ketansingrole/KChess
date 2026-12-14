@@ -139,6 +139,9 @@ The goal is to keep **exactly one core per profile** and let **any number of cli
   (`CoreEvent::coalesced`: `engine:analysis`, `watch:frame` and every progress event but the
   last) is dropped, as a later one carries the state. Replies and other events are never
   dropped: one that does not fit cuts the client off at once, and it reconnects.
+- Each client event queue reserves room to request a fresh snapshot on overflow, even if
+  nothing else arrives. Each admitted call reserves its cancellation slot. Client and service
+  both bound the number and estimated argument bytes of calls (ADR 0935).
 
 ## Lifecycle
 

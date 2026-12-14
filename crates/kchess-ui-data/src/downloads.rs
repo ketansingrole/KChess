@@ -42,6 +42,9 @@ pub fn handle(cx: &mut App) -> Entity<Downloads> {
         }),
     });
     cx.set_global(DownloadsHandle(downloads.clone()));
+    if let Some(jobs) = kchess_ui_app::jobs::jobs(cx) {
+        downloads.update(cx, |downloads, cx| downloads.read_jobs(jobs, cx));
+    }
     downloads
 }
 
@@ -111,13 +114,15 @@ struct Running {
 
 fn follow_jobs(cx: &mut Context<Downloads>) -> Option<Subscription> {
     let jobs = kchess_ui_app::jobs::jobs(cx)?;
-    Some(cx.observe(&jobs, |downloads, jobs, cx| {
-        let running = jobs.read(cx).running().cloned().collect::<Vec<_>>();
-        downloads.jobs_changed(&running, cx)
-    }))
+    Some(cx.observe(&jobs, Downloads::read_jobs))
 }
 
 impl Downloads {
+    fn read_jobs(&mut self, jobs: Entity<kchess_ui_app::jobs::Jobs>, cx: &mut Context<Self>) {
+        let running = jobs.read(cx).running().cloned().collect::<Vec<_>>();
+        self.jobs_changed(&running, cx);
+    }
+
     fn jobs_changed(&mut self, running: &[Job], cx: &mut Context<Self>) {
         let running = |kind| running.iter().find(|job| job.kind == kind);
         match running(JobKind::TablebaseDownload) {
@@ -333,6 +338,26 @@ mod tests {
         });
         revised(cx, &script, 2, vec![]);
         assert_eq!(tablebases(cx), Some(Some(0.)));
+    }
+
+    #[gpui_kit::test]
+    fn a_late_download_observer_reads_the_current_jobs(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            let script = kchess_ui_app::scripted::start(cx);
+            script.answer::<calls::WatchJobs>(Revised {
+                revision: 1,
+                value: vec![job(
+                    JobKind::TablebaseDownload,
+                    JobPhase::Running,
+                    20,
+                    Some(100),
+                )],
+            });
+            kchess_ui_app::jobs::init(cx);
+        });
+        cx.run_until_parked();
+        assert_eq!(tablebases(cx), Some(Some(0.2)));
     }
 
     #[gpui_kit::test]
