@@ -53,6 +53,12 @@ jobs:
           cargo nextest run -p kchess-gpui -p kchess-core -p kchess-core-engine -p kchess-core-store \
             -p kchess-core-gamedb -p kchess-core-lichess -p kchess-service --locked \
             --test-threads "$threads" --stress-count "$STRESS_COUNT"
+      # The seeds are the same on every platform, so one runs them. A failure names its seed.
+      - name: A hundred seeds of every simulation
+        if: runner.os == 'Linux'
+        env:
+          ITERATIONS: '100'
+        run: cargo nextest run -p kchess-core --locked simulation
 
   # A scheduled run's failure opens an issue, and its next pass closes it (.github/actions/scheduled-report).
   report:
