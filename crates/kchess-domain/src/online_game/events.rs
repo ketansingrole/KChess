@@ -494,6 +494,43 @@ mod tests {
     }
 
     #[test]
+    fn a_game_told_again_as_it_stands_plays_no_move_and_alerts_nobody() {
+        let ctx = Ctx::default();
+        let full = event(json!({
+            "type": "gameFull", "id": "AbCd1234", "rated": true,
+            "variant": { "key": "standard", "name": "Standard" }, "speed": "rapid",
+            "white": { "id": "alice", "name": "Alice", "rating": 1500 },
+            "black": { "id": "bob", "name": "Bob", "rating": 1500 },
+            "initialFen": "startpos", "clock": { "initial": 600000, "increment": 0 },
+            "state": { "type": "gameState", "moves": "e2e4", "wtime": 600000, "btime": 600000,
+                       "winc": 0, "binc": 0, "status": "started" },
+        }));
+        let moved = event(json!({
+            "type": "gameState", "id": "AbCd1234", "moves": "e2e4 e7e5", "wtime": 600000,
+            "btime": 598000, "winc": 0, "binc": 0, "status": "started",
+        }));
+        let mut model = Model::idle();
+        model.online_account = "alice".into();
+        model.event(&full, &ctx);
+        model.event(&moved, &ctx);
+        let before = model.clone();
+        let mut again = full.clone();
+        if let (ServerEvent::GameFull(again), ServerEvent::GameState(latest)) = (&mut again, &moved)
+        {
+            again.state = Some(latest.clone());
+        }
+        let effects = model.event(&again, &ctx).effects;
+        assert_eq!(model.online_moves, before.online_moves);
+        assert_eq!(model.facts(), before.facts());
+        assert!(
+            !effects
+                .iter()
+                .any(|effect| matches!(effect, Effect::Moved { .. } | Effect::Notify { .. })),
+            "{effects:?}"
+        );
+    }
+
+    #[test]
     fn the_facts_say_whether_a_game_is_on_and_whose_move_it_is() {
         let mut model = Model::idle();
         model.online_id = "AbCd1234".into();

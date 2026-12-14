@@ -193,11 +193,15 @@ impl OnlineSession {
     }
 
     pub async fn resume(&self) -> CoreResult<Option<Resumed>> {
+        let attached = self.st().attached();
+        if let Some((resumed, replay)) = attached {
+            if let Some(event) = replay {
+                self.emit(CoreEvent::OnlineEvent(event));
+            }
+            return Ok(Some(resumed));
+        }
         let check = {
             let mut st = self.st();
-            if let Some(attached) = st.attached() {
-                return Ok(Some(attached));
-            }
             match &st.resuming {
                 Some((attempt, check)) if *attempt == st.resume_attempt => check.clone(),
                 _ => {

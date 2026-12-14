@@ -96,10 +96,31 @@ pub(crate) struct LiveGame {
     pub(crate) id: String,
     pub(crate) correspondence: bool,
     pub(crate) plies: Option<u32>,
+    pub(crate) full: Option<kchess_domain::online_game::server::ServerEvent>,
+    pub(crate) state: Option<kchess_domain::online_game::server::ServerEvent>,
+}
+
+impl LiveGame {
+    pub(crate) fn replay(&self) -> Option<kchess_domain::online_game::server::ServerEvent> {
+        use kchess_domain::online_game::server::ServerEvent;
+        let Some(ServerEvent::GameFull(full)) = &self.full else {
+            return None;
+        };
+        let mut full = full.clone();
+        if let Some(ServerEvent::GameState(state)) = &self.state {
+            full.state = Some(state.clone());
+        }
+        Some(ServerEvent::GameFull(full))
+    }
 }
 
 impl State {
-    pub(crate) fn attached(&self) -> Option<Resumed> {
+    pub(crate) fn attached(
+        &self,
+    ) -> Option<(
+        Resumed,
+        Option<kchess_domain::online_game::server::ServerEvent>,
+    )> {
         let game = self
             .live
             .as_ref()
@@ -118,9 +139,12 @@ impl State {
             ) && report.game_id == game.id
         });
         let verified = !self.recovery_unverified && !self.accounts_unchecked;
-        (streaming && connected && verified && self.resuming.is_none()).then(|| Resumed {
-            id: game.id.clone(),
-            account: self.protected_account.clone(),
+        (streaming && connected && verified && self.resuming.is_none()).then(|| {
+            let resumed = Resumed {
+                id: game.id.clone(),
+                account: self.protected_account.clone(),
+            };
+            (resumed, game.replay())
         })
     }
 

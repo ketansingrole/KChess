@@ -678,11 +678,18 @@ async fn the_core_follows_the_game_as_a_window_reading_the_same_stream_does() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_client_joining_a_live_game_starts_no_recovery_of_its_own() {
+    let games = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let streams_opened = games.clone();
     let mut open = Vec::new();
     let fixture = serve(move |seen| match (seen.method.as_str(), seen.path()) {
-        ("GET", "/api/stream/event" | "/api/board/game/stream/AbCd1234") => {
+        ("GET", "/api/stream/event") => {
             let (sender, stream) = tokio::sync::mpsc::unbounded_channel();
             open.push(sender);
+            Reply::Stream(stream)
+        }
+        ("GET", "/api/board/game/stream/AbCd1234") => {
+            let (sender, stream) = tokio::sync::mpsc::unbounded_channel::<String>();
+            streams_opened.lock().unwrap().push(sender);
             Reply::Stream(stream)
         }
         (_, "/api/account/playing") => Reply::Json(
@@ -721,12 +728,66 @@ async fn a_client_joining_a_live_game_starts_no_recovery_of_its_own() {
         );
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
+    let full = json!({
+        "type": "gameFull", "id": "AbCd1234", "rated": true,
+        "variant": { "key": "standard", "name": "Standard" }, "speed": "rapid",
+        "white": { "id": "alice", "name": "Alice", "rating": 1500 },
+        "black": { "id": "bob", "name": "Bob", "rating": 1500 },
+        "initialFen": "startpos", "clock": { "initial": 600000, "increment": 0 },
+        "state": { "type": "gameState", "moves": "e2e4", "wtime": 600000, "btime": 600000,
+                   "winc": 0, "binc": 0, "status": "started" },
+    });
+    let moved = json!({
+        "type": "gameState", "moves": "e2e4 e7e5", "wtime": 600000, "btime": 598000,
+        "winc": 0, "binc": 0, "status": "started",
+    });
+    let stream = games
+        .lock()
+        .unwrap()
+        .last()
+        .cloned()
+        .expect("the game's stream");
+    stream.send(format!("{full}\n")).unwrap();
+    stream.send(format!("{moved}\n")).unwrap();
+    let sent = |kind: &'static str| {
+        let profile = &profile;
+        move || {
+            profile
+                .events()
+                .into_iter()
+                .filter(|(name, event)| name == "online:event" && event["type"] == json!(kind))
+                .count()
+        }
+    };
+    let (fulls, states) = (sent("gameFull"), sent("gameState"));
+    let settled = std::time::Instant::now();
+    while fulls() == 0 || states() == 0 {
+        assert!(
+            settled.elapsed() < std::time::Duration::from_secs(20),
+            "the game is read"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    let (fulls_before, states_before) = (fulls(), states());
     let looked = || fixture.to("/api/account/playing").len();
     let (checked, asked) = (checks(), looked());
     let reported = profile.events().len();
 
     let joined = core.call("resumeOnline", vec![]).await.unwrap();
     assert_eq!(joined, first);
+    assert_eq!(
+        fulls(),
+        fulls_before + 1,
+        "the joining client is told the game"
+    );
+    assert_eq!(states(), states_before, "told once, as it stands");
+    let replayed = profile
+        .events()
+        .into_iter()
+        .rev()
+        .find(|(name, _)| name == "online:event")
+        .map(|(_, event)| event["state"]["moves"].clone());
+    assert_eq!(replayed, Some(json!("e2e4 e7e5")));
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
     assert_eq!(checks(), checked, "{:?}", &profile.events()[reported..]);
     assert_eq!(

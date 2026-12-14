@@ -119,6 +119,8 @@ impl OnlineSession {
                 id: id.to_string(),
                 correspondence: false,
                 plies: None,
+                full: None,
+                state: None,
             });
             st.protected_game = id.to_string();
             st.protected_account = st.current_account.clone();
@@ -170,6 +172,8 @@ impl OnlineSession {
                 if let Some(game) = st.live.as_mut().filter(|game| game.id == game_id) {
                     game.correspondence = correspondence;
                     game.plies = Some(plies(moves));
+                    game.full = Some(event.clone());
+                    game.state = None;
                 }
                 full.state.as_ref().and_then(|state| state.status.clone())
             }
@@ -177,6 +181,7 @@ impl OnlineSession {
                 let mut st = self.st();
                 if let Some(game) = st.live.as_mut().filter(|game| game.id == game_id) {
                     game.plies = Some(plies(state.moves.as_deref()));
+                    game.state = Some(event.clone());
                 }
                 state.status.clone()
             }

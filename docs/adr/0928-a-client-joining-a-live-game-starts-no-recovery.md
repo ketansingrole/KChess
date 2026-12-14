@@ -17,6 +17,10 @@ therefore disturbed the game the first was playing.
 - Otherwise it checks as before: a game that was left, a lost stream, a login that is needed,
   or an unverified recovery are all looked for on Lichess again, and overlapping checks still
   join one another (ADR 0920).
+- The core keeps the game's latest full report with its latest state merged in, and sends it
+  again as an online event when it answers this way, so the joining client learns the
+  players, clock and moves at once instead of at the next move. A game told again as it
+  stands plays no move and raises no alert in a client that already follows it.
 
 ## Consequences
 - Running the CLI during a game, or a window reconnecting to the service, neither pauses
