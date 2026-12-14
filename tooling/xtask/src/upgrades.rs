@@ -52,9 +52,8 @@ pub fn verify(release: &str) -> Result {
                 .find(|file| Path::new(file).ends_with(Path::new("src").join(list)))
                 .map(str::to_string)
         };
-        let Some(then) = find(&shipped) else {
-            continue;
-        };
+        let then =
+            find(&shipped).ok_or_else(|| format!("{release} has no {list} to compare with"))?;
         let now = find(&current).ok_or_else(|| format!("{list} is gone, but {release} has it"))?;
         let then = output("git", &["show", &format!("{release}:{then}")])?;
         let source = std::fs::read_to_string(root().join(&now)).map_err(|e| e.to_string())?;
