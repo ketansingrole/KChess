@@ -294,7 +294,7 @@ impl Coordinates {
     }
 
     fn spoken(&self) -> bool {
-        match self.run.stage {
+        match self.run.stage() {
             Stage::Idle => self.mode == Mode::Name && self.voice.enabled,
             Stage::Running | Stage::Over => self.run_voice,
         }
@@ -336,7 +336,7 @@ impl Coordinates {
     }
 
     fn answer(&mut self, square: &str, cx: &mut Context<Self>) {
-        if !self.run.running() {
+        if !self.run.takes_answers() {
             return;
         }
         let correct = square == self.target;
@@ -568,7 +568,7 @@ impl Drill for Coordinates {
             return;
         }
         self.redraw(cx);
-        if self.run.clock.untimed || self.run_limited {
+        if self.run.untimed() || self.run_limited {
             return;
         }
         let run = run::input(
@@ -815,7 +815,7 @@ impl Coordinates {
     fn render_drill(&self, palette: &Palette, cx: &Context<Self>) -> Div {
         let mut drill = v_flex().gap(space::M);
         drill = drill.child(run::hud(
-            &self.run.clock,
+            &self.run,
             f64::from(self.tally.score),
             "correct",
             palette,
@@ -932,12 +932,12 @@ impl Coordinates {
         let palette = *cx.global::<Palette>();
         let variant = self.record_variant(cx);
         let best = self.run.best(&variant);
-        if self.run.stage == Stage::Over {
-            let is_best = !self.run.clock.untimed && self.run.is_best;
+        if self.run.stage() == Stage::Over {
+            let is_best = self.run.is_best();
             let detail = if self.run_limited {
                 text::practice::NOT_SAVED_SOME_FILES_RANKS_ONLY.to_string()
-            } else if self.run.clock.untimed {
-                text::practice::in_text(self.run.clock.text())
+            } else if self.run.untimed() {
+                text::practice::in_text(self.run.clock())
             } else if is_best {
                 text::practice::NEW_PERSONAL_BEST.to_string()
             } else {
@@ -985,7 +985,7 @@ impl Coordinates {
                 );
             }
         }
-        if self.run.stage != Stage::Over && length != 0 {
+        if self.run.stage() != Stage::Over && length != 0 {
             panel = panel.child(widgets::caption(
                 text::practice::best(
                     match self.mode {
@@ -1005,7 +1005,7 @@ impl Coordinates {
                 .large()
                 .w_full()
                 .icon(icon("play"))
-                .label(if self.run.stage == Stage::Over {
+                .label(if self.run.stage() == Stage::Over {
                     text::practice::PLAY_AGAIN
                 } else {
                     text::practice::START

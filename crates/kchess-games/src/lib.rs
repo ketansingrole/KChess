@@ -14,6 +14,7 @@ use kchess_hack as _;
 pub mod broadcast;
 pub mod computer;
 pub mod controller;
+pub mod drill;
 pub mod history;
 pub mod local;
 pub mod puzzle;

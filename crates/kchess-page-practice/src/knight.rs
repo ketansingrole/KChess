@@ -223,7 +223,7 @@ impl KnightPaths {
     }
 
     fn jump(&mut self, to: &str, cx: &mut Context<Self>) {
-        if !self.run.running()
+        if !self.run.takes_answers()
             || self.knight == self.goal
             || !knight_moves(&self.knight).iter().any(|square| square == to)
         {
@@ -360,7 +360,7 @@ impl Drill for KnightPaths {
         }
         self.advance = None;
         self.redraw(cx);
-        if self.run.clock.untimed {
+        if self.run.untimed() {
             return;
         }
         let run = run::input(
@@ -474,7 +474,7 @@ impl KnightPaths {
     ) -> E {
         panel = panel
             .child(run::hud(
-                &self.run.clock,
+                &self.run,
                 f64::from(self.optimal),
                 text::practice::SHORTEST_PATHS.as_str(),
                 palette,
@@ -533,8 +533,8 @@ impl KnightPaths {
         cx: &Context<Self>,
     ) -> E {
         let best = self.run.best(&self.record_variant(cx));
-        if self.run.stage == Stage::Over {
-            let is_best = !self.run.clock.untimed && self.run.is_best;
+        if self.run.stage() == Stage::Over {
+            let is_best = self.run.is_best();
             panel = panel.child(
                 widgets::StatusBanner::new(
                     if is_best { Tone::Win } else { Tone::Plain },
@@ -547,8 +547,8 @@ impl KnightPaths {
                 )
                 .announce()
                 .detail(
-                    if self.run.clock.untimed {
-                        text::practice::in_text(self.run.clock.text())
+                    if self.run.untimed() {
+                        text::practice::in_text(self.run.clock())
                     } else if is_best {
                         text::practice::NEW_PERSONAL_BEST.to_string()
                     } else {
@@ -573,7 +573,7 @@ impl KnightPaths {
                 .large()
                 .w_full()
                 .icon(icon("play"))
-                .label(if self.run.stage == Stage::Over {
+                .label(if self.run.stage() == Stage::Over {
                     text::practice::PLAY_AGAIN
                 } else {
                     text::practice::START
