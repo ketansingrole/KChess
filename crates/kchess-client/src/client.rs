@@ -469,6 +469,7 @@ fn keep_own_output() {
         std::io::stderr().as_raw_handle(),
     ] {
         if !own.is_null() {
+            // SAFETY: the process's own standard handle, open while it runs.
             unsafe { SetHandleInformation(own, HANDLE_FLAG_INHERIT, 0) };
         }
     }
