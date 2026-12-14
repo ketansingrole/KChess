@@ -168,12 +168,12 @@ fn start_models(profile: startup::Profile, cx: &mut App) {
     ai::init(cx);
     lichess_engines::init(cx);
     puzzle_db::init(cx);
+    jobs::init(cx);
     kchess_ui_data::downloads::handle(cx);
     game_db::init(cx);
     updates::init(cx);
     sound::init(cx);
     network::init(cx);
-    jobs::init(cx);
     kchess_ui_app::online_game::init(cx);
     cx.set_global(pages::online::host::Alerts {
         desktop: |kind, title, body, cx| {
