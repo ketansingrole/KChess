@@ -158,11 +158,11 @@ fn resigning_asks_first_then_ends_the_game(cx: &mut gpui_kit::TestAppContext) {
     computer.click("resign");
     computer.click("cancel");
     assert!(computer.shows("resign"), "cancelling kept the game going");
-    assert!(computer.read(|page| page.game.result().is_none()));
+    assert!(computer.read(|page| page.game().result().is_none()));
 
     computer.click("resign");
     computer.click("ok");
-    assert!(computer.read(|page| page.game.result().is_some()));
+    assert!(computer.read(|page| page.game().result().is_some()));
     assert!(
         !computer.shows("resign"),
         "a finished game cannot be resigned"
@@ -321,5 +321,40 @@ fn a_missing_engine_offers_to_download_stockfish_or_choose_one(cx: &mut gpui_kit
             "Settings:Engine",
             "Settings:DownloadStockfish"
         ]
+    );
+}
+
+#[gpui_kit::test]
+fn an_opening_lookup_for_a_game_given_up_starts_no_search(cx: &mut gpui_kit::TestAppContext) {
+    use kchess_domain::games::computer::Opponent;
+    let mut computer = open_with(cx, None, |script| {
+        script
+            .fail::<calls::PositionLookup>("no explorer")
+            .answer::<calls::HumanMove>("e2e4".into());
+    });
+    let held = computer.script.hold::<calls::PositionLookup>();
+    let page = computer.page.clone();
+    computer.in_window(|window, cx| {
+        page.update(cx, |page, cx| {
+            let chosen = super::Chosen {
+                setup: Setup::standard(),
+                clock: None,
+                color: Color::Black,
+                level: page.game().level(),
+                opponent: Opponent::People(1600),
+            };
+            page.begin(chosen, window, cx);
+        });
+    });
+    computer.settle();
+    assert_eq!(computer.script.count::<calls::PositionLookup>(), 1);
+    let page = computer.page.clone();
+    computer.in_window(|_, cx| page.update(cx, |page, cx| page.switch_sides(cx)));
+    held.release();
+    computer.settle();
+    assert_eq!(
+        computer.script.count::<calls::HumanMove>(),
+        0,
+        "nobody waits for a move in the game given up"
     );
 }

@@ -1,92 +1,175 @@
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use super::*;
 use kchess_contracts::types::{BestMoveOptions, LookupOptionsFields};
 use kchess_domain::games::turns::Source;
 use kchess_ui::text;
 
 impl ComputerPage {
-    pub(crate) fn perform(
+    pub(crate) fn game(&self) -> &ComputerGame {
+        self.session.game()
+    }
+
+    pub(crate) fn step(&mut self, input: ComputerInput, cx: &mut Context<Self>) -> bool {
+        let context = ComputerContext {
+            host: self.host(),
+            open: self.saver.loaded(),
+            roll: kchess_games::random_unit().warn_on_err().unwrap_or(0.0),
+        };
+        let outcome = self.session.step(input, &context);
+        if let Verdict::Refused(ComputerRefusal::Setup(cause)) = &outcome.verdict {
+            self.log_warn(&cause.message());
+        }
+        let applied = outcome.applied();
+        for issued in outcome.effects {
+            self.perform(issued.effect, cx);
+        }
+        applied
+    }
+
+    fn perform(&mut self, effect: ComputerEffect, cx: &mut Context<Self>) {
+        match effect {
+            ComputerEffect::Search(search) => self.search_from(*search, cx),
+            ComputerEffect::StopEngine => {
+                let stop = cx.global::<AppCore>().request(calls::StopEngine {});
+                cx.background_executor()
+                    .spawn(async move {
+                        if let Err(cause) = stop.await {
+                            crate::log::write(
+                                Level::Warn,
+                                "computer-game",
+                                &format!("Could not stop engine: {}", cause.message),
+                            );
+                        }
+                    })
+                    .detach();
+            }
+            ComputerEffect::Moved { san, computer } => {
+                crate::sound::move_sound_in(&san, self.game().setup().variant, cx);
+                if computer {
+                    kchess_ui_app::notifications::announce(
+                        kchess_ui_app::notifications::Announcement {
+                            kind: kchess_contracts::types::NotificationKind::ComputerMove,
+                            title: text::computer::moved(self.opponent_name()),
+                            body: text::computer::your_move(&san),
+                            link: kchess_contracts::types::NotificationLink::ComputerGame,
+                            key: None,
+                        },
+                        cx,
+                    );
+                }
+            }
+            ComputerEffect::LowTime => crate::sound::play(crate::sound::Sound::LowTime, cx),
+            ComputerEffect::CheckEngine => self.check_engine(cx),
+        }
+    }
+
+    fn search_from(&mut self, search: Search, cx: &mut Context<Self>) {
+        let found = match &search.source {
+            Source::Games(sparring) => {
+                let options = LookupOptionsFields {
+                    database: Some(sparring.database.clone()),
+                    player: Some(sparring.player.clone()),
+                    color: Some(!self.user_color()),
+                    ..LookupOptionsFields::default()
+                };
+                let lookup = self.lookup(&search, PositionLookupKind::Database, options, cx);
+                cx.spawn(async move |_, _| {
+                    let played = lookup.await.warn_on_err().map(played_counts);
+                    Ok(Answer::Played(played.unwrap_or_default()))
+                })
+            }
+            Source::Explorer(band) => {
+                let options = LookupOptionsFields {
+                    speeds: Some(vec![Speed::Blitz, Speed::Rapid, Speed::Classical]),
+                    ratings: Some(vec![*band]),
+                    ..LookupOptionsFields::default()
+                };
+                let lookup = self.lookup(&search, PositionLookupKind::Opening, options, cx);
+                cx.spawn(async move |_, _| {
+                    let found = lookup.await.warn_on_err();
+                    Ok(found.map_or(Answer::Unavailable, |found| {
+                        Answer::Played(played_counts(found))
+                    }))
+                })
+            }
+            Source::Human(band) => {
+                let asked = cx.global::<AppCore>().request(calls::build(|| {
+                    Ok(calls::HumanMove {
+                        moves: Moves::new(search.request.moves.clone())?,
+                        rating: Bounded::new(u64::from(*band))?,
+                        options: Some(BestMoveOptions::new((&search.request.options).into())?),
+                    })
+                }));
+                cx.spawn(async move |_, _| asked.await.map(Answer::Move))
+            }
+            Source::Engine => {
+                let asked = cx.global::<AppCore>().request(calls::build(|| {
+                    Ok(calls::BestMove {
+                        moves: Moves::new(search.request.moves.clone())?,
+                        level: search.request.level,
+                        options: Some(BestMoveOptions::new((&search.request.options).into())?),
+                    })
+                }));
+                cx.spawn(async move |_, _| asked.await.map(Answer::Move))
+            }
+        };
+        cx.notify();
+        self.search = Some(cx.spawn(async move |this, cx| {
+            let answer = found.await;
+            this.update(cx, |this, cx| this.answered(search, answer, cx))
+                .ok();
+        }));
+    }
+
+    fn lookup(
+        &self,
+        search: &Search,
+        kind: PositionLookupKind,
+        options: LookupOptionsFields,
+        cx: &App,
+    ) -> impl Future<Output = Result<PositionLookup, kchess_contracts::CoreError>> + 'static + use<>
+    {
+        cx.global::<AppCore>().lookup(calls::build(|| {
+            Ok(calls::PositionLookup {
+                kind,
+                fen: self.search_fen(&search.request)?,
+                options: Some(LookupOptions::new(options)?),
+            })
+        }))
+    }
+
+    fn answered(
         &mut self,
-        effects: Result<Vec<Effect>, kchess_domain::refusal::Refusal>,
+        search: Search,
+        answer: Result<Answer, kchess_contracts::CoreError>,
         cx: &mut Context<Self>,
     ) {
-        let effects = match effects {
-            Ok(effects) => effects,
+        if !self.session.waits_for(&search) {
+            return;
+        }
+        let answer = match answer {
+            Ok(answer) => {
+                self.error = None;
+                answer
+            }
             Err(cause) => {
-                self.log_warn(&cause.message());
-                return;
+                if !cause.aborted {
+                    self.log_warn(&text::computer::engine_operation_failed(&cause.message));
+                    self.error = Some(cause.said);
+                }
+                Answer::Failed
             }
         };
-        for effect in effects {
-            match effect {
-                Effect::StopEngine => {
-                    let stop = cx.global::<AppCore>().request(calls::StopEngine {});
-                    cx.background_executor()
-                        .spawn(async move {
-                            if let Err(cause) = stop.await {
-                                crate::log::write(
-                                    Level::Warn,
-                                    "computer-game",
-                                    &format!("Could not stop engine: {}", cause.message),
-                                );
-                            }
-                        })
-                        .detach();
-                }
-                Effect::ComputerTurn => {
-                    self.turns.began();
-                    self.computer_turn(cx)
-                }
-                Effect::Moved { san, computer } => {
-                    crate::sound::move_sound_in(&san, self.game.setup().variant, cx);
-                    if computer {
-                        kchess_ui_app::notifications::announce(
-                            kchess_ui_app::notifications::Announcement {
-                                kind: kchess_contracts::types::NotificationKind::ComputerMove,
-                                title: text::computer::moved(self.opponent_name()),
-                                body: text::computer::your_move(&san),
-                                link: kchess_contracts::types::NotificationLink::ComputerGame,
-                                key: None,
-                            },
-                            cx,
-                        );
-                    }
-                }
-                Effect::Flagged => crate::sound::play(crate::sound::Sound::LowTime, cx),
-                Effect::Failed => {
-                    self.turns.failed();
-                    self.check_engine(cx);
-                }
-                Effect::Cancelled => {}
-            }
-        }
+        let search = Box::new(search);
+        self.step(ComputerInput::Answered { search, answer }, cx);
+        self.changed(cx);
     }
 
-    pub(crate) fn computer_turn(&mut self, cx: &mut Context<Self>) {
-        if !self.saver.loaded() || self.turns.stalled() {
-            return;
-        }
-        let host = self.host();
-        let Some(request) = self.game.search_start(&host) else {
-            return;
-        };
-        let source = self.turns.source(
-            &self.game.opponent(),
-            self.game.setup().is_standard_start(),
-            request.count,
-        );
-        self.search_from(source, request, cx);
-    }
-
-    fn search_from(&mut self, source: Source, request: SearchRequest, cx: &mut Context<Self>) {
-        match source {
-            Source::Games(sparring) => self.move_from_games(request, sparring, cx),
-            Source::Explorer(band) => self.move_from_explorer(request, band, cx),
-            Source::Human(band) => self.human_search(request, band, cx),
-            Source::Engine => self.engine_search(request, cx),
-        }
-    }
-
-    fn search_fen(&self, request: &SearchRequest) -> Result<Fen, kchess_contracts::CoreError> {
+    fn search_fen(
+        &self,
+        request: &computer::SearchRequest,
+    ) -> Result<Fen, kchess_contracts::CoreError> {
         Fen::new(
             self.position_at(request.count)
                 .as_ref()
@@ -94,137 +177,12 @@ impl ComputerPage {
                 .unwrap_or_default(),
         )
     }
+}
 
-    fn move_from_explorer(&mut self, request: SearchRequest, band: u32, cx: &mut Context<Self>) {
-        let lookup = cx.global::<AppCore>().lookup(calls::build(|| {
-            Ok(calls::PositionLookup {
-                kind: PositionLookupKind::Opening,
-                fen: self.search_fen(&request)?,
-                options: Some(LookupOptions::new(LookupOptionsFields {
-                    speeds: Some(vec![Speed::Blitz, Speed::Rapid, Speed::Classical]),
-                    ratings: Some(vec![band]),
-                    ..LookupOptionsFields::default()
-                })?),
-            })
-        }));
-        cx.notify();
-        self.search = Some(cx.spawn(async move |this, cx| {
-            let found = lookup.await.warn_on_err();
-            this.update(cx, |this, cx| {
-                let Some(found) = found else {
-                    let next = this.turns.explorer_unavailable(band);
-                    return this.search_from(next, request, cx);
-                };
-                let roll = kchess_games::random_unit().warn_on_err().unwrap_or(0.0);
-                match human::from_games(&played_counts(found), roll) {
-                    Some(uci) => this.search_finished(&request, Ok(uci), cx),
-                    None => {
-                        let next = this
-                            .turns
-                            .no_move_found(&Source::Explorer(band), request.count);
-                        this.search_from(next, request, cx);
-                    }
-                }
-            })
-            .ok();
-        }));
-    }
-
-    fn human_search(&mut self, request: SearchRequest, band: u32, cx: &mut Context<Self>) {
-        let search = cx.global::<AppCore>().request(calls::build(|| {
-            Ok(calls::HumanMove {
-                moves: Moves::new(request.moves.clone())?,
-                rating: Bounded::new(u64::from(band))?,
-                options: Some(BestMoveOptions::new((&request.options).into())?),
-            })
-        }));
-        cx.notify();
-        self.search = Some(cx.spawn(async move |this, cx| {
-            let reply = search.await;
-            this.update(cx, |this, cx| this.search_finished(&request, reply, cx))
-                .ok();
-        }));
-    }
-
-    fn move_from_games(
-        &mut self,
-        request: SearchRequest,
-        sparring: Sparring,
-        cx: &mut Context<Self>,
-    ) {
-        let sparring_asked = sparring.clone();
-        let lookup = cx.global::<AppCore>().lookup(calls::build(|| {
-            Ok(calls::PositionLookup {
-                kind: PositionLookupKind::Database,
-                fen: self.search_fen(&request)?,
-                options: Some(LookupOptions::new(LookupOptionsFields {
-                    database: Some(sparring.database),
-                    player: Some(sparring.player),
-                    color: Some(!self.user_color()),
-                    ..LookupOptionsFields::default()
-                })?),
-            })
-        }));
-        cx.notify();
-        self.search = Some(cx.spawn(async move |this, cx| {
-            let found = lookup.await.warn_on_err();
-            this.update(cx, |this, cx| {
-                let moves = found.map(played_counts).unwrap_or_default();
-                let roll = kchess_games::random_unit().warn_on_err().unwrap_or(0.0);
-                match computer::pick_from_games(&moves, roll) {
-                    Some(uci) => this.search_finished(&request, Ok(uci), cx),
-                    None => {
-                        let next = this
-                            .turns
-                            .no_move_found(&Source::Games(sparring_asked.clone()), request.count);
-                        this.search_from(next, request, cx);
-                    }
-                }
-            })
-            .ok();
-        }));
-    }
-
-    fn engine_search(&mut self, request: SearchRequest, cx: &mut Context<Self>) {
-        let search = cx.global::<AppCore>().request(calls::build(|| {
-            Ok(calls::BestMove {
-                moves: Moves::new(request.moves.clone())?,
-                level: request.level,
-                options: Some(BestMoveOptions::new((&request.options).into())?),
-            })
-        }));
-        cx.notify();
-        self.search = Some(cx.spawn(async move |this, cx| {
-            let reply = search.await;
-            this.update(cx, |this, cx| this.search_finished(&request, reply, cx))
-                .ok();
-        }));
-    }
-
-    fn search_finished(
-        &mut self,
-        request: &SearchRequest,
-        reply: Result<String, kchess_contracts::CoreError>,
-        cx: &mut Context<Self>,
-    ) {
-        let host = self.host();
-        let effects = match reply {
-            Ok(reply) => {
-                self.error = None;
-                self.turns.answered();
-                self.game.search_reply(request, &reply, &host)
-            }
-            Err(cause) => {
-                if !cause.aborted {
-                    self.log_warn(&text::computer::engine_operation_failed(&cause.message));
-                    self.error = Some(cause.said);
-                }
-                self.game.search_failed(request)
-            }
-        };
-        self.perform(Ok(effects), cx);
-        self.changed(cx);
-    }
+pub(crate) fn new_session(game: ComputerGame) -> ComputerController {
+    static SESSIONS: AtomicU64 = AtomicU64::new(1);
+    let session = SessionId::new(SESSIONS.fetch_add(1, Ordering::Relaxed));
+    ComputerController::new(session, game)
 }
 
 fn played_counts(lookup: PositionLookup) -> Vec<(String, u64)> {
