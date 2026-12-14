@@ -1,4 +1,5 @@
 mod choices;
+mod rush;
 mod train;
 
 use gpui_kit::Pixels;

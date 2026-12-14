@@ -6,6 +6,7 @@ use kchess_ui::text;
 use kchess_ui::theme::font;
 use kchess_ui::theme::icon_size;
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use gpui_kit::base::TestSupportExt as _;
@@ -14,12 +15,14 @@ use gpui_kit::component::{Disableable as _, Sizable as _, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use kchess_contracts::types::{
-    LocalLadderQuery, LocalLadderQueryFields, Puzzle, RunKind, RunRecord, RunSaved,
+    LocalLadderQuery, LocalLadderQueryFields, RunKind, RunRecord, RunSaved,
 };
 use kchess_domain::training::data::data;
 use kchess_domain::training::rush::{
-    RushChoice, RushConfig, RushEnd, RushState, RushVariant, combo_progress, format_run_clock,
+    RushChoice, RushConfig, RushEnd, RushVariant, combo_progress, format_run_clock,
 };
+use kchess_games::controller::{Controller as _, SessionId};
+use kchess_games::rush::{RushContext, RushController, RushEffect, RushInput};
 use kchess_ui::direction::h_flex;
 use kchess_ui_app::runs::Records;
 
@@ -33,6 +36,8 @@ use kchess_ui::icon;
 use kchess_ui::theme::font::TextRole as _;
 use kchess_ui_nav::play_layout::{PANEL_MAX, PANEL_MIN, PlayLayout, tab_bar_height};
 
+static RUNS: AtomicU64 = AtomicU64::new(1);
+
 const OPPONENT_REPLY: Duration = Duration::from_millis(250);
 const PAUSE_AFTER_SOLVE: Duration = Duration::from_millis(250);
 const PAUSE_AFTER_MISS: Duration = Duration::from_millis(750);
@@ -43,21 +48,6 @@ fn runs() -> (
     &'static [RushChoice],
 ) {
     (&data().rush_configs, &data().rush_choices)
-}
-
-fn no_run() -> RushState {
-    RushState {
-        score: 0.,
-        moves: 0.,
-        mistakes: 0.,
-        combo: 0.,
-        max_combo: 0.,
-        time_left_ms: None,
-        skips_left: 0.,
-        highest: 0.,
-        bonus_ms: 0.,
-        over: None,
-    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -83,17 +73,11 @@ pub(crate) struct PuzzleRush {
     choice: RushChoice,
     pub(crate) stage: Stage,
     error: Option<kchess_contracts::said::Said>,
-    ladder: Vec<Puzzle>,
-    index: usize,
-    state: RushState,
+    run: Option<RushController>,
+    clock: Instant,
     summaries: BTreeMap<RunKind, Records>,
     saved: Option<RunSaved>,
     bonus: Option<f64>,
-    started: Option<Instant>,
-    last_tick: Option<Instant>,
-    elapsed: Duration,
-    locked: bool,
-    warned: bool,
     generation: Epoch,
     board: Entity<PuzzleBoard>,
     layout: PlayLayout,
@@ -118,7 +102,9 @@ impl PuzzleRush {
             cx.subscribe(
                 &board,
                 |this, _, event: &PuzzleBoardEvent, cx| match event {
-                    PuzzleBoardEvent::Move { correct, .. } => this.on_move(*correct, cx),
+                    PuzzleBoardEvent::Move { correct, .. } => {
+                        this.step(RushInput::Moved { correct: *correct }, cx)
+                    }
                     PuzzleBoardEvent::Done => this.on_done(cx),
                     PuzzleBoardEvent::Outcome { .. } | PuzzleBoardEvent::Next => {}
                 },
@@ -126,26 +112,17 @@ impl PuzzleRush {
             cx.observe(&board, |_, _, cx| cx.notify()),
             cx.observe(&stats, |_, _, cx| cx.notify()),
         ];
-        let state = configs
-            .get(&RushChoice::Storm)
-            .map_or_else(no_run, RushState::new);
         let mut rush = PuzzleRush {
             configs,
             choices,
             choice: RushChoice::Storm,
             stage: Stage::Menu,
             error: None,
-            ladder: Vec::new(),
-            index: 0,
-            state,
+            run: None,
+            clock: Instant::now(),
             summaries: BTreeMap::new(),
             saved: None,
             bonus: None,
-            started: None,
-            last_tick: None,
-            elapsed: Duration::ZERO,
-            locked: false,
-            warned: false,
             generation: Epoch::default(),
             board,
             layout: PlayLayout::under(tab_bar_height::<crate::Tab, _>, cx),
@@ -193,7 +170,6 @@ impl PuzzleRush {
     fn stop_timers(&mut self) {
         self.generation.invalidate();
         self.timers.clear();
-        self.locked = false;
         self.bonus = None;
     }
 
@@ -236,16 +212,12 @@ impl PuzzleRush {
                         return;
                     }
                 };
-                this.ladder = ladder;
-                this.index = 0;
-                this.state = RushState::new(config);
+                let session = SessionId::new(RUNS.fetch_add(1, Ordering::Relaxed));
+                let now = this.now();
+                this.run = Some(RushController::new(session, config.clone(), ladder, now));
                 this.saved = None;
-                this.warned = false;
-                let now = Instant::now();
-                this.started = Some(now);
-                this.last_tick = Some(now);
                 this.stage = Stage::Running;
-                this.show_puzzle(cx);
+                this.step(RushInput::Begin, cx);
                 if config.duration_ms.is_some() {
                     this.run_clock(cx);
                 }
@@ -256,14 +228,64 @@ impl PuzzleRush {
         .detach();
     }
 
-    fn show_puzzle(&mut self, cx: &mut Context<Self>) {
-        let Some(puzzle) = self.ladder.get(self.index).cloned() else {
+    fn now(&self) -> f64 {
+        self.clock.elapsed().as_secs_f64() * 1000.
+    }
+
+    fn step(&mut self, input: RushInput, cx: &mut Context<Self>) {
+        let context = RushContext { now: self.now() };
+        let Some(run) = self.run.as_mut().filter(|_| self.stage == Stage::Running) else {
             return;
         };
-        self.board.update(cx, |board, cx| {
-            board.start(puzzle, None, cx);
-            board.set_frozen(false, cx);
-        });
+        for issued in run.step(input, &context).effects {
+            self.perform(issued.effect, cx);
+        }
+        cx.notify();
+    }
+
+    fn perform(&mut self, effect: RushEffect, cx: &mut Context<Self>) {
+        match effect {
+            RushEffect::Show(puzzle) => self.board.update(cx, |board, cx| {
+                board.start(*puzzle, None, cx);
+                board.set_frozen(false, cx);
+            }),
+            RushEffect::Pause { after, solved } => {
+                self.board
+                    .update(cx, |board, cx| board.set_frozen(true, cx));
+                let pause = if solved {
+                    PAUSE_AFTER_SOLVE
+                } else {
+                    PAUSE_AFTER_MISS
+                };
+                self.after(pause, cx, move |this, cx| {
+                    this.step(RushInput::Next { after }, cx)
+                });
+            }
+            RushEffect::Bonus(bonus) => {
+                self.bonus = Some(bonus);
+                self.after(BONUS_SHOWN, cx, |this, cx| {
+                    this.bonus = None;
+                    cx.notify();
+                });
+            }
+            RushEffect::LowTime => crate::sound::play(crate::sound::Sound::LowTime, cx),
+            RushEffect::Ended => self.run_ended(cx),
+        }
+    }
+
+    fn after(
+        &mut self,
+        wait: Duration,
+        cx: &mut Context<Self>,
+        then: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
+    ) {
+        let generation = self.generation.current();
+        self.timers
+            .push(kchess_ui_app::timer::after(wait, cx, move |this, cx| {
+                if this.generation.is_current(generation) {
+                    then(this, cx);
+                }
+            }));
     }
 
     fn run_clock(&mut self, cx: &mut Context<Self>) {
@@ -275,155 +297,32 @@ impl PuzzleRush {
                 if !this.generation.is_current(generation) || this.stage != Stage::Running {
                     return false;
                 }
-                this.tick(cx);
+                this.step(RushInput::Tick, cx);
                 true
             },
         ));
-    }
-
-    fn tick(&mut self, cx: &mut Context<Self>) {
-        self.charge(cx);
-        cx.notify();
-    }
-
-    fn charge(&mut self, cx: &mut Context<Self>) -> bool {
-        let now = Instant::now();
-        let elapsed = self
-            .last_tick
-            .map_or(0., |last| (now - last).as_millis() as f64);
-        self.last_tick = Some(now);
-        self.state.tick(elapsed);
-        let left = self.state.time_left_ms;
-        if !self.warned && left.is_some_and(|left| left > 0. && left < 10_000.) {
-            self.warned = true;
-            crate::sound::play(crate::sound::Sound::LowTime, cx);
-        }
-        if self.over() {
-            self.end_run(cx);
-            return true;
-        }
-        false
     }
 
     pub(crate) fn running(&self) -> bool {
         self.stage == Stage::Running
     }
 
-    fn over(&self) -> bool {
-        self.state.over.is_some()
-    }
-
-    fn on_move(&mut self, correct: bool, cx: &mut Context<Self>) {
-        if self.stage != Stage::Running {
-            return;
-        }
-        let Some(config) = self.config() else {
-            return;
-        };
-        if self.charge(cx) {
-            cx.notify();
-            return;
-        }
-        if correct {
-            let bonus = self.state.correct_move(config);
-            if bonus > 0. {
-                self.bonus = Some(bonus);
-                let generation = self.generation.current();
-                self.timers.push(kchess_ui_app::timer::after(
-                    BONUS_SHOWN,
-                    cx,
-                    move |this, cx| {
-                        if this.generation.is_current(generation) {
-                            this.bonus = None;
-                            cx.notify();
-                        }
-                    },
-                ));
-            }
-        } else {
-            self.state.mistake(config);
-        }
-        if self.over() {
-            self.end_run(cx);
-        }
-        cx.notify();
-    }
-
     fn on_done(&mut self, cx: &mut Context<Self>) {
-        if self.stage != Stage::Running || self.over() {
-            return;
-        }
-        if self.charge(cx) {
-            cx.notify();
-            return;
-        }
         let solved = self.board.read(cx).status() == PuzzleStatus::Solved;
-        if solved && let Some(rating) = self.ladder.get(self.index).map(|p| p.rating) {
-            self.state.puzzle_solved(rating);
-        }
-        self.locked = true;
-        self.board
-            .update(cx, |board, cx| board.set_frozen(true, cx));
-        let generation = self.generation.current();
-        let pause = if solved {
-            PAUSE_AFTER_SOLVE
-        } else {
-            PAUSE_AFTER_MISS
-        };
-        self.timers
-            .push(kchess_ui_app::timer::after(pause, cx, move |this, cx| {
-                if !this.generation.is_current(generation) || this.stage != Stage::Running {
-                    return;
-                }
-                this.locked = false;
-                this.advance(cx);
-            }));
-        cx.notify();
+        self.step(RushInput::Done { solved }, cx);
     }
 
-    fn advance(&mut self, cx: &mut Context<Self>) {
-        if self.over() {
-            return;
-        }
-        self.index += 1;
-        if self.index >= self.ladder.len() {
-            self.state.finish(RushEnd::Complete);
-            self.end_run(cx);
-            return;
-        }
-        self.show_puzzle(cx);
-        cx.notify();
-    }
-
-    fn skip(&mut self, cx: &mut Context<Self>) {
-        if self.locked {
-            return;
-        }
-        if self.state.skip() {
-            self.advance(cx);
-        }
-        cx.notify();
-    }
-
-    fn end_run(&mut self, cx: &mut Context<Self>) {
-        if self.stage != Stage::Running {
-            return;
-        }
+    fn run_ended(&mut self, cx: &mut Context<Self>) {
         self.stop_timers();
         let generation = self.generation.current();
-        self.elapsed = self
-            .started
-            .map_or(Duration::ZERO, |started| started.elapsed());
-        self.state.finish(RushEnd::Ended);
         self.stage = Stage::Over;
         self.board
             .update(cx, |board, cx| board.set_frozen(true, cx));
-        let Some(config) = self.config() else {
-            cx.notify();
+        let (Some(config), Some(ended)) = (self.config(), &self.run) else {
             return;
         };
         let kind = RunKind::from(config.mode);
-        let state = &self.state;
+        let state = ended.state();
         let run = kchess_ui_app::runs::input(
             kind,
             config.variant.as_str(),
@@ -434,7 +333,7 @@ impl PuzzleRush {
                 ("accuracy", state.accuracy().into()),
                 ("maxCombo", state.max_combo.into()),
                 ("highest", state.highest.into()),
-                ("seconds", self.elapsed.as_secs_f64().round().into()),
+                ("seconds", (ended.elapsed() / 1000.).round().into()),
             ],
         );
         self.records(kind).save(
@@ -590,8 +489,11 @@ impl PuzzleRush {
         palette: &Palette,
         cx: &Context<Self>,
     ) -> E {
+        let Some(run) = &self.run else {
+            return panel;
+        };
         let config = self.config();
-        let state = &self.state;
+        let state = run.state();
         let combo_on = config.is_some_and(|config| config.combo);
         let left = state.time_left_ms;
         let low = left.is_some_and(|left| left < 10_000.);
@@ -642,18 +544,14 @@ impl PuzzleRush {
             .and_then(|config| config.strikes)
             .filter(|strikes| *strikes > 1.)
             .map(|strikes| strikes_row(strikes, state.mistakes, palette));
-        let rating = self
-            .ladder
-            .get(self.index)
-            .map(|p| p.rating)
-            .unwrap_or_default();
+        let rating = run.puzzle().map(|puzzle| puzzle.rating).unwrap_or_default();
         let skips = state.skips_left;
         panel = panel
             .child(hud)
             .children(combo)
             .children(strikes)
             .child(widgets::hint(
-                text::puzzles::puzzle_rating(self.index + 1, &rating),
+                text::puzzles::puzzle_rating(run.index() + 1, &rating),
                 palette,
             ))
             .child(
@@ -665,8 +563,10 @@ impl PuzzleRush {
                                 .outline()
                                 .icon(icon("skip-forward"))
                                 .label(text::puzzles::skip(&skips))
-                                .disabled(skips <= 0. || self.locked)
-                                .on_click(cx.listener(|this, _, _, cx| this.skip(cx))),
+                                .disabled(!run.can_skip())
+                                .on_click(
+                                    cx.listener(|this, _, _, cx| this.step(RushInput::Skip, cx)),
+                                ),
                         )
                     })
                     .child(
@@ -674,7 +574,7 @@ impl PuzzleRush {
                             .outline()
                             .icon(icon("flag"))
                             .label(text::puzzles::END_RUN)
-                            .on_click(cx.listener(|this, _, _, cx| this.end_run(cx))),
+                            .on_click(cx.listener(|this, _, _, cx| this.step(RushInput::End, cx))),
                     ),
             );
         panel
@@ -686,8 +586,11 @@ impl PuzzleRush {
         palette: &Palette,
         cx: &Context<Self>,
     ) -> E {
+        let Some(run) = &self.run else {
+            return panel;
+        };
         let config = self.config();
-        let state = &self.state;
+        let state = run.state();
         let combo_on = config.is_some_and(|config| config.combo);
         let best = self.saved.as_ref().is_some_and(|saved| saved.is_best);
         let over = match state.over {
@@ -758,7 +661,7 @@ impl PuzzleRush {
                     ))
                     .child(result_figure(
                         text::puzzles::TIME.as_str(),
-                        Self::clock_text(self.elapsed.as_millis() as f64),
+                        Self::clock_text(run.elapsed()),
                         palette,
                     )),
             )
@@ -943,10 +846,8 @@ impl PuzzleRush {
             }
             Stage::Loading => Vec::new(),
             Stage::Running => {
-                let skips = self.config().map_or(0., |config| config.skips);
-                let left = self.state.skips_left;
                 let mut actions = Vec::new();
-                if skips > 0. && left > 0. && !self.locked {
+                if self.run.as_ref().is_some_and(RushController::can_skip) {
                     actions.push(RushAction::Skip);
                 }
                 actions.push(RushAction::End);
@@ -962,8 +863,8 @@ impl PuzzleRush {
         }
         match action {
             RushAction::Start | RushAction::Again => self.start(cx),
-            RushAction::Skip => self.skip(cx),
-            RushAction::End => self.end_run(cx),
+            RushAction::Skip => self.step(RushInput::Skip, cx),
+            RushAction::End => self.step(RushInput::End, cx),
             RushAction::Back => {
                 self.stage = Stage::Menu;
                 cx.notify();
@@ -972,9 +873,7 @@ impl PuzzleRush {
     }
 
     pub(crate) fn leave(&mut self, cx: &mut Context<Self>) {
-        if self.stage == Stage::Running {
-            self.end_run(cx);
-        }
+        self.step(RushInput::End, cx);
     }
 }
 
@@ -1006,39 +905,5 @@ fn result_figure(label: &str, value: String, palette: &Palette) -> Div {
 impl Render for PuzzleRush {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.render_stage(window, cx)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use kchess_domain::training::rush::{RushChoice, RushEnd, RushState};
-
-    #[gpui_kit::test]
-    fn a_move_after_the_clock_ran_out_ends_the_run(cx: &mut gpui_kit::TestAppContext) {
-        use gpui_kit::AppContext as _;
-        let mut app = kchess_ui_board::testing::Started::new(cx);
-        let (moves, left, over, stage) = app.with_window(|window, cx| {
-            let stats = cx.new(|cx| super::super::stats::PuzzleStats::new(Vec::new(), window, cx));
-            let rush = cx.new(|cx| super::PuzzleRush::new(stats, window, cx));
-            rush.update(cx, |rush, cx| {
-                rush.choice = RushChoice::Storm;
-                rush.state = RushState::new(&rush.configs[&RushChoice::Storm]);
-                rush.state.time_left_ms = Some(50.);
-                rush.stage = super::Stage::Running;
-                rush.last_tick =
-                    Some(std::time::Instant::now() - std::time::Duration::from_secs(1));
-                rush.on_move(true, cx);
-                (
-                    rush.state.moves,
-                    rush.state.time_left_ms,
-                    rush.state.over,
-                    rush.stage == super::Stage::Over,
-                )
-            })
-        });
-        assert_eq!(moves, 0.);
-        assert_eq!(left, Some(0.));
-        assert_eq!(over, Some(RushEnd::Time));
-        assert!(stage);
     }
 }

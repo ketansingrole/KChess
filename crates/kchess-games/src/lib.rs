@@ -17,6 +17,7 @@ pub mod controller;
 pub mod history;
 pub mod local;
 pub mod puzzle;
+pub mod rush;
 #[cfg(any(test, feature = "test-support"))]
 pub mod sim;
 
