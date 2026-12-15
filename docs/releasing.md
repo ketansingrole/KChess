@@ -90,7 +90,12 @@ creating/pushing a tag or publishing a release.
   into `## <version> (<date>)` and deletes their files, and refuses to release without a summary
   or items. The app
   shows them once after the update (Settings → Updates → What's new keeps them), and the draft
-  release and the App Store's What's New take the same text. Read them in the release commit's
+  release and the App Store's What's New take the same text. Under it, the draft release credits
+  contributors as GitHub generates it (`--generate-notes`): each merged pull request from someone
+  outside the project with its author and number, and GitHub's New Contributors list.
+  `.github/release.yml` leaves out the maintainer's and the bots' pull requests. The app reads
+  only the notes above those credits. A contributor's pull request a player would notice brings
+  its `whats-new/` item like any other; add it before merging if it has none. Read them in the release commit's
   diff as a player would: only what changed for them, no internals, nothing that did not ship.
   Commit `WHATS_NEW.md` and the deleted files with the version.
 - Release only a commit on `origin/main` whose CI is green. Include every intended file,
