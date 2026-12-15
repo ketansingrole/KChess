@@ -340,10 +340,20 @@ fn volume_in_hundredths(slider_step: f32) -> f64 {
     (f64::from(slider_step) * 100.).round() / 100.
 }
 
+type Choices = SelectState<Vec<SharedString>>;
+
+const SOUND_THEMES: [(SoundTheme, kchess_ui::text::Message); 5] = [
+    (SoundTheme::Standard, text::settings::SOUND_STANDARD),
+    (SoundTheme::Piano, text::settings::SOUND_PIANO),
+    (SoundTheme::Nes, text::settings::SOUND_NES),
+    (SoundTheme::Sfx, text::settings::SOUND_SFX),
+    (SoundTheme::Futuristic, text::settings::SOUND_FUTURISTIC),
+];
+
 fn sound_theme_row(theme: SoundTheme) -> Option<IndexPath> {
-    SoundTheme::ALL
+    SOUND_THEMES
         .iter()
-        .position(|choice| *choice == theme)
+        .position(|(choice, _)| *choice == theme)
         .map(IndexPath::new)
 }
 
@@ -565,29 +575,38 @@ impl SettingsPage {
         cx: &mut Context<Self>,
     ) {
         let row = state.read(cx).selected_index(cx).map(|index| index.row);
-        if let Some(&theme) = row.and_then(|row| SoundTheme::ALL.get(row)) {
+        if let Some(&(theme, _)) = row.and_then(|row| SOUND_THEMES.get(row)) {
             crate::settings::change(cx, move |s| s.frontend.sound_theme = theme);
         }
     }
 
-    pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> SettingsPage {
-        let handle = cx.global::<SettingsHandle>().0.clone();
-        let (volume_now, poll_now, sound_theme_now) = {
+    fn setting_pickers(
+        handle: &Entity<kchess_ui_app::settings::AppSettings>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (Entity<SliderState>, Entity<Choices>, Entity<Choices>) {
+        let (volume_now, sound_theme_now, poll_now) = {
             let settings = &handle.read(cx).settings;
             (
                 settings.frontend.sound_volume,
-                settings.core.correspondence_poll,
                 settings.frontend.sound_theme,
+                settings.core.correspondence_poll,
             )
         };
         let volume = cx.new(|_| volume_slider(volume_now));
         let sound_theme = cx.new(|cx| {
-            let names: Vec<SharedString> = SoundTheme::ALL.map(|theme| theme.label().into()).into();
-            SelectState::new(names, sound_theme_row(sound_theme_now), window, cx)
+            let row = sound_theme_row(sound_theme_now);
+            kchess_ui::relabel::select(labels_of(&SOUND_THEMES), row, window, cx)
         });
         let poll = cx.new(|cx| {
             kchess_ui::relabel::select(labels_of(&POLL_MINUTES), poll_row(poll_now), window, cx)
         });
+        (volume, sound_theme, poll)
+    }
+
+    pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> SettingsPage {
+        let handle = cx.global::<SettingsHandle>().0.clone();
+        let (volume, sound_theme, poll) = Self::setting_pickers(&handle, window, cx);
         let zoom = cx.new(|cx| SelectState::new(Vec::<SharedString>::new(), None, window, cx));
         let ai_model = cx.new(|cx| SelectState::new(Vec::<SharedString>::new(), None, window, cx));
         let ai_effort = cx.new(|cx| {
@@ -990,7 +1009,7 @@ impl SettingsPage {
                 Some(defaults::Reset::new(
                     kchess_ui_app::settings::SettingKey::SoundTheme,
                     settings,
-                    |d| d.frontend.sound_theme.label().into(),
+                    |d| name_of(&SOUND_THEMES, d.frontend.sound_theme),
                 )),
                 palette,
             )

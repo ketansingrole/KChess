@@ -34,7 +34,7 @@ pub enum Sound {
 }
 
 enum Clip {
-    File(&'static str),
+    File(String),
     Made(fn() -> Vec<f32>),
 }
 
@@ -52,17 +52,29 @@ impl Sound {
         Sound::Explosion,
     ];
 
-    fn clip(self) -> Clip {
+    fn file(self) -> &'static str {
         match self {
-            Sound::Move => Clip::File("Move.mp3"),
-            Sound::Capture => Clip::File("Capture.mp3"),
-            Sound::LowTime => Clip::File("LowTime.mp3"),
-            Sound::GenericNotify => Clip::File("GenericNotify.mp3"),
-            Sound::Victory => Clip::Made(synth::victory),
-            Sound::Defeat => Clip::Made(synth::defeat),
-            Sound::Draw => Clip::Made(synth::draw),
-            Sound::Berserk => Clip::Made(synth::berserk),
-            Sound::Explosion => Clip::Made(synth::explosion),
+            Sound::Move => "Move.mp3",
+            Sound::Capture => "Capture.mp3",
+            Sound::LowTime => "LowTime.mp3",
+            Sound::GenericNotify => "GenericNotify.mp3",
+            Sound::Victory => "Victory.mp3",
+            Sound::Defeat => "Defeat.mp3",
+            Sound::Draw => "Draw.mp3",
+            Sound::Berserk => "Berserk.mp3",
+            Sound::Explosion => "Explosion.mp3",
+        }
+    }
+
+    fn clip(self, theme: SoundTheme) -> Clip {
+        match (theme, self) {
+            (SoundTheme::Standard, Sound::Victory) => Clip::Made(synth::victory),
+            (SoundTheme::Standard, Sound::Defeat) => Clip::Made(synth::defeat),
+            (SoundTheme::Standard, Sound::Draw) => Clip::Made(synth::draw),
+            (SoundTheme::Standard, Sound::Berserk) => Clip::Made(synth::berserk),
+            (SoundTheme::Standard, Sound::Explosion) => Clip::Made(synth::explosion),
+            (SoundTheme::Standard, _) => Clip::File(self.file().into()),
+            (themed, _) => Clip::File(format!("{}/{}", themed.as_str(), self.file())),
         }
     }
 
@@ -103,7 +115,7 @@ pub fn init(cx: &mut App) {
                 let key = (sound, theme);
                 let clip = match clips.get(&key) {
                     Some(clip) => clip.clone(),
-                    None => match decode_for_theme(sound, theme) {
+                    None => match decode(sound, theme) {
                         Some(clip) => clips.entry(key).or_insert(clip).clone(),
                         None => continue,
                     },
@@ -221,30 +233,15 @@ fn open_default(ended: Arc<AtomicBool>) -> Result<MixerDeviceSink, DeviceSinkErr
     Ok(opened)
 }
 
-fn decode_for_theme(sound: Sound, theme: SoundTheme) -> Option<SamplesBuffer> {
-    let file = if let Some(directory) = theme.directory() {
-        let clip = match sound {
-            Sound::Move => "Move.mp3",
-            Sound::Capture => "Capture.mp3",
-            Sound::LowTime => "LowTime.mp3",
-            Sound::GenericNotify => "GenericNotify.mp3",
-            Sound::Victory => "Victory.mp3",
-            Sound::Defeat => "Defeat.mp3",
-            Sound::Draw => "Draw.mp3",
-            Sound::Berserk => "Berserk.mp3",
-            Sound::Explosion => "Explosion.mp3",
-        };
-        format!("{directory}/{clip}")
-    } else {
-        match sound.clip() {
-            Clip::File(file) => file.to_owned(),
-            Clip::Made(make) => {
-                return Some(SamplesBuffer::new(
-                    NonZero::<u16>::MIN,
-                    NonZero::new(synth::RATE)?,
-                    make(),
-                ));
-            }
+fn decode(sound: Sound, theme: SoundTheme) -> Option<SamplesBuffer> {
+    let file = match sound.clip(theme) {
+        Clip::File(file) => file,
+        Clip::Made(make) => {
+            return Some(SamplesBuffer::new(
+                NonZero::<u16>::MIN,
+                NonZero::new(synth::RATE)?,
+                make(),
+            ));
         }
     };
     let bytes = crate::clip(&file)?;
@@ -334,9 +331,9 @@ mod theme_tests {
 
     #[test]
     fn each_sound_theme_can_decode_every_game_event() {
-        for theme in SoundTheme::ALL {
+        for &theme in SoundTheme::ALL {
             for event in Sound::ALL {
-                let clip = decode_for_theme(event, theme);
+                let clip = decode(event, theme);
                 assert!(
                     clip.is_some_and(|clip| clip.count() > 0),
                     "{theme:?}: {event:?}"

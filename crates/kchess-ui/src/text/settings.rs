@@ -91,6 +91,11 @@ labels! {
     EXPORT_DIAGNOSTICS = "settings-export-diagnostics";
     VOLUME = "settings-volume";
     SOUND_THEME = "settings-sound-theme";
+    SOUND_STANDARD = "settings-sound-standard";
+    SOUND_PIANO = "settings-sound-piano";
+    SOUND_NES = "settings-sound-nes";
+    SOUND_SFX = "settings-sound-sfx";
+    SOUND_FUTURISTIC = "settings-sound-futuristic";
     PAWN_PROMOTION = "settings-pawn-promotion";
     COMPUTER_LEVELS = "settings-computer-levels";
     CHECK_CORRESPONDENCE_GAMES = "settings-check-correspondence-games";
