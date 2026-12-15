@@ -788,3 +788,4 @@ the old one's status `Superseded by NNNN`.
 | [0935](0935-client-queues-reserve-recovery-and-cancellation.md) | Client queues reserve recovery and cancellation |
 | [0936](0936-live-moves-and-subscriptions-survive-delayed-replies.md) | Live moves and subscriptions survive delayed replies |
 | [0937](0937-dependabot-pull-requests-join-the-merge-queue.md) | Dependabot's pull requests join the merge queue by themselves, except gpui-kit's |
+| [0938](0938-macos-runs-in-the-merge-queue-and-main-trusts-its-tests.md) | A pull request's macOS jobs run in the merge queue, and main does not test the queue's tree again |
