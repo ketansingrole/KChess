@@ -26,8 +26,14 @@ impl Default for CallBudget {
 
 #[derive(Debug)]
 pub struct Charge {
-    _connection: OwnedSemaphorePermit,
+    connection: OwnedSemaphorePermit,
     _process: OwnedSemaphorePermit,
+}
+
+impl Charge {
+    pub(crate) fn bytes(&self) -> usize {
+        self.connection.num_permits()
+    }
 }
 
 impl CallBudget {
@@ -69,7 +75,7 @@ impl CallBudget {
     fn reserve_bytes(&self, bytes: usize) -> Option<Charge> {
         let count = u32::try_from(bytes).ok()?;
         Some(Charge {
-            _connection: Arc::clone(&self.0).try_acquire_many_owned(count).ok()?,
+            connection: Arc::clone(&self.0).try_acquire_many_owned(count).ok()?,
             _process: Arc::clone(&CALL_BYTES).try_acquire_many_owned(count).ok()?,
         })
     }
