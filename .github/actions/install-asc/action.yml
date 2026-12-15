@@ -13,11 +13,11 @@ runs:
       run: |
         case "$RUNNER_OS-$RUNNER_ARCH" in
           macOS-ARM64)
-            url='https://github.com/rorkai/App-Store-Connect-CLI/releases/download/7.15.0/asc_7.15.0_macOS_arm64'
-            sha256='57129a4f2f6fb9131e8266fb3a7aafadc370452708715e5fd83a334f77c98673' ;;
+            url='https://github.com/rorkai/App-Store-Connect-CLI/releases/download/7.18.2/asc_7.18.2_macOS_arm64'
+            sha256='ddbb0c90281078ced8cf91cacc83c595805a3b199dbb088b361af7d1bbaf699e' ;;
           macOS-X64)
-            url='https://github.com/rorkai/App-Store-Connect-CLI/releases/download/7.15.0/asc_7.15.0_macOS_amd64'
-            sha256='c48a671a2d3d4ca809bcc29fbc276c04b4d11ea039580d877e3842af8e6ba839' ;;
+            url='https://github.com/rorkai/App-Store-Connect-CLI/releases/download/7.18.2/asc_7.18.2_macOS_amd64'
+            sha256='85f336b51d7c0dffeb17fefccfa1ee78522c42a1f2f5fd60963bd5bc43cef15b' ;;
           *) echo "::error::No pinned asc for $RUNNER_OS $RUNNER_ARCH"; exit 1 ;;
         esac
         download="$RUNNER_TEMP/asc"
