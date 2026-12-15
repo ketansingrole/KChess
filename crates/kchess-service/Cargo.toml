@@ -22,6 +22,8 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"
 kchess-hack = { version = "0.1", path = "../kchess-hack" }
 
 [dev-dependencies]
+# Stopping the cores a test started (`kchess_client::launched`).
+kchess-client = { workspace = true, features = ["test-support"] }
 tempfile = "3"
 # The loopback Lichess (`loopback`) the windows' tests play on.
 kchess-testkit.workspace = true
