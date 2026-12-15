@@ -354,6 +354,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn each_board_and_piece_choice_has_its_bundled_art() {
+        for board in boards() {
+            if let Some(path) = board.surface.image_path() {
+                assert!(crate::assets::shared(&path).is_some(), "{path}");
+            }
+        }
+        for set in piece_sets() {
+            for color in Color::ALL {
+                for role in Role::ALL {
+                    let path = piece_path(&set.id, Piece { color, role });
+                    assert!(crate::assets::shared(&path).is_some(), "{path}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn the_cursor_shows_on_every_square() {
         use kchess_domain::theme::Rgb;
         let rgb = |color: u32| {

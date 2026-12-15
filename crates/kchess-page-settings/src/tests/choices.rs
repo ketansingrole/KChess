@@ -47,3 +47,12 @@ fn chatgpt_connects_and_disconnects(cx: &mut gpui_kit::TestAppContext) {
     assert_eq!(settings.script.count::<calls::AiDisconnect>(), 1);
     assert!(settings.shows("ai-connect"));
 }
+
+#[test]
+fn every_sound_theme_is_named_in_the_picker() {
+    let named: Vec<_> = crate::SOUND_THEMES
+        .iter()
+        .map(|(theme, _)| *theme)
+        .collect();
+    assert_eq!(named, kchess_contracts::types::SoundTheme::ALL);
+}
