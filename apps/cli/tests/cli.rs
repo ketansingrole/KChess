@@ -275,6 +275,9 @@ fn a_shared_core_prints_what_an_embedded_one_does() {
     cli(profile.path(), &["local"], game);
     let embedded_game = cli(profile.path(), &["local"], game);
     assert!(embedded_game.status.success(), "{embedded_game:?}");
+    index_finished_games(profile.path());
+    let indexed = cli(profile.path(), &["db", "list"], "");
+    assert_eq!(lines(&indexed)[0]["databases"][0]["games"], 2);
     let embedded = commands.map(|args| printed(&cli(profile.path(), args, "")));
 
     let from_shared = commands.map(|args| printed(&shared(args, "")));
@@ -293,4 +296,21 @@ fn a_shared_core_prints_what_an_embedded_one_does() {
         );
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
+}
+
+fn index_finished_games(profile: &std::path::Path) {
+    use kchess_core::{Config, Core};
+    use kchess_core_base::test_host::TestHost;
+
+    kchess_service::core_runtime()
+        .expect("runtime")
+        .block_on(async {
+            let core =
+                Core::open(Config::new(profile.to_path_buf()), TestHost::quiet()).expect("profile");
+            core.call("library", vec![])
+                .await
+                .expect("start the games keeper");
+            core.own_games_settled_for_tests().await;
+            core.close().await;
+        });
 }
