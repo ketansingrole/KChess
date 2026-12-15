@@ -1,5 +1,6 @@
 use crate::{
-    ActiveTheme as _, Collapsible, Icon, IconName, Placement, Sizable as _, StyledExt,
+    ActiveTheme as _, Collapsible, Disableable as _, Icon, IconName, Placement, Sizable as _,
+    StyledExt,
     button::{Button, ButtonVariants as _},
     h_flex,
     menu::{ContextMenuExt, KeyboardTrigger, PopupMenu, ShowContextMenu, open_from_keyboard},
@@ -17,6 +18,7 @@ use gpui::{
 use gpui_base::{A11yDisabledExt as _, LogicalStyledExt as _, TestSupportExt as _};
 use std::{
     cell::{Cell, RefCell},
+    collections::BTreeMap,
     rc::Rc,
     sync::Arc,
 };
@@ -77,11 +79,107 @@ fn remember_item(focus: &Entity<MenuFocus>, id: &ElementId, cx: &mut App) {
     }
 }
 
+/// The menus of one [`super::Sidebar`]. They share one Tab stop, and the
+/// arrow keys, Home and End move through the rows of all of them.
+#[derive(Default)]
+pub(super) struct SidebarKeyboard {
+    /// The rows of each menu as last drawn, by the sidebar item it is in and
+    /// its order within that item.
+    menus: RefCell<BTreeMap<(usize, usize), (Entity<MenuFocus>, Rc<[Rc<MenuRow>]>)>>,
+    /// The menu the keyboard focus was last in.
+    current: Cell<Option<(usize, usize)>>,
+    /// The menus drawn in this frame, and the one that took the Tab stop.
+    drawn: RefCell<Vec<(usize, usize)>>,
+    tab_stop: Cell<Option<(usize, usize)>>,
+}
+
+thread_local! {
+    /// The sidebar item being drawn, which the menus drawn in it join.
+    static DRAWING: RefCell<Option<(Rc<SidebarKeyboard>, usize)>> = const { RefCell::new(None) };
+}
+
+impl SidebarKeyboard {
+    /// Start a frame of a sidebar with `len` items.
+    pub(super) fn begin_frame(&self, len: usize) {
+        self.menus.borrow_mut().retain(|&(ix, _), _| ix < len);
+        self.drawn.borrow_mut().clear();
+        self.tab_stop.set(None);
+    }
+
+    /// Draw the sidebar item at `ix`, so that the menus in it join the sidebar.
+    pub(super) fn draw_item<R>(
+        self: &Rc<Self>,
+        ix: usize,
+        window: &mut Window,
+        cx: &mut App,
+        draw: impl FnOnce(&mut Window, &mut App) -> R,
+    ) -> R {
+        self.menus.borrow_mut().retain(|&(item, _), _| item != ix);
+        self.drawn.borrow_mut().retain(|&(item, _)| item != ix);
+        let outer = DRAWING.replace(Some((self.clone(), ix)));
+        let element = draw(window, cx);
+        DRAWING.set(outer);
+
+        // A menu drawn before this item changed may have taken the Tab stop
+        // that now belongs to another, or left one that now belongs to it.
+        let tab_stop = self.find_tab_stop(window, cx);
+        if tab_stop != self.tab_stop.get()
+            && (self.tab_stop.get().is_some()
+                || tab_stop.is_some_and(|key| self.drawn.borrow().contains(&key)))
+        {
+            window.on_next_frame(|window, _| window.refresh());
+        }
+        element
+    }
+
+    /// The sidebar the menu being drawn joins, and the key it is ordered by.
+    fn join() -> Option<(Rc<Self>, (usize, usize))> {
+        DRAWING.with_borrow(|drawing| {
+            drawing.as_ref().map(|(sidebar, ix)| {
+                let mut drawn = sidebar.drawn.borrow_mut();
+                let order = drawn.iter().filter(|(item, _)| item == ix).count();
+                drawn.push((*ix, order));
+                (sidebar.clone(), (*ix, order))
+            })
+        })
+    }
+
+    /// The menu with the sidebar's Tab stop: the focused menu, else the one
+    /// the focus was last in, else the first with an active item, else the
+    /// first with an enabled item.
+    fn find_tab_stop(&self, window: &Window, cx: &App) -> Option<(usize, usize)> {
+        let menus = self.menus.borrow();
+        let enabled = || {
+            menus
+                .iter()
+                .filter(|(_, (_, rows))| rows.iter().any(|row| !row.disabled))
+        };
+        enabled()
+            .find(|(_, (focus, _))| focus.read(cx).handle.is_focused(window))
+            .or_else(|| enabled().find(|(key, _)| Some(**key) == self.current.get()))
+            .or_else(|| {
+                enabled().find(|(_, (_, rows))| rows.iter().any(|row| !row.disabled && row.active))
+            })
+            .or_else(|| enabled().next())
+            .map(|(key, _)| *key)
+    }
+
+    /// Whether the menu at `key`, drawn now, takes the sidebar's Tab stop.
+    fn take_tab_stop(&self, key: (usize, usize), window: &Window, cx: &App) -> bool {
+        let take = self.find_tab_stop(window, cx) == Some(key);
+        if take {
+            self.tab_stop.set(Some(key));
+        }
+        take
+    }
+}
+
 fn navigate_menu(
     event: &KeyDownEvent,
     focus: &Entity<MenuFocus>,
-    rows: &[Rc<MenuRow>],
+    rows: &Rc<[Rc<MenuRow>]>,
     current: usize,
+    sidebar: Option<&SidebarKeyboard>,
     window: &mut Window,
     cx: &mut App,
 ) {
@@ -102,10 +200,41 @@ fn navigate_menu(
     let close_key = if rtl { "right" } else { "left" };
     let key = event.keystroke.key.as_str();
     let target = match key {
-        "up" => (0..current).rev().find(|&ix| !rows[ix].disabled),
-        "down" => (current + 1..rows.len()).find(|&ix| !rows[ix].disabled),
-        "home" => rows.iter().position(|row| !row.disabled),
-        "end" => rows.iter().rposition(|row| !row.disabled),
+        "up" | "down" | "home" | "end" => {
+            // The enabled rows of every menu in the sidebar, or of this menu
+            // alone, in order.
+            let menus: Vec<_> = sidebar
+                .map(|sidebar| sidebar.menus.borrow().values().cloned().collect::<Vec<_>>())
+                .filter(|menus| menus.iter().any(|(menu, _)| menu == focus))
+                .unwrap_or_else(|| vec![(focus.clone(), rows.clone())]);
+            let enabled: Vec<_> = menus
+                .iter()
+                .flat_map(|(menu, rows)| {
+                    rows.iter()
+                        .filter(|row| !row.disabled)
+                        .map(move |row| (menu, &row.id))
+                })
+                .collect();
+            let ix = enabled
+                .iter()
+                .position(|&(menu, id)| menu == focus && *id == row.id);
+            let target = match key {
+                "up" => ix.and_then(|ix| ix.checked_sub(1)),
+                "down" => ix.map(|ix| ix + 1),
+                "home" => Some(0),
+                _ => enabled.len().checked_sub(1),
+            };
+            window.prevent_default();
+            cx.stop_propagation();
+            if let Some(&(menu, id)) = target.and_then(|ix| enabled.get(ix)) {
+                remember_item(menu, id, cx);
+                if menu != focus {
+                    let handle = menu.read(cx).handle.clone();
+                    window.focus(&handle, cx);
+                }
+            }
+            return;
+        }
         key if key == open_key && !row.collapsed => {
             if row.expanded {
                 (current + 1..rows.len())
@@ -161,6 +290,7 @@ pub struct SidebarMenu {
     style: StyleRefinement,
     collapsed: bool,
     items: Vec<SidebarMenuItem>,
+    focus_handle: Option<FocusHandle>,
 }
 
 impl SidebarMenu {
@@ -170,7 +300,15 @@ impl SidebarMenu {
             style: StyleRefinement::default(),
             items: Vec::new(),
             collapsed: false,
+            focus_handle: None,
         }
+    }
+
+    /// Take the keyboard focus with the given handle, so its owner can focus
+    /// the menu. Without one, the menu keeps its own.
+    pub(crate) fn track_focus(mut self, handle: &FocusHandle) -> Self {
+        self.focus_handle = Some(handle.clone());
+        self
     }
 
     /// Add a [`SidebarMenuItem`] child menu item to the sidebar menu.
@@ -182,11 +320,13 @@ impl SidebarMenu {
     }
 
     /// Add multiple [`SidebarMenuItem`] child menu items to the sidebar menu.
+    ///
+    /// Like [`SidebarMenu::child`], this adds to the items already added.
     pub fn children(
         mut self,
         children: impl IntoIterator<Item = impl Into<SidebarMenuItem>>,
     ) -> Self {
-        self.items = children.into_iter().map(Into::into).collect();
+        self.items.extend(children.into_iter().map(Into::into));
         self
     }
 }
@@ -214,13 +354,21 @@ impl SidebarItem for SidebarMenu {
             ElementId::NamedChild(id.clone().into(), "keyboard-focus".into()),
             cx,
             |_, cx| MenuFocus {
-                handle: cx.focus_handle(),
+                handle: self
+                    .focus_handle
+                    .clone()
+                    .unwrap_or_else(|| cx.focus_handle()),
                 item: None,
                 revealed_item: RefCell::new(None),
                 row_menu: RefCell::new(None),
             },
         );
         focus.read(cx).row_menu.take();
+        if let Some(handle) = self.focus_handle
+            && focus.read(cx).handle != handle
+        {
+            focus.update(cx, |focus, _| focus.handle = handle);
+        }
         let mut rows = Vec::new();
         let items: Vec<_> = self
             .items
@@ -232,14 +380,30 @@ impl SidebarItem for SidebarMenu {
                     .prepare(row_id, None, &mut rows, window, cx)
             })
             .collect();
+        let rows: Rc<[Rc<MenuRow>]> = rows.into();
         let remembered = focus.read(cx).item.as_ref();
         let current = rows
             .iter()
             .position(|row| !row.disabled && Some(&row.id) == remembered)
             .or_else(|| rows.iter().position(|row| !row.disabled && row.active))
             .or_else(|| rows.iter().position(|row| !row.disabled));
-        let handle = focus.read(cx).handle.clone().tab_stop(current.is_some());
+        let handle = focus.read(cx).handle.clone();
         let focused = handle.is_focused(window);
+        // In a sidebar, the menus share one Tab stop.
+        let sidebar = SidebarKeyboard::join();
+        let tab_stop = current.is_some()
+            && sidebar.as_ref().is_none_or(|(sidebar, key)| {
+                sidebar
+                    .menus
+                    .borrow_mut()
+                    .insert(*key, (focus.clone(), rows.clone()));
+                if focused {
+                    sidebar.current.set(Some(*key));
+                }
+                sidebar.take_tab_stop(*key, window, cx)
+            });
+        let handle = handle.tab_stop(tab_stop);
+        let sidebar = sidebar.map(|(sidebar, _)| sidebar);
         if !focused {
             focus.read(cx).revealed_item.take();
         }
@@ -277,7 +441,15 @@ impl SidebarItem for SidebarMenu {
             })
             .when_some(current, |this, (current, _)| {
                 this.on_key_down(move |event, window, cx| {
-                    navigate_menu(event, &focus, &rows, current, window, cx);
+                    navigate_menu(
+                        event,
+                        &focus,
+                        &rows,
+                        current,
+                        sidebar.as_deref(),
+                        window,
+                        cx,
+                    );
                 })
             })
             .children(children)
@@ -302,6 +474,7 @@ pub struct SidebarMenuItem {
     handler: ItemClick,
     active: bool,
     default_open: bool,
+    open_request: bool,
     click_to_open: bool,
     collapsed: bool,
     click_to_toggle: bool,
@@ -325,6 +498,7 @@ impl SidebarMenuItem {
             active: false,
             collapsed: false,
             default_open: false,
+            open_request: false,
             click_to_open: false,
             click_to_toggle: false,
             children: Vec::new(),
@@ -394,6 +568,13 @@ impl SidebarMenuItem {
         self
     }
 
+    /// Open the submenu on this render, as clicking the item would. Later
+    /// renders keep whatever the user makes of it.
+    pub(crate) fn request_open(mut self, request: bool) -> Self {
+        self.open_request = request;
+        self
+    }
+
     /// Set whether clicking the menu item open the submenu.
     ///
     /// Default is `false`.
@@ -414,8 +595,9 @@ impl SidebarMenuItem {
         self
     }
 
+    /// Add multiple child items to the submenu, keeping the ones already added.
     pub fn children(mut self, children: impl IntoIterator<Item = impl Into<Self>>) -> Self {
-        self.children = children.into_iter().map(Into::into).collect();
+        self.children.extend(children.into_iter().map(Into::into));
         self
     }
 
@@ -512,9 +694,14 @@ impl SidebarMenuItem {
         cx: &mut App,
     ) -> PreparedItem {
         let default_open = self.default_open;
-        let open_state = self
-            .is_submenu()
-            .then(|| window.use_keyed_state(id.clone(), cx, |_, _| default_open));
+        let open_state = self.is_submenu().then(|| {
+            let state = window.use_keyed_state(id.clone(), cx, |_, _| default_open);
+            if self.open_request {
+                // Read below in this same render, so nothing to notify.
+                state.update(cx, |open, _| *open = true);
+            }
+            state
+        });
         let expanded = !self.collapsed && open_state.as_ref().is_some_and(|state| *state.read(cx));
         let row = Rc::new(MenuRow {
             id,
@@ -551,6 +738,27 @@ impl SidebarMenuItem {
     }
 }
 
+/// Attach a row's context menu to a container around the row instead of the
+/// row element itself, so the row keeps its own accessibility node.
+fn with_context_menu(
+    row: AnyElement,
+    context_menu: Option<Rc<dyn Fn(PopupMenu, &mut Window, &mut App) -> PopupMenu + 'static>>,
+    keyboard_focus: Option<&Entity<MenuFocus>>,
+    cx: &App,
+) -> AnyElement {
+    match context_menu {
+        Some(context_menu) => {
+            let menu = div().context_menu(move |menu, window, cx| context_menu(menu, window, cx));
+            // KChess patch: the focused row's context menu opens on the menu's Shift+F10.
+            if let Some(focus) = keyboard_focus {
+                *focus.read(cx).row_menu.borrow_mut() = Some(menu.keyboard_trigger());
+            }
+            menu.child(row).into_any_element()
+        }
+        None => row,
+    }
+}
+
 impl PreparedItem {
     fn render(
         self,
@@ -575,6 +783,7 @@ impl PreparedItem {
         let is_open = row.expanded;
         let is_focused = focused_item == Some(&row.id);
         let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
+        let context_menu = item.context_menu.clone();
 
         div()
             .when_some(focus.cloned(), |this, focus| {
@@ -662,6 +871,7 @@ impl PreparedItem {
                                         .xsmall()
                                         .ghost()
                                         .tab_stop(focus.is_none())
+                                        .disabled(is_disabled)
                                         .accessibility_label(item.caret_accessibility_label())
                                         .aria_expanded(is_open)
                                         .icon(
@@ -684,16 +894,18 @@ impl PreparedItem {
                                                 },
                                             ),
                                         )
-                                        .on_click({
-                                            move |_, _, cx| {
-                                                // Avoid trigger item click, just expand/collapse submenu
-                                                cx.stop_propagation();
-                                                set_submenu_open(
-                                                    &open_state,
-                                                    !*open_state.read(cx),
-                                                    cx,
-                                                );
-                                            }
+                                        .when(!is_disabled, |this| {
+                                            this.on_click({
+                                                move |_, _, cx| {
+                                                    // Avoid trigger item click, just expand/collapse submenu
+                                                    cx.stop_propagation();
+                                                    set_submenu_open(
+                                                        &open_state,
+                                                        !*open_state.read(cx),
+                                                        cx,
+                                                    );
+                                                }
+                                            })
                                         }),
                                 )
                             })
@@ -725,20 +937,9 @@ impl PreparedItem {
                             this
                         }
                     })
-                    .map(|this| {
-                        if let Some(context_menu) = item.context_menu {
-                            let menu = this.context_menu(move |menu, window, cx| {
-                                context_menu(menu, window, cx)
-                            });
-                            if is_focused && let Some(focus) = focus {
-                                *focus.read(cx).row_menu.borrow_mut() =
-                                    Some(menu.keyboard_trigger());
-                            }
-                            menu.into_any_element()
-                        } else {
-                            this.a11y_disabled(is_disabled).into_any_element()
-                        }
-                    }),
+                    .a11y_disabled(is_disabled)
+                    .into_any_element()
+                    .map(|row| with_context_menu(row, context_menu, focus.filter(|_| is_focused), cx)),
             )
             .when(is_open, |this| {
                 this.child(
@@ -863,6 +1064,11 @@ mod tests {
                 SidebarMenu::new()
                     .child(SidebarMenuItem::new("Inbox"))
                     .child(SidebarMenuItem::new("Archive").disable(true))
+                    .child(
+                        SidebarMenuItem::new("Deleted")
+                            .disable(true)
+                            .context_menu(|menu, _, _| menu),
+                    )
                     .render("menu", window, cx)
             }
         }
@@ -882,7 +1088,73 @@ mod tests {
             };
             assert_eq!(disabled("Inbox"), None);
             assert_eq!(disabled("Archive"), Some(true));
+            assert_eq!(disabled("Deleted"), Some(true));
         });
+    }
+
+    #[cfg(feature = "test-support")]
+    #[gpui::test]
+    fn a_context_menu_row_still_opens_its_menu(cx: &mut gpui::TestAppContext) {
+        use gpui::{Context, Render, point, px};
+        use gpui_base::test_support::find;
+        use std::cell::Cell;
+
+        use crate::menu::PopupMenuItem;
+
+        struct MenuHarness {
+            clicked: Rc<Cell<usize>>,
+        }
+
+        impl Render for MenuHarness {
+            fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+                let clicked = self.clicked.clone();
+                SidebarMenu::new()
+                    .child(
+                        SidebarMenuItem::new("Inbox").context_menu(move |menu, _, _| {
+                            let clicked = clicked.clone();
+                            menu.item(
+                                PopupMenuItem::new("Favorite")
+                                    .on_click(move |_, _, _| clicked.set(clicked.get() + 1)),
+                            )
+                        }),
+                    )
+                    .render("menu", window, cx)
+            }
+        }
+
+        cx.update(crate::init);
+        let clicked = Rc::new(Cell::new(0));
+        let (_, cx) = cx.add_window_view({
+            let clicked = clicked.clone();
+            move |_, _| MenuHarness { clicked }
+        });
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+
+        let press = cx.update(|window, _| {
+            find(window, &[], &"sidebar-item".into())
+                .expect("row is drawn")
+                .bounds()
+                .origin
+                + point(px(10.), px(10.))
+        });
+        cx.simulate_mouse_down(press, gpui::MouseButton::Right, Default::default());
+        cx.simulate_mouse_up(press, gpui::MouseButton::Right, Default::default());
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+        });
+
+        // The first item sits at the menu's content padding, right of and below the press.
+        let item = press + point(px(30.), px(17.));
+        cx.simulate_mouse_move(item, None, Default::default());
+        cx.simulate_click(item, Default::default());
+        cx.run_until_parked();
+
+        assert_eq!(
+            clicked.get(),
+            1,
+            "the item's on_click must fire exactly once"
+        );
     }
 
     #[cfg(feature = "test-support")]
@@ -964,5 +1236,75 @@ mod tests {
                 assert_eq!(item.expanded(), None, "{:?}", item.label());
             }
         });
+    }
+
+    #[cfg(feature = "test-support")]
+    #[gpui::test]
+    fn a_disabled_item_caret_keeps_its_submenu_closed(cx: &mut gpui::TestAppContext) {
+        use gpui::{Context, MouseButton, Render};
+        use gpui_base::test_support::find_all;
+
+        struct MenuHarness;
+
+        impl Render for MenuHarness {
+            fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+                SidebarMenu::new()
+                    .child(
+                        SidebarMenuItem::new("Archived")
+                            .disable(true)
+                            .children([SidebarMenuItem::new("Old")]),
+                    )
+                    .render("disabled-menu", window, cx)
+            }
+        }
+
+        cx.update(crate::init);
+        let (_, cx) = cx.add_window_view(|_, _| MenuHarness);
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+
+        let caret = cx
+            .update(|window, _| {
+                find_all(window, &[], &"caret".into())
+                    .into_iter()
+                    .find(|caret| caret.label() == Some("Toggle Archived submenu"))
+            })
+            .expect("the disabled item shows its caret");
+        assert_eq!(
+            caret.disabled(),
+            Some(true),
+            "the caret follows the disabled row"
+        );
+
+        let position = caret.bounds().center();
+        cx.simulate_mouse_down(position, MouseButton::Left, Default::default());
+        cx.simulate_mouse_up(position, MouseButton::Left, Default::default());
+        cx.run_until_parked();
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+
+        let submenus = cx.update(|window, _| find_all(window, &[], &"sidebar-submenu".into()));
+        assert!(
+            submenus.is_empty(),
+            "a disabled item keeps its submenu closed"
+        );
+    }
+
+    #[test]
+    fn children_keeps_the_items_added_before_it() {
+        let menu = SidebarMenu::new()
+            .child(SidebarMenuItem::new("Inbox"))
+            .children([SidebarMenuItem::new("Archive")])
+            .child(SidebarMenuItem::new("Trash"));
+        let labels: Vec<_> = menu.items.iter().map(|item| item.label.clone()).collect();
+        assert_eq!(labels, ["Inbox", "Archive", "Trash"]);
+
+        let item = SidebarMenuItem::new("Projects")
+            .children([SidebarMenuItem::new("Design")])
+            .children([SidebarMenuItem::new("Engineering")]);
+        let labels: Vec<_> = item
+            .children
+            .iter()
+            .map(|item| item.label.clone())
+            .collect();
+        assert_eq!(labels, ["Design", "Engineering"]);
     }
 }

@@ -40,4 +40,4 @@ only what they do, or the check names the package and both feature lists. Each c
 - `tooling/xtask/src/members.rs`
 - `.config/hakari.toml`
 - `apps/gpui/src/notifications/windows_shortcuts.rs`: `PKEY_APP_USER_MODEL_ID`
-- `vendor/gpui-pre-windows/src/destination_list.rs`: `PKEY_TITLE`
+- `vendor/gpui_platform_windows/src/destination_list.rs`: `PKEY_TITLE`

@@ -24,7 +24,7 @@ kchess-ui-reader.workspace = true
 kchess-ui.workspace = true
 shakmaty.workspace = true
 # Pinned with the app's (apps/gpui/Cargo.toml).
-gpui-kit = "=0.13.0"
+gpui-kit = "=1.0.0"
 # The diagrams of the books the tests write, decoded to put in a PDF (`testing`; already in
 # Cargo.lock through GPUI).
 image = { version = "0.25", default-features = false, features = ["png"], optional = true }
@@ -32,7 +32,7 @@ kchess-hack = { version = "0.1", path = "../kchess-hack" }
 
 [dev-dependencies]
 # Headless windows for the tests (`#[gpui_kit::test]`).
-gpui-kit = { version = "=0.13.0", features = ["test-support"] }
+gpui-kit = { version = "=1.0.0", features = ["test-support"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 # A scripted core, Settings, the theme and a window, for the tests
 # (`kchess_ui_board::testing::Started::scripted`), and the page in a window of its own, in a

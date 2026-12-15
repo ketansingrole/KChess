@@ -26,8 +26,9 @@ so only `cargo test -p kchess-ui-board` failed to compile.
 `tooling/xtask/src/dependencies.rs` holds four checks:
 - Every dependency a member lists is named as a path's first segment in that member's Rust. A
   dependency it needs without naming it (a package whose library has another name, as the app's
-  `gpui-pre-*` packages are named `gpui_apple`, `gpui_wgpu` and `gpui_windows` in
-  `apps/gpui/src/e2e/screens.rs`) is listed in `KEPT` with why.
+  `gpui-pre-*` packages were named `gpui_apple`, `gpui_wgpu` and `gpui_windows` until GPUI Kit 1.0
+  moved to `gpui_platform_*` and `gpui_renderer_*`, named as their packages) is listed in `KEPT`
+  with why.
 - A member names another workspace crate as `<crate>.workspace = true`, never by `path`, so a moved
   crate changes one line of the root manifest.
 - No member includes a file from another member's folder by `#[path]` (resolved lexically: `..`

@@ -4,7 +4,7 @@ Status: Accepted. Recorded from code comments, 2026-12-11.
 
 ## Context
 Interface size scales the whole window together, like a browser's page zoom, through the window
-zoom KChess adds to GPUI (`vendor/gpui-pre/KCHESS-PATCH.md`). Its setting is the view preference
+zoom KChess adds to GPUI (`vendor/gpui/KCHESS-PATCH.md`). Its setting is the view preference
 `kchess:interface-zoom`, kept by the core: Auto when none is kept, or one of the steps in
 `PERCENTS`. Auto has to pick a step for a display on its own. A 100% interface is designed for a
 1440p-sized workspace: 2560×1360 of the display's own points. On a larger display the same
