@@ -106,6 +106,29 @@ impl Drop for MoveInFlight<'_> {
     }
 }
 
+impl LiveGame {
+    fn reported(&mut self, moves: Option<&str>) {
+        let Some(moves) = moves else {
+            return;
+        };
+        let count = plies(Some(moves));
+        let previous = match (&self.state, &self.full) {
+            (Some(ServerEvent::GameState(state)), _) => state.moves.as_deref(),
+            (_, Some(ServerEvent::GameFull(full))) => {
+                full.state.as_ref().and_then(|state| state.moves.as_deref())
+            }
+            _ => None,
+        };
+        if self.pending_ply != Some(count)
+            || previous.is_some_and(|line| line.split_whitespace().ne(moves.split_whitespace()))
+        {
+            self.pending_ply = None;
+            self.unconfirmed = false;
+        }
+        self.plies = Some(count);
+    }
+}
+
 impl OnlineSession {
     pub(super) fn begin_game(&self, id: &str, auth: &Auth) {
         let (handle, account, session) = {
@@ -122,6 +145,7 @@ impl OnlineSession {
                 full: None,
                 state: None,
                 unconfirmed: false,
+                pending_ply: None,
             });
             st.protected_game = id.to_string();
             st.protected_account = st.current_account.clone();
@@ -172,19 +196,17 @@ impl OnlineSession {
                 let mut st = self.st();
                 if let Some(game) = st.live.as_mut().filter(|game| game.id == game_id) {
                     game.correspondence = correspondence;
-                    game.plies = Some(plies(moves));
+                    game.reported(moves);
                     game.full = Some(event.clone());
                     game.state = None;
-                    game.unconfirmed = false;
                 }
                 full.state.as_ref().and_then(|state| state.status.clone())
             }
             ServerEvent::GameState(state) => {
                 let mut st = self.st();
                 if let Some(game) = st.live.as_mut().filter(|game| game.id == game_id) {
-                    game.plies = Some(plies(state.moves.as_deref()));
+                    game.reported(state.moves.as_deref());
                     game.state = Some(event.clone());
-                    game.unconfirmed = false;
                 }
                 state.status.clone()
             }
@@ -355,33 +377,61 @@ impl OnlineSession {
 
     pub async fn move_uci(&self, id: &str, uci: &str, after: Option<u32>) -> CoreResult<()> {
         let _sending = MoveInFlight::claim(self)?;
-        if let Some(after) = after
-            && self.st().live_plies(id).is_some_and(|plies| plies != after)
-        {
-            return Err(moved_on());
-        }
+        let stream = self.st().game_controller.as_ref().map(|handle| handle.id);
         let auth = self.live_login(id, "sending a move").await?;
+        let before = {
+            let mut st = self.st();
+            if st.game_controller.as_ref().map(|handle| handle.id) != stream
+                || st.protected_account != st.current_account
+            {
+                return Err(moved_on());
+            }
+            let game = st
+                .live
+                .as_mut()
+                .filter(|game| game.id == id)
+                .ok_or_else(moved_on)?;
+            if game.pending_ply.is_some() {
+                return Err(CoreError::new(
+                    kchess_contracts::said::A_MOVE_IS_ALREADY_BEING_SENT,
+                ));
+            }
+            if after
+                .zip(game.plies)
+                .is_some_and(|(expected, current)| expected != current)
+            {
+                return Err(moved_on());
+            }
+            game.pending_ply = Some(game.plies.or(after).unwrap_or_default());
+            game.plies
+        };
         let path = format!(
             "/api/board/game/{}/move/{}",
             path_segment(id),
             path_segment(uci)
         );
-        let before = self.st().live_plies(id);
         let sent = self.send_action(&auth, &path, &[]).await;
         if sent.is_err() {
-            if before.is_some() && self.st().live_plies(id) > before {
-                return Ok(());
+            {
+                let mut st = self.st();
+                if st.game_controller.as_ref().map(|handle| handle.id) != stream {
+                    return sent;
+                }
+                if before.is_some() && st.live_plies(id) > before {
+                    return Ok(());
+                }
+                let Some(game) = st
+                    .live
+                    .as_mut()
+                    .filter(|game| game.id == id && game.pending_ply.is_some())
+                else {
+                    return sent;
+                };
+                game.unconfirmed = true;
             }
-            self.move_unconfirmed(id);
+            self.share(|game, now| game.unconfirmed(id, now));
         }
         sent
-    }
-
-    fn move_unconfirmed(&self, id: &str) {
-        self.share(|game, now| game.unconfirmed(id, now));
-        if let Some(game) = self.st().live.as_mut().filter(|game| game.id == id) {
-            game.unconfirmed = true;
-        }
     }
 
     pub async fn correspondence_turn(&self, account: &str, id: &str, fen: &str) -> CoreResult<u32> {

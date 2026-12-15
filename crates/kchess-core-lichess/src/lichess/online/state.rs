@@ -99,6 +99,7 @@ pub(crate) struct LiveGame {
     pub(crate) full: Option<kchess_domain::online_game::server::ServerEvent>,
     pub(crate) state: Option<kchess_domain::online_game::server::ServerEvent>,
     pub(crate) unconfirmed: bool,
+    pub(crate) pending_ply: Option<u32>,
 }
 
 impl LiveGame {

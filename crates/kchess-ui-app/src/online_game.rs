@@ -57,11 +57,11 @@ fn followed(
 }
 
 fn subscribe(game: Entity<OnlineGame>, cx: &mut App) {
-    game.update(cx, |game, _| game.follow.subscribing());
+    let attempt = game.update(cx, |game, _| game.follow.subscribing());
     let asked = cx.global::<AppCore>().request(calls::WatchOnlineGame {});
     cx.spawn(async move |cx| {
         if let Some(snapshot) = asked.await.warn_on_err() {
-            cx.update(|cx| followed(&game, |follow| follow.snapshot(snapshot), cx));
+            cx.update(|cx| followed(&game, |follow| follow.snapshot(attempt, snapshot), cx));
         }
     })
     .detach();

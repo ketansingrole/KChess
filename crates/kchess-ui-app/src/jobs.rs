@@ -56,11 +56,11 @@ fn followed(
 }
 
 fn subscribe(jobs: Entity<Jobs>, cx: &mut App) {
-    jobs.update(cx, |jobs, _| jobs.follow.subscribing());
+    let attempt = jobs.update(cx, |jobs, _| jobs.follow.subscribing());
     let asked = cx.global::<AppCore>().request(calls::WatchJobs {});
     cx.spawn(async move |cx| {
         if let Some(snapshot) = asked.await.warn_on_err() {
-            cx.update(|cx| followed(&jobs, |follow| follow.snapshot(snapshot), cx));
+            cx.update(|cx| followed(&jobs, |follow| follow.snapshot(attempt, snapshot), cx));
         }
     })
     .detach();

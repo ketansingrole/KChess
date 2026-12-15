@@ -365,9 +365,56 @@ async fn a_move_made_on_a_board_lichess_has_moved_past_is_refused() {
     core.call("playOnline", vec![game.clone(), json!("g1f3"), json!(2)])
         .await
         .expect("a move from the position Lichess has");
+    for args in [
+        vec![game.clone(), json!("d2d4"), json!(2)],
+        vec![game.clone(), json!("b1c3")],
+    ] {
+        let blocked = core
+            .call("playOnline", args)
+            .await
+            .expect_err("the stream still shows the same position");
+        assert_eq!(blocked.message, "A move is already being sent.");
+    }
+    assert_eq!(fixture.to("/api/board/game/AbCd1234/move/d2d4").len(), 0);
+    let update = |moves: &str| {
+        let state = json!({"type":"gameState","moves":moves,"status":"started","wtime":590000,"btime":590000});
+        games.lock().unwrap()[0]
+            .send(format!(
+                "{state}
+"
+            ))
+            .unwrap();
+    };
+    update("e2e4 e7e5");
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while !profile
+            .events()
+            .iter()
+            .any(|(_, payload)| payload.to_string().contains("590000"))
+        {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
     core.call("playOnline", vec![game.clone(), json!("b1c3")])
         .await
-        .expect("a move from an older client, which names no position");
+        .expect_err("a clock change cannot unlock a move");
+    update("e2e4 e7e5 g1f3 b8c6");
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while !profile
+            .events()
+            .iter()
+            .any(|(_, payload)| payload.to_string().contains("b8c6"))
+        {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    core.call("playOnline", vec![game.clone(), json!("b1c3")])
+        .await
+        .expect("an older client can play from a new position");
     let moves: Vec<_> = fixture
         .requests()
         .into_iter()
