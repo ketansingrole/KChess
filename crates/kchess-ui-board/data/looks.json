@@ -90,6 +90,90 @@
       "image": "leather.jpg",
       "coordWhite": "#d1d1c9",
       "coordBlack": "#c28e16"
+    },
+    {
+      "id": "wood2",
+      "name": "Wood 2",
+      "image": "wood2.jpg",
+      "coordWhite": "#a38b5d",
+      "coordBlack": "#6c5017"
+    },
+    {
+      "id": "wood3",
+      "name": "Wood 3",
+      "image": "wood3.jpg",
+      "coordWhite": "#d0ceca",
+      "coordBlack": "#755839"
+    },
+    {
+      "id": "wood4",
+      "name": "Wood 4",
+      "image": "wood4.jpg",
+      "coordWhite": "#caaf7d",
+      "coordBlack": "#7b5330"
+    },
+    {
+      "id": "maple2",
+      "name": "Maple 2",
+      "image": "maple2.jpg",
+      "coordWhite": "#e2c89f",
+      "coordBlack": "#996633"
+    },
+    {
+      "id": "horsey",
+      "name": "Horsey",
+      "image": "horsey.jpg",
+      "coordWhite": "#f0d9b5",
+      "coordBlack": "#946f51"
+    },
+    {
+      "id": "blue3",
+      "name": "Blue 3",
+      "image": "blue3.jpg",
+      "coordWhite": "#d9e0e6",
+      "coordBlack": "#315991"
+    },
+    {
+      "id": "canvas",
+      "name": "Canvas",
+      "image": "canvas2.jpg",
+      "coordWhite": "#d7daeb",
+      "coordBlack": "#547388"
+    },
+    {
+      "id": "blue-marble",
+      "name": "Blue Marble",
+      "image": "blue-marble.jpg",
+      "coordWhite": "#eae6dd",
+      "coordBlack": "#7c7f87"
+    },
+    {
+      "id": "olive",
+      "name": "Olive",
+      "image": "olive.jpg",
+      "coordWhite": "#b8b19f",
+      "coordBlack": "#6d6655"
+    },
+    {
+      "id": "metal",
+      "name": "Metal",
+      "image": "metal.jpg",
+      "coordWhite": "#c9c9c9",
+      "coordBlack": "#727272"
+    },
+    {
+      "id": "newspaper",
+      "name": "Newspaper",
+      "image": "newspaper.png",
+      "coordWhite": "#ffffff",
+      "coordBlack": "#8d8d8d"
+    },
+    {
+      "id": "pink",
+      "name": "Pink",
+      "image": "pink-pyramid.png",
+      "coordWhite": "#e8e9b7",
+      "coordBlack": "#ed7272"
     }
   ],
   "pieceSets": [
@@ -136,6 +220,22 @@
     {
       "id": "pixel",
       "name": "Pixel"
+    },
+    {
+      "id": "shapes",
+      "name": "Shapes"
+    },
+    {
+      "id": "firi",
+      "name": "Firi"
+    },
+    {
+      "id": "kiwen-suwi",
+      "name": "Kiwen-suwi"
+    },
+    {
+      "id": "kosal",
+      "name": "Kosal"
     }
   ],
   "defaultPieceSet": "cburnett",

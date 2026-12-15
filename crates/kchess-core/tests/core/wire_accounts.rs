@@ -251,6 +251,7 @@ async fn the_account_and_player_answers_keep_their_bytes() {
     record("saveSettings", call("saveSettings", vec![changed]).await);
     let mut edited = desktop.clone();
     edited["soundVolume"] = json!(0.5);
+    edited["soundTheme"] = json!("piano");
     edited["zenMode"] = json!(true);
     record(
         "saveDesktopSettings.base",

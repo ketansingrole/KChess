@@ -10,7 +10,7 @@ use kchess_ui_app::settings::SettingKey;
 use super::{Section, SectionExt as _, TOGGLES, Toggle};
 use kchess_ui::icon;
 
-const OTHERS: [(SettingKey, kchess_ui::text::Message, Section); 15] = [
+const OTHERS: [(SettingKey, kchess_ui::text::Message, Section); 16] = [
     (
         SettingKey::Appearance,
         text::settings::APPEARANCE,
@@ -50,6 +50,11 @@ const OTHERS: [(SettingKey, kchess_ui::text::Message, Section); 15] = [
         SettingKey::FigurineNotation,
         text::settings::PIECE_NOTATION,
         Section::Appearance,
+    ),
+    (
+        SettingKey::SoundTheme,
+        text::settings::SOUND_THEME,
+        Section::Sound,
     ),
     (
         SettingKey::SoundVolume,

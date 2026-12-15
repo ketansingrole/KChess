@@ -1134,6 +1134,7 @@ mod tests {
         let mut fields = default_settings().into_inner();
         fields.frontend.figurine_notation = true;
         fields.frontend.sound_volume = 0.25;
+        fields.frontend.sound_theme = kchess_contracts::types::SoundTheme::Piano;
         fields.core.engine_levels = vec![EngineLevel::Gm];
         let settings = Settings::new(fields).unwrap();
         save_settings(&db, &settings).unwrap();

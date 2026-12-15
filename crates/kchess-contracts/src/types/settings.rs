@@ -13,6 +13,14 @@ wire_enum!(#[doc = "How a pawn reaching the last rank is promoted: always ask, a
     Premove = "premove",
 });
 
+wire_enum!(#[doc = "Which set of Lichess clips plays for moves and game events."] SoundTheme, SOUND_THEMES {
+    Standard = "standard",
+    Piano = "piano",
+    Nes = "nes",
+    Sfx = "sfx",
+    Futuristic = "futuristic",
+});
+
 wire_enum!(#[doc = "How long a piece takes to slide to its square."] PieceAnimation, PIECE_ANIMATIONS {
     None = "none",
     Fast = "fast",
@@ -110,6 +118,7 @@ pub struct FrontendPreferences {
     pub coordinates: CoordinateMode,
     pub sound_enabled: bool,
     pub sound_volume: f64,
+    pub sound_theme: SoundTheme,
     pub premove: bool,
     pub promotion: PromotionMode,
     pub show_legal_moves: bool,

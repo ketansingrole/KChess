@@ -13,6 +13,7 @@ use std::sync::mpsc;
 use cpal::traits::{DeviceTrait as _, HostTrait as _};
 use gpui_kit::{App, Global};
 use kchess_contracts::Level;
+use kchess_contracts::types::SoundTheme;
 use kchess_domain::color::Color;
 use kchess_domain::games::Outcome;
 use kchess_domain::variant::Variant;
@@ -33,7 +34,7 @@ pub enum Sound {
 }
 
 enum Clip {
-    File(&'static str),
+    File(String),
     Made(fn() -> Vec<f32>),
 }
 
@@ -51,17 +52,29 @@ impl Sound {
         Sound::Explosion,
     ];
 
-    fn clip(self) -> Clip {
+    fn file(self) -> &'static str {
         match self {
-            Sound::Move => Clip::File("Move.mp3"),
-            Sound::Capture => Clip::File("Capture.mp3"),
-            Sound::LowTime => Clip::File("LowTime.mp3"),
-            Sound::GenericNotify => Clip::File("GenericNotify.mp3"),
-            Sound::Victory => Clip::Made(synth::victory),
-            Sound::Defeat => Clip::Made(synth::defeat),
-            Sound::Draw => Clip::Made(synth::draw),
-            Sound::Berserk => Clip::Made(synth::berserk),
-            Sound::Explosion => Clip::Made(synth::explosion),
+            Sound::Move => "Move.mp3",
+            Sound::Capture => "Capture.mp3",
+            Sound::LowTime => "LowTime.mp3",
+            Sound::GenericNotify => "GenericNotify.mp3",
+            Sound::Victory => "Victory.mp3",
+            Sound::Defeat => "Defeat.mp3",
+            Sound::Draw => "Draw.mp3",
+            Sound::Berserk => "Berserk.mp3",
+            Sound::Explosion => "Explosion.mp3",
+        }
+    }
+
+    fn clip(self, theme: SoundTheme) -> Clip {
+        match (theme, self) {
+            (SoundTheme::Standard, Sound::Victory) => Clip::Made(synth::victory),
+            (SoundTheme::Standard, Sound::Defeat) => Clip::Made(synth::defeat),
+            (SoundTheme::Standard, Sound::Draw) => Clip::Made(synth::draw),
+            (SoundTheme::Standard, Sound::Berserk) => Clip::Made(synth::berserk),
+            (SoundTheme::Standard, Sound::Explosion) => Clip::Made(synth::explosion),
+            (SoundTheme::Standard, _) => Clip::File(self.file().into()),
+            (themed, _) => Clip::File(format!("{}/{}", themed.as_str(), self.file())),
         }
     }
 
@@ -74,17 +87,17 @@ impl Sound {
     }
 }
 
-struct Player(mpsc::Sender<(Sound, f32)>);
+struct Player(mpsc::Sender<(Sound, SoundTheme, f32)>);
 
 impl Global for Player {}
 
 pub fn init(cx: &mut App) {
-    let (sender, queue) = mpsc::channel::<(Sound, f32)>();
+    let (sender, queue) = mpsc::channel::<(Sound, SoundTheme, f32)>();
     let started = std::thread::Builder::new()
         .name("kchess-sound".into())
         .spawn(move || {
             let mut output = Output::default();
-            let mut clips: HashMap<Sound, SamplesBuffer> = HashMap::new();
+            let mut clips: HashMap<(Sound, SoundTheme), SamplesBuffer> = HashMap::new();
             #[cfg(windows)]
             let playing = playing::Playing::start()
                 .inspect_err(|cause| {
@@ -95,14 +108,15 @@ pub fn init(cx: &mut App) {
                     );
                 })
                 .ok();
-            while let Ok((sound, volume)) = queue.recv() {
+            while let Ok((sound, theme, volume)) = queue.recv() {
                 let Some(device) = output.ready(open_default) else {
                     continue;
                 };
-                let clip = match clips.get(&sound) {
+                let key = (sound, theme);
+                let clip = match clips.get(&key) {
                     Some(clip) => clip.clone(),
-                    None => match decode(sound) {
-                        Some(clip) => clips.entry(sound).or_insert(clip).clone(),
+                    None => match decode(sound, theme) {
+                        Some(clip) => clips.entry(key).or_insert(clip).clone(),
                         None => continue,
                     },
                 };
@@ -219,8 +233,8 @@ fn open_default(ended: Arc<AtomicBool>) -> Result<MixerDeviceSink, DeviceSinkErr
     Ok(opened)
 }
 
-fn decode(sound: Sound) -> Option<SamplesBuffer> {
-    let file = match sound.clip() {
+fn decode(sound: Sound, theme: SoundTheme) -> Option<SamplesBuffer> {
+    let file = match sound.clip(theme) {
         Clip::File(file) => file,
         Clip::Made(make) => {
             return Some(SamplesBuffer::new(
@@ -230,7 +244,7 @@ fn decode(sound: Sound) -> Option<SamplesBuffer> {
             ));
         }
     };
-    let bytes = crate::clip(file)?;
+    let bytes = crate::clip(&file)?;
     let decoder = match Decoder::new(Cursor::new(bytes)) {
         Ok(decoder) => decoder,
         Err(cause) => {
@@ -307,6 +321,24 @@ pub fn play_at(sound: Sound, gain: f64, cx: &mut App) {
     }
     let volume = (frontend.sound_volume.clamp(0., 1.) * gain) as f32;
     if let Some(player) = cx.try_global::<Player>() {
-        let _ = player.0.send((sound, volume));
+        let _ = player.0.send((sound, frontend.sound_theme, volume));
+    }
+}
+
+#[cfg(test)]
+mod theme_tests {
+    use super::*;
+
+    #[test]
+    fn each_sound_theme_can_decode_every_game_event() {
+        for &theme in SoundTheme::ALL {
+            for event in Sound::ALL {
+                let clip = decode(event, theme);
+                assert!(
+                    clip.is_some_and(|clip| clip.count() > 0),
+                    "{theme:?}: {event:?}"
+                );
+            }
+        }
     }
 }

@@ -16542,6 +16542,9 @@
           "type": "number",
           "format": "double"
         },
+        "soundTheme": {
+          "$ref": "#/$defs/SoundTheme"
+        },
         "premove": {
           "type": "boolean"
         },
@@ -16664,6 +16667,7 @@
         "coordinates",
         "soundEnabled",
         "soundVolume",
+        "soundTheme",
         "premove",
         "promotion",
         "showLegalMoves",
@@ -16808,6 +16812,16 @@
       "enum": [
         "draw",
         "loss"
+      ]
+    },
+    "SoundTheme": {
+      "type": "string",
+      "enum": [
+        "standard",
+        "piano",
+        "nes",
+        "sfx",
+        "futuristic"
       ]
     },
     "Sparring": {

@@ -297,6 +297,8 @@ struct SentSettings {
     coordinates: String,
     sound_enabled: bool,
     sound_volume: f64,
+    #[serde(default = "standard_sounds")]
+    sound_theme: String,
     engine_path: String,
     premove: bool,
     promotion: String,
@@ -359,6 +361,10 @@ fn on() -> bool {
 
 fn platform_close() -> String {
     "default".into()
+}
+
+fn standard_sounds() -> String {
+    crate::types::SoundTheme::Standard.as_str().into()
 }
 
 fn theme_setting(id: &str, msg: crate::said::Said) -> Result<(), Refusal> {
@@ -461,6 +467,7 @@ impl TryFrom<Value> for Settings {
                 coordinates: chosen(s.coordinates)?,
                 sound_enabled: s.sound_enabled,
                 sound_volume: s.sound_volume.clamp(0.0, 1.0),
+                sound_theme: chosen(s.sound_theme)?,
                 premove: s.premove,
                 promotion: chosen(s.promotion)?,
                 show_legal_moves: s.show_legal_moves,
