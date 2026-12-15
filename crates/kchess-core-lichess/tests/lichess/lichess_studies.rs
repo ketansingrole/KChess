@@ -4,7 +4,10 @@ use std::sync::{Arc, Mutex};
 
 use fixtures::{MemoryStore, MemoryTokens, Recording, Reply, form_field, lichess_service, serve};
 use kchess_contracts::types::{StudySyncRequest, StudySyncRequestFields};
-use kchess_core_lichess::lichess::studies::{split_pgn, sync_lichess_study};
+use kchess_core_lichess::lichess::accounts::Reply as Answer;
+use kchess_core_lichess::lichess::studies::{
+    export_to_lichess_study, split_pgn, sync_lichess_study,
+};
 
 const BASELINE: &str = "[Site \"https://lichess.org/study/Study001/Chapter1\"]\n[Event \"Example\"]\n[Result \"*\"]\n\n1. e4 {Keep} e5 (1... c5 $1) *";
 
@@ -82,6 +85,81 @@ async fn checks_the_cloud_baseline_before_updating_the_same_chapter_preserving_p
     let pgn = form_field(&posts[0].body, "pgn").unwrap();
     assert!(pgn.contains("Edited notes"));
     assert!(pgn.contains("c5 $1"));
+}
+
+const UPLOAD: &str = "[Event \"Najdorf\"]\n[Result \"*\"]\n\n1. e4 c5 2. Nf3 d6 *";
+const EMPTY_CHAPTER: &str = "[Event \"Najdorf: Chapter 1\"]\n[Site \"https://lichess.org/study/Fresh001/Chap0001\"]\n[Result \"*\"]\n\n*";
+const FILLED_CHAPTER: &str = "[Event \"Najdorf: Najdorf\"]\n[Site \"https://lichess.org/study/Fresh001/Chap0001\"]\n[Result \"*\"]\n\n1. e4 c5 2. Nf3 d6 *";
+
+fn held_only(landed: &str) -> Option<kchess_contracts::said::Said> {
+    Some(
+        kchess_contracts::said::lichess_holds_only_of_chapters_upload_again(
+            landed.to_string(),
+            "1".to_string(),
+        ),
+    )
+}
+
+#[tokio::test]
+async fn a_study_made_whose_import_failed_is_answered_with_its_id_and_never_made_twice() {
+    for (held, finished, said) in [
+        (EMPTY_CHAPTER, false, held_only("0")),
+        (FILLED_CHAPTER, true, None),
+        ("", false, None),
+    ] {
+        let fixture = serve(move |seen| match (seen.method.as_str(), seen.path()) {
+            ("POST", "/api/study") => Reply::Json(200, "{\"id\":\"Fresh001\"}".into()),
+            ("POST", _) => Reply::Json(500, "{}".into()),
+            _ if held.is_empty() => Reply::Json(404, "{}".into()),
+            _ => Reply::Text(200, "application/x-chess-pgn", held.to_string()),
+        })
+        .await;
+        let lichess = service(&fixture.base);
+        let Answer::Done(exported) =
+            export_to_lichess_study(&lichess, "Alice", "", "Najdorf", UPLOAD)
+                .await
+                .expect("the study made is answered, not lost")
+        else {
+            panic!("Alice is connected");
+        };
+        assert_eq!(exported.id, "Fresh001");
+        assert_eq!(exported.unfinished.is_none(), finished, "{held}");
+        if said.is_some() {
+            assert_eq!(exported.unfinished, said, "{held}");
+        }
+        let made = posts(&fixture)
+            .iter()
+            .filter(|seen| seen.path() == "/api/study")
+            .count();
+        assert_eq!(made, 1);
+    }
+}
+
+#[tokio::test]
+async fn uploading_into_a_made_study_imports_only_what_lichess_does_not_hold() {
+    for (held, imported, refused) in [
+        (EMPTY_CHAPTER, 1, false),
+        (FILLED_CHAPTER, 0, false),
+        (BASELINE, 0, true),
+    ] {
+        let cloud = Arc::new(Mutex::new(held.to_string()));
+        let fixture = study_fixture(Arc::clone(&cloud), 200).await;
+        let lichess = service(&fixture.base);
+        let request = StudySyncRequest::new(StudySyncRequestFields {
+            account: "Alice".into(),
+            study_id: "Fresh001".into(),
+            baseline: String::new(),
+            pgn: UPLOAD.into(),
+        })
+        .expect("an upload the core takes");
+        let synced = sync_lichess_study(&lichess, &request).await;
+        assert_eq!(synced.is_err(), refused, "{held}");
+        let imports = posts(&fixture)
+            .iter()
+            .filter(|seen| seen.path() == "/api/study/Fresh001/import-pgn")
+            .count();
+        assert_eq!(imports, imported, "{held}");
+    }
 }
 
 #[test]

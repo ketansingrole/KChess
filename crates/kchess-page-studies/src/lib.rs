@@ -479,7 +479,8 @@ impl StudiesPage {
                     .iter()
                     .map(|chapter| chapter.id.clone())
                     .collect();
-                let (remote, chapters) = push_to_lichess(&core, &study, &account, copy).await?;
+                let (remote, chapters, unfinished) =
+                    push_to_lichess(&core, &study, &account, copy).await?;
                 let baseline = chapters
                     .iter()
                     .map(|chapter| chapter.pgn.as_str())
@@ -504,7 +505,10 @@ impl StudiesPage {
                     })
                 })
                 .ok();
-                Ok(())
+                match unfinished {
+                    Some(unfinished) => Err(text::said(&unfinished)),
+                    None => Ok(()),
+                }
             }
             .await;
             this.update_in(cx, |this, window, cx| {
@@ -806,7 +810,14 @@ async fn push_to_lichess(
     study: &Study,
     account: &str,
     copy: bool,
-) -> Result<(String, Vec<kchess_contracts::types::ChapterInput>), String> {
+) -> Result<
+    (
+        String,
+        Vec<kchess_contracts::types::ChapterInput>,
+        Option<kchess_contracts::said::Said>,
+    ),
+    String,
+> {
     let pgn = document_pgn(study);
     let linked = study.cloud.as_ref().filter(|cloud| {
         !copy && !cloud.structure_changed && cloud.account.eq_ignore_ascii_case(account)
@@ -841,7 +852,11 @@ async fn push_to_lichess(
             }))
             .await
             .map_err(|cause| cause.message)?;
-        (exported.done().ok_or_else(reconnect)?.id, None)
+        let exported = exported.done().ok_or_else(reconnect)?;
+        if exported.unfinished.is_some() {
+            return Ok((exported.id, Vec::new(), exported.unfinished));
+        }
+        (exported.id, None)
     };
     let chapters = match synced {
         Some(chapters) => chapters,
@@ -861,7 +876,7 @@ async fn push_to_lichess(
             .chapters
         }
     };
-    Ok((remote, chapters))
+    Ok((remote, chapters, None))
 }
 
 impl Render for StudiesPage {

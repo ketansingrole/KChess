@@ -5,11 +5,14 @@ use serde_json::Value;
 use super::decode::{Loose, Object, object, present};
 
 use super::accounts::{Lichess, Reply, path_segment};
-use super::client::{Lane, TextLimit};
+use super::client::{Auth, Lane, TextLimit};
+use super::settle::read_again;
 use kchess_contracts::done_or_reconnect;
 use kchess_contracts::error::{CoreError, Result as CoreResult};
+use kchess_contracts::said::Said;
 use kchess_contracts::types::{
-    ChapterInput, LichessStudy, LichessStudyCopy, LichessStudyDownload, StudySyncRequest, UsageKind,
+    ChapterInput, LichessStudy, LichessStudyCopy, LichessStudyDownload, StudyExport,
+    StudySyncRequest, UsageKind,
 };
 use kchess_domain::{js, position};
 
@@ -337,44 +340,153 @@ pub async fn export_to_lichess_study(
     study_id: &str,
     name: &str,
     pgn: &str,
-) -> CoreResult<Reply<String>> {
-    lichess
+) -> CoreResult<Reply<StudyExport>> {
+    let exported = lichess
         .as_account(account, UsageKind::Study, |auth| async move {
-            let mut id = study_id.to_string();
-            if id.is_empty() {
-                let created: Object<CreatedStudy> = lichess
-                    .client()
-                    .post("/api/study", &auth)
-                    .form(&[
-                        ("name", name),
-                        ("visibility", "private"),
-                        ("computer", "everyone"),
-                        ("explorer", "everyone"),
-                        ("cloneable", "owner"),
-                        ("shareable", "owner"),
-                        ("chat", "member"),
-                    ])
-                    .read_json()
-                    .await?;
-                id = created
-                    .0
-                    .and_then(|created| created.id.0)
-                    .filter(|id| !id.is_empty())
-                    .ok_or_else(|| {
-                        CoreError::new(kchess_contracts::said::LICHESS_DID_NOT_CREATE_THE_STUDY)
-                    })?;
+            if !study_id.is_empty() {
+                import_pgn(lichess, &auth, study_id, name, pgn).await?;
+                return Ok(Exported::Filled(study_id.to_string()));
             }
-            let path = format!("/api/study/{}/import-pgn", path_segment(&id));
-            let imported: Object<Imported> = lichess
+            let created: Object<CreatedStudy> = lichess
                 .client()
-                .post(&path, &auth)
-                .form(&[("pgn", pgn), ("name", name)])
+                .post("/api/study", &auth)
+                .form(&[
+                    ("name", name),
+                    ("visibility", "private"),
+                    ("computer", "everyone"),
+                    ("explorer", "everyone"),
+                    ("cloneable", "owner"),
+                    ("shareable", "owner"),
+                    ("chat", "member"),
+                ])
                 .read_json()
                 .await?;
-            imported_all(&imported, split_pgn(pgn).len().max(1))?;
-            Ok(id)
+            let id = created
+                .0
+                .and_then(|created| created.id.0)
+                .filter(|id| !id.is_empty())
+                .ok_or_else(|| {
+                    CoreError::new(kchess_contracts::said::LICHESS_DID_NOT_CREATE_THE_STUDY)
+                })?;
+            Ok(match import_pgn(lichess, &auth, &id, name, pgn).await {
+                Ok(()) => Exported::Filled(id),
+                Err(cause) => Exported::Unfilled(id, cause),
+            })
         })
-        .await
+        .await?;
+    Ok(match exported {
+        Reply::NeedsReconnect => Reply::NeedsReconnect,
+        Reply::Done(Exported::Filled(id)) => Reply::Done(StudyExport {
+            id,
+            unfinished: None,
+        }),
+        Reply::Done(Exported::Unfilled(id, cause)) => {
+            let unfinished = settle_created(lichess, account, &id, pgn, cause).await;
+            Reply::Done(StudyExport { id, unfinished })
+        }
+    })
+}
+
+enum Exported {
+    Filled(String),
+    Unfilled(String, CoreError),
+}
+
+async fn import_pgn(
+    lichess: &Lichess,
+    auth: &Auth,
+    id: &str,
+    name: &str,
+    pgn: &str,
+) -> CoreResult<()> {
+    let path = format!("/api/study/{}/import-pgn", path_segment(id));
+    let imported: Object<Imported> = lichess
+        .client()
+        .post(&path, auth)
+        .form(&[("pgn", pgn), ("name", name)])
+        .read_json()
+        .await?;
+    imported_all(&imported, split_pgn(pgn).len().max(1))
+}
+
+async fn settle_created(
+    lichess: &Lichess,
+    account: &str,
+    id: &str,
+    pgn: &str,
+    cause: CoreError,
+) -> Option<Said> {
+    let held = read_again(|| lichess_study_chapters(lichess, account, id)).await;
+    let (Ok(Reply::Done(held)), Ok(sent)) = (held, valid_chapters(pgn)) else {
+        return Some(cause.said);
+    };
+    let landed = landed(&held_chapters(held.chapters), &sent).unwrap_or(0);
+    (landed < sent.len()).then(|| {
+        kchess_contracts::said::lichess_holds_only_of_chapters_upload_again(
+            landed.to_string(),
+            sent.len().to_string(),
+        )
+    })
+}
+
+fn held_chapters(chapters: Vec<ChapterInput>) -> Vec<Chapter> {
+    let joined: Vec<String> = chapters.into_iter().map(|chapter| chapter.pgn).collect();
+    valid_chapters(&joined.join("\n\n")).unwrap_or_default()
+}
+
+fn landed(remote: &[Chapter], sent: &[Chapter]) -> CoreResult<usize> {
+    let ours = remote.len() <= sent.len()
+        && remote
+            .iter()
+            .zip(sent)
+            .all(|(remote, sent)| movetext(&remote.pgn) == movetext(&sent.pgn));
+    match remote {
+        _ if ours => Ok(remote.len()),
+        [only] if matches!(movetext(&only.pgn), "" | "*") => Ok(0),
+        _ => Err(CoreError::new(
+            kchess_contracts::said::THE_CLOUD_STUDY_CHANGED_DOWNLOAD_ITS_LATEST,
+        )),
+    }
+}
+
+async fn fill_made_study(
+    lichess: &Lichess,
+    request: &StudySyncRequest,
+) -> CoreResult<Reply<Vec<ChapterInput>>> {
+    let after = valid_chapters(&request.pgn)?;
+    let current = done_or_reconnect!(
+        lichess_study_chapters(lichess, &request.account, &request.study_id).await?
+    )
+    .chapters;
+    let held = landed(&held_chapters(current), &after)?;
+    if let Some(first) = after.get(held) {
+        let name = map_get(&first.headers, "ChapterName")
+            .or_else(|| map_get(&first.headers, "Event"))
+            .unwrap_or("New chapter")
+            .to_string();
+        let rest: Vec<&str> = after[held..].iter().map(|game| game.pgn.as_str()).collect();
+        let rest = rest.join("\n\n");
+        done_or_reconnect!(
+            lichess
+                .as_account(&request.account, UsageKind::Study, |auth| async move {
+                    import_pgn(lichess, &auth, &request.study_id, &name, &rest).await
+                })
+                .await?
+        );
+    }
+    let chapters = done_or_reconnect!(
+        lichess_study_chapters(lichess, &request.account, &request.study_id).await?
+    )
+    .chapters;
+    if chapters.len() < after.len() {
+        return Err(CoreError::new(
+            kchess_contracts::said::lichess_holds_only_of_chapters_upload_again(
+                chapters.len().to_string(),
+                after.len().to_string(),
+            ),
+        ));
+    }
+    Ok(Reply::Done(chapters))
 }
 
 #[derive(Default, Deserialize)]
@@ -487,6 +599,9 @@ pub async fn sync_lichess_study(
 ) -> CoreResult<Reply<Vec<ChapterInput>>> {
     let turn = upload_turn(&request.study_id);
     let _turn = turn.lock().await;
+    if request.baseline.trim().is_empty() {
+        return fill_made_study(lichess, request).await;
+    }
     let before = valid_chapters(&request.baseline)?;
     let after = valid_chapters(&request.pgn)?;
     let wanted = after.len();

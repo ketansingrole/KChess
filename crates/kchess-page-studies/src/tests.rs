@@ -476,9 +476,18 @@ fn an_import_clicked_twice_is_saved_once(cx: &mut gpui_kit::TestAppContext) {
 type Sent = Arc<Mutex<Vec<(String, String, String, String)>>>;
 
 fn lichess_takes_uploads(page: &Studies, remote: &str) -> Sent {
+    lichess_answers_uploads(
+        page,
+        StudyExport {
+            id: remote.to_string(),
+            unfinished: None,
+        },
+    )
+}
+
+fn lichess_answers_uploads(page: &Studies, export: StudyExport) -> Sent {
     let sent = Sent::default();
     let exported = sent.clone();
-    let remote = remote.to_string();
     page.script
         .on::<calls::ExportToLichessStudy>(move |call| {
             lock(&exported).push((
@@ -487,7 +496,7 @@ fn lichess_takes_uploads(page: &Studies, remote: &str) -> Sent {
                 call.name.into_string(),
                 call.pgn.into_string(),
             ));
-            Ok(Reply::Done(StudyExport { id: remote.clone() }))
+            Ok(Reply::Done(export.clone()))
         })
         .answer::<calls::LichessStudyChapters>(Reply::Done(LichessStudyDownload {
             chapters: vec![ChapterInput {
@@ -528,6 +537,60 @@ fn a_study_is_uploaded_as_a_new_lichess_study(cx: &mut gpui_kit::TestAppContext)
         page.label("upload-najdorf").as_deref(),
         Some("Upload changes")
     );
+}
+
+#[gpui_kit::test]
+fn a_study_lichess_made_but_did_not_fill_is_linked_so_uploading_again_finishes_it(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut page = open(cx, three(), &[ALICE]);
+    let unfinished = kchess_contracts::said::lichess_holds_only_of_chapters_upload_again(
+        "0".to_string(),
+        "1".to_string(),
+    );
+    let sent = lichess_answers_uploads(
+        &page,
+        StudyExport {
+            id: "newid123".into(),
+            unfinished: Some(unfinished),
+        },
+    );
+    page.board.save_with(Some(Ok(())));
+    page.click("upload-najdorf");
+    assert_eq!(lock(&sent).len(), 1);
+    let cloud = page
+        .core
+        .study("najdorf")
+        .and_then(|study| study.cloud)
+        .expect("linked to the study Lichess made");
+    assert_eq!(cloud.id, "newid123");
+    assert_eq!(
+        cloud.downloaded_pgn, "",
+        "linked before anything is read back"
+    );
+    assert_eq!(page.script.count::<calls::LichessStudyChapters>(), 0);
+    assert!(page.read(|page| page.uploading.is_none()));
+
+    let resumed = Arc::new(Mutex::new(Vec::new()));
+    let seen = resumed.clone();
+    page.script.on::<calls::SyncLichessStudy>(move |call| {
+        let request = call.request.into_inner();
+        lock(&seen).push((request.study_id, request.baseline));
+        Ok(Reply::Done(vec![ChapterInput {
+            name: "Najdorf".into(),
+            pgn: NAJDORF.into(),
+        }]))
+    });
+    page.board.save_with(Some(Ok(())));
+    page.click("upload-najdorf");
+    assert_eq!(lock(&sent).len(), 1, "no second study made");
+    assert_eq!(*lock(&resumed), [("newid123".to_string(), String::new())]);
+    let cloud = page
+        .core
+        .study("najdorf")
+        .and_then(|study| study.cloud)
+        .expect("still linked");
+    assert_eq!(cloud.downloaded_pgn, NAJDORF);
 }
 
 #[gpui_kit::test]
