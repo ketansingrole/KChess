@@ -10,7 +10,7 @@ it changed: at 200% the window grew to its new smallest size, but could then be 
 to the one it opened with, and the page was laid out below its Compact size class.
 
 ## Decision
-- The Linux backend is vendored (`vendor/gpui-pre-linux`) and implements
+- The Linux backend is vendored (`vendor/gpui_platform_linux`) and implements
   `PlatformWindow::set_min_size`: X11 writes `WM_NORMAL_HINTS` again with the new minimum in the
   window's device pixels, beside the largest size the GPU draws; Wayland sends
   `xdg_toplevel.set_min_size` in surface coordinates, which the compositor applies at the next
@@ -25,6 +25,6 @@ window manager that ignores size hints (some tiling ones) can still make the win
 it can any app's.
 
 ## Where
-- `vendor/gpui-pre-linux/src/linux/x11/window.rs`, `vendor/gpui-pre-linux/src/linux/wayland/window.rs`
-- `vendor/gpui-pre-linux/KCHESS-PATCH.md`
+- `vendor/gpui_platform_linux/src/linux/x11/window.rs`, `vendor/gpui_platform_linux/src/linux/wayland/window.rs`
+- `vendor/gpui_platform_linux/KCHESS-PATCH.md`
 - `crates/kchess-ui-nav/src/interface_zoom.rs`: `apply`

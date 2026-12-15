@@ -103,7 +103,7 @@ crates/
 tooling/xtask/           `cargo xtask`: checks, the pre-push hook, release versions, packaging
 fuzz/                    cargo-fuzz targets over the rules and readers (its own workspace; `check`
                          builds it)
-vendor/gpui-pre/         GPUI with a window zoom (`KCHESS-PATCH.md`)
+vendor/gpui/             GPUI with a window zoom (`KCHESS-PATCH.md`)
 ```
 
 One Cargo workspace, one `Cargo.lock`, one version (the release, in `[workspace.package]`).

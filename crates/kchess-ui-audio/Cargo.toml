@@ -17,7 +17,7 @@ kchess-contracts.workspace = true
 kchess-domain.workspace = true
 kchess-ui.workspace = true
 # Pinned with the app's (apps/gpui/Cargo.toml).
-gpui-kit = "=0.13.0"
+gpui-kit = "=1.0.0"
 futures = "0.3"
 # The sounds, embedded (`src/sound.rs`).
 rust-embed = "8"
@@ -47,7 +47,7 @@ windows = { version = "0.62", features = ["Foundation", "Foundation_Collections"
 
 [dev-dependencies]
 # Headless windows for the tests (`#[gpui_kit::test]`).
-gpui-kit = { version = "=0.13.0", features = ["test-support"] }
+gpui-kit = { version = "=1.0.0", features = ["test-support"] }
 # A real core for the voice's tests (`kchess_ui_app::tests::start_core`).
 kchess-ui-app = { workspace = true, features = ["real-core"] }
 serde_json.workspace = true

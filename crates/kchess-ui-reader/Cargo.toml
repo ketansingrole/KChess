@@ -17,7 +17,7 @@ kchess-recognise.workspace = true
 kchess-books.workspace = true
 # A book's pages as the Books page shows them (`src/book.rs`).
 # Pinned with the app's (apps/gpui/Cargo.toml).
-gpui-kit = "=0.13.0"
+gpui-kit = "=1.0.0"
 shakmaty.workspace = true
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif"] }
 kchess-hack = { version = "0.1", path = "../kchess-hack" }

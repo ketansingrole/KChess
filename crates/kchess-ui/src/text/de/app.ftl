@@ -84,6 +84,7 @@ app-window = Fenster
 app-minimize = Minimieren
 app-zoom = Zoomen
 app-maximize = Maximieren
+app-restore = Wiederherstellen
 app-help = Hilfe
 app-keyboard-shortcuts = Tastaturkurzbefehle
 app-whats-new-2 = Neuigkeiten

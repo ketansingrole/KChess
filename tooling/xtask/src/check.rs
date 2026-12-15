@@ -1122,9 +1122,9 @@ mod tests {
                 "xtask",
             ]),
             uses: vec![
-                uses("kchess-gpui", &["gpui-pre", "kchess-core", "serde"]),
-                uses("gpui-pre", &["gpui-pre-apple", "serde"]),
-                uses("gpui-pre-apple", &[]),
+                uses("kchess-gpui", &["gpui", "kchess-core", "serde"]),
+                uses("gpui", &["gpui_platform_apple", "serde"]),
+                uses("gpui_platform_apple", &[]),
                 uses("kchess-cli", &["kchess-core"]),
                 uses("kchess-core", &["kchess-domain", "serde"]),
                 uses("kchess-domain", &["kchess-testkit", "serde"]),
@@ -1152,11 +1152,11 @@ mod tests {
             (&["clippy.toml"], Selection::Lints),
             (&["rustfmt.toml"], Selection::Lints),
             (
-                &["vendor/gpui-pre/src/window.rs"],
+                &["vendor/gpui/src/window.rs"],
                 Selection::Packages(all(&["kchess-gpui"])),
             ),
             (
-                &["vendor/gpui-pre-apple/KCHESS-PATCH.md"],
+                &["vendor/gpui_platform_apple/KCHESS-PATCH.md"],
                 Selection::Packages(all(&["kchess-gpui"])),
             ),
             (

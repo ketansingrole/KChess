@@ -10,11 +10,12 @@ use gpui::Subscription;
 use gpui::{
     AnyElement, App, Background, ClickEvent, Context, Corners, Decorations, DefiniteLength, Hsla,
     InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, Render, RenderOnce, Rgba,
-    StatefulInteractiveElement as _, StyleRefinement, Styled, TitlebarOptions, Window,
+    Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, TitlebarOptions, Window,
     WindowButton, WindowButtonLayout, WindowControlArea, WindowOptions, div, linear_color_stop,
     linear_gradient, prelude::FluentBuilder as _, px, rems,
 };
 use gpui_base::TestSupportExt as _;
+use rust_i18n::t;
 use smallvec::SmallVec;
 
 pub const TITLE_BAR_HEIGHT: Pixels = px(34.);
@@ -49,6 +50,33 @@ pub struct TitleBar {
     children: SmallVec<[AnyElement; 1]>,
     on_close_window: Option<Rc<Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>>>,
     window_controls: bool,
+    // KChess patch: the window buttons' names, in the caller's language.
+    window_control_labels: Option<WindowControlLabels>,
+}
+
+/// The names assistive technology reads for the title bar's window buttons.
+// KChess patch: set by the caller, whose interface language GPUI Kit's own table may not have.
+#[derive(Clone)]
+pub struct WindowControlLabels {
+    pub minimize: SharedString,
+    pub maximize: SharedString,
+    pub restore: SharedString,
+    pub close: SharedString,
+}
+
+impl Default for WindowControlLabels {
+    fn default() -> Self {
+        Self {
+            minimize: ControlIcon::Minimize.label().into(),
+            maximize: ControlIcon::Maximize.label().into(),
+            restore: ControlIcon::Restore.label().into(),
+            close: ControlIcon::Close {
+                on_close_window: None,
+            }
+            .label()
+            .into(),
+        }
+    }
 }
 
 impl TitleBar {
@@ -59,7 +87,15 @@ impl TitleBar {
             children: SmallVec::new(),
             on_close_window: None,
             window_controls: true,
+            window_control_labels: None,
         }
+    }
+
+    /// Name the window buttons, instead of GPUI Kit's own translations.
+    // KChess patch.
+    pub fn window_control_labels(mut self, labels: WindowControlLabels) -> Self {
+        self.window_control_labels = Some(labels);
+        self
     }
 
     /// Set whether the title bar draws the minimize, maximize and close buttons on
@@ -197,6 +233,18 @@ impl ControlIcon {
         }
     }
 
+    /// The name assistive technology reads for the button, which has only an
+    /// icon.
+    fn label(&self) -> String {
+        match self {
+            Self::Minimize => t!("TitleBar.minimize"),
+            Self::Restore => t!("TitleBar.restore"),
+            Self::Maximize => t!("TitleBar.maximize"),
+            Self::Close { .. } => t!("TitleBar.close"),
+        }
+        .to_string()
+    }
+
     fn icon(&self) -> IconName {
         match self {
             Self::Minimize => IconName::WindowMinimize,
@@ -250,6 +298,8 @@ impl ControlIcon {
 #[derive(IntoElement)]
 struct WindowControl {
     icon: ControlIcon,
+    // KChess patch: the name read for the button.
+    label: SharedString,
     /// The share of a rounded window corner this button covers. GPUI clips
     /// children to a rectangle, so the title bar's rounding does not reach
     /// the hover and active backgrounds.
@@ -273,6 +323,8 @@ impl RenderOnce for WindowControl {
         div()
             .id(icon.id())
             .test_support()
+            .role(Role::Button)
+            .aria_label(self.label)
             .flex()
             .w(TITLE_BAR_HEIGHT)
             .h_full()
@@ -282,7 +334,6 @@ impl RenderOnce for WindowControl {
             .items_center()
             .rounded_tl(self.corner_radii.top_left)
             .rounded_tr(self.corner_radii.top_right)
-            .text_color(cx.theme().foreground)
             .hover(|style| style.bg(hover_bg).text_color(hover_fg))
             .active(|style| style.bg(active_bg).text_color(hover_fg))
             .when(is_windows, |this| {
@@ -346,6 +397,8 @@ struct WindowControls {
     /// edge of the title bar, its top-right radius at the right edge.
     corner_radii: Corners<Pixels>,
     on_close_window: Option<Rc<Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>>>,
+    // KChess patch.
+    labels: WindowControlLabels,
 }
 
 impl RenderOnce for WindowControls {
@@ -386,16 +439,27 @@ impl RenderOnce for WindowControls {
                 buttons
                     .into_iter()
                     .enumerate()
-                    .map(|(ix, button)| WindowControl {
-                        icon: match button {
-                            WindowButton::Minimize => ControlIcon::minimize(),
-                            WindowButton::Maximize if window.is_maximized() => {
-                                ControlIcon::restore()
+                    .map(|(ix, button)| {
+                        let (icon, label) = match button {
+                            WindowButton::Minimize => {
+                                (ControlIcon::minimize(), self.labels.minimize.clone())
                             }
-                            WindowButton::Maximize => ControlIcon::maximize(),
-                            WindowButton::Close => ControlIcon::close(self.on_close_window.clone()),
-                        },
-                        corner_radii: control_corner_radii(ix, count, self.corner_radii, rtl),
+                            WindowButton::Maximize if window.is_maximized() => {
+                                (ControlIcon::restore(), self.labels.restore.clone())
+                            }
+                            WindowButton::Maximize => {
+                                (ControlIcon::maximize(), self.labels.maximize.clone())
+                            }
+                            WindowButton::Close => (
+                                ControlIcon::close(self.on_close_window.clone()),
+                                self.labels.close.clone(),
+                            ),
+                        };
+                        WindowControl {
+                            icon,
+                            label,
+                            corner_radii: control_corner_radii(ix, count, self.corner_radii, rtl),
+                        }
                     }),
             )
     }
@@ -433,6 +497,7 @@ impl RenderOnce for TitleBar {
         let is_web = cfg!(target_family = "wasm");
         let is_linux = cfg!(target_os = "linux");
         let is_macos = cfg!(target_os = "macos");
+        let labels = self.window_control_labels.clone().unwrap_or_default();
 
         let state = window.use_state(cx, |_window, _state_cx| TitleBarState {
             should_move: false,
@@ -505,6 +570,9 @@ impl RenderOnce for TitleBar {
                     cx.theme().title_bar,
                     cx.theme().background,
                 ))
+                // The window controls inherit this, so a `text_color` given to
+                // the bar reaches their icons too.
+                .text_color(cx.theme().foreground)
                 .refine_style(&self.style)
                 .when(is_linux, |this| {
                     this.on_double_click(|_, window, _| window.zoom_window())
@@ -559,6 +627,7 @@ impl RenderOnce for TitleBar {
                         buttons: button_layout.left,
                         corner_radii: start_corner,
                         on_close_window: self.on_close_window.clone(),
+                        labels: labels.clone(),
                     })
                 })
                 .child(
@@ -571,7 +640,9 @@ impl RenderOnce for TitleBar {
                         .when(!is_web, |this| {
                             this.window_control_area(WindowControlArea::Drag)
                                 .when(is_linux && window.is_fullscreen(), |this| {
-                                    this.ps(rems(0.75), cx)
+                                    // Linux lays the bar out physically, so the
+                                    // inset stays on the left in right-to-left.
+                                    this.pl(rems(0.75))
                                 })
                                 .when(is_linux && is_client_decorated, |this| {
                                     this.child(
@@ -598,6 +669,7 @@ impl RenderOnce for TitleBar {
                         buttons: button_layout.right,
                         corner_radii: end_corner,
                         on_close_window: self.on_close_window,
+                        labels,
                     })
                 }),
         )
@@ -676,7 +748,7 @@ mod tests {
                 move |window, cx| cx.new(|cx| crate::Root::new(view.clone(), window, cx))
             })
         });
-        let window = cx.executor().block_test(window).unwrap();
+        let window = cx.foreground_executor().block_test(window).unwrap();
         let mut cx = VisualTestContext::from_window(window.into(), cx);
         cx.update(|window, cx| window.draw(cx).clear(cx));
         (cx, clicks)
@@ -757,7 +829,7 @@ mod tests {
                 move |window, cx| cx.new(|cx| crate::Root::new(view.clone(), window, cx))
             })
         });
-        let window = cx.executor().block_test(window).unwrap();
+        let window = cx.foreground_executor().block_test(window).unwrap();
         let mut cx = VisualTestContext::from_window(window.into(), cx);
         cx.update(|window, cx| window.draw(cx).clear(cx));
         cx
@@ -798,8 +870,68 @@ mod tests {
         assert!(!has_window_controls(&mut hidden));
     }
 
+    #[cfg(feature = "test-support")]
+    #[cfg(not(any(target_os = "macos", target_family = "wasm")))]
+    #[gpui::test]
+    fn window_controls_are_named_buttons(cx: &mut TestAppContext) {
+        use gpui::{ElementId, Role};
+
+        let mut cx = open_bar(true, None, cx);
+        // The bar draws its own controls only for client-side decorations;
+        // the test window reports server-side ones by default.
+        #[cfg(target_os = "linux")]
+        {
+            let window_handle = cx.update(|window, _| window.window_handle());
+            cx.simulate_window_decorations_change(
+                window_handle,
+                Decorations::Client {
+                    tiling: gpui::Tiling::default(),
+                },
+            );
+            cx.update(|window, cx| {
+                window.refresh();
+                window.draw(cx).clear(cx);
+            });
+        }
+        cx.update(|window, _| {
+            let controls = [
+                ("minimize", "Minimize"),
+                ("maximize", "Maximize"),
+                ("restore", "Restore"),
+                ("close", "Close"),
+            ]
+            .into_iter()
+            .filter_map(|(id, name)| {
+                gpui_base::test_support::find(window, &[], &ElementId::from(id))
+                    .map(|control| (id, name, control))
+            })
+            .collect::<Vec<_>>();
+            assert!(
+                controls.iter().any(|(id, _, _)| *id == "close"),
+                "the close button is drawn"
+            );
+            for (id, name, control) in controls {
+                assert_eq!(control.role(), Some(Role::Button), "{id}");
+                assert_eq!(control.label(), Some(name), "{id}");
+            }
+        });
+    }
+
     #[gpui::test]
     fn fullscreen_adds_an_inset_to_the_default_padding(cx: &mut TestAppContext) {
+        let mut cx = open_bar(true, None, cx);
+        assert_eq!(content_start(&mut cx), TITLE_BAR_LEFT_PADDING);
+        enter_fullscreen(&mut cx);
+        let inset = cx.update(|window, _| rems(0.75).to_pixels(window.rem_size()));
+        assert_eq!(content_start(&mut cx), TITLE_BAR_LEFT_PADDING + inset);
+    }
+
+    /// Linux lays the title bar out physically: the start controls stay on the
+    /// left in right-to-left too, so the fullscreen inset belongs on that side.
+    #[cfg(target_os = "linux")]
+    #[gpui::test]
+    fn fullscreen_adds_the_inset_after_the_start_controls_in_rtl(cx: &mut TestAppContext) {
+        cx.update(|cx| LayoutDirection::Rtl.set_global(cx));
         let mut cx = open_bar(true, None, cx);
         assert_eq!(content_start(&mut cx), TITLE_BAR_LEFT_PADDING);
         enter_fullscreen(&mut cx);

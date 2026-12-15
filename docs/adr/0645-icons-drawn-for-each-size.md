@@ -8,7 +8,7 @@ pixels. Microsoft's Fluent UI System Icons (MIT, `THIRD_PARTY_NOTICES.md`) ship 
 drawing for each size, as filled outlines, in the npm package `@fluentui/svg-icons`. Fluent has
 no icons for some of what KChess shows (chess pieces, swords, variants). GPUI, as KChess patches
 it, draws an icon with the drawing that fits its size on screen
-(`vendor/gpui-pre/KCHESS-PATCH.md`).
+(`vendor/gpui/KCHESS-PATCH.md`).
 
 ## Decision
 `cargo xtask icons` writes, into `apps/gpui/assets/icons`, each icon the app names (see
