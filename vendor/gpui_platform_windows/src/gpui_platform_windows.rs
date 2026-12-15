@@ -38,7 +38,7 @@ pub use platform::WindowsPlatform;
 /// its windows draw with, offscreen, with the text settings a window is given.
 #[cfg(all(feature = "test-support", feature = "d3d11"))]
 pub fn headless_renderer() -> anyhow::Result<Box<dyn gpui::PlatformHeadlessRenderer>> {
-    Ok(Box::new(gpui_d3d11::D3D11HeadlessRenderer::new(
+    Ok(Box::new(gpui_renderer_d3d11::D3D11HeadlessRenderer::new(
         system_font_rendering_params().into(),
     )?))
 }
