@@ -317,6 +317,76 @@ async fn two_windows_share_one_seek_and_one_game(setting: Setting, lichess: &Lic
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_replacement_service_recovers_the_accepted_move_without_replaying_it() {
+    const MOVE: &str = "/api/board/game/AbCd1234/move/e2e4";
+    let mut accepted = false;
+    let mut streams = Vec::new();
+    let fixture = serve(move |seen| match (seen.method.as_str(), seen.path()) {
+        ("POST", MOVE) => {
+            accepted = true;
+            Reply::Script(vec![kchess_testkit::loopback::Step::Close])
+        }
+        (_, "/api/account/playing") => Reply::Json(
+            200,
+            json!({"nowPlaying":[{"gameId":GAME,"speed":"rapid"}]}).to_string(),
+        ),
+        (_, "/api/challenge") => Reply::Json(200, json!({"in":[],"out":[]}).to_string()),
+        (_, "/api/stream/event" | "/api/board/game/stream/AbCd1234") => {
+            let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
+            if seen.path().ends_with(GAME) {
+                sender
+                    .send(format!(
+                        "{}\n",
+                        full_game(if accepted { "e2e4" } else { "" })
+                    ))
+                    .unwrap();
+            }
+            streams.push(sender);
+            Reply::Stream(receiver)
+        }
+        _ => Reply::Hang,
+    })
+    .await;
+    let mut setting = Setting::service(Some(&fixture.base), Duration::from_secs(1)).await;
+    let first = setting.window().await;
+    first.call("resumeOnline", vec![]).await;
+    assert_eq!(first.until("playing").await["moves"], json!([]));
+    first
+        .core
+        .call("playOnline", vec![json!(GAME), json!("e2e4"), json!(0)])
+        .await
+        .expect_err("the reply was lost");
+    assert_ne!(
+        first.call("assistanceStatus", vec![]).await,
+        json!("allowed")
+    );
+    first.leave();
+    let Shared::Service(task) = setting.shared else {
+        unreachable!()
+    };
+    tokio::time::timeout(WAIT, task).await.unwrap().unwrap();
+    let mut config = Config::new(setting.profile.path().to_path_buf());
+    config.test = Some(TestSwitches {
+        lichess_origin: Some(fixture.base.clone()),
+        ..TestSwitches::default()
+    });
+    let serving = start(ServeOptions { config, idle: WAIT }).await.unwrap();
+    setting.shared = Shared::Service(tokio::spawn(serving.run()));
+    let second = setting.window().await;
+    second.call("resumeOnline", vec![]).await;
+    assert_eq!(second.until("playing").await["moves"], json!(["e2e4"]));
+    assert_ne!(
+        second.call("assistanceStatus", vec![]).await,
+        json!("allowed")
+    );
+    let sent = fixture.to(MOVE);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].header("Authorization"), Some("Bearer lip_alice"));
+    second.leave();
+    setting.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn two_windows_of_a_shared_core_share_one_seek_and_one_game() {
     let lichess = lichess().await;
     let setting = Setting::service(Some(&lichess.fixture.base), WAIT).await;
@@ -345,8 +415,18 @@ async fn a_thousand_windows_come_and_go_and_leave_nothing_running() {
     }
     tokio::time::sleep(Duration::from_millis(300)).await;
     let before = running();
-    for _ in 0..1_000 {
-        setting.window().await.leave();
+    for index in 0..1_000 {
+        let visiting = setting.window().await;
+        if index % 10 == 0 {
+            visiting.core.focus(true);
+            visiting.core.focus(false);
+            visiting.core.suspend();
+            visiting.core.focus(true);
+            visiting.call("assistanceStatus", vec![]).await;
+            staying.core.focus(true);
+            staying.call("assistanceStatus", vec![]).await;
+        }
+        visiting.leave();
     }
     let settled = tokio::time::timeout(WAIT, async {
         while running() > before {
