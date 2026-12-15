@@ -54,6 +54,9 @@ To reproduce CI's Linux build locally, start Docker (on macOS, `brew install col
   `crates/kchess-contracts/src/defaults.rs`, its check in `crates/kchess-contracts/src/check/accounts.rs`,
   and its column: a new entry at the end of `MIGRATIONS` in `crates/kchess-core-store/src/store/migrations.rs`
   (never edit an earlier migration). The store reads and writes every field by its name.
+- To finish someone else's pull request, push to its branch if it allows edits, so it stays
+  theirs. If you open a new one instead, keep their commits and begin its description with
+  `Supersedes #<number>. The change is @<author>'s; their commits are kept.`
 - Be gentle with Lichess. Bulk downloads run one request at a time, and every request names its
   account and kind for the data-usage counters (`Policy::usage` in
   `crates/kchess-core-lichess/src/lichess/policy.rs`).
