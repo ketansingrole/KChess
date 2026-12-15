@@ -493,7 +493,7 @@ async fn serve_client(
         }
     });
 
-    let mut calls = Calls::default();
+    let mut calls = Calls::new(Arc::clone(&cut));
     let (mut fell_behind, mut writer_ended) = (false, false);
     loop {
         let frame = tokio::select! {
@@ -513,6 +513,7 @@ async fn serve_client(
         match frame {
             Frame::Call { id, method, args } => {
                 if !calls.start(&state.core, connection, &sender, id, method, args) {
+                    fell_behind = true;
                     break;
                 }
             }
@@ -613,13 +614,31 @@ async fn refuse_version<W: tokio::io::AsyncWrite + Unpin>(
     }
 }
 
-#[derive(Default)]
 struct Calls {
     running: Arc<Mutex<HashMap<u64, JoinHandle<()>>>>,
     stopped: Vec<JoinHandle<()>>,
+    slots: Arc<Semaphore>,
+    budget: protocol::CallBudget,
+    cut: Arc<Notify>,
 }
 
 impl Calls {
+    fn new(cut: Arc<Notify>) -> Self {
+        Self {
+            running: Arc::default(),
+            stopped: Vec::new(),
+            slots: Arc::new(Semaphore::new(protocol::MOST_PENDING_CALLS)),
+            budget: protocol::CallBudget::default(),
+            cut,
+        }
+    }
+
+    fn deliver(sender: &mpsc::Sender<Frame>, cut: &Notify, result: Frame) {
+        if sender.try_send(result).is_err() {
+            cut.notify_one();
+        }
+    }
+
     #[expect(
         clippy::disallowed_types,
         reason = "a call's arguments go to the core as the client sent them, by its method's name"
@@ -633,6 +652,21 @@ impl Calls {
         method: String,
         args: Vec<serde_json::Value>,
     ) -> bool {
+        let slot = Arc::clone(&self.slots).try_acquire_owned();
+        let (Ok(slot), Some(charge)) = (slot, self.budget.reserve(&method, &args)) else {
+            let busy =
+                CoreError::new(kchess_contracts::said::TOO_MANY_CALLS_WAIT_FOR_THE_CORE_RETRY);
+            Self::deliver(
+                sender,
+                &self.cut,
+                Frame::Result {
+                    id,
+                    answer: busy.into(),
+                },
+            );
+            return true;
+        };
+        let cut = Arc::clone(&self.cut);
         let (core, sender, running) = (Arc::clone(core), sender.clone(), Arc::clone(&self.running));
         let call =
             kchess_core::tasks::started(
@@ -642,6 +676,7 @@ impl Calls {
             return false;
         };
         let task = tokio::spawn(async move {
+            let _resources = (slot, charge);
             let answer = call.await;
             let still_ours = running
                 .lock()
@@ -653,7 +688,7 @@ impl Calls {
                 id,
                 answer: answer.into(),
             };
-            let _ = sender.send(frame).await;
+            Self::deliver(&sender, &cut, frame);
         });
         let earlier = registered.insert(id, task);
         drop(registered);
@@ -755,6 +790,23 @@ mod tests {
             received: 0,
             total: None,
         })
+    }
+
+    #[tokio::test]
+    async fn a_full_result_queue_cuts_off_the_client_without_leaving_a_waiting_sender() {
+        let (sender, mut receiver) = mpsc::channel(1);
+        let cut = Notify::new();
+        let result = |id| Frame::Result {
+            id,
+            answer: Ok(json!(id)).into(),
+        };
+        Calls::deliver(&sender, &cut, result(1));
+        Calls::deliver(&sender, &cut, result(2));
+        tokio::time::timeout(Duration::from_secs(1), cut.notified())
+            .await
+            .unwrap();
+        assert_eq!(receiver.try_recv().unwrap(), result(1));
+        assert!(receiver.try_recv().is_err());
     }
 
     #[tokio::test]

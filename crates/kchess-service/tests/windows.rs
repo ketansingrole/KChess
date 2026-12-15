@@ -291,6 +291,8 @@ async fn two_windows_share_one_seek_and_one_game(setting: Setting, lichess: &Lic
     let started = first.call("startOnline", vec![seek]).await;
     assert_eq!(started["seeking"], json!(true));
     first.until("seeking").await;
+    lichess.fixture.requested("/api/board/seek", 1).await;
+    assert_eq!(lichess.open_seeks(), 1, "the first window opened one seek");
 
     for _ in 0..2 {
         let second = setting.window().await;
