@@ -49,13 +49,26 @@ jobs:
   # the executables from the exact main-push run, which builds them so; its version pull request
   # built them first too (2026-11-30: 46 minutes, 42 of them the macOS package), so it packages as
   # other pull requests do.
+  #
+  # Whether the run takes macOS runners (ADR 0938). GitHub runs short of them: on 2026-12-15 four
+  # of the merge queue's five failed runs were macOS jobs cancelled after 15 minutes without a
+  # runner, and the others waited 5 to 13 minutes for one. A pull request's own runs, one for
+  # each push, leave them to its run in the merge queue, which tests it as it will land, unless
+  # its change is to what only macOS builds (`xtask scope`) or to packaging, or it carries the
+  # `macos` label (read when the run starts, so `Re-run all jobs` after adding it). Only a plain
+  # `false` leaves macOS out: a run that could not tell takes the runners.
+  #
+  # Whether the merge queue tested this very tree: a push to main then builds only what its
+  # caches lack.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
-      # The nightly run's base (`gh run list`), and the drop-caches action.
+      # The nightly run's base (`gh run list`), the merge queue's runs, and the drop-caches action.
       actions: write
+      # The pull request's labels.
+      pull-requests: read
     outputs:
       code: ${{ steps.docs.outputs.code }}
       release: ${{ steps.docs.outputs.release }}
@@ -64,6 +77,8 @@ jobs:
       pr: ${{ steps.docs.outputs.pr }}
       base: ${{ steps.docs.outputs.base }}
       packaging: ${{ steps.diff.outputs.packaging }}
+      macos: ${{ steps.macos.outputs.macos }}
+      tested: ${{ steps.tested.outputs.tested || 'false' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -131,6 +146,32 @@ jobs:
           if [ "$release" = true ] && [ "$pr" = false ]; then release_profile=true; else release_profile=false; fi
           echo "Release profile: $release_profile"
           echo "release-profile=$release_profile" >> "$GITHUB_OUTPUT"
+      # The tree the merge queue's run tests, the pull request merged onto main, as the name of an
+      # artifact: main's push finds the run by its own tree (`xtask queue-tested`).
+      - id: tree
+        if: >-
+          github.event_name == 'pull_request' && startsWith(github.head_ref, 'mergify/merge-queue/')
+          && github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          tree="$(git rev-parse 'HEAD^{tree}')"
+          echo "$tree" > "$RUNNER_TEMP/tested-tree"
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+      - if: steps.tree.outputs.tree != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: tested-tree-${{ steps.tree.outputs.tree }}
+          path: ${{ runner.temp }}/tested-tree
+          retention-days: 3
+      # Never a release commit: `cargo xtask release-verify` wants its tests run on the commit
+      # itself (ADR 0374).
+      - id: tested
+        if: >-
+          github.event_name == 'push' && github.ref == 'refs/heads/main'
+          && steps.docs.outputs.code == 'true' && steps.docs.outputs.release != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: target/debug/xtask queue-tested "$(git rev-parse 'HEAD^{tree}')" | tee -a "$GITHUB_OUTPUT"
       # The packaging jobs by their names (`package (<os>)`, which packs the Snap on Linux, and
       # `windows-upgrade / …`): renaming one of them needs this pattern changed too.
       # The nightly run's base: the newest main commit, this one included, that a push or nightly
@@ -172,6 +213,37 @@ jobs:
             echo "Packaging changed since ${base:-the start}: $packaging"
           fi
           echo "packaging=$packaging" >> "$GITHUB_OUTPUT"
+      # A branch named as the queue's by a fork only gets the macOS jobs.
+      - id: macos
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ steps.docs.outputs.pr }}
+          PACKAGING: ${{ steps.diff.outputs.packaging }}
+          BASE: ${{ steps.docs.outputs.base }}
+          HEAD_REF: ${{ github.head_ref }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          labels=''
+          if [ "$PR" = false ]; then
+            macos=true why='not a pull request'
+          elif [ "${HEAD_REF#mergify/merge-queue/}" != "$HEAD_REF" ]; then
+            macos=true why='the merge queue'
+          elif [ -n "$NUMBER" ] && ! labels="$(gh api "repos/$GH_REPO/issues/$NUMBER/labels" --jq '.[].name')"; then
+            macos=true why='its labels could not be read'
+          elif echo "$labels" | grep -qx macos; then
+            macos=true why='the macos label'
+          elif [ "$PACKAGING" = true ]; then
+            macos=true why='its macOS package'
+          elif scope="$(target/debug/xtask scope "$BASE")"; then
+            macos="$(echo "$scope" | sed -n 's/^macos=//p')"
+            why='what the pull request changes'
+          else
+            macos=true why='its changes could not be read'
+          fi
+          [ "$macos" = false ] || macos=true
+          echo "macOS: $macos ($why)"
+          echo "macos=$macos" >> "$GITHUB_OUTPUT"
 
   # `cargo xtask check`: format, lints, notices, release metadata and the tests under the coverage
   # gate, as the pre-push hook runs them, but the app's and its UI crates' tests, which `gpui` runs
@@ -301,6 +373,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-latest, windows-latest, ubuntu-latest]
+        # No macOS runner for a pull request's own run (`changes`).
+        exclude:
+          - os: ${{ needs.changes.outputs.macos == 'false' && 'macos-latest' || 'none' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -318,19 +393,32 @@ jobs:
         uses: ./.github/actions/vendor-gpui
         with:
           name: vendor-gpui-v2
+      # Main does not test again the tree the merge queue tested (`changes`, ADR 0938): the job
+      # only builds, by running as ever, when a cache of its own is to be saved.
+      - id: tests
+        shell: bash
+        env:
+          TESTED: ${{ needs.changes.outputs.tested }}
+          CACHED: ${{ steps.cache.outputs.cache-hit == 'true' && steps.vendor.outputs.restored == 'true' }}
+        run: |
+          if [ "$TESTED" = true ] && [ "$CACHED" = true ]; then run=false; else run=true; fi
+          echo "Tests: $run (tested in the merge queue: $TESTED; caches found whole: $CACHED)"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
       # The app's tests under `cargo test`: each starts GPUI, so a process per test (nextest) is slower.
       # They mostly wait on the app's timers and tasks (2026-11-09, three threads: 57 s of CPU in
       # 320 s), so more threads than the runners' 3 or 4 cores finish them sooner. Not on Windows:
       # eight at once starved its runner until the tests' own local servers timed out (2026-11-10,
       # two runs of five, each a different test).
-      - run: cargo test -p kchess-gpui --locked
+      - if: steps.tests.outputs.run == 'true'
+        run: cargo test -p kchess-gpui --locked
         env:
           RUST_TEST_THREADS: ${{ runner.os == 'Windows' && 4 || 8 }}
       # Practice → Lessons drawn offscreen with the platform's real renderer, in both appearances,
       # from the test build above (seconds): Metal on macOS, DirectX on Windows (WARP) and wgpu on
       # Mesa's software Vulkan on Linux, the runners having no GPU. It keeps the screenshot
       # tests working everywhere, and the run's artifacts show the screens to a reviewer.
-      - run: cargo test -p kchess-gpui --locked --bin KChess e2e::screens::lessons -- --ignored --exact
+      - if: steps.tests.outputs.run == 'true'
+        run: cargo test -p kchess-gpui --locked --bin KChess e2e::screens::lessons -- --ignored --exact
         env:
           KCHESS_SCREENSHOTS: ${{ runner.temp }}/screenshots
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -343,7 +431,8 @@ jobs:
       # Launch, a move on the board and a page switch, timed headless from the test build above
       # (seconds): the main thread's share on each platform, kept as an artifact and held to CI's
       # budgets (docs/benchmarks/platforms.md, docs/adr/0216-performance-budgets-and-the-real-window.md).
-      - run: cargo test -p kchess-gpui --locked --bin KChess e2e::perf::launch_and_a_move_on_this_platform -- --ignored --exact --nocapture
+      - if: steps.tests.outputs.run == 'true'
+        run: cargo test -p kchess-gpui --locked --bin KChess e2e::perf::launch_and_a_move_on_this_platform -- --ignored --exact --nocapture
         env:
           KCHESS_PERF_OUT: ${{ runner.temp }}/perf.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -358,11 +447,11 @@ jobs:
       # allows (docs/adr/0216-performance-budgets-and-the-real-window.md). A debug build: it times
       # nothing. Its own core, not a `kchess-service` the cache may hold from another build; no
       # engine, as the scenario starts none.
-      - if: runner.os == 'Linux'
+      - if: runner.os == 'Linux' && steps.tests.outputs.run == 'true'
         run: sudo apt-get install -y --no-install-recommends xvfb xauth openbox
-      - if: runner.os == 'Linux'
+      - if: runner.os == 'Linux' && steps.tests.outputs.run == 'true'
         run: cargo build -p kchess-gpui --locked --features bench --bin KChess
-      - if: runner.os == 'Linux'
+      - if: runner.os == 'Linux' && steps.tests.outputs.run == 'true'
         run: xvfb-run -a -s "-screen 0 2560x1600x24" sh -c 'openbox & cargo xtask bench --build ci=target/debug/KChess --runs 1 --seconds 8 --scenarios window-resize'
         env:
           KCHESS_CORE_MODE: embedded
@@ -373,11 +462,11 @@ jobs:
       # runs them on Windows and macOS. The instrumented build is a second build of GPUI beside the
       # app's above, which this job's cache keeps (`target/llvm-cov-target`); with its slower tests
       # it costs this job minutes, not the run, which waits on Windows `headless` (`ui_tests`).
-      - if: runner.os == 'Linux'
+      - if: runner.os == 'Linux' && steps.tests.outputs.run == 'true'
         uses: ./.github/actions/install-tools
         with:
           tools: cargo-llvm-cov,cargo-nextest
-      - if: runner.os == 'Linux'
+      - if: runner.os == 'Linux' && steps.tests.outputs.run == 'true'
         run: cargo xtask ui-tests
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always() && runner.os == 'Linux'
@@ -418,6 +507,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, macos-latest]
+        exclude:
+          - os: ${{ needs.changes.outputs.macos == 'false' && 'macos-latest' || 'none' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -439,7 +530,19 @@ jobs:
         uses: ./.github/actions/vendor-gpui
         with:
           name: vendor-headless
-      - uses: ./.github/actions/headless-tests
+      # Main does not test again the tree the merge queue tested (`changes`, ADR 0938): the job
+      # only builds, by running as ever, when a cache of its own is to be saved.
+      - id: tests
+        shell: bash
+        env:
+          TESTED: ${{ needs.changes.outputs.tested }}
+          CACHED: ${{ steps.cache.outputs.cache-hit == 'true' && steps.vendor.outputs.restored == 'true' }}
+        run: |
+          if [ "$TESTED" = true ] && [ "$CACHED" = true ]; then run=false; else run=true; fi
+          echo "Tests: $run (tested in the merge queue: $TESTED; caches found whole: $CACHED)"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - if: steps.tests.outputs.run == 'true'
+        uses: ./.github/actions/headless-tests
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         uses: ./.github/actions/drop-caches
         with:
@@ -466,6 +569,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-latest, ubuntu-24.04]
+        exclude:
+          - os: ${{ needs.changes.outputs.macos == 'false' && 'macos-latest' || 'none' }}
     runs-on: ${{ matrix.os }}
     # Twice the slowest green run: a release commit's macOS package, 53 minutes (2026-11-27), 29.5
     # of them the release link (`RELEASE_BUILD_QUIET`).
