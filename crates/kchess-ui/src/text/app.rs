@@ -73,6 +73,7 @@ labels! {
     MINIMIZE = "app-minimize";
     ZOOM = "app-zoom";
     MAXIMIZE = "app-maximize";
+    RESTORE = "app-restore";
     HELP = "app-help";
     KEYBOARD_SHORTCUTS = "app-keyboard-shortcuts";
     WHATS_NEW_2 = "app-whats-new-2";

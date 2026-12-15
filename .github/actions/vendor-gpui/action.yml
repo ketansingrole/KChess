@@ -8,8 +8,8 @@ description: >-
   crates built on it, until a file of it changes.
 
   Cargo also rebuilds a crate when one it depends on was built after it ("the dependency
-  `gpui-pre-util` was rebuilt"). This build sits between the job's Rust cache's crates, under it
-  (`gpui-pre-util`) and over it (`gpui-base`, `gpui-kit`), so the two must come from one build.
+  `gpui_util` was rebuilt"). This build sits between the job's Rust cache's crates, under it
+  (`gpui_util`) and over it (`gpui-base`, `gpui-kit`), so the two must come from one build.
   Keyed by its sources alone, it outlived Rust caches that new manifests and keys replaced, and
   from 2026-11-20 every job rebuilt GPUI with both caches found (macOS's app tests: 2 more
   minutes, 4m17s to compile). It is saved whenever the job's Rust cache is (its `cache-hit`), under
@@ -50,14 +50,14 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         # Since Cargo 1.100 every unit of a package is under `build/<package>`: the six vendored
-        # packages whole (rust-cache keeps the registry's `gpui-pre-*` crates).
+        # packages whole (rust-cache keeps the registry's other `gpui_*` crates).
         path: |
-          target/**/build/gpui-pre
-          target/**/build/gpui-pre-apple
-          target/**/build/gpui-pre-d3d11
-          target/**/build/gpui-pre-linux
-          target/**/build/gpui-pre-macos
-          target/**/build/gpui-pre-windows
+          target/**/build/gpui
+          target/**/build/gpui_platform_apple
+          target/**/build/gpui_renderer_d3d11
+          target/**/build/gpui_platform_linux
+          target/**/build/gpui_platform_macos
+          target/**/build/gpui_platform_windows
         key: ${{ inputs.name }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vendor/**', 'Cargo.lock', 'rust-toolchain.toml') }}-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: ${{ inputs.name }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vendor/**', 'Cargo.lock', 'rust-toolchain.toml') }}-
     - if: inputs.save == 'true' && github.ref == 'refs/heads/main' && (inputs.rust-cache-hit != 'true' || inputs.restored != 'true')
@@ -68,10 +68,10 @@ runs:
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
-          target/**/build/gpui-pre
-          target/**/build/gpui-pre-apple
-          target/**/build/gpui-pre-d3d11
-          target/**/build/gpui-pre-linux
-          target/**/build/gpui-pre-macos
-          target/**/build/gpui-pre-windows
+          target/**/build/gpui
+          target/**/build/gpui_platform_apple
+          target/**/build/gpui_renderer_d3d11
+          target/**/build/gpui_platform_linux
+          target/**/build/gpui_platform_macos
+          target/**/build/gpui_platform_windows
         key: ${{ inputs.name }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vendor/**', 'Cargo.lock', 'rust-toolchain.toml') }}-${{ github.run_id }}-${{ github.run_attempt }}

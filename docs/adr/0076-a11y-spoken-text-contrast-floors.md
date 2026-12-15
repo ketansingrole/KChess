@@ -13,7 +13,7 @@ it is sent, so any partial redraw (a clock's tick) took the rest of the page out
 
 ## Decision
 - While a screen reader is connected, the vendored GPUI draws every view each frame rather than
-  reuse a cached one (`vendor/gpui-pre/src/view.rs`), so each tree update is the whole tree. Drawing
+  reuse a cached one (`vendor/gpui/src/view.rs`), so each tree update is the whole tree. Drawing
   is slower then; replaying a view's nodes with its prepaint would keep the cache, at more patching.
 - `kchess_ui::widgets::{heading, hint, spoken, spoken_heading, spoken_as}` give text a `Heading`
   (level 2 under the page's level 1, which the shell draws unseen) or `Label` node. A text node's id
@@ -54,6 +54,6 @@ to a reader is drawn through these widgets; new notices cannot bypass the live r
 - `crates/kchess-domain/src/theme.rs`, `crates/kchess-ui/src/theme.rs`
 - `crates/kchess-ui/src/contrast.rs`, `crates/kchess-ui/src/motion.rs`
 - `tooling/xtask/src/gpui_lints/motion.rs`
-- `vendor/gpui-pre/src/view.rs`; `apps/gpui/src/e2e/audit.rs` reads the tree after a partial redraw
+- `vendor/gpui/src/view.rs`; `apps/gpui/src/e2e/audit.rs` reads the tree after a partial redraw
 - `crates/kchess-ui/src/widgets/mod.rs`: `LiveRegion`, `live_region`, `unseen_heading`
 - `crates/kchess-domain/src/theme.rs`: `MUTED_CONTRAST`, `DIMMED_CONTRAST`, `colors`

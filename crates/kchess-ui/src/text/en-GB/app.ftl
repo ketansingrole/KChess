@@ -107,6 +107,7 @@ app-window = Window
 app-minimize = Minimize
 app-zoom = Zoom
 app-maximize = Maximize
+app-restore = Restore
 app-help = Help
 app-keyboard-shortcuts = Keyboard Shortcuts
 app-whats-new-2 = What's New
