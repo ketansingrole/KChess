@@ -27,6 +27,14 @@ full (64 chapters) yet adds no chapter, and refuses to delete a study's only cha
 - `imported_all` treats an `import-pgn` answer that lists fewer chapters than were sent as a
   failure. After writing, the study is read back; fewer chapters than the edit is a failure that
   asks to upload again, which resumes. A failed write is never retried.
+- `export_to_lichess_study` never loses a study it made. When the import into a new study fails,
+  the study is read back: if it holds every chapter sent the upload is done; otherwise the answer
+  carries the study's id and `unfinished`, and the page links the local study to it at once with
+  an empty baseline, reading nothing more that could fail first. An upload with an empty baseline
+  (`fill_made_study`) reads the study, keeps the chapters already there that match the edit's
+  first ones (`landed`), takes Lichess's lone empty first chapter as none, imports only the rest,
+  and asks for a download if the study holds anything else. Lichess documents no call to delete a
+  whole study, so a study made is never removed.
 - `delete_chapter` is called only when the study keeps another chapter; the caller checks.
 
 The study bar offers deleting a chapter on Lichess (`StudyAction::RemoveCloudChapter`) only while
@@ -40,6 +48,7 @@ chapter identity, and the three-way comparison. Two accounts' uploads of one stu
 other.
 
 ## Where
-- `crates/kchess-core-lichess/src/lichess/studies.rs`: `sync_lichess_study`, `upload_turn`, `pending_chapters`, `interrupted`, `uploaded`, `has_tags`, `Pending`, `chapter_ids`, `tags_pgn`, `baseline_chapter`, `imported_all`, `export_to_lichess_study`, `delete_chapter`, test `a_linked_chapter_is_found_in_the_baseline`
+- `crates/kchess-core-lichess/src/lichess/studies.rs`: `sync_lichess_study`, `upload_turn`, `pending_chapters`, `interrupted`, `uploaded`, `has_tags`, `Pending`, `chapter_ids`, `tags_pgn`, `baseline_chapter`, `imported_all`, `export_to_lichess_study`, `settle_created`, `landed`, `fill_made_study`, `delete_chapter`, test `a_linked_chapter_is_found_in_the_baseline`
 - `crates/kchess-core/src/facade/library.rs`: `delete_cloud_chapter`
+- `crates/kchess-page-studies/src/lib.rs`: `push_to_lichess`, test `a_study_lichess_made_but_did_not_fill_is_linked_so_uploading_again_finishes_it`
 - `crates/kchess-page-analysis/src/study_bar/mod.rs`: `study_actions`
