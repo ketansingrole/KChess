@@ -31,7 +31,31 @@ pub struct ServeOptions {
     pub idle: Duration,
 }
 
-type Outlet = (mpsc::Sender<Frame>, Arc<Notify>);
+#[derive(Clone)]
+struct Outbox {
+    frames: mpsc::Sender<(Frame, protocol::Charge)>,
+    budget: protocol::CallBudget,
+}
+
+fn outbox(capacity: usize) -> (Outbox, mpsc::Receiver<(Frame, protocol::Charge)>) {
+    let (frames, receiver) = mpsc::channel(capacity);
+    (
+        Outbox {
+            frames,
+            budget: protocol::CallBudget::default(),
+        },
+        receiver,
+    )
+}
+
+impl Outbox {
+    fn try_send(&self, frame: Frame) -> Result<(), ()> {
+        let charge = self.budget.reserve_frame(&frame).ok_or(())?;
+        self.frames.try_send((frame, charge)).map_err(|_| ())
+    }
+}
+
+type Outlet = (Outbox, Arc<Notify>);
 
 enum Sink {
     File(Mutex<Option<std::fs::File>>),
@@ -71,7 +95,7 @@ impl ServiceHost {
         }
     }
 
-    fn add(&self, connection: u64, sender: mpsc::Sender<Frame>, cut: Arc<Notify>) {
+    fn add(&self, connection: u64, sender: Outbox, cut: Arc<Notify>) {
         if let Ok(mut clients) = self.clients.lock() {
             clients.insert(connection, (sender, cut));
         }
@@ -94,7 +118,7 @@ impl ServiceHost {
         }
     }
 
-    fn send(&self, connection: u64, sender: &mpsc::Sender<Frame>, event: CoreEvent) {
+    fn send(&self, connection: u64, sender: &Outbox, event: CoreEvent) {
         let droppable = event.coalesced();
         let name = event.name();
         let frame = match frame(event) {
@@ -108,9 +132,7 @@ impl ServiceHost {
                 return;
             }
         };
-        if let Err(mpsc::error::TrySendError::Full(_)) = sender.try_send(frame)
-            && !droppable
-        {
+        if sender.try_send(frame).is_err() && !droppable {
             self.log(
                 Level::Warn,
                 "service",
@@ -145,7 +167,7 @@ impl Host for ServiceHost {
     }
 
     fn emit(&self, event: CoreEvent) {
-        let clients: Vec<(u64, mpsc::Sender<Frame>)> = self
+        let clients: Vec<(u64, Outbox)> = self
             .clients
             .lock()
             .map(|clients| {
@@ -482,11 +504,11 @@ async fn serve_client(
     mut reader: ReadHalf<Stream>,
     mut writer: WriteHalf<Stream>,
 ) {
-    let (sender, mut queue) = mpsc::channel::<Frame>(QUEUED_FRAMES_PER_CLIENT);
+    let (sender, mut queue) = outbox(QUEUED_FRAMES_PER_CLIENT);
     let cut = Arc::new(Notify::new());
     welcome(state, connection, &sender, &cut);
     let mut writing = tokio::spawn(async move {
-        while let Some(frame) = queue.recv().await {
+        while let Some((frame, _charge)) = queue.recv().await {
             if send(&mut writer, &frame).await.is_err() {
                 break;
             }
@@ -552,7 +574,7 @@ async fn serve_client(
     state.clients_changed.notify_one();
 }
 
-fn welcome(state: &State, connection: u64, sender: &mpsc::Sender<Frame>, cut: &Arc<Notify>) {
+fn welcome(state: &State, connection: u64, sender: &Outbox, cut: &Arc<Notify>) {
     let _ = sender.try_send(Frame::Welcome {
         connection,
         release: state.release.clone(),
@@ -560,7 +582,9 @@ fn welcome(state: &State, connection: u64, sender: &mpsc::Sender<Frame>, cut: &A
     });
     state.core.with_alert_owner(|owner| {
         match frame(owner) {
-            Ok(frame) => drop(sender.try_send(frame)),
+            Ok(frame) => {
+                let _ = sender.try_send(frame);
+            }
             Err(cause) => state.host.log(
                 Level::Error,
                 "service",
@@ -618,6 +642,7 @@ struct Calls {
     running: Arc<Mutex<HashMap<u64, JoinHandle<()>>>>,
     stopped: Vec<JoinHandle<()>>,
     slots: Arc<Semaphore>,
+    replies: Arc<Semaphore>,
     budget: protocol::CallBudget,
     cut: Arc<Notify>,
 }
@@ -628,12 +653,13 @@ impl Calls {
             running: Arc::default(),
             stopped: Vec::new(),
             slots: Arc::new(Semaphore::new(protocol::MOST_PENDING_CALLS)),
+            replies: Arc::new(Semaphore::new(1)),
             budget: protocol::CallBudget::default(),
             cut,
         }
     }
 
-    fn deliver(sender: &mpsc::Sender<Frame>, cut: &Notify, result: Frame) {
+    fn deliver(sender: &Outbox, cut: &Notify, result: Frame) {
         if sender.try_send(result).is_err() {
             cut.notify_one();
         }
@@ -647,13 +673,25 @@ impl Calls {
         &mut self,
         core: &Arc<Core>,
         connection: u64,
-        sender: &mpsc::Sender<Frame>,
+        sender: &Outbox,
         id: u64,
         method: String,
         args: Vec<serde_json::Value>,
     ) -> bool {
-        let slot = Arc::clone(&self.slots).try_acquire_owned();
+        let reply = method == kchess_contracts::host::REPLY_METHOD;
+        let slot = Arc::clone(&self.slots)
+            .try_acquire_owned()
+            .or_else(|error| {
+                if reply {
+                    Arc::clone(&self.replies).try_acquire_owned()
+                } else {
+                    Err(error)
+                }
+            });
         let (Ok(slot), Some(charge)) = (slot, self.budget.reserve(&method, &args)) else {
+            if reply {
+                return false;
+            }
             let busy =
                 CoreError::new(kchess_contracts::said::TOO_MANY_CALLS_WAIT_FOR_THE_CORE_RETRY);
             Self::deliver(
@@ -794,7 +832,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_full_result_queue_cuts_off_the_client_without_leaving_a_waiting_sender() {
-        let (sender, mut receiver) = mpsc::channel(1);
+        let (sender, mut receiver) = outbox(1);
         let cut = Notify::new();
         let result = |id| Frame::Result {
             id,
@@ -805,15 +843,15 @@ mod tests {
         tokio::time::timeout(Duration::from_secs(1), cut.notified())
             .await
             .unwrap();
-        assert_eq!(receiver.try_recv().unwrap(), result(1));
+        assert_eq!(receiver.try_recv().unwrap().0, result(1));
         assert!(receiver.try_recv().is_err());
     }
 
     #[tokio::test]
     async fn a_client_that_stops_reading_is_bounded_and_cut_off_without_holding_up_another() {
         let host = ServiceHost::logging_to(Arc::new(|_, _, _| {}));
-        let (stalled, mut stalled_queue) = mpsc::channel::<Frame>(2);
-        let (healthy, mut healthy_queue) = mpsc::channel::<Frame>(QUEUED_FRAMES_PER_CLIENT);
+        let (stalled, mut stalled_queue) = outbox(2);
+        let (healthy, mut healthy_queue) = outbox(QUEUED_FRAMES_PER_CLIENT);
         let stalled_cut = Arc::new(Notify::new());
         host.add(1, stalled.clone(), Arc::clone(&stalled_cut));
         host.add(2, healthy.clone(), Arc::new(Notify::new()));
@@ -822,7 +860,7 @@ mod tests {
             host.send(1, &stalled, progress());
             host.send(2, &healthy, progress());
         }
-        assert_eq!(stalled.capacity(), 0);
+        assert_eq!(stalled.frames.capacity(), 0);
         assert!(
             host.clients.lock().expect("clients").contains_key(&1),
             "dropping progress cut it off"

@@ -160,6 +160,16 @@ async fn an_older_client_is_refused_without_disturbing_the_window_attached() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stalled_window_can_still_call_and_resync_after_the_last_update() {
+    stalled_window(Duration::ZERO).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "one continuous minute of real socket traffic for release qualification"]
+async fn a_stalled_window_for_one_minute() {
+    stalled_window(Duration::from_secs(60)).await;
+}
+
+async fn stalled_window(duration: Duration) {
     let profile = tempfile::tempdir().unwrap();
     let service = spawn_service(profile.path(), WAIT).await;
     let (stalled, mut backlog) = connect(profile.path(), "gpui").await;
@@ -167,7 +177,10 @@ async fn a_stalled_window_can_still_call_and_resync_after_the_last_update() {
     let mut owner = event(&mut live, "alerts:owner").await["connection"]
         .as_u64()
         .unwrap();
-    for _ in 0..=kchess_client::QUEUED_EVENTS {
+    let started = std::time::Instant::now();
+    let mut sent = 0usize;
+    let mut longest = Duration::ZERO;
+    while sent <= kchess_client::QUEUED_EVENTS || started.elapsed() < duration {
         let next = if owner == healthy.connection() {
             &stalled
         } else {
@@ -178,6 +191,16 @@ async fn a_stalled_window_can_still_call_and_resync_after_the_last_update() {
             .as_u64()
             .unwrap();
         assert_eq!(owner, next.connection());
+        sent += 1;
+        assert!(backlog.len() <= kchess_client::QUEUED_EVENTS + 1);
+        if sent.is_multiple_of(128) {
+            let at = std::time::Instant::now();
+            tokio::time::timeout(WAIT, healthy.call("assistanceStatus", Vec::new()))
+                .await
+                .unwrap()
+                .unwrap();
+            longest = longest.max(at.elapsed());
+        }
     }
     for client in [&stalled, &healthy] {
         tokio::time::timeout(WAIT, client.call("assistanceStatus", Vec::new()))
@@ -185,6 +208,12 @@ async fn a_stalled_window_can_still_call_and_resync_after_the_last_update() {
             .unwrap()
             .unwrap();
     }
+    println!(
+        "{sent} updates in {:?}, {} calls, slowest {longest:?}, {} queued",
+        started.elapsed(),
+        sent / 128,
+        backlog.len()
+    );
     assert_eq!(backlog.len(), kchess_client::QUEUED_EVENTS + 1);
     for _ in 0..kchess_client::QUEUED_EVENTS {
         assert!(matches!(backlog.try_recv(), Ok(ClientEvent::Event(_))));

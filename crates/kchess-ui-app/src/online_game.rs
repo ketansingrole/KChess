@@ -5,7 +5,6 @@ use kchess_contracts::subscription::{Follow, Followed};
 use kchess_contracts::types::{GameFacts, Revised};
 
 use crate::core::{AppCore, ClientEvent};
-use crate::log::ResultExt as _;
 
 pub const LEGACY: &str = "KCHESS_ONLINE_GAME_LEGACY";
 
@@ -57,14 +56,14 @@ fn followed(
 }
 
 fn subscribe(game: Entity<OnlineGame>, cx: &mut App) {
-    game.update(cx, |game, _| game.follow.subscribing());
-    let asked = cx.global::<AppCore>().request(calls::WatchOnlineGame {});
-    cx.spawn(async move |cx| {
-        if let Some(snapshot) = asked.await.warn_on_err() {
-            cx.update(|cx| followed(&game, |follow| follow.snapshot(snapshot), cx));
-        }
-    })
-    .detach();
+    let attempt = game.update(cx, |game, _| game.follow.subscribing());
+    cx.global::<AppCore>().clone().snapshot(
+        game,
+        || calls::WatchOnlineGame {},
+        move |view| view.follow.waiting_for(attempt),
+        move |view, snapshot, cx| followed(view, |follow| follow.snapshot(attempt, snapshot), cx),
+        cx,
+    );
 }
 
 pub fn init(cx: &mut App) {

@@ -308,6 +308,9 @@ async fn a_move_made_on_a_board_lichess_has_moved_past_is_refused() {
             200,
             json!({ "nowPlaying": [{ "gameId": "AbCd1234", "speed": "rapid" }] }).to_string(),
         ),
+        ("POST", "/api/board/game/AbCd1234/move/a2a5") => {
+            Reply::Json(400, json!({"error":"Illegal move"}).to_string())
+        }
         ("POST", _) => Reply::Json(200, json!({ "ok": true }).to_string()),
         _ => Reply::Hang,
     })
@@ -362,12 +365,64 @@ async fn a_move_made_on_a_board_lichess_has_moved_past_is_refused() {
         stale.message,
         "The game has moved on. Open it to see where it stands."
     );
+    let refused = core
+        .call("playOnline", vec![game.clone(), json!("a2a5"), json!(2)])
+        .await
+        .expect_err("the provider refused the move");
+    assert_eq!(refused.kind, Some(kchess_contracts::ErrorKind::Refused));
     core.call("playOnline", vec![game.clone(), json!("g1f3"), json!(2)])
         .await
         .expect("a move from the position Lichess has");
+    for args in [
+        vec![game.clone(), json!("d2d4"), json!(2)],
+        vec![game.clone(), json!("b1c3")],
+    ] {
+        let blocked = core
+            .call("playOnline", args)
+            .await
+            .expect_err("the stream still shows the same position");
+        assert_eq!(blocked.message, "A move is already being sent.");
+    }
+    assert_eq!(fixture.to("/api/board/game/AbCd1234/move/d2d4").len(), 0);
+    let update = |moves: &str| {
+        let state = json!({"type":"gameState","moves":moves,"status":"started","wtime":590000,"btime":590000});
+        games.lock().unwrap()[0]
+            .send(format!(
+                "{state}
+"
+            ))
+            .unwrap();
+    };
+    update("e2e4 e7e5");
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while !profile
+            .events()
+            .iter()
+            .any(|(_, payload)| payload.to_string().contains("590000"))
+        {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
     core.call("playOnline", vec![game.clone(), json!("b1c3")])
         .await
-        .expect("a move from an older client, which names no position");
+        .expect_err("a clock change cannot unlock a move");
+    update("e2e4 e7e5 g1f3 b8c6");
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while !profile
+            .events()
+            .iter()
+            .any(|(_, payload)| payload.to_string().contains("b8c6"))
+        {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    core.call("playOnline", vec![game.clone(), json!("b1c3")])
+        .await
+        .expect("an older client can play from a new position");
     let moves: Vec<_> = fixture
         .requests()
         .into_iter()
@@ -377,6 +432,7 @@ async fn a_move_made_on_a_board_lichess_has_moved_past_is_refused() {
     assert_eq!(
         moves,
         [
+            "/api/board/game/AbCd1234/move/a2a5",
             "/api/board/game/AbCd1234/move/g1f3",
             "/api/board/game/AbCd1234/move/b1c3"
         ]

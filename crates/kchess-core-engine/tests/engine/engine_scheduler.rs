@@ -56,3 +56,46 @@ async fn an_aborted_signal_never_starts_work() {
     assert!(result.is_err());
     assert_eq!(ran.load(Ordering::SeqCst), 0);
 }
+
+#[tokio::test]
+async fn a_two_core_move_preempts_review_while_import_and_download_keep_their_permits() {
+    use kchess_contracts::types::{JobKind, JobOwner};
+    use kchess_core_base::admission::{Admission, Budgets, Class};
+    use kchess_core_base::jobs::{Jobs, Resource};
+    use kchess_core_engine::engine::scheduler::default_budget;
+
+    for battery in [false, true] {
+        let scheduler = Scheduler::with_budget(default_budget(2), move || battery);
+        let admission = Admission::new(Budgets::for_cores(2));
+        let jobs = Jobs::default();
+        let import = jobs.admit(JobKind::GameImport, JobOwner::Profile);
+        let download = jobs.admit(JobKind::GameDownload, JobOwner::Profile);
+        let disk = import
+            .admitted(&admission, Class::Background)
+            .await
+            .unwrap();
+        let network = download
+            .admitted(&admission, Class::Background)
+            .await
+            .unwrap();
+        let review = CancellationToken::new();
+        let running = scheduler.acquire(Priority::Review, &review).await.unwrap();
+        let token = CancellationToken::new();
+        let computer = scheduler.acquire(Priority::Computer, &token);
+        tokio::pin!(computer);
+        assert!(poll!(&mut computer).is_pending());
+        assert!(review.is_cancelled());
+        drop(running);
+        let turn = computer.await.unwrap();
+        assert_eq!(admission.in_use(Resource::Disk), 1);
+        assert_eq!(admission.in_use(Resource::Network), 1);
+        drop((disk, network, turn));
+        assert_eq!(admission.in_use(Resource::Disk), 0);
+        assert_eq!(admission.in_use(Resource::Network), 0);
+        let resumed = scheduler
+            .acquire(Priority::Review, &CancellationToken::new())
+            .await
+            .unwrap();
+        drop(resumed);
+    }
+}

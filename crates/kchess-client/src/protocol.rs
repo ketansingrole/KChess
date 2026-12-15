@@ -24,14 +24,49 @@ impl Default for CallBudget {
     }
 }
 
+#[derive(Debug)]
 pub struct Charge {
     _connection: OwnedSemaphorePermit,
     _process: OwnedSemaphorePermit,
 }
 
 impl CallBudget {
+    #[cfg(test)]
+    pub(crate) fn available(&self) -> usize {
+        self.0.available_permits()
+    }
+
     pub fn reserve(&self, method: &str, args: &[Value]) -> Option<Charge> {
         let bytes = method.len() + args.iter().map(retained).sum::<usize>();
+        self.reserve_bytes(bytes)
+    }
+
+    pub fn reserve_frame(&self, frame: &Frame) -> Option<Charge> {
+        match frame {
+            Frame::Event { name, payload } => self.reserve(name, std::slice::from_ref(payload)),
+            Frame::Result { answer, .. } => self.reserve_answer(answer),
+            _ => self.reserve_bytes(size_of::<Frame>()),
+        }
+    }
+
+    pub fn reserve_answer(&self, answer: &Answer) -> Option<Charge> {
+        let bytes = match answer {
+            Answer::Value { value } => retained(value),
+            Answer::Failed {
+                error,
+                detail,
+                said,
+                ..
+            } => {
+                error.capacity()
+                    + detail.as_ref().map_or(0, String::capacity)
+                    + serde_json::to_vec(said).ok()?.len()
+            }
+        };
+        self.reserve_bytes(bytes + size_of::<Answer>())
+    }
+
+    fn reserve_bytes(&self, bytes: usize) -> Option<Charge> {
         let count = u32::try_from(bytes).ok()?;
         Some(Charge {
             _connection: Arc::clone(&self.0).try_acquire_many_owned(count).ok()?,
@@ -336,6 +371,26 @@ pub async fn write_frame<W: AsyncWrite + Unpin>(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn event_and_result_bytes_are_held_until_the_consumer_releases_them() {
+        let event = Frame::Event {
+            name: "update".into(),
+            payload: json!("x".repeat(800)),
+        };
+        let answer = Frame::Result {
+            id: 1,
+            answer: Ok(json!("x".repeat(800))).into(),
+        };
+        let budget = CallBudget(Arc::new(Semaphore::new(1500)));
+        let held = budget.reserve_frame(&event).unwrap();
+        assert!(budget.reserve_frame(&answer).is_none());
+        drop(held);
+        let held = budget.reserve_frame(&answer).unwrap();
+        assert!(budget.reserve_frame(&event).is_none());
+        drop(held);
+        assert_eq!(budget.0.available_permits(), 1500);
+    }
 
     #[test]
     fn a_large_call_keeps_its_share_of_memory_until_released() {

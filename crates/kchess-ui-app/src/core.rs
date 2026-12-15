@@ -34,7 +34,7 @@ pub struct CoreBridge {
     #[cfg(any(test, feature = "test-support"))]
     tasks: tokio_util::task::TaskTracker,
     #[cfg(any(test, feature = "test-support"))]
-    order: Arc<std::sync::OnceLock<Order<ClientEvent>>>,
+    order: Arc<std::sync::OnceLock<Order<kchess_client::events::QueuedEvent>>>,
     #[cfg(any(test, feature = "test-support"))]
     script: Option<crate::scripted::Script>,
 }
@@ -140,13 +140,13 @@ impl CoreBridge {
         if let Some(jitter) = self.jitter.clone() {
             let (delivered, order) = delayed(
                 self.runtime.handle(),
-                events,
+                events.0,
                 jitter,
                 &self.undelivered,
                 (&self.closing, &self.tasks),
             );
             self.order.set(order).ok();
-            return delivered;
+            return kchess_client::Events(delivered);
         }
         events
     }
@@ -640,6 +640,41 @@ pub struct AppCore {
 impl Global for AppCore {}
 
 impl AppCore {
+    pub(crate) fn snapshot<T, C, V>(
+        &self,
+        entity: Entity<V>,
+        call: impl Fn() -> C + 'static,
+        current: impl Fn(&V) -> bool + 'static,
+        apply: impl FnOnce(&Entity<V>, kchess_contracts::types::Revised<T>, &mut App) + 'static,
+        cx: &mut App,
+    ) where
+        T: Send + 'static,
+        V: 'static,
+        C: CoreCall<Answer = kchess_contracts::types::Revised<T>> + Send + 'static,
+    {
+        let core = self.clone();
+        let first = self.request(call());
+        cx.spawn(async move |cx| {
+            let mut result = first.await.warn_on_err();
+            for seconds in [1, 3, 10] {
+                if result.is_some() {
+                    break;
+                }
+                cx.background_executor()
+                    .timer(std::time::Duration::from_secs(seconds))
+                    .await;
+                if !cx.update(|cx| current(entity.read(cx))) {
+                    return;
+                }
+                result = core.request(call()).await.warn_on_err();
+            }
+            if let Some(snapshot) = result {
+                cx.update(|cx| apply(&entity, snapshot, cx));
+            }
+        })
+        .detach();
+    }
+
     pub fn request<C: CoreCall + Send + 'static>(
         &self,
         call: C,
