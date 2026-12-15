@@ -22,7 +22,8 @@ of their matrices (`changes`' `macos` output). Its run in the merge queue, a pus
 nightly run and a run by hand take them as before. Two things bring macOS back to a pull
 request's own run: a change to what only macOS builds, as `cargo xtask scope` reads it (a workflow
 or action, the vendored GPUI, the toolchain, a file named for macOS, or Rust or a manifest that
-names `target_os = "macos"`), and the `macos` label, read when the run starts.
+names `target_os = "macos"`), a change to packaging, which builds the macOS package before it
+lands, and the `macos` label, read when the run starts. A run that cannot tell takes the runners.
 
 The merge queue's run uploads an artifact named for the tree it tests (`tested-tree-<tree>`). A
 push to main asks `cargo xtask queue-tested` for a successful run of the queue, from this
@@ -36,6 +37,12 @@ main's measurements. A release commit never asks, so ADR 0374 holds as written.
 A fault only macOS shows is found in the merge queue, not on the pull request: the queue removes
 the pull request, and its next push again runs without macOS unless it is labelled `macos`. Label
 it before fixing such a fault.
+
+The queue puts a removed pull request back once when its own run is green (ADR 0401), which a
+fault only macOS shows now leaves green: it costs one more run in the queue.
+
+Mergify tests in a draft pull request while the queue's `batch_size` is above 1. Were it to merge
+one on its own run, the push to main finds no tested tree and runs every test, macOS included.
 
 A batch of several pull requests lands as several pushes to main; only the last has the tree the
 queue tested, and the others run in full.

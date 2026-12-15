@@ -54,8 +54,9 @@ jobs:
   # of the merge queue's five failed runs were macOS jobs cancelled after 15 minutes without a
   # runner, and the others waited 5 to 13 minutes for one. A pull request's own runs, one for
   # each push, leave them to its run in the merge queue, which tests it as it will land, unless
-  # its change is to what only macOS builds (`xtask scope`) or it carries the `macos` label
-  # (read when the run starts, so `Re-run all jobs` after adding it).
+  # its change is to what only macOS builds (`xtask scope`) or to packaging, or it carries the
+  # `macos` label (read when the run starts, so `Re-run all jobs` after adding it). Only a plain
+  # `false` leaves macOS out: a run that could not tell takes the runners.
   #
   # Whether the merge queue tested this very tree: a push to main then builds only what its
   # caches lack.
@@ -145,34 +146,6 @@ jobs:
           if [ "$release" = true ] && [ "$pr" = false ]; then release_profile=true; else release_profile=false; fi
           echo "Release profile: $release_profile"
           echo "release-profile=$release_profile" >> "$GITHUB_OUTPUT"
-      # A branch named as the queue's by a fork only gets the macOS jobs.
-      - id: macos
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          PR: ${{ steps.docs.outputs.pr }}
-          BASE: ${{ steps.docs.outputs.base }}
-          HEAD_REF: ${{ github.head_ref }}
-          NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          labels=''
-          if [ "$PR" = false ]; then
-            macos=true why='not a pull request'
-          elif [ "${HEAD_REF#mergify/merge-queue/}" != "$HEAD_REF" ]; then
-            macos=true why='the merge queue'
-          elif [ -n "$NUMBER" ] && ! labels="$(gh api "repos/$GH_REPO/issues/$NUMBER/labels" --jq '.[].name')"; then
-            macos=true why='its labels could not be read'
-          elif echo "$labels" | grep -qx macos; then
-            macos=true why='the macos label'
-          elif scope="$(target/debug/xtask scope "$BASE")"; then
-            macos="$(echo "$scope" | sed -n 's/^macos=//p')"
-            why='what the pull request changes'
-          else
-            macos=true why='its changes could not be read'
-          fi
-          [ "$macos" = false ] || macos=true
-          echo "macOS: $macos ($why)"
-          echo "macos=$macos" >> "$GITHUB_OUTPUT"
       # The tree the merge queue's run tests, the pull request merged onto main, as the name of an
       # artifact: main's push finds the run by its own tree (`xtask queue-tested`).
       - id: tree
@@ -240,6 +213,37 @@ jobs:
             echo "Packaging changed since ${base:-the start}: $packaging"
           fi
           echo "packaging=$packaging" >> "$GITHUB_OUTPUT"
+      # A branch named as the queue's by a fork only gets the macOS jobs.
+      - id: macos
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ steps.docs.outputs.pr }}
+          PACKAGING: ${{ steps.diff.outputs.packaging }}
+          BASE: ${{ steps.docs.outputs.base }}
+          HEAD_REF: ${{ github.head_ref }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          labels=''
+          if [ "$PR" = false ]; then
+            macos=true why='not a pull request'
+          elif [ "${HEAD_REF#mergify/merge-queue/}" != "$HEAD_REF" ]; then
+            macos=true why='the merge queue'
+          elif [ -n "$NUMBER" ] && ! labels="$(gh api "repos/$GH_REPO/issues/$NUMBER/labels" --jq '.[].name')"; then
+            macos=true why='its labels could not be read'
+          elif echo "$labels" | grep -qx macos; then
+            macos=true why='the macos label'
+          elif [ "$PACKAGING" = true ]; then
+            macos=true why='its macOS package'
+          elif scope="$(target/debug/xtask scope "$BASE")"; then
+            macos="$(echo "$scope" | sed -n 's/^macos=//p')"
+            why='what the pull request changes'
+          else
+            macos=true why='its changes could not be read'
+          fi
+          [ "$macos" = false ] || macos=true
+          echo "macOS: $macos ($why)"
+          echo "macos=$macos" >> "$GITHUB_OUTPUT"
 
   # `cargo xtask check`: format, lints, notices, release metadata and the tests under the coverage
   # gate, as the pre-push hook runs them, but the app's and its UI crates' tests, which `gpui` runs
@@ -371,7 +375,7 @@ jobs:
         os: [macos-latest, windows-latest, ubuntu-latest]
         # No macOS runner for a pull request's own run (`changes`).
         exclude:
-          - os: ${{ needs.changes.outputs.macos != 'true' && 'macos-latest' || 'none' }}
+          - os: ${{ needs.changes.outputs.macos == 'false' && 'macos-latest' || 'none' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -504,7 +508,7 @@ jobs:
       matrix:
         os: [windows-latest, macos-latest]
         exclude:
-          - os: ${{ needs.changes.outputs.macos != 'true' && 'macos-latest' || 'none' }}
+          - os: ${{ needs.changes.outputs.macos == 'false' && 'macos-latest' || 'none' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -566,7 +570,7 @@ jobs:
       matrix:
         os: [macos-latest, ubuntu-24.04]
         exclude:
-          - os: ${{ needs.changes.outputs.macos != 'true' && 'macos-latest' || 'none' }}
+          - os: ${{ needs.changes.outputs.macos == 'false' && 'macos-latest' || 'none' }}
     runs-on: ${{ matrix.os }}
     # Twice the slowest green run: a release commit's macOS package, 53 minutes (2026-11-27), 29.5
     # of them the release link (`RELEASE_BUILD_QUIET`).

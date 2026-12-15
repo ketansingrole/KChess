@@ -1001,7 +1001,7 @@ fn scope_report(repo: &Path, base: &str) -> Result<String> {
         }
     });
     let macos = files.iter().any(|file| {
-        names_macos(file)
+        !is_document(file) && names_macos(file)
             || (may_hold_macos_code(file)
                 && [base, "HEAD"]
                     .iter()
@@ -1215,8 +1215,20 @@ mod tests {
                 .unwrap()
                 .ends_with("macos=false\n")
         );
+        write("docs/adr/0005-tray-macos.md", "# The macOS menu bar item\n");
+        let record = commit("A record");
+        assert!(
+            scope_report(repo.path(), &rules)
+                .unwrap()
+                .ends_with("macos=false\n")
+        );
         write("crates/host/src/lib.rs", "fn dock() {}\n");
         commit("The dock on every system");
+        assert!(
+            scope_report(repo.path(), &record)
+                .unwrap()
+                .ends_with("macos=true\n")
+        );
         assert!(
             scope_report(repo.path(), &rules)
                 .unwrap()

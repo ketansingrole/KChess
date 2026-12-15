@@ -1059,6 +1059,7 @@ fn macos_decision(
     head_ref: &str,
     number: &str,
     labels: Option<&str>,
+    packaging: bool,
     scope: Option<bool>,
 ) -> String {
     let text =
@@ -1113,6 +1114,7 @@ fn macos_decision(
             },
         )
         .env("BASE", "base")
+        .env("PACKAGING", packaging.to_string())
         .env("HEAD_REF", head_ref)
         .env("NUMBER", number)
         .env("GITHUB_OUTPUT", &outputs)
@@ -1131,23 +1133,31 @@ fn macos_decision(
 fn a_pull_request_leaves_macos_to_its_run_in_the_merge_queue() {
     let own = "claude/a-branch";
     let queue = "mergify/merge-queue/8cb75ea36d";
-    for (head_ref, number, labels, scope, macos) in [
-        (own, "7", Some("hold enhancement"), Some(false), false),
-        (own, "7", Some(""), Some(false), false),
-        (own, "7", Some("hold macos"), Some(false), true),
-        (own, "7", Some("macos-only"), Some(false), false),
-        (own, "7", Some(""), Some(true), true),
-        (own, "7", None, Some(false), true),
-        (own, "7", Some(""), None, true),
-        (queue, "8", Some(""), Some(false), true),
-        (own, "", None, Some(false), false),
-        (own, "", None, Some(true), true),
-        ("", "", None, Some(false), true),
+    for (head_ref, number, labels, packaging, scope, macos) in [
+        (
+            own,
+            "7",
+            Some("hold enhancement"),
+            false,
+            Some(false),
+            false,
+        ),
+        (own, "7", Some(""), false, Some(false), false),
+        (own, "7", Some("hold macos"), false, Some(false), true),
+        (own, "7", Some("macos-only"), false, Some(false), false),
+        (own, "7", Some(""), false, Some(true), true),
+        (own, "7", None, false, Some(false), true),
+        (own, "7", Some(""), false, None, true),
+        (own, "7", Some(""), true, Some(false), true),
+        (queue, "8", Some(""), false, Some(false), true),
+        (own, "", None, false, Some(false), false),
+        (own, "", None, false, Some(true), true),
+        ("", "", None, false, Some(false), true),
     ] {
         assert_eq!(
-            macos_decision(head_ref, number, labels, scope),
+            macos_decision(head_ref, number, labels, packaging, scope),
             format!("macos={macos}\n"),
-            "{head_ref:?} #{number:?} labels {labels:?} scope {scope:?}"
+            "{head_ref:?} #{number:?} labels {labels:?} packaging {packaging} scope {scope:?}"
         );
     }
 }
@@ -1244,7 +1254,7 @@ fn every_macos_job_of_ci_waits_for_the_merge_queue() {
     let text =
         std::fs::read_to_string(crate::util::root().join(".github/workflows/ci.yml")).unwrap();
     let workflow = &yaml_rust2::YamlLoader::load_from_str(&text).unwrap()[0];
-    let left_out = "${{ needs.changes.outputs.macos != 'true' && 'macos-latest' || 'none' }}";
+    let left_out = "${{ needs.changes.outputs.macos == 'false' && 'macos-latest' || 'none' }}";
     let mut found = Vec::new();
     for (name, job) in workflow["jobs"].as_hash().unwrap() {
         let name = name.as_str().unwrap();
