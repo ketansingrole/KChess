@@ -25,11 +25,7 @@ fn fixture_tables() -> Vec<TableFile> {
 #[tokio::test]
 async fn the_core_answers_a_covered_tablebase_lookup_from_the_tables_on_disk() {
     let profile = tempfile::tempdir().unwrap();
-    let folder = profile.path().join("tablebases");
-    std::fs::create_dir_all(&folder).unwrap();
-    for file in fixture_tables() {
-        std::fs::copy(fixtures_dir().join(&file.name), folder.join(&file.name)).unwrap();
-    }
+    install_samples(profile.path());
     let lichess = fixtures::serve(|_| Reply::Text(404, "text/plain", String::new())).await;
     let host = support::host();
     let config = Config {
@@ -80,7 +76,7 @@ async fn the_core_answers_a_covered_tablebase_lookup_from_the_tables_on_disk() {
 
     let deleted = core.call("tablebaseDelete", vec![]).await.expect("deletes");
     assert_eq!(deleted["files"], 0);
-    assert!(!folder.exists());
+    assert!(!profile.path().join("tablebases").exists());
     core.call("tablebaseCancel", vec![])
         .await
         .expect("nothing to cancel");
@@ -143,11 +139,7 @@ async fn your_endgames_list_the_wins_your_moves_gave_away() {
         .expect("answers");
     assert_eq!(none, json!({ "tables": false, "games": 0, "endgames": [] }));
 
-    let folder = profile.path().join("tablebases");
-    std::fs::create_dir_all(&folder).unwrap();
-    for file in fixture_tables() {
-        std::fs::copy(fixtures_dir().join(&file.name), folder.join(&file.name)).unwrap();
-    }
+    install_samples(profile.path());
     let found = core
         .call("gameDbYourEndgames", vec![])
         .await
@@ -207,6 +199,7 @@ async fn job_phase(core: &Core) -> Option<String> {
 #[tokio::test]
 async fn a_tablebase_download_is_a_job_that_can_be_cancelled_by_its_id() {
     let profile = tempfile::tempdir().unwrap();
+    install_samples(profile.path());
     let lichess = fixtures::serve(|_| Reply::Hang).await;
     let host = support::host();
     let config = Config {
@@ -268,4 +261,20 @@ async fn a_tablebase_download_is_a_job_that_can_be_cancelled_by_its_id() {
     assert_eq!(phases.last().map(String::as_str), Some("cancelled"));
     assert!(phases.iter().any(|phase| phase == "cancelling"));
     core.close().await;
+    for file in fixture_tables() {
+        assert_eq!(
+            std::fs::read(profile.path().join("tablebases").join(&file.name)).unwrap(),
+            std::fs::read(fixtures_dir().join(&file.name)).unwrap(),
+            "{}",
+            file.name
+        );
+    }
+}
+
+fn install_samples(profile: &Path) {
+    let folder = profile.join("tablebases");
+    std::fs::create_dir_all(&folder).unwrap();
+    for file in fixture_tables() {
+        std::fs::copy(fixtures_dir().join(&file.name), folder.join(&file.name)).unwrap();
+    }
 }

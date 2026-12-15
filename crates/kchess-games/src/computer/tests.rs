@@ -272,8 +272,21 @@ fn time_away_from_the_game_is_charged_once() {
         ComputerInput::Move("g1f3".into()),
         &at(31_000.0),
     );
-    searched(&effects);
+    let old = searched(&effects);
     assert_eq!(controller.game().remaining(Color::White, 31_000.0), white);
+    let undo = stepped(&mut controller, ComputerInput::Takeback, &at(31_000.0));
+    assert!(undo.contains(&ComputerEffect::StopEngine));
+    let replacement = stepped(
+        &mut controller,
+        ComputerInput::Move("d2d4".into()),
+        &at(31_000.0),
+    );
+    searched(&replacement);
+    let late = controller.step(answer(&old, Answer::Move("b8c6".into())), &at(31_000.0));
+    assert_eq!(late.verdict, Verdict::Unchanged);
+    assert!(late.effects.is_empty());
+    assert_eq!(controller.game().moves(), ["e2e4", "e7e5", "d2d4"]);
+    assert!(controller.game().thinking());
     let effects = stepped(&mut controller, ComputerInput::Tick, &at(95_000.0));
     assert_eq!(
         effects,
