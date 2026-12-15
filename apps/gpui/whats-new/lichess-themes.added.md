@@ -1,0 +1,1 @@
+Settings has 12 more board themes and four more piece sets from Lichess: Firi, Kiwen-suwi, Kosal and Shapes. Sound theme switches the game sounds to Piano, NES, SFX or Futuristic; Standard stays as it was.
