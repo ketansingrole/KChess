@@ -7,6 +7,10 @@ pub const UNANSWERED_PING_DROPS_CONNECTION_AFTER: Duration = Duration::from_secs
 pub fn client() -> reqwest::ClientBuilder {
     static PROVIDER: Once = Once::new();
     PROVIDER.call_once(|| {
+        #[expect(
+            deprecated,
+            reason = "ring stays the provider (ADR 0025) though rustls 0.23.48 deprecates it for lacking post-quantum key exchange"
+        )]
         rustls::crypto::ring::default_provider()
             .install_default()
             .ok();
