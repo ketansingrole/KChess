@@ -17,15 +17,15 @@ impl ComputerPage {
     }
 
     fn opening(&self) -> Option<(SharedString, SharedString)> {
-        let opening = crate::game::opening_at(self.game.setup(), &self.moves(), self.ply())?;
+        let opening = crate::game::opening_at(self.game().setup(), &self.moves(), self.ply())?;
         Some((opening.eco.into(), opening.name.into()))
     }
 
     pub(super) fn clock_text(&self, color: Color) -> Option<SharedString> {
-        if !self.game.timed() {
+        if !self.game().timed() {
             return None;
         }
-        let remaining = self.game.remaining(color, self.host().now);
+        let remaining = self.game().remaining(color, self.host().now);
         Some(format_clock(remaining).into())
     }
 
@@ -35,7 +35,7 @@ impl ComputerPage {
         }
         use kchess_ui_board::live_game::{Pause, check_again_button};
         let pause = kchess_ui_board::live_game::handle(cx).read(cx).pause();
-        if pause == Some(Pause::Unverified) && !self.game.over() {
+        if pause == Some(Pause::Unverified) && !self.game().over() {
             return widgets::StatusBanner::new(
                 Tone::Alert,
                 icon("triangle-alert"),
@@ -44,7 +44,7 @@ impl ComputerPage {
             .extra(check_again_button("assistance-check-again").into_any_element())
             .into_any_element();
         }
-        if let Some(result) = self.game.result() {
+        if let Some(result) = self.game().result() {
             let (tone, glyph) = match result.kind {
                 computer::Kind::Win => (Tone::Win, icon("trophy")),
                 computer::Kind::Loss => (Tone::Loss, icon("flag")),
@@ -131,8 +131,8 @@ impl ComputerPage {
 
     fn render_opponent_identity(&self, turn: Color, fen: &str, palette: &Palette, cx: &App) -> Div {
         let user = self.user_color();
-        let live = self.game.result().is_none();
-        let untimed = !self.game.timed();
+        let live = self.game().result().is_none();
+        let untimed = !self.game().timed();
         let piece_set = crate::settings::frontend(cx).piece_set.clone();
         h_flex()
             .min_w_0()
@@ -193,11 +193,11 @@ impl ComputerPage {
 
     fn render_panel_head(&self, palette: &Palette, cx: &Context<Self>) -> Div {
         let clock_label = self
-            .game
+            .game()
             .clock()
             .map(|clock| widgets::time_control(clock.minutes, clock.increment));
         let zen = crate::settings::frontend(cx).zen_mode;
-        let setup_label = crate::game::setup_label(self.game.setup());
+        let setup_label = crate::game::setup_label(self.game().setup());
         h_flex()
             .flex_wrap()
             .gap(space::S)
@@ -229,7 +229,7 @@ impl ComputerPage {
 
     fn render_game_actions(&self, narrow: bool, palette: &Palette, cx: &Context<Self>) -> Div {
         let in_progress = self.in_progress();
-        let result = self.game.result();
+        let result = self.game().result();
         div()
             .pt(space::M)
             .border_t_1()
@@ -280,7 +280,7 @@ impl ComputerPage {
     }
 
     pub(crate) fn clock_lit(&self, color: Color) -> bool {
-        self.game.result().is_none() && self.game.timed() && self.game.board().turn() == color
+        self.game().result().is_none() && self.game().timed() && self.game().board().turn() == color
     }
 
     fn render_board_column(
@@ -294,14 +294,14 @@ impl ComputerPage {
         let turn = position
             .as_ref()
             .map_or(Color::White, shakmaty::Position::turn);
-        let live = self.game.result().is_none();
+        let live = self.game().result().is_none();
         let interactive = self.interactive();
         let fen = position
             .as_ref()
             .map(kchess_domain::rules::make_fen)
             .unwrap_or_default();
         let piece_set = crate::settings::frontend(cx).piece_set.clone();
-        let untimed = !self.game.timed();
+        let untimed = !self.game().timed();
         let computer_line = widgets::player_line(
             self.render_opponent_identity(turn, &fen, palette, cx),
             None,
@@ -382,7 +382,7 @@ impl Render for ComputerPage {
         let sans = self.sans();
         let moves = self.moves();
         let ply = self.ply();
-        let first = view::first_move(self.game.setup());
+        let first = view::first_move(self.game().setup());
         let board_column = self.render_board_column(board_size, &palette, cx);
 
         let page = cx.entity().downgrade();
@@ -417,7 +417,7 @@ impl Render for ComputerPage {
                     .text_color(palette.error)
                     .child(error)
             }))
-            .when(self.turns.stalled(), |panel| {
+            .when(self.session.stalled(), |panel| {
                 panel.child(
                     h_flex().child(
                         widgets::try_again_beside("try-again")
@@ -444,7 +444,7 @@ impl Render for ComputerPage {
                         crate::notation::figurine(cx),
                         &palette,
                     )
-                    .game(self.game.setup(), &moves, self.orientation()),
+                    .game(self.game().setup(), &moves, self.orientation()),
                 ),
             )
             .child(widgets::move_controls(

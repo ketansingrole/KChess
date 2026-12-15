@@ -81,6 +81,8 @@ creating/pushing a tag or publishing a release.
   Do not use ordinary `v1.2.3`, date/day tags, prerelease suffixes, or guess a counter.
 - Use `cargo xtask release-version`. It must successfully fetch tags from `origin` first.
   If fetching fails, restore access and retry; do not select a version from stale tags.
+  It also refuses when a database upgrade step the last release shipped has moved or changed:
+  put that step back where it was and add the new one at the end of the list.
   Commit `Cargo.toml`, `Cargo.lock` and `fuzz/Cargo.lock`; the lockfiles must match the workspace version.
 - The release's notes are the items in `apps/gpui/whats-new/`, one file each, under the summary
   in `apps/gpui/WHATS_NEW.md`'s `## Unreleased`. Write that summary first: two or three sentences

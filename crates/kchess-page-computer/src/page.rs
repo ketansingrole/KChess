@@ -23,7 +23,7 @@ impl ComputerPage {
                     && let Some(id) = this.levels.get(row)
                 {
                     let id = *id;
-                    this.game.set_level(id);
+                    this.step(ComputerInput::SetLevel(id), cx);
                     this.changed(cx);
                 }
             },
@@ -96,7 +96,7 @@ impl ComputerPage {
             typed,
         ];
         let mut page = ComputerPage {
-            game,
+            session: new_session(game),
             end_sound: crate::sound::EndSound::default(),
             board,
             level,
@@ -119,7 +119,6 @@ impl ComputerPage {
             low_time: Default::default(),
             faces: Faces::default(),
             error: None,
-            turns: Default::default(),
             pending: None,
             history: None,
             voice: kchess_ui_board::voice::moves::VoiceMoves::new(
@@ -147,10 +146,7 @@ impl ComputerPage {
     }
 
     fn availability(&mut self, cx: &mut Context<Self>) {
-        let host = self.host();
-        let effects = self.game.availability_changed(&host);
-        self.perform(Ok(effects), cx);
-        self.computer_turn(cx);
+        self.step(ComputerInput::Availability, cx);
         self.after_change(cx);
     }
 
@@ -159,7 +155,7 @@ impl ComputerPage {
         cx.notify();
         let check = self.engine_checks.start();
         let status = cx.global::<AppCore>().request(calls::EngineStatus {
-            variant: Some(self.game.setup().variant),
+            variant: Some(self.game().setup().variant),
         });
         cx.spawn(async move |this, cx| {
             let ready = matches!(status.await, Ok(status) if status.ready);
@@ -181,20 +177,15 @@ impl ComputerPage {
         self.engine = if ready {
             Engine::Ready
         } else {
-            self.blame_search_failures_on_the_missing_engine();
+            self.step(ComputerInput::EngineMissing, cx);
             Engine::Missing
         };
         self.availability(cx);
     }
 
-    fn blame_search_failures_on_the_missing_engine(&mut self) {
-        self.turns.engine_missing();
-    }
-
     pub(crate) fn try_again(&mut self, cx: &mut Context<Self>) {
-        self.turns.try_again();
         self.error = None;
-        self.computer_turn(cx);
+        self.step(ComputerInput::TryAgain, cx);
         self.changed(cx);
     }
 
@@ -251,7 +242,7 @@ impl PageView for ComputerPage {
         if self.can_takeback() {
             actions.push(Action::TakeBack);
         }
-        if self.game.can_redo() {
+        if self.game().can_redo() {
             actions.push(Action::Redo);
         }
         if self.in_progress() {

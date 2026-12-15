@@ -160,26 +160,112 @@ fn the_speech_model_row_follows_a_download_from_any_window(cx: &mut gpui_kit::Te
 }
 
 #[gpui_kit::test]
+fn the_speech_row_follows_a_job_even_without_a_progress_event(cx: &mut gpui_kit::TestAppContext) {
+    use kchess_contracts::types::{Job, JobDetail, JobId, JobKind, JobOwner, JobPhase, Revised};
+    use kchess_contracts::voice::{Phase, Progress};
+    use kchess_ui_app::core::CoreEvent;
+    let mut settings = open_with(cx, |script| {
+        script.answer::<calls::WatchJobs>(Revised {
+            revision: 1,
+            value: Vec::new(),
+        });
+    });
+    settings.show(Section::Storage);
+    let script = settings.script.clone();
+    let progress = Progress {
+        phase: Phase::Downloading,
+        received: 5,
+        total: Some(10),
+    };
+    let page = settings.page.clone();
+    let job = Job {
+        id: JobId(9),
+        kind: JobKind::VoiceModel,
+        owner: JobOwner::Profile,
+        phase: JobPhase::Running,
+        cancellable: true,
+        done: 5,
+        total: Some(10),
+        detail: Some(JobDetail::VoiceModel(progress.clone())),
+    };
+    settings.app.cx().update(|cx| {
+        script.emit(
+            cx,
+            CoreEvent::JobsRevised(Revised {
+                revision: 2,
+                value: vec![job],
+            }),
+        );
+    });
+    settings.drawn(|_, _| ());
+    let shown = settings
+        .app
+        .cx()
+        .update(|cx| page.read(cx).voice_model.clone())
+        .unwrap();
+    assert_eq!(shown.progress, Some(progress));
+    script.answer::<calls::VoiceModelStatus>(voice_model(true));
+    settings.app.cx().update(|cx| {
+        script.emit(
+            cx,
+            CoreEvent::JobsRevised(Revised {
+                revision: 3,
+                value: Vec::new(),
+            }),
+        );
+    });
+    settings.drawn(|_, _| ());
+    let shown = settings
+        .app
+        .cx()
+        .update(|cx| page.read(cx).voice_model.clone())
+        .unwrap();
+    assert!(shown.installed && !shown.busy);
+}
+
+#[gpui_kit::test]
 fn a_tablebase_download_from_another_window_shows_here_and_app_wide(
     cx: &mut gpui_kit::TestAppContext,
 ) {
-    use kchess_contracts::types::{TablebasePhase, TablebaseProgress};
-    let mut settings = open_with(cx, |_| {});
+    use kchess_contracts::types::{
+        Job, JobDetail, JobId, JobKind, JobOwner, JobPhase, Revised, TablebasePhase,
+        TablebaseProgress,
+    };
+    let mut settings = open_with(cx, |script| {
+        script.answer::<calls::WatchJobs>(Revised {
+            revision: 1,
+            value: Vec::new(),
+        });
+    });
     settings.show(Section::Storage);
     assert!(!settings.shows("storage-tablebases-cancel"));
-    let report = |phase| {
-        kchess_ui_app::core::CoreEvent::TablebaseProgress(TablebaseProgress {
-            phase,
-            received: 500_000_000,
-            total: 1_000_000_000,
-            message: None,
+    let report = |revision, phase, state| {
+        kchess_ui_app::core::CoreEvent::JobsRevised(Revised {
+            revision,
+            value: vec![Job {
+                id: JobId(1),
+                kind: JobKind::TablebaseDownload,
+                owner: JobOwner::Profile,
+                phase: state,
+                cancellable: true,
+                done: 500_000_000,
+                total: Some(1_000_000_000),
+                detail: Some(JobDetail::Tablebases(TablebaseProgress {
+                    phase,
+                    received: 500_000_000,
+                    total: 1_000_000_000,
+                    message: None,
+                })),
+            }],
         })
     };
     let script = settings.script.clone();
-    settings
-        .app
-        .cx()
-        .update(|cx| script.emit(cx, report(TablebasePhase::Downloading)));
+    settings.app.cx().update(|cx| {
+        script.emit(
+            cx,
+            report(2, TablebasePhase::Downloading, JobPhase::Running),
+        )
+    });
     assert!(settings.shows("storage-tablebases-cancel"));
     let line = |settings: &mut super::Settings| {
         settings.app.cx().update(|cx| {
@@ -190,11 +276,16 @@ fn a_tablebase_download_from_another_window_shows_here_and_app_wide(
     };
     let (share, _) = line(&mut settings).expect("the download, app-wide");
     assert_eq!(share, Some(0.5));
+    let asked = script.count::<calls::TablebaseStatus>();
     settings
         .app
         .cx()
-        .update(|cx| script.emit(cx, report(TablebasePhase::Done)));
+        .update(|cx| script.emit(cx, report(3, TablebasePhase::Done, JobPhase::Finished)));
     assert_eq!(line(&mut settings), None);
+    assert!(
+        script.count::<calls::TablebaseStatus>() > asked,
+        "what is now installed is read again"
+    );
 }
 
 fn downloads<R>(

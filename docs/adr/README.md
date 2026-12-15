@@ -781,3 +781,9 @@ the old one's status `Superseded by NNNN`.
 | [0928](0928-a-client-joining-a-live-game-starts-no-recovery.md) | A client joining a live game starts no recovery |
 | [0929](0929-the-computers-turn-is-planned-in-the-domain.md) | The computer's turn is planned in the domain |
 | [0930](0930-the-core-runs-the-online-game-and-windows-only-show-it.md) | The core runs the online game and windows only show it |
+| [0931](0931-a-saved-document-is-checked-by-its-content.md) | A saved document is checked by its content, and a repeated save is accepted |
+| [0932](0932-the-computer-game-runs-in-a-controller.md) | The computer game runs in a controller, and only its own search can answer it |
+| [0933](0933-pages-keep-drawing-and-the-games-crate-keeps-rules-of-a-session.md) | A page draws a session; what the session does lives in kchess-games |
+| [0934](0934-upgrade-steps-keep-the-order-they-shipped-in.md) | Upgrade steps keep the order they shipped in |
+| [0935](0935-client-queues-reserve-recovery-and-cancellation.md) | Client queues reserve recovery and cancellation |
+| [0936](0936-live-moves-and-subscriptions-survive-delayed-replies.md) | Live moves and subscriptions survive delayed replies |

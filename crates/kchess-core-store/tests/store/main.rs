@@ -11,3 +11,4 @@ mod store_accounts;
 mod store_games;
 mod store_insights;
 mod store_library_scale;
+mod store_profiles;

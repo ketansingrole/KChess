@@ -4,3 +4,6 @@ crates/*/tests/wire/** text eol=lf
 
 # The wire schema is part of the protocol fingerprint and compared line by line.
 crates/kchess-contracts/wire_schema.json text eol=lf
+
+# The sample profiles of earlier releases are read back as those releases wrote them.
+crates/kchess-core-store/tests/fixtures/profiles/*.sql text eol=lf

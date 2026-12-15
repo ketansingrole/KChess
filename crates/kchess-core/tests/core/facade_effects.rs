@@ -35,6 +35,9 @@ async fn cleared_runs_and_a_removed_game_are_gone() {
         "finished": false, "setup": { "variant": "standard", "fen": START },
         "moves": ["e2e4"],
     });
+    core.close().await;
+    drop(core);
+    let core = open(&dir, "http://127.0.0.1:9");
     core.call("saveArchivedGame", vec![game]).await.unwrap();
     let games = || async {
         core.call("library", vec![]).await.unwrap()["games"]

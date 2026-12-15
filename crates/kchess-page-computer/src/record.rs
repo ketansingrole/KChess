@@ -3,7 +3,7 @@ use kchess_ui::text;
 
 impl Steps for ComputerPage {
     fn steps(&self, _: &App) -> Option<(usize, usize)> {
-        Some((self.ply(), self.game.moves().len()))
+        Some((self.ply(), self.game().moves().len()))
     }
 
     fn step_to(&mut self, ply: usize, _: &mut Window, cx: &mut Context<Self>) {
@@ -21,7 +21,7 @@ impl Resumes for ComputerPage {
     }
 
     fn snapshot(&mut self, _: &mut Context<Self>) -> SessionDocument {
-        SessionDocument::Computer(self.game.session(self.host().now))
+        SessionDocument::Computer(self.game().session(self.host().now))
     }
 
     fn resume(&mut self, saved: Option<Sessions>, window: &mut Window, cx: &mut Context<Self>) {
@@ -30,7 +30,7 @@ impl Resumes for ComputerPage {
                 match ComputerGame::resume(Some(game.into()), &self.host()) {
                     Ok(game) => {
                         self.end_sound = crate::sound::EndSound::opened(game.over());
-                        self.game = game;
+                        self.session = new_session(game);
                     }
                     Err(cause) => {
                         self.log_warn(&text::computer::the_saved_game_could_not_be(&cause))
@@ -42,14 +42,14 @@ impl Resumes for ComputerPage {
         }
         self.select_level(window, cx);
         self.after_change(cx);
-        self.computer_turn(cx);
+        self.step(ComputerInput::Resumed, cx);
     }
 }
 
 impl ComputerPage {
     pub(crate) fn keep_history(&mut self, identity: Option<Identity>, cx: &mut Context<Self>) {
-        let source = self.game.archive_snapshot();
-        let has_play = !self.game.moves().is_empty();
+        let source = self.game().archive_snapshot();
+        let has_play = !self.game().moves().is_empty();
         self.history = Some(HistoryPlace::new(
             HistoryKind::Computer,
             identity,
@@ -64,14 +64,14 @@ impl ComputerPage {
         let user = self.user_color();
         let (white, black) = computer::players(user, engine);
         let mut game = PlayedGame::new(
-            self.game.setup().clone(),
-            self.game.moves().to_vec(),
+            self.game().setup().clone(),
+            self.game().moves().to_vec(),
             self.orientation(),
             white,
             black,
         );
         game.ply = Some(self.ply());
-        game.result = self.game.outcome();
+        game.result = self.game().outcome();
         game.player = Some(user);
         game
     }
@@ -82,7 +82,7 @@ impl ComputerPage {
 
     #[doc(hidden)]
     pub fn opponent_name(&self) -> SharedString {
-        match self.game.opponent() {
+        match self.game().opponent() {
             Opponent::Player(sparring) => sparring.player.into(),
             Opponent::People(band) => human::name(band).into(),
             Opponent::Engine => text::computer::STOCKFISH.text(),
@@ -91,19 +91,18 @@ impl ComputerPage {
 
     #[doc(hidden)]
     pub fn opponent(&self) -> Opponent {
-        self.game.opponent()
+        self.game().opponent()
     }
 
     #[doc(hidden)]
     pub fn out_of_their_games(&self) -> Option<bool> {
-        self.game.opponent().sparring()?;
-        Some(self.turns.out_of_their_games(self.moves().len()))
+        self.session.out_of_their_games()
     }
 
     pub(crate) fn review_game(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let level =
-            || text::computer::stockfish_3(text::said(&engine_levels::label(self.game.level())));
-        let engine = match self.game.opponent() {
+            || text::computer::stockfish_3(text::said(&engine_levels::label(self.game().level())));
+        let engine = match self.game().opponent() {
             Opponent::Player(sparring) => text::computer::as_text(level(), &sparring.player),
             Opponent::People(band) => human::name(band),
             Opponent::Engine => level(),

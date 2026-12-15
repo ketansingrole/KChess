@@ -32,7 +32,6 @@ mod computer_practice;
 mod document;
 mod edits;
 mod engine;
-mod evaluations;
 mod follow;
 mod import;
 mod input;
@@ -145,6 +144,7 @@ use gpui_kit::component::{Disableable as _, IndexPath, Sizable as _, WindowExt a
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use kchess_contracts::{CoreError, Level};
+use kchess_games::analysis::{AnalysisEngine, CloudLookup};
 use kchess_ui::direction::h_flex;
 use shakmaty::{Color, Square};
 
@@ -266,14 +266,9 @@ pub struct AnalysisPage {
     importing: Option<u64>,
     import_turn: u64,
     attached: bool,
-    engine_ready: Option<bool>,
-    engine_identity: Option<String>,
-    lichess_engine: Option<kchess_contracts::types::LichessEngineChoice>,
-    evaluations: evaluations::Evaluations,
+    engine: AnalysisEngine,
     search: crate::position_engine::PositionEngine,
-    cloud: Option<kchess_contracts::types::CloudEval>,
-    cloud_busy: bool,
-    cloud_error: Option<Said>,
+    cloud: CloudLookup,
     cloud_task: Option<Task<()>>,
     novelty: novelty::Novelty,
     saver: SessionSaver<AnalysisPage>,
@@ -431,14 +426,9 @@ impl AnalysisPage {
             importing: None,
             import_turn: 0,
             attached: false,
-            engine_ready: None,
-            engine_identity: None,
-            lichess_engine: None,
-            evaluations: evaluations::Evaluations::new(EVALUATIONS_KEPT),
+            engine: AnalysisEngine::new(EVALUATIONS_KEPT),
             search: Default::default(),
-            cloud: None,
-            cloud_busy: false,
-            cloud_error: None,
+            cloud: CloudLookup::default(),
             cloud_task: None,
             novelty: Default::default(),
             saver: SessionSaver::start(SessionKind::Analysis, &[], window, cx),

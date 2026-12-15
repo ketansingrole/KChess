@@ -25,7 +25,8 @@ use kchess_contracts::said::Said;
 use kchess_contracts::types::{
     TvChannel, UserPresence, WatchPhase, WatchPlayer, WatchTarget, WatchTargetFields,
 };
-use std::time::Duration;
+use kchess_games::watch::Feed;
+use std::time::{Duration, Instant};
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{Disableable as _, Sizable as _, v_flex};
@@ -126,15 +127,12 @@ pub struct WatchPage {
     tab: Tab,
     channels: Vec<TvChannel>,
     target: Option<Target>,
-    phase: Option<WatchPhase>,
     failure: Option<ErrorKind>,
     error: Option<Said>,
     channels_error: Option<Said>,
     channel_reads: Epoch,
-    session: Option<u64>,
-    round_session: Option<u64>,
-    pending: Option<Pending>,
-    early: Vec<CoreEvent>,
+    watching: Feed<CoreEvent>,
+    watching_round: Feed<CoreEvent>,
     epoch: Epoch,
     feed_started: Option<FeedStarted>,
     live: Live,

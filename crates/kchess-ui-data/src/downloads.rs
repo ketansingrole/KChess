@@ -1,6 +1,6 @@
 use gpui_kit::*;
 use kchess_contracts::types::{
-    Job, JobId, JobKind, ProfileArea, TablebasePhase, TablebaseProgress,
+    Job, JobDetail, JobId, JobKind, ProfileArea, TablebasePhase, TablebaseProgress,
 };
 use kchess_contracts::voice::{Phase, Progress};
 
@@ -35,17 +35,16 @@ pub fn handle(cx: &mut App) -> Entity<Downloads> {
         running: Running::default(),
         _jobs: follow_jobs(cx),
         _speech_changed: speech_changed(cx),
-        _heard: cx.subscribe(&events, |this, _, event: &ClientEvent, cx| match event {
-            ClientEvent::Event(CoreEvent::TablebaseProgress(progress)) => {
-                this.heard_tablebases(progress, cx)
-            }
-            ClientEvent::Event(CoreEvent::VoiceModelProgress(progress)) => {
+        _heard: cx.subscribe(&events, |this, _, event: &ClientEvent, cx| {
+            if let ClientEvent::Event(CoreEvent::VoiceModelProgress(progress)) = event {
                 this.heard_speech(progress, cx)
             }
-            _ => {}
         }),
     });
     cx.set_global(DownloadsHandle(downloads.clone()));
+    if let Some(jobs) = kchess_ui_app::jobs::jobs(cx) {
+        downloads.update(cx, |downloads, cx| downloads.read_jobs(jobs, cx));
+    }
     downloads
 }
 
@@ -66,11 +65,6 @@ impl Downloads {
 
     pub fn tablebases_ended(&mut self, cx: &mut Context<Self>) {
         self.tablebases = None;
-        cx.notify();
-    }
-
-    fn heard_tablebases(&mut self, progress: &TablebaseProgress, cx: &mut Context<Self>) {
-        self.tablebases = (!progress.phase.is_terminal()).then(|| progress.clone());
         cx.notify();
     }
 
@@ -120,20 +114,29 @@ struct Running {
 
 fn follow_jobs(cx: &mut Context<Downloads>) -> Option<Subscription> {
     let jobs = kchess_ui_app::jobs::jobs(cx)?;
-    Some(cx.observe(&jobs, |downloads, jobs, cx| {
-        let running = jobs.read(cx).running().cloned().collect::<Vec<_>>();
-        downloads.jobs_changed(&running, cx)
-    }))
+    Some(cx.observe(&jobs, Downloads::read_jobs))
 }
 
 impl Downloads {
+    fn read_jobs(&mut self, jobs: Entity<kchess_ui_app::jobs::Jobs>, cx: &mut Context<Self>) {
+        let running = jobs.read(cx).running().cloned().collect::<Vec<_>>();
+        self.jobs_changed(&running, cx);
+    }
+
     fn jobs_changed(&mut self, running: &[Job], cx: &mut Context<Self>) {
         let running = |kind| running.iter().find(|job| job.kind == kind);
         match running(JobKind::TablebaseDownload) {
             Some(job) => {
                 self.running.tablebases = Some(job.id);
-                if self.tablebases.is_none() {
-                    self.tablebases_started(job.done, job.total.unwrap_or(0), cx);
+                match &job.detail {
+                    Some(JobDetail::Tablebases(progress)) if !progress.phase.is_terminal() => {
+                        self.tablebases = Some(progress.clone());
+                        cx.notify();
+                    }
+                    _ if self.tablebases.is_none() => {
+                        self.tablebases_started(job.done, job.total.unwrap_or(0), cx);
+                    }
+                    _ => {}
                 }
             }
             None => {
@@ -143,7 +146,12 @@ impl Downloads {
             }
         }
         match running(JobKind::VoiceModel) {
-            Some(job) => self.running.speech = Some(job.id),
+            Some(job) => {
+                self.running.speech = Some(job.id);
+                if let Some(JobDetail::VoiceModel(progress)) = &job.detail {
+                    self.heard_speech(progress, cx);
+                }
+            }
             None => {
                 if self.running.speech.take().is_some() {
                     self.speech_ended(cx);
@@ -198,7 +206,10 @@ mod tests {
     use gpui_kit::TestAppContext;
     use kchess_contracts::CoreEvent;
     use kchess_contracts::calls;
-    use kchess_contracts::types::{Job, JobId, JobKind, JobOwner, JobPhase, Revised};
+    use kchess_contracts::types::{
+        Job, JobDetail, JobId, JobKind, JobOwner, JobPhase, Revised, TablebasePhase,
+        TablebaseProgress,
+    };
     use kchess_contracts::voice::{Phase, Progress};
     use kchess_ui_app::scripted::Script;
 
@@ -213,6 +224,7 @@ mod tests {
             cancellable: true,
             done,
             total,
+            detail: None,
         }
     }
 
@@ -286,18 +298,21 @@ mod tests {
             Some(1000),
         );
         let script = started(cx, vec![running]);
-        cx.update(|cx| {
-            script.emit(
-                cx,
-                CoreEvent::TablebaseProgress(kchess_contracts::types::TablebaseProgress {
-                    phase: kchess_contracts::types::TablebasePhase::Downloading,
-                    received: 500,
-                    total: 1000,
-                    message: None,
-                }),
+        let further = Job {
+            detail: Some(JobDetail::Tablebases(TablebaseProgress {
+                phase: TablebasePhase::Downloading,
+                received: 500,
+                total: 1000,
+                message: None,
+            })),
+            ..job(
+                JobKind::TablebaseDownload,
+                JobPhase::Running,
+                500,
+                Some(1000),
             )
-        });
-        cx.run_until_parked();
+        };
+        revised(cx, &script, 2, vec![further]);
         assert_eq!(tablebases(cx), Some(Some(0.5)));
         script.answer::<calls::WatchJobs>(Revised {
             revision: 5,
@@ -323,6 +338,41 @@ mod tests {
         });
         revised(cx, &script, 2, vec![]);
         assert_eq!(tablebases(cx), Some(Some(0.)));
+    }
+
+    #[gpui_kit::test]
+    fn a_late_download_observer_reads_the_current_jobs(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            let script = kchess_ui_app::scripted::start(cx);
+            script.answer::<calls::WatchJobs>(Revised {
+                revision: 1,
+                value: vec![job(
+                    JobKind::TablebaseDownload,
+                    JobPhase::Running,
+                    20,
+                    Some(100),
+                )],
+            });
+            kchess_ui_app::jobs::init(cx);
+        });
+        cx.run_until_parked();
+        assert_eq!(tablebases(cx), Some(Some(0.2)));
+    }
+
+    #[gpui_kit::test]
+    fn a_window_opened_while_the_speech_model_is_prepared_says_so(cx: &mut TestAppContext) {
+        let preparing = Job {
+            detail: Some(JobDetail::VoiceModel(Progress {
+                phase: Phase::Preparing,
+                received: 100,
+                total: Some(100),
+            })),
+            ..job(JobKind::VoiceModel, JobPhase::Running, 100, Some(100))
+        };
+        started(cx, vec![preparing]);
+        let phase = cx.update(|cx| handle(cx).read(cx).speech().map(|speech| speech.phase));
+        assert_eq!(phase, Some(Phase::Preparing));
     }
 
     #[gpui_kit::test]

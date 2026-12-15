@@ -1,7 +1,9 @@
 use std::time::Duration;
 
 use kchess_contracts::CoreError;
-use kchess_contracts::types::{JobKind, JobOwner, JobPhase};
+use kchess_contracts::types::{
+    GameDbPhase, GameDbProgress, JobDetail, JobKind, JobOwner, JobPhase,
+};
 
 use super::{Jobs, Retention};
 
@@ -310,4 +312,39 @@ async fn a_dropped_ticket_wakes_whoever_waits_for_its_cancel() {
     tokio::time::timeout(Duration::from_secs(1), stopped)
         .await
         .expect("the wait ends with the ticket");
+}
+
+#[test]
+fn progress_describes_the_running_job_and_not_one_waiting_or_refused_after_it() {
+    let jobs = Jobs::default();
+    let running = jobs.admit(JobKind::GameDownload, JobOwner::Profile);
+    running.start();
+    let later = jobs.admit(JobKind::GameImport, JobOwner::Profile);
+    let other = jobs.admit(JobKind::PuzzleDbDownload, JobOwner::Profile);
+    other.start();
+    let detail = JobDetail::GameDb(GameDbProgress {
+        phase: GameDbPhase::Indexing,
+        database: "master".into(),
+        games: 12,
+        skipped: 1,
+        bytes: 300,
+        total_bytes: Some(400),
+        month: None,
+        message: None,
+    });
+    jobs.describe(&detail);
+    later.start();
+    jobs.describe(&detail);
+    for job in jobs.snapshot().value {
+        let described = job.id == running.id();
+        assert_eq!(job.detail.is_some(), described, "{job:?}");
+        assert_eq!((job.done, job.total) == (300, Some(400)), described);
+    }
+    let before = jobs.snapshot().revision;
+    jobs.describe(&detail);
+    assert_eq!(
+        jobs.snapshot().revision,
+        before,
+        "nothing new, nothing said"
+    );
 }

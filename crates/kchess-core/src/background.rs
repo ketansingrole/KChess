@@ -5,7 +5,6 @@ use kchess_contracts::types::{JobKind, JobOwner};
 
 use crate::admission::Class;
 use crate::core::Core;
-use crate::jobs::Reporter;
 
 pub(crate) struct Run<S, D> {
     pub(crate) kind: JobKind,
@@ -17,7 +16,7 @@ impl Core {
     pub(crate) async fn run_job<T, S, D, W>(
         &self,
         run: Run<S, D>,
-        work: impl FnOnce(Reporter) -> W,
+        work: impl FnOnce() -> W,
     ) -> Result<T>
     where
         S: FnOnce(),
@@ -30,7 +29,7 @@ impl Core {
             ticket.finish(&Err(aborted.clone()));
             return Err(aborted);
         };
-        let work = work(ticket.reporter());
+        let work = work();
         tokio::pin!(work);
         let outcome = tokio::select! {
             outcome = &mut work => outcome,

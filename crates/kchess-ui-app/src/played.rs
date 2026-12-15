@@ -51,6 +51,7 @@ pub fn init(library: &Library, cx: &mut App) {
         failing: false,
         outcomes,
         read: std::collections::BTreeMap::new(),
+        in_doubt: std::collections::BTreeMap::new(),
     };
     let writes = Writer::start(
         saving,
@@ -100,12 +101,14 @@ struct Saving {
     failing: bool,
     outcomes: mpsc::UnboundedSender<Option<String>>,
     read: std::collections::BTreeMap<&'static str, Option<SessionDocument>>,
+    in_doubt: std::collections::BTreeMap<&'static str, Vec<SessionDocument>>,
 }
 
 impl Saving {
     async fn send(&mut self, write: Write) {
         let based_on = match &write {
             Write::Read(kind, read) => {
+                self.in_doubt.remove(kind.as_str());
                 match read {
                     Some(session) => self.read.insert(kind.as_str(), session.clone()),
                     None => self.read.remove(kind.as_str()),
@@ -118,7 +121,27 @@ impl Saving {
                 .map(|session| SessionBase::of(session.as_ref())),
             _ => None,
         };
-        let result = send(&self.core, &write, based_on).await;
+        let checked = based_on.is_some();
+        let mut result = send(&self.core, &write, based_on).await;
+        if let Write::Session(kind, session) = &write {
+            let in_doubt = self.in_doubt.remove(kind.as_str()).unwrap_or_default();
+            for written in in_doubt.iter().rev().filter(|_| checked) {
+                if !result.as_ref().is_err_and(crate::studies::is_stale) {
+                    break;
+                }
+                result = send(&self.core, &write, Some(SessionBase::of(Some(written)))).await;
+            }
+            match &result {
+                Err(cause) if cause.may_have_been_done() => {
+                    let written = in_doubt.into_iter().chain([session.clone()]);
+                    self.in_doubt.insert(kind.as_str(), written.collect());
+                }
+                Err(cause) if !crate::studies::is_stale(cause) => {
+                    self.in_doubt.insert(kind.as_str(), in_doubt);
+                }
+                _ => {}
+            }
+        }
         if let (Ok(()), Write::Session(kind, session)) = (&result, &write)
             && let Some(read) = self.read.get_mut(kind.as_str())
         {
@@ -276,5 +299,80 @@ impl PlayedGames {
             }
         })
         .detach();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use gpui_kit::TestAppContext;
+    use kchess_contracts::calls;
+    use kchess_contracts::types::{SessionDocument, SessionKind};
+    use kchess_contracts::{CoreError, ErrorKind};
+    use kchess_domain::games::local::LocalGame;
+
+    use super::{Saving, Write};
+    use crate::writer::Store as _;
+
+    fn session(moves: &[&str]) -> SessionDocument {
+        let mut game = LocalGame::resume(None, 0.).expect("a new game");
+        for uci in moves {
+            game.play(uci, 1.);
+        }
+        SessionDocument::Local(game.session(9.))
+    }
+
+    #[gpui_kit::test]
+    fn a_game_goes_on_after_a_save_whose_answer_was_lost(cx: &mut TestAppContext) {
+        let script = cx.update(|cx| {
+            gpui_kit::init(cx);
+            crate::scripted::start(cx)
+        });
+        let stored: Arc<Mutex<Option<SessionDocument>>> = Arc::default();
+        let lost = Arc::new(Mutex::new(true));
+        script.on::<calls::SaveSession>({
+            let (stored, lost) = (Arc::clone(&stored), Arc::clone(&lost));
+            move |call| {
+                let mut stored = stored.lock().unwrap();
+                let base = call.based_on.clone().expect("a base").session;
+                if base != *stored && stored.as_ref() != Some(&call.session) {
+                    return Err(
+                        CoreError::new(kchess_contracts::said::READ).with_kind(ErrorKind::Conflict)
+                    );
+                }
+                *stored = Some(call.session.clone());
+                if *lost.lock().unwrap() {
+                    return Err(
+                        CoreError::new(kchess_contracts::said::READ).with_kind(ErrorKind::Offline)
+                    );
+                }
+                Ok(())
+            }
+        });
+        let core = cx.update(|cx| cx.global::<crate::core::AppCore>().clone());
+        let (outcomes, _heard) = futures::channel::mpsc::unbounded();
+        let mut saving = Saving {
+            core,
+            refused: Vec::new(),
+            failing: false,
+            outcomes,
+            read: Default::default(),
+            in_doubt: Default::default(),
+        };
+        let kind = SessionKind::Local;
+        let last = session(&["e2e4", "e7e5", "g1f3"]);
+        let expected = last.clone();
+        let left = cx.foreground_executor().block_test(async move {
+            saving.write(Write::Read(kind, Some(None))).await;
+            for moves in [&["e2e4"][..], &["e2e4", "e7e5"]] {
+                saving.write(Write::Session(kind, session(moves))).await;
+            }
+            *lost.lock().unwrap() = false;
+            saving.write(Write::Session(kind, last)).await;
+            saving.flush(false).await
+        });
+        assert_eq!(left, Ok(()));
+        assert_eq!(*stored.lock().unwrap(), Some(expected));
     }
 }

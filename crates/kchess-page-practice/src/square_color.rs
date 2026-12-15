@@ -132,7 +132,7 @@ impl SquareColors {
     }
 
     fn answer(&mut self, color: &str, cx: &mut Context<Self>) {
-        if !self.run.running() {
+        if !self.run.takes_answers() {
             return;
         }
         let correct = square_color(&self.square) == color;
@@ -218,7 +218,7 @@ impl Render for SquareColors {
                     .large()
                     .flex_1()
                     .icon(icon("play"))
-                    .label(if self.run.stage == Stage::Over {
+                    .label(if self.run.stage() == Stage::Over {
                         text::practice::PLAY_AGAIN
                     } else {
                         text::practice::START
@@ -284,16 +284,16 @@ impl SquareColors {
     fn render_stage(&self, palette: &Palette) -> Vec<AnyElement> {
         let best = self.run.best("standard");
         let muted = |text: String| div().text_color(palette.text_muted).child(text);
-        match self.run.stage {
+        match self.run.stage() {
             Stage::Running => vec![
                 div()
                     .text_heading()
-                    .text_color(if self.run.clock.low() {
+                    .text_color(if self.run.low() {
                         palette.loss
                     } else {
                         palette.text_muted
                     })
-                    .child(self.run.clock.text())
+                    .child(self.run.clock())
                     .into_any_element(),
                 div()
                     .id("square-prompt")
@@ -315,7 +315,7 @@ impl SquareColors {
                     .child(text::practice::correct(self.tally.score))
                     .into_any_element(),
                 muted(text::practice::accuracy(self.tally.accuracy())).into_any_element(),
-                if self.run.is_best {
+                if self.run.is_best() {
                     div()
                         .text_color(palette.success)
                         .child(text::practice::NEW_PERSONAL_BEST)

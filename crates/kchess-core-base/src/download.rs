@@ -319,7 +319,20 @@ impl Resumable {
             let Ok(response) = request.send().await else {
                 continue;
             };
-            if response.status() != StatusCode::PARTIAL_CONTENT {
+            let header = if validator.starts_with('"') {
+                ETAG
+            } else {
+                LAST_MODIFIED
+            };
+            if response.status() != StatusCode::PARTIAL_CONTENT
+                || response
+                    .headers()
+                    .get(header)
+                    .is_some_and(|value| value.as_bytes() != validator.as_bytes())
+                || response
+                    .headers()
+                    .contains_key(reqwest::header::CONTENT_ENCODING)
+            {
                 return false;
             }
             let expected = format!("bytes {}-{}/{length}", self.received, length - 1);
@@ -361,6 +374,7 @@ mod tests {
     #[derive(Clone, Copy, PartialEq)]
     enum Serve {
         HalfThenDrop,
+        Changed,
         Whole,
         Unavailable,
     }
@@ -382,7 +396,14 @@ mod tests {
             let mut headers = Vec::new();
             if ranges {
                 headers.push(("Accept-Ranges", "bytes"));
-                headers.push(("ETag", "\"v1\""));
+                headers.push((
+                    "ETag",
+                    if serve == Serve::Changed {
+                        "\"v2\""
+                    } else {
+                        "\"v1\""
+                    },
+                ));
             }
             let (status, from) = match (start, serve) {
                 (_, Serve::Unavailable) => return Reply::Bytes(503, Vec::new(), Vec::new()),
@@ -429,6 +450,14 @@ mod tests {
                 Err(error) => return (Err(error), body.resumed()),
             }
         }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_partial_response_with_a_changed_validator_cannot_extend_the_download() {
+        let fixture = fixture(file(), vec![Serve::HalfThenDrop, Serve::Changed], true).await;
+        let (bytes, resumed) = read_all(&fixture).await;
+        assert!(bytes.is_err());
+        assert_eq!(resumed, 1);
     }
 
     #[tokio::test(start_paused = true)]
