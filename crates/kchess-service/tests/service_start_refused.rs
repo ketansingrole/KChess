@@ -10,6 +10,9 @@ use std::time::{Duration, Instant};
 use kchess_service::{
     Capability, ConnectError, Hello, Start, connect_or_start, connect_or_start_within,
 };
+use support::Cores;
+
+mod support;
 
 fn window() -> Hello {
     Hello {
@@ -43,9 +46,11 @@ fn failure(started: Result<impl Sized, ConnectError>) -> String {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_core_that_cannot_start_says_why_at_once_and_one_held_elsewhere_waits_for_it() {
     let runtime = tempfile::tempdir().expect("runtime");
-
     let folder = tempfile::tempdir().expect("folder");
     let not_a_folder = folder.path().join("profile");
+    let profile = tempfile::tempdir().expect("profile");
+    let _cores = Cores::of([not_a_folder.as_path(), profile.path()]);
+
     std::fs::write(&not_a_folder, b"a file").expect("a file");
     let asked = Instant::now();
     let message = failure(connect_or_start(&not_a_folder, &window(), &start(runtime.path())).await);
@@ -59,7 +64,6 @@ async fn a_core_that_cannot_start_says_why_at_once_and_one_held_elsewhere_waits_
         asked.elapsed()
     );
 
-    let profile = tempfile::tempdir().expect("profile");
     let held = hold_profile(profile.path());
     let asked = Instant::now();
     let message = failure(
@@ -95,6 +99,7 @@ async fn a_core_that_cannot_start_says_why_at_once_and_one_held_elsewhere_waits_
 async fn a_start_too_slow_to_report_names_the_core_holding_the_profile() {
     let runtime = tempfile::tempdir().expect("runtime");
     let profile = tempfile::tempdir().expect("profile");
+    let _cores = Cores::of([profile.path()]);
     let _held = hold_profile(profile.path());
     let message = failure(
         connect_or_start_within(
