@@ -1055,7 +1055,12 @@ fn a_push_of_an_untagged_version_is_a_release_commit() {
 }
 
 #[cfg(unix)]
-fn macos_decision(head_ref: &str, number: &str, labels: Option<&str>, scope: Option<bool>) -> String {
+fn macos_decision(
+    head_ref: &str,
+    number: &str,
+    labels: Option<&str>,
+    scope: Option<bool>,
+) -> String {
     let text =
         std::fs::read_to_string(crate::util::root().join(".github/workflows/ci.yml")).unwrap();
     let workflow = &yaml_rust2::YamlLoader::load_from_str(&text).unwrap()[0];
@@ -1099,7 +1104,14 @@ fn macos_decision(head_ref: &str, number: &str, labels: Option<&str>, scope: Opt
         .current_dir(run.path())
         .env("PATH", path)
         .env("GH_REPO", "owner/kchess")
-        .env("PR", if number.is_empty() && head_ref.is_empty() { "false" } else { "true" })
+        .env(
+            "PR",
+            if number.is_empty() && head_ref.is_empty() {
+                "false"
+            } else {
+                "true"
+            },
+        )
         .env("BASE", "base")
         .env("HEAD_REF", head_ref)
         .env("NUMBER", number)
@@ -1161,7 +1173,10 @@ fn main_tests_nothing_again_that_the_merge_queue_tested() {
                 .iter()
                 .position(|step| step["id"].as_str() == Some(id))
                 .unwrap();
-            assert!(restored < decided, "{job}: `{id}` is read before it is restored");
+            assert!(
+                restored < decided,
+                "{job}: `{id}` is read before it is restored"
+            );
         }
         let ungated: Vec<&str> = steps[decided + 1..]
             .iter()
@@ -1209,7 +1224,12 @@ fn main_tests_nothing_again_that_the_merge_queue_tested() {
         .iter()
         .find(|step| step["id"].as_str() == Some("tree"))
         .unwrap();
-    assert!(tree["run"].as_str().unwrap().contains("git rev-parse 'HEAD^{tree}'"));
+    assert!(
+        tree["run"]
+            .as_str()
+            .unwrap()
+            .contains("git rev-parse 'HEAD^{tree}'")
+    );
     let queue_only = tree["if"].as_str().unwrap();
     for condition in [
         "startsWith(github.head_ref, 'mergify/merge-queue/')",
@@ -1236,7 +1256,10 @@ fn every_macos_job_of_ci_waits_for_the_merge_queue() {
             .as_str()
             .is_some_and(|when| when.contains("github.event_name == 'schedule'"));
         assert!(
-            !job["runs-on"].as_str().unwrap_or_default().contains("macos"),
+            !job["runs-on"]
+                .as_str()
+                .unwrap_or_default()
+                .contains("macos"),
             "{name} names its macOS runner outside a matrix"
         );
         if on_macos && !nightly {
