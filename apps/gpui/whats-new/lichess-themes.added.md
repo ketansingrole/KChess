@@ -1,1 +1,1 @@
-Settings has 12 more board themes and four more piece sets from Lichess: Firi, Kiwen-suwi, Kosal and Shapes. Sound theme switches the game sounds to Piano, NES, SFX or Futuristic; Standard stays as it was.
+Hamidreza Bayat contributed 12 more Lichess board themes, the Firi, Kiwen-suwi, Kosal and Shapes piece sets, and a Sound theme setting with Piano, NES, SFX and Futuristic sounds. Standard stays the default.
