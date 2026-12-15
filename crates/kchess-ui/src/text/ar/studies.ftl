@@ -62,6 +62,7 @@ studies-kchess-analysis = تحليل KChess
 studies-created-a-private-study-with = أُنشئت دراسة خاصة بـ«{ $chapter_name }»
 studies-added-as-a-chapter = أُضيف «{ $chapter_name }» فصلاً
 studies-could-not-send-to-lichess = تعذّر الإرسال إلى Lichess
+studies-made-the-study-without-this-board = أنشأ Lichess الدراسة «{ $chapter_name }» دون هذه الرقعة. أرسل مرة أخرى لإضافتها إليها.
 studies-send-the-analysis-board-to = إرسال لوحة التحليل إلى
 studies-send = إرسال
 studies-edited-2 = عُدّلت { $at }

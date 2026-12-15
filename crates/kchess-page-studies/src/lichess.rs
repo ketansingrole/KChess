@@ -42,6 +42,7 @@ pub(crate) struct LichessTab {
     pub(crate) entries: HashMap<String, Entry>,
     pub(crate) busy: bool,
     message: String,
+    made: Option<(String, LichessStudy)>,
     target: Entity<SelectState<Vec<Choice>>>,
     account_select: Entity<SelectState<Vec<Choice>>>,
 }
@@ -80,6 +81,7 @@ pub(crate) fn new_tab(
             entries: HashMap::new(),
             busy: false,
             message: String::new(),
+            made: None,
             target,
             account_select,
         },
@@ -172,14 +174,28 @@ impl StudiesPage {
     }
 
     pub(crate) fn sync_targets(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let mut targets = vec![Choice::new(NEW_STUDY, text::studies::A_NEW_PRIVATE_STUDY)];
-        if let Some(items) = self.entry().and_then(|entry| entry.items.clone()) {
-            targets.extend(
-                items
-                    .iter()
-                    .map(|study| Choice::new(study.id.clone(), study.name.clone())),
-            );
+        let mut items = self
+            .entry()
+            .and_then(|entry| entry.items.clone())
+            .unwrap_or_default();
+        let account = self.lichess.account.to_lowercase();
+        let listed = self.lichess.made.as_ref().is_some_and(|(owner, made)| {
+            *owner == account && items.iter().any(|study| study.id == made.id)
+        });
+        if listed {
+            self.lichess.made = None;
         }
+        if let Some((owner, made)) = &self.lichess.made
+            && *owner == account
+        {
+            items.insert(0, made.clone());
+        }
+        let mut targets = vec![Choice::new(NEW_STUDY, text::studies::A_NEW_PRIVATE_STUDY)];
+        targets.extend(
+            items
+                .iter()
+                .map(|study| Choice::new(study.id.clone(), study.name.clone())),
+        );
         self.lichess
             .target
             .update(cx, |state, cx| state.set_items(targets, window, cx));
@@ -524,15 +540,27 @@ impl StudiesPage {
                 match result {
                     Ok(Reply::NeedsReconnect) => ask_study_permission(&account, window, cx),
                     Ok(Reply::Done(StudyExport {
-                        unfinished: Some(unfinished),
-                        ..
+                        id,
+                        unfinished: Some(_),
                     })) => {
                         kchess_ui_app::notifications::error(
                             Some(text::studies::COULD_NOT_SEND_TO_LICHESS.as_str()),
-                            text::said(&unfinished),
+                            text::studies::made_the_study_without_this_board(&chapter_name),
                             window,
                             cx,
                         );
+                        this.lichess.made = Some((
+                            account.to_lowercase(),
+                            LichessStudy {
+                                id: id.clone(),
+                                name: chapter_name.clone(),
+                                updated_at: 0,
+                            },
+                        ));
+                        this.sync_targets(window, cx);
+                        this.lichess.target.update(cx, |state, cx| {
+                            state.set_selected_value(&SharedString::from(id), window, cx)
+                        });
                         this.load_lichess(true, window, cx);
                     }
                     Ok(Reply::Done(_)) => {
