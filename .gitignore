@@ -45,10 +45,12 @@ latest*.yml
 .ai/
 .aider/
 .claude/*
-# The project's shared Claude Code settings (its permission rules); settings.local.json stays local.
+# The project's shared Claude Code settings (its permission rules and hooks); settings.local.json stays local.
 !.claude/settings.json
 # The project's shared skills (/delete-comment).
 !.claude/skills/
+# The SessionStart hook that installs what cloud sessions need to build and test.
+!.claude/hooks/
 .codex/
 .commandcode/
 .copilot/
