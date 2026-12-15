@@ -1,0 +1,15 @@
+# What GitHub lists under a release's notes (`gh release create --generate-notes`, which
+# `cargo xtask attach-draft-release` passes): every merged pull request from someone outside the
+# project, with its author and number, and GitHub's New Contributors list. The maintainer's own and
+# the bots' pull requests are left out; the player-facing notes above them already cover what
+# changed. Docs: https://docs.github.com/repositories/releasing-projects-on-github/automatically-generated-release-notes
+changelog:
+  exclude:
+    authors:
+      - ketansingrole
+      - dependabot
+      - dependabot[bot]
+      - mergify
+      - mergify[bot]
+      - github-actions
+      - github-actions[bot]
