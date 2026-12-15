@@ -43,7 +43,7 @@ futures = "0.3"
 rust-embed = "8"
 # Pictures of a game (`src/game_image.rs`): the board and pieces drawn (resvg), encoded as PNG or
 # GIF (image); both already in Cargo.lock through GPUI.
-resvg = "0.50"
+resvg = "0.51"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif"] }
 # The Downloads folder exports start in (`src/export.rs`).
 dirs = "7"
