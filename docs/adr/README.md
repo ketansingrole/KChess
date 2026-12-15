@@ -786,3 +786,4 @@ the old one's status `Superseded by NNNN`.
 | [0933](0933-pages-keep-drawing-and-the-games-crate-keeps-rules-of-a-session.md) | A page draws a session; what the session does lives in kchess-games |
 | [0934](0934-upgrade-steps-keep-the-order-they-shipped-in.md) | Upgrade steps keep the order they shipped in |
 | [0935](0935-client-queues-reserve-recovery-and-cancellation.md) | Client queues reserve recovery and cancellation |
+| [0936](0936-live-moves-and-subscriptions-survive-delayed-replies.md) | Live moves and subscriptions survive delayed replies |

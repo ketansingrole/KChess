@@ -57,13 +57,13 @@ fn followed(
 
 fn subscribe(jobs: Entity<Jobs>, cx: &mut App) {
     let attempt = jobs.update(cx, |jobs, _| jobs.follow.subscribing());
-    let asked = cx.global::<AppCore>().request(calls::WatchJobs {});
-    cx.spawn(async move |cx| {
-        if let Some(snapshot) = asked.await.warn_on_err() {
-            cx.update(|cx| followed(&jobs, |follow| follow.snapshot(attempt, snapshot), cx));
-        }
-    })
-    .detach();
+    cx.global::<AppCore>().clone().snapshot(
+        jobs,
+        || calls::WatchJobs {},
+        move |view| view.follow.waiting_for(attempt),
+        move |view, snapshot, cx| followed(view, |follow| follow.snapshot(attempt, snapshot), cx),
+        cx,
+    );
 }
 
 pub fn init(cx: &mut App) {

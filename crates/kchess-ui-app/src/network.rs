@@ -61,13 +61,13 @@ fn followed(
 
 fn subscribe(network: Entity<Network>, cx: &mut App) {
     let attempt = network.update(cx, |network, _| network.follow.subscribing());
-    let asked = cx.global::<AppCore>().request(calls::WatchNetwork {});
-    cx.spawn(async move |cx| {
-        if let Some(snapshot) = asked.await.warn_on_err() {
-            cx.update(|cx| followed(&network, |follow| follow.snapshot(attempt, snapshot), cx));
-        }
-    })
-    .detach();
+    cx.global::<AppCore>().clone().snapshot(
+        network,
+        || calls::WatchNetwork {},
+        move |view| view.follow.waiting_for(attempt),
+        move |view, snapshot, cx| followed(view, |follow| follow.snapshot(attempt, snapshot), cx),
+        cx,
+    );
 }
 
 fn revised(network: &Entity<Network>, revised: Revised<NetworkState>, cx: &mut App) {
@@ -215,5 +215,26 @@ mod tests {
         cx.update(|cx| script.emit(cx, CoreEvent::NetworkRevised(at(2, true))));
         cx.run_until_parked();
         assert!(cx.update(|cx| online(cx)));
+    }
+
+    #[gpui_kit::test]
+    fn a_failed_read_retries_only_while_its_subscription_is_current(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        let script = started(cx);
+        script.fail::<calls::WatchNetwork>("busy");
+        cx.update(|cx| init_with(false, cx));
+        cx.run_until_parked();
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(1));
+        cx.run_until_parked();
+        assert_eq!(script.count::<calls::WatchNetwork>(), 2);
+        script.answer::<calls::WatchNetwork>(at(1, false));
+        reconnect(cx);
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(30));
+        cx.run_until_parked();
+        assert_eq!(script.count::<calls::WatchNetwork>(), 3);
+        assert!(!cx.update(|cx| online(cx)));
     }
 }

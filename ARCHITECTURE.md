@@ -149,8 +149,9 @@ on `test-support` or `real-core` (`boundaries/test_hooks.rs`).
 
 State that every window shares is answered with its revision (`Revised<T>`) and followed with
 `Follow` (`crates/kchess-contracts/src/subscription.rs`): a client reads the snapshot, holds the
-revisions that arrive meanwhile and applies only newer ones, so no reordering replaces a newer
-state (the network state, the online session, background jobs; ADRs 0917, 0920, 0922). Background work
+revisions that arrive meanwhile and applies only newer ones. Each new read has a local
+subscription token. Reconnecting invalidates outstanding replies even when a new core starts
+numbering its snapshots from zero (ADRs 0917, 0920, 0922, 0936). Background work
 is a numbered job with an owner (`kchess_core_base::jobs`, ADR 0923), admitted within a share of
 its resource (`kchess_core_base::admission`, ADR 0924).
 What each page reads, shares, drafts and recovers is recorded in `docs/page-ownership.md`.

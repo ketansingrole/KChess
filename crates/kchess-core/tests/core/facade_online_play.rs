@@ -308,6 +308,9 @@ async fn a_move_made_on_a_board_lichess_has_moved_past_is_refused() {
             200,
             json!({ "nowPlaying": [{ "gameId": "AbCd1234", "speed": "rapid" }] }).to_string(),
         ),
+        ("POST", "/api/board/game/AbCd1234/move/a2a5") => {
+            Reply::Json(400, json!({"error":"Illegal move"}).to_string())
+        }
         ("POST", _) => Reply::Json(200, json!({ "ok": true }).to_string()),
         _ => Reply::Hang,
     })
@@ -362,6 +365,11 @@ async fn a_move_made_on_a_board_lichess_has_moved_past_is_refused() {
         stale.message,
         "The game has moved on. Open it to see where it stands."
     );
+    let refused = core
+        .call("playOnline", vec![game.clone(), json!("a2a5"), json!(2)])
+        .await
+        .expect_err("the provider refused the move");
+    assert_eq!(refused.kind, Some(kchess_contracts::ErrorKind::Refused));
     core.call("playOnline", vec![game.clone(), json!("g1f3"), json!(2)])
         .await
         .expect("a move from the position Lichess has");
@@ -424,6 +432,7 @@ async fn a_move_made_on_a_board_lichess_has_moved_past_is_refused() {
     assert_eq!(
         moves,
         [
+            "/api/board/game/AbCd1234/move/a2a5",
             "/api/board/game/AbCd1234/move/g1f3",
             "/api/board/game/AbCd1234/move/b1c3"
         ]

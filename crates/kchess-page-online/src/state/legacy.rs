@@ -140,12 +140,12 @@ impl OnlineState {
         let Some(own) = &mut self.legacy else {
             return;
         };
-        own.reports.subscribing();
+        let attempt = own.reports.subscribing();
         let asked = cx.global::<AppCore>().request(calls::WatchOnline {});
         cx.spawn(async move |this, cx| {
             if let Some(snapshot) = asked.await.warn_on_err() {
                 this.update(cx, |state, cx| {
-                    state.reported(|reports| reports.snapshot(snapshot), cx)
+                    state.reported(|reports| reports.snapshot(attempt, snapshot), cx)
                 })
                 .ok();
             }

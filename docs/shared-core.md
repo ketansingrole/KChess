@@ -141,7 +141,10 @@ The goal is to keep **exactly one core per profile** and let **any number of cli
   dropped: one that does not fit cuts the client off at once, and it reconnects.
 - Each client event queue reserves room to request a fresh snapshot on overflow, even if
   nothing else arrives. Each admitted call reserves its cancellation slot. Client and service
-  both bound the number and estimated argument bytes of calls (ADR 0935).
+  both bound the number and estimated argument bytes of calls. The service charges each
+  outgoing event and result until written. The client carries the byte permit through both
+  event queues or until the caller takes a result. A host reply has room even at the ordinary
+  call limit (ADRs 0935 and 0936).
 
 ## Lifecycle
 
@@ -280,7 +283,9 @@ Lichess stream. These are shared:
 - `online:state`, `online:event`, `online:lobby`, `online:assistance`, `online:rechecked`,
   `challenges:update` and `online:ongoing-changed` go to every connection, so every window shows the same game.
 - Moves and actions are serialised in the core. Two windows cannot both send a move for the same
-  position; the second is refused, never queued.
+  position. The live game retains the pending ply after a successful HTTP reply until the
+  stream reports a different line. A clock update cannot release it. A definite refusal
+  releases it, and an uncertain response requires reconciliation (ADR 0936).
 - Fair play holds across connections: while a live human game is in progress, no connection gets
   engine analysis, review or explorer data, whichever window or tool asks. The core already owns
   this rule and must check it for every connection, not only the window that is playing. Until

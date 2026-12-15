@@ -111,7 +111,7 @@ impl LiveGame {
         let Some(moves) = moves else {
             return;
         };
-        let count = plies(Some(moves));
+        let count = moves.split_whitespace().count() as u32;
         let previous = match (&self.state, &self.full) {
             (Some(ServerEvent::GameState(state)), _) => state.moves.as_deref(),
             (_, Some(ServerEvent::GameFull(full))) => {
@@ -156,8 +156,9 @@ impl OnlineSession {
         let finished = Arc::new(AtomicBool::new(false));
         let this = self.clone();
         let (game_id, finished_for_emit) = (id.to_string(), Arc::clone(&finished));
+        let handle_id = handle.id;
         let emit: Emitter = Arc::new(move |event: Value| {
-            this.on_game_event(&game_id, &finished_for_emit, event);
+            this.on_game_event(handle_id, &game_id, &finished_for_emit, event);
         });
         let options = Listen {
             lane: Lane::Game,
@@ -176,7 +177,6 @@ impl OnlineSession {
         let this = self.clone();
         let game_id = id.to_string();
         let cancel = handle.token.clone();
-        let handle_id = handle.id;
         crate::tasks::spawn(async move {
             this.listen(request, cancel, emit, options).await;
             this.st()
@@ -184,46 +184,54 @@ impl OnlineSession {
         });
     }
 
-    fn on_game_event(&self, game_id: &str, finished: &AtomicBool, event: Value) {
+    fn on_game_event(&self, handle_id: u64, game_id: &str, finished: &AtomicBool, event: Value) {
         let event = ServerEvent::read(&event).for_game(game_id);
-        let status = match &event {
-            ServerEvent::GameFull(full) => {
-                let correspondence = full
-                    .speed
-                    .as_ref()
-                    .is_some_and(|speed| *speed == Speed::Correspondence);
-                let moves = full.state.as_ref().and_then(|state| state.moves.as_deref());
-                let mut st = self.st();
-                if let Some(game) = st.live.as_mut().filter(|game| game.id == game_id) {
-                    game.correspondence = correspondence;
-                    game.reported(moves);
-                    game.full = Some(event.clone());
-                    game.state = None;
-                }
-                full.state.as_ref().and_then(|state| state.status.clone())
-            }
-            ServerEvent::GameState(state) => {
-                let mut st = self.st();
-                if let Some(game) = st.live.as_mut().filter(|game| game.id == game_id) {
-                    game.reported(state.moves.as_deref());
-                    game.state = Some(event.clone());
-                }
-                state.status.clone()
-            }
-            _ => None,
-        };
-        let over = status.is_some_and(|status| {
-            !status.as_str().is_empty() && !status.known().is_some_and(GameStatus::in_progress)
-        });
-        if over {
-            finished.store(true, Ordering::SeqCst);
+        let over = {
+            let mut st = self.st();
+            if !st
+                .game_controller
+                .as_ref()
+                .is_some_and(|handle| handle.id == handle_id && !handle.token.is_cancelled())
             {
-                let mut st = self.st();
+                return;
+            }
+            let status = match &event {
+                ServerEvent::GameFull(full) => {
+                    let correspondence = full
+                        .speed
+                        .as_ref()
+                        .is_some_and(|speed| *speed == Speed::Correspondence);
+                    let moves = full.state.as_ref().and_then(|state| state.moves.as_deref());
+                    if let Some(game) = st.live.as_mut().filter(|game| game.id == game_id) {
+                        game.correspondence = correspondence;
+                        game.reported(moves);
+                        game.full = Some(event.clone());
+                        game.state = None;
+                    }
+                    full.state.as_ref().and_then(|state| state.status.clone())
+                }
+                ServerEvent::GameState(state) => {
+                    if let Some(game) = st.live.as_mut().filter(|game| game.id == game_id) {
+                        game.reported(state.moves.as_deref());
+                        game.state = Some(event.clone());
+                    }
+                    state.status.clone()
+                }
+                _ => None,
+            };
+            let over = status.is_some_and(|status| {
+                !status.as_str().is_empty() && !status.known().is_some_and(GameStatus::in_progress)
+            });
+            if over {
+                finished.store(true, Ordering::SeqCst);
                 st.end_live(game_id);
                 if st.protected_game == game_id {
                     st.protected_game.clear();
                 }
             }
+            over
+        };
+        if over {
             self.refresh_assistance();
             self.open_queued();
         }
@@ -411,7 +419,7 @@ impl OnlineSession {
             path_segment(uci)
         );
         let sent = self.send_action(&auth, &path, &[]).await;
-        if sent.is_err() {
+        if let Err(error) = &sent {
             {
                 let mut st = self.st();
                 if st.game_controller.as_ref().map(|handle| handle.id) != stream {
@@ -427,6 +435,18 @@ impl OnlineSession {
                 else {
                     return sent;
                 };
+                if matches!(
+                    error.kind,
+                    Some(
+                        ErrorKind::Refused
+                            | ErrorKind::Login
+                            | ErrorKind::NotFound
+                            | ErrorKind::RateLimited
+                    )
+                ) {
+                    game.pending_ply = None;
+                    return sent;
+                }
                 game.unconfirmed = true;
             }
             self.share(|game, now| game.unconfirmed(id, now));
@@ -786,10 +806,6 @@ impl OnlineSession {
         }
         self.stop_rechecking();
     }
-}
-
-fn plies(moves: Option<&str>) -> u32 {
-    moves.map_or(0, |moves| moves.split_whitespace().count() as u32)
 }
 
 fn moved_on() -> CoreError {

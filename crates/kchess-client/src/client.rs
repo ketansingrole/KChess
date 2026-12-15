@@ -98,6 +98,8 @@ async fn read_frames(
     pending: Pending,
     mut events: EventQueue,
 ) {
+    let event_bytes = CallBudget::default();
+    let result_bytes = CallBudget::default();
     loop {
         let frame = tokio::select! {
             read = read_frame(&mut reader) => match read {
@@ -113,12 +115,22 @@ async fn read_frames(
                     .ok()
                     .and_then(|mut p| p.as_mut().and_then(|p| p.remove(&id)));
                 if let Some(waiting) = waiting {
-                    let _ = waiting.answer.send(answer.into_result());
+                    let Some(charge) = result_bytes.reserve_answer(&answer) else {
+                        let _ = waiting.answer.send(Err(unanswered()));
+                        break;
+                    };
+                    let _ = waiting
+                        .answer
+                        .send(answer.into_result().map(|value| (value, charge)));
                 }
             }
             Frame::Event { name, payload } => {
+                let Some(charge) = event_bytes.reserve(&name, std::slice::from_ref(&payload))
+                else {
+                    break;
+                };
                 if let Some(event) = CoreEvent::from_wire(&name, payload) {
-                    let _ = events.send(ClientEvent::Event(event));
+                    let _ = events.charged(ClientEvent::Event(event), Some(charge));
                 }
             }
             _ => {}
@@ -128,7 +140,7 @@ async fn read_frames(
     let _ = events.send(ClientEvent::Closed);
 }
 
-const CONTROL_SLOTS: usize = 2;
+const CONTROL_SLOTS: usize = 4;
 const QUEUED_FRAMES: usize = MOST_PENDING_CALLS * 2 + CONTROL_SLOTS;
 
 fn unanswered() -> CoreError {
@@ -136,7 +148,7 @@ fn unanswered() -> CoreError {
 }
 
 struct Waiting {
-    answer: oneshot::Sender<Result<Value, CoreError>>,
+    answer: oneshot::Sender<Result<(Value, protocol::Charge), CoreError>>,
     cancel: mpsc::OwnedPermit<Queued>,
 }
 
@@ -278,7 +290,11 @@ impl Client {
         let charge = self.budget.reserve(method, &args);
         let admitted = self.pending.lock().ok().and_then(|mut pending| {
             let pending = pending.as_mut()?;
-            if pending.len() >= MOST_PENDING_CALLS || self.sender.capacity() < CONTROL_SLOTS + 2 {
+            let reply = method == kchess_contracts::host::REPLY_METHOD;
+            let reserved = if reply { 2 } else { CONTROL_SLOTS };
+            if pending.len() >= MOST_PENDING_CALLS + usize::from(reply)
+                || self.sender.capacity() < reserved + 2
+            {
                 return Some(false);
             }
             let Some(charge) = charge else {
@@ -299,6 +315,10 @@ impl Client {
             Some(true)
         });
         let overloaded = admitted == Some(false);
+        if overloaded && method == kchess_contracts::host::REPLY_METHOD {
+            self.stalled.notify_one();
+            close(&self.pending);
+        }
         let call = Unanswered {
             id,
             pending: Arc::clone(&self.pending),
@@ -317,7 +337,7 @@ impl Client {
                 .await
                 .unwrap_or_else(|_| Err(CoreError::new(STOPPED)));
             drop(call);
-            answer
+            answer.map(|(value, _charge)| value)
         }
     }
 
@@ -578,7 +598,7 @@ fn launch(profile: &Path, start: &Start) -> Result<oneshot::Receiver<Launched>, 
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -605,7 +625,7 @@ mod tests {
         assert_eq!(service_binary(&bundled, None, false), bundled);
     }
 
-    fn stalled_writer(capacity: usize) -> (Client, mpsc::Receiver<Queued>) {
+    pub(crate) fn stalled_writer(capacity: usize) -> (Client, mpsc::Receiver<Queued>) {
         let (sender, queue) = mpsc::channel(capacity);
         let client = Client {
             sender,
@@ -625,7 +645,9 @@ mod tests {
         let sent = client.call("saveSettings", Vec::new());
         client.focus(true);
         client.suspend();
-        client.focus(false);
+        for _ in 2..=CONTROL_SLOTS {
+            client.focus(false);
+        }
         assert!(sent.await.unwrap_err().may_have_been_done());
         assert!(
             !client
@@ -697,6 +719,25 @@ mod tests {
         assert_eq!(queue.try_recv().unwrap().0, Frame::Suspend);
         drop(client.call("usage", Vec::new()));
         assert_eq!(queue.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_host_reply_has_room_when_every_ordinary_call_is_waiting() {
+        let (client, mut queue) = stalled_writer(QUEUED_FRAMES);
+        let waiting: Vec<_> = (0..MOST_PENDING_CALLS)
+            .map(|_| client.call("usage", vec![]))
+            .collect();
+        let reply = client.call(kchess_contracts::host::REPLY_METHOD, vec![]);
+        client.focus(true);
+        client.suspend();
+        assert_eq!(queue.len(), MOST_PENDING_CALLS + 3);
+        for _ in 0..MOST_PENDING_CALLS {
+            queue.try_recv().unwrap();
+        }
+        assert!(
+            matches!(queue.try_recv().unwrap().0, Frame::Call { method, .. } if method == kchess_contracts::host::REPLY_METHOD)
+        );
+        drop((reply, waiting));
     }
 
     #[tokio::test]

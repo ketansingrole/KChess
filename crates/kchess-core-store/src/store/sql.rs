@@ -507,6 +507,40 @@ mod tests {
     }
 
     #[test]
+    fn a_full_disk_rolls_back_the_current_migration_and_reopening_finishes_once() {
+        let profile = tempfile::tempdir().unwrap();
+        let path = profile.path().join("profile.db");
+        let newer = kchess_contracts::said::Said::of("newer");
+        let steps = [
+            "CREATE TABLE items (data BLOB); INSERT INTO items VALUES ('saved')",
+            "INSERT INTO items VALUES ('pending'); INSERT INTO items VALUES (zeroblob(1000000))",
+        ];
+        {
+            let db = Connection::open(&path).unwrap();
+            migrate(&db, &steps[..1], &newer).unwrap();
+            db.execute_batch("PRAGMA max_page_count = 3").unwrap();
+            assert!(migrate(&db, &steps, &newer).is_err());
+        }
+        let db = Connection::open(&path).unwrap();
+        assert_eq!(schema_version(&db).unwrap(), 1);
+        let count = || {
+            db.query_row("SELECT count(*) FROM items", [], |row| row.get::<_, i64>(0))
+                .unwrap()
+        };
+        assert_eq!(count(), 1);
+        assert_eq!(
+            db.query_row("SELECT data FROM items", [], |row| row.get::<_, String>(0))
+                .unwrap(),
+            "saved"
+        );
+        for _ in 0..2 {
+            migrate(&db, &steps, &newer).unwrap();
+            assert_eq!(schema_version(&db).unwrap(), 2);
+            assert_eq!(count(), 3);
+        }
+    }
+
+    #[test]
     fn a_committed_transaction_keeps_its_writes() {
         let db = Connection::open_in_memory().expect("open");
         db.execute_batch("CREATE TABLE t (x)").expect("table");

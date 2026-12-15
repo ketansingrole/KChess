@@ -225,7 +225,7 @@ async fn reply_to(client: Option<Client>, id: u64, reply: HostReply) -> Result<(
 
 async fn deliver(
     slot: &Weak<Mutex<Option<Client>>>,
-    event: ClientEvent,
+    crate::events::QueuedEvent(event, charge): crate::events::QueuedEvent,
     events: &mut EventQueue,
     answer: Option<&Answer>,
 ) {
@@ -237,7 +237,7 @@ async fn deliver(
         }
         return;
     }
-    let _ = events.send(event);
+    let _ = events.charged(event, charge);
 }
 
 struct Restart {
@@ -294,8 +294,8 @@ async fn pump(
     restart: Option<Restart>,
 ) {
     loop {
-        while let Some(event) = incoming.recv().await {
-            if event == ClientEvent::Closed {
+        while let Some(event) = incoming.0.recv().await {
+            if event.0 == ClientEvent::Closed {
                 break;
             }
             deliver(&slot, event, &mut events, answer.as_ref()).await;
@@ -334,7 +334,7 @@ mod tests {
         assert!(answer.is_ok());
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn a_closed_handle_stops_restarting_the_core_even_while_a_clone_is_held() {
         let profile = tempfile::tempdir().expect("profile");
         let attempts = Arc::new(std::sync::atomic::AtomicUsize::new(0));
@@ -370,5 +370,30 @@ mod tests {
             "kept restarting after close"
         );
         assert_eq!(attempts.load(Ordering::SeqCst), 0);
+
+        let (client, _queue) = crate::client::tests::stalled_writer(8);
+        let handle = CoreHandle::detached();
+        *lock(&handle.slot) = Some(client);
+        let held = handle.clone();
+        let slot = Arc::downgrade(&handle.slot);
+        let retry = tokio::spawn(async move { restart.reconnect(&slot).await });
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while attempts.load(Ordering::SeqCst) == 0 {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        })
+        .await
+        .unwrap();
+        handle.close().await;
+        tokio::time::advance(Duration::from_secs(60)).await;
+        assert!(
+            tokio::time::timeout(RESTART_LIMIT, retry)
+                .await
+                .unwrap()
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(attempts.load(Ordering::SeqCst), 1);
+        assert!(held.client().is_none());
     }
 }
