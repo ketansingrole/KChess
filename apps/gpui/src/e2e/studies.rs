@@ -83,6 +83,11 @@ fn closing_a_study_whose_save_was_refused_keeps_the_board(cx: &mut gpui_kit::Tes
     app.wait_for("the close to answer", |_, _| closed.get().is_some());
     assert_eq!(closed.get(), Some(false), "the unsaved copy was closed");
     app.find("tree-g1f3");
+    app.with_window(|_, cx| {
+        let page = crate::shell::view::<AnalysisPage>(cx).expect("the unsaved board");
+        assert!(page.update(cx, |page, cx| page.play_for_test("b8c6", cx)));
+    });
+    app.find("tree-g1f3 b8c6");
 }
 
 #[gpui_kit::test]

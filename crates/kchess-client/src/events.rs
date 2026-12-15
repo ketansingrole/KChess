@@ -8,6 +8,12 @@ use crate::protocol::Charge;
 
 pub struct QueuedEvent(pub(crate) ClientEvent, pub(crate) Option<Charge>);
 
+impl QueuedEvent {
+    pub fn into_parts(self) -> (ClientEvent, usize) {
+        (self.0, self.1.as_ref().map_or(0, Charge::bytes))
+    }
+}
+
 pub struct Events(pub mpsc::Receiver<QueuedEvent>);
 
 impl Events {

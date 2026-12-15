@@ -65,7 +65,7 @@ impl Look {
 #[derive(Default)]
 pub(crate) struct Launch {
     look: Look,
-    window: Option<AnyWindowHandle>,
+    window: Option<(AnyWindowHandle, WeakEntity<Content>)>,
     shown: Option<Duration>,
     ready: Option<Duration>,
     checking: bool,
@@ -181,14 +181,23 @@ pub(crate) fn options(cx: &mut App) -> WindowOptions {
     crate::main_window_options_at(bounds)
 }
 
-pub(crate) fn current(cx: &App) -> Option<AnyWindowHandle> {
-    cx.try_global::<Launch>()
-        .and_then(|launch| launch.window)
-        .filter(|window| cx.windows().contains(window))
+struct Content(AnyView);
+
+impl Render for Content {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        self.0.clone()
+    }
 }
 
-pub(crate) fn adopt(window: AnyWindowHandle, cx: &mut App) {
-    cx.default_global::<Launch>().window = Some(window);
+fn launching(cx: &App) -> Option<(AnyWindowHandle, Entity<Content>)> {
+    let (window, content) = cx.try_global::<Launch>()?.window.as_ref()?;
+    cx.windows()
+        .contains(window)
+        .then_some((*window, content.upgrade()?))
+}
+
+pub(crate) fn current(cx: &App) -> Option<AnyWindowHandle> {
+    launching(cx).map(|(window, _)| window)
 }
 
 pub(crate) fn present<V: Render>(
@@ -197,10 +206,13 @@ pub(crate) fn present<V: Render>(
     build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
     then: impl FnOnce(AnyWindowHandle, &mut App) + 'static,
 ) {
-    if let Some(handle) = current(cx) {
+    if let Some((handle, content)) = launching(cx) {
         let placed = handle.update(cx, |_, window, cx| {
             let view = build(window, cx);
-            window.replace_root(cx, |window, cx| gpui_kit::base::Root::new(view, window, cx));
+            content.update(cx, |content, cx| {
+                content.0 = view.into();
+                cx.notify();
+            });
         });
         match placed {
             Ok(()) => then(handle, cx),
@@ -215,11 +227,12 @@ pub(crate) fn present<V: Render>(
     let options = options(cx);
     let opening = gpui_kit::open_window(options, cx, move |window, cx| {
         window.on_window_should_close(cx, should_close);
-        build(window, cx)
+        let view = build(window, cx);
+        cx.new(|_| Content(view.into()))
     });
     crate::when_open(opening, cx, move |opened, cx| match opened {
-        Ok((window, _)) => {
-            adopt(window, cx);
+        Ok((window, content)) => {
+            cx.default_global::<Launch>().window = Some((window, content.downgrade()));
             then(window, cx);
         }
         Err(cause) => {

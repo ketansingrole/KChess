@@ -108,15 +108,11 @@ impl StartupScreen {
         let checked = check_later(cx);
         self.checking = Some(cx.spawn_in(window, async move |this, cx| {
             let checked = checked.await;
-            this.update_in(cx, |this, window, cx| {
+            this.update_in(cx, |this, _, cx| {
                 this.checking = None;
                 match checked {
                     Ok(profile) => {
-                        let handle = window.window_handle();
-                        cx.defer(move |cx| {
-                            crate::launch::adopt(handle, cx);
-                            crate::start_models(profile, cx);
-                        });
+                        cx.defer(move |cx| crate::start_models(profile, cx));
                     }
                     Err(message) => {
                         this.error = message.into();

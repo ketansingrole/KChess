@@ -394,35 +394,33 @@ async fn a_move_made_on_a_board_lichess_has_moved_past_is_refused() {
             .unwrap();
     };
     update("e2e4 e7e5");
-    tokio::time::timeout(std::time::Duration::from_secs(5), async {
-        while !profile
-            .events()
-            .iter()
-            .any(|(_, payload)| payload.to_string().contains("590000"))
-        {
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .unwrap();
+    let reported = async |marker: &str| {
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            while !profile
+                .events()
+                .iter()
+                .any(|(_, payload)| payload.to_string().contains(marker))
+            {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap()
+    };
+    reported("590000").await;
     core.call("playOnline", vec![game.clone(), json!("b1c3")])
         .await
         .expect_err("a clock change cannot unlock a move");
     update("e2e4 e7e5 g1f3 b8c6");
-    tokio::time::timeout(std::time::Duration::from_secs(5), async {
-        while !profile
-            .events()
-            .iter()
-            .any(|(_, payload)| payload.to_string().contains("b8c6"))
-        {
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .unwrap();
+    reported("b8c6").await;
     core.call("playOnline", vec![game.clone(), json!("b1c3")])
         .await
         .expect("an older client can play from a new position");
+    update("d2d4 d7d5 g1f3 g8f6");
+    reported("g8f6").await;
+    core.call("playOnline", vec![game, json!("c2c4"), json!(4)])
+        .await
+        .expect("the replacement line has the same ply but a different position");
     let moves: Vec<_> = fixture
         .requests()
         .into_iter()
@@ -434,7 +432,8 @@ async fn a_move_made_on_a_board_lichess_has_moved_past_is_refused() {
         [
             "/api/board/game/AbCd1234/move/a2a5",
             "/api/board/game/AbCd1234/move/g1f3",
-            "/api/board/game/AbCd1234/move/b1c3"
+            "/api/board/game/AbCd1234/move/b1c3",
+            "/api/board/game/AbCd1234/move/c2c4"
         ]
     );
 }
@@ -592,31 +591,42 @@ async fn a_live_game_stops_the_analysis_running_and_refuses_another() {
     })
     .await;
 
-    let started = json!({ "type": "gameStart", "game": {
+    let archive = dir.path().join("games.pgn.7z");
+    std::fs::write(
+        &archive,
+        include_bytes!("../../../kchess-core-gamedb/src/gamedb/fixtures/many.7z"),
+    )
+    .unwrap();
+    let importing = core.call("gameDbImport", vec![json!(archive)]);
+    let restrict = async {
+        let started = json!({ "type": "gameStart", "game": {
         "gameId": "AbCd1234", "fullId": "AbCd1234wxyz", "speed": "rapid", "color": "white",
         "rated": false, "compat": { "board": true },
         "opponent": { "id": "bob", "username": "Bob" } } });
-    wait_until(wait, "the event stream", || {
-        events.lock().unwrap().first().cloned()
-    })
-    .await
-    .send(format!("{started}\n"))
-    .unwrap();
-    wait_until(wait, "the engine to stop", || {
-        received(&log)
-            .iter()
-            .any(|line| line == "stop")
-            .then_some(())
-    })
-    .await;
-    let refused = core
-        .call("startAnalysis", vec![request])
+        wait_until(wait, "the event stream", || {
+            events.lock().unwrap().first().cloned()
+        })
         .await
-        .expect_err("analysis during a live game");
-    assert_eq!(
-        refused.message,
-        "Analysis is unavailable during a live Lichess game."
-    );
+        .send(format!("{started}\n"))
+        .unwrap();
+        wait_until(wait, "the engine to stop", || {
+            received(&log)
+                .iter()
+                .any(|line| line == "stop")
+                .then_some(())
+        })
+        .await;
+        let refused = core
+            .call("startAnalysis", vec![request])
+            .await
+            .expect_err("analysis during a live game");
+        assert_eq!(
+            refused.message,
+            "Analysis is unavailable during a live Lichess game."
+        );
+    };
+    let (imported, ()) = tokio::join!(importing, restrict);
+    assert_eq!(imported.unwrap()["added"], 120);
     core.close().await;
 }
 
