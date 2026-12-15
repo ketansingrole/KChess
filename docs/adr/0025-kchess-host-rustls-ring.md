@@ -11,6 +11,8 @@ reqwest's TLS is rustls with the operating system's certificate store (`rustls-p
 ## Consequences
 Every HTTP client (Lichess, Chess.com, downloads, updater, Lichess pictures) starts at `kchess_host::http::client`.
 
+rustls 0.23.48 deprecates `rustls::crypto::ring::default_provider` because ring has no post-quantum key exchange; `client` keeps ring under `#[expect(deprecated)]`, so connections use X25519, P-256 or P-384. Moving to aws-lc-rs, or a ring release with post-quantum groups, is the decision to revisit when rustls removes the ring provider.
+
 ## Where
 - `crates/kchess-host/src/http.rs`: `module`
 - `crates/kchess-host/src/http.rs`: `client`
