@@ -5092,10 +5092,14 @@ dependencies = [
 name = "kchess-hack"
 version = "0.1.0"
 dependencies = [
+ "aes",
  "aho-corasick",
  "arrayvec",
  "bitflags 2.13.2",
+ "block-buffer",
  "byteorder",
+ "cbc",
+ "cipher",
  "crc32fast",
  "crossbeam-utils",
  "crypto-common",
@@ -5114,6 +5118,7 @@ dependencies = [
  "futures-util",
  "getrandom 0.4.3",
  "hashbrown 0.17.2",
+ "hybrid-array",
  "icu_locale_core",
  "icu_provider",
  "indexmap",
@@ -5166,9 +5171,6 @@ dependencies = [
  "zerotrie",
  "zerovec",
  "zlib-rs",
- "zvariant",
- "zvariant_derive",
- "zvariant_utils",
 ]
 
 [[package]]
@@ -11898,7 +11900,6 @@ dependencies = [
  "endi",
  "enumflags2",
  "serde",
- "serde_bytes",
  "winnow 1.0.5",
  "zcheapstr",
  "zvariant_derive",

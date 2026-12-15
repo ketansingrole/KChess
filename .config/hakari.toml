@@ -25,6 +25,8 @@ platforms = [
 [final-excludes]
 third-party = [
     { name = "arraydeque" },
+    { name = "bit-set" },
+    { name = "bit-vec" },
     { name = "bytemuck" },
     { name = "euclid" },
     { name = "gpui-base" },

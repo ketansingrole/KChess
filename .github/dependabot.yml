@@ -32,10 +32,14 @@ updates:
       # requirements from what the real crates resolve, so Dependabot brings only their patches.
       # `cargo xtask hack` writes this list and `cargo xtask check` keeps it (tooling/xtask/src/hack.rs);
       # .github/workflows/dependabot-hack.yml commits it, the hack and the locks to these updates.
+      - { dependency-name: aes, update-types: [version-update:semver-major, version-update:semver-minor] }
       - { dependency-name: aho-corasick, update-types: [version-update:semver-major, version-update:semver-minor] }
       - { dependency-name: arrayvec, update-types: [version-update:semver-major, version-update:semver-minor] }
       - { dependency-name: bitflags, update-types: [version-update:semver-major, version-update:semver-minor] }
+      - { dependency-name: block-buffer, update-types: [version-update:semver-major, version-update:semver-minor] }
       - { dependency-name: byteorder, update-types: [version-update:semver-major, version-update:semver-minor] }
+      - { dependency-name: cbc, update-types: [version-update:semver-major, version-update:semver-minor] }
+      - { dependency-name: cipher, update-types: [version-update:semver-major, version-update:semver-minor] }
       - { dependency-name: crc32fast, update-types: [version-update:semver-major, version-update:semver-minor] }
       - { dependency-name: crossbeam-utils, update-types: [version-update:semver-major, version-update:semver-minor] }
       - { dependency-name: crypto-common, update-types: [version-update:semver-major, version-update:semver-minor] }
@@ -51,6 +55,7 @@ updates:
       - { dependency-name: futures-sink, update-types: [version-update:semver-major, version-update:semver-minor] }
       - { dependency-name: futures-task, update-types: [version-update:semver-major, version-update:semver-minor] }
       - { dependency-name: hashbrown, update-types: [version-update:semver-major, version-update:semver-minor] }
+      - { dependency-name: hybrid-array, update-types: [version-update:semver-major, version-update:semver-minor] }
       - { dependency-name: icu_provider, update-types: [version-update:semver-major, version-update:semver-minor] }
       - { dependency-name: indexmap, update-types: [version-update:semver-major, version-update:semver-minor] }
       - { dependency-name: libc, update-types: [version-update:semver-major, version-update:semver-minor] }
@@ -83,9 +88,6 @@ updates:
       - { dependency-name: zerotrie, update-types: [version-update:semver-major, version-update:semver-minor] }
       - { dependency-name: zerovec, update-types: [version-update:semver-major, version-update:semver-minor] }
       - { dependency-name: zlib-rs, update-types: [version-update:semver-major, version-update:semver-minor] }
-      - { dependency-name: zvariant, update-types: [version-update:semver-major, version-update:semver-minor] }
-      - { dependency-name: zvariant_derive, update-types: [version-update:semver-major, version-update:semver-minor] }
-      - { dependency-name: zvariant_utils, update-types: [version-update:semver-major, version-update:semver-minor] }
     # A dependency goes to the first group it matches: gpui-kit's own, so its pull request, which
     # waits on the vendor/ rebase, never holds back the week's other updates.
     groups:
