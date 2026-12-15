@@ -75,6 +75,12 @@ fn the_launch_window_becomes_the_workspace(cx: &mut TestAppContext) {
         quit: false,
     };
     app.find("settings");
+    app.with_window(|window, cx| {
+        use gpui_kit::component::WindowExt as _;
+        use kchess_ui::notice::PushNotice as _;
+        window.push_notice("Signed in", cx);
+        assert!(!window.notifications(cx).is_empty());
+    });
     app.cx
         .update_window(window, |_, window, cx| draw(window, cx))
         .expect("the window draws");
