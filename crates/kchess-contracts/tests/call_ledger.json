@@ -2060,7 +2060,7 @@
       "lifetime": "once",
       "events": [],
       "replaySafe": true,
-      "note": "posts moves/tags/import-pgn to Lichess; a resend is judged safe because it diffs the remote chapters against the baseline and skips chapters already uploaded or appended"
+      "note": "posts moves/tags/import-pgn to Lichess; a resend is judged safe because it diffs the remote chapters against the baseline (or, with no baseline, against the chapters sent) and skips chapters already uploaded or appended"
     },
     "syncedGame": {
       "authority": "profile",
