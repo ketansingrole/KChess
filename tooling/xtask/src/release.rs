@@ -446,19 +446,24 @@ pub fn attach_draft(dir: &std::path::Path) -> Result {
                 .ok()
                 .and_then(|notes| release_notes(&notes, version))
                 .ok_or_else(|| format!("{NOTES} has no notes for {tag}."))?;
-            let mut args = vec!["release", "create", tag.as_str()];
-            args.extend(&file_args);
-            args.extend([
-                "--verify-tag",
-                "--draft",
-                "--notes",
-                notes.as_str(),
-                "--title",
-                title.as_str(),
-            ]);
-            run("gh", &args)
+            run("gh", &draft_args(&tag, &file_args, &notes, &title))
         }
     }
+}
+
+fn draft_args<'a>(tag: &'a str, files: &[&'a str], notes: &'a str, title: &'a str) -> Vec<&'a str> {
+    let mut args = vec!["release", "create", tag];
+    args.extend(files);
+    args.extend([
+        "--verify-tag",
+        "--draft",
+        "--notes",
+        notes,
+        "--generate-notes",
+        "--title",
+        title,
+    ]);
+    args
 }
 
 fn is_app_store_package(file: &str) -> bool {
@@ -522,6 +527,20 @@ mod tests {
             .collect();
         updated.sort_unstable();
         assert_eq!(locks, updated);
+    }
+
+    #[test]
+    fn a_draft_release_credits_contributors_after_the_players_notes() {
+        let args = draft_args("v2026.12.0", &["a.dmg"], "Notes.", "KChess 2026.12.0");
+        assert!(args.contains(&"--generate-notes"));
+        assert_eq!(
+            args.iter()
+                .position(|arg| *arg == "--notes")
+                .map(|at| args[at + 1]),
+            Some("Notes.")
+        );
+        let config = std::fs::read_to_string(root().join(".github/release.yml")).unwrap();
+        assert!(config.contains("- ketansingrole\n"));
     }
 
     #[test]

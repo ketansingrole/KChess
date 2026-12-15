@@ -386,7 +386,24 @@ fn list(releases: &[Release], palette: &Palette, height: Pixels) -> impl IntoEle
 
 #[cfg(test)]
 mod tests {
-    use super::{NEXT, NOTES, date_label, parse};
+    use super::{NEXT, NOTES, Release, date_label, parse};
+
+    #[test]
+    fn a_releases_contributor_credits_stay_on_its_github_page() {
+        let notes =
+            "A summary.\n\n### Added\n\n- Something new.\n\n### Fixed\n\n- Something fixed.";
+        let credited = format!(
+            "{notes}\n\n## What's Changed\n\
+             * Add themes by @someone in https://github.com/o/r/pull/1\n\n\
+             ## New Contributors\n\
+             * @someone made their first contribution in https://github.com/o/r/pull/1\n\n\
+             **Full Changelog**: https://github.com/o/r/compare/v1...v2"
+        );
+        assert_eq!(
+            Release::from_body("2026.12.0", None, &credited),
+            Release::from_body("2026.12.0", None, notes)
+        );
+    }
 
     #[test]
     fn the_shipped_notes_are_well_formed() {
