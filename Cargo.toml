@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/kchess-domain", "crates/kchess-readers", "crates/kchess-core-base", "crates/kchess-core-store", "crates/kchess-core-lichess", "crates/kchess-core-chesscom", "crates/kchess-core-voice", "crates/kchess-core-gamedb", "crates/kchess-core-engine", "crates/kchess-core", "crates/kchess-games", "crates/kchess-contracts", "crates/kchess-hack", "crates/kchess-voice", "crates/kchess-client", "crates/kchess-service", "crates/kchess-delta", "crates/kchess-upstream", "crates/kchess-updater", "crates/kchess-host", "crates/kchess-testkit", "crates/kchess-core-testkit", "crates/kchess-standin", "crates/kchess-ui", "crates/kchess-ui-app", "crates/kchess-ui-audio", "crates/kchess-ui-data", "crates/kchess-ui-board", "crates/kchess-ui-nav", "crates/kchess-ui-explorer", "crates/kchess-ui-reader", "crates/kchess-page-analysis", "crates/kchess-page-books", "crates/kchess-page-computer", "crates/kchess-page-puzzles", "crates/kchess-page-history", "crates/kchess-page-insights", "crates/kchess-page-database", "crates/kchess-page-editor", "crates/kchess-page-friends", "crates/kchess-page-home", "crates/kchess-page-local", "crates/kchess-page-online", "crates/kchess-page-openings", "crates/kchess-page-players", "crates/kchess-page-practice", "crates/kchess-page-settings", "crates/kchess-page-studies", "crates/kchess-page-teams", "crates/kchess-page-tournaments", "crates/kchess-page-watch", "crates/kchess-background", "crates/kchess-recognise", "crates/kchess-books", "apps/gpui", "apps/cli", "tooling/xtask"]
 # cargo-fuzz targets build on their own nightly (fuzz/rust-toolchain.toml); vendored crates keep
 # their own manifests and lints.
-exclude = ["fuzz", "vendor/gpui-pre", "vendor/gpui-pre-apple", "vendor/gpui-pre-macos", "vendor/gpui-pre-windows", "vendor/gpui-pre-d3d11", "vendor/gpui-pre-linux", "vendor/gpui-component"]
+exclude = ["fuzz", "vendor/gpui", "vendor/gpui_platform_apple", "vendor/gpui_platform_macos", "vendor/gpui_platform_windows", "vendor/gpui_renderer_d3d11", "vendor/gpui_platform_linux", "vendor/gpui-component"]
 
 [workspace.package]
 # The KChess release: `YEAR.MONTH.COUNTER` (`cargo xtask release-version`), the version every
@@ -157,16 +157,16 @@ panic = "unwind"
 strip = "none"
 
 # GPUI with a window zoom (Settings → Interface size, like a browser's page zoom): see
-# vendor/gpui-pre/KCHESS-PATCH.md for what differs from the published 0.3.16 (and the
-# KCHESS-PATCH.md beside gpui-pre-apple for its own). The macOS and Windows backends answer
+# vendor/gpui/KCHESS-PATCH.md for what differs from the published 0.3.0 (and the
+# KCHESS-PATCH.md beside gpui_platform_apple for its own). The macOS and Windows backends answer
 # notifications with typed text, Windows's Direct3D renderer draws offscreen for the screenshot
 # tests, and the Linux backend takes a new smallest window size: their own KCHESS-PATCH.md. GPUI
 # Kit's components open a sidebar row's menu by Shift+F10: vendor/gpui-component/KCHESS-PATCH.md.
 [patch.crates-io]
-gpui-pre = { path = "vendor/gpui-pre" }
-gpui-pre-apple = { path = "vendor/gpui-pre-apple" }
-gpui-pre-macos = { path = "vendor/gpui-pre-macos" }
-gpui-pre-windows = { path = "vendor/gpui-pre-windows" }
-gpui-pre-d3d11 = { path = "vendor/gpui-pre-d3d11" }
-gpui-pre-linux = { path = "vendor/gpui-pre-linux" }
+gpui = { path = "vendor/gpui" }
+gpui_platform_apple = { path = "vendor/gpui_platform_apple" }
+gpui_platform_macos = { path = "vendor/gpui_platform_macos" }
+gpui_platform_windows = { path = "vendor/gpui_platform_windows" }
+gpui_renderer_d3d11 = { path = "vendor/gpui_renderer_d3d11" }
+gpui_platform_linux = { path = "vendor/gpui_platform_linux" }
 gpui-component = { path = "vendor/gpui-component" }

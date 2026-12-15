@@ -22,7 +22,7 @@ Status: Accepted. Recorded from code comments, 2026-12-10.
   alone as main's check cache (338 MB for 1,067) under check's own key; check found it whole, never
   saved its own, and compiled every dependency twice a run, 12 minutes for 5.5.
 - 2026-11-20: the vendored GPUI's build sits between crates of the job's Rust cache, under it
-  (`gpui-pre-util`) and over it (`gpui-base`), and Cargo rebuilds a crate when one it depends on
+  (`gpui_util`) and over it (`gpui-base`), and Cargo rebuilds a crate when one it depends on
   was built after it. Its cache was keyed by its sources alone, so it outlived the Rust caches that
   new manifests and keys replaced (#301, #307, #309): two hours older than them, it made every job
   rebuild GPUI with both caches found, 2 minutes on each of CI's two longest jobs. rust-cache cleans

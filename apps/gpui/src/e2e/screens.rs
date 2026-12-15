@@ -1186,17 +1186,17 @@ fn content(out: &Path, appearance: Appearance) {
 
 #[cfg(target_os = "macos")]
 fn text_system() -> Arc<dyn gpui_kit::PlatformTextSystem> {
-    Arc::new(gpui_apple::AppleTextSystem::new())
+    Arc::new(gpui_platform_apple::AppleTextSystem::new())
 }
 
 #[cfg(target_os = "linux")]
 fn text_system() -> Arc<dyn gpui_kit::PlatformTextSystem> {
-    Arc::new(gpui_wgpu::CosmicTextSystem::new("IBM Plex Sans"))
+    Arc::new(gpui_renderer_wgpu::CosmicTextSystem::new("IBM Plex Sans"))
 }
 
 #[cfg(windows)]
 fn text_system() -> Arc<dyn gpui_kit::PlatformTextSystem> {
-    gpui_windows::direct_write_text_system().expect("DirectWrite")
+    gpui_platform_windows::direct_write_text_system().expect("DirectWrite")
 }
 
 #[cfg(target_os = "macos")]
@@ -1206,12 +1206,12 @@ fn renderer() -> gpui_kit::Result<Option<Box<dyn gpui_kit::PlatformHeadlessRende
 
 #[cfg(target_os = "linux")]
 fn renderer() -> gpui_kit::Result<Option<Box<dyn gpui_kit::PlatformHeadlessRenderer>>> {
-    Ok(Some(Box::new(gpui_wgpu::WgpuHeadlessRenderer::new()?)))
+    Ok(Some(Box::new(gpui_renderer_wgpu::WgpuHeadlessRenderer::new()?)))
 }
 
 #[cfg(windows)]
 fn renderer() -> gpui_kit::Result<Option<Box<dyn gpui_kit::PlatformHeadlessRenderer>>> {
-    Ok(Some(gpui_windows::headless_renderer()?))
+    Ok(Some(gpui_platform_windows::headless_renderer()?))
 }
 
 fn start(profile: &Path, width: f32, height: f32) -> (HeadlessAppContext, AnyWindowHandle) {

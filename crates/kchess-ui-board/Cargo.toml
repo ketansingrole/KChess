@@ -34,7 +34,7 @@ kchess-domain.workspace = true
 kchess-games.workspace = true
 kchess-ui.workspace = true
 # Pinned with the app's (apps/gpui/Cargo.toml).
-gpui-kit = "=0.13.0"
+gpui-kit = "=1.0.0"
 serde.workspace = true
 serde_json.workspace = true
 shakmaty.workspace = true
@@ -53,7 +53,7 @@ kchess-ui-nav = { workspace = true, optional = true }
 
 [dev-dependencies]
 # Headless windows for the tests (`#[gpui_kit::test]`).
-gpui-kit = { version = "=0.13.0", features = ["test-support"] }
+gpui-kit = { version = "=1.0.0", features = ["test-support"] }
 # A real core for the board's own tests (`testing::Started::new`).
 kchess-ui-app = { workspace = true, features = ["real-core"] }
 # The lists as `test-support` turns them on (`room::PinnedFreeSpace`).

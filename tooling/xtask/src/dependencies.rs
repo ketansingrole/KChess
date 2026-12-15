@@ -4,24 +4,7 @@ mod tests {
 
     use crate::util::root;
 
-    const KEPT: [(&str, &str, &str); 3] = [
-        (
-            "apps/gpui",
-            "gpui-pre-apple",
-            "its library is named `gpui_apple` (the screenshots' text system, `src/e2e/screens.rs`)",
-        ),
-        (
-            "apps/gpui",
-            "gpui-pre-wgpu",
-            "its library is named `gpui_wgpu` (the Linux screenshots' renderer, `src/e2e/screens.rs`)",
-        ),
-        (
-            "apps/gpui",
-            "gpui-pre-windows",
-            "its library is named `gpui_windows` (the Windows screenshots' renderer, \
-             `src/e2e/screens.rs`)",
-        ),
-    ];
+    const KEPT: [(&str, &str, &str); 0] = [];
 
     fn members(manifest: &str) -> Vec<String> {
         manifest

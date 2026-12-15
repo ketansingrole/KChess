@@ -10,12 +10,13 @@ updates:
     # is usually yanked before it reaches a pull request. Security updates are not delayed.
     cooldown:
       default-days: 7
-    # gpui-kit is pinned to the gpui-pre patched in vendor/ (apps/gpui/Cargo.toml); it moves by hand,
+    # gpui-kit is pinned to the gpui patched in vendor/ (apps/gpui/Cargo.toml); it moves by hand,
     # rebasing that patch. Dependabot still proposes it, in a pull request of its own (`gpui-kit`
     # below), so a release is noticed; that pull request starts the move and is not merged as it is.
-    # gpui-pre and gpui-fast come with gpui-kit, never alone.
+    # gpui and gpui-fast come with gpui-kit, never alone.
     ignore:
-      - dependency-name: gpui-pre*
+      - dependency-name: gpui
+      - dependency-name: gpui_*
       - dependency-name: gpui-fast*
       # KChess's windows-rs crates are the versions GPUI and the crates under it (tokio, accesskit,
       # cpal) resolve, so the workspace builds one of each (`hack::one_feature_set_for_the_app_and_the_rest`);
