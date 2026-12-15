@@ -540,7 +540,13 @@ mod tests {
             Some("Notes.")
         );
         let config = std::fs::read_to_string(root().join(".github/release.yml")).unwrap();
-        assert!(config.contains("- ketansingrole\n"));
+        let config = &yaml_rust2::YamlLoader::load_from_str(&config).unwrap()[0];
+        let excluded = config["changelog"]["exclude"]["authors"].as_vec().unwrap();
+        assert!(
+            excluded
+                .iter()
+                .any(|author| author.as_str() == Some("ketansingrole"))
+        );
     }
 
     #[test]
