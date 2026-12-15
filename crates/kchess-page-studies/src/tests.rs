@@ -594,6 +594,42 @@ fn a_study_lichess_made_but_did_not_fill_is_linked_so_uploading_again_finishes_i
 }
 
 #[gpui_kit::test]
+fn sending_again_after_lichess_made_an_empty_study_fills_that_study(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut page = open(cx, Vec::new(), &[ALICE]);
+    page.board.show(Some(kchess_ui_board::analysis::Shown {
+        study_id: String::new(),
+        pgn: NAJDORF.into(),
+        event: "Najdorf".into(),
+    }));
+    page.show_lichess_tab();
+    let first = lichess_answers_uploads(
+        &page,
+        StudyExport {
+            id: "made1234".into(),
+            unfinished: Some(
+                kchess_contracts::said::lichess_holds_only_of_chapters_upload_again(
+                    "0".to_string(),
+                    "1".to_string(),
+                ),
+            ),
+        },
+    );
+    page.click("lichess-studies-send");
+    assert_eq!(lock(&first)[0].1, "", "a new study asked for");
+
+    let second = lichess_takes_uploads(&page, "made1234");
+    page.click("lichess-studies-send");
+    let sent: Vec<String> = lock(&second).iter().map(|sent| sent.1.clone()).collect();
+    assert_eq!(sent, ["made1234"]);
+    assert_eq!(
+        page.status().as_deref(),
+        Some("Added \u{201c}Najdorf\u{201d} as a chapter")
+    );
+}
+
+#[gpui_kit::test]
 fn download_latest_downloads_only_a_changed_study(cx: &mut gpui_kit::TestAppContext) {
     let mut copy = cloud_copy("copy", "Endgames", ALICE, "endgame1");
     if let Some(cloud) = copy.cloud.as_mut() {
