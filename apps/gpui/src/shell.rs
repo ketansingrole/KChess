@@ -4,8 +4,7 @@ use gpui_kit::component::animation::EffectTransition;
 use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants as _};
 use gpui_kit::component::sidebar::{SidebarItem, SidebarMenu, SidebarMenuItem};
 use gpui_kit::component::{
-    ActiveTheme as _, Collapsible, Disableable as _, Icon, Selectable as _, Sizable as _, TitleBar,
-    v_flex,
+    ActiveTheme as _, Collapsible, Disableable as _, Icon, Selectable as _, Sizable as _, v_flex,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -898,11 +897,8 @@ impl Workspace {
     }
 
     fn render_topbar(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
-        TitleBar::new()
-            .h(TOPBAR_HEIGHT)
+        crate::launch::title_bar(cx)
             .pad_start(px(0.))
-            .bg(cx.theme().background)
-            .border_color(cx.theme().border)
             .on_close_window(|_, window, cx| crate::menu::close_window(window.window_handle(), cx))
             .child(self.render_topbar_content(window, cx))
     }

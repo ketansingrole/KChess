@@ -137,11 +137,17 @@ once_cell = { version = "1" }
 rustix = { version = "1", features = ["event", "fs", "net", "pipe", "process", "time"] }
 
 [target.x86_64-unknown-linux-gnu.dependencies]
+aes = { version = "0.9", default-features = false, features = ["zeroize"] }
 bitflags = { version = "2", default-features = false, features = ["std"] }
+block-buffer = { version = "0.12", default-features = false, features = ["zeroize"] }
+cbc = { version = "0.2", features = ["alloc", "zeroize"] }
+cipher = { version = "0.5", default-features = false, features = ["alloc", "block-padding", "stream-wrapper", "zeroize"] }
+crypto-common = { version = "0.2", default-features = false, features = ["zeroize"] }
 digest = { version = "0.11", default-features = false, features = ["mac"] }
 futures-channel = { version = "0.3", features = ["sink"] }
 futures-task = { version = "0.3", default-features = false, features = ["std"] }
 hashbrown = { version = "0.17", default-features = false, features = ["inline-more"] }
+hybrid-array = { version = "0.4", default-features = false, features = ["zeroize"] }
 libc = { version = "0.2" }
 linux-raw-sys = { version = "0.12", default-features = false, features = ["auxvec", "elf", "errno", "general", "if_ether", "ioctl", "net", "netlink", "no_std", "prctl", "system", "xdp"] }
 mio = { version = "1", features = ["net", "os-ext"] }
@@ -155,19 +161,18 @@ tower-http = { version = "0.6", default-features = false, features = ["decompres
 tracing = { version = "0.1", features = ["log"] }
 uuid = { version = "1", default-features = false, features = ["v5"] }
 zbus = { version = "5" }
-zvariant = { version = "5", features = ["enumflags2", "gvariant", "serde_bytes"] }
-zvariant_utils = { version = "4", features = ["gvariant"] }
 
 [target.x86_64-unknown-linux-gnu.build-dependencies]
+block-buffer = { version = "0.12", default-features = false, features = ["zeroize"] }
+crypto-common = { version = "0.2", default-features = false, features = ["zeroize"] }
 digest = { version = "0.11", default-features = false, features = ["mac"] }
 hashbrown = { version = "0.17", default-features = false, features = ["inline-more"] }
+hybrid-array = { version = "0.4", default-features = false, features = ["zeroize"] }
 libc = { version = "0.2" }
 smallvec = { version = "1", default-features = false, features = ["write"] }
 toml_datetime = { version = "1", features = ["serde"] }
-zbus_macros = { version = "5", features = ["blocking-api", "gvariant"] }
-zvariant = { version = "5", features = ["enumflags2", "gvariant", "serde_bytes"] }
-zvariant_derive = { version = "5", features = ["gvariant"] }
-zvariant_utils = { version = "4", features = ["gvariant"] }
+zbus_macros = { version = "5", features = ["blocking-api"] }
+zeroize = { version = "1", features = ["derive"] }
 
 [target.x86_64-pc-windows-msvc.dependencies]
 bitflags = { version = "2", default-features = false, features = ["std"] }

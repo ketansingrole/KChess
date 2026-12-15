@@ -21,7 +21,7 @@ kchess-games.workspace = true
 kchess-ui-nav.workspace = true
 kchess-ui.workspace = true
 # Pinned with the app's (apps/gpui/Cargo.toml).
-gpui-kit = "=0.13.0"
+gpui-kit = "=1.0.0"
 futures = "0.3"
 serde_json.workspace = true
 shakmaty.workspace = true
@@ -29,7 +29,7 @@ kchess-hack = { version = "0.1", path = "../kchess-hack" }
 
 [dev-dependencies]
 # Headless windows for the tests (`#[gpui_kit::test]`).
-gpui-kit = { version = "=0.13.0", features = ["test-support"] }
+gpui-kit = { version = "=1.0.0", features = ["test-support"] }
 # A scripted core, Settings, the theme and a window, for the tests
 # (`kchess_ui_board::testing::Started::scripted`).
 kchess-ui-app = { workspace = true, features = ["test-support"] }

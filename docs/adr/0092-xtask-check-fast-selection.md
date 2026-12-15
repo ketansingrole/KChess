@@ -9,7 +9,7 @@ chose too little a red CI run followed. 2026-11-07: committing the release key
 broke; dropping kchess-electron-legacy took the notices' only `windows-sys` row while the app
 still shipped it, `check-fast` passed and CI's notices check failed. 2026-11-10: a change to
 `.cargo/config.toml`, `rust-toolchain.toml` or `.config/nextest.toml` alone ran nothing, and one to
-`vendor/gpui-pre` tested the vendored crate instead of the app that builds it. 2026-11-11: an edit
+`vendor/gpui` tested the vendored crate instead of the app that builds it. 2026-11-11: an edit
 to `.github/dependabot.yml` or `.config/hakari.toml`, both read by the workspace hack's check,
 reported that no change reached the build.
 

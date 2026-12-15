@@ -44,6 +44,6 @@ new page lays out by the size class, not a width of its own.
 - `crates/kchess-ui-nav/src/size_class.rs`
 - `crates/kchess-ui-nav/src/play_layout.rs`: `board_size_around`
 - `apps/gpui/src/shell/settings_dialog.rs`: `Pane`
-- `vendor/gpui-pre/KCHESS-PATCH.md`: `Window::set_min_size`
+- `vendor/gpui/KCHESS-PATCH.md`: `Window::set_min_size`
 - `apps/gpui/src/shell.rs`: `Workspace::follow_window`
 - `crates/kchess-page-home/src/lib.rs`: `HomePage::area`

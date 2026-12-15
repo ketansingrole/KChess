@@ -11,9 +11,9 @@ kchess-contracts.workspace = true
 kchess-domain.workspace = true
 # The system region on Linux, read through its overrides (`locale.rs`).
 kchess-host.workspace = true
-# Pinned with the app's (apps/gpui/Cargo.toml): a newer gpui-kit requires a newer gpui-pre than the
-# patched copy in vendor/gpui-pre.
-gpui-kit = "=0.13.0"
+# Pinned with the app's (apps/gpui/Cargo.toml): a newer gpui-kit requires a newer gpui than the
+# patched copy in vendor/gpui.
+gpui-kit = "=1.0.0"
 serde_json.workspace = true
 # Dates and times in local time and UTC (`src/dates.rs`), as the app's.
 jiff = "1.0"
@@ -51,7 +51,7 @@ windows-sys = { version = "0.61", features = ["Win32_Globalization", "Win32_Syst
 
 [dev-dependencies]
 # Headless windows and app contexts for the tests (`#[gpui_kit::test]`).
-gpui-kit = { version = "=0.13.0", features = ["test-support"] }
+gpui-kit = { version = "=1.0.0", features = ["test-support"] }
 
 [lints]
 workspace = true

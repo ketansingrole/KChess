@@ -40,7 +40,7 @@ Tests that reached the desktop left "Game started" banners from a Terminal icon.
 - The library's call can wait on the system's notification centre, so it runs on its own thread,
   off the UI thread.
 - A "your move" notification's text box is an action whose id starts with `input:` (`MOVE_INPUT`),
-  a feature of KChess's GPUI patch (`vendor/gpui-pre-windows/KCHESS-PATCH.md`).
+  a feature of KChess's GPUI patch (`vendor/gpui_platform_windows/KCHESS-PATCH.md`).
 
 ## Consequences
 Reading `bundleIdentifier` anywhere after the library has run gives the wrong answer. A test that
