@@ -3,10 +3,55 @@ use kchess_contracts::{CoreError, ErrorKind};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
+use std::sync::{Arc, LazyLock};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 #[doc(hidden)]
 pub const MAX_FRAME: usize = 16 * 1024 * 1024;
+pub const MOST_PENDING_CALLS: usize = 4096;
+
+const PER_CONNECTION: usize = 4 * MAX_FRAME;
+static CALL_BYTES: LazyLock<Arc<Semaphore>> =
+    LazyLock::new(|| Arc::new(Semaphore::new(8 * PER_CONNECTION)));
+
+#[derive(Clone)]
+pub struct CallBudget(Arc<Semaphore>);
+
+impl Default for CallBudget {
+    fn default() -> Self {
+        Self(Arc::new(Semaphore::new(PER_CONNECTION)))
+    }
+}
+
+pub struct Charge {
+    _connection: OwnedSemaphorePermit,
+    _process: OwnedSemaphorePermit,
+}
+
+impl CallBudget {
+    pub fn reserve(&self, method: &str, args: &[Value]) -> Option<Charge> {
+        let bytes = method.len() + args.iter().map(retained).sum::<usize>();
+        let count = u32::try_from(bytes).ok()?;
+        Some(Charge {
+            _connection: Arc::clone(&self.0).try_acquire_many_owned(count).ok()?,
+            _process: Arc::clone(&CALL_BYTES).try_acquire_many_owned(count).ok()?,
+        })
+    }
+}
+
+fn retained(value: &Value) -> usize {
+    size_of::<Value>()
+        + match value {
+            Value::String(text) => text.capacity(),
+            Value::Array(items) => items.iter().map(retained).sum(),
+            Value::Object(fields) => fields
+                .iter()
+                .map(|(key, item)| size_of::<String>() + key.capacity() + retained(item))
+                .sum(),
+            _ => 0,
+        }
+}
 
 pub use kchess_contracts::Capability;
 
@@ -291,6 +336,17 @@ pub async fn write_frame<W: AsyncWrite + Unpin>(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_large_call_keeps_its_share_of_memory_until_released() {
+        let args = [json!({"games": ["first", "second"]})];
+        let available = retained(&args[0]) + "import".len();
+        let budget = CallBudget(Arc::new(Semaphore::new(available)));
+        let held = budget.reserve("import", &args).unwrap();
+        assert!(budget.reserve("usage", &[]).is_none());
+        drop(held);
+        assert!(budget.reserve("import", &args).is_some());
+    }
 
     #[test]
     fn a_start_report_is_one_line_read_back_as_it_was_written() {

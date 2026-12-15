@@ -159,6 +159,42 @@ async fn an_older_client_is_refused_without_disturbing_the_window_attached() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_stalled_window_can_still_call_and_resync_after_the_last_update() {
+    let profile = tempfile::tempdir().unwrap();
+    let service = spawn_service(profile.path(), WAIT).await;
+    let (stalled, mut backlog) = connect(profile.path(), "gpui").await;
+    let (healthy, mut live) = connect(profile.path(), "gpui").await;
+    let mut owner = event(&mut live, "alerts:owner").await["connection"]
+        .as_u64()
+        .unwrap();
+    for _ in 0..=kchess_client::QUEUED_EVENTS {
+        let next = if owner == healthy.connection() {
+            &stalled
+        } else {
+            &healthy
+        };
+        next.focus(true);
+        owner = event(&mut live, "alerts:owner").await["connection"]
+            .as_u64()
+            .unwrap();
+        assert_eq!(owner, next.connection());
+    }
+    for client in [&stalled, &healthy] {
+        tokio::time::timeout(WAIT, client.call("assistanceStatus", Vec::new()))
+            .await
+            .unwrap()
+            .unwrap();
+    }
+    assert_eq!(backlog.len(), kchess_client::QUEUED_EVENTS + 1);
+    for _ in 0..kchess_client::QUEUED_EVENTS {
+        assert!(matches!(backlog.try_recv(), Ok(ClientEvent::Event(_))));
+    }
+    assert_eq!(backlog.try_recv().unwrap(), ClientEvent::Reconnected);
+    assert!(backlog.is_empty());
+    service.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_window_gone_to_the_background_keeps_the_service_and_its_alerts() {
     let profile = tempfile::tempdir().expect("profile");
     let idle = Duration::from_millis(300);
