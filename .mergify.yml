@@ -27,13 +27,18 @@ merge_queue:
 
 # Your own pull requests join the queue once CI is green, as auto-merge did, and again after a
 # dequeue once CI on a new commit is green: the Keep queued workflow merges main into one that
-# conflicts with it, or labels it `needs-merge` for a person (ADR 0401). Others join with a
+# conflicts with it, or labels it `needs-merge` for a person (ADR 0401). Dependabot's join the same
+# way, except gpui-kit's, which starts a move by hand (dependabot.yml; ADR 0937). Others join with a
 # `@mergifyio queue` comment. The `hold` label keeps one out.
 merge_protections_settings:
   post_comment: false
   auto_merge_conditions:
-    - author = ketansingrole
     - -label = hold
+    - or:
+        - author = ketansingrole
+        - and:
+            - author = dependabot[bot]
+            - -title ~= gpui
 
 # `@mergifyio queue` from anyone who can write here, as by default, and from the Runner retry
 # workflow (`.github/workflows/runner-retry.yml`), which queues a batch's pull requests again when
