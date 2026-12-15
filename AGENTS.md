@@ -27,6 +27,11 @@ Everything below is what no check can catch.
   until then the work has not run on Windows or Linux, so say so. CI runs on all three.
 - When CI fails, read every failed job and fix them all in one push. Never rebase a green pull
   request by hand or merge it yourself: the merge queue does.
+- Putting a pull request in the merge queue is your job: never ask the user to tick Mergify's
+  box or to comment. A pull request the user asked for is meant to merge, so mark a draft ready
+  for review once its CI is green; the owner's own then join the queue by themselves and rejoin
+  after a fix (ADR 0401). Queue any other yourself, once its CI is green, by commenting
+  `@mergifyio queue` on it, and again after you fix what dequeued it. Skip one labelled `hold`.
 - Releases: read `docs/releasing.md` first. Prepare a draft; publish, tag or push a tag only
   when the user asks.
 - Several agents share this repository, each in its own worktree: never `git stash`, never
