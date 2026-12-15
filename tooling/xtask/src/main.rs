@@ -30,6 +30,7 @@ mod package;
 mod pinned;
 mod pins;
 mod privacy_policy;
+mod queue_tested;
 mod release;
 mod review_guard;
 mod runner_retry;
@@ -157,6 +158,16 @@ const COMMANDS: &[Command] = &[
              from changed) for the commits since <base> (CI's changes job)",
         )],
         run: check::scope,
+    },
+    Command {
+        name: "queue-tested",
+        forms: &[(
+            "<tree>",
+            "Print tested=true when a merge queue run of CI passed the app's and the headless \
+             tests on every platform for the git tree <tree>, else tested=false (CI's changes \
+             job, on a push to main)",
+        )],
+        run: queue_tested::run,
     },
     Command {
         name: "ci-times",

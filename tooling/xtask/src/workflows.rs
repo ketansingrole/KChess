@@ -1054,6 +1054,203 @@ fn a_push_of_an_untagged_version_is_a_release_commit() {
     );
 }
 
+#[cfg(unix)]
+fn macos_decision(head_ref: &str, number: &str, labels: Option<&str>, scope: Option<bool>) -> String {
+    let text =
+        std::fs::read_to_string(crate::util::root().join(".github/workflows/ci.yml")).unwrap();
+    let workflow = &yaml_rust2::YamlLoader::load_from_str(&text).unwrap()[0];
+    let script = workflow["jobs"]["changes"]["steps"]
+        .as_vec()
+        .unwrap()
+        .iter()
+        .find(|step| step["id"].as_str() == Some("macos"))
+        .and_then(|step| step["run"].as_str())
+        .unwrap();
+    let run = tempfile::tempdir().unwrap();
+    let program = |path: std::path::PathBuf, text: String| {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, text).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    program(
+        run.path().join("target/debug/xtask"),
+        match scope {
+            Some(macos) => format!("#!/bin/sh\necho code=true\necho macos={macos}\n"),
+            None => "#!/bin/sh\nexit 1\n".into(),
+        },
+    );
+    program(
+        run.path().join("bin/gh"),
+        match labels {
+            Some(labels) => format!("#!/bin/sh\nprintf '%s\\n' {labels}\n"),
+            None => "#!/bin/sh\nexit 1\n".into(),
+        },
+    );
+    let outputs = run.path().join("outputs");
+    std::fs::write(&outputs, "").unwrap();
+    let path = format!(
+        "{}:{}",
+        run.path().join("bin").display(),
+        std::env::var("PATH").unwrap()
+    );
+    let out = std::process::Command::new("bash")
+        .args(["-e", "-c", script])
+        .current_dir(run.path())
+        .env("PATH", path)
+        .env("GH_REPO", "owner/kchess")
+        .env("PR", if number.is_empty() && head_ref.is_empty() { "false" } else { "true" })
+        .env("BASE", "base")
+        .env("HEAD_REF", head_ref)
+        .env("NUMBER", number)
+        .env("GITHUB_OUTPUT", &outputs)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    std::fs::read_to_string(&outputs).unwrap()
+}
+
+#[cfg(unix)]
+#[test]
+fn a_pull_request_leaves_macos_to_its_run_in_the_merge_queue() {
+    let own = "claude/a-branch";
+    let queue = "mergify/merge-queue/8cb75ea36d";
+    for (head_ref, number, labels, scope, macos) in [
+        (own, "7", Some("hold enhancement"), Some(false), false),
+        (own, "7", Some(""), Some(false), false),
+        (own, "7", Some("hold macos"), Some(false), true),
+        (own, "7", Some("macos-only"), Some(false), false),
+        (own, "7", Some(""), Some(true), true),
+        (own, "7", None, Some(false), true),
+        (own, "7", Some(""), None, true),
+        (queue, "8", Some(""), Some(false), true),
+        (own, "", None, Some(false), false),
+        (own, "", None, Some(true), true),
+        ("", "", None, Some(false), true),
+    ] {
+        assert_eq!(
+            macos_decision(head_ref, number, labels, scope),
+            format!("macos={macos}\n"),
+            "{head_ref:?} #{number:?} labels {labels:?} scope {scope:?}"
+        );
+    }
+}
+
+fn steps_of<'a>(workflow: &'a yaml_rust2::Yaml, job: &str) -> &'a Vec<yaml_rust2::Yaml> {
+    workflow["jobs"][job]["steps"].as_vec().unwrap()
+}
+
+#[test]
+fn main_tests_nothing_again_that_the_merge_queue_tested() {
+    let text =
+        std::fs::read_to_string(crate::util::root().join(".github/workflows/ci.yml")).unwrap();
+    let workflow = &yaml_rust2::YamlLoader::load_from_str(&text).unwrap()[0];
+    let gate = "steps.tests.outputs.run == 'true'";
+    for job in ["gpui", "headless"] {
+        let steps = steps_of(workflow, job);
+        let decided = steps
+            .iter()
+            .position(|step| step["id"].as_str() == Some("tests"))
+            .unwrap_or_else(|| panic!("{job} has no `tests` step"));
+        for id in ["cache", "vendor"] {
+            let restored = steps
+                .iter()
+                .position(|step| step["id"].as_str() == Some(id))
+                .unwrap();
+            assert!(restored < decided, "{job}: `{id}` is read before it is restored");
+        }
+        let ungated: Vec<&str> = steps[decided + 1..]
+            .iter()
+            .filter(|step| !step["if"].as_str().unwrap_or_default().contains(gate))
+            .filter_map(|step| step["run"].as_str().or(step["uses"].as_str()))
+            .filter(|work| {
+                work.contains("cargo ")
+                    || work.contains("apt-get")
+                    || work.ends_with("/headless-tests")
+                    || work.ends_with("/install-tools")
+            })
+            .collect();
+        assert!(ungated.is_empty(), "{job}: {ungated:#?}");
+    }
+    let changes = steps_of(workflow, "changes");
+    let asked = changes
+        .iter()
+        .find(|step| step["id"].as_str() == Some("tested"))
+        .unwrap();
+    let when = asked["if"].as_str().unwrap();
+    for condition in [
+        "github.event_name == 'push'",
+        "github.ref == 'refs/heads/main'",
+        "steps.docs.outputs.release != 'true'",
+    ] {
+        assert!(when.contains(condition), "{condition}: {when}");
+    }
+    assert!(
+        asked["run"]
+            .as_str()
+            .unwrap()
+            .contains("xtask queue-tested \"$(git rev-parse 'HEAD^{tree}')\"")
+    );
+    let named = format!(
+        "{}${{{{ steps.tree.outputs.tree }}}}",
+        crate::queue_tested::ARTIFACT_PREFIX
+    );
+    assert!(
+        changes
+            .iter()
+            .any(|step| step["with"]["name"].as_str() == Some(named.as_str())),
+        "no artifact named {named}"
+    );
+    let tree = changes
+        .iter()
+        .find(|step| step["id"].as_str() == Some("tree"))
+        .unwrap();
+    assert!(tree["run"].as_str().unwrap().contains("git rev-parse 'HEAD^{tree}'"));
+    let queue_only = tree["if"].as_str().unwrap();
+    for condition in [
+        "startsWith(github.head_ref, 'mergify/merge-queue/')",
+        "github.event.pull_request.head.repo.full_name == github.repository",
+    ] {
+        assert!(queue_only.contains(condition), "{condition}: {queue_only}");
+    }
+}
+
+#[test]
+fn every_macos_job_of_ci_waits_for_the_merge_queue() {
+    let text =
+        std::fs::read_to_string(crate::util::root().join(".github/workflows/ci.yml")).unwrap();
+    let workflow = &yaml_rust2::YamlLoader::load_from_str(&text).unwrap()[0];
+    let left_out = "${{ needs.changes.outputs.macos != 'true' && 'macos-latest' || 'none' }}";
+    let mut found = Vec::new();
+    for (name, job) in workflow["jobs"].as_hash().unwrap() {
+        let name = name.as_str().unwrap();
+        let matrix = &job["strategy"]["matrix"];
+        let on_macos = matrix["os"]
+            .as_vec()
+            .is_some_and(|list| list.iter().any(|os| os.as_str() == Some("macos-latest")));
+        let nightly = job["if"]
+            .as_str()
+            .is_some_and(|when| when.contains("github.event_name == 'schedule'"));
+        assert!(
+            !job["runs-on"].as_str().unwrap_or_default().contains("macos"),
+            "{name} names its macOS runner outside a matrix"
+        );
+        if on_macos && !nightly {
+            assert_eq!(
+                matrix["exclude"][0]["os"].as_str(),
+                Some(left_out),
+                "{name}"
+            );
+            found.push(name);
+        }
+    }
+    assert_eq!(found, ["gpui", "headless", "package"]);
+}
+
 #[test]
 fn packages_take_their_profile_from_the_release_profile() {
     let text =

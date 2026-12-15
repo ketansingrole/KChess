@@ -24,7 +24,9 @@ Everything below is what no check can catch.
 ## Working with the user
 
 - Work on a branch and commit as you go. Push and open a pull request only when the user asks;
-  until then the work has not run on Windows or Linux, so say so. CI runs on all three.
+  until then the work has not run on Windows or Linux, so say so. CI runs on all three, macOS
+  only in the merge queue unless the change is to macOS code or the pull request is labelled
+  `macos` (ADR 0938).
 - When CI fails, read every failed job and fix them all in one push. Never rebase a green pull
   request by hand or merge it yourself: the merge queue does.
 - Putting a pull request in the merge queue is your job: never ask the user to tick Mergify's

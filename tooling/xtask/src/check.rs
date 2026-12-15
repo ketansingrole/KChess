@@ -951,6 +951,33 @@ fn is_packaging(file: &str, modules: &[String]) -> bool {
             .is_some_and(|name| modules.iter().any(|module| module == name))
 }
 
+const MACOS_FILES: [&str; 2] = ["rust-toolchain.toml", ".cargo/config.toml"];
+
+const MACOS_EXTENSIONS: [&str; 5] = ["swift", "m", "mm", "plist", "entitlements"];
+
+const MACOS_CODE: [&str; 2] = ["target_os = \"macos\"", "target_vendor = \"apple\""];
+
+fn names_macos(file: &str) -> bool {
+    let lower = file.to_lowercase();
+    is_workflow(file)
+        || file.starts_with("vendor/")
+        || MACOS_FILES.contains(&file)
+        || lower
+            .rsplit_once('.')
+            .is_some_and(|(_, extension)| MACOS_EXTENSIONS.contains(&extension))
+        || lower
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .any(|word| word == "macos" || word == "mac")
+}
+
+fn may_hold_macos_code(file: &str) -> bool {
+    file.ends_with(".rs") || file.ends_with(".toml")
+}
+
+fn is_macos_code(text: &str) -> bool {
+    MACOS_CODE.iter().any(|mark| text.contains(mark))
+}
+
 pub fn scope(args: &[String]) -> Result {
     let base = args
         .first()
@@ -973,7 +1000,17 @@ fn scope_report(repo: &Path, base: &str) -> Result<String> {
             is_packaging(file, &modules)
         }
     });
-    Ok(format!("code={code}\npackaging={packaging}\n"))
+    let macos = files.iter().any(|file| {
+        names_macos(file)
+            || (may_hold_macos_code(file)
+                && [base, "HEAD"]
+                    .iter()
+                    .filter_map(|commit| at(commit, file))
+                    .any(|text| is_macos_code(&text)))
+    });
+    Ok(format!(
+        "code={code}\npackaging={packaging}\nmacos={macos}\n"
+    ))
 }
 
 #[cfg(test)]
@@ -1106,6 +1143,85 @@ mod tests {
         ] {
             assert!(!is_packaging(file, &modules), "{file}");
         }
+    }
+
+    #[test]
+    fn scope_names_what_only_macos_builds() {
+        for file in [
+            "crates/kchess-background/src/tray/macos.rs",
+            "tooling/xtask/src/package/mac.rs",
+            "tooling/macos-dev-runner.sh",
+            "apps/gpui/build/Info.plist",
+            "apps/gpui/build/KChess.entitlements",
+            "crates/kchess-voice/helper/Speech.swift",
+            "vendor/gpui/src/platform.rs",
+            "rust-toolchain.toml",
+            ".github/workflows/ci.yml",
+            ".github/actions/headless-tests/action.yml",
+        ] {
+            assert!(names_macos(file), "{file}");
+        }
+        for file in [
+            "crates/kchess-core/tests/wire/chesscomAccounts.json",
+            "crates/kchess-background/src/tray/windows.rs",
+            "crates/kchess-domain/src/machine.rs",
+            "apps/gpui/src/main.rs",
+            "Cargo.lock",
+            "docs/releasing.md",
+        ] {
+            assert!(!names_macos(file), "{file}");
+        }
+        assert!(is_macos_code("#[cfg(target_os = \"macos\")]\nfn dock() {}"));
+        assert!(is_macos_code(
+            "[target.'cfg(target_os = \"macos\")'.dependencies]"
+        ));
+        assert!(!is_macos_code(
+            "#[cfg(target_os = \"windows\")]\nfn tray() {}"
+        ));
+        assert!(may_hold_macos_code("crates/kchess-host/src/lib.rs"));
+        assert!(may_hold_macos_code("apps/gpui/Cargo.toml"));
+        assert!(!may_hold_macos_code("apps/gpui/assets/board.svg"));
+    }
+
+    #[test]
+    fn scope_reports_a_change_to_macos_code() {
+        let repo = tempfile::tempdir().unwrap();
+        let git = |args: &[&str]| crate::util::git(repo.path(), args, &[0]).unwrap();
+        let write = |file: &str, text: &str| {
+            let path = repo.path().join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        let commit = |message: &str| {
+            git(&["add", "-A"]);
+            git(&["commit", "-q", "-m", message]);
+            git(&["rev-parse", "HEAD"]).trim().to_string()
+        };
+        git(&["init", "-q", "-b", "main"]);
+        git(&["config", "user.email", "ci@example.com"]);
+        git(&["config", "user.name", "CI"]);
+        write("tooling/xtask/src/package/mod.rs", "");
+        write("tooling/xtask/src/deltas.rs", "");
+        write(
+            "crates/host/src/lib.rs",
+            "#[cfg(target_os = \"macos\")]\nfn dock() {}\n",
+        );
+        write("crates/domain/src/lib.rs", "fn rules() {}\n");
+        let start = commit("Start");
+        write("crates/domain/src/lib.rs", "fn rules() -> u8 { 1 }\n");
+        let rules = commit("Rules");
+        assert!(
+            scope_report(repo.path(), &start)
+                .unwrap()
+                .ends_with("macos=false\n")
+        );
+        write("crates/host/src/lib.rs", "fn dock() {}\n");
+        commit("The dock on every system");
+        assert!(
+            scope_report(repo.path(), &rules)
+                .unwrap()
+                .ends_with("macos=true\n")
+        );
     }
 
     fn workspace_like_packages() -> Packages {
