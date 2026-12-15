@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-use gpui_kit::component::{ActiveTheme as _, TitleBar, v_flex};
+use gpui_kit::component::{ActiveTheme as _, TitleBar, WindowControlLabels, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use kchess_contracts::Level;
@@ -324,6 +324,12 @@ pub(crate) fn title_bar(cx: &App) -> TitleBar {
         .h(TOPBAR_HEIGHT)
         .bg(cx.theme().background)
         .border_color(cx.theme().border)
+        .window_control_labels(WindowControlLabels {
+            minimize: text::app::MINIMIZE.text(),
+            maximize: text::app::MAXIMIZE.text(),
+            restore: text::app::RESTORE.text(),
+            close: text::app::CLOSE.text(),
+        })
 }
 
 struct Skeleton;

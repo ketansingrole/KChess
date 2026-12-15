@@ -10,7 +10,7 @@ use gpui::Subscription;
 use gpui::{
     AnyElement, App, Background, ClickEvent, Context, Corners, Decorations, DefiniteLength, Hsla,
     InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, Render, RenderOnce, Rgba,
-    Role, StatefulInteractiveElement as _, StyleRefinement, Styled, TitlebarOptions, Window,
+    Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, TitlebarOptions, Window,
     WindowButton, WindowButtonLayout, WindowControlArea, WindowOptions, div, linear_color_stop,
     linear_gradient, prelude::FluentBuilder as _, px, rems,
 };
@@ -50,6 +50,33 @@ pub struct TitleBar {
     children: SmallVec<[AnyElement; 1]>,
     on_close_window: Option<Rc<Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>>>,
     window_controls: bool,
+    // KChess patch: the window buttons' names, in the caller's language.
+    window_control_labels: Option<WindowControlLabels>,
+}
+
+/// The names assistive technology reads for the title bar's window buttons.
+// KChess patch: set by the caller, whose interface language GPUI Kit's own table may not have.
+#[derive(Clone)]
+pub struct WindowControlLabels {
+    pub minimize: SharedString,
+    pub maximize: SharedString,
+    pub restore: SharedString,
+    pub close: SharedString,
+}
+
+impl Default for WindowControlLabels {
+    fn default() -> Self {
+        Self {
+            minimize: ControlIcon::Minimize.label().into(),
+            maximize: ControlIcon::Maximize.label().into(),
+            restore: ControlIcon::Restore.label().into(),
+            close: ControlIcon::Close {
+                on_close_window: None,
+            }
+            .label()
+            .into(),
+        }
+    }
 }
 
 impl TitleBar {
@@ -60,7 +87,15 @@ impl TitleBar {
             children: SmallVec::new(),
             on_close_window: None,
             window_controls: true,
+            window_control_labels: None,
         }
+    }
+
+    /// Name the window buttons, instead of GPUI Kit's own translations.
+    // KChess patch.
+    pub fn window_control_labels(mut self, labels: WindowControlLabels) -> Self {
+        self.window_control_labels = Some(labels);
+        self
     }
 
     /// Set whether the title bar draws the minimize, maximize and close buttons on
@@ -263,6 +298,8 @@ impl ControlIcon {
 #[derive(IntoElement)]
 struct WindowControl {
     icon: ControlIcon,
+    // KChess patch: the name read for the button.
+    label: SharedString,
     /// The share of a rounded window corner this button covers. GPUI clips
     /// children to a rectangle, so the title bar's rounding does not reach
     /// the hover and active backgrounds.
@@ -287,7 +324,7 @@ impl RenderOnce for WindowControl {
             .id(icon.id())
             .test_support()
             .role(Role::Button)
-            .aria_label(icon.label())
+            .aria_label(self.label)
             .flex()
             .w(TITLE_BAR_HEIGHT)
             .h_full()
@@ -360,6 +397,8 @@ struct WindowControls {
     /// edge of the title bar, its top-right radius at the right edge.
     corner_radii: Corners<Pixels>,
     on_close_window: Option<Rc<Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>>>,
+    // KChess patch.
+    labels: WindowControlLabels,
 }
 
 impl RenderOnce for WindowControls {
@@ -400,16 +439,27 @@ impl RenderOnce for WindowControls {
                 buttons
                     .into_iter()
                     .enumerate()
-                    .map(|(ix, button)| WindowControl {
-                        icon: match button {
-                            WindowButton::Minimize => ControlIcon::minimize(),
-                            WindowButton::Maximize if window.is_maximized() => {
-                                ControlIcon::restore()
+                    .map(|(ix, button)| {
+                        let (icon, label) = match button {
+                            WindowButton::Minimize => {
+                                (ControlIcon::minimize(), self.labels.minimize.clone())
                             }
-                            WindowButton::Maximize => ControlIcon::maximize(),
-                            WindowButton::Close => ControlIcon::close(self.on_close_window.clone()),
-                        },
-                        corner_radii: control_corner_radii(ix, count, self.corner_radii, rtl),
+                            WindowButton::Maximize if window.is_maximized() => {
+                                (ControlIcon::restore(), self.labels.restore.clone())
+                            }
+                            WindowButton::Maximize => {
+                                (ControlIcon::maximize(), self.labels.maximize.clone())
+                            }
+                            WindowButton::Close => (
+                                ControlIcon::close(self.on_close_window.clone()),
+                                self.labels.close.clone(),
+                            ),
+                        };
+                        WindowControl {
+                            icon,
+                            label,
+                            corner_radii: control_corner_radii(ix, count, self.corner_radii, rtl),
+                        }
                     }),
             )
     }
@@ -447,6 +497,7 @@ impl RenderOnce for TitleBar {
         let is_web = cfg!(target_family = "wasm");
         let is_linux = cfg!(target_os = "linux");
         let is_macos = cfg!(target_os = "macos");
+        let labels = self.window_control_labels.clone().unwrap_or_default();
 
         let state = window.use_state(cx, |_window, _state_cx| TitleBarState {
             should_move: false,
@@ -576,6 +627,7 @@ impl RenderOnce for TitleBar {
                         buttons: button_layout.left,
                         corner_radii: start_corner,
                         on_close_window: self.on_close_window.clone(),
+                        labels: labels.clone(),
                     })
                 })
                 .child(
@@ -617,6 +669,7 @@ impl RenderOnce for TitleBar {
                         buttons: button_layout.right,
                         corner_radii: end_corner,
                         on_close_window: self.on_close_window,
+                        labels,
                     })
                 }),
         )

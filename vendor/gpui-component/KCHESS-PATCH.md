@@ -14,4 +14,15 @@ trigger (`MenuFocus::row_menu`) as it draws, and opens that row's context menu o
 `ShowContextMenu`, as GPUI Kit's `Tree` does for its selected row. Since 1.0 a row's context
 menu wraps the row (`with_context_menu`), which keeps the focused row's trigger.
 
-Take this patch to a newer GPUI Kit until it does the same itself.
+## The title bar's window buttons named in KChess's language
+
+1.0 names the title bar's Minimize, Maximize, Restore and Close buttons for assistive technology
+from GPUI Kit's own translations (`TitleBar` in `src/title_bar.rs`), which have no German and
+follow a locale KChess never sets, so on Windows they stayed in English after the interface
+language changed (`e2e::audit::every_page_relabels_itself_when_the_language_changes`).
+`TitleBar::window_control_labels` takes the names from the caller (`WindowControlLabels`, which
+defaults to GPUI Kit's own), and `apps/gpui/src/launch.rs` passes KChess's text.
+That audit keeps it: the crate's own tests read files of GPUI Kit's repository and do not build
+here.
+
+Take these patches to a newer GPUI Kit until it does the same itself.

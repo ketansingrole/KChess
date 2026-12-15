@@ -84,6 +84,7 @@ app-window = نافذة
 app-minimize = تصغير
 app-zoom = تكبير/تصغير
 app-maximize = تكبير
+app-restore = استعادة
 app-help = مساعدة
 app-keyboard-shortcuts = اختصارات لوحة المفاتيح
 app-whats-new-2 = الجديد
