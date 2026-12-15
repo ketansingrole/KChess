@@ -1206,7 +1206,9 @@ fn renderer() -> gpui_kit::Result<Option<Box<dyn gpui_kit::PlatformHeadlessRende
 
 #[cfg(target_os = "linux")]
 fn renderer() -> gpui_kit::Result<Option<Box<dyn gpui_kit::PlatformHeadlessRenderer>>> {
-    Ok(Some(Box::new(gpui_renderer_wgpu::WgpuHeadlessRenderer::new()?)))
+    Ok(Some(Box::new(
+        gpui_renderer_wgpu::WgpuHeadlessRenderer::new()?,
+    )))
 }
 
 #[cfg(windows)]
