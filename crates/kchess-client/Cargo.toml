@@ -6,6 +6,10 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# The cores this process launched, for tests to stop the ones they started (`launched`).
+test-support = []
+
 [dependencies]
 kchess-contracts.workspace = true
 # The core's configuration (`kchess_host::config`) and the development overrides.

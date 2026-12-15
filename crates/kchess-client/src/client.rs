@@ -592,6 +592,8 @@ fn launch(profile: &Path, start: &Start) -> Result<oneshot::Receiver<Launched>, 
     })?;
     let (reported, started) = oneshot::channel();
     let output = child.stdout.take();
+    #[cfg(feature = "test-support")]
+    crate::launched::started(profile, child.id());
     std::thread::spawn(move || {
         let line = output.and_then(|output| {
             let mut line = String::new();
@@ -600,6 +602,8 @@ fn launch(profile: &Path, start: &Start) -> Result<oneshot::Receiver<Launched>, 
                 .filter(|read| *read > 0)
                 .map(|_| line)
         });
+        #[cfg(feature = "test-support")]
+        crate::launched::reported(child.id());
         let mut reported = Some(reported);
         if let (Some(line), Some(reported)) = (line, reported.take()) {
             let _ = reported.send(StartReport::read(&line).map_or_else(
@@ -612,6 +616,8 @@ fn launch(profile: &Path, start: &Start) -> Result<oneshot::Receiver<Launched>, 
             reason = "on a thread of its own, for the core's life"
         )]
         let ended = child.wait();
+        #[cfg(feature = "test-support")]
+        crate::launched::ended(child.id());
         if let (Some(reported), Ok(status)) = (reported, ended) {
             let _ = reported.send(Launched::Ended(status));
         }
