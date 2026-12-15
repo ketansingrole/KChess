@@ -7,6 +7,9 @@ use std::path::Path;
 use std::time::Duration;
 
 use kchess_service::{Capability, Hello, Start, connect_or_start, discovery, protocol};
+use support::Cores;
+
+mod support;
 
 fn window(kind: &str) -> Hello {
     Hello {
@@ -19,6 +22,7 @@ fn window(kind: &str) -> Hello {
 async fn the_first_app_starts_the_service_and_the_second_reuses_it() {
     let profile = tempfile::tempdir().expect("profile");
     let runtime = tempfile::tempdir().expect("runtime");
+    let _cores = Cores::of([profile.path()]);
     let earlier = runtime.path().join("core").join("1999.1.0");
     std::fs::create_dir_all(&earlier).expect("earlier release");
     let start = Start {
@@ -58,4 +62,28 @@ async fn the_first_app_starts_the_service_and_the_second_reuses_it() {
         );
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_core_a_test_started_ends_with_the_test() {
+    let profile = tempfile::tempdir().expect("profile");
+    let runtime = tempfile::tempdir().expect("runtime");
+    let cores = Cores::of([profile.path()]);
+    let start = Start {
+        binary: env!("CARGO_BIN_EXE_kchess-service").into(),
+        config: kchess_core::Config::default(),
+        runtime: Some(runtime.path().to_path_buf()),
+    };
+    let (client, _events) = connect_or_start(profile.path(), &window("gpui"), &start)
+        .await
+        .expect("started");
+    drop(client);
+    let info = discovery::read_info(profile.path()).expect("core.json");
+    assert_eq!(kchess_client::launched::running(profile.path()), [info.pid]);
+    drop(cores);
+    assert_eq!(
+        kchess_client::launched::running(profile.path()),
+        [] as [u32; 0],
+        "the idle core is stopped with its test, not left to outlive it"
+    );
 }

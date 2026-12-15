@@ -23,6 +23,8 @@ pub mod events;
     reason = "`call` by name carries JSON for the plumbing in core.rs; typed calls go through `request`"
 )]
 pub(crate) mod handle;
+#[cfg(feature = "test-support")]
+pub mod launched;
 pub mod layout;
 #[expect(
     clippy::disallowed_types,
