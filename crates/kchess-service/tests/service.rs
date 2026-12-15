@@ -215,9 +215,14 @@ async fn stalled_window(duration: Duration) {
         backlog.len()
     );
     assert_eq!(backlog.len(), kchess_client::QUEUED_EVENTS + 1);
+    let mut bytes = 0;
     for _ in 0..kchess_client::QUEUED_EVENTS {
-        assert!(matches!(backlog.try_recv(), Ok(ClientEvent::Event(_))));
+        let (event, charge) = backlog.0.try_recv().unwrap().into_parts();
+        assert!(matches!(event, ClientEvent::Event(_)));
+        assert!(charge > 0);
+        bytes += charge;
     }
+    println!("{bytes} bytes charged to the full event backlog");
     assert_eq!(backlog.try_recv().unwrap(), ClientEvent::Reconnected);
     assert!(backlog.is_empty());
     service.abort();

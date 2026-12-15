@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitStatus, Stdio};
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -282,13 +282,17 @@ fn measure(binary: &Path, scenario: &str, seconds: u64, engine: &Path) -> Result
         command
     };
     if lichess.is_some() {
-        run_app(&mut app("lichess-login"), binary, HUNG_AFTER_SCENARIO)?;
+        run_app(
+            &mut app("lichess-login"),
+            "lichess-login",
+            HUNG_AFTER_SCENARIO,
+        )?;
     }
-    let status = run_app(
+    run_app(
         app(scenario)
             .env("KCHESS_BENCH_SECONDS", seconds.to_string())
             .env("KCHESS_BENCH_OUT", &out),
-        binary,
+        scenario,
         Duration::from_secs(seconds) + HUNG_AFTER_SCENARIO,
     )?;
     if let Some(lichess) = &lichess {
@@ -296,22 +300,19 @@ fn measure(binary: &Path, scenario: &str, seconds: u64, engine: &Path) -> Result
             say(&format!("  Lichess stand-in has no answer for {path}"));
         }
     }
-    let text = std::fs::read_to_string(&out).map_err(|e| {
-        format!(
-            "{} wrote no report for {scenario} ({status}): {e}",
-            binary.display()
-        )
-    })?;
+    let text = std::fs::read_to_string(&out)
+        .map_err(|e| format!("{} wrote no report for {scenario}: {e}", binary.display()))?;
     serde_json::from_str(&text).map_err(|e| format!("An unreadable report for {scenario}: {e}"))
 }
 
 const HUNG_AFTER_SCENARIO: Duration = Duration::from_secs(120);
 
-fn run_app(command: &mut Command, binary: &Path, limit: Duration) -> Result<ExitStatus> {
+fn run_app(command: &mut Command, scenario: &str, limit: Duration) -> Result {
+    let binary = PathBuf::from(command.get_program());
     let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stderr(Stdio::inherit())
         .spawn()
         .map_err(|e| format!("Could not start {}: {e}", binary.display()))?;
     let started = Instant::now();
@@ -320,7 +321,13 @@ fn run_app(command: &mut Command, binary: &Path, limit: Duration) -> Result<Exit
             .try_wait()
             .map_err(|e| format!("Could not wait for {}: {e}", binary.display()))?
         {
-            return Ok(status);
+            if !status.success() {
+                return Err(format!(
+                    "{} failed during {scenario} ({status})",
+                    binary.display()
+                ));
+            }
+            return Ok(());
         }
         if started.elapsed() >= limit {
             child.kill().ok();
@@ -454,6 +461,18 @@ fn row(options: &Options, medians: &[Option<f64>]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_login_stops_the_benchmark_before_it_reads_a_report() {
+        let executable = std::env::current_exe().unwrap();
+        let failure = run_app(
+            Command::new(executable).arg("--invalid-test-option"),
+            "lichess-login",
+            Duration::from_secs(10),
+        )
+        .unwrap_err();
+        assert!(failure.contains("failed during lichess-login"), "{failure}");
+    }
 
     fn two_builds() -> Options {
         Options {

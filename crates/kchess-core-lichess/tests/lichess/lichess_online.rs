@@ -970,7 +970,7 @@ async fn withdrawing_a_challenge_during_a_check_cancels_only_that_one_as_its_own
         _ => Reply::Hang,
     })
     .await;
-    let (host, store, tokens) = rig(&[("Alice", true), ("Bob", true)]);
+    let (host, store, tokens) = rig(&[("Alice", true), ("Bob", false)]);
     let online = session(&fixture.base, &host, &store, &tokens);
     let check = tokio::spawn({
         let online = online.clone();
@@ -978,6 +978,15 @@ async fn withdrawing_a_challenge_during_a_check_cancels_only_that_one_as_its_own
     });
     fixture.requested("/api/account/playing", 1).await;
 
+    assert_eq!(
+        fixture.to("/api/account/playing")[0].header("Authorization"),
+        Some("Bearer Alice-token")
+    );
+    {
+        let mut accounts = store.accounts.lock().unwrap();
+        accounts[0].connected = false;
+        accounts[1].connected = true;
+    }
     let bobs = incoming(json!({ "id": "BobChal1", "account": "Bob" }));
     let withdrawn = tokio::spawn({
         let online = online.clone();
