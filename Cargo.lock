@@ -4785,6 +4785,8 @@ name = "kchess-cli"
 version = "2026.11.11"
 dependencies = [
  "kchess-contracts",
+ "kchess-core",
+ "kchess-core-base",
  "kchess-domain",
  "kchess-games",
  "kchess-hack",

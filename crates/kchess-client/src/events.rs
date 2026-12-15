@@ -4,10 +4,32 @@ use crate::client::ClientEvent;
 
 pub const QUEUED_EVENTS: usize = 1024;
 
-pub type Events = mpsc::Receiver<ClientEvent>;
+use crate::protocol::Charge;
+
+pub struct QueuedEvent(pub(crate) ClientEvent, pub(crate) Option<Charge>);
+
+pub struct Events(pub mpsc::Receiver<QueuedEvent>);
+
+impl Events {
+    pub async fn recv(&mut self) -> Option<ClientEvent> {
+        self.0.recv().await.map(|item| item.0)
+    }
+
+    pub fn try_recv(&mut self) -> Result<ClientEvent, mpsc::error::TryRecvError> {
+        self.0.try_recv().map(|item| item.0)
+    }
+
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
 
 pub(crate) struct EventQueue {
-    sender: mpsc::Sender<ClientEvent>,
+    sender: mpsc::Sender<QueuedEvent>,
     ends_in_resync: bool,
 }
 
@@ -21,12 +43,20 @@ pub(crate) fn queue(capacity: usize) -> (EventQueue, Events) {
             sender,
             ends_in_resync: false,
         },
-        receiver,
+        Events(receiver),
     )
 }
 
 impl EventQueue {
     pub(crate) fn send(&mut self, event: ClientEvent) -> Result<(), Gone> {
+        self.charged(event, None)
+    }
+
+    pub(crate) fn charged(
+        &mut self,
+        event: ClientEvent,
+        charge: Option<Charge>,
+    ) -> Result<(), Gone> {
         if event == ClientEvent::Closed {
             return self.close();
         }
@@ -34,23 +64,34 @@ impl EventQueue {
             return Err(Gone);
         }
         let next = match self.sender.capacity() {
+            0 | 1
+                if matches!(
+                    event,
+                    ClientEvent::Event(kchess_contracts::CoreEvent::HostRequest(_))
+                ) =>
+            {
+                return Err(Gone);
+            }
             0 => return Ok(()),
             1 if self.ends_in_resync || droppable(&event) => return Ok(()),
             1 => ClientEvent::Reconnected,
             _ => event,
         };
         self.ends_in_resync = next == ClientEvent::Reconnected;
-        self.sender.try_send(next).map_err(|_| Gone)
+        let charge = if self.ends_in_resync { None } else { charge };
+        self.sender
+            .try_send(QueuedEvent(next, charge))
+            .map_err(|_| Gone)
     }
 
     fn close(&mut self) -> Result<(), Gone> {
-        match self.sender.try_send(ClientEvent::Closed) {
+        match self.sender.try_send(QueuedEvent(ClientEvent::Closed, None)) {
             Ok(()) => Ok(()),
             Err(mpsc::error::TrySendError::Closed(_)) => Err(Gone),
             Err(mpsc::error::TrySendError::Full(_)) => {
                 let sender = self.sender.clone();
                 tokio::spawn(async move {
-                    let _ = sender.send(ClientEvent::Closed).await;
+                    let _ = sender.send(QueuedEvent(ClientEvent::Closed, None)).await;
                 });
                 Ok(())
             }
@@ -141,6 +182,22 @@ mod tests {
         assert_eq!(events.recv().await, Some(network(false)));
         assert_eq!(events.recv().await, Some(ClientEvent::Reconnected));
         assert_eq!(events.recv().await, Some(ClientEvent::Closed));
+    }
+
+    #[tokio::test]
+    async fn a_host_request_cannot_be_replaced_with_a_snapshot() {
+        let (mut queue, mut events) = queue(2);
+        queue.send(network(true)).unwrap();
+        queue.send(network(false)).unwrap();
+        let ask = kchess_contracts::HostAsk {
+            id: 1,
+            request: kchess_contracts::HostRequest::Focus,
+        };
+        assert_eq!(
+            queue.send(ClientEvent::Event(CoreEvent::HostRequest(ask))),
+            Err(Gone)
+        );
+        assert_eq!(drained(&mut events), [network(true), network(false)]);
     }
 
     #[tokio::test]

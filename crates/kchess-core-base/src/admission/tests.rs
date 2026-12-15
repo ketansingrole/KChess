@@ -5,7 +5,7 @@ use tokio_util::sync::CancellationToken;
 use super::{Admission, Budget, Budgets, Class, Refused};
 use crate::jobs::Resource;
 
-fn two_cores() -> Admission {
+fn two_slots() -> Admission {
     Admission::new(Budgets {
         cpu: Budget {
             slots: 2,
@@ -30,8 +30,41 @@ async fn admitted_soon(
 }
 
 #[tokio::test(start_paused = true)]
-async fn imports_and_reviews_leave_room_for_a_computer_move() {
-    let admission = two_cores();
+async fn production_two_core_limits_allow_one_background_cpu_task_alongside_an_import() {
+    use crate::jobs::policy;
+    use kchess_contracts::types::JobKind;
+    let admission = Admission::new(Budgets::for_cores(2));
+    let token = CancellationToken::new();
+    let import = admission
+        .admit(
+            policy(JobKind::GameImport).resource,
+            Class::Background,
+            &token,
+        )
+        .await
+        .unwrap();
+    let cpu = admitted_soon(&admission, Class::Background, &token)
+        .await
+        .unwrap();
+    assert!(
+        admitted_soon(&admission, Class::Background, &token)
+            .await
+            .is_none()
+    );
+    assert_eq!(admission.in_use(Resource::Disk), 1);
+    assert_eq!(admission.in_use(Resource::Cpu), 1);
+    drop((cpu, import));
+    assert!(
+        admitted_soon(&admission, Class::Interactive, &token)
+            .await
+            .is_some()
+    );
+    assert_eq!(admission.waiting(), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn two_slots_reserve_one_for_interactive_work() {
+    let admission = two_slots();
     let token = CancellationToken::new();
     let import = admitted_soon(&admission, Class::Background, &token).await;
     assert!(import.is_some());
@@ -51,7 +84,7 @@ async fn imports_and_reviews_leave_room_for_a_computer_move() {
 
 #[tokio::test(start_paused = true)]
 async fn a_stopped_job_gives_its_share_to_the_next_waiting() {
-    let admission = two_cores();
+    let admission = two_slots();
     let token = CancellationToken::new();
     let first = admitted_soon(&admission, Class::Background, &token)
         .await
@@ -75,7 +108,7 @@ async fn a_stopped_job_gives_its_share_to_the_next_waiting() {
 
 #[tokio::test(start_paused = true)]
 async fn a_cancelled_wait_leaves_the_queue() {
-    let admission = two_cores();
+    let admission = two_slots();
     let token = CancellationToken::new();
     let _held = admitted_soon(&admission, Class::Background, &token)
         .await
@@ -99,7 +132,7 @@ async fn a_cancelled_wait_leaves_the_queue() {
 
 #[tokio::test(start_paused = true)]
 async fn background_work_waits_while_held_back_and_resumes_when_allowed() {
-    let admission = two_cores();
+    let admission = two_slots();
     let token = CancellationToken::new();
     admission.hold_back(true);
     assert!(
@@ -178,7 +211,7 @@ async fn background_work_starved_past_its_patience_goes_before_newer_interactive
 
 #[tokio::test(start_paused = true)]
 async fn waits_and_runs_are_measured() {
-    let admission = two_cores();
+    let admission = two_slots();
     let token = CancellationToken::new();
     let permit = admitted_soon(&admission, Class::Interactive, &token)
         .await
