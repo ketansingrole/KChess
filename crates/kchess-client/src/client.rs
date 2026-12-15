@@ -114,14 +114,10 @@ async fn read_frames(
                     .lock()
                     .ok()
                     .and_then(|mut p| p.as_mut().and_then(|p| p.remove(&id)));
-                if let Some(waiting) = waiting {
-                    let Some(charge) = result_bytes.reserve_answer(&answer) else {
-                        let _ = waiting.answer.send(Err(unanswered()));
-                        break;
-                    };
-                    let _ = waiting
-                        .answer
-                        .send(answer.into_result().map(|value| (value, charge)));
+                if let Some(waiting) = waiting
+                    && !waiting.deliver(answer, &result_bytes)
+                {
+                    break;
                 }
             }
             Frame::Event { name, payload } => {
@@ -130,7 +126,14 @@ async fn read_frames(
                     break;
                 };
                 if let Some(event) = CoreEvent::from_wire(&name, payload) {
-                    let _ = events.charged(ClientEvent::Event(event), Some(charge));
+                    let host = matches!(event, CoreEvent::HostRequest(_));
+                    if events
+                        .charged(ClientEvent::Event(event), Some(charge))
+                        .is_err()
+                        && host
+                    {
+                        break;
+                    }
                 }
             }
             _ => {}
@@ -147,9 +150,22 @@ fn unanswered() -> CoreError {
     CoreError::new(STOPPED).with_kind(kchess_contracts::ErrorKind::Unavailable)
 }
 
+type Delivered = (Result<Value, CoreError>, Option<protocol::Charge>);
+
 struct Waiting {
-    answer: oneshot::Sender<Result<(Value, protocol::Charge), CoreError>>,
+    answer: oneshot::Sender<Delivered>,
     cancel: mpsc::OwnedPermit<Queued>,
+}
+
+impl Waiting {
+    fn deliver(self, answer: protocol::Answer, bytes: &CallBudget) -> bool {
+        let Some(charge) = bytes.reserve_answer(&answer) else {
+            let _ = self.answer.send((Err(unanswered()), None));
+            return false;
+        };
+        let _ = self.answer.send((answer.into_result(), Some(charge)));
+        true
+    }
 }
 
 type Pending = Arc<Mutex<Option<HashMap<u64, Waiting>>>>;
@@ -157,7 +173,7 @@ type Pending = Arc<Mutex<Option<HashMap<u64, Waiting>>>>;
 fn close(pending: &Pending) {
     let waiting = pending.lock().ok().and_then(|mut pending| pending.take());
     for (_, waiting) in waiting.into_iter().flatten() {
-        let _ = waiting.answer.send(Err(unanswered()));
+        let _ = waiting.answer.send((Err(unanswered()), None));
     }
 }
 
@@ -254,7 +270,12 @@ impl Client {
             }
         });
         let (events, received) = crate::events::queue(QUEUED_EVENTS);
-        tokio::spawn(read_frames(reader, written, Arc::clone(&pending), events));
+        let stop = Arc::clone(&stalled);
+        let reading = read_frames(reader, written, Arc::clone(&pending), events);
+        tokio::spawn(async move {
+            reading.await;
+            stop.notify_one();
+        });
         Ok((
             Client {
                 sender,
@@ -316,8 +337,7 @@ impl Client {
         });
         let overloaded = admitted == Some(false);
         if overloaded && method == kchess_contracts::host::REPLY_METHOD {
-            self.stalled.notify_one();
-            close(&self.pending);
+            self.disconnect();
         }
         let call = Unanswered {
             id,
@@ -333,11 +353,9 @@ impl Client {
             if !call.sent {
                 return Err(CoreError::new(STOPPED));
             }
-            let answer = answered
-                .await
-                .unwrap_or_else(|_| Err(CoreError::new(STOPPED)));
+            let (answer, _charge) = answered.await.map_err(|_| CoreError::new(STOPPED))?;
             drop(call);
-            answer.map(|(value, _charge)| value)
+            answer
         }
     }
 
@@ -351,14 +369,18 @@ impl Client {
         self.control(Frame::Suspend);
     }
 
+    pub(crate) fn disconnect(&self) {
+        self.stalled.notify_one();
+        close(&self.pending);
+    }
+
     fn control(&self, frame: Frame) {
         let Ok(guard) = self.pending.lock() else {
             return;
         };
         if guard.is_some() && self.sender.try_send((frame, None)).is_err() {
-            self.stalled.notify_one();
             drop(guard);
-            close(&self.pending);
+            self.disconnect();
         }
     }
 }
@@ -719,6 +741,27 @@ pub(crate) mod tests {
         assert_eq!(queue.try_recv().unwrap().0, Frame::Suspend);
         drop(client.call("usage", Vec::new()));
         assert_eq!(queue.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn an_unread_failure_keeps_its_byte_charge_until_the_caller_takes_it() {
+        let (client, _queue) = stalled_writer(8);
+        let call = client.call("usage", Vec::new());
+        let waiting = client
+            .pending
+            .lock()
+            .unwrap()
+            .as_mut()
+            .unwrap()
+            .remove(&1)
+            .unwrap();
+        let bytes = CallBudget::default();
+        let error = CoreError::new(STOPPED);
+        let available = bytes.available();
+        assert!(waiting.deliver(error.clone().into(), &bytes));
+        assert!(bytes.available() < available);
+        assert_eq!(call.await.unwrap_err(), error);
+        assert_eq!(bytes.available(), available);
     }
 
     #[tokio::test]

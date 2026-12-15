@@ -237,7 +237,14 @@ async fn deliver(
         }
         return;
     }
-    let _ = events.charged(event, charge);
+    let host = matches!(event, ClientEvent::Event(CoreEvent::HostRequest(_)));
+    if events.charged(event, charge).is_err()
+        && host
+        && let Some(slot) = slot.upgrade()
+        && let Some(client) = lock(&slot).as_ref()
+    {
+        client.disconnect();
+    }
 }
 
 struct Restart {

@@ -64,6 +64,14 @@ impl EventQueue {
             return Err(Gone);
         }
         let next = match self.sender.capacity() {
+            0 | 1
+                if matches!(
+                    event,
+                    ClientEvent::Event(kchess_contracts::CoreEvent::HostRequest(_))
+                ) =>
+            {
+                return Err(Gone);
+            }
             0 => return Ok(()),
             1 if self.ends_in_resync || droppable(&event) => return Ok(()),
             1 => ClientEvent::Reconnected,
@@ -174,6 +182,22 @@ mod tests {
         assert_eq!(events.recv().await, Some(network(false)));
         assert_eq!(events.recv().await, Some(ClientEvent::Reconnected));
         assert_eq!(events.recv().await, Some(ClientEvent::Closed));
+    }
+
+    #[tokio::test]
+    async fn a_host_request_cannot_be_replaced_with_a_snapshot() {
+        let (mut queue, mut events) = queue(2);
+        queue.send(network(true)).unwrap();
+        queue.send(network(false)).unwrap();
+        let ask = kchess_contracts::HostAsk {
+            id: 1,
+            request: kchess_contracts::HostRequest::Focus,
+        };
+        assert_eq!(
+            queue.send(ClientEvent::Event(CoreEvent::HostRequest(ask))),
+            Err(Gone)
+        );
+        assert_eq!(drained(&mut events), [network(true), network(false)]);
     }
 
     #[tokio::test]

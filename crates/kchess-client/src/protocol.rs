@@ -31,6 +31,11 @@ pub struct Charge {
 }
 
 impl CallBudget {
+    #[cfg(test)]
+    pub(crate) fn available(&self) -> usize {
+        self.0.available_permits()
+    }
+
     pub fn reserve(&self, method: &str, args: &[Value]) -> Option<Charge> {
         let bytes = method.len() + args.iter().map(retained).sum::<usize>();
         self.reserve_bytes(bytes)
