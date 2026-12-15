@@ -107,12 +107,13 @@ impl TryFrom<Value> for StudySyncRequest {
             "",
             "",
         )?;
+        let fits =
+            |text: &Option<String>| text.as_deref().is_some_and(|t| js::utf16_len(t) <= 500_000);
         let usable = |text: &Option<String>| {
-            text.as_deref()
-                .is_some_and(|t| !js::trim(t).is_empty() && js::utf16_len(t) <= 500_000)
+            fits(text) && text.as_deref().is_some_and(|t| !js::trim(t).is_empty())
         };
         ensure(
-            usable(&sent.baseline) && usable(&sent.pgn),
+            fits(&sent.baseline) && usable(&sent.pgn),
             Some(STUDY_TEXT),
             "",
             String::new,

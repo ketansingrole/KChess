@@ -128,15 +128,14 @@ impl StudiesApi for Core {
         name: ChapterName,
         pgn: PgnText,
     ) -> Result<Reply<StudyExport>> {
-        let exported = studies::export_to_lichess_study(
+        studies::export_to_lichess_study(
             self.services.lichess(),
             account.as_str(),
             study_id.as_str(),
             name.as_str(),
             pgn.as_str(),
         )
-        .await?;
-        Ok(exported.map(|id| StudyExport { id }))
+        .await
     }
 
     async fn export_game(&self, id: GameId) -> Result<String> {

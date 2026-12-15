@@ -25,6 +25,8 @@ pub struct StudySyncRequest(pub(crate) StudySyncRequestFields);
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, schemars::JsonSchema)]
 pub struct StudyExport {
     pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unfinished: Option<crate::said::Said>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, schemars::JsonSchema)]

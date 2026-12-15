@@ -17618,6 +17618,16 @@
       "properties": {
         "id": {
           "type": "string"
+        },
+        "unfinished": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Said"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [

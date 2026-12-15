@@ -1,7 +1,7 @@
 use kchess_contracts::calls;
 use kchess_contracts::check::{ChapterName, LichessId, PgnText, StudyId, Username};
 use kchess_contracts::types::{
-    ChapterInput, LichessStudy, RemoteStudy, Reply, Study, StudyCommandFields,
+    ChapterInput, LichessStudy, RemoteStudy, Reply, Study, StudyCommandFields, StudyExport,
 };
 use kchess_ui::space;
 use kchess_ui::text;
@@ -523,6 +523,18 @@ impl StudiesPage {
                 this.lichess.busy = false;
                 match result {
                     Ok(Reply::NeedsReconnect) => ask_study_permission(&account, window, cx),
+                    Ok(Reply::Done(StudyExport {
+                        unfinished: Some(unfinished),
+                        ..
+                    })) => {
+                        kchess_ui_app::notifications::error(
+                            Some(text::studies::COULD_NOT_SEND_TO_LICHESS.as_str()),
+                            text::said(&unfinished),
+                            window,
+                            cx,
+                        );
+                        this.load_lichess(true, window, cx);
+                    }
                     Ok(Reply::Done(_)) => {
                         this.lichess.message = if target.is_empty() {
                             text::studies::created_a_private_study_with(&chapter_name)
