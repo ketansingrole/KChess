@@ -583,36 +583,16 @@ kbd {
   opacity: 0.7;
 }
 
-.snap {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px dashed var(--border-strong);
-  border-radius: 10px;
-  font-size: 13px;
-}
-
-.snap code {
-  color: var(--gold-1);
-  overflow-wrap: anywhere;
-}
-
-.snap a {
-  color: var(--fg-muted);
-  white-space: nowrap;
-}
-
-.snap a:hover {
-  color: var(--fg);
-}
-
 .platform-note {
   margin-top: auto;
   padding-top: 18px;
   font-size: 13px;
   color: var(--fg-dim);
+}
+
+.platform-note code {
+  color: var(--gold-1);
+  overflow-wrap: anywhere;
 }
 
 .download-foot {
