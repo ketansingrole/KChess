@@ -17,6 +17,9 @@ games, the settings and the logs on disk until KChess next started, which might 
   engine's executable on Windows) is tried again at the next start, as before.
 - Calls that reach the closed databases in that moment fail with "The database is closed."; the
   app is already quitting.
+- Once it answers, the app quits after the Settings window's update returns, and without the save
+  pass a quit makes first: every save would reach the closed databases and ask about changes
+  that are already deleted.
 
 ## Consequences
 Deleting no longer depends on KChess quitting cleanly. The core answers more slowly, by the time
@@ -26,3 +29,5 @@ its databases take to close.
 - `crates/kchess-core/src/facade/system.rs`: `delete_all_data`
 - `crates/kchess-core-base/src/profile_lock.rs`: `erase_keeping_the_mark`, `erase_if_asked`
 - `crates/kchess-core/tests/core/delete_all_data.rs`
+- `apps/gpui/src/main.rs`: the Settings host's `quit`
+- `apps/gpui/src/e2e/settings.rs`: `deleting_all_data_erases_the_profile_and_quits`

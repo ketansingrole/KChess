@@ -151,3 +151,29 @@ fn settings_opened_at_a_category_in_a_compact_window_shows_that_category(
     assert!(app.shows("settings-categories"));
     assert!(!app.shows("settings-sections"));
 }
+
+#[gpui_kit::test]
+fn deleting_all_data_erases_the_profile_and_quits(cx: &mut gpui_kit::TestAppContext) {
+    let mut profile = std::path::PathBuf::new();
+    let mut app = Harness::start_with(cx, |dir| profile = dir.to_path_buf());
+    app.open_settings("Storage");
+    super::practice::reveal(&mut app, "settings-page", "data-delete-all");
+    app.click("data-delete-all");
+    let ok = gpui_kit::ElementId::from("ok");
+    let mut confirm = None;
+    app.wait_for("the dialog's Delete all data", |window, _| {
+        use gpui_kit::test::TestQueryExt as _;
+        confirm = window
+            .find_all_by_label("Delete all data")
+            .into_iter()
+            .find(|element| element.path().contains(&ok))
+            .map(|element| element.bounds().center());
+        confirm.is_some()
+    });
+    assert!(profile.join("kchess.db").exists());
+    let platform = app.cx.clone();
+    let quits = platform.quit_requests();
+    app.click_point(confirm.expect("found"));
+    app.wait_for_app("KChess to quit", |_| platform.quit_requests() > quits);
+    assert!(!profile.join("kchess.db").exists());
+}
