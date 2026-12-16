@@ -29,6 +29,18 @@ fn log(ctx: &StoreContext, level: Level, message: &str) {
     ctx.host.log(level, "store", message);
 }
 
+pub fn remove_legacy_database(path: &Path) -> std::io::Result<()> {
+    for suffix in ["", "-wal", "-shm", "-journal"] {
+        let mut file = path.as_os_str().to_os_string();
+        file.push(suffix);
+        match fs::remove_file(&file) {
+            Err(cause) if cause.kind() != std::io::ErrorKind::NotFound => return Err(cause),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 pub fn legacy_import_pending(ctx: &StoreContext) -> Result<bool> {
     let exists = ctx
         .config

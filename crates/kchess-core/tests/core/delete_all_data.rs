@@ -61,3 +61,46 @@ async fn a_profile_nobody_asked_to_delete_keeps_its_data() {
     assert_eq!(data["accounts"][0]["username"], json!("Alice"));
     core.close().await;
 }
+
+#[tokio::test]
+async fn deleting_all_data_removes_the_earlier_database_it_would_import_again() {
+    let earlier = tempfile::tempdir().expect("the earlier home");
+    let legacy = earlier.path().join("kchess.db");
+    rusqlite::Connection::open(&legacy)
+        .and_then(|connection| {
+            connection.execute_batch(
+                "CREATE TABLE lichess_accounts (username TEXT, auth_kind TEXT, last_synced_at INTEGER);
+                 INSERT INTO lichess_accounts VALUES ('Carol', 'oauth', 5);",
+            )
+        })
+        .expect("the earlier database");
+    let dir = tempfile::tempdir().expect("profile");
+    let config = Config {
+        legacy_database_path: Some(legacy.clone()),
+        ..Config::new(dir.path().to_path_buf())
+    };
+    let host = TestHost::new();
+    let opened = |config: &Config| {
+        Arc::new(Core::open(config.clone(), host.clone()).expect("the profile opens"))
+    };
+    let core = opened(&config);
+    let data = core.call("loadData", Vec::new()).await.expect("the data");
+    assert_eq!(data["accounts"][0]["username"], json!("Carol"));
+    core.call("deleteAllData", Vec::new())
+        .await
+        .expect("deleted");
+    assert!(
+        !legacy.exists(),
+        "the earlier database is deleted with the rest"
+    );
+    core.close().await;
+
+    let core = opened(&config);
+    let data = core.call("loadData", Vec::new()).await.expect("the data");
+    assert_eq!(
+        data["accounts"],
+        json!([]),
+        "nothing comes back on the next start"
+    );
+    core.close().await;
+}
