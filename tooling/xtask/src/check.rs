@@ -415,9 +415,13 @@ fn fuzz_targets() -> Result {
 const FUZZED: [&str; 2] = ["kchess-domain", "kchess-readers"];
 
 fn package_of(file: &str) -> Option<String> {
+    package_in(&root(), file)
+}
+
+fn package_in(repo: &Path, file: &str) -> Option<String> {
     let mut dir = std::path::Path::new(file).parent();
     while let Some(current) = dir {
-        let manifest = root().join(current).join("Cargo.toml");
+        let manifest = repo.join(current).join("Cargo.toml");
         if let Ok(text) = std::fs::read_to_string(&manifest)
             && let Some(name) = text
                 .lines()
@@ -990,6 +994,9 @@ fn scope_report(repo: &Path, base: &str) -> Result<String> {
     let files = changed_files(repo, base, false)?;
     let modules = packaging_modules(repo)?;
     let code = files.iter().any(|file| !is_document(file));
+    let build = files
+        .iter()
+        .any(|file| scope_of(file, package_in(repo, file)) != Scope::Nothing);
     let at = |commit: &str, file: &str| {
         crate::util::git(repo, &["show", &format!("{commit}:{file}")], &[0]).ok()
     };
@@ -1009,7 +1016,7 @@ fn scope_report(repo: &Path, base: &str) -> Result<String> {
                     .any(|text| is_macos_code(&text)))
     });
     Ok(format!(
-        "code={code}\npackaging={packaging}\nmacos={macos}\n"
+        "code={code}\nbuild={build}\npackaging={packaging}\nmacos={macos}\n"
     ))
 }
 
@@ -1234,6 +1241,68 @@ mod tests {
                 .unwrap()
                 .ends_with("macos=true\n")
         );
+    }
+
+    #[test]
+    fn scope_reports_whether_a_change_reaches_the_build() {
+        let repo = tempfile::tempdir().unwrap();
+        let git = |args: &[&str]| crate::util::git(repo.path(), args, &[0]).unwrap();
+        let write = |file: &str, text: &str| {
+            let path = repo.path().join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        let commit = |message: &str| {
+            git(&["add", "-A"]);
+            git(&["commit", "-q", "-m", message]);
+            git(&["rev-parse", "HEAD"]).trim().to_string()
+        };
+        let build = |base: &str| {
+            let report = scope_report(repo.path(), base).unwrap();
+            report
+                .lines()
+                .find_map(|line| line.strip_prefix("build="))
+                .map(str::to_string)
+                .unwrap_or_else(|| panic!("no build= in {report}"))
+        };
+        git(&["init", "-q", "-b", "main"]);
+        git(&["config", "user.email", "ci@example.com"]);
+        git(&["config", "user.name", "CI"]);
+        write("tooling/xtask/src/package/mod.rs", "");
+        write("tooling/xtask/src/deltas.rs", "");
+        write("Cargo.toml", "[workspace]\n");
+        write(
+            "crates/domain/Cargo.toml",
+            "[package]\nname = \"kchess-domain\"\n",
+        );
+        write("crates/domain/src/lib.rs", "fn rules() {}\n");
+        let mut base = commit("Start");
+        for (file, reaches) in [
+            (".mergify.yml", false),
+            (".gitignore", false),
+            (".claude/skills/a/SKILL.md", false),
+            (".github/dependabot.yml", false),
+            ("deny.toml", false),
+            ("docs/releasing.md", false),
+            ("crates/domain/src/lib.rs", true),
+            ("crates/domain/tests/games.pgn", true),
+            (".github/workflows/ci.yml", true),
+            (".github/actions/xtask/action.yml", true),
+            ("clippy.toml", true),
+            (".cargo/config.toml", true),
+            ("Cargo.lock", true),
+        ] {
+            write(file, "changed\n");
+            let next = commit(file);
+            assert_eq!(build(&base), reaches.to_string(), "{file}");
+            base = next;
+        }
+        write(".mergify.yml", "again\n");
+        commit("Mergify again");
+        assert_eq!(build(&base), "false");
+        write("crates/domain/src/lib.rs", "fn rules() -> u8 { 1 }\n");
+        commit("Rules beside it");
+        assert_eq!(build(&base), "true");
     }
 
     fn workspace_like_packages() -> Packages {

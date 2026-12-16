@@ -24,6 +24,11 @@ queue_rules:
 # Mergify check shows the same.
 merge_queue:
   status_comments: outcomes
+  # One run of the queue at a time, not Mergify's five (ADR 0939): a batch waits for the one
+  # ahead of it instead of being tested on top of it at once. A macOS job waited
+  # 3 to 4 minutes for a runner once five others ran (2026-12-13 to 12-16), and a failure ahead
+  # threw the runs behind it away.
+  max_parallel_checks: 1
 
 # Your own pull requests join the queue once CI is green, as auto-merge did, and again after a
 # dequeue once CI on a new commit is green: the Keep queued workflow merges main into one that
