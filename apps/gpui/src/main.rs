@@ -158,7 +158,7 @@ fn start_models(profile: startup::Profile, cx: &mut App) {
         }),
         follow: Some(updates::view::follow_settings),
         open_privacy: Some(|window, cx| help::open(Some("privacy"), window, cx)),
-        quit: Some(|cx| cx.dispatch_action(&menu::Quit)),
+        quit: Some(|cx| cx.defer(quit::quit_saved)),
     });
     cx.set_global(player_search::OpenPlayer(pages::players::open_player));
     cx.set_global(player_search::OpenFidePlayer(

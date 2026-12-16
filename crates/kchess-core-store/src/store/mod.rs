@@ -351,6 +351,10 @@ pub(crate) enum Shown {
 }
 
 impl Database {
+    pub fn legacy_database(&self) -> Option<&std::path::Path> {
+        self.config.legacy_database_path.as_deref()
+    }
+
     pub fn new(config: Config, host: Arc<dyn Host>) -> Database {
         let cache = Arc::new(StoreCache::default());
         let path = config.data_dir.join("kchess.db");
