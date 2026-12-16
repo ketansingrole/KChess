@@ -42,6 +42,9 @@ Status: Accepted. Recorded from code comments, 2026-12-10.
   and saved whenever that Rust cache saves, under a key of the run's own; the Rust cache's key
   holds the vendored sources' hash. Nightly cache warming (`package-cache`) and the installer jobs
   (`package`, `windows-upgrade.yml`'s `build`) share the `vendor-package-fast` vendor cache.
+- Cache warming (`package-cache`) runs on main's nightly run and on a push to main whose change
+  `xtask scope` reports as `rust-caches=true` (a file the Rust caches are keyed by), so packaging
+  pull requests find a package cache for the new keys the same day.
 
 ## Consequences
 A new job that builds Rust uses the repository's action with a `save-if` that names main, from the
@@ -51,6 +54,7 @@ build always starts cold.
 ## Where
 - `.github/actions/rust-cache/action.yml`
 - `.github/actions/vendor-gpui/action.yml`
+- `tooling/xtask/src/check.rs`: `keys_rust_caches`
 - `tooling/xtask/src/workflows.rs`: `RUST_CACHE_ACTION`
 - `tooling/xtask/src/workflows.rs`: `caches_saved_from_any_branch`
 - `tooling/xtask/src/workflows.rs`: `caches_not_keyed_by_the_build`

@@ -330,11 +330,11 @@ fn has_release_binaries(names: &str) -> bool {
     .all(|name| names.lines().any(|line| line == *name))
 }
 
-const NIGHTLY_ONLY: [&str; 2] = ["package-cache", "report"];
+const NOT_ON_RELEASE_COMMITS: [&str; 2] = ["package-cache", "report"];
 
-fn nightly_only(name: &str) -> bool {
+fn not_on_release_commits(name: &str) -> bool {
     let job = name.split(" (").next().unwrap_or(name);
-    NIGHTLY_ONLY.contains(&job)
+    NOT_ON_RELEASE_COMMITS.contains(&job)
 }
 
 pub fn ci_verdict(commit: &str, run: &str, jobs: &str) -> Result {
@@ -356,7 +356,7 @@ pub fn ci_verdict(commit: &str, run: &str, jobs: &str) -> Result {
         .lines()
         .filter_map(|line| line.split_once('\t'))
         .filter(|(conclusion, name)| {
-            *conclusion != "success" && !(*conclusion == "skipped" && nightly_only(name))
+            *conclusion != "success" && !(*conclusion == "skipped" && not_on_release_commits(name))
         })
         .map(|(_, name)| name)
         .collect();
@@ -561,25 +561,26 @@ mod tests {
     }
 
     #[test]
-    fn the_nightly_only_jobs_are_cis() {
+    fn the_jobs_release_commits_skip_are_cis() {
         let workflow = std::fs::read_to_string(root().join(".github/workflows/ci.yml")).unwrap();
         let mut job = "";
-        let mut nightly = Vec::new();
+        let mut skipped = Vec::new();
         for line in workflow.lines().skip_while(|line| *line != "jobs:") {
             if let Some(name) = line.strip_prefix("  ").and_then(|l| l.strip_suffix(':')) {
                 if !name.starts_with(' ') && !name.starts_with('#') {
                     job = name;
                 }
             } else if let Some(condition) = line.strip_prefix("    if: ")
-                && condition.contains("github.event_name == 'schedule'")
-                && !condition.contains("||")
+                && ((condition.contains("github.event_name == 'schedule'")
+                    && !condition.contains("||"))
+                    || condition.starts_with("needs.changes.outputs.packaging != 'true' && "))
             {
-                nightly.push(job);
+                skipped.push(job);
             }
         }
-        nightly.sort_unstable();
-        let mut listed = NIGHTLY_ONLY.to_vec();
+        skipped.sort_unstable();
+        let mut listed = NOT_ON_RELEASE_COMMITS.to_vec();
         listed.sort_unstable();
-        assert_eq!(nightly, listed);
+        assert_eq!(skipped, listed);
     }
 }
