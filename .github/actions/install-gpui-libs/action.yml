@@ -5,6 +5,9 @@ description: >-
   mesa-vulkan-drivers, whose software Vulkan draws the app's offscreen screenshots on runners
   without a GPU (apps/gpui/src/e2e/screens.rs). One
   list for every workflow: four copies had drifted apart. Nothing on macOS or Windows.
+  Only Ubuntu's own package lists are read: the runner image also lists Microsoft's, from which
+  nothing here is installed, and `apt-get update` failed two jobs on 2026-12-11 when
+  packages.microsoft.com answered 403.
 
 runs:
   using: composite
@@ -12,6 +15,7 @@ runs:
     - if: runner.os == 'Linux'
       shell: bash
       run: >-
+        sudo find /etc/apt/sources.list.d -type f ! -name ubuntu.sources -delete &&
         sudo apt-get update && sudo apt-get install -y
         libasound2-dev libfontconfig-dev libwayland-dev libx11-xcb-dev libxcb1-dev
         libxkbcommon-dev libxkbcommon-x11-dev libvulkan-dev mesa-vulkan-drivers

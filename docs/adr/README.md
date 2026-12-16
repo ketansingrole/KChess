@@ -792,3 +792,4 @@ the old one's status `Superseded by NNNN`.
 | [0939](0939-the-queue-runs-one-batch-and-packages-nothing-again.md) | The merge queue tests one batch at a time and packages nothing again, and a change outside the build runs no platform tests |
 | [0940](0940-a-scheduled-checks-issue-names-what-failed-and-stress-closes-after-five-passes.md) | A scheduled check's issue names what failed, and Stress's closes after five passes in a row |
 | [0941](0941-main-saves-the-packaging-caches-a-push-leaves-cold.md) | Main saves the packaging caches on the push that leaves them nothing to restore |
+| [0941](0941-xtask-ci-times-says-why-a-green-run-took-another-attempt.md) | `ci-times` says why a green run took another attempt |

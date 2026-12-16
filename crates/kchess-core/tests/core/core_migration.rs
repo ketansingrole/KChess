@@ -11,7 +11,7 @@ use serde_json::json;
 struct Sealer {
     core: OnceLock<Weak<Core>>,
     hold: std::sync::Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
-    asked: std::sync::atomic::AtomicBool,
+    asked: tokio::sync::Notify,
     refusals_left: std::sync::atomic::AtomicUsize,
     logs: std::sync::Mutex<Vec<String>>,
 }
@@ -34,7 +34,7 @@ impl Host for Sealer {
         let answer = match ask.request {
             HostRequest::SecretsAvailable => HostReply::Value(json!(true)),
             HostRequest::SecretsEncrypt(login) => {
-                self.asked.store(true, std::sync::atomic::Ordering::SeqCst);
+                self.asked.notify_one();
                 held = self.hold.lock().unwrap().take();
                 let refused = self
                     .refusals_left
@@ -129,16 +129,7 @@ async fn an_import_whose_first_call_is_cancelled_still_seals_the_logins() {
         let core = Arc::clone(&core);
         async move { core.call("loadData", vec![]).await }
     });
-    crate::support::wait_until(
-        std::time::Duration::from_secs(10),
-        "the keychain to be asked",
-        || {
-            host.asked
-                .load(std::sync::atomic::Ordering::SeqCst)
-                .then_some(())
-        },
-    )
-    .await;
+    host.asked.notified().await;
     first.abort();
     let _ = first.await;
     release.send(()).unwrap();

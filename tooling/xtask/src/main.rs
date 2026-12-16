@@ -177,8 +177,9 @@ const COMMANDS: &[Command] = &[
         forms: &[(
             "[--days <n>]",
             "How long CI took over the last n days (7), job by job, the tests that failed on main \
-             or on more than one branch, and those that failed and then passed on the same \
-             commit, as Markdown (the weekly CI times workflow)",
+             or on more than one branch, those that failed and then passed on the same \
+             commit, and why each green run took more than one attempt, as Markdown (the weekly \
+             CI times workflow)",
         )],
         run: ci_times::run,
     },
