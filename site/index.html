@@ -4,13 +4,40 @@
   <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>KChess — chess for your desktop</title>
+  <title>KChess — free chess app for Mac, Windows and Linux</title>
   <meta name="description" content="A free, open-source desktop chess app written in Rust. Play Stockfish or Lichess, solve puzzles, drill endgames and review every game.">
+  <link rel="canonical" href="https://ketansingrole.github.io/KChess/">
   <meta name="theme-color" content="#0b0907">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="KChess — chess for your desktop">
+  <meta property="og:site_name" content="KChess">
+  <meta property="og:url" content="https://ketansingrole.github.io/KChess/">
+  <meta property="og:title" content="KChess — free chess app for Mac, Windows and Linux">
   <meta property="og:description" content="Play Stockfish or Lichess, solve puzzles, drill endgames and review every game. Free and open source, for macOS, Windows and Linux.">
-  <meta name="twitter:card" content="summary">
+  <meta property="og:image" content="https://ketansingrole.github.io/KChess/screenshots/analysis.jpg">
+  <meta property="og:image:width" content="1760">
+  <meta property="og:image:height" content="1134">
+  <meta property="og:image:alt" content="KChess reviewing a finished game: the final position beside each side's accuracy, inaccuracies, mistakes and blunders">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "KChess",
+    "url": "https://ketansingrole.github.io/KChess/",
+    "description": "A free, open-source desktop chess app. Play Stockfish or Lichess, solve puzzles, drill endgames and review every game.",
+    "applicationCategory": "GameApplication",
+    "applicationSubCategory": "Chess",
+    "operatingSystem": "macOS, Windows, Linux",
+    "softwareVersion": "{{version}}",
+    "downloadUrl": "https://github.com/ketansingrole/KChess/releases/tag/v{{version}}",
+    "screenshot": "https://ketansingrole.github.io/KChess/screenshots/analysis.jpg",
+    "image": "https://ketansingrole.github.io/KChess/icon.png",
+    "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+    "isAccessibleForFree": true,
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+    "codeRepository": "https://github.com/ketansingrole/KChess"
+  }
+  </script>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="icon" href="icon.png" type="image/png">
   <link rel="apple-touch-icon" href="icon.png">
@@ -54,7 +81,7 @@
           KChess {{version}}
         </a>
 
-        <h1>Play, train and review<br><span class="gold">on your desktop.</span></h1>
+        <h1>Play, train and review chess<br><span class="gold">on your desktop.</span></h1>
 
         <p class="hero-sub">
           A free, open-source chess app written in Rust. Play Stockfish or Lichess, solve puzzles,
