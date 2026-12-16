@@ -360,7 +360,7 @@ fn parse_jobs(run: u64, tsv: &str) -> Vec<Job> {
         .collect()
 }
 
-fn job_and_platform(name: &str) -> String {
+pub(crate) fn job_and_platform(name: &str) -> String {
     let Some((job, rest)) = name.split_once(" (") else {
         return name.to_string();
     };
@@ -438,7 +438,7 @@ fn recurring_failures(runs: &[Run], failed: &[(Job, Vec<String>)]) -> Vec<Recurr
     recurring
 }
 
-fn failed_tests(log: &str) -> Vec<String> {
+pub(crate) fn failed_tests(log: &str) -> Vec<String> {
     let mut nextest: Vec<String> = Vec::new();
     let mut libtest: Vec<String> = Vec::new();
     for line in log.lines().map(strip_escapes) {
@@ -446,6 +446,10 @@ fn failed_tests(log: &str) -> Vec<String> {
         {
             let name = line[at..].split_once("] ").map(|(_, rest)| {
                 let rest = rest.trim();
+                let rest = rest
+                    .strip_prefix('[')
+                    .and_then(|stress_iteration| stress_iteration.split_once("] "))
+                    .map_or(rest, |(_, counted)| counted.trim());
                 match rest.strip_prefix('(') {
                     Some(numbered) => numbered.split_once(") ").map_or(rest, |(_, name)| name),
                     None => rest,

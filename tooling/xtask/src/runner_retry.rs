@@ -19,7 +19,7 @@ const STILL_RUNNING: &str = "ignored because it is already running";
 
 const LOOK_AGAIN: Duration = Duration::from_secs(15);
 
-const NOT_ACQUIRED: &str = "was not acquired by Runner";
+pub(crate) const NOT_ACQUIRED: &str = "was not acquired by Runner";
 
 pub(crate) const SUMMARY_JOB: &str = "ci-passed";
 
