@@ -8,7 +8,7 @@ exclude = ["fuzz", "vendor/gpui", "vendor/gpui_platform_apple", "vendor/gpui_pla
 [workspace.package]
 # The KChess release: `YEAR.MONTH.COUNTER` (`cargo xtask release-version`), the version every
 # binary reports and every package is named with.
-version = "2026.12.0"
+version = "2026.12.1"
 edition = "2024"
 # Matches rust-toolchain.toml so `cargo` warns on older toolchains.
 rust-version = "1.100.1"
