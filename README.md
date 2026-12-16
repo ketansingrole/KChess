@@ -3,7 +3,9 @@
 [![CI](https://github.com/ketansingrole/KChess/actions/workflows/ci.yml/badge.svg)](https://github.com/ketansingrole/KChess/actions/workflows/ci.yml)
 [![License: GPL v3+](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 
-**[Download KChess](https://ketansingrole.github.io/KChess/)** for macOS, Windows and Linux, or get it
+KChess is a free, open-source chess app for macOS, Windows and Linux.
+
+**[Download KChess](https://ketansingrole.github.io/KChess/)**, or get it
 from the [Mac App Store](https://apps.apple.com/app/kchess/id6830442621) or the
 [Snap Store](https://snapcraft.io/kchess).
 
