@@ -45,6 +45,35 @@ fn the_top_bar_names_the_page_and_goes_back_and_forward(cx: &mut gpui_kit::TestA
 }
 
 #[gpui_kit::test]
+fn the_search_box_stays_at_the_windows_centre_as_the_sidebar_folds(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    use gpui_kit::{px, size};
+    let mut app = Harness::start(cx);
+    app.cx
+        .simulate_window_resize(app.window, size(px(1280.), px(800.)));
+    let sidebar = |window: &gpui_kit::Window| {
+        use gpui_kit::test::TestWindowExt as _;
+        window.find("sidebar").bounds().size.width
+    };
+    let open = app.with_window(|window, _| sidebar(window));
+    let centred = |window: &gpui_kit::Window| {
+        use gpui_kit::test::TestWindowExt as _;
+        let search = window.find("topbar-search").bounds();
+        let middle = search.left() + search.size.width / 2.;
+        (middle - window.viewport_size().width / 2.).abs() <= px(1.)
+    };
+    app.wait_for("the search box at the window's centre", |window, _| {
+        centred(window)
+    });
+    app.click("sidebar-toggle");
+    app.wait_for(
+        "the folded sidebar and the search box still centred",
+        |window, _| sidebar(window) < open && centred(window),
+    );
+}
+
+#[gpui_kit::test]
 fn help_opens_at_an_article_quick_pick_finds(cx: &mut gpui_kit::TestAppContext) {
     let mut app = Harness::start(cx);
     app.press("secondary-k");
