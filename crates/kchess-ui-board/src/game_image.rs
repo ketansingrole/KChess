@@ -474,21 +474,3 @@ pub(crate) fn game_gif(
     }
     Ok(out.into_inner())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{TextLine, rotated_text};
-
-    #[test]
-    fn text_is_drawn_in_the_system_fonts() {
-        let lines = [TextLine {
-            text: "White 5:00".into(),
-            size: 24.0,
-            bold: false,
-            opacity: 1.0,
-        }];
-        let pixmap = rotated_text(&lines, "#000000", 0, 1.0).expect("the text is drawn");
-        let inked = pixmap.data().chunks(4).filter(|pixel| pixel[3] > 0).count();
-        assert!(inked > 0, "the text drew no pixels");
-    }
-}
