@@ -34,7 +34,8 @@ jobs:
   # tests on macOS and Windows), so a hung step fails within the hour instead of GitHub's six.
   # Whether to package. The packages, the Snap and the Windows upgrade take most of CI's time
   # (2026-11-09: 20 to 30 minutes on a push to main), so they run only for
-  # - a pull request whose change may touch packaging (since its base): it packages before it lands;
+  # - a pull request whose change may touch packaging (since its base): it packages before it lands,
+  #   and its run in the merge queue does not package again (ADR 0939);
   # - a release commit: it changes Cargo.toml's version, and is the commit the tag will build;
   # - the nightly run, when packaging may have changed since main last packaged: measured from the
   #   newest main commit whose packaging jobs all passed (else the last release), so a change keeps
@@ -43,6 +44,10 @@ jobs:
   #
   # Whether this push or pull request changes more than the documents nothing reads. A release
   # commit changes Cargo.toml, so `cargo xtask release-verify` never meets a skipped `check`.
+  #
+  # Whether the change reaches the workspace's build (`build`, ADR 0939): a pull request that changes
+  # only what no crate is built or linted from (`.mergify.yml`, `.gitignore`, a skill) runs `check`
+  # on Linux and neither `gpui` nor `headless`. A release commit runs them all.
   #
   # Whether this is a release commit, and whether it packages with the release profile's fat LTO,
   # whose link takes over half of a package job: only off a pull request. The tag's workflow reuses
@@ -71,6 +76,7 @@ jobs:
       pull-requests: read
     outputs:
       code: ${{ steps.docs.outputs.code }}
+      build: ${{ steps.docs.outputs.build }}
       release: ${{ steps.docs.outputs.release }}
       release-profile: ${{ steps.docs.outputs.release-profile }}
       # Whether this run tests a pull request (or a branch dispatched as one), and onto which commit.
@@ -121,11 +127,12 @@ jobs:
           [ "$pr" = false ] || echo "base=$BASE" >> "$GITHUB_OUTPUT"
           # The nightly and by-hand runs only package: each push to main ran the rest.
           if [ "$EVENT" = schedule ] || { [ "$EVENT" = workflow_dispatch ] && [ "$pr" = false ]; }; then
-            code=false
+            code=false build=false
           elif scope="$(target/debug/xtask scope "$BASE")"; then
             code="$(echo "$scope" | sed -n 's/^code=//p')"
+            build="$(echo "$scope" | sed -n 's/^build=//p')"
           else
-            code=true
+            code=true build=true
           fi
           echo "Code changed: $code"
           echo "code=$code" >> "$GITHUB_OUTPUT"
@@ -143,6 +150,15 @@ jobs:
           fi
           echo "Release commit: $release"
           echo "release=$release" >> "$GITHUB_OUTPUT"
+          # Only a plain `false` leaves the platforms' tests out, and never on a release commit:
+          # `cargo xtask release-verify` wants every job of its run passed, none skipped.
+          if [ "$code" = false ]; then
+            build=false
+          elif [ "$build" != false ] || [ "$release" = true ]; then
+            build=true
+          fi
+          echo "Reaches the build: $build"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
           if [ "$release" = true ] && [ "$pr" = false ]; then release_profile=true; else release_profile=false; fi
           echo "Release profile: $release_profile"
           echo "release-profile=$release_profile" >> "$GITHUB_OUTPUT"
@@ -196,10 +212,14 @@ jobs:
           EVENT: ${{ github.event_name }}
           PR: ${{ steps.docs.outputs.pr }}
           RELEASE: ${{ steps.docs.outputs.release }}
+          QUEUE: ${{ steps.tree.outputs.tree != '' }}
         run: |
           if [ "$RELEASE" = true ] || { [ "$EVENT" = workflow_dispatch ] && [ "$PR" = false ]; }; then
             packaging=true
             echo "Packaging: a release commit or a run by hand"
+          elif [ "$QUEUE" = true ]; then
+            packaging=false
+            echo "Packaging: not in the merge queue (its pull requests packaged; the nightly run packages main)"
           elif [ "$EVENT" = push ]; then
             packaging=false
             echo "Packaging: not on a push to main (its pull request packaged; the nightly run packages main)"
@@ -364,7 +384,7 @@ jobs:
   # minutes each, a minute of it setup) still end before Windows `headless` (7 to 9 minutes).
   gpui:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.build == 'true'
     permissions:
       contents: read
       # The drop-caches action.
@@ -498,7 +518,7 @@ jobs:
   # three cores to 776 s. On a runner of its own, with runners free and their queue seconds long.
   headless:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.build == 'true'
     permissions:
       contents: read
       # The drop-caches action.
