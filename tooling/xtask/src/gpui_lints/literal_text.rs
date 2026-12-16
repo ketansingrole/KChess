@@ -246,6 +246,15 @@ fn is_test_only(attrs: &[syn::Attribute]) -> bool {
         })
 }
 
+fn names_a_font_family(path: &syn::Path) -> bool {
+    let names: Vec<String> = path
+        .segments
+        .iter()
+        .map(|segment| segment.ident.to_string())
+        .collect();
+    matches!(names.as_slice(), [.., family, name] if family == "Family" && name == "Name")
+}
+
 fn last_name(path: &syn::Path) -> String {
     path.segments
         .last()
@@ -331,7 +340,7 @@ impl<'ast> Visit<'ast> for LiteralText {
             return;
         }
         let name = last_name(&function.path);
-        if name == "verbatim" {
+        if name == "verbatim" || names_a_font_family(&function.path) {
             return;
         }
         if name == "trailing_icon" {
@@ -452,6 +461,7 @@ fn act() {
     let real = name != "Anonymous";
     quick("showLegalMoves", "locate", "legal dots hints");
     Message::verbatim("1.c4 / 1.Nf3");
+    let sans_serif = fontdb::Family::Name("DejaVu Sans");
     crate::slow_calls::call("the core closing (AppCore::close)");
     let svg = format!("<svg width='{width}'><text>{value}</text></svg>");
     let game = Classic { players: "Anderssen–Kieseritzky", pgn: "[Event \"London\"]\n1. e4 *" };

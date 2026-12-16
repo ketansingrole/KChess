@@ -8,6 +8,7 @@ use image::codecs::gif::{GifEncoder, Repeat};
 use image::{Delay, Frame, ImageEncoder as _, RgbaImage};
 use resvg::tiny_skia::{Color as Paint, IntSize, Pixmap, PixmapPaint, Rect, Transform};
 use resvg::usvg;
+use resvg::usvg::fontdb;
 use shakmaty::{Board, ByColor, ByRole, Color, Piece, Position as _, Role, Square};
 
 use crate::board::looks;
@@ -43,7 +44,52 @@ pub struct ImageOptions {
     pub size: u32,
 }
 
-static SYSTEM_FONTS: LazyLock<usvg::FontdbResolver> = LazyLock::new(usvg::FontdbResolver::system);
+const SANS_SERIF_FAMILIES: [fontdb::Family<'static>; 5] = [
+    fontdb::Family::Name("Arial"),
+    fontdb::Family::Name("Helvetica"),
+    fontdb::Family::Name("DejaVu Sans"),
+    fontdb::Family::Name("Liberation Sans"),
+    fontdb::Family::Name("Noto Sans"),
+];
+const SERIF_FAMILIES: [fontdb::Family<'static>; 4] = [
+    fontdb::Family::Name("Times New Roman"),
+    fontdb::Family::Name("DejaVu Serif"),
+    fontdb::Family::Name("Liberation Serif"),
+    fontdb::Family::Name("Noto Serif"),
+];
+
+static SYSTEM_FONTS: LazyLock<usvg::FontdbResolver> = LazyLock::new(|| {
+    usvg::FontdbResolver::new(|| {
+        let mut fonts = fontdb::Database::new();
+        fonts.load_system_fonts();
+        name_generic_families(&mut fonts);
+        fonts
+    })
+});
+
+fn name_generic_families(fonts: &mut fontdb::Database) {
+    let present = |wanted: &[fontdb::Family]| {
+        wanted
+            .iter()
+            .map(|family| fonts.family_name(family))
+            .find(|name| {
+                fonts
+                    .faces()
+                    .any(|face| face.families.iter().any(|(family, _)| family == name))
+            })
+            .map(ToString::to_string)
+    };
+    let any = fonts
+        .faces()
+        .find_map(|face| face.families.first())
+        .map(|(family, _)| family.clone());
+    let Some(sans_serif) = present(&SANS_SERIF_FAMILIES).or(any) else {
+        return;
+    };
+    let serif = present(&SERIF_FAMILIES).unwrap_or_else(|| sans_serif.clone());
+    fonts.set_sans_serif_family(sans_serif);
+    fonts.set_serif_family(serif);
+}
 
 fn escape(text: &str) -> String {
     text.chars()
@@ -473,4 +519,45 @@ pub(crate) fn game_gif(
         }
     }
     Ok(out.into_inner())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn inked(pixmap: &Pixmap) -> usize {
+        pixmap
+            .pixels()
+            .iter()
+            .filter(|pixel| pixel.alpha() > 0)
+            .count()
+    }
+
+    #[test]
+    fn rotated_text_draws_with_the_system_fonts() {
+        let lines = [TextLine {
+            text: "5:00".into(),
+            size: 48.,
+            bold: true,
+            opacity: 1.,
+        }];
+        let pixmap = rotated_text(&lines, "#000000", 90, 1.).unwrap();
+        assert!(inked(&pixmap) > 0);
+    }
+
+    #[test]
+    fn generic_families_name_a_face_the_machine_has() {
+        let mut fonts = fontdb::Database::new();
+        fonts.load_font_data(
+            include_bytes!("../../../vendor/gpui/test_fonts/GpuiTestColor.ttf").to_vec(),
+        );
+        name_generic_families(&mut fonts);
+        for family in [fontdb::Family::SansSerif, fontdb::Family::Serif] {
+            let query = fontdb::Query {
+                families: &[family],
+                ..fontdb::Query::default()
+            };
+            assert!(fonts.query(&query).is_some());
+        }
+    }
 }
