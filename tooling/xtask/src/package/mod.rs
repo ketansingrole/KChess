@@ -1,4 +1,5 @@
 pub mod binaries;
+mod elf;
 #[cfg(unix)]
 pub(crate) mod linux;
 #[cfg(any(target_os = "macos", all(test, unix)))]
