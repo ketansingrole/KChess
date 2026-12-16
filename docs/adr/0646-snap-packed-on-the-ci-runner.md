@@ -1,9 +1,10 @@
 # 0646. CI packs the Snap on its own Ubuntu 24.04 runner, as root, in snapcraft's destructive mode
 
-Status: Accepted. Recorded from code comments, 2026-12-12.
+Status: Accepted. Recorded from code comments, 2026-12-12. Its executables come from the 22.04
+package job since [0944](0944-linux-packages-build-on-ubuntu-22-04.md).
 
 ## Context
-The Snap's base is `core24`, Ubuntu 24.04, the release CI's Linux runner runs. snapcraft installs
+The Snap's base is `core24`, Ubuntu 24.04, which the Snap job's runner runs. snapcraft installs
 the Snap's stage packages with apt, so it needs root. Packed in LXD, each run also downloaded
 Ubuntu's image to create the build instance (196 builds to 2026-11-10: 1.5 minutes as a rule, 21
 minutes once) and fetched the packages from Ubuntu's archive rather than the runner's mirror.
