@@ -59,5 +59,5 @@ pub use kchess_domain::variant::{Setup, Variant};
 pub const USER_AGENT: &str = concat!(
     "KChess/",
     env!("CARGO_PKG_VERSION"),
-    " (+https://github.com/ketansingrole/KChess-V2)"
+    " (+https://github.com/ketansingrole/KChess)"
 );
