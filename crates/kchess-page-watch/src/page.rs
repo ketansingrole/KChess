@@ -144,6 +144,7 @@ impl WatchPage {
 
     pub(crate) fn hidden(&mut self, cx: &mut Context<Self>) {
         self.shown = false;
+        self.presence_polls.invalidate();
         self._tick = None;
         self.stop(cx);
         self.stop_following(cx);
