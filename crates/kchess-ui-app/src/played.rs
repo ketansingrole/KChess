@@ -7,8 +7,9 @@ use kchess_contracts::calls;
 use kchess_contracts::check::{ArchivedGame, LibraryId, SessionBase};
 use kchess_contracts::types::{Library, PlayedGame, ProfileArea, SessionDocument, SessionKind};
 use kchess_ui::text;
+use std::sync::Arc;
 
-use crate::core::{Answer, AppCore, Reads};
+use crate::core::{Answer, AppCore, CoreBridge, Reads};
 use crate::quit::{BoxedSave, Saved};
 use crate::writer::{Store, Writer};
 
@@ -46,7 +47,7 @@ pub fn init(library: &Library, cx: &mut App) {
     let games = library.games.clone();
     let (outcomes, mut failed) = mpsc::unbounded::<Option<String>>();
     let saving = Saving {
-        core: cx.global::<AppCore>().clone(),
+        core: Arc::clone(&cx.global::<AppCore>().bridge),
         refused: Vec::new(),
         failing: false,
         outcomes,
@@ -96,7 +97,7 @@ pub fn init(library: &Library, cx: &mut App) {
 }
 
 struct Saving {
-    core: AppCore,
+    core: Arc<CoreBridge>,
     refused: Vec<(Write, String)>,
     failing: bool,
     outcomes: mpsc::UnboundedSender<Option<String>>,
@@ -191,7 +192,7 @@ impl Store for Saving {
 }
 
 async fn send(
-    core: &AppCore,
+    core: &CoreBridge,
     write: &Write,
     based_on: Option<SessionBase>,
 ) -> Result<(), kchess_contracts::CoreError> {
@@ -350,7 +351,7 @@ mod tests {
                 Ok(())
             }
         });
-        let core = cx.update(|cx| cx.global::<crate::core::AppCore>().clone());
+        let core = cx.update(|cx| Arc::clone(&cx.global::<crate::core::AppCore>().bridge));
         let (outcomes, _heard) = futures::channel::mpsc::unbounded();
         let mut saving = Saving {
             core,

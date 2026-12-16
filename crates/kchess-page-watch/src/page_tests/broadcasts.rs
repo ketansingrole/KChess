@@ -247,3 +247,58 @@ fn a_cover_is_asked_of_the_core_once_and_shown(cx: &mut gpui_kit::TestAppContext
         [[json!(cover)], [json!(refused)]]
     );
 }
+
+#[gpui_kit::test]
+fn leaving_a_broadcast_discards_late_presence_analysis_and_round_updates(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut page = broadcasts_with(cx, |script| {
+        script.answer::<calls::Presence>(from(json!({
+            "users": {"alice": {"online":true, "playing":true}}, "latencyMs": 24
+        })));
+    });
+    open_tour(&mut page);
+    page.settle();
+    let searches = page.script.calls::<calls::StartAnalysis>();
+    let request = &searches.last().expect("a board preview search")[0];
+    let game = &boards()[0];
+    let late = CoreEvent::Analysis(from(json!({
+        "id": 1, "fen": request["fen"], "clientId": request["clientId"],
+        "context": crate::game::tree::analysis_context(&game.start_fen, &game.moves),
+        "depth": 20, "lines": [], "done": true, "engine": "Stockfish"
+    })));
+    page.in_window(|_, cx| accounts(cx, &["alice"], None));
+    let held = page.script.hold::<calls::Presence>();
+    page.on_page(|page, _, cx| page.refresh_presence(cx));
+    page.settle();
+    assert_eq!(held.waiting(), 1);
+    page.on_page(|page, _, cx| page.hidden(cx));
+    page.settle();
+    let notices = |page: &mut Watch| {
+        page.in_window(|window, cx| {
+            use gpui_kit::component::WindowExt as _;
+            window.notifications(cx).len()
+        })
+    };
+    let before_notices = notices(&mut page);
+    let before = page.read(|page| page.broadcasts.games.len());
+    assert_eq!(before, 2);
+    assert!(page.read(|page| page.presence.is_empty()));
+    held.release();
+    page.emit(late);
+    page.emit(round_update(
+        FEED_SESSION,
+        "round002",
+        Vec::new(),
+        Some("old feed"),
+    ));
+    page.settle();
+    page.read(|page| {
+        assert!(page.presence.is_empty());
+        assert!(page.broadcasts.engine.engine.update.is_none());
+        assert_eq!(page.broadcasts.games.len(), before);
+        assert!(page.error.is_none());
+    });
+    assert_eq!(notices(&mut page), before_notices);
+    assert_eq!(page.script.count::<calls::StartAnalysis>(), searches.len());
+}

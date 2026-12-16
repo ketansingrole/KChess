@@ -3,6 +3,7 @@ use kchess_contracts::calls;
 use kchess_ui::text;
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use futures::StreamExt as _;
 use futures::channel::{mpsc, oneshot};
@@ -54,7 +55,7 @@ pub fn init(library: &Library, cx: &mut App) {
     let items = library.studies.clone();
     let error = library.study_error.clone();
     let (answers, answered) = mpsc::unbounded();
-    let core = cx.global::<AppCore>().clone();
+    let core = Arc::clone(&cx.global::<AppCore>().bridge);
     let saving = Saving {
         send: Box::new(move |call| Box::pin(core.request(call))),
         unsaved: HashMap::new(),

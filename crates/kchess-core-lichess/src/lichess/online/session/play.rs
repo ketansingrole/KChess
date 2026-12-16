@@ -305,6 +305,27 @@ impl OnlineSession {
         }
     }
 
+    pub fn publish_analysis(
+        &self,
+        connection: u64,
+        mut update: kchess_contracts::types::AnalysisUpdate,
+    ) {
+        let reported = crate::tasks::lock(&self.inner.assistance_reported);
+        if reported.is_some_and(|why| why != Assistance::Allowed) || self.assistance_blocked() {
+            if !update.done {
+                return;
+            }
+            update.lines.clear();
+            update.depth = 0.;
+            update.nps = None;
+            update.error = None;
+            update.reason = Some(kchess_contracts::types::AnalysisReason::Interrupted);
+        }
+        self.inner
+            .host
+            .emit_to(connection, CoreEvent::Analysis(update));
+    }
+
     pub fn playing(&self) -> bool {
         let st = self.st();
         st.live.is_some() || !st.protected_game.is_empty()

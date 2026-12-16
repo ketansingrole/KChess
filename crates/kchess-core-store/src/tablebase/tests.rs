@@ -210,3 +210,64 @@ async fn a_download_whose_source_changed_is_refused_and_keeps_what_was_there() {
         .expect("the unchanged file installs");
     assert!(dir.path().join(missing).exists());
 }
+
+#[tokio::test]
+async fn a_changed_validator_mid_install_preserves_the_other_tables_and_allows_a_clean_restart() {
+    use kchess_testkit::loopback::{self, Reply, Step};
+
+    let (dir, _) = installed(fixture_files());
+    let name = "KQvK.rtbw";
+    let path = dir.path().join(name);
+    let original = std::fs::read(&path).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    let bytes = original.clone();
+    let half = bytes.len() / 2;
+    let mut attempt = 0;
+    let fixture = loopback::serve(move |_| {
+        attempt += 1;
+        let range = format!("bytes {half}-{}/{}", bytes.len() - 1, bytes.len());
+        let headers = [("Accept-Ranges", "bytes"), ("ETag", "\"v1\"")];
+        let mut answer = match attempt {
+            1 => kchess_testkit::sized_head(200, &headers, bytes.len()),
+            2 => kchess_testkit::sized_head(
+                206,
+                &[("Content-Range", &range), ("ETag", "\"v2\"")],
+                bytes.len() - half,
+            ),
+            _ => return Reply::Bytes(200, Vec::new(), bytes.clone()),
+        }
+        .into_bytes();
+        answer.extend_from_slice(if attempt == 1 {
+            &bytes[..half]
+        } else {
+            &bytes[half..]
+        });
+        Reply::Script(vec![Step::Send(answer), Step::Close])
+    })
+    .await;
+    served(&dir, fixture.base.clone())
+        .install(|_| {})
+        .await
+        .unwrap_err();
+    let requests = fixture.requests();
+    assert_eq!(requests.len(), 2);
+    assert_eq!(
+        requests[1].header("range"),
+        Some(format!("bytes={half}-").as_str())
+    );
+    assert_eq!(requests[1].header("if-range"), Some("\"v1\""));
+    assert!(!path.exists());
+    assert!(!dir.path().join(format!("{name}.part")).exists());
+    for file in fixture_files().into_iter().filter(|file| file.name != name) {
+        assert_eq!(
+            std::fs::read(dir.path().join(&file.name)).unwrap(),
+            std::fs::read(fixtures().join(file.name)).unwrap()
+        );
+    }
+    served(&dir, fixture.base.clone())
+        .install(|_| {})
+        .await
+        .unwrap();
+    assert_eq!(std::fs::read(path).unwrap(), original);
+    assert_eq!(fixture.requests()[2].header("range"), None);
+}

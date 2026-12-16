@@ -156,7 +156,8 @@ pub(crate) fn install(opened: Opened, cx: &mut App) {
         bridge: Arc::new(bridge),
         events: cx.new(|_| CoreEvents),
     };
-    cx.set_global(core.clone());
+    let events = core.events.downgrade();
+    cx.set_global(core);
     cx.spawn(async move |cx| {
         while let Some(event) = receiver.recv().await {
             if let ClientEvent::Event(CoreEvent::HostRequest(ask)) = event {
@@ -167,7 +168,9 @@ pub(crate) fn install(opened: Opened, cx: &mut App) {
                 let owner = owner.connection;
                 cx.update(|cx| cx.set_global(AlertsOwnerGlobal(owner)));
             }
-            core.events.update(cx, |_, cx| cx.emit(event));
+            if events.update(cx, |_, cx| cx.emit(event)).is_err() {
+                break;
+            }
         }
     })
     .detach();
