@@ -1,4 +1,4 @@
-# 0940. `ci-times` says why a green run took another attempt
+# 0941. `ci-times` says why a green run took another attempt
 
 Status: Accepted, 2026-12-16.
 
