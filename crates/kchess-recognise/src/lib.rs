@@ -387,7 +387,8 @@ fn cell_size(grid: &grid::Grid) -> usize {
 }
 
 fn draw(svg: &[u8], size: usize) -> Option<Vec<[f32; 4]>> {
-    let tree = usvg::Tree::from_data(svg, &usvg::Options::default()).ok()?;
+    let tree =
+        usvg::Tree::from_data(svg, &usvg::Options::default(), &usvg::Resolvers::default()).ok()?;
     let mut pixmap = Pixmap::new(size as u32, size as u32)?;
     let drawn = tree.size();
     resvg::render(

@@ -12,7 +12,7 @@ shakmaty.workspace = true
 # decoder is pure Rust and already in Cargo.lock through GPUI.
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "tiff"] }
 # The bundled piece sets drawn as references, at the size of the picture's squares.
-resvg = "0.50"
+resvg = "0.51"
 kchess-hack = { version = "0.1", path = "../kchess-hack" }
 
 [dev-dependencies]
