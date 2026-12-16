@@ -1,7 +1,7 @@
 # Game review on an engine for each thread: evaluated, not adopted
 
 **Status: evaluated, not adopted.** Built and measured in
-[#290](https://github.com/ketansingrole/KChess-V2/pull/290), closed without merging; its branch
+[#290](https://github.com/ketansingrole/KChess/pull/290), closed without merging; its branch
 `claude/parallel-review` holds the code. A review someone asks for finished in under half the
 time on four one-thread engines, but its scores were nearly twice as far from a deeper review's.
 At equal accuracy the two designs cost about the same engine work.

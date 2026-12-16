@@ -38,7 +38,7 @@ macro_rules! owner {
 }
 macro_rules! project {
     () => {
-        "KChess-V2"
+        "KChess"
     };
 }
 pub const REPOSITORY: &str = concat!(owner!(), "/", project!());

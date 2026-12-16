@@ -1,8 +1,8 @@
 # Snap Store
 
 The existing `kchess` Snap Store identity belongs to Ketan Singrole. Its new source is
-[ketansingrole/KChess-V2](https://github.com/ketansingrole/KChess-V2), replacing the old
-`ketansingrole/KChess` project. Keep the registered snap name so installed users receive updates.
+[ketansingrole/KChess](https://github.com/ketansingrole/KChess) (named `KChess-V2` until
+December 2026), which replaced the original `ketansingrole/KChess` project. Keep the registered snap name so installed users receive updates.
 
 ## Release flow
 
@@ -45,7 +45,7 @@ into chat):
 ```sh
 snapcraft export-login --snaps=kchess --channels=latest/stable \
   --acls=package_access,package_push,package_release snap-store.credentials
-gh secret set SNAPCRAFT_STORE_CREDENTIALS --repo ketansingrole/KChess-V2 < snap-store.credentials
+gh secret set SNAPCRAFT_STORE_CREDENTIALS --repo ketansingrole/KChess < snap-store.credentials
 rm snap-store.credentials
 ```
 
@@ -68,7 +68,7 @@ and send the file directly to GitHub without printing its contents:
 
 ```sh
 colima ssh -- sh -c 'umask 077; snapcraft export-login --snaps=kchess --channels=latest/stable --acls=package_access,package_push,package_release /tmp/kchess-store.credentials'
-colima ssh -- cat /tmp/kchess-store.credentials | gh secret set SNAPCRAFT_STORE_CREDENTIALS --repo ketansingrole/KChess-V2
+colima ssh -- cat /tmp/kchess-store.credentials | gh secret set SNAPCRAFT_STORE_CREDENTIALS --repo ketansingrole/KChess
 # Remove only after gh confirms the secret was stored successfully.
 colima ssh -- rm /tmp/kchess-store.credentials
 ```

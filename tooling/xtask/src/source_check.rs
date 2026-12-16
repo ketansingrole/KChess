@@ -16,7 +16,7 @@ const MAX_ANSWER: u64 = 8 * 1024 * 1024;
 const USER_AGENT: &str = concat!(
     "KChess-source-check/",
     env!("CARGO_PKG_VERSION"),
-    " (+https://github.com/ketansingrole/KChess-V2)"
+    " (+https://github.com/ketansingrole/KChess)"
 );
 const SILENT_MONTHS: i64 = 3;
 const LICHESS_PLAYER: &str = "thibault";
