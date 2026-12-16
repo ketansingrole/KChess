@@ -7,6 +7,25 @@ fi
 
 cd "${CLAUDE_PROJECT_DIR:-.}"
 
+link_skills() {
+  local name=$1 url=$2 ref=$3
+  local checkout="$HOME/.agents/repos/$name"
+  [ -d "$checkout/.git" ] || git init -q "$checkout"
+  GIT_TERMINAL_PROMPT=0 git -C "$checkout" fetch -q --depth 1 "$url" "$ref" || return 1
+  git -C "$checkout" checkout -q --force FETCH_HEAD || return 1
+  mkdir -p "$HOME/.claude/skills"
+  local skill link
+  for skill in "$checkout"/skills/*/; do
+    link="$HOME/.claude/skills/$(basename "$skill")"
+    [ -e "$link" ] && [ ! -L "$link" ] && continue
+    ln -sfn "${skill%/}" "$link"
+  done
+}
+link_skills tstack https://github.com/t3dotgg/tstack b4260d887cf22bd26617cdf86847138577d46414 \
+  || echo "session-start: tstack skills unavailable" >&2
+link_skills kstack https://github.com/ketansingrole/kstack main \
+  || echo "session-start: kstack skills unavailable" >&2
+
 gpui_packages=(pkg-config libasound2-dev libwayland-dev libx11-xcb-dev libxkbcommon-dev libxkbcommon-x11-dev libvulkan-dev)
 missing=()
 for package in "${gpui_packages[@]}"; do
