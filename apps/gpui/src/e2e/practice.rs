@@ -16,8 +16,16 @@ pub(super) fn tab(app: &mut Harness, tab: crate::pages::practice::Tab) {
 
 pub(super) fn reveal(app: &mut Harness, list: &'static str, id: &'static str) {
     use gpui_kit::test::TestWindowExt as _;
+    app.settle();
     for _ in 0..30 {
-        if app.shows(id) {
+        let whole = app.with_window(|window, _| {
+            let shown = window.try_find(list).map(|list| list.bounds());
+            window.try_find(id).is_some_and(|element| {
+                let bounds = element.bounds();
+                shown.is_some_and(|shown| shown.intersect(&bounds) == bounds)
+            })
+        });
+        if whole {
             return;
         }
         app.with_window(|window, cx| {

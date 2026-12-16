@@ -233,7 +233,7 @@ impl Harness {
         self.cx.run_until_parked();
     }
 
-    fn settle_tick(&mut self) {
+    fn settle_tick(&mut self) -> usize {
         let waiting = self
             .cx
             .read(|cx| cx.global::<crate::core::AppCore>().bridge.waiting());
@@ -242,6 +242,7 @@ impl Harness {
         }
         self.cx.executor().advance_clock(POLL);
         self.cx.run_until_parked();
+        waiting
     }
 
     pub(crate) fn core_game_at(&mut self, revision: u64, moves: &[&str]) {
@@ -286,9 +287,13 @@ impl Harness {
         let mut last = layout(self);
         let mut still = 0;
         while still < 10 && started.elapsed() < TIMEOUT {
-            self.settle_tick();
+            let waiting = self.settle_tick();
             let now = layout(self);
-            still = if now == last { still + 1 } else { 0 };
+            still = if now == last && waiting == 0 {
+                still + 1
+            } else {
+                0
+            };
             last = now;
         }
     }
@@ -621,6 +626,18 @@ impl Harness {
     ) -> kchess_ui_app::core::HeldAnswers {
         self.cx
             .update(|cx| cx.global::<crate::core::AppCore>().bridge.hold(C::METHOD))
+    }
+
+    pub(crate) fn answer_late<C: kchess_contracts::calls::CoreCall>(&mut self, after: Duration) {
+        let held = self.hold_answers::<C>();
+        self.cx.update(|cx| {
+            let later = cx.background_executor().timer(after);
+            cx.spawn(async move |_| {
+                later.await;
+                held.release();
+            })
+            .detach();
+        });
     }
 
     pub(crate) fn changed_elsewhere(&mut self, areas: &[kchess_contracts::types::ProfileArea]) {
