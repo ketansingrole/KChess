@@ -12,7 +12,7 @@
   <img src="site/screenshots/play.jpg" alt="Lichess tournament schedule with bullet, blitz, rapid and variant arenas" width="49%">
 </p>
 
-- **Play** Stockfish at any strength, or on Lichess with clocks, challenges, variants and tournaments.
+- **Play** Stockfish at 12 levels from 800 Elo to full strength, or on Lichess with clocks, challenges, variants and tournaments.
 - **Review** every game with Stockfish: accuracy, mistakes, an opening explorer, and drills from your own errors.
 - **Train** with Lichess puzzles (rated, offline, Storm, Streak and Rush) and practice drills, by keyboard or voice.
 
@@ -189,7 +189,7 @@ beside the macOS window buttons to the window's left edge, in line with the side
 ## Features
 
 - Dashboard with public Lichess profile ratings, rating history when Lichess provides it, and recent games.
-- Computer games at low, medium, and high Stockfish strengths, with move history, replay, takeback, board flip, promotion picker, and draw detection (repetition and the 50-move rule).
+- Computer games against Stockfish at 12 levels from Beginner (800 Elo) to Stockfish Max, with move history, replay, takeback, board flip, promotion picker, and draw detection (repetition and the 50-move rule).
 - Live Lichess play via OAuth, public seeks, direct challenges, clocks, resign, and takeback offers. Connect as many of your own Lichess accounts as you like and choose which one plays (from the sidebar menu or the Play Online page); each has its own encrypted token.
 - Puzzles, with every screen labelled by where its data lives (see below): rated training on any theme and difficulty (the result changes your Lichess puzzle rating), practice and offline training that send nothing, the daily puzzle, your Lichess puzzle rating, history and per-theme strengths, and Storm, Streak and Rush played locally.
 - Lessons, all local: how each piece moves, the rules, and tactics from forks and pins to underpromotion, with KChess's own positions and text.
