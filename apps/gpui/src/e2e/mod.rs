@@ -49,19 +49,26 @@ fn draw(window: &mut Window, cx: &mut App) {
 }
 
 pub(crate) fn started(cx: &mut TestAppContext) {
-    let waited = Instant::now();
+    waiting_for_other_threads_until_started(cx);
+}
+
+pub(crate) fn waiting_for_other_threads_until_started(cx: &mut TestAppContext) -> Duration {
+    let began = Instant::now();
+    let mut waited = Duration::ZERO;
     loop {
         cx.run_until_parked();
         let open =
             cx.update(|cx| cx.has_global::<crate::startup::Started>() && !cx.windows().is_empty());
         if open {
-            return;
+            return waited;
         }
         assert!(
-            waited.elapsed() < TIMEOUT,
+            began.elapsed() < TIMEOUT,
             "the app started from the profile"
         );
+        let asleep = Instant::now();
         std::thread::sleep(POLL);
+        waited += asleep.elapsed();
     }
 }
 const POLL: Duration = Duration::from_millis(5);

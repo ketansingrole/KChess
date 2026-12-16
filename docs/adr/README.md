@@ -793,3 +793,4 @@ the old one's status `Superseded by NNNN`.
 | [0940](0940-a-scheduled-checks-issue-names-what-failed-and-stress-closes-after-five-passes.md) | A scheduled check's issue names what failed, and Stress's closes after five passes in a row |
 | [0941](0941-xtask-ci-times-says-why-a-green-run-took-another-attempt.md) | `ci-times` says why a green run took another attempt |
 | [0942](0942-a-new-lockfile-warms-no-package-cache.md) | A push to main warms the package caches only when it leaves them nothing to restore |
+| [0943](0943-ci-holds-the-main-threads-share-of-launch.md) | CI holds the main thread's share of launch to its budget, and reports the wall clock without one |
