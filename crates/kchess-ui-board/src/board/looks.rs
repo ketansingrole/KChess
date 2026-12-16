@@ -95,6 +95,21 @@ pub fn surface(
     surface: &Surface,
     corners: gpui_kit::Corners<gpui_kit::Pixels>,
 ) -> gpui_kit::AnyElement {
+    draw_surface(surface, corners, str::to_owned)
+}
+
+pub fn surface_preview(
+    surface: &Surface,
+    corners: gpui_kit::Corners<gpui_kit::Pixels>,
+) -> gpui_kit::AnyElement {
+    draw_surface(surface, corners, crate::assets::preview)
+}
+
+fn draw_surface(
+    surface: &Surface,
+    corners: gpui_kit::Corners<gpui_kit::Pixels>,
+    path: impl FnOnce(&str) -> String,
+) -> gpui_kit::AnyElement {
     use gpui_kit::{
         IntoElement as _, ObjectFit, SharedString, Styled as _, StyledImage as _, canvas, img,
     };
@@ -106,7 +121,7 @@ pub fn surface(
         .absolute()
         .size_full()
         .into_any_element(),
-        Surface::Image(ref image) => img(SharedString::from(format!("boards/{image}")))
+        Surface::Image(ref image) => img(SharedString::from(path(&format!("boards/{image}"))))
             .absolute()
             .size_full()
             .object_fit(ObjectFit::Fill)
@@ -368,6 +383,30 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn settings_previews_fit_in_four_mib_of_decoded_pixels() {
+        let mut bytes = 0;
+        let mut check = |path: String, side| {
+            let preview = crate::assets::preview(&path);
+            let data = crate::assets::shared(&preview).unwrap_or_else(|| panic!("{preview}"));
+            let image = image::load_from_memory(&data).unwrap().into_rgba8();
+            assert_eq!(image.dimensions(), (side, side), "{preview}");
+            assert!(image.pixels().any(|p| p[3] > 0), "{preview}");
+            bytes += image.len();
+        };
+        for board in boards() {
+            if let Some(path) = board.surface.image_path() {
+                check(path, 192);
+            }
+        }
+        for set in piece_sets() {
+            for piece in [Color::White.knight(), Color::Black.queen()] {
+                check(piece_path(&set.id, piece), 96);
+            }
+        }
+        assert!(bytes <= 4 * 1024 * 1024, "{bytes}");
     }
 
     #[test]

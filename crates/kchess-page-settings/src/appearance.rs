@@ -14,9 +14,11 @@ fn piece_preview(set: &str, width: Pixels) -> impl IntoElement {
             .size(side)
             .bg(color)
             .child(
-                img(SharedString::from(looks::piece_path(set, piece)))
-                    .size(side)
-                    .object_fit(ObjectFit::Cover),
+                img(SharedString::from(kchess_ui_board::assets::preview(
+                    &looks::piece_path(set, piece),
+                )))
+                .size(side)
+                .object_fit(ObjectFit::Cover),
             )
     };
     h_flex()
@@ -44,7 +46,7 @@ fn board_swatch(surface: &looks::Surface, width: Pixels) -> impl IntoElement {
     div()
         .relative()
         .size(picture_width(width))
-        .child(looks::surface(surface, Corners::all(radii::SMALL)))
+        .child(looks::surface_preview(surface, Corners::all(radii::SMALL)))
 }
 
 fn theme_preview(theme: &str, custom: &[AppTheme], dark: bool, width: Pixels) -> impl IntoElement {

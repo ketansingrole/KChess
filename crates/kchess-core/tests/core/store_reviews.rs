@@ -442,3 +442,21 @@ fn insights_name_a_saved_game_on_neither_side() {
         "A saved game was played as \"green\", which is neither white nor black."
     );
 }
+
+#[test]
+fn a_failed_game_link_leaves_no_half_saved_review() {
+    let profile = fresh();
+    profile.resigned_game_as_white("Game0001", "Alice");
+    profile.exec("CREATE TRIGGER refuse_link BEFORE INSERT ON game_reviews BEGIN SELECT RAISE(ABORT, 'link failed'); END;");
+    let value = review(Some("Game0001"), &[]);
+    let row = serde_json::from_value(value.clone()).unwrap();
+    profile
+        .core
+        .database_for_tests()
+        .write(|c| reviews::write_review(c.host, c.db, row))
+        .expect_err("the game link was refused");
+    assert_eq!(profile.read_review(&review_key()), Value::Null);
+    profile.exec("DROP TRIGGER refuse_link");
+    profile.write_review(&value);
+    assert_eq!(keys(&profile.review_summaries(&["Game0001"])), ["Game0001"]);
+}

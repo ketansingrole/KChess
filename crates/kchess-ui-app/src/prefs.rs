@@ -166,7 +166,7 @@ pub fn start(values: Result<ViewPreferences, kchess_contracts::CoreError>, cx: &
         }
     };
     let mut prefs = Preferences::read(values);
-    let core = cx.global::<AppCore>().clone();
+    let core = Arc::clone(&cx.global::<AppCore>().bridge);
     let saving = Saving {
         failed: Arc::clone(&prefs.failed),
         sending: Arc::clone(&prefs.sending),
