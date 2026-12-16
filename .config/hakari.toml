@@ -29,6 +29,7 @@ third-party = [
     { name = "bit-vec" },
     { name = "bytemuck" },
     { name = "euclid" },
+    { name = "fearless_simd" },
     { name = "gpui-base" },
     { name = "gpui-component", path = "vendor/gpui-component" },
     { name = "gpui-kit" },
