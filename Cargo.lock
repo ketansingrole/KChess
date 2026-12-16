@@ -4649,7 +4649,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-background"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "kchess-hack",
  "kchess-host",
@@ -4664,7 +4664,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-books"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "hayro",
  "image",
@@ -4673,7 +4673,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-cli"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "kchess-contracts",
  "kchess-core",
@@ -4692,7 +4692,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-client"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "getrandom 0.4.3",
  "kchess-contracts",
@@ -4711,7 +4711,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-contracts"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "kchess-domain",
  "kchess-hack",
@@ -4723,7 +4723,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-core"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -4762,7 +4762,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-core-base"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "aes-gcm",
  "base64 0.23.1",
@@ -4795,7 +4795,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-core-chesscom"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "futures-util",
  "kchess-contracts",
@@ -4815,7 +4815,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-core-engine"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "bytes",
  "flate2",
@@ -4846,7 +4846,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-core-gamedb"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "bytes",
  "bzip2",
@@ -4877,7 +4877,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-core-lichess"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -4907,7 +4907,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-core-store"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "futures-util",
  "kchess-contracts",
@@ -4932,7 +4932,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-core-testkit"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "futures-util",
  "kchess-contracts",
@@ -4954,7 +4954,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-core-voice"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "base64 0.23.1",
  "flate2",
@@ -4979,7 +4979,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-delta"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "base64 0.23.1",
  "kchess-hack",
@@ -4993,7 +4993,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-domain"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "fluent-bundle",
  "kchess-contracts",
@@ -5012,7 +5012,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-games"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "getrandom 0.4.3",
  "kchess-contracts",
@@ -5025,7 +5025,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-gpui"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "dirs 7.0.0",
  "embed-resource",
@@ -5175,7 +5175,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-host"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "dirs 7.0.0",
  "kchess-hack",
@@ -5189,7 +5189,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-page-analysis"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "futures",
  "gpui-kit",
@@ -5209,7 +5209,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-page-books"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "gpui-kit",
  "image",
@@ -5228,7 +5228,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-page-computer"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "gpui-kit",
  "kchess-contracts",
@@ -5246,7 +5246,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-page-database"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "gpui-kit",
  "kchess-contracts",
@@ -5263,7 +5263,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-page-editor"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "gpui-kit",
  "kchess-contracts",
@@ -5280,7 +5280,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-page-friends"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "gpui-kit",
  "kchess-contracts",
@@ -5296,7 +5296,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-page-history"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "gpui-kit",
  "kchess-contracts",
@@ -5312,7 +5312,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-page-home"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "gpui-kit",
  "kchess-contracts",
@@ -5329,7 +5329,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-page-insights"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "futures",
  "gpui-kit",
@@ -5345,7 +5345,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-page-local"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "gpui-kit",
  "kchess-contracts",
@@ -5362,7 +5362,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-page-online"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "futures",
  "gpui-kit",
@@ -5382,7 +5382,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-page-openings"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "gpui-kit",
  "jiff 1.1.0",
@@ -5399,7 +5399,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-page-players"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "gpui-kit",
  "kchess-contracts",
@@ -5416,7 +5416,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-page-practice"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "gpui-kit",
  "kchess-contracts",
@@ -5435,7 +5435,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-page-puzzles"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "gpui-kit",
  "jiff 1.1.0",
@@ -5456,7 +5456,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-page-settings"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "futures",
  "gpui-kit",
@@ -5476,7 +5476,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-page-studies"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "gpui-kit",
  "kchess-contracts",
@@ -5493,7 +5493,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-page-teams"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "gpui-kit",
  "kchess-contracts",
@@ -5509,7 +5509,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-page-tournaments"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "futures",
  "gpui-kit",
@@ -5529,7 +5529,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-page-watch"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "base64 0.23.1",
  "futures",
@@ -5550,7 +5550,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-readers"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "kchess-contracts",
  "kchess-domain",
@@ -5562,7 +5562,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-recognise"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "image",
  "kchess-hack",
@@ -5573,7 +5573,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-service"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "kchess-client",
  "kchess-contracts",
@@ -5590,7 +5590,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-standin"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "jiff 1.1.0",
  "kchess-delta",
@@ -5606,7 +5606,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-testkit"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "flate2",
  "kchess-hack",
@@ -5618,7 +5618,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-ui"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "dirs 7.0.0",
  "fixed_decimal",
@@ -5645,7 +5645,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-ui-app"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "futures",
  "getrandom 0.4.3",
@@ -5668,7 +5668,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-ui-audio"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "base64 0.23.1",
  "block2 0.6.2",
@@ -5691,7 +5691,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-ui-board"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "dirs 7.0.0",
  "futures",
@@ -5716,7 +5716,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-ui-data"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "futures",
  "gpui-kit",
@@ -5730,7 +5730,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-ui-explorer"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "futures",
  "gpui-kit",
@@ -5748,7 +5748,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-ui-nav"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "gpui-kit",
  "kchess-contracts",
@@ -5764,7 +5764,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-ui-reader"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "gpui-kit",
  "image",
@@ -5782,7 +5782,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-updater"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "base64 0.23.1",
  "dirs 7.0.0",
@@ -5804,14 +5804,14 @@ dependencies = [
 
 [[package]]
 name = "kchess-upstream"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "kchess-hack",
 ]
 
 [[package]]
 name = "kchess-voice"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "kchess-hack",
  "libloading 0.9.1",
@@ -11308,7 +11308,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "2026.11.11"
+version = "2026.12.0"
 dependencies = [
  "base64 0.23.1",
  "flate2",

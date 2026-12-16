@@ -1,1 +1,0 @@
-The chat of your Lichess game no longer misses or doubles messages when your connection is unreliable, keeps your opponent's messages under a busy spectators' chat, shows spectators' messages once the game is over, and still lets you send "Good game" then.

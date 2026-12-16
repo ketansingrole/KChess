@@ -1,1 +1,0 @@
-KChess now speaks German and Arabic, following your system's language or the one you choose in Settings › Appearance › Language; Arabic lays the app out right to left, and both translations are machine drafts awaiting review by native speakers.
