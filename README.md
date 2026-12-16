@@ -4,7 +4,8 @@
 [![License: GPL v3+](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 
 **[Download KChess](https://ketansingrole.github.io/KChess/)** for macOS, Windows and Linux, or get it
-from the [Mac App Store](https://apps.apple.com/app/kchess/id6830442621).
+from the [Mac App Store](https://apps.apple.com/app/kchess/id6830442621) or the
+[Snap Store](https://snapcraft.io/kchess).
 
 ![Analysis board reviewing a finished game against Stockfish, with accuracy, inaccuracies, mistakes and blunders for each side](site/screenshots/analysis.jpg)
 
