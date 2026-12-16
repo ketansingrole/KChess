@@ -83,6 +83,7 @@ jobs:
       pr: ${{ steps.docs.outputs.pr }}
       base: ${{ steps.docs.outputs.base }}
       packaging: ${{ steps.diff.outputs.packaging }}
+      rust-caches: ${{ steps.docs.outputs.rust-caches }}
       macos: ${{ steps.macos.outputs.macos }}
       tested: ${{ steps.tested.outputs.tested || 'false' }}
     steps:
@@ -127,15 +128,18 @@ jobs:
           [ "$pr" = false ] || echo "base=$BASE" >> "$GITHUB_OUTPUT"
           # The nightly and by-hand runs only package: each push to main ran the rest.
           if [ "$EVENT" = schedule ] || { [ "$EVENT" = workflow_dispatch ] && [ "$pr" = false ]; }; then
-            code=false build=false
+            code=false build=false rust_caches=false
           elif scope="$(target/debug/xtask scope "$BASE")"; then
             code="$(echo "$scope" | sed -n 's/^code=//p')"
             build="$(echo "$scope" | sed -n 's/^build=//p')"
+            rust_caches="$(echo "$scope" | sed -n 's/^rust-caches=//p')"
           else
-            code=true build=true
+            code=true build=true rust_caches=true
           fi
           echo "Code changed: $code"
           echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "Rust caches' keys changed: $rust_caches"
+          echo "rust-caches=$rust_caches" >> "$GITHUB_OUTPUT"
           # A release commit: one that changes the version, or a push to main whose version has no
           # tag yet, which may still be the one tagged. 2026.11.8's release-verify fix merged after
           # its version change, skipped packaging, and release-verify refused it.
@@ -672,9 +676,13 @@ jobs:
   # own when it does). Only packaging runs read them, so the cache limit evicted them first: none
   # was left on 2026-11-10, and every packaging pull request compiled from cold (Windows 1,224 s,
   # macOS 900 s, Linux 743 s). A cache still there costs a restore, which keeps it recently used.
+  # Also on a push to main that changes what the Rust caches are keyed by (`xtask scope`): the
+  # nightly run alone left the keys of 2026-12-15's move to GPUI Kit 1.0 without package caches
+  # until 21:40, and the 23 packaging jobs that ran before then compiled from cold (7 to 10
+  # minutes more each). A release commit packages, so it never runs this.
   package-cache:
     needs: changes
-    if: github.event_name == 'schedule' && needs.changes.outputs.packaging != 'true'
+    if: needs.changes.outputs.packaging != 'true' && (github.event_name == 'schedule' || github.event_name == 'push' && needs.changes.outputs.rust-caches == 'true')
     permissions:
       contents: read
       # The drop-caches action.
