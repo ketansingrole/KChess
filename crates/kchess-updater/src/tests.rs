@@ -328,7 +328,7 @@ fn feed_signed(
         "assets": listed,
     });
     files.lock().unwrap().push((
-        "/repos/ketansingrole/KChess-V2/releases/latest".into(),
+        "/repos/ketansingrole/KChess/releases/latest".into(),
         release.to_string().into_bytes(),
     ));
     Feed { server }
