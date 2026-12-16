@@ -153,9 +153,23 @@ fn settings_opened_at_a_category_in_a_compact_window_shows_that_category(
 }
 
 #[gpui_kit::test]
+fn the_storage_page_settles_only_once_its_sizes_arrive(cx: &mut gpui_kit::TestAppContext) {
+    let mut app = Harness::start(cx);
+    app.answer_late::<kchess_contracts::calls::ProfileSize>(std::time::Duration::from_millis(500));
+    app.open_settings("Storage");
+    app.settle();
+    let measured = app.with_window(|window, _| {
+        use gpui_kit::test::TestWindowExt as _;
+        window.try_find("storage-other").is_some()
+    });
+    assert!(measured, "settled before the profile's size arrived");
+}
+
+#[gpui_kit::test]
 fn deleting_all_data_erases_the_profile_and_quits(cx: &mut gpui_kit::TestAppContext) {
     let mut profile = std::path::PathBuf::new();
     let mut app = Harness::start_with(cx, |dir| profile = dir.to_path_buf());
+    app.answer_late::<kchess_contracts::calls::ProfileSize>(std::time::Duration::from_millis(200));
     app.open_settings("Storage");
     super::practice::reveal(&mut app, "settings-page", "data-delete-all");
     app.click("data-delete-all");
