@@ -1,1 +1,0 @@
-Players can look up anyone on FIDE's rating lists: switch the search to FIDE, pick a player and see their federation, title and standard, rapid and blitz ratings with their rating history. A lichess.org/fide link opens the same card.

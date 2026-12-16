@@ -1,1 +1,0 @@
-Settings → My accounts can bring your Lichess board, pieces, promotion and other play settings into KChess, after showing what would change, and turn kid mode on or off. In kid mode KChess hides chat, messages and notes, as Lichess does.

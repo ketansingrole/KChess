@@ -1,1 +1,0 @@
-Changing something twice quickly now keeps your last change: practice best scores, kid mode, game alerts, your ChatGPT model and deleted databases no longer go back, and a review you asked for no longer shows on the next game you open.

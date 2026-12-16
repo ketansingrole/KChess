@@ -1,1 +1,0 @@
-When KChess can't read or save its data, import games or set up the engine, it now says what went wrong in plain words, such as a full disk or a damaged file, instead of a raw system or database error.

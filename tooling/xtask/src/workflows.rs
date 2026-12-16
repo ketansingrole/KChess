@@ -959,6 +959,34 @@ fn release_jobs_run_the_program_main_built() {
 
 #[cfg(unix)]
 fn release_decision(repo: &std::path::Path, event: &str, reference: &str, base: &str) -> String {
+    let outputs = changes_decision(
+        repo,
+        event,
+        reference,
+        base,
+        "echo code=true\necho packaging=false",
+    );
+    let output = |name: &str| output_named(&outputs, name);
+    format!("{}/{}", output("release"), output("release-profile"))
+}
+
+#[cfg(unix)]
+fn output_named(outputs: &str, name: &str) -> String {
+    outputs
+        .lines()
+        .find_map(|line| line.strip_prefix(name)?.strip_prefix('='))
+        .unwrap_or_else(|| panic!("no {name}= in {outputs}"))
+        .to_string()
+}
+
+#[cfg(unix)]
+fn changes_decision(
+    repo: &std::path::Path,
+    event: &str,
+    reference: &str,
+    base: &str,
+    scope: &str,
+) -> String {
     let text =
         std::fs::read_to_string(crate::util::root().join(".github/workflows/ci.yml")).unwrap();
     let workflow = &yaml_rust2::YamlLoader::load_from_str(&text).unwrap()[0];
@@ -971,7 +999,7 @@ fn release_decision(repo: &std::path::Path, event: &str, reference: &str, base: 
         .unwrap();
     let xtask = repo.join("target/debug/xtask");
     std::fs::create_dir_all(xtask.parent().unwrap()).unwrap();
-    std::fs::write(&xtask, "#!/bin/sh\necho code=true\necho packaging=false\n").unwrap();
+    std::fs::write(&xtask, format!("#!/bin/sh\n{scope}\n")).unwrap();
     use std::os::unix::fs::PermissionsExt as _;
     std::fs::set_permissions(&xtask, std::fs::Permissions::from_mode(0o755)).unwrap();
     let outputs = repo.join("outputs");
@@ -992,15 +1020,145 @@ fn release_decision(repo: &std::path::Path, event: &str, reference: &str, base: 
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    let outputs = std::fs::read_to_string(&outputs).unwrap();
-    let output = |name: &str| {
-        outputs
-            .lines()
-            .find_map(|line| line.strip_prefix(name)?.strip_prefix('='))
-            .unwrap()
-            .to_string()
+    std::fs::read_to_string(&outputs).unwrap()
+}
+
+#[cfg(unix)]
+#[test]
+fn a_change_outside_the_build_runs_no_platform_tests() {
+    let repo = tempfile::tempdir().unwrap();
+    let git = |args: &[&str]| crate::util::git(repo.path(), args, &[0]).unwrap();
+    let manifest = |version: &str| {
+        let text = format!("[workspace.package]\nversion = \"{version}\"\n\n[workspace]\n");
+        std::fs::write(repo.path().join("Cargo.toml"), text).unwrap();
     };
-    format!("{}/{}", output("release"), output("release-profile"))
+    git(&["init", "-q", "-b", "main"]);
+    git(&["config", "user.email", "ci@example.com"]);
+    git(&["config", "user.name", "CI"]);
+    manifest("2026.11.7");
+    git(&["add", "Cargo.toml"]);
+    git(&["commit", "-q", "-m", "2026.11.7"]);
+    git(&["tag", "v2026.11.7"]);
+    let released = git(&["rev-parse", "HEAD"]).trim().to_string();
+    std::fs::write(repo.path().join(".mergify.yml"), "").unwrap();
+    git(&["add", ".mergify.yml"]);
+    git(&["commit", "-q", "-m", "The queue's settings"]);
+    let settings = git(&["rev-parse", "HEAD"]).trim().to_string();
+    let main = "refs/heads/main";
+    let pull = "refs/pull/1/merge";
+    let build = |event: &str, reference: &str, base: &str, scope: &str| {
+        output_named(
+            &changes_decision(repo.path(), event, reference, base, scope),
+            "build",
+        )
+    };
+    let outside = "echo code=true\necho build=false";
+    assert_eq!(build("pull_request", pull, &released, outside), "false");
+    assert_eq!(build("push", main, &released, outside), "false");
+    assert_eq!(
+        build(
+            "pull_request",
+            pull,
+            &released,
+            "echo code=true\necho build=true"
+        ),
+        "true"
+    );
+    assert_eq!(
+        build("pull_request", pull, &released, "echo code=true"),
+        "true"
+    );
+    assert_eq!(build("pull_request", pull, &released, "exit 1"), "true");
+    assert_eq!(
+        build(
+            "pull_request",
+            pull,
+            &released,
+            "echo code=false\necho build=true"
+        ),
+        "false"
+    );
+    assert_eq!(build("schedule", main, "", outside), "false");
+    manifest("2026.11.8");
+    git(&["commit", "-q", "-am", "Release 2026.11.8"]);
+    assert_eq!(build("pull_request", pull, &settings, outside), "true");
+    assert_eq!(build("push", main, &settings, outside), "true");
+
+    let text =
+        std::fs::read_to_string(crate::util::root().join(".github/workflows/ci.yml")).unwrap();
+    let workflow = &yaml_rust2::YamlLoader::load_from_str(&text).unwrap()[0];
+    for job in ["gpui", "headless"] {
+        assert_eq!(
+            workflow["jobs"][job]["if"].as_str(),
+            Some("needs.changes.outputs.build == 'true'"),
+            "{job}"
+        );
+    }
+    assert_eq!(
+        workflow["jobs"]["check"]["if"].as_str(),
+        Some("needs.changes.outputs.code == 'true'")
+    );
+}
+
+#[cfg(unix)]
+fn packaging_decision(event: &str, pr: bool, release: bool, queue: bool) -> String {
+    let text =
+        std::fs::read_to_string(crate::util::root().join(".github/workflows/ci.yml")).unwrap();
+    let workflow = &yaml_rust2::YamlLoader::load_from_str(&text).unwrap()[0];
+    let step = steps_of(workflow, "changes")
+        .iter()
+        .find(|step| step["id"].as_str() == Some("diff"))
+        .unwrap();
+    assert_eq!(
+        step["env"]["QUEUE"].as_str(),
+        Some("${{ steps.tree.outputs.tree != '' }}")
+    );
+    let run = tempfile::tempdir().unwrap();
+    let xtask = run.path().join("target/debug/xtask");
+    std::fs::create_dir_all(xtask.parent().unwrap()).unwrap();
+    std::fs::write(&xtask, "#!/bin/sh\necho packaging=true\n").unwrap();
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::set_permissions(&xtask, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let outputs = run.path().join("outputs");
+    std::fs::write(&outputs, "").unwrap();
+    let out = std::process::Command::new("bash")
+        .args(["-e", "-c", step["run"].as_str().unwrap()])
+        .current_dir(run.path())
+        .env("BASE", "base")
+        .env("EVENT", event)
+        .env("PR", pr.to_string())
+        .env("RELEASE", release.to_string())
+        .env("QUEUE", queue.to_string())
+        .env("GITHUB_OUTPUT", &outputs)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    std::fs::read_to_string(&outputs).unwrap()
+}
+
+#[cfg(unix)]
+#[test]
+fn the_merge_queue_does_not_package_what_its_pull_requests_packaged() {
+    for (event, pr, release, queue, packaging) in [
+        ("pull_request", true, false, false, true),
+        ("pull_request", true, false, true, false),
+        ("pull_request", true, true, true, true),
+        ("workflow_dispatch", true, false, false, true),
+        ("workflow_dispatch", false, false, false, true),
+        ("schedule", false, false, false, true),
+        ("push", false, false, false, false),
+        ("push", false, true, false, true),
+    ] {
+        assert_eq!(
+            packaging_decision(event, pr, release, queue),
+            format!("packaging={packaging}\n"),
+            "{event} pr {pr} release {release} queue {queue}"
+        );
+    }
 }
 
 #[cfg(unix)]

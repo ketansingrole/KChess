@@ -1,1 +1,0 @@
-Settings → Chess engine registers this computer's engine on your Lichess account, so you can analyse with it on Lichess, and the analysis board can use an engine you registered there from another computer.

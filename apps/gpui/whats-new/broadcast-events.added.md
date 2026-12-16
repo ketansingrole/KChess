@@ -1,1 +1,0 @@
-Broadcasts lists Lichess's official events, yours, or anyone's with @name in the search. An event shows its players with each one's games, its team standings, and can follow all its live rounds at once.

@@ -1,4 +1,4 @@
-# 0939. Main saves the packaging caches on the push that leaves them nothing to restore
+# 0940. Main saves the packaging caches on the push that leaves them nothing to restore
 
 Status: Accepted, 2026-12-16.
 
@@ -50,9 +50,9 @@ runner, where the nightly run paid it before; any other push starts no runner fo
 runs that start after it has saved restore the cache: of #1242's five builds from nothing on each
 system, the three after its merge.
 
-The two before the merge stay: the pull request's own run and its run in the merge queue build
-from nothing, as no cache is saved off main. A packaging run that starts within the half hour
-the save takes still builds from nothing.
+Of the two before the merge, the pull request's own run still builds from nothing, as no cache
+is saved off main; its run in the merge queue no longer packages (ADR 0939). A packaging run
+that starts within the half hour the save takes still builds from nothing.
 
 What the runner's image changes, a variable of its own or its C compiler, is not in the
 repository: the nightly run still saves after it.
