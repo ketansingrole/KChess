@@ -157,7 +157,7 @@ const COMMANDS: &[Command] = &[
             "<base>",
             "Print code= (more than documents changed), build= (a file the workspace is built \
              or linted from changed, or a workflow), packaging= (a file packages are made from \
-             changed), rust-caches= (a file main's Rust caches are keyed by changed) and macos= (a \
+             changed), rust-caches= (what main's Rust caches are restored by changed) and macos= (a \
              file only macOS builds changed) for the commits since <base> (CI's changes job)",
         )],
         run: check::scope,

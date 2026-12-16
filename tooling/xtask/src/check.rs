@@ -788,19 +788,54 @@ fn is_workflow(file: &str) -> bool {
     file.starts_with(".github/workflows/") || file.starts_with(".github/actions/")
 }
 
-const RUST_CACHE_KEY_FILES: [&str; 3] = ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml"];
-
-const RUST_CACHE_KEY_DIRS: [&str; 4] = [
-    ".cargo/",
+const RUST_CACHE_KEY_DIRS: [&str; 3] = [
     "vendor/",
     ".github/actions/rust-cache/",
     ".github/actions/vendor-gpui/",
 ];
 
-fn keys_rust_caches(file: &str) -> bool {
-    RUST_CACHE_KEY_FILES.contains(&file)
-        || RUST_CACHE_KEY_DIRS.iter().any(|dir| file.starts_with(dir))
-        || (file.ends_with("/Cargo.toml") && !file.starts_with("fuzz/"))
+const RUST_CACHE_KEY_VARIABLES: [&str; 6] = ["CARGO", "CC", "CFLAGS", "CXX", "CMAKE", "RUST"];
+
+fn rust_cache_key_variables(text: &str) -> Vec<String> {
+    let named = |line: &str| {
+        line.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == ':' || c == '='))
+            .filter_map(|word| word.split_once([':', '=']).map(|(name, _)| name))
+            .any(|name| {
+                !name.is_empty()
+                    && !name.contains(|c: char| c.is_ascii_lowercase())
+                    && RUST_CACHE_KEY_VARIABLES
+                        .iter()
+                        .any(|prefix| name.starts_with(prefix))
+            })
+    };
+    let mut lines: Vec<String> = text
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.starts_with('#') && named(line))
+        .map(str::to_string)
+        .collect();
+    lines.sort();
+    lines
+}
+
+fn toolchain_channel(text: &str) -> Vec<&str> {
+    text.lines()
+        .map(str::trim)
+        .filter(|line| line.starts_with("channel"))
+        .collect()
+}
+
+fn empties_rust_caches(file: &str, old: Option<&str>, new: Option<&str>) -> bool {
+    let (old, new) = (old.unwrap_or_default(), new.unwrap_or_default());
+    if RUST_CACHE_KEY_DIRS.iter().any(|dir| file.starts_with(dir)) {
+        true
+    } else if file == "rust-toolchain.toml" {
+        toolchain_channel(old) != toolchain_channel(new)
+    } else if is_workflow(file) {
+        rust_cache_key_variables(old) != rust_cache_key_variables(new)
+    } else {
+        false
+    }
 }
 
 pub fn is_document(file: &str) -> bool {
@@ -1030,7 +1065,9 @@ fn scope_report(repo: &Path, base: &str) -> Result<String> {
                     .filter_map(|commit| at(commit, file))
                     .any(|text| is_macos_code(&text)))
     });
-    let rust_caches = files.iter().any(|file| keys_rust_caches(file));
+    let rust_caches = files.iter().any(|file| {
+        empties_rust_caches(file, at(base, file).as_deref(), at("HEAD", file).as_deref())
+    });
     Ok(format!(
         "code={code}\nbuild={build}\npackaging={packaging}\nrust-caches={rust_caches}\nmacos={macos}\n"
     ))
@@ -1169,29 +1206,66 @@ mod tests {
     }
 
     #[test]
-    fn scope_tells_what_main_s_rust_caches_are_keyed_by() {
-        for file in [
-            "Cargo.toml",
-            "Cargo.lock",
-            "rust-toolchain.toml",
-            ".cargo/config.toml",
-            "crates/kchess-core/Cargo.toml",
-            "apps/gpui/Cargo.toml",
-            "vendor/gpui/src/window.rs",
-            ".github/actions/rust-cache/action.yml",
-            ".github/actions/vendor-gpui/action.yml",
+    fn scope_tells_what_main_s_rust_caches_are_restored_by() {
+        let job =
+            "    env:\n      CARGO_PROFILE_RELEASE_OPT_LEVEL: '1'\n      NEXTEST_PROFILE: ci\n";
+        for (file, old, new) in [
+            ("vendor/gpui-component/README.md", Some("a"), Some("b")),
+            ("vendor/gpui/src/window.rs", None, Some("")),
+            (
+                ".github/actions/rust-cache/action.yml",
+                Some("a"),
+                Some("b"),
+            ),
+            (
+                ".github/actions/vendor-gpui/action.yml",
+                Some("a"),
+                Some("b"),
+            ),
+            (
+                "rust-toolchain.toml",
+                Some("channel = \"1.100.0\"\n"),
+                Some("channel = \"1.100.1\"\n"),
+            ),
+            (
+                ".github/workflows/ci.yml",
+                Some(job),
+                Some("    env:\n      CARGO_PROFILE_RELEASE_OPT_LEVEL: '2'\n"),
+            ),
+            (
+                ".github/actions/windows-linker/action.yml",
+                Some("run: true\n"),
+                Some(
+                    "run: echo \"CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=rust-lld.exe\" >> \"$GITHUB_ENV\"\n",
+                ),
+            ),
+            (".github/workflows/windows-upgrade.yml", None, Some(job)),
         ] {
-            assert!(keys_rust_caches(file), "{file}");
+            assert!(empties_rust_caches(file, old, new), "{file}");
         }
-        for file in [
-            "crates/kchess-core/src/core.rs",
-            "fuzz/Cargo.toml",
-            "fuzz/Cargo.lock",
-            "docs/adr/0152-rust-caches.md",
-            ".github/workflows/ci.yml",
-            ".github/actions/xtask/action.yml",
+        for (file, old, new) in [
+            ("Cargo.lock", Some("a"), Some("b")),
+            ("Cargo.toml", Some("a"), Some("b")),
+            ("crates/kchess-core/Cargo.toml", Some("a"), Some("b")),
+            (".cargo/config.toml", Some("a"), Some("b")),
+            ("fuzz/Cargo.lock", Some("a"), Some("b")),
+            ("crates/kchess-core/src/core.rs", Some("a"), Some("b")),
+            ("docs/adr/0152-rust-caches.md", Some("a"), Some("b")),
+            (".github/actions/xtask/action.yml", Some("a"), Some("b")),
+            (
+                "rust-toolchain.toml",
+                Some("channel = \"1.100.1\"\ncomponents = [\"rustfmt\"]\n"),
+                Some("channel = \"1.100.1\"\ncomponents = [\"rustfmt\", \"clippy\"]\n"),
+            ),
+            (
+                ".github/workflows/ci.yml",
+                Some(job),
+                Some(
+                    "    # CARGO_PROFILE_RELEASE_LTO: off\n    timeout-minutes: 5\n    env:\n      NEXTEST_PROFILE: all\n      CACHED: ${{ steps.cache.outputs.cache-hit == 'true' }}\n      CARGO_PROFILE_RELEASE_OPT_LEVEL: '1'\n",
+                ),
+            ),
         ] {
-            assert!(!keys_rust_caches(file), "{file}");
+            assert!(!empties_rust_caches(file, old, new), "{file}");
         }
     }
 
@@ -1271,12 +1345,20 @@ mod tests {
                 .contains("\nrust-caches=false\n")
         );
         write("Cargo.lock", "version = 4\n");
-        commit("A lockfile");
+        let lockfile = commit("A lockfile");
         assert!(
             scope_report(repo.path(), &rules)
                 .unwrap()
+                .contains("\nrust-caches=false\n")
+        );
+        write("vendor/gpui/NOTES.md", "");
+        commit("A vendored file");
+        assert!(
+            scope_report(repo.path(), &lockfile)
+                .unwrap()
                 .contains("\nrust-caches=true\n")
         );
+        git(&["reset", "-q", "--hard", &lockfile]);
         write("docs/adr/0005-tray-macos.md", "# The macOS menu bar item\n");
         let record = commit("A record");
         assert!(
