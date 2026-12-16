@@ -1,4 +1,3 @@
-use kchess_contracts::CoreEvent;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -123,13 +122,13 @@ impl EngineApi for Core {
             None => None,
         };
         let configured = self.configured_engine(Assist::Analysis);
-        let host = Arc::clone(&self.host);
+        let online = self.services.online().clone();
         let connection = crate::connection::current_or_app();
         self.analysis
             .start_analysis_with_settings(
                 request,
                 configured,
-                Arc::new(move |update| host.emit_to(connection, CoreEvent::Analysis(update))),
+                Arc::new(move |update| online.publish_analysis(connection, update)),
                 remote,
             )
             .await

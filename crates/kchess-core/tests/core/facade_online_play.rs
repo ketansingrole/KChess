@@ -591,6 +591,20 @@ async fn a_live_game_stops_the_analysis_running_and_refuses_another() {
     })
     .await;
 
+    wait_until(wait, "an evaluation before play", || {
+        profile
+            .events()
+            .iter()
+            .any(|(name, update)| {
+                name == "engine:analysis"
+                    && update["lines"]
+                        .as_array()
+                        .is_some_and(|lines| !lines.is_empty())
+            })
+            .then_some(())
+    })
+    .await;
+
     let archive = dir.path().join("games.pgn.7z");
     std::fs::write(
         &archive,
@@ -627,6 +641,26 @@ async fn a_live_game_stops_the_analysis_running_and_refuses_another() {
     };
     let (imported, ()) = tokio::join!(importing, restrict);
     assert_eq!(imported.unwrap()["added"], 120);
+    wait_until(wait, "the interrupted analysis", || {
+        profile
+            .events()
+            .iter()
+            .any(|(name, update)| name == "engine:analysis" && update["done"] == true)
+            .then_some(())
+    })
+    .await;
+    let events = profile.events();
+    let restricted = events
+        .iter()
+        .position(|(name, value)| name == "online:assistance" && value == "liveGame")
+        .unwrap();
+    for (name, update) in &events[restricted..] {
+        if name == "engine:analysis" {
+            assert_eq!(update["done"], true);
+            assert_eq!(update["reason"], "interrupted");
+            assert_eq!(update["lines"], json!([]));
+        }
+    }
     core.close().await;
 }
 
