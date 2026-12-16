@@ -438,6 +438,11 @@ async fn a_move_made_on_a_board_lichess_has_moved_past_is_refused() {
     );
 }
 
+fn paths(fixture: &crate::fixtures::Fixture) -> Vec<String> {
+    let seen = fixture.requests();
+    seen.iter().map(|seen| seen.path().to_string()).collect()
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_window_reading_the_online_state_asks_lichess_nothing() {
     let mut open = Vec::new();
@@ -459,11 +464,17 @@ async fn a_window_reading_the_online_state_asks_lichess_nothing() {
     assert!(fixture.requests().is_empty());
 
     core.call("resumeOnline", vec![]).await.unwrap();
-    let asked = fixture.requests().len();
+    fixture.requested("/api/stream/event", 1).await;
+    let asked = paths(&fixture);
+    assert_eq!(
+        asked,
+        ["/api/account/playing", "/api/stream/event"],
+        "resuming asks for the game, then opens the lobby"
+    );
     let watched = core.call("watchOnline", vec![]).await.unwrap();
     let again = core.call("watchOnline", vec![]).await.unwrap();
     assert_eq!(watched, again);
-    assert_eq!(fixture.requests().len(), asked);
+    assert_eq!(paths(&fixture), asked);
     let last = profile
         .events()
         .into_iter()
