@@ -854,6 +854,7 @@ async fn probe_engine(path: &Path) -> Result<()> {
         .map_err(|_| CoreError::new(COULD_NOT_START))?;
     let ready = engine.ready().await;
     engine.close();
+    engine.closed().await;
     ready.map_err(|_| CoreError::new(COULD_NOT_START))
 }
 
