@@ -22,6 +22,7 @@ fn stockfish_files() -> [String; 2] {
 
 fn export(target: &Path, file: File) -> io::Result<()> {
     let mut archive = tar::Builder::new(file);
+    archive.sparse(false);
     for (folder, name) in names()
         .into_iter()
         .map(|name| ("release", name))
@@ -113,4 +114,38 @@ pub fn run(args: &[String]) -> Result {
         _ => return Err("Usage: cargo xtask package-binaries <export|restore> <archive>".into()),
     };
     result.map_err(|cause| format!("Release executables: {cause}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn executables_linked_with_holes_restore() {
+        let target = tempfile::tempdir().unwrap();
+        let release = target.path().join("release");
+        let stockfish = target.path().join(super::super::STOCKFISH_DIR);
+        fs::create_dir_all(&release).unwrap();
+        fs::create_dir_all(&stockfish).unwrap();
+        for name in names() {
+            let program = File::create(release.join(name)).unwrap();
+            program.set_len(1 << 20).unwrap();
+            use std::io::{Seek, SeekFrom, Write};
+            let mut program = program;
+            program.seek(SeekFrom::End(-1)).unwrap();
+            program.write_all(b"x").unwrap();
+        }
+        for name in stockfish_files() {
+            fs::write(stockfish.join(name), "17.1\n").unwrap();
+        }
+        let archive = target.path().join("executables.tar");
+        export(target.path(), File::create(&archive).unwrap()).unwrap();
+        let restored = tempfile::tempdir().unwrap();
+        restore(File::open(&archive).unwrap(), restored.path()).unwrap();
+        for name in names() {
+            let program = fs::read(restored.path().join("release").join(name)).unwrap();
+            assert_eq!(program.len(), 1 << 20);
+            assert_eq!(program.last(), Some(&b'x'));
+        }
+    }
 }
