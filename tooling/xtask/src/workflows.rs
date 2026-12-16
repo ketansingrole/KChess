@@ -1284,6 +1284,175 @@ fn every_macos_job_of_ci_waits_for_the_merge_queue() {
     assert_eq!(found, ["gpui", "headless", "package"]);
 }
 
+#[cfg(unix)]
+fn cold_caches_decision(scope: Option<&str>) -> String {
+    let text =
+        std::fs::read_to_string(crate::util::root().join(".github/workflows/ci.yml")).unwrap();
+    let workflow = &yaml_rust2::YamlLoader::load_from_str(&text).unwrap()[0];
+    let script = steps_of(workflow, "changes")
+        .iter()
+        .find(|step| step["id"].as_str() == Some("cold-caches"))
+        .and_then(|step| step["run"].as_str())
+        .unwrap();
+    let run = tempfile::tempdir().unwrap();
+    let xtask = run.path().join("target/debug/xtask");
+    std::fs::create_dir_all(xtask.parent().unwrap()).unwrap();
+    let program = match scope {
+        Some(lines) => {
+            format!("#!/bin/sh\n[ \"$1 $2\" = 'scope before' ] || exit 1\nprintf '{lines}'\n")
+        }
+        None => "#!/bin/sh\nexit 1\n".into(),
+    };
+    std::fs::write(&xtask, program).unwrap();
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::set_permissions(&xtask, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let outputs = run.path().join("outputs");
+    std::fs::write(&outputs, "").unwrap();
+    let out = std::process::Command::new("bash")
+        .args(["-e", "-c", script])
+        .current_dir(run.path())
+        .env("BASE", "before")
+        .env("GITHUB_OUTPUT", &outputs)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    std::fs::read_to_string(&outputs).unwrap()
+}
+
+#[cfg(unix)]
+#[test]
+fn a_push_that_cannot_be_read_leaves_the_caches_cold() {
+    for (scope, cold) in [
+        (
+            Some("code=true\\npackaging=true\\ncold-caches=false\\nmacos=true\\n"),
+            false,
+        ),
+        (
+            Some("code=true\\npackaging=false\\ncold-caches=true\\nmacos=false\\n"),
+            true,
+        ),
+        (Some("code=true\\npackaging=false\\nmacos=false\\n"), true),
+        (None, true),
+    ] {
+        assert_eq!(
+            cold_caches_decision(scope),
+            format!("cold-caches={cold}\n"),
+            "{scope:?}"
+        );
+    }
+}
+
+fn systems_of(job: &yaml_rust2::Yaml) -> Vec<String> {
+    match job["strategy"]["matrix"]["os"].as_vec() {
+        Some(list) => list
+            .iter()
+            .filter_map(|os| os.as_str().map(str::to_string))
+            .collect(),
+        None => job["runs-on"]
+            .as_str()
+            .map(str::to_string)
+            .into_iter()
+            .collect(),
+    }
+}
+
+#[test]
+fn main_saves_the_packaging_caches_a_push_leaves_cold() {
+    let read = |name: &str| {
+        let path = crate::util::root().join(".github/workflows").join(name);
+        yaml_rust2::YamlLoader::load_from_str(&std::fs::read_to_string(path).unwrap())
+            .unwrap()
+            .remove(0)
+    };
+    let ci = read("ci.yml");
+    let changes = steps_of(&ci, "changes");
+    let asked = changes
+        .iter()
+        .find(|step| step["id"].as_str() == Some("cold-caches"))
+        .unwrap();
+    assert_eq!(
+        asked["if"].as_str(),
+        Some("github.event_name == 'push' && github.ref == 'refs/heads/main'")
+    );
+    assert_eq!(
+        asked["env"]["BASE"].as_str(),
+        Some("${{ github.event.before }}")
+    );
+    assert!(
+        asked["run"]
+            .as_str()
+            .unwrap()
+            .contains("xtask scope \"$BASE\"")
+    );
+    assert_eq!(
+        ci["jobs"]["changes"]["outputs"]["cold-caches"].as_str(),
+        Some("${{ steps.cold-caches.outputs.cold-caches || 'false' }}")
+    );
+
+    let warm = &ci["jobs"]["package-cache"];
+    let when = warm["if"].as_str().unwrap();
+    assert!(
+        when.starts_with("needs.changes.outputs.cold-caches == 'true' || "),
+        "{when}"
+    );
+    assert_eq!(
+        warm["needs"].as_str(),
+        Some("changes"),
+        "package-cache waits for more than the decision"
+    );
+    let steps = steps_of(&ci, "package-cache");
+    let cache = steps
+        .iter()
+        .find(|step| step["uses"].as_str() == Some(RUST_CACHE_ACTION))
+        .unwrap();
+    assert_eq!(cache["with"]["shared-key"].as_str(), Some("package-fast"));
+    assert!(
+        cache["with"]["save-if"]
+            .as_str()
+            .unwrap()
+            .contains("refs/heads/main")
+    );
+    let build = steps
+        .iter()
+        .find(|step| step["run"].as_str() == Some("cargo xtask package --build-only"))
+        .unwrap();
+    assert_eq!(
+        build["if"].as_str(),
+        Some("steps.cache.outputs.cache-hit != 'true' || steps.vendor.outputs.restored != 'true'"),
+        "a cache still whole is built again"
+    );
+
+    let saved = systems_of(warm);
+    let upgrade = read("windows-upgrade.yml");
+    let mut readers = 0;
+    for (name, workflow) in [("ci.yml", &ci), ("windows-upgrade.yml", &upgrade)] {
+        for (job, body) in workflow["jobs"].as_hash().unwrap() {
+            let job = job.as_str().unwrap();
+            let reads = rust_caches(body, "")
+                .iter()
+                .any(|(_, step)| step["with"]["shared-key"].as_str() == Some("package-fast"));
+            if !reads || job == "package-cache" {
+                continue;
+            }
+            readers += 1;
+            for system in systems_of(body) {
+                assert!(
+                    saved.contains(&system),
+                    "{name}: {job} reads package-fast on {system}, which package-cache does not save"
+                );
+            }
+        }
+    }
+    assert_eq!(
+        readers, 2,
+        "the package jobs and the Windows upgrade's build"
+    );
+}
+
 #[test]
 fn packages_take_their_profile_from_the_release_profile() {
     let text =

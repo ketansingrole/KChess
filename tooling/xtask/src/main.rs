@@ -155,8 +155,8 @@ const COMMANDS: &[Command] = &[
         forms: &[(
             "<base>",
             "Print code= (more than documents changed), packaging= (a file packages are made \
-             from changed) and macos= (a file only macOS builds changed) for the commits since \
-             <base> (CI's changes job)",
+             from changed), cold-caches= (what the Rust caches are restored by changed) and macos= (a \
+             file only macOS builds changed) for the commits since <base> (CI's changes job)",
         )],
         run: check::scope,
     },

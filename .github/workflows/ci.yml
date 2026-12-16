@@ -60,6 +60,9 @@ jobs:
   #
   # Whether the merge queue tested this very tree: a push to main then builds only what its
   # caches lack.
+  #
+  # Whether this push to main leaves the packaging caches nothing to restore: `package-cache`
+  # then builds and saves them at once, not in the nightly run.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -79,6 +82,7 @@ jobs:
       packaging: ${{ steps.diff.outputs.packaging }}
       macos: ${{ steps.macos.outputs.macos }}
       tested: ${{ steps.tested.outputs.tested || 'false' }}
+      cold-caches: ${{ steps.cold-caches.outputs.cold-caches || 'false' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -213,6 +217,30 @@ jobs:
             echo "Packaging changed since ${base:-the start}: $packaging"
           fi
           echo "packaging=$packaging" >> "$GITHUB_OUTPUT"
+      # Whether this push to main changed what a Rust cache is restored by (`xtask scope`): the
+      # prefix of its key, which rust-cache makes of the pinned compiler, Cargo's and the
+      # compilers' variables (`CARGO…`, `RUST…`, `CC…`, `CXX…`, `CFLAGS…`, `CMAKE…`) and the
+      # vendored GPUI's sources (`.github/actions/rust-cache`). No older cache then matches, and
+      # a build starts from nothing. `check`, `gpui` and `headless` run on this push and save
+      # theirs; nothing packages on it, so `package-cache` runs for the packaging ones. Read
+      # from the change, as the key itself is made on each system from what only its runner
+      # knows. A new Cargo.lock or manifest changes only the key's end: the cache before it is
+      # restored (2026-12-11 to 12-16: 57 to 88 crates compiled, as with the same lockfile, 53
+      # to 88), and the nightly run saves the new one. A push that cannot be read counts as a
+      # change: with the caches there, the job only restores them.
+      - id: cold-caches
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          BASE: ${{ github.event.before }}
+        run: |
+          if scope="$(target/debug/xtask scope "$BASE")"; then
+            cold="$(echo "$scope" | sed -n 's/^cold-caches=//p')"
+          else
+            cold=true
+          fi
+          [ "$cold" = false ] || cold=true
+          echo "Rust caches left with nothing to restore: $cold"
+          echo "cold-caches=$cold" >> "$GITHUB_OUTPUT"
       # A branch named as the queue's by a fork only gets the macOS jobs.
       - id: macos
         env:
@@ -652,9 +680,19 @@ jobs:
   # own when it does). Only packaging runs read them, so the cache limit evicted them first: none
   # was left on 2026-11-10, and every packaging pull request compiled from cold (Windows 1,224 s,
   # macOS 900 s, Linux 743 s). A cache still there costs a restore, which keeps it recently used.
+  #
+  # Also by the push to main that leaves them nothing to restore (`changes`' `cold-caches`), so
+  # the next packaging pull request finds them. Left to the nightly run, #1242's new vendored GPUI
+  # (2026-12-15) cost five packaging runs on each system a build from nothing before the 21:40 UTC
+  # save: 588 crates on Windows and 614 on macOS for 53 to 88, 19 to 28 minutes for 8 to 17 and 8
+  # to 22 for 4 to 17. Two of the five came before the merge, the pull request's own run and its
+  # run in the merge queue, and stay: only main saves a cache (ADR 0152). A release commit's
+  # packages are of the release profile and keep no cache, so the job runs beside them too.
   package-cache:
     needs: changes
-    if: github.event_name == 'schedule' && needs.changes.outputs.packaging != 'true'
+    if: >-
+      needs.changes.outputs.cold-caches == 'true'
+      || (github.event_name == 'schedule' && needs.changes.outputs.packaging != 'true')
     permissions:
       contents: read
       # The drop-caches action.

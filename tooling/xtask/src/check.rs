@@ -978,6 +978,52 @@ fn is_macos_code(text: &str) -> bool {
     MACOS_CODE.iter().any(|mark| text.contains(mark))
 }
 
+const CACHE_KEY_DIRS: [&str; 2] = ["vendor/", ".github/actions/rust-cache/"];
+
+const CACHE_KEY_VARIABLES: [&str; 6] = ["CARGO", "CC", "CFLAGS", "CXX", "CMAKE", "RUST"];
+
+fn cache_key_variables(text: &str) -> Vec<String> {
+    let named = |line: &str| {
+        line.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == ':' || c == '='))
+            .filter_map(|word| word.split_once([':', '=']).map(|(name, _)| name))
+            .any(|name| {
+                !name.is_empty()
+                    && !name.contains(|c: char| c.is_ascii_lowercase())
+                    && CACHE_KEY_VARIABLES
+                        .iter()
+                        .any(|prefix| name.starts_with(prefix))
+            })
+    };
+    let mut lines: Vec<String> = text
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.starts_with('#') && named(line))
+        .map(str::to_string)
+        .collect();
+    lines.sort();
+    lines
+}
+
+fn toolchain_channel(text: &str) -> Vec<&str> {
+    text.lines()
+        .map(str::trim)
+        .filter(|line| line.starts_with("channel"))
+        .collect()
+}
+
+fn empties_rust_caches(file: &str, old: Option<&str>, new: Option<&str>) -> bool {
+    let (old, new) = (old.unwrap_or_default(), new.unwrap_or_default());
+    if CACHE_KEY_DIRS.iter().any(|dir| file.starts_with(dir)) {
+        true
+    } else if file == "rust-toolchain.toml" {
+        toolchain_channel(old) != toolchain_channel(new)
+    } else if is_workflow(file) {
+        cache_key_variables(old) != cache_key_variables(new)
+    } else {
+        false
+    }
+}
+
 pub fn scope(args: &[String]) -> Result {
     let base = args
         .first()
@@ -1008,8 +1054,11 @@ fn scope_report(repo: &Path, base: &str) -> Result<String> {
                     .filter_map(|commit| at(commit, file))
                     .any(|text| is_macos_code(&text)))
     });
+    let cold_caches = files.iter().any(|file| {
+        empties_rust_caches(file, at(base, file).as_deref(), at("HEAD", file).as_deref())
+    });
     Ok(format!(
-        "code={code}\npackaging={packaging}\nmacos={macos}\n"
+        "code={code}\npackaging={packaging}\ncold-caches={cold_caches}\nmacos={macos}\n"
     ))
 }
 
@@ -1184,6 +1233,66 @@ mod tests {
     }
 
     #[test]
+    fn scope_names_what_the_rust_caches_restore_by() {
+        let job =
+            "    env:\n      CARGO_PROFILE_RELEASE_OPT_LEVEL: '1'\n      NEXTEST_PROFILE: ci\n";
+        for (file, old, new) in [
+            ("vendor/gpui-component/README.md", Some("a"), Some("b")),
+            ("vendor/gpui/src/new.rs", None, Some("")),
+            (
+                ".github/actions/rust-cache/action.yml",
+                Some("a"),
+                Some("b"),
+            ),
+            (
+                "rust-toolchain.toml",
+                Some("channel = \"1.100.0\"\n"),
+                Some("channel = \"1.100.1\"\n"),
+            ),
+            (
+                ".github/workflows/ci.yml",
+                Some(job),
+                Some("    env:\n      CARGO_PROFILE_RELEASE_OPT_LEVEL: '2'\n"),
+            ),
+            (
+                ".github/actions/windows-linker/action.yml",
+                Some("run: true\n"),
+                Some(
+                    "run: echo \"CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=rust-lld.exe\" >> \"$GITHUB_ENV\"\n",
+                ),
+            ),
+            (".github/workflows/windows-upgrade.yml", None, Some(job)),
+        ] {
+            assert!(empties_rust_caches(file, old, new), "{file}");
+        }
+        for (file, old, new) in [
+            ("Cargo.lock", Some("a"), Some("b")),
+            ("Cargo.toml", Some("a"), Some("b")),
+            (".cargo/config.toml", Some("a"), Some("b")),
+            ("apps/gpui/src/main.rs", Some("a"), Some("b")),
+            (
+                ".github/actions/vendor-gpui/action.yml",
+                Some("a"),
+                Some("b"),
+            ),
+            (
+                "rust-toolchain.toml",
+                Some("channel = \"1.100.1\"\ncomponents = [\"rustfmt\"]\n"),
+                Some("channel = \"1.100.1\"\ncomponents = [\"rustfmt\", \"clippy\"]\n"),
+            ),
+            (
+                ".github/workflows/ci.yml",
+                Some(job),
+                Some(
+                    "    # CARGO_PROFILE_RELEASE_LTO: off\n    timeout-minutes: 5\n    env:\n      NEXTEST_PROFILE: all\n      CACHED: ${{ steps.cache.outputs.cache-hit == 'true' }}\n      CARGO_PROFILE_RELEASE_OPT_LEVEL: '1'\n",
+                ),
+            ),
+        ] {
+            assert!(!empties_rust_caches(file, old, new), "{file}");
+        }
+    }
+
+    #[test]
     fn scope_reports_a_change_to_macos_code() {
         let repo = tempfile::tempdir().unwrap();
         let git = |args: &[&str]| crate::util::git(repo.path(), args, &[0]).unwrap();
@@ -1213,8 +1322,16 @@ mod tests {
         assert!(
             scope_report(repo.path(), &start)
                 .unwrap()
-                .ends_with("macos=false\n")
+                .ends_with("cold-caches=false\nmacos=false\n")
         );
+        write("vendor/gpui/src/lib.rs", "");
+        commit("A vendored file");
+        assert!(
+            scope_report(repo.path(), &rules)
+                .unwrap()
+                .ends_with("cold-caches=true\nmacos=true\n")
+        );
+        git(&["reset", "-q", "--hard", &rules]);
         write("docs/adr/0005-tray-macos.md", "# The macOS menu bar item\n");
         let record = commit("A record");
         assert!(
