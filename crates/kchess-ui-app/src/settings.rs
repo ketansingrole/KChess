@@ -1,8 +1,9 @@
 use crate::log::ResultExt as _;
 use kchess_ui::text;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use crate::core::{Answer, AppCore, ClientEvent, CoreEvent, Reads};
+use crate::core::{Answer, AppCore, ClientEvent, CoreBridge, CoreEvent, Reads};
 use crate::quit::{BoxedSave, Saved};
 use crate::writer::{Store, Writer};
 use futures::StreamExt as _;
@@ -126,7 +127,7 @@ pub fn init(settings: Settings, themes: Result<CustomThemeReport, CoreError>, cx
     });
     let (stored, results) = mpsc::unbounded();
     let saving = Saving {
-        core: cx.global::<AppCore>().clone(),
+        core: Arc::clone(&cx.global::<AppCore>().bridge),
         failed: None,
         stored,
     };
@@ -232,7 +233,7 @@ impl AppSettings {
 }
 
 struct Saving {
-    core: AppCore,
+    core: Arc<CoreBridge>,
     failed: Option<(SettingsFields, SettingsFields, String)>,
     stored: mpsc::UnboundedSender<(SettingsFields, Result<SettingsFields, CoreError>)>,
 }
