@@ -39,6 +39,7 @@ const SIDEBAR_EASE: Duration = kchess_ui::motion::MEDIUM;
 const SIDEBAR_RAIL: Pixels = px(64.);
 const TOP_BAR_ROOMY_FROM: Pixels = px(720.);
 const TOP_BAR_SIDE_MIN: Pixels = px(64.);
+const TOP_BAR_SIDE_GIVES_WAY: f32 = 100.;
 
 pub(crate) fn top_bar_roomy(window: &Window) -> bool {
     window.viewport_size().width >= TOP_BAR_ROOMY_FROM
@@ -95,6 +96,7 @@ struct TopbarInputs {
     online: bool,
     activity: activity::Shown,
     update: crate::updates::view::ButtonInputs,
+    search_lean: Pixels,
 }
 
 impl TopbarInputs {
@@ -106,6 +108,7 @@ impl TopbarInputs {
             online: crate::network::online(cx),
             activity: activity::shown(&activity::running(cx)),
             update: crate::updates::view::ButtonInputs::of(cx),
+            search_lean: workspace.search_lean,
         }
     }
 }
@@ -125,6 +128,26 @@ fn toggle_style(open: bool, window: &Window) -> StyleRefinement {
     style.size.width = Some(if open { px(100.) } else { TOGGLE_SIDE }.into());
     style.size.height = Some(TOPBAR_HEIGHT.into());
     style
+}
+
+fn search_lean(bar: Bounds<Pixels>, window_width: Pixels, right_to_left: bool) -> Pixels {
+    let before = bar.left();
+    let after = window_width - bar.right();
+    let lean = if right_to_left {
+        after - before
+    } else {
+        before - after
+    };
+    px(f32::from(lean).round())
+}
+
+fn top_bar_side(lean: Pixels) -> Div {
+    let mut side = h_flex()
+        .flex_1()
+        .flex_basis(lean.max(px(0.)))
+        .min_w(TOP_BAR_SIDE_MIN);
+    side.style().flex_shrink = Some(TOP_BAR_SIDE_GIVES_WAY);
+    side
 }
 
 fn topbar_style() -> StyleRefinement {
@@ -385,6 +408,7 @@ pub(crate) struct Workspace {
     sidebar_pane: FocusHandle,
     sections: settings_dialog::Sections,
     topbar: Entity<Part<Workspace>>,
+    search_lean: Pixels,
     bell: Entity<crate::notifications::centre::Bell>,
     primary_menu: Option<Entity<crate::primary_menu::PrimaryMenu>>,
     toggle: Entity<Part<Workspace>>,
@@ -575,6 +599,7 @@ impl Workspace {
                 TopbarInputs::of,
                 cx,
             ),
+            search_lean: px(0.),
             bell: cx.new(crate::notifications::centre::Bell::new),
             primary_menu: crate::primary_menu::SHOWN
                 .then(|| cx.new(crate::primary_menu::PrimaryMenu::new)),
@@ -906,8 +931,36 @@ impl Workspace {
     fn render_topbar_content(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let spacer =
             (toggle_left(window) + TOGGLE_SIDE + px(8.) - SIDEBAR_RAIL - px(20.)).max(px(0.));
+        let lean = self.search_lean;
+        let workspace = cx.weak_entity();
+        let measure = canvas(
+            move |bar, window, _| {
+                let now = search_lean(
+                    bar,
+                    window.viewport_size().width,
+                    kchess_ui::direction::is_right_to_left(),
+                );
+                if now != lean {
+                    window.on_next_frame(move |_, cx| {
+                        workspace
+                            .update(cx, |workspace, cx| {
+                                workspace.search_lean = now;
+                                cx.notify();
+                            })
+                            .ok();
+                    });
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .top_0()
+        .inset_start_0()
+        .size_full();
         div()
             .id("topbar")
+            .relative()
+            .child(measure)
             .flex_reading_row()
             .flex_1()
             .min_w_0()
@@ -920,10 +973,7 @@ impl Workspace {
             })
             .gap(space::S)
             .child(
-                h_flex()
-                    .flex_1()
-                    .flex_basis(px(0.))
-                    .min_w(TOP_BAR_SIDE_MIN)
+                top_bar_side(-lean)
                     .when(
                         cfg!(target_os = "macos") && !self.shown() && !self.full_screen,
                         |left| left.child(div().flex_none().w(spacer)),
@@ -932,18 +982,17 @@ impl Workspace {
             )
             .child(
                 over_title_bar(self.palette.clone())
+                    .id("topbar-search")
+                    .test_support()
                     .flex_basis(px(420.))
                     .flex_shrink_1()
                     .min_w_0(),
             )
-            .child(self.render_topbar_right(cx))
+            .child(self.render_topbar_right(lean, cx))
     }
 
-    fn render_topbar_right(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        h_flex()
-            .flex_1()
-            .flex_basis(px(0.))
-            .min_w(TOP_BAR_SIDE_MIN)
+    fn render_topbar_right(&self, lean: Pixels, cx: &mut Context<Self>) -> impl IntoElement {
+        top_bar_side(lean)
             .justify_row_end()
             .gap(space::S)
             .when(!crate::network::online(cx), |bar| {
@@ -1166,5 +1215,26 @@ impl Render for Workspace {
             .when(self.pages.current() == Page::Settings, |shell| {
                 shell.child(self.settings_dialog(window, cx))
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::search_lean;
+    use gpui_kit::{Bounds, point, px};
+
+    #[test]
+    fn the_search_leans_away_from_what_stands_beside_the_top_bar() {
+        let bar = |left: f32, right: f32| {
+            Bounds::from_corners(point(px(left), px(0.)), point(px(right), px(40.)))
+        };
+        for (bar, right_to_left, lean) in [
+            (bar(256., 1280.), false, 256.),
+            (bar(64., 1178.), false, -38.),
+            (bar(0., 1024.), true, 256.),
+            (bar(0., 1280.), false, 0.),
+        ] {
+            assert_eq!(search_lean(bar, px(1280.), right_to_left), px(lean));
+        }
     }
 }
