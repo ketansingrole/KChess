@@ -157,7 +157,7 @@ fn bundle_libraries(dir: &Path) -> Result {
     }
     for (program, _) in &programs {
         let resolved = output("ldd", &[&program.to_string_lossy()])?;
-        resolved_inside(&resolved, dir)
+        resolved_inside(&resolved, dir, &wanted)
             .map_err(|cause| format!("{}: {cause}", program.display()))?;
     }
     Ok(())
@@ -194,18 +194,18 @@ fn locate(ldconfig: &str, name: &str) -> Option<PathBuf> {
     })
 }
 
-fn resolved_inside(ldd: &str, dir: &Path) -> Result {
+fn resolved_inside(ldd: &str, dir: &Path, bundled: &[(String, PathBuf)]) -> Result {
     for line in ldd.lines() {
         let Some((name, path)) = line.trim().split_once(" => ") else {
             continue;
         };
-        if SYSTEM_LIBRARIES.contains(&name) {
-            continue;
-        }
         let path = path.split(" (").next().unwrap_or_default();
-        if !Path::new(path).starts_with(dir) {
+        if path == "not found" {
+            return Err(format!("{name} is not found."));
+        }
+        if bundled.iter().any(|(have, _)| have == name) && !Path::new(path).starts_with(dir) {
             return Err(format!(
-                "{name} loads from {path}, not from the AppImage: a library outside SYSTEM_LIBRARIES must be in {BUNDLED_LIBRARIES}/ and found through the program's RPATH (apps/gpui/build.rs)."
+                "{name} loads from {path}, not from the AppImage's {BUNDLED_LIBRARIES}/: the program needs the RPATH apps/gpui/build.rs gives KChess."
             ));
         }
     }
@@ -538,21 +538,31 @@ mod tests {
 \tlinux-vdso.so.1 (0x00007ffd)
 \tlibxkbcommon-x11.so.0 => /stage/AppDir/lib/libxkbcommon-x11.so.0 (0x00007f01)
 \tlibxcb.so.1 => /lib/x86_64-linux-gnu/libxcb.so.1 (0x00007f02)
+\tlibXau.so.6 => /lib/x86_64-linux-gnu/libXau.so.6 (0x00007f05)
 \tlibc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x00007f03)
 \t/lib64/ld-linux-x86-64.so.2 (0x00007f04)
 ";
-        resolved_inside(inside, dir).unwrap();
+        let bundled = [(
+            "libxkbcommon-x11.so.0".to_string(),
+            PathBuf::from("/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0"),
+        )];
+        resolved_inside(inside, dir, &bundled).unwrap();
         let outside = inside.replace(
             "/stage/AppDir/lib/libxkbcommon-x11.so.0",
             "/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0",
         );
-        let error = resolved_inside(&outside, dir).unwrap_err();
+        let error = resolved_inside(&outside, dir, &bundled).unwrap_err();
         assert!(error.contains("libxkbcommon-x11.so.0"), "{error}");
         let missing = inside.replace(
             "/stage/AppDir/lib/libxkbcommon-x11.so.0 (0x00007f01)",
             "not found",
         );
-        assert!(resolved_inside(&missing, dir).is_err());
+        assert!(resolved_inside(&missing, dir, &bundled).is_err());
+        let missing_system = inside.replace(
+            "/lib/x86_64-linux-gnu/libXau.so.6 (0x00007f05)",
+            "not found",
+        );
+        assert!(resolved_inside(&missing_system, dir, &bundled).is_err());
     }
 
     #[test]
