@@ -1,1 +1,0 @@
-Hamidreza Bayat contributed 12 more Lichess board themes, the Firi, Kiwen-suwi, Kosal and Shapes piece sets, and a Sound theme setting with Piano, NES, SFX and Futuristic sounds. Standard stays the default.

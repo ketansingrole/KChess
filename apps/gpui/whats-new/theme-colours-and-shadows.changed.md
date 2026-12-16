@@ -1,1 +1,0 @@
-Floating panels cast the same shadow as menus, or a border in High contrast, titles and headings share one weight, the tournament timeline's colours suit dark mode, and move badges on the board and the opening explorer's draw percentages are easier to read.

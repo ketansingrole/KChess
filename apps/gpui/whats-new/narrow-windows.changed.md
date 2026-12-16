@@ -1,1 +1,0 @@
-In a narrow window Settings shows its categories or one category with a way back, History's game lists keep only what fits, and a larger interface size now keeps the window large enough for every page.

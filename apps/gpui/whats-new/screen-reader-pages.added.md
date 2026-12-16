@@ -1,1 +1,0 @@
-Screen readers now hear each page's headings and hints, the clocks, the evaluation bar and every notice, such as “FEN copied” or a refused move, and no longer lose the page when only part of it redraws.

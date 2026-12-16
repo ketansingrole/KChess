@@ -1,1 +1,0 @@
-A game whose PGN has an empty FEN tag now shows its time use, Lichess's evaluations and its Chess.com opening, and counts in Insights. An empty game with such a tag no longer shows up among the games you imported to Lichess.

@@ -1,1 +1,0 @@
-Counts read as English does ("1 game", "2 games") everywhere, and on a narrow window the Tournaments toolbar, Settings' choices, the board editor's castling boxes and Puzzles' buttons wrap instead of running off the side.
