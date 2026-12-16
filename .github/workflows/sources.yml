@@ -33,15 +33,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: cargo xtask source-check
 
-  # A scheduled run's failure opens an issue, and its next pass closes it (.github/actions/scheduled-report).
+  # A scheduled run's failure opens an issue naming what failed, and its next pass closes it
+  # (.github/actions/scheduled-report).
   report:
     needs: [check]
     if: always() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # It builds xtask when main's cache has none for its sources: 2.5 to 3.7 minutes (2026-11-30).
+    timeout-minutes: 15
     permissions:
       contents: read
       issues: write
+      # The run's jobs and the logs of those that failed.
+      actions: read
+      # A job's annotations: GitHub found no runner for it.
+      checks: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -49,4 +55,3 @@ jobs:
       - uses: ./.github/actions/scheduled-report
         with:
           name: Download sources
-          failed: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
