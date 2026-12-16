@@ -1442,68 +1442,6 @@ fn every_macos_job_of_ci_waits_for_the_merge_queue() {
     assert_eq!(found, ["gpui", "headless", "package"]);
 }
 
-#[cfg(unix)]
-fn cold_caches_decision(scope: Option<&str>) -> String {
-    let text =
-        std::fs::read_to_string(crate::util::root().join(".github/workflows/ci.yml")).unwrap();
-    let workflow = &yaml_rust2::YamlLoader::load_from_str(&text).unwrap()[0];
-    let script = steps_of(workflow, "changes")
-        .iter()
-        .find(|step| step["id"].as_str() == Some("cold-caches"))
-        .and_then(|step| step["run"].as_str())
-        .unwrap();
-    let run = tempfile::tempdir().unwrap();
-    let xtask = run.path().join("target/debug/xtask");
-    std::fs::create_dir_all(xtask.parent().unwrap()).unwrap();
-    let program = match scope {
-        Some(lines) => {
-            format!("#!/bin/sh\n[ \"$1 $2\" = 'scope before' ] || exit 1\nprintf '{lines}'\n")
-        }
-        None => "#!/bin/sh\nexit 1\n".into(),
-    };
-    std::fs::write(&xtask, program).unwrap();
-    use std::os::unix::fs::PermissionsExt as _;
-    std::fs::set_permissions(&xtask, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let outputs = run.path().join("outputs");
-    std::fs::write(&outputs, "").unwrap();
-    let out = std::process::Command::new("bash")
-        .args(["-e", "-c", script])
-        .current_dir(run.path())
-        .env("BASE", "before")
-        .env("GITHUB_OUTPUT", &outputs)
-        .output()
-        .unwrap();
-    assert!(
-        out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    std::fs::read_to_string(&outputs).unwrap()
-}
-
-#[cfg(unix)]
-#[test]
-fn a_push_that_cannot_be_read_leaves_the_caches_cold() {
-    for (scope, cold) in [
-        (
-            Some("code=true\\npackaging=true\\ncold-caches=false\\nmacos=true\\n"),
-            false,
-        ),
-        (
-            Some("code=true\\npackaging=false\\ncold-caches=true\\nmacos=false\\n"),
-            true,
-        ),
-        (Some("code=true\\npackaging=false\\nmacos=false\\n"), true),
-        (None, true),
-    ] {
-        assert_eq!(
-            cold_caches_decision(scope),
-            format!("cold-caches={cold}\n"),
-            "{scope:?}"
-        );
-    }
-}
-
 fn systems_of(job: &yaml_rust2::Yaml) -> Vec<String> {
     match job["strategy"]["matrix"]["os"].as_vec() {
         Some(list) => list
@@ -1519,7 +1457,7 @@ fn systems_of(job: &yaml_rust2::Yaml) -> Vec<String> {
 }
 
 #[test]
-fn main_saves_the_packaging_caches_a_push_leaves_cold() {
+fn main_saves_the_packaging_caches_a_push_leaves_nothing_to_restore() {
     let read = |name: &str| {
         let path = crate::util::root().join(".github/workflows").join(name);
         yaml_rust2::YamlLoader::load_from_str(&std::fs::read_to_string(path).unwrap())
@@ -1527,40 +1465,15 @@ fn main_saves_the_packaging_caches_a_push_leaves_cold() {
             .remove(0)
     };
     let ci = read("ci.yml");
-    let changes = steps_of(&ci, "changes");
-    let asked = changes
-        .iter()
-        .find(|step| step["id"].as_str() == Some("cold-caches"))
-        .unwrap();
     assert_eq!(
-        asked["if"].as_str(),
-        Some("github.event_name == 'push' && github.ref == 'refs/heads/main'")
+        ci["jobs"]["changes"]["outputs"]["rust-caches"].as_str(),
+        Some("${{ steps.docs.outputs.rust-caches }}")
     );
-    assert_eq!(
-        asked["env"]["BASE"].as_str(),
-        Some("${{ github.event.before }}")
-    );
-    assert!(
-        asked["run"]
-            .as_str()
-            .unwrap()
-            .contains("xtask scope \"$BASE\"")
-    );
-    assert_eq!(
-        ci["jobs"]["changes"]["outputs"]["cold-caches"].as_str(),
-        Some("${{ steps.cold-caches.outputs.cold-caches || 'false' }}")
-    );
-
     let warm = &ci["jobs"]["package-cache"];
     let when = warm["if"].as_str().unwrap();
     assert!(
-        when.starts_with("needs.changes.outputs.cold-caches == 'true' || "),
+        when.contains("github.event_name == 'push' && needs.changes.outputs.rust-caches == 'true'"),
         "{when}"
-    );
-    assert_eq!(
-        warm["needs"].as_str(),
-        Some("changes"),
-        "package-cache waits for more than the decision"
     );
     let steps = steps_of(&ci, "package-cache");
     let cache = steps

@@ -19,7 +19,7 @@ the notes have its section and no problems and are plain enough for the App Stor
 (`store_notes::plain`), and that a tag build's tag names it exactly.
 
 `verify_release` then requires the commit's push run of `ci.yml` on main to be completed and
-successful with every job passed (`ci_verdict`), except a job in `NOT_ON_EVERY_PUSH` that was skipped.
+successful with every job passed (`ci_verdict`), except a job in `NOT_ON_RELEASE_COMMITS` that was skipped.
 A manual Release build of a branch in Actions builds downloads only and skips the CI check
 (`needs_ci`); run by hand or by a tag build, it is required.
 
@@ -28,9 +28,9 @@ For packaging, the verified run's id is passed on (`ci-run`) only while all thre
 from the verified sources.
 
 ## Consequences
-A job that runs only nightly, or nightly and on some pushes (`package-cache`, ADR 0941), must be
-listed in `NOT_ON_EVERY_PUSH`, and only such a job: `the_jobs_not_on_every_push_are_cis` reads
-ci.yml and fails otherwise. One that ran must have passed. Notes the App Store would refuse
+A job that a release commit's push always skips must be listed in `NOT_ON_RELEASE_COMMITS`, and
+only such a job: one that runs only nightly, or only when the run does not package (a release
+commit always packages). `the_jobs_release_commits_skip_are_cis` reads ci.yml and fails otherwise. Notes the App Store would refuse
 are rewritten before the tag, not after.
 
 ## Where
@@ -39,8 +39,8 @@ are rewritten before the tag, not after.
 - `tooling/xtask/src/release.rs`: `lock_names_version`
 - `tooling/xtask/src/release.rs`: `needs_ci`
 - `tooling/xtask/src/release.rs`: `ci_verdict`
-- `tooling/xtask/src/release.rs`: `NOT_ON_EVERY_PUSH`
-- `tooling/xtask/src/release.rs`: `the_jobs_not_on_every_push_are_cis`
+- `tooling/xtask/src/release.rs`: `NOT_ON_RELEASE_COMMITS`
+- `tooling/xtask/src/release.rs`: `the_jobs_release_commits_skip_are_cis`
 - `tooling/xtask/src/release.rs`: `export_artifact_run`
 - `.github/workflows/ci.yml`
 - `.github/workflows/release.yml`

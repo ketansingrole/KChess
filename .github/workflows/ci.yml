@@ -65,9 +65,6 @@ jobs:
   #
   # Whether the merge queue tested this very tree: a push to main then builds only what its
   # caches lack.
-  #
-  # Whether this push to main leaves the packaging caches nothing to restore: `package-cache`
-  # then builds and saves them at once, not in the nightly run.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -86,9 +83,9 @@ jobs:
       pr: ${{ steps.docs.outputs.pr }}
       base: ${{ steps.docs.outputs.base }}
       packaging: ${{ steps.diff.outputs.packaging }}
+      rust-caches: ${{ steps.docs.outputs.rust-caches }}
       macos: ${{ steps.macos.outputs.macos }}
       tested: ${{ steps.tested.outputs.tested || 'false' }}
-      cold-caches: ${{ steps.cold-caches.outputs.cold-caches || 'false' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -131,15 +128,18 @@ jobs:
           [ "$pr" = false ] || echo "base=$BASE" >> "$GITHUB_OUTPUT"
           # The nightly and by-hand runs only package: each push to main ran the rest.
           if [ "$EVENT" = schedule ] || { [ "$EVENT" = workflow_dispatch ] && [ "$pr" = false ]; }; then
-            code=false build=false
+            code=false build=false rust_caches=false
           elif scope="$(target/debug/xtask scope "$BASE")"; then
             code="$(echo "$scope" | sed -n 's/^code=//p')"
             build="$(echo "$scope" | sed -n 's/^build=//p')"
+            rust_caches="$(echo "$scope" | sed -n 's/^rust-caches=//p')"
           else
-            code=true build=true
+            code=true build=true rust_caches=true
           fi
           echo "Code changed: $code"
           echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "Rust caches left nothing to restore: $rust_caches"
+          echo "rust-caches=$rust_caches" >> "$GITHUB_OUTPUT"
           # A release commit: one that changes the version, or a push to main whose version has no
           # tag yet, which may still be the one tagged. 2026.11.8's release-verify fix merged after
           # its version change, skipped packaging, and release-verify refused it.
@@ -237,30 +237,6 @@ jobs:
             echo "Packaging changed since ${base:-the start}: $packaging"
           fi
           echo "packaging=$packaging" >> "$GITHUB_OUTPUT"
-      # Whether this push to main changed what a Rust cache is restored by (`xtask scope`): the
-      # prefix of its key, which rust-cache makes of the pinned compiler, Cargo's and the
-      # compilers' variables (`CARGO…`, `RUST…`, `CC…`, `CXX…`, `CFLAGS…`, `CMAKE…`) and the
-      # vendored GPUI's sources (`.github/actions/rust-cache`). No older cache then matches, and
-      # a build starts from nothing. `check`, `gpui` and `headless` run on this push and save
-      # theirs; nothing packages on it, so `package-cache` runs for the packaging ones. Read
-      # from the change, as the key itself is made on each system from what only its runner
-      # knows. A new Cargo.lock or manifest changes only the key's end: the cache before it is
-      # restored (2026-12-11 to 12-16: 57 to 88 crates compiled, as with the same lockfile, 53
-      # to 88), and the nightly run saves the new one. A push that cannot be read counts as a
-      # change: with the caches there, the job only restores them.
-      - id: cold-caches
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        env:
-          BASE: ${{ github.event.before }}
-        run: |
-          if scope="$(target/debug/xtask scope "$BASE")"; then
-            cold="$(echo "$scope" | sed -n 's/^cold-caches=//p')"
-          else
-            cold=true
-          fi
-          [ "$cold" = false ] || cold=true
-          echo "Rust caches left with nothing to restore: $cold"
-          echo "cold-caches=$cold" >> "$GITHUB_OUTPUT"
       # A branch named as the queue's by a fork only gets the macOS jobs.
       - id: macos
         env:
@@ -700,20 +676,22 @@ jobs:
   # own when it does). Only packaging runs read them, so the cache limit evicted them first: none
   # was left on 2026-11-10, and every packaging pull request compiled from cold (Windows 1,224 s,
   # macOS 900 s, Linux 743 s). A cache still there costs a restore, which keeps it recently used.
+  # Also on a push to main that changes what the Rust caches are restored by (`xtask scope`): the
+  # nightly run alone left the keys of 2026-12-15's move to GPUI Kit 1.0 without package caches
+  # until 21:40, and the 23 packaging jobs that ran before then compiled from cold (7 to 10
+  # minutes more each). A release commit packages, so it never runs this.
   #
-  # Also by the push to main that leaves them nothing to restore (`changes`' `cold-caches`), so
-  # the next packaging pull request finds them. Left to the nightly run, #1242's new vendored GPUI
-  # (2026-12-15) cost five packaging runs on each system a build from nothing before the 21:40 UTC
-  # save: 588 crates on Windows and 614 on macOS for 53 to 88, 19 to 28 minutes for 8 to 17 and 8
-  # to 22 for 4 to 17. The pull request's own run still builds from nothing: only main saves a
-  # cache (ADR 0152), and the merge queue no longer packages (ADR 0939). A release commit's
-  # packages are of the release profile and keep no cache, so the job runs beside them too
-  # (ADR 0941).
+  # Restored by, not keyed by (ADR 0942): rust-cache restores by its key without the lockfiles'
+  # hash at its end, so a new Cargo.lock, manifest or `.cargo/config.toml` finds the cache
+  # before it, and its packaging jobs compiled 57 to 88 crates for 53 to 88 with the same
+  # lockfile (110 green runs, 2026-12-11 to 12-16); 10 of the 50 pushes to main before
+  # 2026-12-16 changed only those, each of which would start these three runners to save a
+  # cache as good, and one changed more (#1242). What leaves nothing
+  # to restore is in the key before that hash: the vendored GPUI (588 crates on Windows and 614
+  # on macOS after #1242), the compiler's version, and Cargo's and the compilers' variables.
   package-cache:
     needs: changes
-    if: >-
-      needs.changes.outputs.cold-caches == 'true'
-      || (github.event_name == 'schedule' && needs.changes.outputs.packaging != 'true')
+    if: needs.changes.outputs.packaging != 'true' && (github.event_name == 'schedule' || github.event_name == 'push' && needs.changes.outputs.rust-caches == 'true')
     permissions:
       contents: read
       # The drop-caches action.
