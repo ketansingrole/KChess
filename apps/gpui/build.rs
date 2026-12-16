@@ -23,6 +23,13 @@ fn main() {
         windows_resources(root, &version);
     }
     windows_stack();
+    linux_bundled_libraries();
+}
+
+fn linux_bundled_libraries() {
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux") {
+        println!("cargo:rustc-link-arg-bin=KChess=-Wl,--disable-new-dtags,-rpath,$ORIGIN/lib");
+    }
 }
 
 fn next_notes(root: &Path) {
