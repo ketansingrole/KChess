@@ -28,7 +28,7 @@ For packaging, the verified run's id is passed on (`ci-run`) only while all thre
 from the verified sources.
 
 ## Consequences
-A job that runs only nightly, or nightly and on some pushes (`package-cache`, ADR 0940), must be
+A job that runs only nightly, or nightly and on some pushes (`package-cache`, ADR 0941), must be
 listed in `NOT_ON_EVERY_PUSH`, and only such a job: `the_jobs_not_on_every_push_are_cis` reads
 ci.yml and fails otherwise. One that ran must have passed. Notes the App Store would refuse
 are rewritten before the tag, not after.

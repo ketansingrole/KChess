@@ -34,6 +34,7 @@ mod queue_tested;
 mod release;
 mod review_guard;
 mod runner_retry;
+mod scheduled_report;
 mod slow;
 mod source_check;
 mod store_notes;
@@ -190,6 +191,17 @@ const COMMANDS: &[Command] = &[
              Runner retry workflow)",
         )],
         run: runner_retry::run,
+    },
+    Command {
+        name: "scheduled-report",
+        forms: &[(
+            "<name> <run-id> [--greens <n>]",
+            "Keep the issue “Scheduled run failing: <name>” for a scheduled run: open it or add \
+             to it when a job of the run did not pass, naming each job's failed tests or step, \
+             and close it once <n> scheduled runs (1) passed in a row (the scheduled-report \
+             action)",
+        )],
+        run: scheduled_report::run,
     },
     Command {
         name: "keep-queued",
