@@ -64,3 +64,4 @@ repository: the nightly run still saves after it.
 - `tooling/xtask/src/check.rs`: `scope_report`
 - `tooling/xtask/src/workflows.rs`: `main_saves_the_packaging_caches_a_push_leaves_cold`
 - `tooling/xtask/src/workflows.rs`: `a_push_that_cannot_be_read_leaves_the_caches_cold`
+- `tooling/xtask/src/release.rs`: `NOT_ON_EVERY_PUSH`
