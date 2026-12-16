@@ -582,7 +582,7 @@ mod tests {
         let released = std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(200));
             let released = std::time::Instant::now();
-            drop(lock);
+            lock.unlock().unwrap();
             released
         });
         free_within(profile.path(), Duration::from_secs(30)).unwrap();

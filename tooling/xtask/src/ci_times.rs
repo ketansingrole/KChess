@@ -38,9 +38,17 @@ fn answers(gh: Gh, requests: &[Vec<String>]) -> Vec<Result<String>> {
         .collect()
 }
 
-const RUNS: &str = r#".workflow_runs[] | select(.status == "completed") | [.id, .event, .head_branch, .head_sha, .conclusion, (.created_at | fromdate)] | @tsv"#;
+const RUNS: &str = r#".workflow_runs[] | select(.status == "completed") | [.id, .event, .head_branch, .head_sha, .conclusion, (.created_at | fromdate), .run_attempt] | @tsv"#;
 
-const JOBS: &str = r#".jobs[] | select(.started_at and .completed_at) | [.id, .run_attempt, .name, .conclusion, (.started_at | fromdate), (.completed_at | fromdate)] | @tsv"#;
+const JOBS: &str = r#".jobs[] | select(.started_at and .completed_at) | [.id, .run_attempt, .name, .conclusion, (.started_at | fromdate), (.completed_at | fromdate), (.runner_name // "")] | @tsv"#;
+
+const ATTEMPT: &str = r#"[.conclusion // "", .triggering_actor.login // ""] | @tsv"#;
+
+const ESCAPES_KEPT: &str = "--allow-escape-sequences";
+
+const HELD: &str = "action_required";
+
+const AUTOMATION: &str = "github-actions[bot]";
 
 pub fn run(args: &[String]) -> Result {
     let days = days(args)?;
@@ -53,10 +61,26 @@ pub fn run(args: &[String]) -> Result {
     print!(
         "{}",
         report_for(days, now, &|args| read_again_on_server_error(
-            &ask, &pause, args
+            &|args| without_a_flag_gh_lacks(&ask, args),
+            &pause,
+            args
         ))?
     );
     Ok(())
+}
+
+fn without_a_flag_gh_lacks(gh: Gh, args: &[&str]) -> Result<String> {
+    match gh(args) {
+        Err(error) if args.contains(&ESCAPES_KEPT) && error.contains("unknown flag") => {
+            let known: Vec<&str> = args
+                .iter()
+                .copied()
+                .filter(|arg| *arg != ESCAPES_KEPT)
+                .collect();
+            gh(&known)
+        }
+        answer => answer,
+    }
 }
 
 const ATTEMPTS_PER_READ: u32 = 3;
@@ -122,7 +146,7 @@ fn report_for(days: u64, now: u64, gh: Gh) -> Result<String> {
         .map(|job| {
             vec![
                 "api".into(),
-                "--allow-escape-sequences".into(),
+                ESCAPES_KEPT.into(),
                 format!("repos/{repo}/actions/jobs/{}/logs", job.id),
             ]
         })
@@ -132,6 +156,7 @@ fn report_for(days: u64, now: u64, gh: Gh) -> Result<String> {
         .zip(answers(gh, &requests))
         .map(|(job, log)| (job.clone(), failed_tests(&log.unwrap_or_default())))
         .collect();
+    let attempts = read_attempts(&repo, &runs, gh);
     let flaky_ids: Vec<u64> = flaky_failures(&runs, &jobs)
         .iter()
         .map(|job| job.id)
@@ -142,6 +167,7 @@ fn report_for(days: u64, now: u64, gh: Gh) -> Result<String> {
         .cloned()
         .collect();
     let mut out = report(days, &since, &repo, &runs, &jobs, &failed, &flaky);
+    out += &attempts_table(&repo, &runs, &jobs, &attempts, &failed);
     out += &unread_note(&repo, &unread);
     Ok(out)
 }
@@ -183,6 +209,39 @@ fn read_jobs(repo: &str, runs: Vec<Run>, gh: Gh) -> Result<(Vec<Run>, Vec<Job>, 
     }
 }
 
+fn read_attempts(repo: &str, runs: &[Run], gh: Gh) -> Vec<Attempt> {
+    let asked: Vec<(u64, u32)> = runs
+        .iter()
+        .filter(|run| run.conclusion == "success" && run.attempts > 1)
+        .flat_map(|run| (1..=run.attempts).map(|number| (run.id, number)))
+        .collect();
+    let requests: Vec<Vec<String>> = asked
+        .iter()
+        .map(|(run, number)| {
+            vec![
+                "api".into(),
+                format!("repos/{repo}/actions/runs/{run}/attempts/{number}"),
+                "--jq".into(),
+                ATTEMPT.into(),
+            ]
+        })
+        .collect();
+    asked
+        .into_iter()
+        .zip(answers(gh, &requests))
+        .filter_map(|((run, number), answer)| {
+            let answer = answer.ok()?;
+            let (conclusion, actor) = answer.trim_end_matches('\n').split_once('\t')?;
+            Some(Attempt {
+                run,
+                number,
+                conclusion: conclusion.into(),
+                actor: actor.into(),
+            })
+        })
+        .collect()
+}
+
 fn unread_note(repo: &str, unread: &[u64]) -> String {
     if unread.is_empty() {
         return String::new();
@@ -205,6 +264,43 @@ struct Run {
     sha: String,
     conclusion: String,
     created: u64,
+    attempts: u32,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct Attempt {
+    run: u64,
+    number: u32,
+    conclusion: String,
+    actor: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Cause {
+    NoRunner,
+    Held,
+    JobFailed,
+    NothingFailed,
+}
+
+#[derive(Default)]
+struct Stopped {
+    attempts: usize,
+    pull_request_runs: Vec<u64>,
+    main_runs: Vec<u64>,
+    by_a_workflow: usize,
+    by_a_person: usize,
+}
+
+impl Cause {
+    fn said(self) -> &'static str {
+        match self {
+            Cause::NoRunner => "GitHub found no runner for a job",
+            Cause::Held => "GitHub held the run until it was approved",
+            Cause::JobFailed => "A job failed or was cancelled",
+            Cause::NothingFailed => "Nothing failed",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -216,6 +312,7 @@ struct Job {
     conclusion: String,
     started: u64,
     completed: u64,
+    runner: String,
 }
 
 impl Job {
@@ -231,13 +328,14 @@ impl Job {
 fn parse_runs(tsv: &str) -> Vec<Run> {
     tsv.lines()
         .filter_map(|line| match line.split('\t').collect::<Vec<_>>()[..] {
-            [id, event, branch, sha, conclusion, created] => Some(Run {
+            [id, event, branch, sha, conclusion, created, attempts] => Some(Run {
                 id: id.parse().ok()?,
                 event: event.into(),
                 branch: branch.into(),
                 sha: sha.into(),
                 conclusion: conclusion.into(),
                 created: created.parse().ok()?,
+                attempts: attempts.parse().ok()?,
             }),
             _ => None,
         })
@@ -247,7 +345,7 @@ fn parse_runs(tsv: &str) -> Vec<Run> {
 fn parse_jobs(run: u64, tsv: &str) -> Vec<Job> {
     tsv.lines()
         .filter_map(|line| match line.split('\t').collect::<Vec<_>>()[..] {
-            [id, attempt, name, conclusion, started, completed] => Some(Job {
+            [id, attempt, name, conclusion, started, completed, runner] => Some(Job {
                 id: id.parse().ok()?,
                 run,
                 attempt: attempt.parse().ok()?,
@@ -255,6 +353,7 @@ fn parse_jobs(run: u64, tsv: &str) -> Vec<Job> {
                 conclusion: conclusion.into(),
                 started: started.parse().ok()?,
                 completed: completed.parse().ok()?,
+                runner: runner.into(),
             }),
             _ => None,
         })
@@ -559,7 +658,255 @@ fn flaky_tables(repo: &str, flaky: &[(Job, Vec<String>)]) -> String {
     out
 }
 
+fn stopped<'a>(attempt: &Attempt, jobs: &'a [Job]) -> Vec<&'a Job> {
+    jobs.iter()
+        .filter(|job| job.run == attempt.run && job.attempt == attempt.number)
+        .filter(|job| job.name != "ci-passed")
+        .filter(|job| matches!(job.conclusion.as_str(), "failure" | "cancelled"))
+        .collect()
+}
+
+fn cause(attempt: &Attempt, jobs: &[Job]) -> Cause {
+    let stopped = stopped(attempt, jobs);
+    if attempt.conclusion == HELD {
+        Cause::Held
+    } else if stopped.is_empty() {
+        Cause::NothingFailed
+    } else if stopped.iter().all(|job| job.runner.is_empty()) {
+        Cause::NoRunner
+    } else {
+        Cause::JobFailed
+    }
+}
+
+fn attempts_table(
+    repo: &str,
+    runs: &[Run],
+    jobs: &[Job],
+    attempts: &[Attempt],
+    failed: &[(Job, Vec<String>)],
+) -> String {
+    let mut out = "\n### Green runs that took more than one attempt\n\n".to_string();
+    let last = |run: u64| runs.iter().find(|r| r.id == run).map_or(0, |r| r.attempts);
+    let earlier: Vec<&Attempt> = attempts
+        .iter()
+        .filter(|attempt| attempt.number < last(attempt.run))
+        .collect();
+    if earlier.is_empty() {
+        out += "None: every green run passed at its first attempt.\n";
+        return out;
+    }
+    let mut rows: BTreeMap<Cause, Stopped> = BTreeMap::new();
+    let mut failures = String::new();
+    for attempt in earlier {
+        let why = cause(attempt, jobs);
+        let row = rows.entry(why).or_default();
+        row.attempts += 1;
+        let on_main = runs
+            .iter()
+            .any(|run| run.id == attempt.run && run.event != "pull_request");
+        let seen = if on_main {
+            &mut row.main_runs
+        } else {
+            &mut row.pull_request_runs
+        };
+        if !seen.contains(&attempt.run) {
+            seen.push(attempt.run);
+        }
+        let next = attempts
+            .iter()
+            .find(|next| next.run == attempt.run && next.number == attempt.number + 1);
+        match next {
+            Some(next) if next.actor == AUTOMATION => row.by_a_workflow += 1,
+            _ => row.by_a_person += 1,
+        }
+        if why == Cause::JobFailed {
+            for job in stopped(attempt, jobs) {
+                let tests = failed
+                    .iter()
+                    .find(|(read, _)| read.id == job.id)
+                    .map(|(_, tests)| tests.as_slice())
+                    .unwrap_or_default();
+                let named = if tests.is_empty() {
+                    "no failed test in its log".to_string()
+                } else {
+                    format!("`{}`", tests.join("`, `"))
+                };
+                failures += &format!(
+                    "- {} ([job {id}](https://github.com/{repo}/actions/runs/{run}/job/{id}), \
+                     attempt {}): {named}\n",
+                    job.name,
+                    attempt.number,
+                    id = job.id,
+                    run = job.run,
+                );
+            }
+        }
+    }
+    out += "Each attempt before the one that passed, by what stopped it.\n\n\
+            | Cause | Attempts | Pull request runs | Runs on main | Run again by a workflow | By a person |\n\
+            |---|---|---|---|---|---|\n";
+    for (why, row) in rows {
+        out += &format!(
+            "| {} | {} | {} | {} | {} | {} |\n",
+            why.said(),
+            row.attempts,
+            row.pull_request_runs.len(),
+            row.main_runs.len(),
+            row.by_a_workflow,
+            row.by_a_person,
+        );
+    }
+    if !failures.is_empty() {
+        out += "\nThe jobs that failed or were cancelled, then passed:\n\n";
+        out += &failures;
+    }
+    out
+}
+
 fn date(seconds: u64) -> String {
     let (year, month, day) = crate::util::civil_date(seconds as i64);
     format!("{year:04}-{month:02}-{day:02}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(id: u64, event: &str, attempts: u32) -> Run {
+        Run {
+            id,
+            event: event.into(),
+            branch: "branch".into(),
+            sha: format!("sha{id}"),
+            conclusion: "success".into(),
+            created: 0,
+            attempts,
+        }
+    }
+
+    fn attempt(run: u64, number: u32, conclusion: &str, actor: &str) -> Attempt {
+        Attempt {
+            run,
+            number,
+            conclusion: conclusion.into(),
+            actor: actor.into(),
+        }
+    }
+
+    fn job(id: u64, run: u64, attempt: u32, name: &str, conclusion: &str, runner: &str) -> Job {
+        Job {
+            id,
+            run,
+            attempt,
+            name: name.into(),
+            conclusion: conclusion.into(),
+            started: 0,
+            completed: 60,
+            runner: runner.into(),
+        }
+    }
+
+    #[test]
+    fn an_earlier_attempt_is_told_by_what_stopped_it() {
+        let jobs = [
+            job(1, 10, 1, "gpui (macos-latest)", "cancelled", ""),
+            job(2, 10, 1, "ci-passed", "failure", "GitHub Actions 7"),
+            job(
+                3,
+                11,
+                1,
+                "headless (windows-latest)",
+                "failure",
+                "GitHub Actions 8",
+            ),
+            job(4, 11, 1, "gpui (macos-latest)", "cancelled", ""),
+            job(5, 12, 1, "check", "success", "GitHub Actions 9"),
+        ];
+        let stopped_by = |run, conclusion| cause(&attempt(run, 1, conclusion, "someone"), &jobs);
+        assert_eq!(stopped_by(10, "failure"), Cause::NoRunner);
+        assert_eq!(stopped_by(11, "failure"), Cause::JobFailed);
+        assert_eq!(stopped_by(12, "success"), Cause::NothingFailed);
+        assert_eq!(stopped_by(13, HELD), Cause::Held);
+    }
+
+    #[test]
+    fn green_runs_with_earlier_attempts_are_counted_by_cause_and_their_failed_tests_named() {
+        let runs = [
+            run(10, "push", 3),
+            run(11, "pull_request", 2),
+            run(12, "pull_request", 2),
+            run(13, "pull_request", 1),
+        ];
+        let jobs = [
+            job(1, 10, 1, "gpui (macos-latest)", "cancelled", ""),
+            job(2, 10, 2, "gpui (macos-latest)", "cancelled", ""),
+            job(
+                3,
+                11,
+                1,
+                "headless (windows-latest)",
+                "failure",
+                "GitHub Actions 8",
+            ),
+        ];
+        let attempts = [
+            attempt(10, 1, "failure", "mergify[bot]"),
+            attempt(10, 2, "failure", AUTOMATION),
+            attempt(10, 3, "success", AUTOMATION),
+            attempt(11, 1, "failure", "someone"),
+            attempt(11, 2, "success", "someone"),
+            attempt(12, 1, HELD, AUTOMATION),
+            attempt(12, 2, "success", AUTOMATION),
+        ];
+        let failed = [(
+            jobs[2].clone(),
+            vec!["crate::tests a_flaky_test".to_string()],
+        )];
+        let table = attempts_table("o/r", &runs, &jobs, &attempts, &failed);
+        assert!(
+            table.contains("| GitHub found no runner for a job | 2 | 0 | 1 | 2 | 0 |"),
+            "{table}"
+        );
+        assert!(
+            table.contains("| GitHub held the run until it was approved | 1 | 1 | 0 | 1 | 0 |"),
+            "{table}"
+        );
+        assert!(
+            table.contains("| A job failed or was cancelled | 1 | 1 | 0 | 0 | 1 |"),
+            "{table}"
+        );
+        assert!(
+            table.contains(
+                "- headless (windows-latest) ([job 3](https://github.com/o/r/actions/runs/11/job/3), \
+                 attempt 1): `crate::tests a_flaky_test`"
+            ),
+            "{table}"
+        );
+        assert!(attempts_table("o/r", &runs[3..], &[], &[], &[]).contains("None: every green run"));
+    }
+
+    #[test]
+    fn a_log_is_read_without_the_flag_an_older_gh_does_not_know() {
+        let asked = std::sync::Mutex::new(Vec::new());
+        let gh = |args: &[&str]| {
+            asked.lock().unwrap().push(args.join(" "));
+            if args.contains(&ESCAPES_KEPT) {
+                Err(format!("unknown flag: {ESCAPES_KEPT}"))
+            } else {
+                Ok("FAIL [ 1.0s] crate::tests a_flaky_test".to_string())
+            }
+        };
+        let log = without_a_flag_gh_lacks(&gh, &["api", ESCAPES_KEPT, "jobs/1/logs"]).unwrap();
+        assert_eq!(failed_tests(&log), ["crate::tests a_flaky_test"]);
+        assert_eq!(
+            *asked.lock().unwrap(),
+            [
+                format!("api {ESCAPES_KEPT} jobs/1/logs"),
+                "api jobs/1/logs".to_string()
+            ]
+        );
+        let refused = |_: &[&str]| -> Result<String> { Err("gh: Not Found (HTTP 404)".into()) };
+        assert!(without_a_flag_gh_lacks(&refused, &["api", ESCAPES_KEPT, "x"]).is_err());
+    }
 }
