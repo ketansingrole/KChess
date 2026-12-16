@@ -1,1 +1,0 @@
-When a player on your Following list starts a game on Lichess, KChess tells you, and Watch opens the game. The bell beside each player turns it off for them, and Settings → Notifications for everyone.

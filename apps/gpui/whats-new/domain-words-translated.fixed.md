@@ -1,1 +1,0 @@
-Game results, the computer's verdicts, the coach's explanations, practice ratings, drills' messages and errors a page keeps now appear in German or Arabic too, and change language with the rest of the app.

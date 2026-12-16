@@ -1,1 +1,0 @@
-After the Wi-Fi drops or changes, KChess reaches Lichess and Chess.com again within about 10 seconds instead of failing request after request, and it asks Lichess one thing at a time, as Lichess asks apps to.
