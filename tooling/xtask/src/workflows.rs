@@ -1442,6 +1442,88 @@ fn every_macos_job_of_ci_waits_for_the_merge_queue() {
     assert_eq!(found, ["gpui", "headless", "package"]);
 }
 
+fn systems_of(job: &yaml_rust2::Yaml) -> Vec<String> {
+    match job["strategy"]["matrix"]["os"].as_vec() {
+        Some(list) => list
+            .iter()
+            .filter_map(|os| os.as_str().map(str::to_string))
+            .collect(),
+        None => job["runs-on"]
+            .as_str()
+            .map(str::to_string)
+            .into_iter()
+            .collect(),
+    }
+}
+
+#[test]
+fn main_saves_the_packaging_caches_a_push_leaves_nothing_to_restore() {
+    let read = |name: &str| {
+        let path = crate::util::root().join(".github/workflows").join(name);
+        yaml_rust2::YamlLoader::load_from_str(&std::fs::read_to_string(path).unwrap())
+            .unwrap()
+            .remove(0)
+    };
+    let ci = read("ci.yml");
+    assert_eq!(
+        ci["jobs"]["changes"]["outputs"]["rust-caches"].as_str(),
+        Some("${{ steps.docs.outputs.rust-caches }}")
+    );
+    let warm = &ci["jobs"]["package-cache"];
+    let when = warm["if"].as_str().unwrap();
+    assert!(
+        when.contains("github.event_name == 'push' && needs.changes.outputs.rust-caches == 'true'"),
+        "{when}"
+    );
+    let steps = steps_of(&ci, "package-cache");
+    let cache = steps
+        .iter()
+        .find(|step| step["uses"].as_str() == Some(RUST_CACHE_ACTION))
+        .unwrap();
+    assert_eq!(cache["with"]["shared-key"].as_str(), Some("package-fast"));
+    assert!(
+        cache["with"]["save-if"]
+            .as_str()
+            .unwrap()
+            .contains("refs/heads/main")
+    );
+    let build = steps
+        .iter()
+        .find(|step| step["run"].as_str() == Some("cargo xtask package --build-only"))
+        .unwrap();
+    assert_eq!(
+        build["if"].as_str(),
+        Some("steps.cache.outputs.cache-hit != 'true' || steps.vendor.outputs.restored != 'true'"),
+        "a cache still whole is built again"
+    );
+
+    let saved = systems_of(warm);
+    let upgrade = read("windows-upgrade.yml");
+    let mut readers = 0;
+    for (name, workflow) in [("ci.yml", &ci), ("windows-upgrade.yml", &upgrade)] {
+        for (job, body) in workflow["jobs"].as_hash().unwrap() {
+            let job = job.as_str().unwrap();
+            let reads = rust_caches(body, "")
+                .iter()
+                .any(|(_, step)| step["with"]["shared-key"].as_str() == Some("package-fast"));
+            if !reads || job == "package-cache" {
+                continue;
+            }
+            readers += 1;
+            for system in systems_of(body) {
+                assert!(
+                    saved.contains(&system),
+                    "{name}: {job} reads package-fast on {system}, which package-cache does not save"
+                );
+            }
+        }
+    }
+    assert_eq!(
+        readers, 2,
+        "the package jobs and the Windows upgrade's build"
+    );
+}
+
 #[test]
 fn packages_take_their_profile_from_the_release_profile() {
     let text =
