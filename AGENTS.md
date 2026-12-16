@@ -43,3 +43,16 @@ Everything below is what no check can catch.
 - Run anything over a minute in the background with no input (`</dev/null`) and its output in a
   file; never wait in a `sleep` loop. The development shell is zsh on macOS (no `timeout`).
 - Never point a development run at a real profile: `cargo xtask app` uses a scratch one.
+
+## tstack skills
+
+Where a [tstack](https://github.com/t3dotgg/tstack) skill and this file disagree, this file wins:
+
+- `full-send` merges through the queue: it never runs `gh pr merge`, it waits until GitHub shows
+  the pull request merged.
+- `full-stop` labels its pull request `hold`, because the owner's pull requests join the queue
+  by themselves once they are green and not drafts. The user removes the label to merge it.
+- `babysit-pr`, `modernize` and `catch-up` never rebase a green pull request; behind main, a
+  green one waits for the queue.
+- `leaving-pr-comments` leaves the Mergify command alone: `@mergifyio queue` is the whole
+  comment, with no note above it.
