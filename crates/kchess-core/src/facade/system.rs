@@ -94,6 +94,11 @@ impl SystemApi for Core {
         self.database.close_async().await;
         self.gamedb.close().await;
         crate::core::erase_keeping_the_mark(&self.claim, &*self.host);
+        if let Some(legacy) = self.database.legacy_database() {
+            crate::store::import::remove_legacy_database(legacy).map_err(|cause| {
+                CoreError::caused_by(kchess_contracts::said::COULD_NOT_DELETE_KCHESSS_DATA, cause)
+            })?;
+        }
         Ok(())
     }
 
