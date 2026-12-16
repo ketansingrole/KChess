@@ -582,8 +582,9 @@ jobs:
 
   # The packages as the Release workflow makes them (ad hoc signed on macOS), with the fast
   # profile's dependencies cached apart from the tests' debug ones. `windows-upgrade` packages
-  # for Windows. Linux packs the Snap from the same build, on Ubuntu 24.04 as the Release
-  # workflow does: the Snap's core24 base (ubuntu-latest is 26.04).
+  # for Windows. Linux builds on Ubuntu 22.04 as the Release workflow does, the oldest Ubuntu
+  # GitHub offers, so the AppImage and .deb run on every Linux with its glibc 2.35 or newer
+  # (ADR 0944); the `snap` job packs the Snap from the same executables.
   package:
     needs: changes
     if: needs.changes.outputs.packaging == 'true'
@@ -594,7 +595,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-24.04]
+        os: [macos-latest, ubuntu-22.04]
         exclude:
           - os: ${{ needs.changes.outputs.macos == 'false' && 'macos-latest' || 'none' }}
     runs-on: ${{ matrix.os }}
@@ -664,14 +665,31 @@ jobs:
           name: gpui-${{ matrix.os }}
           path: apps/gpui/dist/
           retention-days: 14
-      # The Snap as the Release workflow builds it, before a tag rather than after one (2026.10.16).
-      # Not on pull requests: snapcraft fetches itself and its build snaps from the Snap Store,
-      # whose outages (2026-11-06, 2026-11-10 twice: slow installs, then HTTP 503 downloads) held
-      # pull requests that could not pass until it recovered. Main's nightly run, a run by hand (on
-      # any branch, to test a Snap change before it merges) and release commits build it;
-      # `release.yml` builds the published one.
       - if: runner.os == 'Linux' && needs.changes.outputs.pr != 'true'
-        uses: ./.github/actions/snap
+        uses: ./.github/actions/snap-executables
+
+  # The Snap as the Release workflow builds it, before a tag rather than after one (2026.10.16),
+  # from the Linux package job's executables, on Ubuntu 24.04, the Snap's core24 base.
+  # Not on pull requests: snapcraft fetches itself and its build snaps from the Snap Store,
+  # whose outages (2026-11-06, 2026-11-10 twice: slow installs, then HTTP 503 downloads) held
+  # pull requests that could not pass until it recovered. Main's nightly run, a run by hand (on
+  # any branch, to test a Snap change before it merges) and release commits build it;
+  # `release.yml` builds the published one.
+  snap:
+    needs: [changes, package]
+    if: needs.changes.outputs.packaging == 'true' && needs.changes.outputs.pr != 'true'
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    # The Snap step took 146 s in the package job of main's nightly run of 2026-12-15; this job also
+    # builds Fairy-Stockfish and xtask's program when main has none cached for it.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/xtask
+      - uses: ./.github/actions/snap
 
   # The package caches, for the pull requests that package: built as `cargo xtask package` builds
   # (`--build-only`), by main's nightly run when it does not package (the package jobs save their
@@ -701,7 +719,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-24.04, windows-latest]
+        os: [macos-latest, ubuntu-22.04, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     # As the package jobs and `windows-upgrade` build a pull request's, so the keys are theirs.
@@ -754,7 +772,7 @@ jobs:
   # cannot name the jobs themselves.
   ci-passed:
     if: always()
-    needs: [changes, check, deny, workflows, typos, gpui, headless, package, package-cache, windows-upgrade]
+    needs: [changes, check, deny, workflows, typos, gpui, headless, package, snap, package-cache, windows-upgrade]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

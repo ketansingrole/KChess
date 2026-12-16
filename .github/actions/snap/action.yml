@@ -1,9 +1,9 @@
 name: Snap
 description: >-
-  The Snap Store's KChess, packed by xtask's program in `target/debug` from the release build
-  `cargo xtask package` just made in this job, uploaded as the `kchess-snap` artifact. Linux was
-  compiled twice, once for the AppImage and .deb and again in a Snap job of its own (2026-11-09:
-  743 s and 1,413 s, both from cold).
+  The Snap Store's KChess, packed by xtask's program in `target/debug` from the executables the
+  same run's Linux package job linked on Ubuntu 22.04 (`snap-executables`), uploaded as the
+  `kchess-snap` artifact. Linux was compiled twice, once for the AppImage and .deb and again in a
+  Snap job of its own (2026-11-09: 743 s and 1,413 s, both from cold).
 
 runs:
   using: composite
@@ -16,6 +16,13 @@ runs:
       run: |
         . /etc/os-release
         test "$VERSION_ID" = 24.04 || { echo "::error::The Snap packs on Ubuntu 24.04, its core24 base, not $PRETTY_NAME."; exit 1; }
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      with:
+        name: snap-executables
+        path: target
+        digest-mismatch: error
+    - shell: bash
+      run: target/debug/xtask package-binaries restore target/snap-executables.tar
     - shell: bash
       run: sudo snap install snapcraft --classic
     - name: Build the Snap

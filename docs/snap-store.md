@@ -7,8 +7,8 @@ December 2026), which replaced the original `ketansingrole/KChess` project. Keep
 ## Release flow
 
 The Release workflow builds an amd64, strict-confinement core24 Snap using the same desktop
-payload as the AppImage and Debian packages. An isolated LXD build supplies the Ubuntu 24.04
-runtime, matching the Linux native module build host. The Snap is attached to the draft with
+payload as the AppImage and Debian packages: their executables, linked on Ubuntu 22.04, packed on
+an Ubuntu 24.04 runner, the Snap's base ([ADR 0944](adr/0944-linux-packages-build-on-ubuntu-22-04.md)). The Snap is attached to the draft with
 `SHA256SUMS.txt`. Manual Release runs only produce artifacts.
 
 After reviewing and publishing a stable GitHub release, Publish Snap downloads that release's
