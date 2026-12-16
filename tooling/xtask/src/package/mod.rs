@@ -1,4 +1,5 @@
 pub mod binaries;
+#[cfg(unix)]
 mod elf;
 #[cfg(unix)]
 pub(crate) mod linux;
