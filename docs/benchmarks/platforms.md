@@ -30,7 +30,10 @@ nightly in CI"). So:
   launch to a ready Workspace with the embedded core, twelve moves on the board, each to the
   end of its frame's layout, and ten page switches. CI keeps its JSON as the `perf-<os>` artifact
   and fails a figure over CI's budgets (`CI_BUDGETS`), set at three to fifteen times the worst a
-  runner gave, so they catch a cost that grows, not a slow minute.
+  runner gave, so they catch a cost that grows, not a slow minute. The launch's budget is on the
+  main thread's share (`launch_main_thread_ms`): the wall clock (`launch_ready_ms`) also counts
+  the core building a new profile on the runner's disk, which took 3.2 s once on Windows, and is
+  reported without a budget (`docs/adr/0943-ci-holds-the-main-threads-share-of-launch.md`).
 - **The launch budget's floor: on every runner.** `e2e::launch::the_window_is_drawn_before_the_core_has_started`
   fails if the skeleton window takes over 1 s to draw headless, and if it waits for the core at all.
 

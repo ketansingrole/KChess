@@ -22,6 +22,13 @@ impl Host for Stderr {
     fn emit(&self, _event: CoreEvent) {}
 }
 
+fn failure(error: &kchess_contracts::CoreError) -> String {
+    match &error.detail {
+        Some(detail) => format!("{} ({detail})", error.message),
+        None => error.message.clone(),
+    }
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
     let Some(dir) = std::env::args_os().nth(1).map(PathBuf::from) else {
@@ -47,7 +54,7 @@ async fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(error) => {
-            eprintln!("Could not fetch Stockfish: {}", error.message);
+            eprintln!("Could not fetch Stockfish: {}", failure(&error));
             ExitCode::FAILURE
         }
     }

@@ -253,12 +253,11 @@ async fn a_folder_shared_by_two_cores_suspends_the_engines_of_both() {
 }
 
 #[cfg(unix)]
-#[tokio::test]
-async fn installs_the_verified_release_and_records_its_version() {
+async fn serving_a_release_of(engine: &str) -> (Fixture, usize) {
     let archive = tar_gz(&[
         Member::Dir("stockfish/"),
         Member::File("stockfish/README.md", b"docs"),
-        Member::File("stockfish/stockfish-ubuntu", FAKE_ENGINE.as_bytes()),
+        Member::File("stockfish/stockfish-ubuntu", engine.as_bytes()),
     ]);
     let digest = sha256(&archive);
     let size = archive.len();
@@ -281,6 +280,40 @@ async fn installs_the_verified_release_and_records_its_version() {
         ]
     })
     .await;
+    (fixture, size)
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn the_probe_has_exited_before_the_executable_it_ran_from_is_published() {
+    let lingering = FAKE_ENGINE.replacen(
+        "#!/bin/sh\n",
+        "#!/bin/sh\ntrap '' TERM\necho $$ > \"$0.pid\"\n",
+        1,
+    );
+    let (fixture, _) = serving_a_release_of(&lingering).await;
+    let dir = tempfile::tempdir().unwrap();
+    let engine = dir.path().join("current");
+    install_managed_engine(&TestHost::default(), &location(&engine, &fixture.base))
+        .await
+        .unwrap();
+    let probe: i32 = std::fs::read_to_string(engine.join(format!("{EXE}.pending.pid")))
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    let probe = rustix::process::Pid::from_raw(probe).unwrap();
+    assert_eq!(
+        rustix::process::test_kill_process(probe),
+        Err(rustix::io::Errno::SRCH),
+        "the probe still runs from the published executable"
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn installs_the_verified_release_and_records_its_version() {
+    let (fixture, size) = serving_a_release_of(FAKE_ENGINE).await;
     let host = TestHost::default();
     let dir = tempfile::tempdir().unwrap();
     let engine = dir.path().join("current");
