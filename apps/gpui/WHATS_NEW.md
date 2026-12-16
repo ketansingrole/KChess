@@ -9,6 +9,24 @@ summary written there before it runs, as the new version and its date.
 
 ## Unreleased
 
+## 2026.12.1 (2026-12-16)
+
+KChess for Linux now runs on more computers: the AppImage and .deb work back to Ubuntu 22.04 and Debian 12. Delete all data now removes everything and quits, and this release fixes several smaller problems.
+
+### Changed
+
+- The search box at the top now stays at the middle of the window, wherever the sidebar is.
+
+### Fixed
+
+- Starting a live game stops analysis without sending the last suggested moves again.
+- The Linux AppImage and .deb now run on older Linux versions, back to Ubuntu 22.04 and Debian 12, and the AppImage starts on computers without the X11 keyboard library.
+- Delete all data now also deletes the database from earlier versions, so your accounts and games no longer come back when KChess next starts, and it quits straight away.
+- On Linux computers without Arial or Times New Roman, the sideways clock and the names and counts in game pictures now show their text.
+- If saving a game review fails, the game and its previous review now stay together.
+- Opening Settings uses less memory when showing board and piece previews.
+- Leaving Watch now cancels pending checks for which players are online.
+
 ## 2026.12.0 (2026-12-16)
 
 Insights shows which tactics you miss most often in reviewed games. Choose one to practise those positions, or open Home to retry puzzles you missed. You can also open a synced Chess.com game from its link and keep your Lichess studies available offline.
