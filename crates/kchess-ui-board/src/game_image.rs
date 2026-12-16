@@ -2,7 +2,7 @@ use kchess_ui::text;
 use std::collections::HashMap;
 use std::io::Cursor;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, LazyLock};
 
 use image::codecs::gif::{GifEncoder, Repeat};
 use image::{Delay, Frame, ImageEncoder as _, RgbaImage};
@@ -43,16 +43,7 @@ pub struct ImageOptions {
     pub size: u32,
 }
 
-fn fonts() -> Arc<usvg::fontdb::Database> {
-    static FONTS: OnceLock<Arc<usvg::fontdb::Database>> = OnceLock::new();
-    FONTS
-        .get_or_init(|| {
-            let mut fonts = usvg::fontdb::Database::new();
-            fonts.load_system_fonts();
-            Arc::new(fonts)
-        })
-        .clone()
-}
+static SYSTEM_FONTS: LazyLock<usvg::FontdbResolver> = LazyLock::new(usvg::FontdbResolver::system);
 
 fn escape(text: &str) -> String {
     text.chars()
@@ -68,11 +59,12 @@ fn escape(text: &str) -> String {
 }
 
 fn rasterize(svg: &[u8], width: u32, height: u32) -> Result<Pixmap, String> {
-    let options = usvg::Options {
-        fontdb: fonts(),
-        ..usvg::Options::default()
+    let resolvers = usvg::Resolvers {
+        font: &*SYSTEM_FONTS,
+        ..usvg::Resolvers::default()
     };
-    let tree = usvg::Tree::from_data(svg, &options).map_err(|cause| cause.to_string())?;
+    let tree = usvg::Tree::from_data(svg, &usvg::Options::default(), &resolvers)
+        .map_err(|cause| cause.to_string())?;
     let mut pixmap =
         Pixmap::new(width, height).ok_or(text::board::THE_IMAGE_COULD_NOT_BE_MADE.as_str())?;
     let scale = tree.size();
