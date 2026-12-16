@@ -5,12 +5,27 @@ use std::process::Command;
 
 use kchess_delta::Asset;
 
-use super::{Built, Identity};
+use super::{Built, Identity, elf};
 use crate::deb::{ar, gzip, tarball, xz};
 use crate::pinned::{APPIMAGE_RUNTIME, APPIMAGETOOL};
-use crate::util::{Result, download, pinned, root, run_with, say};
+use crate::util::{Result, download, output, pinned, root, run_with, say};
 
-const DEPENDS: &str = "libc6 (>= 2.35), libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, \
+const SYSTEM_LIBRARIES: &[&str] = &[
+    "ld-linux-x86-64.so.2",
+    "libc.so.6",
+    "libm.so.6",
+    "libdl.so.2",
+    "libpthread.so.0",
+    "librt.so.1",
+    "libgcc_s.so.1",
+    "libstdc++.so.6",
+    "libasound.so.2",
+    "libxcb.so.1",
+];
+
+const BUNDLED_LIBRARIES: &str = "lib";
+
+const DEPENDS: &str = "libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, \
 libvulkan1, libfontconfig1, libfreetype6, libx11-6, libx11-xcb1, libxcb1, libasound2t64 | libasound2, \
 libdbus-1-3";
 
@@ -61,6 +76,7 @@ fn appimage_with(
     pinned(APPIMAGE_RUNTIME.name, url, sha256, &runtime, &tools.fetch)?;
     let dir = stage.join("AppDir");
     stage_folder(identity, built, &dir)?;
+    bundle_libraries(&dir)?;
     let icon = format!("{}.png", identity.linux_exe);
     std::fs::copy(root().join("apps/gpui/build/icon.png"), dir.join(&icon))
         .map_err(|cause| cause.to_string())?;
@@ -99,9 +115,107 @@ fn appimagetool(tool: &Path, runtime: &Path, dir: &Path, image: &Path) -> Comman
     command
 }
 
-pub fn control(identity: &Identity, installed_kb: u64) -> String {
+fn programs(dir: &Path) -> Result<Vec<(PathBuf, elf::Needs)>> {
+    let mut programs = Vec::new();
+    for path in walk(dir) {
+        let bytes = std::fs::read(&path).map_err(|cause| cause.to_string())?;
+        if bytes.starts_with(b"\x7fELF") {
+            let needs =
+                elf::needs(&bytes).map_err(|cause| format!("{}: {cause}", path.display()))?;
+            programs.push((path, needs));
+        }
+    }
+    Ok(programs)
+}
+
+fn glibc_needed(dir: &Path) -> Result<(u32, u32)> {
+    programs(dir)?
+        .into_iter()
+        .filter_map(|(_, needs)| needs.glibc)
+        .max()
+        .ok_or_else(|| format!("No program in {} names a glibc version.", dir.display()))
+}
+
+fn bundle_libraries(dir: &Path) -> Result {
+    let programs = programs(dir)?;
+    let system = output("ldconfig", &["-p"])?;
+    let wanted = libraries_to_bundle(
+        programs
+            .iter()
+            .flat_map(|(_, needs)| needs.libraries.iter().cloned()),
+        |path| {
+            let bytes = std::fs::read(path).map_err(|cause| cause.to_string())?;
+            elf::needs(&bytes).map(|needs| needs.libraries)
+        },
+        |name| locate(&system, name),
+    )?;
+    let lib = dir.join(BUNDLED_LIBRARIES);
+    std::fs::create_dir_all(&lib).map_err(|cause| cause.to_string())?;
+    for (name, from) in &wanted {
+        std::fs::copy(from, lib.join(name))
+            .map_err(|cause| format!("Cannot copy {}: {cause}", from.display()))?;
+    }
+    for (program, _) in &programs {
+        let resolved = output("ldd", &[&program.to_string_lossy()])?;
+        resolved_inside(&resolved, dir, &wanted)
+            .map_err(|cause| format!("{}: {cause}", program.display()))?;
+    }
+    Ok(())
+}
+
+fn libraries_to_bundle(
+    needed: impl IntoIterator<Item = String>,
+    needs_of: impl Fn(&Path) -> Result<Vec<String>>,
+    locate: impl Fn(&str) -> Option<PathBuf>,
+) -> Result<Vec<(String, PathBuf)>> {
+    let mut queue: Vec<String> = needed.into_iter().collect();
+    let mut bundled: Vec<(String, PathBuf)> = Vec::new();
+    while let Some(name) = queue.pop() {
+        if SYSTEM_LIBRARIES.contains(&name.as_str())
+            || bundled.iter().any(|(have, _)| *have == name)
+        {
+            continue;
+        }
+        let path = locate(&name).ok_or_else(|| {
+            format!("The AppImage needs {name}, which this system does not have: install its development package.")
+        })?;
+        queue.extend(needs_of(&path)?);
+        bundled.push((name, path));
+    }
+    bundled.sort();
+    Ok(bundled)
+}
+
+fn locate(ldconfig: &str, name: &str) -> Option<PathBuf> {
+    ldconfig.lines().find_map(|line| {
+        let (library, path) = line.trim().split_once(" => ")?;
+        let (library, kind) = library.split_once(' ')?;
+        (library == name && kind.contains("x86-64")).then(|| PathBuf::from(path.trim()))
+    })
+}
+
+fn resolved_inside(ldd: &str, dir: &Path, bundled: &[(String, PathBuf)]) -> Result {
+    for line in ldd.lines() {
+        let Some((name, path)) = line.trim().split_once(" => ") else {
+            continue;
+        };
+        let path = path.split(" (").next().unwrap_or_default();
+        if path == "not found" {
+            return Err(format!("{name} is not found."));
+        }
+        if bundled.iter().any(|(have, _)| have == name) && !Path::new(path).starts_with(dir) {
+            return Err(format!(
+                "{name} loads from {path}, not from the AppImage's {BUNDLED_LIBRARIES}/: the program needs the RPATH apps/gpui/build.rs gives KChess."
+            ));
+        }
+    }
+    Ok(())
+}
+
+pub fn control(identity: &Identity, installed_kb: u64, glibc: (u32, u32)) -> String {
+    let (major, minor) = glibc;
     format!(
-        "Package: {}\nVersion: {}\nArchitecture: amd64\nMaintainer: {}\nInstalled-Size: {installed_kb}\nDepends: {DEPENDS}\nSection: games\nPriority: optional\nHomepage: {}\nDescription: {}\n {}\nReplaces: kchess-electron\nConflicts: kchess-electron\n",
+        "Package: {}\nVersion: {}\nArchitecture: amd64\nMaintainer: {}\nInstalled-Size: {installed_kb}\nDepends: libc6 (>= {major}.{minor}), {DEPENDS}\nSection: games\nPriority: optional\nHomepage: {}\nDescription: {}\n {}\nReplaces: kchess-electron\nConflicts: kchess-electron\n",
         identity.package,
         identity.version,
         super::AUTHOR,
@@ -169,7 +283,7 @@ fn deb(identity: &Identity, built: &Built, stage: &Path, out: &Path) -> Result<P
         &[
             (
                 "control".into(),
-                control(identity, size / 1024).into_bytes(),
+                control(identity, size / 1024, glibc_needed(&folder)?).into_bytes(),
                 0o644,
             ),
             ("postinst".into(), postinst.into_bytes(), 0o755),
@@ -354,5 +468,124 @@ mod tests {
                 pin.url()
             );
         }
+    }
+
+    const LDCONFIG: &str = "\
+\tlibxkbcommon.so.0 (libc6,x86-64) => /lib/x86_64-linux-gnu/libxkbcommon.so.0
+\tlibxkbcommon-x11.so.0 (libc6,x86-64) => /lib/x86_64-linux-gnu/libxkbcommon-x11.so.0
+\tlibxcb-xkb.so.1 (libc6) => /lib/i386-linux-gnu/libxcb-xkb.so.1
+\tlibxcb-xkb.so.1 (libc6,x86-64) => /lib/x86_64-linux-gnu/libxcb-xkb.so.1
+";
+
+    #[test]
+    fn the_appimage_bundles_every_library_beyond_the_system_ones_with_their_own() {
+        let needs_of = |path: &Path| {
+            Ok(match path.file_name().unwrap().to_str().unwrap() {
+                "libxkbcommon-x11.so.0" => {
+                    vec![
+                        "libxkbcommon.so.0".into(),
+                        "libxcb-xkb.so.1".into(),
+                        "libxcb.so.1".into(),
+                    ]
+                }
+                "libxcb-xkb.so.1" => vec!["libxcb.so.1".into(), "libc.so.6".into()],
+                _ => vec!["libc.so.6".into()],
+            })
+        };
+        let wanted = libraries_to_bundle(
+            [
+                "libasound.so.2",
+                "libxcb.so.1",
+                "libxkbcommon-x11.so.0",
+                "libxkbcommon.so.0",
+                "libc.so.6",
+            ]
+            .map(String::from),
+            needs_of,
+            |name| locate(LDCONFIG, name),
+        )
+        .unwrap();
+        let names: Vec<_> = wanted.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "libxcb-xkb.so.1",
+                "libxkbcommon-x11.so.0",
+                "libxkbcommon.so.0"
+            ]
+        );
+        assert_eq!(
+            wanted[0].1,
+            Path::new("/lib/x86_64-linux-gnu/libxcb-xkb.so.1")
+        );
+    }
+
+    #[test]
+    fn the_appimage_refuses_a_library_this_system_lacks() {
+        let missing = libraries_to_bundle(
+            ["libwhatever.so.3".to_string()],
+            |_| Ok(Vec::new()),
+            |name| locate(LDCONFIG, name),
+        )
+        .unwrap_err();
+        assert!(missing.contains("libwhatever.so.3"), "{missing}");
+    }
+
+    #[test]
+    fn a_program_that_loads_a_library_from_outside_the_appimage_fails_the_package() {
+        let dir = Path::new("/stage/AppDir");
+        let inside = "\
+\tlinux-vdso.so.1 (0x00007ffd)
+\tlibxkbcommon-x11.so.0 => /stage/AppDir/lib/libxkbcommon-x11.so.0 (0x00007f01)
+\tlibxcb.so.1 => /lib/x86_64-linux-gnu/libxcb.so.1 (0x00007f02)
+\tlibXau.so.6 => /lib/x86_64-linux-gnu/libXau.so.6 (0x00007f05)
+\tlibc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x00007f03)
+\t/lib64/ld-linux-x86-64.so.2 (0x00007f04)
+";
+        let bundled = [(
+            "libxkbcommon-x11.so.0".to_string(),
+            PathBuf::from("/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0"),
+        )];
+        resolved_inside(inside, dir, &bundled).unwrap();
+        let outside = inside.replace(
+            "/stage/AppDir/lib/libxkbcommon-x11.so.0",
+            "/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0",
+        );
+        let error = resolved_inside(&outside, dir, &bundled).unwrap_err();
+        assert!(error.contains("libxkbcommon-x11.so.0"), "{error}");
+        let missing = inside.replace(
+            "/stage/AppDir/lib/libxkbcommon-x11.so.0 (0x00007f01)",
+            "not found",
+        );
+        assert!(resolved_inside(&missing, dir, &bundled).is_err());
+        let missing_system = inside.replace(
+            "/lib/x86_64-linux-gnu/libXau.so.6 (0x00007f05)",
+            "not found",
+        );
+        assert!(resolved_inside(&missing_system, dir, &bundled).is_err());
+    }
+
+    #[test]
+    fn the_deb_needs_the_newest_glibc_any_of_its_programs_does() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("kchess"),
+            elf::fake_elf(&["libc.so.6"], &["GLIBC_2.39"]),
+        )
+        .unwrap();
+        std::fs::create_dir(dir.path().join("voice")).unwrap();
+        std::fs::write(
+            dir.path().join("voice/libvosk.so"),
+            elf::fake_elf(&["libc.so.6"], &["GLIBC_2.35"]),
+        )
+        .unwrap();
+        std::fs::write(dir.path().join("THIRD_PARTY_LICENSES.txt"), "GLIBC_2.99").unwrap();
+        assert_eq!(glibc_needed(dir.path()).unwrap(), (2, 39));
+        let identity = Identity::new("2026.12.1".into());
+        assert!(
+            control(&identity, 1, (2, 39)).contains("\nDepends: libc6 (>= 2.39), libxkbcommon0,"),
+            "{}",
+            control(&identity, 1, (2, 39))
+        );
     }
 }
