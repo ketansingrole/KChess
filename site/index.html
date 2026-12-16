@@ -70,13 +70,14 @@
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="8.5" height="8.5" rx="1"/><rect x="12.5" y="3" width="8.5" height="8.5" rx="1"/><rect x="3" y="12.5" width="8.5" height="8.5" rx="1"/><rect x="12.5" y="12.5" width="8.5" height="8.5" rx="1"/></svg>
             Windows
           </a>
-          <a class="btn btn-quiet" href="#download">
+          <a class="btn btn-quiet" href="https://snapcraft.io/kchess">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 17 6-6-6-6M12 19h8"/></svg>
             Linux
           </a>
         </div>
         <p class="hero-meta">
           Apple silicon, Windows x64 and Linux x64 ·
+          <a href="#download">All download options</a> ·
           <a href="https://github.com/ketansingrole/KChess/blob/main/LICENSE">GPL-3.0</a>
         </p>
 
@@ -231,8 +232,8 @@
             <p class="platform-arch">Apple silicon (M1 and later)</p>
             <div class="platform-links">
               <a class="btn btn-gold" href="https://github.com/ketansingrole/KChess/releases/download/v{{version}}/KChess-{{version}}-mac-arm64.dmg"><span>Download</span><span>.dmg</span></a>
-              <a class="btn btn-quiet" href="https://github.com/ketansingrole/KChess/releases/download/v{{version}}/KChess-{{version}}-mac-arm64.zip"><span>Download</span><span>.zip</span></a>
               <a class="btn btn-quiet" href="https://testflight.apple.com/join/qt2NQzhx"><span>Join the beta</span><span>TestFlight</span></a>
+              <a class="btn btn-quiet" href="https://github.com/ketansingrole/KChess/releases/download/v{{version}}/KChess-{{version}}-mac-arm64.zip"><span>Archive</span><span>.zip</span></a>
             </div>
             <p class="platform-note">If macOS can't verify the developer on first launch: System Settings → Privacy &amp; Security → Open Anyway.</p>
           </div>
@@ -256,13 +257,11 @@
             </div>
             <p class="platform-arch">x64</p>
             <div class="platform-links">
-              <a class="btn btn-gold" href="https://github.com/ketansingrole/KChess/releases/download/v{{version}}/KChess-{{version}}-linux-x86_64.AppImage"><span>Download</span><span>.AppImage</span></a>
-              <a class="btn btn-quiet" href="https://github.com/ketansingrole/KChess/releases/download/v{{version}}/KChess-{{version}}-linux-amd64.deb"><span>Download</span><span>.deb</span></a>
-              <div class="snap">
-                <code>sudo snap install kchess</code>
-                <a href="https://snapcraft.io/kchess">Snap Store</a>
-              </div>
+              <a class="btn btn-gold" href="https://snapcraft.io/kchess"><span>Get it from</span><span>Snap Store</span></a>
+              <a class="btn btn-quiet" href="https://github.com/ketansingrole/KChess/releases/download/v{{version}}/KChess-{{version}}-linux-x86_64.AppImage"><span>Any distribution</span><span>.AppImage</span></a>
+              <a class="btn btn-quiet" href="https://github.com/ketansingrole/KChess/releases/download/v{{version}}/KChess-{{version}}-linux-amd64.deb"><span>Debian or Ubuntu</span><span>.deb</span></a>
             </div>
+            <p class="platform-note">From a terminal: <code>sudo snap install kchess</code></p>
           </div>
         </div>
         <p class="download-foot">
