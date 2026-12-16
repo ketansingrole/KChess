@@ -108,6 +108,18 @@ pub fn write_review(
     db: &Connection,
     review: StoredReview,
 ) -> Result<ReviewUpdate> {
+    if db.is_autocommit() {
+        transaction(db, || write_in_transaction(host, db, review))
+    } else {
+        write_in_transaction(host, db, review)
+    }
+}
+
+fn write_in_transaction(
+    host: &dyn Host,
+    db: &Connection,
+    review: StoredReview,
+) -> Result<ReviewUpdate> {
     let key = review.key.clone();
     let input_game = review.game_id.clone().filter(|game| !game.is_empty());
     let link = |db: &Connection| -> Result<()> {
