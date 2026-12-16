@@ -788,6 +788,21 @@ fn is_workflow(file: &str) -> bool {
     file.starts_with(".github/workflows/") || file.starts_with(".github/actions/")
 }
 
+const RUST_CACHE_KEY_FILES: [&str; 3] = ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml"];
+
+const RUST_CACHE_KEY_DIRS: [&str; 4] = [
+    ".cargo/",
+    "vendor/",
+    ".github/actions/rust-cache/",
+    ".github/actions/vendor-gpui/",
+];
+
+fn keys_rust_caches(file: &str) -> bool {
+    RUST_CACHE_KEY_FILES.contains(&file)
+        || RUST_CACHE_KEY_DIRS.iter().any(|dir| file.starts_with(dir))
+        || (file.ends_with("/Cargo.toml") && !file.starts_with("fuzz/"))
+}
+
 pub fn is_document(file: &str) -> bool {
     file.starts_with("docs/")
         || file.starts_with("site/")
@@ -1015,8 +1030,9 @@ fn scope_report(repo: &Path, base: &str) -> Result<String> {
                     .filter_map(|commit| at(commit, file))
                     .any(|text| is_macos_code(&text)))
     });
+    let rust_caches = files.iter().any(|file| keys_rust_caches(file));
     Ok(format!(
-        "code={code}\nbuild={build}\npackaging={packaging}\nmacos={macos}\n"
+        "code={code}\nbuild={build}\npackaging={packaging}\nrust-caches={rust_caches}\nmacos={macos}\n"
     ))
 }
 
@@ -1153,6 +1169,33 @@ mod tests {
     }
 
     #[test]
+    fn scope_tells_what_main_s_rust_caches_are_keyed_by() {
+        for file in [
+            "Cargo.toml",
+            "Cargo.lock",
+            "rust-toolchain.toml",
+            ".cargo/config.toml",
+            "crates/kchess-core/Cargo.toml",
+            "apps/gpui/Cargo.toml",
+            "vendor/gpui/src/window.rs",
+            ".github/actions/rust-cache/action.yml",
+            ".github/actions/vendor-gpui/action.yml",
+        ] {
+            assert!(keys_rust_caches(file), "{file}");
+        }
+        for file in [
+            "crates/kchess-core/src/core.rs",
+            "fuzz/Cargo.toml",
+            "fuzz/Cargo.lock",
+            "docs/adr/0152-rust-caches.md",
+            ".github/workflows/ci.yml",
+            ".github/actions/xtask/action.yml",
+        ] {
+            assert!(!keys_rust_caches(file), "{file}");
+        }
+    }
+
+    #[test]
     fn scope_names_what_only_macos_builds() {
         for file in [
             "crates/kchess-background/src/tray/macos.rs",
@@ -1221,6 +1264,18 @@ mod tests {
             scope_report(repo.path(), &start)
                 .unwrap()
                 .ends_with("macos=false\n")
+        );
+        assert!(
+            scope_report(repo.path(), &start)
+                .unwrap()
+                .contains("\nrust-caches=false\n")
+        );
+        write("Cargo.lock", "version = 4\n");
+        commit("A lockfile");
+        assert!(
+            scope_report(repo.path(), &rules)
+                .unwrap()
+                .contains("\nrust-caches=true\n")
         );
         write("docs/adr/0005-tray-macos.md", "# The macOS menu bar item\n");
         let record = commit("A record");
