@@ -12,5 +12,6 @@ mod engine_scheduler;
 mod engine_search;
 mod engine_services_stockfish;
 mod engine_variant_fairy;
+mod managed_install;
 #[cfg(unix)]
 mod uci_lifecycle;
