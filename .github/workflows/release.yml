@@ -59,7 +59,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest, ubuntu-24.04]
+        os: [macos-latest, windows-latest, ubuntu-22.04]
     runs-on: ${{ matrix.os }}
     # Twice the slowest green run: a manual run's macOS package, 52 minutes (2026-11-30), as
     # ci.yml's package job; its release link alone may be quiet for 60 (`RELEASE_BUILD_QUIET`).
@@ -162,10 +162,26 @@ jobs:
             !apps/gpui/dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
-      # The Snap Store's KChess, from this job's build (`kchess-snap`, which the release job
-      # attaches); the store publishes it from the published release (snap-publish.yml).
       - if: runner.os == 'Linux'
-        uses: ./.github/actions/snap
+        uses: ./.github/actions/snap-executables
+
+  # The Snap Store's KChess, from the Linux package job's executables (`kchess-snap`, which the
+  # release job attaches), on Ubuntu 24.04, the Snap's core24 base; the store publishes it from the
+  # published release (snap-publish.yml).
+  snap:
+    needs: [validate, package]
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    # The Snap step took 146 s in the package job of main's nightly run of 2026-12-15; this job also
+    # builds Fairy-Stockfish and xtask's program when main has none cached for it.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/xtask
+      - uses: ./.github/actions/snap
 
   # The Mac App Store's KChess: a tag's build goes to App Store Connect (TestFlight), and review
   # follows the published release (app-store-publish.yml). It is no release asset.
@@ -189,7 +205,7 @@ jobs:
       ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
 
   release:
-    needs: [validate, package]
+    needs: [validate, package, snap]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     # Twice the slowest green run: v2026.11.9's, 6 minutes (2026-11-22).
