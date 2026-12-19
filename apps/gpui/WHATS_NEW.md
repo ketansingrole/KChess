@@ -9,6 +9,14 @@ summary written there before it runs, as the new version and its date.
 
 ## Unreleased
 
+## 2026.12.2 (2026-12-19)
+
+A small release for Linux, where KChess could open a black window on computers without a graphics card.
+
+### Fixed
+
+- On Linux computers that draw without a graphics card, such as many virtual machines and remote desktops, the KChess window now shows the app instead of staying black.
+
 ## 2026.12.1 (2026-12-16)
 
 KChess for Linux now runs on more computers: the AppImage and .deb work back to Ubuntu 22.04 and Debian 12. Delete all data now removes everything and quits, and this release fixes several smaller problems.
