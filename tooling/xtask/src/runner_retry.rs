@@ -43,12 +43,12 @@ const JOBS: &str = r#".jobs[] | [.id, .name, (.conclusion // ""), (.runner_name 
 
 pub fn run(args: &[String]) -> Result {
     let [id, attempt] = args else {
-        return Err("runner-retry takes a CI run's id and attempt.".into());
+        return Err("runner-retry takes a run's id and attempt.".into());
     };
     let number = |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
     if !number(id) || !number(attempt) {
         return Err(format!(
-            "runner-retry takes a CI run's id and attempt, not {id} {attempt}."
+            "runner-retry takes a run's id and attempt, not {id} {attempt}."
         ));
     }
     let gh = |args: &[&str]| output("gh", args);
@@ -508,6 +508,88 @@ mod tests {
             day % 3600 / 60,
             day % 60
         )
+    }
+
+    fn retry_publish_submit(runner: &str, steps: usize) -> (String, Vec<String>) {
+        let sent: RefCell<Vec<String>> = RefCell::new(Vec::new());
+        let gh = |args: &[&str]| -> Result<String> {
+            sent.borrow_mut().push(args.join(" "));
+            let path = args.iter().find(|arg| arg.starts_with("repos/"));
+            Ok(match path {
+                Some(path) if path.ends_with("/actions/runs/49894388731") => {
+                    "release\tv2026.12.1\tcompleted\tfailure\t1\towner/repo\t3fda907\t\
+                     2026-12-16T20:14:32Z\t2026-12-16T20:29:43Z\t\n"
+                        .into()
+                }
+                Some(path) if path.contains("/attempts/1/jobs") => {
+                    format!("153763602979\tsubmit\tcancelled\t{runner}\t{steps}\n")
+                }
+                Some(path) if path.ends_with("/annotations") => format!(
+                    "The job {NOT_ACQUIRED} of type hosted even after multiple attempts\n\
+                     Due to capacity constraints, jobs targeting macOS arm64 runners may \
+                     experience longer queue times.\n"
+                ),
+                Some(path) if path.ends_with("/attempts/1") => {
+                    "owner\t2026-12-16T20:14:32Z\n".into()
+                }
+                _ => String::new(),
+            })
+        };
+        let now = || unix_seconds("2026-12-16T20:30:00Z").unwrap();
+        let wait = |_: Duration| false;
+        let clock = Clock {
+            unix_now: &now,
+            wait_unless_past_deadline: &wait,
+        };
+        let said = retry("owner/repo", "49894388731", "1", &gh, &clock).unwrap();
+        (said, sent.into_inner())
+    }
+
+    #[test]
+    fn an_app_store_publish_github_found_no_runner_for_runs_again() {
+        let (said, sent) = retry_publish_submit("", 0);
+        assert_eq!(
+            said,
+            "Run 49894388731 (release on v2026.12.1) failed only for want of a runner: its failed \
+             jobs run again."
+        );
+        assert!(sent.contains(&"run rerun 49894388731 --failed --repo owner/repo".to_string()));
+    }
+
+    #[test]
+    fn runner_retry_follows_the_app_store_publish_by_its_name() {
+        let workflow = |file: &str| {
+            std::fs::read_to_string(crate::util::root().join(".github/workflows").join(file))
+                .unwrap()
+        };
+        let publish = workflow("app-store-publish.yml");
+        let name = publish
+            .lines()
+            .find_map(|line| line.strip_prefix("name: "))
+            .expect("the App Store publish workflow has a name");
+        let followed = workflow("runner-retry.yml")
+            .lines()
+            .find_map(|line| line.trim().strip_prefix("workflows: ["))
+            .and_then(|list| list.strip_suffix(']'))
+            .expect("Runner retry lists the workflows it follows")
+            .split(", ")
+            .map(str::to_string)
+            .collect::<Vec<_>>();
+        assert!(followed.contains(&"CI".to_string()));
+        assert!(followed.contains(&name.to_string()), "{followed:?}");
+    }
+
+    #[test]
+    fn an_app_store_publish_cancelled_after_it_started_is_left_as_it_is() {
+        for (runner, steps) in [("GitHub Actions 1000123", 0), ("", 3)] {
+            let (said, sent) = retry_publish_submit(runner, steps);
+            assert_eq!(
+                said,
+                "Run 49894388731 (release on v2026.12.1) stays as it is: submit was cancelled \
+                 after it started."
+            );
+            assert!(!sent.iter().any(|args| args.starts_with("run rerun")));
+        }
     }
 
     #[test]
