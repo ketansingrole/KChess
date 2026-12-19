@@ -13,7 +13,11 @@ never reached TestFlight or App Review.
 
 ## Decision
 `store-notes` (run by `.github/workflows/app-store-publish.yml`) turns the notes into plain text:
-no Markdown headings, emphasis, code or link targets, and each symbol with a plain look-alike
+only the summary and the Added, Changed and Fixed items, read as the app reads them
+(`kchess_delta::notes::Section`), so the contributor credits, the HTML comment and the Full
+Changelog link GitHub's generated notes add stay on the GitHub release (App Store Connect refused
+2026.12.1's notes for that comment on 2026-12-19); no Markdown headings, emphasis, code or link
+targets, and each symbol with a plain look-alike
 (✕, ✖ and ✗ become ×) replaced by it. Any other refused character fails the command, naming it and
 where to fix it. The refused characters are Miscellaneous Symbols, Dingbats and Miscellaneous
 Symbols and Arrows (U+2600–U+27BF, U+2B00–U+2BFF), emoji and other pictographs
@@ -27,7 +31,8 @@ refuse is rewritten before the release rather than found when it is published.
 A new symbol the notes need either gains a plain look-alike in `PLAIN_LOOK_ALIKES` or is written
 in words. `every_section_of_whats_new_goes_to_the_store` runs every section of the notes,
 published or not, through the conversion, and `a_close_button_symbol_becomes_a_plain_cross`
-holds the 2026.11.7 failure. Widening the refused ranges can fail a release that the store would
+holds the 2026.11.7 failure, and `githubs_generated_credits_and_footer_stay_off_the_store` the
+2026.12.1 one. Widening the refused ranges can fail a release that the store would
 have taken; narrowing them lets a refusal reach publishing again.
 
 ## Where

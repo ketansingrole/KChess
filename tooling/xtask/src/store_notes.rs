@@ -13,16 +13,33 @@ fn app_store_connect_refuses(c: char) -> bool {
 }
 
 pub fn plain(notes: &str) -> Result<String> {
-    let mut lines = Vec::new();
-    for line in notes.lines() {
-        let line = match line.strip_prefix('#') {
-            Some(heading) => heading.trim_start_matches('#').trim_start(),
-            None => line,
-        };
-        lines.push(kchess_delta::notes::plain(line));
+    let section = kchess_delta::notes::Section {
+        version: "",
+        date: None,
+        lines: notes.lines().collect(),
+    };
+    let mut blocks: Vec<String> = section.summary().into_iter().collect();
+    let mut group = None;
+    let mut list: Vec<String> = Vec::new();
+    for item in section.items() {
+        if list.is_empty() || item.kind != group {
+            if !list.is_empty() {
+                blocks.push(list.join("\n"));
+                list.clear();
+            }
+            blocks.extend(item.kind.map(|kind| kind.heading().to_string()));
+            group = item.kind;
+        }
+        list.push(match item.title {
+            Some(title) => format!("- {title}: {}", item.text),
+            None => format!("- {}", item.text),
+        });
     }
-    let text: String = lines
-        .join("\n")
+    if !list.is_empty() {
+        blocks.push(list.join("\n"));
+    }
+    let text: String = blocks
+        .join("\n\n")
         .trim()
         .chars()
         .map(|c| {
@@ -69,6 +86,29 @@ mod tests {
         assert_eq!(
             plain(notes).unwrap(),
             "- Settings in a window of its own: Close it with × or Escape."
+        );
+    }
+
+    #[test]
+    fn githubs_generated_credits_and_footer_stay_off_the_store() {
+        let release = "KChess for Linux now runs on more computers.\n\n\
+             ### Changed\n\n\
+             - The search box now stays at the middle of the window.\n\n\
+             ### Fixed\n\n\
+             - Leaving Watch now cancels pending checks.\n\n\
+             ## What's Changed\n\
+             * Add themes by @someone in https://github.com/o/r/pull/1\n\n\
+             ## New Contributors\n\
+             * @someone made their first contribution in https://github.com/o/r/pull/1\n\n\
+             <!-- Release notes generated using configuration in .github/release.yml at v2026.12.1 -->\n\n\n\n\
+             **Full Changelog**: https://github.com/o/r/compare/v2026.12.0...v2026.12.1";
+        assert_eq!(
+            plain(release).unwrap(),
+            "KChess for Linux now runs on more computers.\n\n\
+             Changed\n\n\
+             - The search box now stays at the middle of the window.\n\n\
+             Fixed\n\n\
+             - Leaving Watch now cancels pending checks."
         );
     }
 
