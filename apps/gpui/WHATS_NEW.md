@@ -5,7 +5,9 @@ Settings → Updates → What's new; the GitHub release and the App Store use th
 players, not developers. The next release's items are not written
 here: each is a file of its own in `whats-new/` (its README says how), so pull requests never
 edit the same lines. `cargo xtask release-version` writes them under Unreleased below, with the
-summary written there before it runs, as the new version and its date.
+summary written there before it runs, as the new version and its date. An item ending in a
+tag such as *(Linux)* is shown only on those platforms, and a paragraph that starts with "Mac App
+Store:" is the store's summary in place of the shared one.
 
 ## Unreleased
 

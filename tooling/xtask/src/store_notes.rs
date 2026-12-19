@@ -1,4 +1,5 @@
 use crate::util::Result;
+use kchess_delta::notes::{Platform, STORE_SUMMARY, Section};
 
 const APP_STORE_CONNECT_MOST_CHARACTERS: usize = 4000;
 
@@ -13,15 +14,17 @@ fn app_store_connect_refuses(c: char) -> bool {
 }
 
 pub fn plain(notes: &str) -> Result<String> {
-    let section = kchess_delta::notes::Section {
+    let section = Section {
         version: "",
         date: None,
         lines: notes.lines().collect(),
     };
-    let mut blocks: Vec<String> = section.summary().into_iter().collect();
+    let mut blocks: Vec<String> = section.store_summary().into_iter().collect();
     let mut group = None;
     let mut list: Vec<String> = Vec::new();
-    for item in section.items() {
+    let mut items = section.items_on(Platform::Mac);
+    items.sort_by_key(|item| item.kind.map(|kind| kind.rank()));
+    for item in items {
         if list.is_empty() || item.kind != group {
             if !list.is_empty() {
                 blocks.push(list.join("\n"));
@@ -68,6 +71,25 @@ pub fn plain(notes: &str) -> Result<String> {
         .collect())
 }
 
+pub fn summary_for_the_store(section: &Section) -> Result {
+    if section.has_store_summary() {
+        return Ok(());
+    }
+    let summary = section.summary().unwrap_or_default();
+    let words: Vec<&str> = summary.split(|c: char| !c.is_alphanumeric()).collect();
+    let names = |names: &[&str]| words.iter().any(|word| names.contains(word));
+    if names(&["Linux", "Windows"]) && !names(&["macOS", "Mac"]) {
+        return Err(format!(
+            "The {} summary in {} is about Linux or Windows, and the Mac App Store's What's New \
+             must describe the Mac app. Add a paragraph that starts with \"{STORE_SUMMARY}\" \
+             for the store, then run it again.",
+            section.version,
+            kchess_delta::notes::FILE
+        ));
+    }
+    Ok(())
+}
+
 pub fn run(args: &[String]) -> Result {
     let [input, output] = args else {
         return Err("store-notes needs the notes file and the file to write.".into());
@@ -110,6 +132,58 @@ mod tests {
              Fixed\n\n\
              - Leaving Watch now cancels pending checks."
         );
+    }
+
+    #[test]
+    fn the_store_hears_only_of_the_mac_app() {
+        let release = "KChess for Linux now runs on more computers.\n\n\
+             Mac App Store: Delete all data now removes everything and quits.\n\n\
+             ### Changed\n\n\
+             - The search box now stays at the middle of the window.\n\n\
+             ### Fixed\n\n\
+             - The AppImage now runs on older Linux versions. *(Linux)*\n\
+             - Leaving Watch now cancels pending checks.\n\
+             - The installer asks where to install. *(Linux, Windows)*\n\n\
+             ### Changed\n\n\
+             - The menu bar now names every window. *(macOS)*";
+        assert_eq!(
+            plain(release).unwrap(),
+            "Delete all data now removes everything and quits.\n\n\
+             Changed\n\n\
+             - The search box now stays at the middle of the window.\n\
+             - The menu bar now names every window.\n\n\
+             Fixed\n\n\
+             - Leaving Watch now cancels pending checks."
+        );
+    }
+
+    #[test]
+    fn notes_with_nothing_for_the_mac_say_improvements_and_fixes() {
+        let release = "### Fixed\n\n- The AppImage runs on older Linux versions. *(Linux)*";
+        assert_eq!(plain(release).unwrap(), "Improvements and fixes.");
+    }
+
+    #[test]
+    fn a_summary_only_about_linux_needs_one_for_the_store() {
+        fn section(summary: &str) -> Section<'_> {
+            Section {
+                version: "2026.12.2",
+                date: None,
+                lines: summary.lines().collect(),
+            }
+        }
+        assert!(
+            summary_for_the_store(&section("KChess for Linux now runs on more computers."))
+                .is_err()
+        );
+        for fine in [
+            "KChess for Linux now runs on more computers.\n\nMac App Store: Delete all data \
+             removes everything.",
+            "KChess on Linux and macOS starts faster.",
+            "Insights shows the tactics you miss.",
+        ] {
+            assert_eq!(summary_for_the_store(&section(fine)), Ok(()), "{fine}");
+        }
     }
 
     #[test]
