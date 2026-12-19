@@ -5,6 +5,7 @@ use kchess_hack as _;
 mod app;
 mod app_icon;
 mod bench;
+mod beta_guard;
 #[cfg(test)]
 mod boundaries;
 mod calls_corpus;
@@ -293,6 +294,14 @@ const COMMANDS: &[Command] = &[
                 "sums needs the folder of the release's files.",
             )?)
         },
+    },
+    Command {
+        name: "testflight-has",
+        forms: &[(
+            "<groups.json> <group>",
+            "Print the group if asc's answer has the build in it already (App Store CI)",
+        )],
+        run: beta_guard::run,
     },
     Command {
         name: "app-store-review",
