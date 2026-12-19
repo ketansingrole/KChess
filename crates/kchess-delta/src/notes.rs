@@ -30,24 +30,115 @@ impl Kind {
             .into_iter()
             .find(|kind| kind.heading().eq_ignore_ascii_case(heading.trim()))
     }
+
+    pub fn rank(self) -> usize {
+        match self {
+            Kind::Added => 0,
+            Kind::Changed => 1,
+            Kind::Fixed => 2,
+        }
+    }
 }
 
-pub(crate) fn next_item(name: &str, text: &str) -> Result<(Kind, String), String> {
-    let kind = name
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Platform {
+    Mac,
+    Windows,
+    Linux,
+}
+
+impl Platform {
+    pub const ALL: [Platform; 3] = [Platform::Mac, Platform::Windows, Platform::Linux];
+
+    pub const RUNNING: Platform = if cfg!(target_os = "macos") {
+        Platform::Mac
+    } else if cfg!(target_os = "windows") {
+        Platform::Windows
+    } else {
+        Platform::Linux
+    };
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Platform::Mac => "macOS",
+            Platform::Windows => "Windows",
+            Platform::Linux => "Linux",
+        }
+    }
+
+    fn named(name: &str) -> Option<Platform> {
+        Platform::ALL
+            .into_iter()
+            .find(|platform| platform.name() == name.trim())
+    }
+
+    fn of_word(word: &str) -> Option<Platform> {
+        Platform::ALL
+            .into_iter()
+            .find(|platform| platform.name().to_lowercase() == word)
+    }
+}
+
+pub const STORE_SUMMARY: &str = "Mac App Store:";
+
+const PLATFORM_WORDS: &str = "macos, windows or linux";
+
+fn tag(platforms: &[Platform]) -> String {
+    let names: Vec<&str> = platforms.iter().map(|platform| platform.name()).collect();
+    format!("*({})*", names.join(", "))
+}
+
+fn split_tag(text: &str) -> Option<(&str, Result<Vec<Platform>, &str>)> {
+    let (text, names) = text.trim_end().strip_suffix(")*")?.rsplit_once(" *(")?;
+    let platforms = names
+        .split(',')
+        .map(|name| Platform::named(name).ok_or(name.trim()))
+        .collect();
+    Some((text.trim_end(), platforms))
+}
+
+fn next_platforms(name: &str) -> Result<(Kind, Vec<Platform>), String> {
+    let named = || {
+        format!(
+            "{NEXT}/{name} should be named <name>.added.md, <name>.changed.md or \
+             <name>.fixed.md, the name without dots."
+        )
+    };
+    let words: Vec<&str> = name
         .strip_suffix(".md")
-        .and_then(|stem| stem.rsplit_once('.'))
-        .filter(|(stem, _)| !stem.is_empty())
-        .and_then(|(_, group)| {
-            Kind::ALL
-                .into_iter()
-                .find(|kind| kind.heading().to_lowercase() == group)
-        })
-        .ok_or_else(|| {
+        .unwrap_or(name)
+        .split('.')
+        .collect();
+    let [first, middle @ .., group] = words.as_slice() else {
+        return Err(named());
+    };
+    let kind = Kind::ALL
+        .into_iter()
+        .find(|kind| kind.heading().to_lowercase() == *group)
+        .filter(|_| !first.is_empty() && name.ends_with(".md"))
+        .ok_or_else(named)?;
+    let mut platforms = Vec::new();
+    for word in middle {
+        let platform = Platform::of_word(word).ok_or_else(|| {
             format!(
-                "{NEXT}/{name} should be named <name>.added.md, <name>.changed.md or \
-                 <name>.fixed.md."
+                "{NEXT}/{name} names \"{word}\" before its group: only {PLATFORM_WORDS} go \
+                 there, one for each platform the item is for (<name>.linux.fixed.md), and \
+                 the name has no dots."
             )
         })?;
+        platforms.push(platform);
+    }
+    Ok((
+        kind,
+        Platform::ALL
+            .into_iter()
+            .filter(|platform| platforms.contains(platform))
+            .collect(),
+    ))
+}
+
+fn next_item(name: &str, text: &str) -> Result<(Kind, String), String> {
+    let (kind, platforms) = next_platforms(name)?;
     let lines: Vec<&str> = text
         .lines()
         .map(str::trim)
@@ -68,7 +159,10 @@ pub(crate) fn next_item(name: &str, text: &str) -> Result<(Kind, String), String
     }
     let sentence = lines.join(" ");
     let sentence = sentence.strip_prefix("- ").unwrap_or(&sentence);
-    Ok((kind, format!("- {sentence}")))
+    if platforms.is_empty() {
+        return Ok((kind, format!("- {sentence}")));
+    }
+    Ok((kind, format!("- {sentence} {}", tag(&platforms))))
 }
 
 pub fn with_next(notes: &str, next: &[(&str, &str)]) -> Result<String, Vec<String>> {
@@ -188,11 +282,16 @@ pub struct Section<'a> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Item {
     pub kind: Option<Kind>,
+    pub platforms: Vec<Platform>,
     pub title: Option<String>,
     pub text: String,
 }
 
 impl Item {
+    pub fn is_on(&self, platform: Platform) -> bool {
+        self.platforms.is_empty() || self.platforms.contains(&platform)
+    }
+
     pub(crate) fn length(&self) -> usize {
         self.title.as_deref().unwrap_or_default().chars().count() + self.text.chars().count()
     }
@@ -234,6 +333,41 @@ impl Section<'_> {
     }
 
     pub fn summary(&self) -> Option<String> {
+        let paragraphs: Vec<String> = self
+            .paragraphs()
+            .into_iter()
+            .filter(|paragraph| !paragraph.starts_with(STORE_SUMMARY))
+            .collect();
+        (!paragraphs.is_empty()).then(|| paragraphs.join("\n\n"))
+    }
+
+    pub fn store_summary(&self) -> Option<String> {
+        let own: Vec<String> = self
+            .paragraphs()
+            .into_iter()
+            .filter_map(|paragraph| {
+                Some(
+                    paragraph
+                        .strip_prefix(STORE_SUMMARY)?
+                        .trim_start()
+                        .to_string(),
+                )
+            })
+            .filter(|paragraph| !paragraph.is_empty())
+            .collect();
+        if own.is_empty() {
+            return self.summary();
+        }
+        Some(own.join("\n\n"))
+    }
+
+    pub fn has_store_summary(&self) -> bool {
+        self.paragraphs()
+            .iter()
+            .any(|paragraph| paragraph.starts_with(STORE_SUMMARY))
+    }
+
+    fn paragraphs(&self) -> Vec<String> {
         let mut paragraphs: Vec<String> = Vec::new();
         let mut open = false;
         for line in &self.lines {
@@ -251,7 +385,7 @@ impl Section<'_> {
                 open = true;
             }
         }
-        (!paragraphs.is_empty()).then(|| paragraphs.join("\n\n"))
+        paragraphs
     }
 
     pub fn grouped(&self) -> bool {
@@ -286,7 +420,23 @@ impl Section<'_> {
                 item.text.push_str(&plain(trimmed));
             }
         }
+        for item in &mut items {
+            if let Some((text, Ok(platforms))) = split_tag(&item.text) {
+                item.text = text.to_string();
+                item.platforms = Platform::ALL
+                    .into_iter()
+                    .filter(|platform| platforms.contains(platform))
+                    .collect();
+            }
+        }
         items
+    }
+
+    pub fn items_on(&self, platform: Platform) -> Vec<Item> {
+        self.items()
+            .into_iter()
+            .filter(|item| item.is_on(platform))
+            .collect()
     }
 }
 
@@ -297,12 +447,14 @@ fn item_of(text: &str) -> Item {
         let text = text.trim_start_matches([':', '.']).trim();
         return Item {
             kind: None,
+            platforms: Vec::new(),
             title: Some(plain(title.trim_end_matches(':'))),
             text: plain(text),
         };
     }
     Item {
         kind: None,
+        platforms: Vec::new(),
         title: None,
         text: plain(text),
     }
@@ -336,8 +488,10 @@ pub fn problems(text: &str) -> Vec<String> {
     let mut problems = Vec::new();
     let mut previous: Option<Version> = None;
     for section in sections(text) {
-        if let Some(summary) = section.summary()
-            && summary.chars().count() > MAX_SUMMARY
+        if [section.summary(), section.store_summary()]
+            .into_iter()
+            .flatten()
+            .any(|summary| summary.chars().count() > MAX_SUMMARY)
         {
             problems.push(format!(
                 "{} has a summary over {MAX_SUMMARY} characters: say in a few sentences what the \
@@ -356,6 +510,13 @@ pub fn problems(text: &str) -> Vec<String> {
             if grouped && item.kind.is_none() {
                 problems.push(format!(
                     "{} has an item outside Added, Changed and Fixed: {}",
+                    section.version, item.text
+                ));
+            }
+            if let Some((_, Err(name))) = split_tag(&item.text) {
+                problems.push(format!(
+                    "{} has an item for \"{name}\": tag it for macOS, Windows or Linux, as \
+                     *(Linux)* or *(Linux, Windows)*. {}",
                     section.version, item.text
                 ));
             }
@@ -395,4 +556,127 @@ pub fn problems(text: &str) -> Vec<String> {
         previous = Some(release);
     }
     problems
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NOTES: &str = "# What's new\n\n## Unreleased\n\nA summary.\n\n## 2026.12.1 (2026-12-16)\n\n\
+                         ### Fixed\n\n- Something fixed.\n";
+
+    fn texts(items: Vec<Item>) -> Vec<String> {
+        items.into_iter().map(|item| item.text).collect()
+    }
+
+    #[test]
+    fn an_item_files_platforms_become_its_tag() {
+        let next = [
+            ("fonts.linux.fixed.md", "Game pictures show their text."),
+            ("watch.fixed.md", "Leaving Watch cancels checks."),
+            (
+                "installer.windows.linux.fixed.md",
+                "The installer asks where.",
+            ),
+            ("menu.macos.changed.md", "The menu bar names every window."),
+        ];
+        let notes = with_next(NOTES, &next).unwrap();
+        let unreleased = section(&notes, UNRELEASED).unwrap();
+        assert_eq!(
+            unreleased.body(),
+            "A summary.\n\n\
+             ### Changed\n\n- The menu bar names every window. *(macOS)*\n\n\
+             ### Fixed\n\n- Game pictures show their text. *(Linux)*\n\
+             - The installer asks where. *(Windows, Linux)*\n\
+             - Leaving Watch cancels checks."
+        );
+        assert_eq!(problems(&notes), Vec::<String>::new());
+        assert_eq!(
+            unreleased.items()[2].platforms,
+            [Platform::Windows, Platform::Linux]
+        );
+        assert_eq!(
+            texts(unreleased.items_on(Platform::Mac)),
+            [
+                "The menu bar names every window.",
+                "Leaving Watch cancels checks."
+            ]
+        );
+        assert_eq!(
+            texts(unreleased.items_on(Platform::Linux)),
+            [
+                "Game pictures show their text.",
+                "The installer asks where.",
+                "Leaving Watch cancels checks."
+            ]
+        );
+    }
+
+    #[test]
+    fn a_misspelt_platform_is_refused_rather_than_named() {
+        let refused = with_next(NOTES, &[("fonts.linx.fixed.md", "Text.")]).unwrap_err();
+        assert_eq!(refused.len(), 1);
+        assert!(
+            refused[0].contains("\"linx\"") && refused[0].contains(PLATFORM_WORDS),
+            "{refused:?}"
+        );
+        for name in [
+            "fonts.mac.fixed.md",
+            "fonts.linux.md",
+            "old.fonts.linux.fixed.md",
+            ".linux.fixed.md",
+            "fonts.fixed.txt",
+        ] {
+            let refused = with_next(NOTES, &[(name, "Text.")]);
+            assert_eq!(
+                refused.as_ref().map_err(Vec::len),
+                Err(1),
+                "{name}: {refused:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_tag_for_an_unknown_platform_is_a_problem() {
+        let notes = "## 2026.12.1 (2026-12-16)\n\nA summary.\n\n\
+                     ### Fixed\n\n- Something fixed. *(Linux, BeOS)*\n";
+        assert_eq!(
+            problems(notes),
+            [
+                "2026.12.1 has an item for \"BeOS\": tag it for macOS, Windows or Linux, as \
+              *(Linux)* or *(Linux, Windows)*. Something fixed. *(Linux, BeOS)*"
+            ]
+        );
+    }
+
+    #[test]
+    fn the_stores_own_summary_replaces_the_shared_one_only_there() {
+        let notes = "## 2026.12.1 (2026-12-16)\n\n\
+                     KChess for Linux runs on more computers.\n\n\
+                     **Mac App Store:** Delete all data\nremoves everything.\n\n\
+                     ### Fixed\n\n- Something fixed.\n";
+        let release = section(notes, "2026.12.1").unwrap();
+        assert!(release.has_store_summary());
+        assert_eq!(
+            release.summary().as_deref(),
+            Some("KChess for Linux runs on more computers.")
+        );
+        assert_eq!(
+            release.store_summary().as_deref(),
+            Some("Delete all data removes everything.")
+        );
+        let shared = section(NOTES, UNRELEASED).unwrap();
+        assert!(!shared.has_store_summary());
+        assert_eq!(shared.store_summary(), shared.summary());
+    }
+
+    #[test]
+    fn the_summary_limit_holds_for_the_stores_summary_too() {
+        let long = "word ".repeat(85);
+        let notes = format!(
+            "## 2026.12.1 (2026-12-16)\n\nA summary.\n\nMac App Store: {long}\n\n\
+             ### Fixed\n\n- Something fixed.\n"
+        );
+        assert_eq!(problems(&notes).len(), 1, "{:?}", problems(&notes));
+    }
 }

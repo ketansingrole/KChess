@@ -53,6 +53,9 @@ pub fn date_notes(notes: &str, version: &str, date: &str) -> Result<String> {
              what this release is about, then run release-version again."
         ));
     }
+    if let Some(section) = notes::section(notes, UNRELEASED) {
+        crate::store_notes::summary_for_the_store(&section)?;
+    }
     if notes::section(notes, version).is_some() {
         return Err(format!("{NOTES} already has a section for {version}."));
     }
