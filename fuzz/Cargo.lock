@@ -1080,7 +1080,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-contracts"
-version = "2026.12.1"
+version = "2026.12.2"
 dependencies = [
  "kchess-domain",
  "kchess-hack",
@@ -1091,7 +1091,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-domain"
-version = "2026.12.1"
+version = "2026.12.2"
 dependencies = [
  "fluent-bundle",
  "kchess-hack",
@@ -1200,7 +1200,7 @@ dependencies = [
 
 [[package]]
 name = "kchess-readers"
-version = "2026.12.1"
+version = "2026.12.2"
 dependencies = [
  "kchess-contracts",
  "kchess-domain",
