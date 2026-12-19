@@ -89,11 +89,23 @@ jobs:
           build_id="$(asc builds info --app "$ASC_APP_ID" --build-number "$version" --platform MAC_OS --output json \
             | python3 -c 'import json, sys; print(json.load(sys.stdin)["data"]["id"])')"
           test -n "$build_id" || { echo "::error::App Store Connect has no build $version; rerun the tag's App Store build."; exit 1; }
+          asc builds groups list --build-id "$build_id" --output json > "$RUNNER_TEMP/groups.json"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "id=$build_id" >> "$GITHUB_OUTPUT"
+      # A rerun finds the build in the group already, and asc refuses to notify its testers twice.
+      - name: Leave a build already in the beta alone
+        id: beta
+        env:
+          VERSION: ${{ steps.build.outputs.version }}
+        run: |
+          if [ -n "$(cargo xtask testflight-has "$RUNNER_TEMP/groups.json" "Public Beta")" ]; then
+            echo "::notice::Build $VERSION is in the Public Beta already."
+            echo "done=true" >> "$GITHUB_OUTPUT"
+          fi
       # Every published release goes to the public TestFlight group (its link is on the site),
       # whatever App Review is doing: beta review is separate and never restarts it.
       - name: Send to the public TestFlight beta
+        if: steps.beta.outputs.done != 'true'
         env:
           BUILD_ID: ${{ steps.build.outputs.id }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
