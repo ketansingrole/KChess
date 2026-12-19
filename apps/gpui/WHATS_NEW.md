@@ -22,9 +22,9 @@ KChess for Linux now runs on more computers: the AppImage and .deb work back to 
 ### Fixed
 
 - Starting a live game stops analysis without sending the last suggested moves again.
-- The Linux AppImage and .deb now run on older Linux versions, back to Ubuntu 22.04 and Debian 12, and the AppImage starts on computers without the X11 keyboard library.
+- The Linux AppImage and .deb now run on older Linux versions, back to Ubuntu 22.04 and Debian 12, and the AppImage starts on computers without the X11 keyboard library. *(Linux)*
 - Delete all data now also deletes the database from earlier versions, so your accounts and games no longer come back when KChess next starts, and it quits straight away.
-- On Linux computers without Arial or Times New Roman, the sideways clock and the names and counts in game pictures now show their text.
+- On Linux computers without Arial or Times New Roman, the sideways clock and the names and counts in game pictures now show their text. *(Linux)*
 - If saving a game review fails, the game and its previous review now stay together.
 - Opening Settings uses less memory when showing board and piece previews.
 - Leaving Watch now cancels pending checks for which players are online.
