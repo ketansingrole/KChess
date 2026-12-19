@@ -128,6 +128,14 @@ The app's end-to-end tests draw as the window does (cached views reused), and
 `e2e::screens` checks that every page drawn again from its cached frame is pixel for pixel the
 picture drawn afresh. `e2e::shell::tab_and_shift_tab_walk_the_same_controls` checks the tab order.
 
+## The background a window opens with
+
+`WindowParams::window_background` (`src/platform.rs`, set in `src/window.rs`) hands the platform
+the `WindowOptions::window_background` a window opens with. Upstream sets it only after the
+window exists (`set_background_appearance`), too late for the X11 backend, which picks the
+window's visual when it creates it: with it, an opaque window gets an opaque visual
+(`vendor/gpui_platform_linux/KCHESS-PATCH.md`).
+
 ## Upgrading GPUI
 
 Copy the new release's `src`, `build.rs`, `resources`, `README.md`, `LICENSE-APACHE` and
