@@ -18,5 +18,22 @@ no-op, so a window at 200% could be dragged down to the size it opened with. The
   applied by the compositor at the next commit. A window without an `xdg_toplevel` (a layer
   surface or a popup) is left alone.
 
+## What the patch does: an opaque window on the screen's own visual
+
+The published X11 backend opens every window on a 32-bit visual with an alpha channel when the
+X server offers one, so that a window can turn transparent later. Mesa's software Vulkan (no GPU,
+or no DRI3: Xvfb, VNC, xrdp, many virtual machines) sends each frame to the X server with
+`xcb_put_image` at depth 24 in Mesa 23 (Ubuntu 22.04, Debian 12), which a 32-bit window refuses
+with `BadMatch`: every frame is drawn and lost, and the window stays black, or invisible under a
+compositing manager. The AppImage catalog's test found it so. Newer Mesa sends the window's own
+depth.
+
+The patch (`window_visual` in `src/linux/x11/window.rs`) opens a window on the screen's own visual
+unless it asks for a transparent or blurred background when it opens
+(`WindowParams::window_background`, `vendor/gpui/KCHESS-PATCH.md`). KChess's windows are opaque.
+A window opened opaque and made transparent later stays opaque on X11. CI reads the window back
+from Xvfb and fails if it shows one colour (`.github/workflows/ci.yml`).
+
 `rg "KChess patch" vendor/gpui_platform_linux` lists the changed lines. When GPUI is updated, take the
-new release's crate and apply them again, unless its Linux backend has learned `set_min_size`.
+new release's crate and apply them again, unless its Linux backend has learned `set_min_size`,
+or opens opaque windows on an opaque visual.

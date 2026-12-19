@@ -2988,6 +2988,10 @@ pub struct WindowParams {
 
     pub window_min_size: Option<Size<Pixels>>,
 
+    /// KChess patch: the background asked for when the window opens, so the X11 backend opens
+    /// an opaque window on an opaque visual.
+    pub window_background: WindowBackgroundAppearance,
+
     #[cfg(target_os = "macos")]
     pub tabbing_identifier: Option<String>,
 

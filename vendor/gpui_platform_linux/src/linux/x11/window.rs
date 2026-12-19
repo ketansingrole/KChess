@@ -226,6 +226,20 @@ fn find_visuals(xcb: &XCBConnection, screen_index: usize) -> VisualSet {
     set
 }
 
+// KChess patch: an opaque window keeps the screen's own visual (`KCHESS-PATCH.md`).
+fn window_visual(visual_set: &VisualSet, background: WindowBackgroundAppearance) -> Visual {
+    if background == WindowBackgroundAppearance::Opaque {
+        return visual_set.inherit;
+    }
+    match visual_set.transparent {
+        Some(visual) => visual,
+        None => {
+            log::warn!("Unable to find a transparent visual",);
+            visual_set.inherit
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 struct RawWindow {
     connection: *mut c_void,
@@ -490,13 +504,7 @@ impl X11WindowState {
 
         let visual_set = find_visuals(xcb, x_screen_index);
 
-        let visual = match visual_set.transparent {
-            Some(visual) => visual,
-            None => {
-                log::warn!("Unable to find a transparent visual",);
-                visual_set.inherit
-            }
-        };
+        let visual = window_visual(&visual_set, params.window_background);
         log::info!("Using {:?}", visual);
 
         let colormap = if visual.colormap != 0 {
