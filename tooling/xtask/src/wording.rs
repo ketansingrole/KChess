@@ -69,7 +69,8 @@ fn item_problems(name: &str, text: &str) -> Vec<String> {
     if !GROUPS.iter().any(|group| name.ends_with(group)) {
         found.push(format!(
             "{name}: name it <name>.added.md (something you can do now), .changed.md (works \
-             differently or better) or .fixed.md (went wrong and no longer does)"
+             differently or better) or .fixed.md (went wrong and no longer does), with .macos, \
+             .windows or .linux before it for each platform the item is only for"
         ));
     }
     if text.is_empty() {

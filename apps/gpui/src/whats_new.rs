@@ -28,11 +28,15 @@ pub(crate) struct Release {
 
 impl Release {
     fn of(section: &kchess_delta::notes::Section) -> Release {
+        Release::on(section, Platform::RUNNING)
+    }
+
+    fn on(section: &kchess_delta::notes::Section, platform: Platform) -> Release {
         Release {
             version: section.version.to_string(),
             date: section.date.map(str::to_string),
             summary: section.summary(),
-            items: section.items(),
+            items: section.items_on(platform),
         }
     }
 
@@ -49,7 +53,7 @@ impl Release {
     }
 }
 
-pub(crate) use kchess_delta::notes::{Item, Kind};
+pub(crate) use kchess_delta::notes::{Item, Kind, Platform};
 
 pub(crate) fn parse(text: &str) -> Vec<Release> {
     kchess_delta::notes::sections(text)
@@ -63,7 +67,7 @@ pub(crate) fn releases_up_to(text: &str, current: &str) -> Vec<Release> {
     let current = parse_version(current);
     let mut releases: Vec<Release> = parse(text)
         .into_iter()
-        .filter(|release| parse_version(&release.version) <= current)
+        .filter(|release| parse_version(&release.version) <= current && !release.is_empty())
         .collect();
     releases.sort_by_key(|release| std::cmp::Reverse(parse_version(&release.version)));
     releases
@@ -386,7 +390,72 @@ fn list(releases: &[Release], palette: &Palette, height: Pixels) -> impl IntoEle
 
 #[cfg(test)]
 mod tests {
-    use super::{NEXT, NOTES, Release, date_label, parse};
+    use super::{NEXT, NOTES, Platform, Release, date_label, parse, releases_up_to};
+
+    const SPLIT: &str = "## 2026.12.2 (2026-12-20)\n\n\
+         KChess for Linux now runs on more computers.\n\n\
+         Mac App Store: Delete all data now removes everything.\n\n\
+         ### Added\n\n\
+         - The installer now asks where to install. *(Windows)*\n\n\
+         ### Fixed\n\n\
+         - Leaving Watch now cancels pending checks.\n\
+         - The AppImage now runs on older Linux versions. *(Linux)*\n\n\
+         ## 2026.12.1 (2026-12-16)\n\n\
+         ### Fixed\n\n\
+         - Game pictures now show their text without Arial. *(Linux)*\n";
+
+    fn shown_on(platform: Platform) -> Release {
+        let section = kchess_delta::notes::section(SPLIT, "2026.12.2").unwrap();
+        Release::on(&section, platform)
+    }
+
+    fn texts(release: &Release) -> Vec<&str> {
+        release
+            .items
+            .iter()
+            .map(|item| item.text.as_str())
+            .collect()
+    }
+
+    #[test]
+    fn each_platform_shows_the_shared_notes_and_its_own() {
+        let mac = shown_on(Platform::Mac);
+        assert_eq!(
+            mac.summary.as_deref(),
+            Some("KChess for Linux now runs on more computers.")
+        );
+        assert_eq!(texts(&mac), ["Leaving Watch now cancels pending checks."]);
+        let linux = shown_on(Platform::Linux);
+        assert_eq!(linux.summary, mac.summary);
+        assert_eq!(
+            texts(&linux),
+            [
+                "Leaving Watch now cancels pending checks.",
+                "The AppImage now runs on older Linux versions."
+            ]
+        );
+        assert_eq!(
+            texts(&shown_on(Platform::Windows)),
+            [
+                "The installer now asks where to install.",
+                "Leaving Watch now cancels pending checks."
+            ]
+        );
+    }
+
+    #[test]
+    fn a_release_with_nothing_for_this_platform_is_not_listed() {
+        let listed: Vec<String> = releases_up_to(SPLIT, "2026.12.2")
+            .into_iter()
+            .map(|release| release.version)
+            .collect();
+        let expected: &[&str] = if Platform::RUNNING == Platform::Linux {
+            &["2026.12.2", "2026.12.1"]
+        } else {
+            &["2026.12.2"]
+        };
+        assert_eq!(listed, expected);
+    }
 
     #[test]
     fn a_releases_contributor_credits_stay_on_its_github_page() {
