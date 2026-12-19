@@ -474,11 +474,30 @@ jobs:
       # nothing. Its own core, not a `kchess-service` the cache may hold from another build; no
       # engine, as the scenario starts none.
       - if: runner.os == 'Linux' && steps.tests.outputs.run == 'true'
-        run: sudo apt-get install -y --no-install-recommends xvfb xauth openbox
+        run: sudo apt-get install -y --no-install-recommends xvfb xauth openbox imagemagick x11-utils
       - if: runner.os == 'Linux' && steps.tests.outputs.run == 'true'
         run: cargo build -p kchess-gpui --locked --features bench --bin KChess
       - if: runner.os == 'Linux' && steps.tests.outputs.run == 'true'
         run: xvfb-run -a -s "-screen 0 2560x1600x24" sh -c 'openbox & cargo xtask bench --build ci=target/debug/KChess --runs 1 --seconds 8 --scenarios window-resize'
+        env:
+          KCHESS_CORE_MODE: embedded
+          KCHESS_ENGINE_PATH: /bin/false
+      # The same build's window read back from the X server, which fails if the screen shows one
+      # colour. Xvfb offers a 32-bit visual and Mesa's software Vulkan draws, as in the AppImage
+      # catalog's test, where the window came out all black: Mesa 23's software path sends every
+      # frame at depth 24, which a 32-bit window refuses (vendor/gpui_platform_linux/KCHESS-PATCH.md).
+      - if: runner.os == 'Linux' && steps.tests.outputs.run == 'true'
+        run: |
+          Xvfb :99 -screen 0 1280x800x24 &
+          export DISPLAY=:99
+          target/debug/KChess &
+          for _ in $(seq 60); do xwininfo -root -tree 2>/dev/null | grep -q '"KChess"' && break; sleep 1; done
+          sleep 5
+          import -window root "$RUNNER_TEMP/window.png"
+          kill %2 %1
+          spread=$(convert "$RUNNER_TEMP/window.png" -format '%[fx:standard_deviation]' info:)
+          echo "The screen's shades spread by $spread"
+          awk -v spread="$spread" 'BEGIN { exit !(spread > 0.02) }' || { echo "::error::KChess's window shows one colour on a screen with a 32-bit visual"; exit 1; }
         env:
           KCHESS_CORE_MODE: embedded
           KCHESS_ENGINE_PATH: /bin/false
