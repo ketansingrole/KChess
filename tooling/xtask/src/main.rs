@@ -187,9 +187,9 @@ const COMMANDS: &[Command] = &[
         name: "runner-retry",
         forms: &[(
             "<run-id> <attempt>",
-            "Try a failed CI run again when its only failures are jobs GitHub found no runner \
-             for: run them again once, or queue a merge queue batch's pull requests again (the \
-             Runner retry workflow)",
+            "Try a failed CI or App Store publish run again when its only failures are jobs \
+             GitHub found no runner for: run them again once, or queue a merge queue batch's \
+             pull requests again (the Runner retry workflow)",
         )],
         run: runner_retry::run,
     },
