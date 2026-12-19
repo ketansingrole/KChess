@@ -386,6 +386,38 @@ mod tests {
     }
 
     #[test]
+    fn every_published_piece_set_count_is_the_catalogs() {
+        let pages = [
+            ("README.md", include_str!("../../../../README.md")),
+            (
+                "site/index.html",
+                include_str!("../../../../site/index.html"),
+            ),
+            (
+                "app-store/listing/en-US.json",
+                include_str!("../../../../app-store/listing/en-US.json"),
+            ),
+        ];
+        for (page, text) in pages {
+            let counts: Vec<usize> = text
+                .split("piece sets")
+                .zip(text.split("piece sets").skip(1))
+                .filter_map(|(before, _)| {
+                    before
+                        .split_whitespace()
+                        .rev()
+                        .take(2)
+                        .find_map(|word| word.parse().ok())
+                })
+                .collect();
+            assert!(!counts.is_empty(), "{page} names no piece set count");
+            for count in counts {
+                assert_eq!(count, piece_sets().len(), "{page}");
+            }
+        }
+    }
+
+    #[test]
     fn settings_previews_fit_in_four_mib_of_decoded_pixels() {
         let mut bytes = 0;
         let mut check = |path: String, side| {
