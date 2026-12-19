@@ -9,11 +9,11 @@ KChess is a free, open-source chess app for macOS, Windows and Linux.
 from the [Mac App Store](https://apps.apple.com/app/kchess/id6830442621) or the
 [Snap Store](https://snapcraft.io/kchess).
 
-![Analysis board reviewing a finished game against Stockfish, with accuracy, inaccuracies, mistakes and blunders for each side](site/screenshots/analysis.jpg)
+![Analysis board reviewing a finished game against Stockfish, with accuracy, inaccuracies, mistakes and blunders for each side](site/screenshots/analysis.webp)
 
 <p>
-  <img src="site/screenshots/puzzles.jpg" alt="Puzzle training with theme, difficulty and side to play" width="49%">
-  <img src="site/screenshots/play.jpg" alt="Lichess tournament schedule with bullet, blitz, rapid and variant arenas" width="49%">
+  <img src="site/screenshots/puzzles.webp" alt="Puzzle training with theme, difficulty and side to play" width="49%">
+  <img src="site/screenshots/play.webp" alt="Lichess tournament schedule with bullet, blitz, rapid and variant arenas" width="49%">
 </p>
 
 - **Play** Stockfish at 12 levels from 800 Elo to full strength, or on Lichess with clocks, challenges, variants and tournaments.
@@ -191,6 +191,8 @@ installer the page links to, and copies the app icon beside the page. The screen
 cargo test -p kchess-gpui e2e::screens::every_screen_with_content -- --ignored` (`content-dark`),
 cropped above the sidebar's Development build badge, with the sidebar toggle and title moved from
 beside the macOS window buttons to the window's left edge, in line with the sidebar's icons.
+They are WebP at quality 85 (`cwebp -q 85 -m 6 -sharp_yuv -metadata none`); `analysis.jpg` stays
+beside them as the link-preview image, because some chat apps and social sites don't show WebP previews.
 
 ## Features
 
