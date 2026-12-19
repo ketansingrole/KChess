@@ -1,4 +1,4 @@
-# 0292. A CI run that failed only for want of a runner is run again, or its merge queue batch queued again
+# 0292. A CI or App Store publish run that failed only for want of a runner is run again, or its merge queue batch queued again
 
 Status: Accepted. Recorded from code comments, 2026-12-10.
 
@@ -8,6 +8,13 @@ annotation "The job was not acquired by Runner of type hosted even after multipl
 2026-12-01 GitHub ran short of macOS runners from 14:00 to 22:30 UTC: 31 macOS jobs never started,
 22 of them in the merge queue, and each of those dequeued its pull requests until someone queued
 them again by hand. Such a job never ran a line of KChess, so trying it again hides nothing.
+
+The wait is GitHub's, not the job's `timeout-minutes`, which counts only once a runner has the job:
+on 2026-12-07 a `gpui (macos-latest)` job with a 60-minute limit ended unstarted after 18 minutes.
+On 2026-12-16 the App Store publish for v2026.12.1 (run 49894388731, `macos-latest`, a 15-minute
+limit) ended the same way after 15 minutes, beside GitHub's notice that macOS arm64 runners were
+short. Nothing reran it, and the release was not sent to App Review for three days. A longer limit
+or another macOS label would not have found it a runner.
 
 The summary job `ci-passed` (`.github/workflows/ci.yml`) fails whenever another job did not pass, so
 it is never itself evidence of what went wrong.
@@ -25,13 +32,15 @@ queued: on #669 and #975 it ignored the command 6 to 13 seconds after and took i
 
 ## Decision
 The Runner retry workflow (`.github/workflows/runner-retry.yml`) runs `cargo xtask runner-retry`
-after each failed CI run. A run counts as failed only for want of a runner when every failed job
+after each failed CI run and each failed "Publish to the App Store" run. The publish's job starts
+again from its first step, and leaves a version already with Apple alone, so running it again
+never restarts a review. A run counts as failed only for want of a runner when every failed job
 but `ci-passed` was cancelled with no runner, no step, and GitHub's "not acquired by Runner"
 annotation; a job's own output cannot fake the first two. Any other failure (a test, a build, a
 timeout, a job cancelled after it started) is left as it is, and so is a run of a fork's code,
 whose `ci.yml` is the fork's own.
 
-- A pull request's or main's run has its failed jobs run again (`gh run rerun --failed`) for as
+- A pull request's, main's or a release's run has its failed jobs run again (`gh run rerun --failed`) for as
   long as GitHub keeps finding no runner, until `RUNNERS_FOR` (six hours) after the last attempt
   that a push or a person started; the command's own attempts, made as `github-actions[bot]`, do
   not count, a person's run again a day later does. Each attempt's end calls the command again, so
@@ -60,8 +69,11 @@ failure is never retried. `SETTLE` must stay above the 83 seconds Mergify was me
 test `a_queue_comment_mergify_ignores_for_its_earlier_command_is_sent_again_once_it_settles` holds
 it. `PATIENCE` must stay below the job's timeout. Renaming `ci-passed`, the merge queue branch
 prefix, the `hold` label or Mergify's command restrictions means changing this command too.
+`workflow_run` follows a workflow by its name, so renaming the publish workflow means renaming it
+in Runner retry; `runner_retry_follows_the_app_store_publish_by_its_name` holds it.
 
 ## Where
 - `tooling/xtask/src/runner_retry.rs`: `decide`, `retry`, `requeue`, `requeue_one`, `mergify_answer`, `batch_pull_requests`, `PATIENCE`, `SETTLE`, `RUNNERS_FOR`, `REQUEUES`, `SUMMARY_JOB`
 - `.github/workflows/runner-retry.yml`
+- `.github/workflows/app-store-publish.yml`
 - `.mergify.yml`: `commands_restrictions`

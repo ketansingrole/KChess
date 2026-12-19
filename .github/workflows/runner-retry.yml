@@ -1,9 +1,12 @@
 name: Runner retry
-# After a failed CI run whose only failures are jobs GitHub found no runner for ("The job was not
+# After a failed CI or App Store publish run whose only failures are jobs GitHub found no runner for ("The job was not
 # acquired by Runner of type hosted even after multiple attempts"), runs them again, or queues the
 # merge queue batch's pull requests again (`cargo xtask runner-retry`, which says why and when). A
 # run with any other failure stays failed. 2026-12-01: GitHub ran short of macOS runners for eight
 # hours, and 22 merge queue runs dequeued their pull requests for jobs that never started.
+# 2026-12-16: the App Store publish for v2026.12.1 found no macOS runner, and the release sat
+# unsubmitted for three days. Its submit job starts again from the top, and skips a version already
+# with Apple.
 # A merge queue run can end before Mergify dequeues its pull requests, and Mergify ignores a `queue`
 # comment for a while after it dequeues one: it waits for Mergify's check, then for Mergify to take
 # the comment, for 15 minutes at most, within the job's 25.
@@ -13,7 +16,7 @@ name: Runner retry
 # group and cancels the others, which would drop a retry.
 on:
   workflow_run:
-    workflows: [CI]
+    workflows: [CI, Publish to the App Store]
     types: [completed]
 
 permissions:
