@@ -1,0 +1,376 @@
+use gpui_kit::Pixels;
+use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
+use kchess_contracts::calls;
+use kchess_contracts::types::{EngineManaged, EngineStatus};
+use kchess_domain::variant::Setup;
+use kchess_ui_board::live_game::Pause;
+use kchess_ui_board::testing::{Opened, PageWindow, RecordingBoard, Started};
+use kchess_ui_nav::link::Link;
+use kchess_ui_nav::page::PageView as _;
+use shakmaty::Color;
+
+use super::testing::{BACK_RANK, ENDING, ITALIAN, book};
+use super::{BooksPage, diagram_id};
+
+const START_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+
+fn engine_status(ready: bool) -> EngineStatus {
+    EngineStatus {
+        ready,
+        path: String::new(),
+        bundled: true,
+        managed: EngineManaged {
+            installed: false,
+            path: String::new(),
+            version: None,
+            bytes: 0,
+        },
+        can_download: false,
+        identity: ready.then(|| "stockfish".into()),
+    }
+}
+
+struct Books {
+    driver: PageWindow<BooksPage>,
+    board: RecordingBoard,
+    folder: tempfile::TempDir,
+}
+
+impl std::ops::Deref for Books {
+    type Target = PageWindow<BooksPage>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.driver
+    }
+}
+
+impl std::ops::DerefMut for Books {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.driver
+    }
+}
+
+fn size() -> gpui_kit::Size<Pixels> {
+    gpui_kit::size(gpui_kit::px(1400.), gpui_kit::px(1000.))
+}
+
+fn open(cx: &mut gpui_kit::TestAppContext) -> Books {
+    let (mut app, script) = Started::scripted(cx);
+    script
+        .answer::<calls::EngineStatus>(engine_status(true))
+        .answer::<calls::StartAnalysis>(1)
+        .answer::<calls::StopAnalysis>(());
+    let board = app.with_window(|_, cx| RecordingBoard::install(cx));
+    let driver = PageWindow::open(app, script, size(), BooksPage::new).with_next_frame();
+    let mut books = Books {
+        driver,
+        board,
+        folder: tempfile::tempdir().expect("a folder"),
+    };
+    books.show();
+    books
+}
+
+impl Books {
+    fn reopen(&mut self) {
+        let page = self.page.clone();
+        self.in_window(move |window, cx| BooksPage::hidden(&page, window, cx));
+        self.driver.reopen(Some(size()), BooksPage::new);
+        self.show();
+    }
+
+    fn write(&self, name: &str, pages: &[&[&str]]) -> std::path::PathBuf {
+        let path = self.folder.path().join(name);
+        std::fs::write(&path, book(pages)).expect("the book written");
+        path
+    }
+
+    fn wait_for(&mut self, what: &str, mut ready: impl FnMut(&mut gpui_kit::Window) -> bool) {
+        for _ in 0..20 {
+            if self.drawn(|window, _| ready(window)) {
+                return;
+            }
+        }
+        panic!("{what} never came");
+    }
+
+    fn wait_for_label(&mut self, label: &str) {
+        let named = label.to_string();
+        self.wait_for(&format!("{label:?} shown"), move |window| {
+            window.try_find_by_label(&named).is_some()
+        });
+    }
+
+    fn choose_file(&mut self, path: Option<&std::path::Path>) {
+        self.app.cx().run_until_parked();
+        assert!(self.app.cx().did_prompt_for_paths(), "no open dialog");
+        let chosen = path.map(|path| vec![path.to_path_buf()]);
+        self.app.cx().simulate_path_prompt_response(move |_| chosen);
+        self.app.cx().run_until_parked();
+    }
+
+    fn open_book(&mut self, path: &std::path::Path) {
+        self.click("books-open-empty");
+        self.choose_file(Some(path));
+    }
+
+    fn close(&mut self) {
+        self.on_page(|page, window, cx| page.step(-1, window, cx));
+    }
+
+    fn fen(&mut self) -> String {
+        self.drawn(|_, _| ());
+        self.read_with(|page, cx| page.board_fen(cx))
+    }
+
+    fn wait_for_fen(&mut self, fen: &str) {
+        for _ in 0..20 {
+            if self.fen() == fen {
+                return;
+            }
+        }
+        assert_eq!(self.fen(), fen);
+    }
+
+    fn page_read(&mut self) -> usize {
+        self.read(|page| page.page)
+    }
+
+    fn problem(&mut self) -> Option<String> {
+        self.read(|page| page.problem.as_ref().map(ToString::to_string))
+    }
+
+    fn open_book_buttons(&mut self) -> usize {
+        self.drawn(|window, _| {
+            window
+                .elements()
+                .into_iter()
+                .filter(|e| e.visible() && e.label() == Some("Open book"))
+                .count()
+        })
+    }
+
+    fn engine_says(&mut self) -> String {
+        let page = self.page.clone();
+        self.app.cx().update(|cx| {
+            page.update(cx, |page, cx| {
+                let on = page.engine_on(cx);
+                page.engine_status(on, page.ended(), cx).to_string()
+            })
+        })
+    }
+
+    fn searches(&self) -> Vec<String> {
+        self.script
+            .calls::<calls::StartAnalysis>()
+            .into_iter()
+            .filter_map(|args| {
+                args.first()
+                    .and_then(|request| request.get("fen"))
+                    .and_then(|fen| fen.as_str())
+                    .map(str::to_string)
+            })
+            .collect()
+    }
+}
+
+#[gpui_kit::test]
+fn a_book_s_diagrams_are_set_up_on_the_board(cx: &mut gpui_kit::TestAppContext) {
+    let mut books = open(cx);
+    let path = books.write("Tactics.pdf", &[&[ITALIAN, ENDING], &[], &[BACK_RANK]]);
+    books.open_book(&path);
+    books.wait_for_label("Diagram 2 on page 1");
+
+    books.click(diagram_id(0, 0));
+    books.wait_for_fen(ITALIAN);
+
+    books.drag_square("h5", "f7", true);
+    books.wait_for_fen("r1bqkb1r/pppp1Qpp/2n2n2/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 0 1");
+
+    let side = books.drawn(|window, _| window.find_by_label("Black to move").disabled());
+    assert_eq!(side, Some(true));
+    books.click("books-take-back");
+    books.wait_for_fen(ITALIAN);
+
+    books.click("books-next-diagram");
+    books.wait_for_fen(ENDING);
+    books.click("books-side");
+    books.wait_for_fen("8/5k2/8/3K4/8/8/4P3/8 b - - 0 1");
+
+    books.click("books-next-diagram");
+    books.wait_for_fen(BACK_RANK);
+    assert_eq!(books.page_read(), 2);
+
+    books.click("books-previous-diagram");
+    books.wait_for_fen(ENDING);
+    assert_eq!(books.page_read(), 0);
+    books.click("books-next-diagram");
+    books.wait_for_fen(BACK_RANK);
+    assert_eq!(books.page_read(), 2);
+
+    books.reopen();
+    books.wait_for_label("Diagram 1 on page 3");
+    assert_eq!(books.page_read(), 2);
+    books.wait_for_fen(BACK_RANK);
+    books.click(diagram_id(2, 0));
+    books.wait_for_fen(BACK_RANK);
+
+    books.drag_square("g1", "f1", true);
+    let after_king = "6k1/5ppp/8/8/8/8/5PPP/3R1K2 b - - 1 1";
+    books.wait_for_fen(after_king);
+    books.drag_square("g8", "f8", true);
+    books.wait_for_fen("5k2/5ppp/8/8/8/8/5PPP/3R1K2 w - - 2 2");
+    let selected = books.drawn(|window, _| window.find(("move", 1usize)).selected());
+    assert_eq!(selected, Some(true));
+    books.click(("move", 0usize));
+    books.wait_for_fen(after_king);
+    assert!(!books.shows(("move", 1usize)));
+
+    books.click("books-restart");
+    books.wait_for_fen(BACK_RANK);
+    assert!(!books.shows(("move", 0usize)));
+}
+
+#[gpui_kit::test]
+fn a_file_that_is_no_book_is_refused(cx: &mut gpui_kit::TestAppContext) {
+    let mut books = open(cx);
+    let path = books.folder.path().join("notes.pdf");
+    std::fs::write(&path, b"Not a PDF at all").expect("the file written");
+    books.open_book(&path);
+    assert_eq!(
+        books.problem().as_deref(),
+        Some("That file is not a PDF KChess can read")
+    );
+    assert!(books.shows("books-problem"));
+    assert!(books.shows("books-open-empty"));
+}
+
+#[gpui_kit::test]
+fn a_diagram_goes_on_to_the_editor_and_the_analysis_board(cx: &mut gpui_kit::TestAppContext) {
+    let mut books = open(cx);
+    let path = books.write("Tactics.pdf", &[&[ITALIAN]]);
+    books.open_book(&path);
+    books.wait_for_label("Diagram 1 on page 1");
+    books.click(diagram_id(0, 0));
+    books.wait_for_fen(ITALIAN);
+
+    books.click("books-edit");
+    assert_eq!(
+        books.opened(),
+        [format!(
+            "Editor:{:?}",
+            Link::EditPosition {
+                setup: Setup::standard_at(ITALIAN),
+                orientation: Color::White,
+            }
+        )]
+    );
+
+    let mate = "r1bqkb1r/pppp1Qpp/2n2n2/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 0 1";
+    books.drag_square("h5", "f7", true);
+    books.wait_for_fen(mate);
+    books.click("books-flip");
+    books.click("books-analyse");
+    assert_eq!(
+        *books.board.opened(),
+        [Opened::Setup {
+            setup: Setup::standard_at(mate),
+            orientation: Color::Black,
+        }]
+    );
+}
+
+#[gpui_kit::test]
+fn closed_books_are_listed_to_go_on_with(cx: &mut gpui_kit::TestAppContext) {
+    let mut books = open(cx);
+    let tactics = books.write("Tactics.pdf", &[&[ITALIAN]]);
+    let endings = books.write("Endings.pdf", &[&[], &[ENDING]]);
+    books.open_book(&tactics);
+    books.wait_for_label("Diagram 1 on page 1");
+    books.click(diagram_id(0, 0));
+    books.wait_for_fen(ITALIAN);
+
+    assert_eq!(books.open_book_buttons(), 0, "an open book's toolbar");
+    books.close();
+    books.click("books-add");
+    books.choose_file(Some(&endings));
+    books.wait_for_label("Diagram 1 on page 2");
+    books.click("books-next-diagram");
+    books.wait_for_fen(ENDING);
+
+    books.close();
+    books.wait_for_label("Continue Endings");
+    books.wait_for_label("Continue Tactics");
+    let first = books.drawn(|window, _| {
+        let at = |label: &str| window.find_by_label(label).bounds().origin.x;
+        at("Continue Endings") < at("Continue Tactics")
+    });
+    assert!(first, "the latest book first");
+    books.wait_for_fen(START_FEN);
+
+    assert_eq!(books.open_book_buttons(), 1, "the shelf");
+    books.click("books-add");
+    books.choose_file(None);
+
+    books.click_label("Continue Tactics");
+    books.wait_for_fen(ITALIAN);
+    books.close();
+    books.click_label("Continue Endings");
+    books.wait_for_fen(ENDING);
+    assert_eq!(books.page_read(), 1);
+
+    let moved = books.folder.path().join("Tactics, moved.pdf");
+    std::fs::rename(&tactics, &moved).expect("the file moved");
+    books.close();
+    books.wait_for_label("Locate Tactics");
+    books.click_label("Locate Tactics");
+    books.choose_file(Some(&moved));
+    books.wait_for_fen(ITALIAN);
+
+    books.close();
+    books.wait_for_label("Continue Endings");
+    books.click_label("Actions for Endings");
+    books.click_label("Remove from list");
+    assert!(!books.shows_label("Continue Endings"));
+    books.wait_for_label("Continue Tactics, moved");
+    let kept: Vec<String> = books.read_with(|_, cx| {
+        crate::prefs::get(cx)
+            .books
+            .iter()
+            .flatten()
+            .map(|book| book.path.clone())
+            .collect()
+    });
+    assert_eq!(kept, [moved.to_string_lossy().into_owned()]);
+}
+
+#[gpui_kit::test]
+fn a_live_game_started_on_screen_stops_the_engine_at_once(cx: &mut gpui_kit::TestAppContext) {
+    let mut books = open(cx);
+    let path = books.write("Tactics.pdf", &[&[ITALIAN]]);
+    books.open_book(&path);
+    books.wait_for_label("Diagram 1 on page 1");
+    books.click(diagram_id(0, 0));
+    books.wait_for_fen(ITALIAN);
+    books.click("books-engine");
+    assert_eq!(books.searches(), [ITALIAN]);
+    let stops = books.script.count::<calls::StopAnalysis>();
+
+    books.pause(Some(Pause::LiveGame));
+    assert!(
+        books.script.count::<calls::StopAnalysis>() > stops,
+        "the search stops when the game starts"
+    );
+    assert_eq!(books.engine_says(), "Paused during your game");
+    assert!(
+        books.read_with(|page, cx| !page.engine_active(cx)),
+        "the engine follows the board no more, so no arrows are drawn"
+    );
+
+    books.pause(None);
+    assert_eq!(
+        books.searches(),
+        [ITALIAN, ITALIAN],
+        "searched again after the game"
+    );
+}

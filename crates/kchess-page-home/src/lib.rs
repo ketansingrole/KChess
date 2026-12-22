@@ -1126,3 +1126,6 @@ fn play_button(unfinished: bool) -> Button {
         .label(label)
         .on_click(|_, window, cx| kchess_ui_nav::shell::open(Page::Computer, window, cx))
 }
+
+#[cfg(test)]
+mod tests;

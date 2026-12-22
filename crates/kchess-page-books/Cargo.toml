@@ -31,6 +31,7 @@ image = { version = "0.25", default-features = false, features = ["png"], option
 kchess-hack = { version = "0.1", path = "../kchess-hack" }
 
 [dev-dependencies]
+tempfile = "3"
 # Headless windows for the tests (`#[gpui_kit::test]`).
 gpui-kit = { version = "=1.0.0", features = ["test-support"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
