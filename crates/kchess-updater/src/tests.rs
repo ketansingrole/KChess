@@ -499,6 +499,30 @@ fn an_update_needs_checksums_signed_by_the_release_key() {
     );
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn an_app_without_the_release_key_refuses_every_update() {
+    let folder = scratch("keyless");
+    let release_key = key_pair();
+    let served = feed_signed(
+        "2026.11.0",
+        b"the new KChess",
+        |digest, name| format!("{digest}  {name}\n"),
+        |sums| Some(base64(release_key.sign(sums).as_ref())),
+    );
+    let target = folder.join("refused");
+    assert_eq!(
+        block_on(check_and_download_signed(
+            served.url(),
+            target.clone(),
+            None
+        )),
+        Err("This KChess has no release key to check the update with".into())
+    );
+    assert!(!target.exists(), "nothing downloaded");
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
 #[test]
 fn a_developer_id_update_must_be_signed_through_apple() {
     assert_eq!(

@@ -386,6 +386,8 @@ pub(crate) async fn small_file(
     .await
 }
 
+const NO_RELEASE_KEY: &str = "This KChess has no release key to check the update with";
+
 pub(crate) async fn download_signed(
     release: Release,
     asset: Asset,
@@ -393,6 +395,7 @@ pub(crate) async fn download_signed(
     progress: futures::channel::mpsc::UnboundedSender<(u64, u64)>,
     key: Option<Vec<u8>>,
 ) -> Result<Downloaded, String> {
+    let key = key.ok_or(NO_RELEASE_KEY)?;
     let client = http()?;
     let sums = small_file(
         &client,
@@ -402,17 +405,15 @@ pub(crate) async fn download_signed(
         "Could not download the checksums",
     )
     .await?;
-    if let Some(key) = key {
-        let signature = small_file(
-            &client,
-            &release,
-            sums::SIGNATURE,
-            "The release's checksums are not signed",
-            "Could not download the checksum signature",
-        )
-        .await?;
-        sums_signed_by(&key, sums.as_bytes(), &signature)?;
-    }
+    let signature = small_file(
+        &client,
+        &release,
+        sums::SIGNATURE,
+        "The release's checksums are not signed",
+        "Could not download the checksum signature",
+    )
+    .await?;
+    sums_signed_by(&key, sums.as_bytes(), &signature)?;
     let expected = sums::digest_of(&sums, &asset.name)
         .ok_or("The release lists no checksum for this package")?;
     let fail = |cause: std::io::Error| cause.to_string();
