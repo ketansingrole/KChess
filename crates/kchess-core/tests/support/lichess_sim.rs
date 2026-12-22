@@ -39,6 +39,7 @@ pub struct Faults {
     pub split_line: u32,
     pub drop_stream: u32,
     pub stall_stream: u32,
+    pub lose_move: u32,
     pub lose_answer: u32,
     pub fail_answer: u32,
     pub throttle: u32,
@@ -55,6 +56,7 @@ impl Faults {
             split_line: rng.below(50) as u32,
             drop_stream: rng.below(30) as u32,
             stall_stream: rng.below(10) as u32,
+            lose_move: rng.below(15) as u32,
             lose_answer: rng.below(30) as u32,
             fail_answer: rng.below(15) as u32,
             throttle: rng.below(15) as u32,
@@ -78,6 +80,7 @@ pub enum MoveFate {
     Played,
     PlayedUnanswered,
     PlayedFailed,
+    NeverArrived,
     Throttled,
     Refused,
 }
@@ -2155,6 +2158,8 @@ impl World {
         let percent = self.faults.throttle;
         let fate = if self.rng.chance(percent) {
             MoveFate::Throttled
+        } else if self.rng.chance(self.faults.lose_move) {
+            MoveFate::NeverArrived
         } else if refused {
             MoveFate::Refused
         } else {
@@ -2609,7 +2614,7 @@ impl SimLichess {
         }
         match fate {
             MoveFate::Played => Ok(json_answer(url, 200, json!({ "ok": true }))),
-            MoveFate::PlayedUnanswered => Err(lost_answer()),
+            MoveFate::PlayedUnanswered | MoveFate::NeverArrived => Err(lost_answer()),
             MoveFate::PlayedFailed => Ok(json_answer(url, 502, json!({ "error": "Bad gateway" }))),
             MoveFate::Throttled => Ok(json_answer(
                 url,

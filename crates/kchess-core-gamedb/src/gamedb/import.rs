@@ -37,6 +37,10 @@ pub(crate) enum Target {
     Replace {
         file: PathBuf,
     },
+    Swap {
+        file: PathBuf,
+        old: i64,
+    },
 }
 
 pub(crate) struct Input<R> {
@@ -670,7 +674,11 @@ pub(crate) fn read_into<R: Read + Seek + Send + 'static>(
         Err(error) => return Err(undone(error, db, target)),
     };
     watch.indexing(count);
-    let finished = finish_import(&db, import, count, (tree, deep), (adding, replacing), watch);
+    let finished = if let Target::Swap { old, .. } = target {
+        super::edit::swap(&db, dir, (import, count), *old, watch)
+    } else {
+        finish_import(&db, import, count, (tree, deep), (adding, replacing), watch)
+    };
     if let Err(error) = finished {
         return Err(undone(error, db, target));
     }
@@ -699,6 +707,7 @@ fn open_target(target: &Target, now: i64) -> Result<(Connection, bool, bool)> {
         }
         Target::Existing { file } => (schema::open_write(file)?, true, false),
         Target::Replace { file } => (schema::open_write(file)?, true, true),
+        Target::Swap { file, .. } => (schema::open_write(file)?, true, false),
     })
 }
 
@@ -758,6 +767,20 @@ fn start_decoder<R: Read + Seek + Send + 'static>(
     Ok((receive, decoder))
 }
 
+pub(crate) fn mark_finished(db: &Connection, import: i64, count: Count) -> Result<()> {
+    db.execute(
+        "UPDATE imports SET finished_at = ?2, games = ?3, skipped = ?4 WHERE id = ?1",
+        params![
+            import,
+            crate::time::now_ms(),
+            count.games as i64,
+            count.skipped as i64
+        ],
+    )
+    .sql()?;
+    Ok(())
+}
+
 fn finish_import(
     db: &Connection,
     import: i64,
@@ -791,16 +814,7 @@ fn finish_import(
         }
         tree.write(db, adding && !replacing, &|| watch.cancelled())?;
         deep.write(db, &|| watch.cancelled())?;
-        db.execute(
-            "UPDATE imports SET finished_at = ?2, games = ?3, skipped = ?4 WHERE id = ?1",
-            params![
-                import,
-                crate::time::now_ms(),
-                count.games as i64,
-                count.skipped as i64
-            ],
-        )
-        .sql()?;
+        mark_finished(db, import, count)?;
         db.execute(
             "UPDATE meta SET updated_at = ?1 WHERE id = 1",
             [crate::time::now_ms()],
@@ -896,7 +910,7 @@ fn undo(db: Connection, target: &Target) -> Result<()> {
             remove_files(partial);
             Ok(())
         }
-        Target::Existing { .. } | Target::Replace { .. } => {
+        Target::Existing { .. } | Target::Replace { .. } | Target::Swap { .. } => {
             let unfinished: Option<i64> = db
                 .query_row(
                     "SELECT id FROM imports WHERE finished_at IS NULL ORDER BY id DESC LIMIT 1",

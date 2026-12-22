@@ -74,7 +74,7 @@ impl Game {
                 .unwrap_or("?")
                 .to_string()
         };
-        let year = header(text::practice::DATE.as_str())
+        let year = header(kchess_domain::pgn::tag::DATE)
             .get(..4)
             .filter(|year| year.chars().all(|digit| digit.is_ascii_digit()))
             .map(str::to_string);
@@ -82,8 +82,8 @@ impl Game {
             setup,
             moves,
             sans,
-            white: header(text::SIDE_WHITE.as_str()),
-            black: header(text::SIDE_BLACK.as_str()),
+            white: header(kchess_domain::pgn::tag::WHITE),
+            black: header(kchess_domain::pgn::tag::BLACK),
             year,
         })
     }
@@ -555,6 +555,21 @@ mod tests {
         assert_eq!(game.sans, ["e4", "e5", "Nf3", "Nc6"]);
         assert_eq!((game.white.as_str(), game.black.as_str()), ("Carlsen", "?"));
         assert_eq!(game.turn_at(1), Color::Black);
+    }
+
+    #[test]
+    fn a_game_names_its_players_and_year_in_every_language() {
+        use kchess_ui::text::{Language, use_language_on_this_thread};
+        for language in Language::CHOOSABLE {
+            use_language_on_this_thread(Some(language));
+            let game = Game::from_pgn(
+                "[White \"Ann\"]\n[Black \"Bob\"]\n[Date \"1999.01.02\"]\n\n1. e4 *",
+            );
+            use_language_on_this_thread(None);
+            let game = game.unwrap();
+            assert_eq!((game.white.as_str(), game.black.as_str()), ("Ann", "Bob"));
+            assert_eq!(game.year.as_deref(), Some("1999"));
+        }
     }
 
     #[test]
