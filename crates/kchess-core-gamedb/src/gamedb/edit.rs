@@ -117,34 +117,64 @@ pub(crate) fn remove(
     watch: &mut dyn Watch,
 ) -> Result<u64> {
     let db = schema::open_write(file)?;
+    transaction(&db, || remove_within(&db, dir, ids, capacity, watch))
+}
+
+pub(crate) fn swap(
+    db: &Connection,
+    dir: &Path,
+    (import, count): (i64, Count),
+    old: i64,
+    watch: &mut dyn Watch,
+) -> Result<()> {
+    if count.games == 0 {
+        return Err(CoreError::new(
+            kchess_contracts::said::NO_GAME_COULD_BE_READ_FROM_THAT,
+        ));
+    }
+    if watch.cancelled() {
+        return Err(CoreError::aborted(kchess_contracts::said::CANCELLED_2));
+    }
+    transaction(db, || {
+        import::mark_finished(db, import, count)?;
+        remove_within(db, dir, &[old], super::TREE_ROWS, watch).map(drop)
+    })
+}
+
+fn remove_within(
+    db: &Connection,
+    dir: &Path,
+    ids: &[i64],
+    capacity: usize,
+    watch: &mut dyn Watch,
+) -> Result<u64> {
     let depth: u32 = db
         .query_row("SELECT index_depth FROM meta WHERE id = 1", [], |row| {
             row.get(0)
         })
         .sql()?;
     let mut removed = 0u64;
-    transaction(&db, || {
-        db.execute_batch(
-            "DELETE FROM games WHERE import_id IN
+    db.execute_batch(
+        "DELETE FROM games WHERE import_id IN
                (SELECT id FROM imports WHERE finished_at IS NULL);
              DELETE FROM imports WHERE finished_at IS NULL;",
-        )
-        .sql()?;
-        {
-            let mut uncount = db
-                .prepare_cached(
-                    "UPDATE imports SET games = games - 1
+    )
+    .sql()?;
+    {
+        let mut uncount = db
+            .prepare_cached(
+                "UPDATE imports SET games = games - 1
                      WHERE games > 0 AND id = (SELECT import_id FROM games WHERE id = ?1)",
-                )
-                .sql()?;
-            let mut delete = db.prepare_cached("DELETE FROM games WHERE id = ?1").sql()?;
-            for &id in ids {
-                uncount.execute([id]).sql()?;
-                removed += delete.execute([id]).sql()? as u64;
-            }
+            )
+            .sql()?;
+        let mut delete = db.prepare_cached("DELETE FROM games WHERE id = ?1").sql()?;
+        for &id in ids {
+            uncount.execute([id]).sql()?;
+            removed += delete.execute([id]).sql()? as u64;
         }
-        db.execute_batch(
-            "DELETE FROM players WHERE id NOT IN
+    }
+    db.execute_batch(
+        "DELETE FROM players WHERE id NOT IN
                (SELECT white FROM games UNION SELECT black FROM games);
              DELETE FROM player_words WHERE id NOT IN (SELECT id FROM players);
              DELETE FROM events WHERE id NOT IN
@@ -153,16 +183,14 @@ pub(crate) fn remove(
              DELETE FROM tree;
              DELETE FROM lone;
              DELETE FROM deep;",
-        )
-        .sql()?;
-        reindex(&db, dir, depth, capacity, watch)?;
-        db.execute(
-            "UPDATE meta SET updated_at = ?1, deep_built = 1 WHERE id = 1",
-            [crate::time::now_ms()],
-        )
-        .sql()?;
-        Ok(())
-    })?;
+    )
+    .sql()?;
+    reindex(db, dir, depth, capacity, watch)?;
+    db.execute(
+        "UPDATE meta SET updated_at = ?1, deep_built = 1 WHERE id = 1",
+        [crate::time::now_ms()],
+    )
+    .sql()?;
     Ok(removed)
 }
 
