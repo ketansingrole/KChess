@@ -403,4 +403,91 @@ mod tests {
         assert_eq!(attempts.load(Ordering::SeqCst), 1);
         assert!(held.client().is_none());
     }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_stopped_core_is_reconnected_and_told_the_focus_again() {
+        use crate::discovery;
+        use crate::protocol::{self, Frame, read_frame, write_frame};
+        use tokio::net::{UnixListener, UnixStream};
+
+        async fn welcome(listener: &UnixListener, connection: u64) -> UnixStream {
+            let (mut stream, _) = listener.accept().await.expect("a client");
+            let hello = read_frame(&mut stream).await.expect("hello");
+            assert!(matches!(hello, Some(Frame::Hello { .. })), "{hello:?}");
+            let welcome = Frame::Welcome {
+                connection,
+                release: protocol::release(),
+                protocol: protocol::protocol(),
+            };
+            write_frame(&mut stream, &welcome).await.expect("welcome");
+            stream
+        }
+
+        let folder = tempfile::tempdir().expect("profile");
+        let profile = folder.path().to_path_buf();
+        let socket = profile.join("core.sock");
+        let listener = UnixListener::bind(&socket).expect("bind");
+        let advertise = || {
+            let info = discovery::CoreInfo {
+                pid: std::process::id(),
+                socket: socket.to_string_lossy().into(),
+                release: protocol::release(),
+                protocol: protocol::protocol(),
+                started_at: 0,
+            };
+            let info = serde_json::to_vec(&info).expect("info");
+            discovery::write_private(&profile.join(discovery::INFO_FILE), &info).expect("listed");
+            discovery::write_private(&profile.join(discovery::TOKEN_FILE), b"token")
+                .expect("its token");
+        };
+        advertise();
+        let hello = Hello {
+            kind: "test".into(),
+            capabilities: Vec::new(),
+        };
+        let (connected, first) =
+            tokio::join!(Client::connect(&profile, &hello), welcome(&listener, 1));
+        let (client, incoming) = connected.expect("connected");
+        let (failed, mut failures) = tokio::sync::mpsc::unbounded_channel();
+        let restart = Restart {
+            profile: profile.clone(),
+            hello,
+            start: Start {
+                binary: profile.join("no-such-core"),
+                config: Config::new(profile.clone()),
+                runtime: Some(profile.join("run")),
+            },
+            log: Arc::new(move |_, _, message: &str| {
+                if message.starts_with("The core could not restart") {
+                    let _ = failed.send(());
+                }
+            }),
+            focused: Arc::new(AtomicU8::new(FOCUS_FOCUSED)),
+        };
+        let slot: Slot = Arc::new(Mutex::new(Some(client)));
+        let (events, mut received) = crate::events::queue(QUEUED_EVENTS);
+        let pumping = tokio::spawn(pump(
+            Arc::downgrade(&slot),
+            incoming,
+            events,
+            None,
+            Some(restart),
+        ));
+
+        std::fs::remove_file(profile.join(discovery::INFO_FILE)).expect("unlisted");
+        drop(first);
+        failures.recv().await.expect("a restart that failed");
+        advertise();
+        let mut again = welcome(&listener, 2).await;
+
+        assert_eq!(
+            read_frame(&mut again).await.expect("read"),
+            Some(Frame::Focus { focused: true })
+        );
+        assert_eq!(received.recv().await, Some(ClientEvent::Reconnected));
+        let connection = lock(&slot).as_ref().map(Client::connection);
+        assert_eq!(connection, Some(2));
+        pumping.abort();
+    }
 }
