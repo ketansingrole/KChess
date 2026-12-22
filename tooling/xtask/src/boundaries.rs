@@ -126,6 +126,24 @@ fn names(line: &str, needle: &str) -> bool {
         })
 }
 
+const SHIPPED_LINES: usize = 1_000;
+const LONGER: [&str; 1] = ["crates/kchess-domain/src/said/words.rs"];
+
+fn too_long(files: &[(String, String)]) -> Vec<String> {
+    files
+        .iter()
+        .filter(|(path, _)| !is_test_file(path) && !LONGER.contains(&path.as_str()))
+        .map(|(path, text)| (path, shipped(text).lines().count()))
+        .filter(|(_, lines)| *lines > SHIPPED_LINES)
+        .map(|(path, lines)| {
+            format!(
+                "{path}: {lines} shipped lines, over {SHIPPED_LINES}: move one of its jobs into \
+                 a module of its own (tooling/xtask/src/boundaries.rs)"
+            )
+        })
+        .collect()
+}
+
 pub(crate) fn is_test_file(path: &str) -> bool {
     path.contains("/e2e/") || path.contains("/tests/") || path.ends_with("/tests.rs")
 }
@@ -172,10 +190,15 @@ fn check_in(repo: &Path) -> Result {
     for dir in APP_SOURCES {
         sources_under(repo, dir, &mut app_files)?;
     }
+    let mut workspace = Vec::new();
+    for dir in ["crates", "apps"] {
+        sources_under(repo, dir, &mut workspace)?;
+    }
     let found: Vec<String> = RULES
         .iter()
         .flat_map(|rule| offences(rule, &files))
         .chain(APP_RULES.iter().flat_map(|rule| offences(rule, &app_files)))
+        .chain(too_long(&workspace))
         .collect();
     if found.is_empty() {
         Ok(())
@@ -267,6 +290,18 @@ fn a_page_that_opens_files_sockets_or_programs_itself_fails() {
             .iter()
             .all(|rule| offences(rule, &harmless).is_empty())
     );
+}
+
+#[test]
+fn a_file_with_too_many_shipped_lines_fails_and_its_tests_are_not_counted() {
+    let path = "crates/kchess-page-home/src/lib.rs";
+    let full = "fn a() {}\n".repeat(SHIPPED_LINES);
+    let tested = format!("{full}#[cfg(test)]\nmod tests {{\n{full}}}\n");
+    assert!(too_long(&[file(path, &tested)]).is_empty());
+    let over = format!("{full}fn b() {{}}\n");
+    assert_eq!(too_long(&[file(path, &over)]).len(), 1);
+    assert!(too_long(&[file("crates/kchess-page-home/src/tests.rs", &over)]).is_empty());
+    assert!(too_long(&[file(LONGER[0], &over)]).is_empty());
 }
 
 #[test]

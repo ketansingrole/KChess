@@ -6,6 +6,8 @@ use std::time::Duration;
 
 use crate::time::now_ms;
 
+mod exports;
+mod performance;
 mod sync;
 
 use serde::Deserialize;
@@ -29,6 +31,7 @@ use kchess_domain::named::Named;
 use kchess_domain::perf::{Perf, Speed};
 use kchess_domain::records::games::GameStatus;
 use kchess_domain::result::GameResult;
+use performance::{PerfResponse, lower_keys, perf_stats};
 
 pub(crate) const MAX_GAMES: usize = 5000;
 const PROFILE_TTL: Duration = Duration::from_secs(5 * 60);
@@ -847,126 +850,6 @@ impl Lichess {
         Ok(perf_stats(perf, raw))
     }
 
-    pub async fn export_game(&self, id: &str) -> CoreResult<String> {
-        let key = format!("{EXPORTED_GAME_CACHE}{id}");
-        if let Ok(Some(kept)) = self.store.read_api_cache(&key).await
-            && let Some(pgn) = kept.value.as_str().filter(|pgn| finished_pgn(pgn))
-        {
-            return Ok(pgn.to_string());
-        }
-        let fetched = self
-            .client
-            .post("/api/games/export/_ids", &self.anonymous(UsageKind::Games))
-            .query(&[("clocks", "true"), ("evals", "false"), ("opening", "true")])
-            .accept("application/x-chess-pgn")
-            .text(id)
-            .read_text(None)
-            .await;
-        let pgn = match fetched {
-            Ok(pgn) => pgn,
-            Err(error) => {
-                let kept = match self.store.read_api_cache(&key).await {
-                    Ok(kept) => kept.and_then(|kept| kept.value.as_str().map(str::to_string)),
-                    Err(cause) => {
-                        self.host.log(
-                            Level::Debug,
-                            "lichess",
-                            &format!("Kept game read failed: {id} {}", cause.message),
-                        );
-                        None
-                    }
-                };
-                return kept.ok_or(error);
-            }
-        };
-        if pgn.trim().is_empty() {
-            return Err(
-                CoreError::new(kchess_contracts::said::THAT_GAME_IS_NOT_ON_LICHESS)
-                    .with_kind(ErrorKind::NotFound),
-            );
-        }
-        if pgn.encode_utf16().count() > MAX_PGN_UTF16_UNITS {
-            return Err(CoreError::new(
-                kchess_contracts::said::THAT_GAME_IS_TOO_LONG_TO_OPEN,
-            ));
-        }
-        if let Err(cause) = self
-            .store
-            .write_api_cache(&key, &Value::String(pgn.clone()), &|| true)
-            .await
-        {
-            self.host.log(
-                Level::Warn,
-                "lichess-cache",
-                &format!("Keeping a fetched game failed: {id} {}", cause.message),
-            );
-        }
-        Ok(pgn)
-    }
-
-    pub async fn recent_games(&self, username: &str, rated: bool) -> CoreResult<Vec<LichessGame>> {
-        let max = if rated { RATED_GAMES } else { RECENT_GAMES };
-        self.as_any_account(None, UsageKind::Profile, |auth| async move {
-            let mut query = vec![
-                ("max", max.to_string()),
-                ("moves", "false".to_string()),
-                ("opening", (!rated).to_string()),
-                ("ongoing", "false".to_string()),
-            ];
-            if rated {
-                query.push(("rated", "true".to_string()));
-            }
-            self.client
-                .get(
-                    &format!("/api/games/user/{}", path_segment(username)),
-                    &auth,
-                )
-                .query(&query)
-                .lane(Lane::Export)
-                .records("game", max, |raw: GameJson| {
-                    Some(normalize_game(&raw, username))
-                })
-                .await
-        })
-        .await
-        .map_err(|failure| no_such_user(username, failure))
-    }
-
-    pub async fn export_pgn(
-        &self,
-        username: &str,
-        query: &[(&str, String)],
-        cancel: &CancellationToken,
-        on_text: &mut (dyn FnMut(&str) -> CoreResult<()> + Send),
-    ) -> CoreResult<()> {
-        let on_text = Mutex::new(on_text);
-        let path = format!("/api/games/user/{}", path_segment(username));
-        let result = self
-            .as_any_account(None, UsageKind::Games, |auth| {
-                let (on_text, path) = (&on_text, &path);
-                async move {
-                    self.client
-                        .get(path, &auth)
-                        .query(query)
-                        .accept("application/x-chess-pgn")
-                        .lane(Lane::Export)
-                        .cancel(cancel)
-                        .chunks(|text| {
-                            let mut on_text = lock(on_text);
-                            (*on_text)(text)
-                        })
-                        .await
-                }
-            })
-            .await;
-        match result {
-            Err(error) if error.kind == Some(ErrorKind::NotFound) => Err(CoreError::new(
-                kchess_contracts::said::no_lichess_player_is_called(username.to_string()),
-            )),
-            other => other,
-        }
-    }
-
     pub async fn send_message(
         &self,
         account: &str,
@@ -1046,158 +929,6 @@ pub(crate) fn login_unavailable(account: &str) -> CoreError {
         kchess_contracts::said::s_lichess_login_is_unavailable_reconnect_it(account.to_string()),
     )
     .with_kind(ErrorKind::Login)
-}
-
-fn lower_keys<V>(map: BTreeMap<String, V>) -> BTreeMap<String, V> {
-    map.into_iter()
-        .map(|(name, value)| (name.to_lowercase(), value))
-        .collect()
-}
-
-#[derive(Debug, Deserialize)]
-struct PerfResponse {
-    perf: PerfInfo,
-    #[serde(default)]
-    rank: Option<i64>,
-    #[serde(default)]
-    percentile: Option<f64>,
-    stat: PerfStat,
-}
-
-#[derive(Debug, Deserialize)]
-struct PerfInfo {
-    #[serde(default)]
-    glicko: Option<Glicko>,
-    #[serde(default)]
-    progress: Option<i64>,
-}
-
-#[derive(Debug, Deserialize)]
-struct Glicko {
-    rating: f64,
-    deviation: f64,
-    #[serde(default)]
-    provisional: Option<bool>,
-}
-
-#[derive(Debug, Deserialize)]
-struct PerfStat {
-    #[serde(default)]
-    count: Option<kchess_contracts::types::PerfCount>,
-    #[serde(default)]
-    highest: Option<PerfPoint>,
-    #[serde(default)]
-    lowest: Option<PerfPoint>,
-    #[serde(default, rename = "bestWins")]
-    best_wins: Option<PerfResults>,
-    #[serde(default, rename = "worstLosses")]
-    worst_losses: Option<PerfResults>,
-    #[serde(default, rename = "resultStreak")]
-    result_streak: Option<ResultStreak>,
-}
-
-#[derive(Debug, Deserialize)]
-struct PerfPoint {
-    int: f64,
-    at: String,
-    #[serde(rename = "gameId")]
-    game_id: String,
-}
-
-#[derive(Debug, Deserialize)]
-struct PerfResults {
-    #[serde(default)]
-    results: Vec<PerfEntry>,
-}
-
-#[derive(Debug, Deserialize)]
-struct PerfEntry {
-    #[serde(default, rename = "opRating")]
-    op_rating: f64,
-    #[serde(default, rename = "opId")]
-    op_id: Option<OpponentId>,
-    at: String,
-    #[serde(rename = "gameId")]
-    game_id: String,
-}
-
-#[derive(Debug, Deserialize)]
-struct OpponentId {
-    name: String,
-}
-
-#[derive(Debug, Deserialize)]
-struct ResultStreak {
-    win: StreakSide,
-    loss: StreakSide,
-}
-
-#[derive(Debug, Deserialize)]
-struct StreakSide {
-    cur: StreakValue,
-    max: StreakValue,
-}
-
-#[derive(Debug, Deserialize)]
-struct StreakValue {
-    v: i64,
-}
-
-fn perf_stats(perf: PerfType, raw: PerfResponse) -> PerfStats {
-    let results = |list: Option<PerfResults>| -> Vec<PerfResult> {
-        list.map(|list| list.results)
-            .unwrap_or_default()
-            .into_iter()
-            .take(5)
-            .map(|entry| PerfResult {
-                opponent: entry
-                    .op_id
-                    .map(|id| id.name)
-                    .unwrap_or_else(|| "?".to_string()),
-                opponent_rating: entry.op_rating,
-                at: entry.at,
-                game_id: entry.game_id,
-            })
-            .collect()
-    };
-    let mark = |point: Option<PerfPoint>| {
-        point.map(|point| PerfMark {
-            rating: point.int,
-            at: point.at,
-            game_id: point.game_id,
-        })
-    };
-    let streak = |side: fn(&ResultStreak) -> (i64, i64)| {
-        raw.stat
-            .result_streak
-            .as_ref()
-            .map(side)
-            .map(|(current, best)| PerfStreak { current, best })
-            .unwrap_or(PerfStreak {
-                current: 0,
-                best: 0,
-            })
-    };
-    PerfStats {
-        perf,
-        rating: raw.perf.glicko.as_ref().map(|glicko| glicko.rating),
-        deviation: raw.perf.glicko.as_ref().map(|glicko| glicko.deviation),
-        provisional: raw
-            .perf
-            .glicko
-            .as_ref()
-            .and_then(|glicko| glicko.provisional),
-        rank: raw.rank,
-        percentile: raw.percentile,
-        progress: raw.perf.progress,
-        count: raw.stat.count,
-        highest: mark(raw.stat.highest),
-        lowest: mark(raw.stat.lowest),
-        best_wins: results(raw.stat.best_wins),
-        worst_losses: results(raw.stat.worst_losses),
-        win_streak: streak(|streaks| (streaks.win.cur.v, streaks.win.max.v)),
-        loss_streak: streak(|streaks| (streaks.loss.cur.v, streaks.loss.max.v)),
-    }
 }
 
 #[derive(Debug, Deserialize)]

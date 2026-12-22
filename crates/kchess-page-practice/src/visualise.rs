@@ -67,13 +67,6 @@ fn last_move_squares(m: Move) -> Option<(Square, Square)> {
     crate::board::last_squares(&UciMove::from_move(m, CastlingMode::Standard).to_string())
 }
 
-#[cfg(any(test, feature = "test-support"))]
-#[derive(Clone, Debug, PartialEq)]
-pub enum Expected {
-    Choice { right: usize, count: usize },
-    Square(String),
-}
-
 pub struct Visualise {
     level: usize,
     run: DrillRun,

@@ -660,6 +660,35 @@ mod tests {
     }
 
     #[test]
+    fn comparing_the_answer_with_the_field_it_overwrites_is_no_guard() {
+        let reading = |condition: &str| {
+            let text = r#"
+impl Page {
+    fn read(&mut self, cx: &mut Context<Self>) {
+        let asked = cx.global::<AppCore>().request(calls::EngineStatus {});
+        cx.spawn(async move |this, cx| {
+            let ready = asked.await.is_ok();
+            this.update(cx, |this, cx| {
+                if CONDITION {
+                    this.ready = ready;
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+}
+"#;
+            lints_of(&text.replace("CONDITION", condition))
+                .into_iter()
+                .filter(|(lint, _)| *lint == "unguarded_answer")
+                .count()
+        };
+        assert_eq!(reading("this.ready != ready"), 1);
+        assert_eq!(reading("this.events == events_before"), 0);
+    }
+
+    #[test]
     fn a_space_written_by_hand_is_refused_and_one_worked_out_is_not() {
         let text = r#"
 fn row(picture: Pixels) -> Div {
