@@ -1,25 +1,18 @@
 ---
 name: delete-comment
-description: Remove code comments from part of KChess, one at a time, by what each one is - a tautology or a stale note is deleted, an excuse for a hack is deleted and filed as an issue, a decision record moves into an ADR under docs/adr/. Use when asked to delete, clean up or burn down comments, or to lower the comment baseline (`tooling/xtask/comment-baseline.txt`). Pass crate directories or files to work on; with none, take the files with the most comment lines in the baseline.
+description: Remove Rust comments that the no-comments check refuses - delete a tautology or stale note, file an excuse for a hack as an issue, move a decision record into an ADR under docs/adr/. Use when `comments_only_ever_go` fails or when asked to remove comments.
 ---
 
 # /delete-comment
 
-KChess bans comments in Rust: `tooling/xtask/src/boundaries/no_comments.rs` fails when a file holds
-more comment lines than `tooling/xtask/comment-baseline.txt` allows, and when it holds fewer (so
-every deletion is locked in). The only comments it allows are `// SAFETY:` runs and the
-`/// # Safety` section of an unsafe function, which clippy requires, and the
-`// gpui-lints: allow(<lint>) <reason>` markers that `tooling/xtask/src/gpui_lints.rs` reads. Everything else goes, one
-comment at a time, by what it is.
+KChess bans comments in Rust, and none remain: `tooling/xtask/comment-baseline.txt` is empty and
+`tooling/xtask/src/boundaries/no_comments.rs` fails on any new one. The only comments allowed are
+`// SAFETY:` runs, the `/// # Safety` section of an unsafe function, which clippy requires, and the
+`// gpui-lints: allow(<lint>) <reason>` markers that `tooling/xtask/src/gpui_lints.rs` reads.
 
-## 1. Choose the scope
+## 1. Find them
 
-Take the crates or files named in the arguments. With none, take the files with the most lines in
-the baseline: `sort -k2 -n -r tooling/xtask/comment-baseline.txt | head -40`.
-
-Leave a file out when another session's open pull request changes it
-(`gh api 'repos/ketansingrole/kchess/pulls?state=open&per_page=100'`, then each one's `files`),
-so neither has to merge the other.
+Take the files named in the arguments, else the ones the failing check lists.
 
 ## 2. Classify every comment
 
@@ -89,21 +82,11 @@ outside system does.>
 Name paths in backticks from the repository root: the documents test checks that each exists.
 Name items, not line numbers.
 
-## 5. Working in parallel
-
-To split the work across agents, give each its own crates, and have each one *stage* rather than
-act: it deletes the comments in its files, writes each excuse as a JSON object
-(`{"file", "item", "comment", "hack", "fix"}`) and each decision record as an ADR draft without a
-number to a scratch directory. The lead then merges duplicate excuses and files them, numbers the
-ADRs and writes the index. Agents run no git command and no cargo build; the lead does.
-
-## 6. Finish
+## 5. Finish
 
 1. If anything under `crates/kchess-contracts` or `crates/kchess-domain` changed, run
    `cargo xtask wire-schema`: doc comments on wire types are the schema's descriptions. Read the
    diff it leaves.
-2. `cargo fmt --all`, then `cargo xtask comment-baseline` to lower the baseline.
-3. `cargo xtask check-fast`.
-4. Report a table: per category, the comments and lines removed, the issues filed (links), the
-   ADRs written, and the baseline's total before and after
-   (`awk '{s+=$2} END {print s}' tooling/xtask/comment-baseline.txt`).
+2. `cargo xtask check-fast`. The baseline stays empty: never run `cargo xtask comment-baseline` to
+   let a comment in.
+3. Report what was removed per category, with the issues filed and the ADRs written.

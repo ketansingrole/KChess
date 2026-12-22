@@ -16,9 +16,8 @@ Everything below is what no check can catch.
 - Keep the interface quiet: only text that identifies an action, a decision, the current state
   or how to recover. Keep real state and consequences (errors, unsaved work, scores, sizes).
   Never send people to a website for something KChess can do itself.
-- Rust code carries no comments. Say it in a name, a type or a test; file a shortcut as an issue;
-  record a decision the code cannot show as an ADR in `docs/adr/`. `/delete-comment` burns down
-  the comments that remain.
+- Rust code carries no comments (a check holds this). Say it in a name, a type or a test; file a
+  shortcut as an issue; record a decision the code cannot show as an ADR in `docs/adr/`.
 - A change a player would notice adds one sentence for players in `apps/gpui/whats-new/`.
 
 ## Working with the user
@@ -47,12 +46,9 @@ Everything below is what no check can catch.
 ## tstack skills
 
 Where a [tstack](https://github.com/t3dotgg/tstack) skill and this file disagree, this file wins:
+no skill rebases a green pull request or runs `gh pr merge`, and a bug fix keeps its test. Also:
 
-- `full-send` merges through the queue: it never runs `gh pr merge`, it waits until GitHub shows
-  the pull request merged.
+- `full-send` is done when GitHub shows the pull request merged by the queue.
 - `full-stop` labels its pull request `hold`, because the owner's pull requests join the queue
   by themselves once they are green and not drafts. The user removes the label to merge it.
-- `babysit-pr`, `modernize` and `catch-up` never rebase a green pull request; behind main, a
-  green one waits for the queue.
-- `leaving-pr-comments` leaves the Mergify command alone: `@mergifyio queue` is the whole
-  comment, with no note above it.
+- `@mergifyio queue` is the whole comment: no `leaving-pr-comments` note above it.
