@@ -275,7 +275,7 @@ fn a_save_another_window_overtook_keeps_an_unsaved_copy(cx: &mut gpui_kit::TestA
     board.wait(std::time::Duration::from_secs(5));
     assert_eq!(board.read(|page| page.study_id().to_string()), "openings");
     let error = board.read(|page| page.study_error());
-    assert!(error.is_some_and(|error| error.to_string().contains("The disk is full")));
+    assert!(error.is_some_and(|error| error.clone().contains("The disk is full")));
 
     board.script.on::<calls::StudyCommand>(|_| {
         Err(

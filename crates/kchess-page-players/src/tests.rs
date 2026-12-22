@@ -451,7 +451,7 @@ fn the_leaderboard_shows_one_title(cx: &mut gpui_kit::TestAppContext) {
     assert!(starts.iter().all(|x| *x == starts[0]), "{starts:?}");
     let kept = players
         .app
-        .with_window(|_, cx| kchess_ui_app::prefs::get(cx).leaderboard_title.clone());
+        .with_window(|_, cx| kchess_ui_app::prefs::get(cx).leaderboard_title);
     assert_eq!(kept, Some(kchess_contracts::types::LeaderboardTitles::All));
 }
 

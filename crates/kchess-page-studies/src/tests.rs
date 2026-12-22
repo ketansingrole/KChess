@@ -780,7 +780,7 @@ fn studies_are_listed_newest_first_or_by_name(cx: &mut gpui_kit::TestAppContext)
         page.listed(),
         ["Club games", "Game 6", "Najdorf", "Study 2", "Study 10"]
     );
-    let kept = page.read_with(|_, cx| crate::prefs::get(cx).studies_sort.clone());
+    let kept = page.read_with(|_, cx| crate::prefs::get(cx).studies_sort);
     assert_eq!(kept, Some(kchess_contracts::types::StudiesSort::Name));
 
     page.reopen(Some(size()), StudiesPage::new);
@@ -1151,7 +1151,7 @@ fn the_lichess_tab_lists_the_account_s_studies(cx: &mut gpui_kit::TestAppContext
         Some("Make available offline")
     );
     assert!(page.enabled("lichess-studies-download-all"));
-    let kept = page.read_with(|_, cx| crate::prefs::get(cx).studies_tab.clone());
+    let kept = page.read_with(|_, cx| crate::prefs::get(cx).studies_tab);
     assert_eq!(kept, Some(kchess_contracts::types::StudiesTab::Lichess));
 
     page.show();
