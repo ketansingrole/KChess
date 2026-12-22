@@ -1,184 +1,106 @@
 # Architecture scorecard
 
-Where the workspace stands, scored 0–10 for each dimension. The target is 9.5 in every row. Each
-score is backed by measured evidence, and the work that moves it is listed under it. Score it
-again after each change lands, with the same evidence.
+Where the workspace stands, scored 0–10. Scored on 2026-12-22 from the code and from
+measurements made that day on macOS, not from earlier versions of this page: those gave 9.5 in
+every row, some of it on figures that had stopped being true.
 
-The baseline was 2026-12-04, `main` at 09d62ba. Two reviews were run independently, one on
-the core (`crates/kchess-core*`, contracts, client, service, domain, games, host, delta, the CLI)
-and one on the app and tooling (`apps/gpui`, the UI and page crates, `tooling/xtask`, CI). Where
-they scored the same dimension, the row gives both.
+- **9.5**: a check holds the rule on every pull request, and no gap a player could meet is known.
+- **9**: sound, with a known gap named below.
+- **Under 9**: something named below holds it back, and it takes real work to change.
 
-| Dimension | Core | App and tooling | Target |
-| --- | --- | --- | --- |
-| Layering and dependency direction | 9.5 | 9.5 | 9.5 |
-| Modularity and cohesion | 9.5 | 9.5 | 9.5 |
-| Coupling and API surface | 9.5 | 9.5 | 9.5 |
-| Error handling | 9.5 | 9.5 | 9.5 |
-| Concurrency and async | 9.5 | 9.5 | 9.5 |
-| Testability and test architecture | 9.5 | 9.5 | 9.5 |
-| Contracts and wire design | 9.5 | — | 9.5 |
-| Build, tooling and CI | — | 9.5 | 9.5 |
-| Consistency and duplication | 9.5 | 9.5 | 9.5 |
+| Area | Score | What holds it there |
+| --- | --- | --- |
+| Layering and dependency direction | 9.5 | Held by the compiler and by checks |
+| Modularity and cohesion | 9.5 | Held by a file limit and a function limit |
+| Interfaces and wire contracts | 9.5 | One typed declaration per call |
+| State ownership | 9.5 | Shared stores, answers guarded by turn |
+| Concurrency and async | 9.5 | Guards held by a lint; queues fed from outside are bounded |
+| Error handling | 9.5 | Every failure is translatable, with its cause kept for the log |
+| Security | 9.5 | Updates refuse to run unsigned; the UI opens files and programs only where listed |
+| Performance | 9.5 | CI budgets, measured far inside them |
+| Build, tooling and CI | 9.5 | A failing check names its rule and the fix |
+| Testability | 9.5 | Both halves over 80% of lines, with a floor for every UI crate |
+| Documentation | 9.5 | Checks hold the paths, the map of crates and every ambiguous mention |
+| Dependencies | 7 | Seven patched copies of GPUI crates to carry |
 
-Scored again on 2026-12-07 in the afternoon, `main` at 9f9f296, from the sources and CI's
-measurements (that morning, at f1331bf, every row was 9.5 but Testability (app), Build and
-Consistency (core), at 9).
+## Evidence
 
-## What holds it up
+**Layering.** 54 crates: domain and contracts, then the core's services, the client and service,
+the `kchess-ui*` crates, the `kchess-page-*` crates and the app. No page crate names another.
+`tooling/xtask/src/boundaries.rs` refuses calls that cross a layer, and UI code that opens files,
+sockets or programs anywhere but the places it lists (ADR 0945).
 
-- Layers are held by the compiler and by tests. Each core service is its own crate, and so is
-  each page. The domain does no I/O and names no service; what one service shows (the sign-in
-  page) is that service's, and what one service reads from a site is `kchess-readers`'. Every
-  dependency arrow points down: the engines no longer build the Lichess client, no page crate
-  names another, and the app reaches the core only through the shared service (or
-  `embedded-core` for the benchmark). xtask's `boundaries` test refuses calls by name, a page
-  crate that names another, an app crate that builds the core, and test-only items outside a
-  test module. The board crate holds the board alone: the databases, players and rating history
-  are `kchess-ui-data` (#832).
-- Test hooks no longer ship: `Core`'s 14 `*_for_tests` methods and the services' hooks are behind
-  each crate's `test-support` feature (#841).
-- Every `CoreApi` method is one declaration, and every answer is typed: none returns `Value`.
-  A field that takes a closed set of values is an enum, written as the text it always was
-  (`Named<T>` where a stored document or an outside server may hold a value KChess does not
-  know). What stays text is open: a run's key (drill, lesson, position or flavour), a
-  broadcast's points as Lichess writes them, `Hello.kind` (read from other releases). The
-  wire schema and the calls corpus are part of the protocol fingerprint, and a frame is an answer
-  or a failure.
-- Every shipped root denies `unwrap` and `expect`, the app's `main` included, and holds functions
-  to 100 lines (`too_many_lines`), xtask included (#845).
-- A failure's message is for the person and its `detail` for the log (`CoreError`); no code
-  branches on our own error text. A `CoreError` keeps the error behind it in the process
-  (`source()`), and its `detail` writes out the whole chain for the log and other processes. The GPUI rules, a failure dropped, an update ignored and an
-  answer written back unguarded are lints over the syntax (`tooling/xtask/src/gpui_lints.rs`).
-- Each policy times its cooldowns on its own runtime's clock, so a cooldown lasts its time
-  whichever runtime runs it (#872, #881); the simulation found the bug, with its seed kept.
-- Coverage: the headless crates measure 95.33% of lines against a floor of 95. The UI crates'
-  own tests measure 82.28% of lines, 82.03% of regions and 80.88% of functions (58.9% that
-  morning), against floors of 82, 82 and 80, and each UI crate against a floor of its own just
-  under its measurement. Database, Studies, History, Watch, the explorer, Home, Analysis and
-  Practice now draw their pages in their own tests, on the scripted core; those tests found and
-  fixed ten bugs a player could meet (a double import, a crash on a broadcast's eval bar, an
-  engine left running, ratings dropped, a wrong heading, a Next button with nothing next).
-- Every CI job has a time limit, and nothing is retried.
+**Modularity.** A file under `crates/` or `apps/` ships at most 1,000 lines, not counting its
+tests (ADR 0946); one file is exempt, a table of messages. Functions stay under 100 lines
+(clippy's `too_many_lines`). The tooling is outside the file limit: `tooling/xtask/src/check.rs`
+is 1,075 lines before its tests.
 
-## What holds each score below 9.5, and the work that raises it
+**Interfaces.** `core_api!` declares every core call once, typed, in one file of 968 lines and 17
+traits. Values are parsed on arrival, so an id or a name that exists is a valid one.
 
-Largest gain first in each row.
+**State and concurrency.** Of 244 tasks spawned in UI and page crates, five detached reads wrote
+back with no named guard. One was a real hole, the Watch page's engine readiness; it is fixed, and
+the lint that missed it now catches that shape. The one queue that took open-ended input from
+outside, a slow Lichess engine upload, is bounded.
 
-### Modularity (core 9.5, app 9.5)
+**Errors.** `CoreError` carries a translatable message, a detail for the log and its cause. The
+app puts it into the player's language in one place (`crates/kchess-ui-app/src/core.rs`).
 
-- Core: the domain was measured module by module (who names it, what it stands on). The sign-in
-  page Lichess and the AI coach show (`records::oauth`) was a service's, not a rule: it is
-  `kchess-core-lichess`'s `lichess/oauth/page.rs`, and its four rules-corpus cases are checked
-  there. Chess.com's account and game-id naming (`chesscom`) is shared by the core, five pages
-  and the app's accounts. What stays is pure,
-  does no I/O and has its reason in its module doc: `js.rs` and `misc/` (stored documents'
-  values and decoders, the contracts' patterns and unions, used by the store, the core, the
-  contracts and the domain's game sessions), and the records, shared by the core, the contracts
-  and the pages. The three readers of what a site sends that one service crate alone calls,
-  Chess.com's archive games and Lichess's stream events and failed responses, left the domain for
-  `kchess-readers`, a pure crate both service crates and `fuzz/` build on: the fuzz build still
-  has no network stack, store or keyring, and the readers' 403 rules-corpus cases are checked
-  there against the same recorded digests, so nothing holds the core's row below 9.5. The engine's game review is a module of nine
-  files (#889).
-- App: the command palette, `kchess-ui-app`'s accounts (#905), the Watch and Insights pages,
-  the board's input, the Online page's game, the Computer page and xtask's GPUI lints and
-  boundaries tests are modules of files with one job each. Measured 2026-12-07 outside tests, no
-  module holds over 1,250 lines: the largest are Practice's `guess.rs` (1,247) and Settings'
-  `lib.rs` (1,244).
+**Security.** The updater refuses a build with no release key. A tampered engine download is
+refused and the old engine kept, held by a test. `cargo deny` runs on every pull request.
 
-### Testability (core 9.5, app 9.5)
+**Performance.** CI fails over these budgets (ADR 0943). Measured with no real window on macOS, in
+a debug build:
 
-- App: Puzzles' own tests cover 91.36% of its lines (#892, from 56%, the lowest of any page
-  then), and its floor follows (55 → 90); Settings is at 87.8% and Over the board at 95.5%.
-- The end-to-end suite is 22,776 lines (#919 removed 79 tests the pages' own tests check and
-  moved 10 into the pages, every regression kept); what stays runs the real core and the
-  stand-in Lichess, crosses pages, restarts the app or lays out several window sizes.
-- Core: every real-time sleep in test code was classified (#915): those that waited for
-  something now wait for it, and seven copies of one wait loop are one helper. What stays is
-  simulated latency and pauses (76), checks that something does not happen (30), bounded
-  wait-until loops (35) and a few measured on purpose (backoff, memory).
+| | Measured | Budget |
+| --- | --- | --- |
+| Launch to a window | 5 ms | 100 ms |
+| Main thread at launch | 20 ms | 2,000 ms |
+| A move, median | 1.3 ms | 50 ms |
+| A move, slowest | 1.7 ms | 200 ms |
+| A page switch, median | 2.7 ms | 150 ms |
 
-### Concurrency (app 9.5)
+In real windows, a release build on the same Mac, plugged in: 12 scenarios of 10 seconds, 3 runs each,
+none covered (`cargo xtask bench --budgets`). Medians, for the scenario that measures each:
 
-- The chat test's race is fixed (#843); Stress has been green on every run since (12-06
-  22:45 and 12-07 06:28, both on `main`).
-- A superseded load is cancelled, not only ignored: `Epoch` and `Loading` hold the waits of the
-  latest request and drop them on the next, and the pages' reads go through `AppCore::lookup`,
-  whose dropped call the service aborts (`Cancel`). 55 of 68 superseded loads moved from
-  `.detach()` to a held task (266 → 211 detached in the app's code); the 13 left must run their
-  answer even when superseded (a session to stop, a shared cache to fill), and the rest are
-  writes, which run to the end.
+| | Measured | Budget |
+| --- | --- | --- |
+| Launch to a drawn window (`local-move`) | 163 ms | 500 ms |
+| Launch to ready (`local-move`) | 197 ms | 2,000 ms |
+| A move to its frame, 95th percentile (`local-move`) | 15 ms | 50 ms |
+| A page opened, 95th percentile (`pages-tour`) | 15 ms | 100 ms |
 
-### Build, tooling and CI (9.5)
+The slowest launch, the first of the run, drew its window in 364 ms. The command still ends in an
+error on macOS: `window-resize` shrinks the window from code, which skips the smallest size macOS
+holds when a person drags the edge. That check is for Linux, where CI runs it.
 
-- Stress was red every night from 12-03 to 12-06, all on the chat test fixed since (#843); every
-  run since is green on macOS, Windows and Linux, the scheduled night of 12-07 included (run
-  47815612314).
-- A security advisory against a dependency fails `deny` on every pull request the day it is
-  published; serde_json's two (RUSTSEC-2026-0649, -0650) were fixed the same morning, with the
-  workspace's minimum raised so no lock file can go back (#930).
+**Testability.** Coverage of lines, on macOS:
 
+| | Lines | Floor |
+| --- | --- | --- |
+| Everything but the app, its UI crates and the tooling | 82.17% | 80% |
+| The UI crates | 85.80% | 78% |
 
-### Consistency (core 9.5)
+A purge on 9 December removed about 100,000 lines of tests. Those that checked what a player
+sees were brought back and fitted to today's code, and new ones cover what never had any: the
+endgame hub, running an event, sending a broadcast, the databases' downloads. The UI crates' 1,020
+tests run in 14 seconds. The UI floors stand about 7 points under the macOS figures because CI
+measures on Linux: raise them from CI's own run (ADR 0095).
 
-- Lichess's answers are read as records (#910, #916: 81 field picks out of a `Value` → 0 outside
-  tests), and so are the store's documents and rows (#923: 69 → 17, the rest open shapes passed
-  whole); the two crates share one copy of the decode helpers (`kchess_core_base::decode`). The
-  reconnect arms are one `done_or_reconnect!` (#902).
-- The domain reads its stored libraries, Lichess challenge events, API puzzles, review schedules
-  and theme palettes as records too (#929: 160 field picks → 68, of them 53 in
-  `misc/documents.rs` and the rest number conversions on typed fields); the decode helpers live
-  in `kchess_domain::decode`, re-exported by base. Stored sessions, joined
-  tournaments and repertoire misses are read as records too (`SessionDocument::from_stored`), and
-  a page's session is typed on the wire and checked by `SessionDocument::checked`: the JavaScript
-  value emulator (`J`) they once went through is gone, with the rules corpus pinning the same
-  answers for every JSON input.
+Three crates read lower than they are. `kchess-ui-nav` (68%) holds a table of pages the compiler
+evaluates, which no test can run; `kchess-ui-reader` (59%) counts its hand-run measurements;
+`kchess-ui-audio` (70%) opens microphones and speakers, which a test machine may not have.
 
-## Progress
+**Documentation.** Tests check that the paths the documents name exist, that the architecture map
+lists every crate, and that a mention of a decision number several records share links the one it
+means (ADR 0947).
 
-The pull requests that acted on the baseline. Those since (#735–#883: every page a crate, the
-core's services split into crates, typed wire enums, causes kept for the log, `unwrap` denied in
-the app, per-crate coverage floors, the Online page's tests) are in `git log`; the re-score above
-counts them.
+## What is left
 
-| Pull request | Rows it raises |
-| --- | --- |
-| #689 The `dropped_failure` lint follows answers awaited from a tuple | Error handling (app) |
-| #691 A store failure in plain words, with SQLite's own words kept for the log (`CoreError::detail`) | Error handling (core) |
-| #693 A result frame is an answer or a failure, and the frames are part of the fingerprint | Contracts |
-| #696 One keyed lock, and one way to reach a poisoned lock | Consistency, Concurrency (core) |
-| #697 The source guards read every core crate, and no body is read without a limit | Consistency, Error handling (core) |
-| #698 The updater's headless code in a crate of its own | Modularity (app) |
-| #699 An earlier database's missing table is asked of its schema, not read from an error's text | Error handling (core) |
-| #700 What no other crate names is `pub(crate)`: 92 functions, and the dead code that showed | Coupling and API surface (core) |
-| #701 Every app test's disk has room, whatever the disk running it has | Testability (app) |
-| #702 A stalled Lichess stream is an answer, not an error told apart by its text | Error handling (core) |
-| #703 The picture and book readers leave the board crate for `kchess-ui-reader` | Layering (app) |
-| #704 The puzzle trainer's mode, difficulty and colour are enums, not text | Contracts |
-| #705 Each crate's tests build with what its test-support code calls, and xtask holds every member to it | Testability, Build and tooling |
-| #706 Pages read "needs reconnect" from their `Loading`, not a flag of their own | Consistency (app) |
-| #707 The engines reach Lichess through a trait in the base crate, and no longer build its client | Layering (core) |
-| #708 Each page crate exports only what other crates use (484 `pub` items to 197), held by `unreachable_pub` | Coupling and API surface (app) |
-| #709 Lichess speeds and perfs are typed (`Named<T>` keeps keys KChess does not know), and the game database's copy of `Speed` is gone | Contracts, Consistency (core) |
-| #710 The Lichess crate's tests (359, from `kchess-core/tests/core`) run in the Lichess crate | Testability (core) |
-| #711 The engine, store and game database tests (142) run in their crates (after #710) | Testability (core) |
-| #712 Every headless function is under 100 lines (33 split); clippy `too_many_lines` on every headless root, with a guard | Maintainability (function size) |
-| #713 One time-control reader and one speed rule (`kchess_domain::time_control`) replace four parsers and two bound tables; fixes Chess.com UltraBullet misfiling and an overflow | Consistency, Correctness (domain) |
-| #714 Page crates unit-test their decision logic (56 → 186 tests; Over the board 0 → 37), extracted from render; two clock bugs fixed | Testability (app) |
-| #715 All 286 detached tasks classified; seven stale-answer races fixed (latest answer wins), `Live::write` for edits | Concurrency correctness (app) |
-| #716 The app and every Ui/Page crate held to 100 lines a function too (142 split, no exceptions); guard covers every root (after #712, #714, #715) | Maintainability (function size, app) |
-| #717 Render only reads everywhere (about 20 render-time writes moved to where the change is learned); the gpui lint follows helpers and mutating calls (after #716) | GPUI correctness (app) |
-| #905 `kchess-ui-app`'s accounts a module of eleven files | Modularity (app) |
-| #906 The Watch and Insights pages' `lib.rs` split by job | Modularity (app) |
-| #907, #913 The sign-in page to the Lichess crate; the three single-service readers to `kchess-readers` | Modularity, Layering (core) |
-| #910, #916 Lichess's answers read as records (81 field picks → 0); an opening-popularity overflow fixed | Consistency (core) |
-| #915 Tests wait for what they wait on, not a fixed sleep | Testability (core) |
-| #919 End-to-end tests: 79 the pages check dropped, 10 moved into the pages | Testability (app) |
-| #921 Superseded loads cancelled, in the app and the core | Concurrency (app) |
-| #923 The store's documents read as records (69 → 17); one copy of the decode helpers | Consistency (core) |
-| #924 The five modules still over 1,250 lines split | Modularity (app) |
-| #929 The domain's stored documents, challenge events, puzzles and schedules read as records (160 → 68) | Consistency (core) |
-| #892 The Puzzles page tested in its own crate (56% → 91.36% of its lines) | Testability (app) |
-| #930 serde_json 1.0.157 for two advisories, its minimum raised | Build (security) |
+- **Dependencies.** `vendor/` carries patched copies of seven crates, about 297,000 lines, most of
+  it GPUI. Every upstream release has to be merged by hand. `deny.toml` also accepts seven
+  "unmaintained" advisories that arrive through GPUI, the tray and the keyring. The score rises
+  as patches are accepted upstream and the copies go.
+- **Translations.** Not scored here, but owed to players: the German and Arabic catalogs were
+  drafted by machine and need a native reader, and a few words are still English in every language
+  ("once" and "their" or "your" in Insights, "loses" in an endgame drill's idea).

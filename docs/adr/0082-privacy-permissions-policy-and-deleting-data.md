@@ -1,6 +1,6 @@
 # 0082. Lichess permissions when needed, a policy made from the sources, and Delete all data
 
-Status: Accepted, 2026-12-09. When the files go is superseded by 0211.
+Status: Accepted, 2026-12-09. When the files go is superseded by [0211](0211-delete-all-data-erases-before-quitting.md).
 
 ## Context
 The first Lichess sign-in asked for 20 permissions, email and private messages among them, though

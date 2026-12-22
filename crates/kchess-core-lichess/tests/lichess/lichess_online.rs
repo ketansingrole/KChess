@@ -2,28 +2,41 @@ use crate::fixtures;
 use crate::support::until;
 
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use fixtures::{MemoryStore, Recording, Reply, capabilities_for, http_client, serve};
+use fixtures::{
+    MemoryStore, Recording, Reply, Request, capabilities_for, http_client, no_challenges, serve,
+};
 use futures_util::future::BoxFuture;
-use kchess_contracts::error::Result as CoreResult;
+use kchess_contracts::error::{CoreError, Result as CoreResult};
 use kchess_contracts::types::{Assistance, ChallengeColor};
 use kchess_core_base::host::Host;
 use kchess_core_lichess::lichess::accounts::Lichess;
 use kchess_core_lichess::lichess::challenges::{ChallengeInfo, PlayerRef, TimeControl};
 use kchess_core_lichess::lichess::client::{LichessClient, TokenSource};
-use kchess_core_lichess::lichess::online::{OnlineOptions, OnlineSession};
+use kchess_core_lichess::lichess::online::{OnlineOptions, OnlineSession, Resumed};
 use kchess_core_lichess::lichess::policy::Policy;
 use kchess_core_lichess::lichess::stream::Backoff;
 use kchess_domain::online_game::model::GamePhase;
 use serde_json::{Number, Value, json};
+use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
+
+mod cancelled;
+mod help_locked;
+mod right_board;
 
 #[derive(Clone)]
 enum Script {
     Now(Option<String>),
+    Gate(watch::Receiver<bool>, Option<String>),
+    Fail(watch::Receiver<bool>),
+}
+
+async fn opened(mut gate: watch::Receiver<bool>) {
+    let _ = gate.wait_for(|open| *open).await;
 }
 
 #[derive(Default)]
@@ -32,7 +45,27 @@ struct ScriptedTokens {
     calls: Mutex<HashMap<String, usize>>,
 }
 
-impl ScriptedTokens {}
+impl ScriptedTokens {
+    fn set(&self, account: &str, script: Script) {
+        self.queue(account, vec![script]);
+    }
+
+    fn queue(&self, account: &str, scripts: Vec<Script>) {
+        self.queued
+            .lock()
+            .unwrap()
+            .insert(account.to_lowercase(), VecDeque::from(scripts));
+    }
+
+    fn calls_for(&self, account: &str) -> usize {
+        self.calls
+            .lock()
+            .unwrap()
+            .get(&account.to_lowercase())
+            .copied()
+            .unwrap_or(0)
+    }
+}
 
 impl TokenSource for ScriptedTokens {
     fn token<'a>(&'a self, account: &'a str) -> BoxFuture<'a, CoreResult<Option<String>>> {
@@ -49,6 +82,16 @@ impl TokenSource for ScriptedTokens {
             };
             match script.unwrap_or_else(|| Script::Now(Some(format!("{account}-token")))) {
                 Script::Now(token) => Ok(token),
+                Script::Gate(gate, token) => {
+                    opened(gate).await;
+                    Ok(token)
+                }
+                Script::Fail(gate) => {
+                    opened(gate).await;
+                    Err(CoreError::new(
+                        kchess_contracts::said::OS_CREDENTIAL_ENCRYPTION_IS_UNAVAILABLE,
+                    ))
+                }
             }
         })
     }
@@ -96,6 +139,33 @@ fn rig(accounts: &[(&str, bool)]) -> (Arc<Recording>, Arc<MemoryStore>, Arc<Scri
         Arc::new(Recording::default()),
         MemoryStore::with_accounts(accounts),
         Arc::new(ScriptedTokens::default()),
+    )
+}
+
+fn emitted(host: &Recording, event: &str) -> Vec<Value> {
+    host.events
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(name, _)| name == event)
+        .map(|(_, payload)| payload.clone())
+        .collect()
+}
+
+fn states(host: &Recording) -> Vec<Value> {
+    emitted(host, "online:state")
+}
+
+fn has_state(host: &Recording, phase: &str, game: &str) -> bool {
+    states(host)
+        .iter()
+        .any(|state| state["phase"] == phase && state["gameId"] == game)
+}
+
+fn refuse(seen: &Request) -> Reply {
+    Reply::Json(
+        401,
+        json!({ "error": format!("refused {}", seen.path()) }).to_string(),
     )
 }
 
@@ -505,6 +575,7 @@ async fn two_accounts(bob: Option<Reply>) -> (fixtures::Fixture, Senders, Sender
             Reply::Stream(rx)
         }
         "/api/account/playing" => Reply::Json(200, json!({ "nowPlaying": [] }).to_string()),
+        "/api/challenge" => no_challenges(),
         _ => Reply::Hang,
     })
     .await;
@@ -1025,6 +1096,7 @@ async fn a_challenge_withdrawn_from_the_inbox_ends_the_wait_for_it() {
             events.lock().unwrap().push(tx);
             Reply::Stream(rx)
         }
+        (_, "/api/challenge") => no_challenges(),
         _ => Reply::Hang,
     })
     .await;

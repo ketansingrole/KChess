@@ -25,7 +25,7 @@ closed, could free the profile a later core has claimed.
 
 ## Consequences
 The lock file must stay in the profile while a core runs, which is why erasing all data leaves
-it (ADR 0211). Anything a closing core removes must go before `release` (ADR 0256). Changing the
+it (ADR [0211](0211-delete-all-data-erases-before-quitting.md)). Anything a closing core removes must go before `release` (ADR 0256). Changing the
 OS lock to one that does not conflict between descriptions in two processes lets two cores open
 one profile.
 

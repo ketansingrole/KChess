@@ -277,7 +277,7 @@ async fn answer<T: Clone>(mut outcome: Answer<T>) -> Option<T> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Busy, SingleFlight};
+    use super::{Busy, Scope, SingleFlight, spawn};
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -422,5 +422,24 @@ mod tests {
             found.is_empty(),
             "spawned outside the core's scope: {found:#?}"
         );
+    }
+
+    #[tokio::test]
+    async fn a_scope_stops_its_tasks_and_theirs() {
+        let scope = Scope::default();
+        let (inner, spawned) = tokio::sync::oneshot::channel();
+        let outer = scope.spawn(async move {
+            let nested = spawn(std::future::pending::<()>());
+            let _ = inner.send(nested);
+            std::future::pending::<()>().await;
+        });
+        let nested = spawned.await.expect("the nested task");
+        assert_eq!(scope.running(), 2);
+        scope.close().await;
+        assert!(outer.await.is_err_and(|ended| ended.is_cancelled()));
+        assert!(nested.await.is_err_and(|ended| ended.is_cancelled()));
+        assert_eq!(scope.running(), 0);
+        let late = scope.enter(|| spawn(async { 7 }));
+        assert!(late.await.is_err_and(|ended| ended.is_cancelled()));
     }
 }

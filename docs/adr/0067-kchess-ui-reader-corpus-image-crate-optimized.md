@@ -12,4 +12,4 @@ Dependencies are optimized in test builds (`[profile.dev.package."*"]` in `Cargo
 Rewriting these to the generic `imageops` functions or an in-memory encoder slows the corpus tests.
 
 ## Where
-- `crates/kchess-ui-reader/src/picture/corpus.rs`: `draw`
+- `crates/kchess-ui-reader/src/picture/tests/corpus.rs`: `draw`

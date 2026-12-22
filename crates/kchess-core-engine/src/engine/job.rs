@@ -126,3 +126,28 @@ pub(crate) fn interrupted(
     );
     interrupted
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Line;
+
+    #[tokio::test]
+    async fn a_place_dropped_in_line_does_not_let_the_next_start_early() {
+        let mut line = Line::default();
+        let mut running = line.join();
+        running.turn().await;
+        let waiting = line.join();
+        let mut last = line.join();
+        let after = tokio::spawn(async move { last.turn().await });
+        drop(waiting);
+        for _ in 0..8 {
+            tokio::task::yield_now().await;
+        }
+        assert!(
+            !after.is_finished(),
+            "started while the running job had not ended"
+        );
+        drop(running);
+        after.await.unwrap();
+    }
+}

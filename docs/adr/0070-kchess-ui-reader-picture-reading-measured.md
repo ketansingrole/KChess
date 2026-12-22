@@ -3,7 +3,7 @@
 Status: Accepted. Recorded from code comments, 2026-12-09.
 
 ## Context
-The corpus (`picture/corpus.rs`) draws random legal positions with the image export on every board theme and bundled piece set, at 240, 400 and 640 pixels, with each change (as drawn, coordinates, margin, scaled, JPEG). Measured 2026-11-26:
+The corpus (`picture/tests/corpus.rs`) draws random legal positions with the image export on every board theme and bundled piece set, at 240, 400 and 640 pixels, with each change (as drawn, coordinates, margin, scaled, JPEG). Measured 2026-11-26:
 
 - `every_set_on_every_board_is_read`, every set on every board once, sizes and changes taken in turn (143 pictures): every board found, 99.93% of squares and 98.6% of positions read right; the least, pixel, 99.52% of squares.
 - `sweep`, the whole sweep (2145 pictures), half a minute, run with `cargo test -p kchess-ui-reader picture::tests::sweep -- --ignored --nocapture` (the recogniser is optimized in test builds too: `[profile.dev.package.kchess-recognise]` in `Cargo.toml`). Every board found; squares and positions read right:

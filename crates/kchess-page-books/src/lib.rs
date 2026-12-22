@@ -349,3 +349,6 @@ impl PageView for BooksPage {
         this.update(cx, |page, cx| page.detach(cx));
     }
 }
+
+#[cfg(test)]
+mod tests;

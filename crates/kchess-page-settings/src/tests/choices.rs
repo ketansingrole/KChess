@@ -1,5 +1,14 @@
+use super::Settings;
+use super::open;
+use crate::SettingsPage;
+use gpui_kit::AppContext as _;
 use kchess_contracts::calls;
+use kchess_contracts::types::CloseAction;
+use kchess_contracts::types::CoordinateMode;
+use kchess_contracts::types::PieceAnimation;
 use kchess_contracts::types::{AiConnection, AiEffort, AiModel, AiModelList};
+use std::sync::Arc;
+use std::sync::Mutex;
 
 use super::{Section, open_with};
 
@@ -55,4 +64,222 @@ fn every_sound_theme_is_named_in_the_picker() {
         .map(|(theme, _)| *theme)
         .collect();
     assert_eq!(named, kchess_contracts::types::SoundTheme::ALL);
+}
+
+#[gpui_kit::test]
+fn computer_levels_keep_their_order_and_one_at_least(cx: &mut gpui_kit::TestAppContext) {
+    let mut settings = open(cx);
+    settings.show(Section::Gameplay);
+    let labels: Vec<String> = kchess_domain::training::engine_levels::ladder()
+        .iter()
+        .map(|rung| rung.label.clone())
+        .collect();
+    let id = |label: &str| format!("level-{label}");
+    let chosen = settings.settings().core.engine_levels;
+    assert!(chosen.len() > 1, "a new profile offers several levels");
+
+    for label in &labels[..labels.len() - 1] {
+        if settings.checked(id(label)) == Some(true) {
+            settings.click(id(label));
+        }
+    }
+    let last = id(&labels[labels.len() - 1]);
+    if settings.checked(last.clone()) != Some(true) {
+        settings.click(last.clone());
+        settings.click(id(&labels[0]));
+    }
+    let left = settings.settings().core.engine_levels;
+    assert_eq!(left.len(), 1, "{left:?}");
+    assert!(!settings.enabled(last.clone()), "the one left");
+
+    settings.click(id(&labels[0]));
+    let both = settings.settings().core.engine_levels;
+    assert_eq!(both.len(), 2);
+    assert_eq!(both[1], left[0], "ladder order: {both:?}");
+    assert!(settings.enabled(last));
+    assert!(settings.shows("reset-engineLevels"));
+    settings.click("reset-engineLevels");
+    assert_eq!(settings.settings().core.engine_levels, chosen);
+}
+
+#[gpui_kit::test]
+fn switches_follow_the_one_they_depend_on(cx: &mut gpui_kit::TestAppContext) {
+    let mut settings = open(cx);
+    settings.show(Section::Gestures);
+    assert!(settings.enabled("swipe-indicator"));
+    settings.click("swipe-navigation");
+    assert!(!settings.enabled("swipe-indicator"));
+
+    settings.show(Section::Notifications);
+    assert!(settings.enabled("notify-opponent"));
+    settings.click("notifications");
+    assert!(!settings.settings().frontend.notifications_enabled);
+    for id in ["notify-active", "notify-opponent", "notify-sound"] {
+        assert!(!settings.enabled(id), "{id}");
+    }
+}
+
+#[gpui_kit::test]
+fn the_boards_look_is_chosen(cx: &mut gpui_kit::TestAppContext) {
+    let mut settings = open(cx);
+    settings.show(Section::Appearance);
+    settings.click(("coordinates", 1usize));
+    settings.click(("animation", 0usize));
+    settings.click(("notation", 1usize));
+    let frontend = settings.settings().frontend;
+    assert_eq!(frontend.coordinates, CoordinateMode::Outside);
+    assert_eq!(frontend.piece_animation, PieceAnimation::None);
+    assert!(frontend.figurine_notation);
+    assert_eq!(settings.selected(("coordinates", 1usize)), Some(true));
+    let set = crate::board::looks::piece_sets()
+        .iter()
+        .map(|set| set.id.clone())
+        .find(|id| *id != frontend.piece_set)
+        .expect("another piece set");
+    settings.click(format!("piece-set-{set}"));
+    assert_eq!(settings.settings().frontend.piece_set, set);
+}
+
+#[gpui_kit::test]
+fn light_and_dark_themes_are_chosen_apart(cx: &mut gpui_kit::TestAppContext) {
+    let mut settings = open(cx);
+    settings.show(Section::Themes);
+    let other = super::theme_list(&[])[1].id.clone();
+    settings.click(format!("dark-theme-{other}"));
+    let frontend = settings.settings().frontend;
+    assert_eq!(frontend.dark_theme, other);
+    assert_ne!(frontend.light_theme, other);
+    assert_eq!(settings.selected(format!("dark-theme-{other}")), Some(true));
+    assert_eq!(
+        settings.selected(format!("light-theme-{other}")),
+        Some(false)
+    );
+}
+
+#[gpui_kit::test]
+fn closing_the_window_is_chosen(cx: &mut gpui_kit::TestAppContext) {
+    let mut settings = open(cx);
+    settings.show(Section::Notifications);
+    settings.click(("close-action", 1usize));
+    let quit = settings.settings().frontend.close_action;
+    settings.click(("close-action", 0usize));
+    let background = settings.settings().frontend.close_action;
+    let platform = kchess_ui_app::background::chosen(CloseAction::Default);
+    for (chosen, meant) in [
+        (quit, CloseAction::Quit),
+        (background, CloseAction::Background),
+    ] {
+        if meant == platform {
+            assert_eq!(chosen, CloseAction::Default);
+        } else {
+            assert_eq!(chosen, meant);
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn settings_changed_elsewhere_show_in_the_controls(cx: &mut gpui_kit::TestAppContext) {
+    let mut settings = open(cx);
+    settings.show(Section::Online);
+    settings.change(|s| {
+        s.frontend.sound_volume = 0.35;
+        s.core.correspondence_poll = 30.;
+    });
+    let page = settings.page.clone();
+    let (volume, poll) = settings.app.cx().update(|cx| {
+        let page = page.read(cx);
+        (
+            page.volume.read(cx).value().start(),
+            page.poll.read(cx).selected_index(cx).map(|index| index.row),
+        )
+    });
+    assert!((volume - 0.35).abs() < 0.001, "{volume}");
+    assert_eq!(poll, Some(4), "30 min");
+    assert!(settings.shows("reset-correspondencePoll"));
+    settings.show(Section::Sound);
+    assert!(settings.shows("reset-soundVolume"));
+}
+
+#[gpui_kit::test]
+fn a_change_is_saved_through_the_core_and_shown_again(cx: &mut gpui_kit::TestAppContext) {
+    let stored = Arc::new(Mutex::new(None::<kchess_contracts::types::Settings>));
+    let mut settings = open_with(cx, |script| {
+        let (save, read) = (stored.clone(), stored.clone());
+        script
+            .on::<calls::SaveDesktopSettings>(move |call| {
+                *save.lock().unwrap() = Some(call.settings.clone());
+                Ok(call.settings)
+            })
+            .on::<calls::DesktopSettings>(move |_| {
+                Ok(read.lock().unwrap().clone().expect("saved"))
+            });
+    });
+
+    settings.app.with_window(|_, cx| {
+        let defaults = kchess_contracts::defaults::default_settings();
+        let themes = kchess_contracts::types::CustomThemeReport {
+            themes: Vec::new(),
+            dir: String::new(),
+            problems: Vec::new(),
+        };
+        kchess_ui_app::settings::init(defaults, Ok(themes), cx);
+    });
+    settings.show(Section::Sound);
+    settings.click("sound");
+    settings.wait(std::time::Duration::from_secs(1));
+    let saved = stored.lock().unwrap().clone().expect("the change saved");
+    assert!(!saved.frontend.sound_enabled);
+
+    assert_eq!(
+        reopened_checked(&mut settings, Section::Sound, "sound"),
+        Some(false)
+    );
+}
+
+fn reopened_checked(settings: &mut Settings, section: Section, id: &'static str) -> Option<bool> {
+    let (window, page) = settings.app.open_window(Default::default(), |window, cx| {
+        cx.new(|cx| SettingsPage::new(window, cx))
+    });
+    settings
+        .app
+        .cx()
+        .update(|cx| page.update(cx, |page, cx| page.show(section, cx)));
+    settings.app.cx().run_until_parked();
+    settings
+        .app
+        .cx()
+        .update_window(window, |_, window, cx| {
+            use gpui_kit::test::TestWindowExt as _;
+            window.simulate_next_frame(cx);
+            window.render_frame(cx);
+            window.find(id).checked()
+        })
+        .expect("the window")
+}
+
+#[gpui_kit::test]
+fn the_updaters_switches_change_their_settings(cx: &mut gpui_kit::TestAppContext) {
+    let mut settings = open(cx);
+    settings.app.with_window(|_, cx| {
+        cx.set_global(crate::host::Host {
+            updater: Some(crate::host::Updater {
+                card: |about, _, _, _| about,
+                can_check: |_| true,
+            }),
+            ..Default::default()
+        })
+    });
+    settings.show(Section::Updates);
+    let before = settings.settings().frontend;
+    for id in [
+        "update-auto-check",
+        "update-auto-download",
+        "update-install-on-quit",
+        "update-show-notes",
+    ] {
+        settings.click(id);
+    }
+    let after = settings.settings().frontend;
+    assert_eq!(after.update_auto_check, !before.update_auto_check);
+    assert_ne!(after, before);
 }

@@ -2,11 +2,12 @@ use crate::support;
 
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
-use kchess_core_engine::engine::search::Search;
+use kchess_core_engine::engine::search::{SUPERSEDED, Search};
 use kchess_domain::misc::constants::EngineLevel;
 use serde_json::json;
-use support::{context, fake_path, host, log_path, received, scheduler};
+use support::{context, fake_path, host, log_path, received, scheduler, wait_until};
 
 fn search_with(mode: &str, battery: bool, log: &Path) -> (Search, Arc<support::Recording>) {
     let host = host();
@@ -91,4 +92,149 @@ async fn trusted_engine_paths_are_forgotten_on_reset() {
     assert!(search.is_trusted_engine_path(path));
     search.reset_engine();
     assert!(!search.is_trusted_engine_path(path));
+}
+
+#[tokio::test]
+async fn a_new_search_supersedes_the_running_one_and_stops_its_engine() {
+    let log = log_path("superseded");
+    let (search, _) = search_with("search", false, &log);
+    let first = tokio::spawn(search.best_move(
+        json!(["e2e4"]),
+        EngineLevel::Max,
+        &fake_path(),
+        json!({ "movetime": 5000 }),
+    ));
+    wait_until(
+        Duration::from_secs(10),
+        "the first search to reach the engine",
+        || {
+            received(&log)
+                .iter()
+                .any(|line| line == "go movetime 5000")
+                .then_some(())
+        },
+    )
+    .await;
+    let second = search
+        .best_move(
+            json!(["e2e4"]),
+            EngineLevel::Max,
+            &fake_path(),
+            json!({ "movetime": 50 }),
+        )
+        .await
+        .expect("the newer search completes");
+    assert_eq!(second, "e2e4");
+    let superseded = first
+        .await
+        .expect("the task finishes")
+        .expect_err("superseded");
+    assert_eq!(superseded.said, SUPERSEDED);
+    assert!(superseded.aborted, "a superseded search is a cancellation");
+    assert!(
+        received(&log).iter().any(|line| line == "stop"),
+        "the engine was told to stop the superseded search"
+    );
+}
+
+#[tokio::test]
+async fn windows_play_their_own_computer_games_side_by_side() {
+    let log = log_path("windows");
+    let (search, _) = search_with("search", false, &log);
+
+    let in_window = |connection: u64, movetime: u64| {
+        let search = search.clone();
+        let mut asked = Box::pin(kchess_core_base::connection::scope(
+            connection,
+            async move {
+                search
+                    .best_move(
+                        json!(["e2e4"]),
+                        EngineLevel::Max,
+                        &fake_path(),
+                        json!({ "movetime": movetime }),
+                    )
+                    .await
+            },
+        ));
+        let mut first_poll = std::task::Context::from_waker(futures_util::task::noop_waker_ref());
+        assert!(
+            asked.as_mut().poll(&mut first_poll).is_pending(),
+            "the search is asked for"
+        );
+        tokio::spawn(asked)
+    };
+    let first = in_window(2, 400);
+    wait_until(
+        Duration::from_secs(10),
+        "the first window's search to reach the engine",
+        || {
+            received(&log)
+                .iter()
+                .any(|line| line == "go movetime 400")
+                .then_some(())
+        },
+    )
+    .await;
+    let second = in_window(3, 50);
+
+    search.stop_connection(3);
+    assert_eq!(
+        first
+            .await
+            .expect("joined")
+            .expect("the first window's move"),
+        "e2e4"
+    );
+    let stopped = second.await.expect("joined").expect_err("stopped");
+    assert_eq!(stopped.said, SUPERSEDED);
+    assert!(stopped.aborted);
+    assert_eq!(
+        in_window(3, 50)
+            .await
+            .expect("joined")
+            .expect("the second window's next move"),
+        "e2e4"
+    );
+}
+
+#[tokio::test]
+async fn castling_reaches_the_engine_in_the_notation_of_its_mode() {
+    let line = json!([
+        "e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6", "e1h1", "f8c5"
+    ]);
+    let log = log_path("castling-standard");
+    let (search, _) = search_with("search", false, &log);
+    search
+        .best_move(
+            line.clone(),
+            EngineLevel::Max,
+            &fake_path(),
+            json!({ "movetime": 100 }),
+        )
+        .await
+        .expect("a move");
+    assert!(
+        received(&log)
+            .iter()
+            .any(|line| line == "position startpos moves e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 e1g1 f8c5")
+    );
+    let log = log_path("castling-chess960");
+    let (search, _) = search_with("search", false, &log);
+    let mut typed = line;
+    typed[6] = json!("e1g1");
+    search
+        .best_move(
+            typed,
+            EngineLevel::Max,
+            &fake_path(),
+            json!({ "movetime": 100, "chess960": true }),
+        )
+        .await
+        .expect("a move");
+    assert!(
+        received(&log)
+            .iter()
+            .any(|line| line == "position startpos moves e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 e1h1 f8c5")
+    );
 }

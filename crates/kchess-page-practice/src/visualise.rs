@@ -68,7 +68,6 @@ fn last_move_squares(m: Move) -> Option<(Square, Square)> {
 }
 
 #[cfg(any(test, feature = "test-support"))]
-#[derive(Clone, Debug, PartialEq)]
 pub enum Expected {
     Choice { right: usize, count: usize },
     Square(String),
@@ -91,6 +90,23 @@ pub struct Visualise {
 }
 
 impl Visualise {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn expected_for_test(&self) -> Option<Expected> {
+        let round = self.round.as_ref()?;
+        Some(match round.answer {
+            Answer::Square(square) => Expected::Square(square.to_string()),
+            answer => Expected::Choice {
+                right: round.choices.iter().position(|choice| *choice == answer)?,
+                count: round.choices.len(),
+            },
+        })
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn asked_for_test(&self) -> u32 {
+        self.asked
+    }
+
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> Visualise {
         crate::prefs::observe(cx, |prefs| prefs.visualise_length);
         let board = cx.new(|_| ChessBoard::new(BoardState::start()));

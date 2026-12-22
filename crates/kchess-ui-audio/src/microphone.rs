@@ -248,3 +248,41 @@ mod mac {
         unsafe { AVCaptureDevice::requestAccessForMediaType_completionHandler(audio, &handler) };
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[gpui_kit::test]
+    fn a_pinned_microphone_answers_for_the_system(cx: &mut gpui_kit::TestAppContext) {
+        cx.update(|cx| {
+            assert_eq!(privacy_settings(cx), Some(MACOS_PRIVACY));
+            cx.set_global(Pinned(Host {
+                access: Access::Denied,
+                from_terminal: false,
+                privacy_settings: Some("settings:microphone"),
+            }));
+            assert_eq!(privacy_settings(cx), Some("settings:microphone"));
+        });
+        let (heard, hear) = std::sync::mpsc::channel();
+        cx.update(|cx| ask(cx, move |access| heard.send(access).expect("heard")));
+        assert!(hear.recv().expect("an answer") == Access::Denied);
+    }
+
+    #[test]
+    fn windows_switches_add_up_to_the_access_shown() {
+        let (on, off) = (Some("Allow"), Some("Deny"));
+        assert_eq!(windows_access(on, on, on), Access::Granted);
+        assert_eq!(windows_access(None, None, None), Access::Granted);
+        assert_eq!(windows_access(on, off, on), Access::Denied);
+        assert_eq!(windows_access(on, on, off), Access::Denied);
+        assert_eq!(windows_access(off, on, on), Access::Restricted);
+        assert_eq!(windows_access(off, off, off), Access::Restricted);
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn windows_switches_read_on_this_machine() {
+        assert_ne!(super::win::status(), Access::Unknown);
+    }
+}

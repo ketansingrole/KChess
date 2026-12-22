@@ -2,7 +2,7 @@
 
 **Status: no measured cost grew past the gate.** The work of the 2.0 plan up to `ed50e55ef` was
 compared with the commit the plan started from, `340d45ec5`. The comparison passed
-`--fail-above 1.05` and every player budget of ADR 0216. Memory grew by about 1 MB.
+`--fail-above 1.05` and every player budget of ADR [0216](../adr/0216-performance-budgets-and-the-real-window.md). Memory grew by about 1 MB.
 
 ## How it was measured
 
@@ -53,7 +53,7 @@ Median of the runs, with the lowest and highest.
 ## The smallest window
 
 The command still ended in an error, on both builds alike: `window-resize` asks the window down to
-480×360 and macOS allowed it. That check is for Linux under Openbox, where CI runs it (ADR 0216).
+480×360 and macOS allowed it. That check is for Linux under Openbox, where CI runs it (ADR [0216](../adr/0216-performance-budgets-and-the-real-window.md)).
 On macOS the scenario's resize does not go through the limit a player dragging the edge meets.
 
 ## Does a broken budget fail the run?

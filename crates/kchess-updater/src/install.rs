@@ -96,7 +96,7 @@ pub fn apply(
     install: &Install,
     lock: &InstallLock,
     reopen: bool,
-) -> Result<(), String> {
+) -> Result<(), CoreError> {
     apply_with(&Tools::system(), staged, install, lock, reopen)
 }
 
@@ -110,7 +110,7 @@ pub(crate) fn apply_with(
     install: &Install,
     lock: &InstallLock,
     reopen: bool,
-) -> Result<(), String> {
+) -> Result<(), CoreError> {
     match install.package {
         Package::MacZip => {
             replace(staged, &install.path)?;
@@ -121,9 +121,9 @@ pub(crate) fn apply_with(
         Package::WindowsInstaller => {
             let mut installer = installer_command(staged, reopen);
             installer.stdin(lock.inherited()?);
-            installer
-                .spawn()
-                .map_err(|cause| format!("The installer could not start ({cause})"))?;
+            installer.spawn().map_err(|cause| {
+                CoreError::caused_by(said::UPDATE_INSTALLER_DID_NOT_START, cause)
+            })?;
         }
         Package::AppImage => {
             swap_file(staged, &install.path)?;
@@ -136,11 +136,12 @@ pub(crate) fn apply_with(
                 .args(["dpkg", "-i"])
                 .arg(staged)
                 .status()
-                .map_err(|_| {
-                    "KChess could not ask for permission to install. Install the .deb with your package manager.".to_string()
+                .map_err(|cause| {
+                    CoreError::caused_by(said::UPDATE_COULD_NOT_ASK_PERMISSION, cause)
                 })?;
             if !status.success() {
-                return Err("The update was not installed".into());
+                return Err(CoreError::new(said::UPDATE_NOT_INSTALLED)
+                    .with_detail(format!("dpkg ended with {status}")));
             }
             if reopen {
                 reopen_after_exit(tools, &install.path);
@@ -179,7 +180,11 @@ pub(crate) fn incoming(installed: &Path) -> PathBuf {
     ))
 }
 
-pub(crate) fn replace(staged: &Path, installed: &Path) -> Result<(), String> {
+pub(crate) fn not_installed(cause: std::io::Error) -> CoreError {
+    CoreError::caused_by(said::UPDATE_NOT_INSTALLED, cause)
+}
+
+pub(crate) fn replace(staged: &Path, installed: &Path) -> Result<(), CoreError> {
     replace_by(staged, installed, exchange)
 }
 
@@ -187,9 +192,9 @@ pub(crate) fn replace_by(
     staged: &Path,
     installed: &Path,
     exchange: impl FnOnce(&Path, &Path) -> std::io::Result<()>,
-) -> Result<(), String> {
+) -> Result<(), CoreError> {
     let incoming = incoming(installed);
-    let fail = |cause: std::io::Error| format!("The update could not be installed ({cause})");
+    let fail = not_installed;
     std::fs::remove_dir_all(&incoming)
         .ok_if_missing()
         .warn_on_err();
@@ -205,9 +210,7 @@ pub(crate) fn replace_by(
     std::fs::remove_dir_all(&incoming)
         .ok_if_missing()
         .warn_on_err();
-    exchanged.map_err(|cause| {
-        format!("KChess could not replace itself ({cause}). Install the update by hand.")
-    })
+    exchanged.map_err(|cause| CoreError::caused_by(said::UPDATE_COULD_NOT_REPLACE_KCHESS, cause))
 }
 
 #[cfg(target_os = "macos")]
@@ -221,9 +224,9 @@ pub(crate) fn exchange(_: &Path, _: &Path) -> std::io::Result<()> {
     Err(std::io::ErrorKind::Unsupported.into())
 }
 
-pub(crate) fn swap_file(staged: &Path, installed: &Path) -> Result<(), String> {
+pub(crate) fn swap_file(staged: &Path, installed: &Path) -> Result<(), CoreError> {
     let incoming = incoming(installed);
-    let fail = |cause: std::io::Error| format!("The update could not be installed ({cause})");
+    let fail = not_installed;
     std::fs::copy(staged, &incoming).map_err(fail)?;
     #[cfg(unix)]
     {
@@ -298,29 +301,27 @@ impl InstallLock {
         root.join(format!("{INSTALLING}{name}.lock"))
     }
 
-    pub fn take(root: &Path, installed: &Path) -> Result<Self, String> {
+    pub fn take(root: &Path, installed: &Path) -> Result<Self, CoreError> {
         let file = std::fs::File::options()
             .create(true)
             .truncate(false)
             .write(true)
             .open(Self::path(root, installed))
-            .map_err(|cause| format!("The update could not be installed ({cause})"))?;
+            .map_err(not_installed)?;
         match file.try_lock() {
             Ok(()) => Ok(Self { held: file }),
-            Err(std::fs::TryLockError::WouldBlock) => Err(
-                "Another KChess is installing an update. Try again once it has finished.".into(),
-            ),
-            Err(std::fs::TryLockError::Error(cause)) => {
-                Err(format!("The update could not be installed ({cause})."))
+            Err(std::fs::TryLockError::WouldBlock) => {
+                Err(CoreError::new(said::UPDATE_BEING_INSTALLED))
             }
+            Err(std::fs::TryLockError::Error(cause)) => Err(not_installed(cause)),
         }
     }
 
-    pub(crate) fn inherited(&self) -> Result<Stdio, String> {
+    pub(crate) fn inherited(&self) -> Result<Stdio, CoreError> {
         self.held
             .try_clone()
             .map(Stdio::from)
-            .map_err(|cause| format!("The update could not be installed ({cause})"))
+            .map_err(not_installed)
     }
 }
 
@@ -397,7 +398,7 @@ pub fn tidy(install: Option<&Install>, root: Option<&Path>) {
     }
 }
 
-pub fn apply_on_quit(staged: &Path, install: &Install, reopen: bool) -> Result<(), String> {
+pub fn apply_on_quit(staged: &Path, install: &Install, reopen: bool) -> Result<(), CoreError> {
     apply_on_quit_in(
         &Tools::system(),
         &downloads_root()?,
@@ -413,7 +414,7 @@ pub(crate) fn apply_on_quit_in(
     staged: &Path,
     install: &Install,
     reopen: bool,
-) -> Result<(), String> {
+) -> Result<(), CoreError> {
     let lock = InstallLock::take(root, &install.path)?;
     if install.package != Package::Deb {
         apply_with(tools, staged, install, &lock, reopen)?;
@@ -435,11 +436,10 @@ pub(crate) fn deb_helper(
     lock: &InstallLock,
     after: u32,
     elevate: &std::ffi::OsStr,
-) -> Result<std::process::Child, String> {
+) -> Result<std::process::Child, CoreError> {
     let held = InstallLock::path(root, &install.path);
     let package = held.with_extension("deb");
-    std::fs::rename(staged, &package)
-        .map_err(|cause| format!("The update could not be installed ({cause})"))?;
+    std::fs::rename(staged, &package).map_err(not_installed)?;
     let helper = Command::new("sh")
         .arg("-c")
         .arg(DEB_HELPER)
@@ -454,7 +454,7 @@ pub(crate) fn deb_helper(
         .spawn();
     helper.map_err(|cause| {
         std::fs::remove_file(&package).ok_if_missing().warn_on_err();
-        format!("The update could not be installed ({cause}).")
+        not_installed(cause)
     })
 }
 
@@ -470,7 +470,7 @@ rm -f "$1" "$3.log""#;
 
 pub(crate) const PKEXEC_PROMPT_DISMISSED: &str = "126";
 
-pub fn last_install_error(install: Option<&Install>, root: Option<&Path>) -> Option<String> {
+pub fn last_install_error(install: Option<&Install>, root: Option<&Path>) -> Option<Said> {
     let (Some(install), Some(root)) = (install, root) else {
         return None;
     };
@@ -478,7 +478,7 @@ pub fn last_install_error(install: Option<&Install>, root: Option<&Path>) -> Opt
     let earlier_helper_failure = held.with_extension("failed");
     if std::fs::remove_file(earlier_helper_failure).is_ok() {
         log("the last update was not installed");
-        return Some("The last update was not installed".into());
+        return Some(said::LAST_UPDATE_NOT_INSTALLED);
     }
     let outcome = held.with_extension(OUTCOME);
     let recorded = std::fs::read_to_string(&outcome).ok()?;
@@ -498,7 +498,7 @@ pub fn last_install_error(install: Option<&Install>, root: Option<&Path>) -> Opt
                 "the update was not installed (status {status}): {}",
                 said.trim()
             ));
-            Some("The last update was not installed".into())
+            Some(said::LAST_UPDATE_NOT_INSTALLED)
         }
     }
 }

@@ -7,8 +7,10 @@ use fixtures::{Recording, Reply, http_client, serve};
 use kchess_contracts::ErrorKind;
 use kchess_contracts::types::UsageKind;
 use kchess_core_lichess::lichess::client::{Auth, LichessClient};
+use kchess_core_lichess::lichess::policy::Lane;
 use kchess_core_lichess::lichess::policy::Policy;
 use serde_json::Value;
+use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 fn client_for(base: &str, host: Arc<Recording>) -> LichessClient {
@@ -72,4 +74,30 @@ async fn the_token_is_sent_as_a_bearer_header_and_never_logged() {
             .header("authorization")
             .is_none()
     );
+}
+
+#[tokio::test]
+async fn cancelling_an_open_stream_ends_the_read_with_an_abort() {
+    let (keep_open, receive) = mpsc::unbounded_channel::<String>();
+    let mut receive = Some(receive);
+    let fixture = serve(move |_| Reply::Stream(receive.take().expect("one stream"))).await;
+    let client = client_for(&fixture.base, Arc::new(Recording::default()));
+    let cancel = CancellationToken::new();
+    let canceller = cancel.clone();
+
+    keep_open.send("{}\n".into()).unwrap();
+    let error = client
+        .get("/api/stream/event", &nobody(&client))
+        .lane(Lane::Live)
+        .cancel(&cancel)
+        .lines(
+            || {},
+            move |_| {
+                canceller.cancel();
+                Ok(())
+            },
+        )
+        .await
+        .unwrap_err();
+    assert!(error.aborted);
 }

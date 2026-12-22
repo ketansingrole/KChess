@@ -661,3 +661,17 @@ fn log_erased(erased: crate::profile_lock::Erased, host: &dyn Host) {
         ),
     }
 }
+
+#[cfg(test)]
+mod panic_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_method_that_panics_is_answered_with_an_error() {
+        let answer: Result<()> = caught_as(7, "a call", async { panic!("a defect") }).await;
+        assert_eq!(
+            answer.unwrap_err().said,
+            kchess_contracts::said::kchess_could_not_finish("a call".to_string())
+        );
+    }
+}

@@ -63,6 +63,7 @@ fn lichess(path: &str) -> Reply {
             "rounds": []
         })),
         "/api/broadcast/-/-/roundAAA" => json(json!({ "tour": { "id": "tourAAAA" } })),
+        "/api/challenge" => crate::fixtures::no_challenges(),
         _ => Reply::Hang,
     }
 }

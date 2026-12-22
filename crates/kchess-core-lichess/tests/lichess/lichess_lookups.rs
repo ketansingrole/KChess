@@ -13,6 +13,7 @@ use kchess_core_lichess::lichess::lookups::{
     Endpoints, LOOKUP_TIMEOUT, LookupCache, PositionLookups,
 };
 use serde_json::{Value, json};
+use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 const INITIAL: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -336,4 +337,62 @@ async fn a_line_past_a_missing_wikibooks_page_asks_for_none_of_its_own() {
         2,
         "Chess_Opening_Theory/1._e4 has no page, so neither has 1...e5 under it"
     );
+}
+
+async fn wait_for_requests(fixture: &fixtures::Fixture, count: usize) {
+    fixture
+        .wait_for(&format!("{count} lookup request(s)"), |requests| {
+            requests.len() >= count
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn lifetime_cancellation_ends_pending_and_deduplicated_lookups_without_stale_fallback() {
+    let (gate_open, gate) = watch::channel(false);
+    let mut calls = 0;
+    let fixture = serve(move |_| {
+        calls += 1;
+        let reply = Reply::Json(200, opening_body().to_string());
+        if calls == 1 {
+            reply
+        } else {
+            Reply::Gated(gate.clone(), Box::new(reply))
+        }
+    })
+    .await;
+    let lifetime = CancellationToken::new();
+    let lookups = lookups_with(&fixture.base, 1_000, lifetime.clone(), LOOKUP_TIMEOUT);
+    let service = Arc::new(lookups.service);
+    service.lookup(Kind::Opening, INITIAL, None).await.unwrap();
+    lookups.clock.store(100_000_000, Ordering::SeqCst);
+    let first = {
+        let service = Arc::clone(&service);
+        tokio::spawn(async move { service.lookup(Kind::Opening, INITIAL, None).await })
+    };
+    wait_for_requests(&fixture, 2).await;
+    let kind = Kind::Opening;
+    let fen = INITIAL;
+    let second = service.lookup(kind, fen, None);
+    tokio::pin!(second);
+    assert!(futures_util::poll!(&mut second).is_pending());
+    lifetime.cancel();
+    assert!(
+        tokio::time::timeout(Duration::from_secs(1), first)
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap_err()
+            .aborted
+    );
+    assert!(second.await.unwrap_err().aborted);
+    assert!(
+        service
+            .lookup(Kind::Opening, INITIAL, None)
+            .await
+            .unwrap_err()
+            .aborted
+    );
+    gate_open.send(true).unwrap();
+    assert_eq!(fixture.requests().len(), 2);
 }

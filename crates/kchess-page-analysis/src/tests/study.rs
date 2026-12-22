@@ -275,7 +275,7 @@ fn a_save_another_window_overtook_keeps_an_unsaved_copy(cx: &mut gpui_kit::TestA
     board.wait(std::time::Duration::from_secs(5));
     assert_eq!(board.read(|page| page.study_id().to_string()), "openings");
     let error = board.read(|page| page.study_error());
-    assert!(error.is_some_and(|error| error.contains("The disk is full")));
+    assert!(error.is_some_and(|error| error.clone().contains("The disk is full")));
 
     board.script.on::<calls::StudyCommand>(|_| {
         Err(
@@ -384,4 +384,213 @@ fn an_edit_taken_back_after_a_save_whose_answer_was_lost_is_taken_back_in_the_st
     board.wait(std::time::Duration::from_secs(5));
     assert!(!board.pgn().contains("Nf6"), "{}", board.pgn());
     assert!(!stored().contains("Nf6"), "{}", stored());
+}
+
+fn sent(board: &Board) -> Vec<String> {
+    board
+        .script
+        .calls::<calls::StudyCommand>()
+        .iter()
+        .map(|call| call[0]["op"].as_str().unwrap_or("?").to_string())
+        .collect()
+}
+
+#[gpui_kit::test]
+fn a_study_opens_and_its_chapters_are_stepped_through(cx: &mut gpui_kit::TestAppContext) {
+    let (mut board, _) = shelved(cx, vec![openings()]);
+    open_study(&mut board, "openings");
+    assert_eq!(board.read(|page| page.study_id().to_string()), "openings");
+    assert_eq!(board.read(|page| page.chapter_id().to_string()), "italian");
+    assert!(board.pgn().contains("Bc4"));
+    let actions = board.read_with(|page, cx| {
+        use kchess_ui_nav::page::PageView as _;
+        page.actions(cx)
+    });
+    use crate::page::Action;
+    use crate::study_bar::StudyAction;
+    assert!(actions.contains(&Action::Study(StudyAction::NextChapter, false)));
+    let page = board.page.clone();
+    board.in_window(move |window, cx| {
+        use kchess_ui_nav::page::PageView as _;
+        crate::AnalysisPage::act(
+            &page,
+            Action::Study(StudyAction::NextChapter, false),
+            window,
+            cx,
+        )
+    });
+    assert_eq!(board.read(|page| page.chapter_id().to_string()), "sicilian");
+    assert!(board.pgn().contains("c5"));
+    board.click_label("Study chapter");
+    board.press("up");
+    board.press("enter");
+    assert_eq!(board.read(|page| page.chapter_id().to_string()), "italian");
+}
+
+#[gpui_kit::test]
+fn the_chapter_menu_adds_renames_duplicates_and_moves(cx: &mut gpui_kit::TestAppContext) {
+    let (mut board, shelf) = shelved(cx, vec![openings()]);
+    open_study(&mut board, "openings");
+    board.click("chapter-actions");
+    board.click_label("Add chapter");
+    board.type_text("French");
+    board.click("name-confirm");
+    board.after_animations();
+    let study = shelf.study("openings");
+    assert_eq!(study.chapters.len(), 3);
+    assert_eq!(study.chapters[2].name, "French");
+    assert_eq!(
+        board.read(|page| page.chapter_id().to_string()),
+        study.chapters[2].id,
+        "the new chapter is shown"
+    );
+
+    board.click("chapter-actions");
+    board.click_label("Rename chapter");
+    board.press("secondary-a");
+    board.type_text("French Defence");
+    board.click("name-confirm");
+    board.after_animations();
+    assert_eq!(shelf.study("openings").chapters[2].name, "French Defence");
+
+    board.click("chapter-actions");
+    board.click_label("Move up");
+    board.after_animations();
+    let names: Vec<String> = shelf
+        .study("openings")
+        .chapters
+        .iter()
+        .map(|chapter| chapter.name.clone())
+        .collect();
+    assert_eq!(names, ["Italian", "French Defence", "Sicilian"]);
+
+    board.click("chapter-actions");
+    board.click_label("Duplicate chapter");
+    board.after_animations();
+    let study = shelf.study("openings");
+    assert_eq!(study.chapters[2].name, "French Defence (copy)");
+    assert_eq!(
+        board.read(|page| page.chapter_id().to_string()),
+        study.chapters[2].id
+    );
+    assert_eq!(
+        sent(&board),
+        [
+            "addChapter",
+            "renameChapter",
+            "moveChapter",
+            "duplicateChapter"
+        ]
+    );
+}
+
+#[gpui_kit::test]
+fn a_deleted_chapter_comes_back_with_undo(cx: &mut gpui_kit::TestAppContext) {
+    let (mut board, shelf) = shelved(cx, vec![openings()]);
+    open_study(&mut board, "openings");
+    board.click("chapter-actions");
+    board.click_label("Delete chapter");
+    board.after_animations();
+    assert_eq!(shelf.study("openings").chapters.len(), 1);
+    assert_eq!(board.read(|page| page.chapter_id().to_string()), "sicilian");
+    board.click("undo-delete-chapter");
+    let study = shelf.study("openings");
+    assert_eq!(study.chapters[0].id, "italian", "back in its place");
+    assert_eq!(board.read(|page| page.chapter_id().to_string()), "italian");
+
+    board.script.fail::<calls::StudyCommand>("The disk is full");
+    board.click("chapter-actions");
+    board.click_label("Duplicate chapter");
+    board.after_animations();
+    assert_eq!(
+        shelf.study("openings").chapters.len(),
+        2,
+        "nothing duplicated"
+    );
+    let error = board.read_with(|page, cx| page.study_bar().read(cx).chapter_error.clone());
+    assert!(error.is_some_and(|error| error.to_string().contains("The disk is full")));
+}
+
+#[gpui_kit::test]
+fn the_study_is_renamed_in_the_bar(cx: &mut gpui_kit::TestAppContext) {
+    let (mut board, shelf) = shelved(cx, vec![openings()]);
+    open_study(&mut board, "openings");
+    board.click_label("Study name");
+    board.press("secondary-a");
+    board.type_text("My openings");
+    board.press("enter");
+    assert_eq!(shelf.study("openings").name, "My openings");
+    board.click_label("Study name");
+    board.press("secondary-a");
+    board.press("backspace");
+    board.press("enter");
+    assert_eq!(shelf.study("openings").name, "My openings");
+    let shown =
+        board.read_with(|page, cx| page.study_bar().read(cx).name.read(cx).value().to_string());
+    assert_eq!(shown, "My openings", "the name put back");
+}
+
+#[gpui_kit::test]
+fn the_study_menu_copies_closes_and_deletes(cx: &mut gpui_kit::TestAppContext) {
+    let (mut board, shelf) = shelved(cx, vec![openings()]);
+    open_study(&mut board, "openings");
+    board.click("study-actions");
+    board.click_label("Save a copy");
+    board.after_animations();
+    let copy = shelf
+        .studies
+        .lock()
+        .expect("the studies")
+        .iter()
+        .find(|study| study.name == "Openings (copy)")
+        .map(|study| study.id.clone())
+        .expect("the copy");
+    assert_eq!(board.read(|page| page.study_id().to_string()), copy);
+
+    board.click("study-actions");
+    board.click_label("Delete study");
+    board.after_animations();
+    assert!(
+        shelf
+            .studies
+            .lock()
+            .expect("the studies")
+            .iter()
+            .all(|s| s.id != copy)
+    );
+    assert_eq!(board.read(|page| page.study_id().to_string()), "");
+    assert!(board.pgn().contains("Bc4"), "the board keeps its moves");
+    board.click("undo-delete-study");
+    assert_eq!(
+        board.read(|page| page.study_id().to_string()),
+        copy,
+        "linked again"
+    );
+
+    board.click("study-actions");
+    board.click_label("Close study");
+    board.after_animations();
+    assert_eq!(board.read(|page| page.study_id().to_string()), "");
+    assert_eq!(board.san(), "");
+    assert!(!board.pgn().contains("e4"));
+}
+
+#[gpui_kit::test]
+fn the_game_details_are_edited_in_place(cx: &mut gpui_kit::TestAppContext) {
+    let (mut board, _) = shelved(cx, Vec::new());
+    board.load(GAME);
+    board.click("study-actions");
+    board.click_label("Game details…");
+    assert!(board.dialog_open());
+    board.click_label("White");
+    board.type_text("Carlsen");
+    board.click_label("Event");
+    board.type_text("Tata Steel");
+    assert_eq!(board.read(|page| page.header("White")), "Carlsen");
+    assert_eq!(board.read(|page| page.header("Event")), "Tata Steel");
+    assert!(
+        board.pgn().contains("[White \"Carlsen\"]"),
+        "{}",
+        board.pgn()
+    );
 }

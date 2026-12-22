@@ -36,6 +36,8 @@ gpui-kit = { version = "=1.0.0", features = ["test-support"] }
 # shell holding only it (`kchess_ui_board::testing::PageWindow`).
 kchess-ui-app = { workspace = true, features = ["test-support"] }
 kchess-ui-board = { workspace = true, features = ["test-support"] }
+# Where a report is saved.
+tempfile = "3"
 
 [lints]
 workspace = true

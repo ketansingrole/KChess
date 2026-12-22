@@ -998,6 +998,14 @@ mod page_tests;
 #[cfg(test)]
 mod tests {
     use super::Action;
+    use super::board_actions;
+    use super::looking_back;
+    use super::shown_ply;
+    use super::timed_out;
+    use kchess_domain::games::Clock;
+    use kchess_domain::games::local::LocalClock;
+    use kchess_domain::games::local::LocalGame;
+    use kchess_domain::variant::Setup;
 
     use kchess_ui_nav::page::PageView as _;
     use shakmaty::Color;
@@ -1056,5 +1064,179 @@ mod tests {
                 );
             })
         });
+    }
+
+    fn new_game() -> LocalGame {
+        match LocalGame::resume(None, 0.) {
+            Ok(game) => game,
+            Err(cause) => panic!("a new game: {cause}"),
+        }
+    }
+
+    fn timed(moves: &[&str]) -> LocalGame {
+        let mut game = new_game();
+        let clock = LocalClock::even(Clock {
+            minutes: 1.,
+            increment: 0.,
+        });
+        assert_eq!(game.start(Setup::standard(), Some(clock), 0.), Ok(()));
+        for uci in moves {
+            assert!(game.play(uci, 0.).0.is_some(), "{uci} is legal");
+        }
+        game
+    }
+
+    #[gpui_kit::test]
+    fn the_board_turns_by_hand_or_with_the_side_to_move(cx: &mut gpui_kit::TestAppContext) {
+        let (mut app, _script, page) = page(cx);
+        app.with_window(|window, cx| {
+            page.update(cx, |page, cx| {
+                assert_eq!(page.orientation(cx), Color::White);
+                page.act(Action::Flip, window, cx);
+                assert_eq!(page.orientation(cx), Color::Black);
+                page.set_auto_flip(true, cx);
+                assert_eq!(page.orientation(cx), Color::White, "White to move");
+                page.play("e2e4", cx);
+                assert_eq!(page.orientation(cx), Color::Black, "Black to move");
+                page.set_auto_flip(false, cx);
+                assert_eq!(page.orientation(cx), Color::Black, "as it faced");
+                page.play("e7e5", cx);
+                assert_eq!(page.orientation(cx), Color::Black, "no longer turning");
+                page.act(Action::Flip, window, cx);
+                assert_eq!(page.orientation(cx), Color::White);
+                assert!(!page.auto_flip(cx));
+            })
+        });
+    }
+
+    #[gpui_kit::test]
+    fn a_timed_game_pauses_and_a_new_one_replaces_it(cx: &mut gpui_kit::TestAppContext) {
+        let (mut app, _script, page) = page(cx);
+        let clock = LocalClock::even(Clock {
+            minutes: 1.,
+            increment: 0.,
+        });
+        app.with_window(|window, cx| {
+            page.update(cx, |page, cx| {
+                page.start(Setup::standard(), Some(clock), cx);
+                assert!(page.game().timed());
+                page.play("e2e4", cx);
+                assert!(page.ticker.is_some(), "the clocks tick");
+                page.act(Action::Pause, window, cx);
+                assert!(page.game().paused());
+                assert!(page.actions(cx).contains(&Action::Resume));
+                page.act(Action::Resume, window, cx);
+                assert!(!page.game().paused());
+                page.resign(Color::White, cx);
+                assert!(page.game().over());
+                assert!(page.ticker.is_none(), "a game over stops the clocks");
+                let after_e4 = Setup::standard_at(
+                    "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+                );
+                page.start_from(after_e4, window, cx);
+            })
+        });
+        app.cx().run_until_parked();
+        app.with_window(|_, cx| {
+            let page = page.read(cx);
+            assert!(!page.game().timed(), "untimed");
+            assert!(page.moves().is_empty());
+            assert_eq!(page.turn(), Color::Black);
+        });
+    }
+
+    #[test]
+    fn a_fresh_board_offers_only_a_new_game_and_flipping() {
+        assert_eq!(board_actions(&new_game()), [Action::NewGame, Action::Flip]);
+        assert_eq!(board_actions(&timed(&[])), [Action::NewGame, Action::Flip]);
+    }
+
+    #[test]
+    fn an_untimed_game_on_offers_everything_but_the_clock() {
+        let mut game = new_game();
+        game.play("e2e4", 0.);
+        assert_eq!(
+            board_actions(&game),
+            [
+                Action::TakeBack,
+                Action::Draw,
+                Action::Resign,
+                Action::NewGame,
+                Action::Flip,
+                Action::CopyPgn,
+                Action::Analyse,
+            ]
+        );
+    }
+
+    #[test]
+    fn a_move_taken_back_can_be_redone() {
+        let mut game = new_game();
+        game.play("e2e4", 0.);
+        game.takeback(1.);
+        assert!(board_actions(&game).contains(&Action::Redo));
+        game.redo(2.);
+        assert!(!board_actions(&game).contains(&Action::Redo));
+    }
+
+    #[test]
+    fn a_timed_game_on_can_be_paused_and_then_resumed() {
+        let mut game = timed(&["e2e4"]);
+        assert!(board_actions(&game).contains(&Action::Pause));
+        assert!(!board_actions(&game).contains(&Action::Resume));
+        game.toggle_pause(1000.);
+        assert!(board_actions(&game).contains(&Action::Resume));
+        assert!(!board_actions(&game).contains(&Action::Pause));
+    }
+
+    #[test]
+    fn a_finished_game_can_be_taken_back_but_not_drawn_resigned_or_paused() {
+        let mut game = timed(&["e2e4"]);
+        game.resign(Color::Black);
+        assert_eq!(
+            board_actions(&game),
+            [
+                Action::TakeBack,
+                Action::NewGame,
+                Action::Flip,
+                Action::CopyPgn,
+                Action::Analyse,
+            ]
+        );
+    }
+
+    #[test]
+    fn a_game_lost_on_time_cannot_be_taken_back() {
+        let mut game = timed(&["e2e4"]);
+        assert!(!timed_out(&game));
+        assert!(game.expire(60_001.));
+        assert!(timed_out(&game));
+        assert_eq!(
+            board_actions(&game),
+            [
+                Action::NewGame,
+                Action::Flip,
+                Action::CopyPgn,
+                Action::Analyse,
+            ]
+        );
+    }
+
+    #[test]
+    fn the_latest_move_is_shown_unless_an_earlier_one_is_looked_back_at() {
+        assert_eq!(shown_ply(None, 4), 4);
+        assert_eq!(shown_ply(Some(1), 4), 1);
+
+        assert_eq!(shown_ply(Some(6), 4), 4);
+        assert_eq!(shown_ply(None, 0), 0);
+    }
+
+    #[test]
+    fn stepping_to_the_latest_move_or_past_it_stops_looking_back() {
+        assert_eq!(looking_back(2, 4), Some(2));
+        assert_eq!(looking_back(0, 4), Some(0));
+        assert_eq!(looking_back(4, 4), None);
+        assert_eq!(looking_back(9, 4), None);
+        assert_eq!(looking_back(0, 0), None);
     }
 }

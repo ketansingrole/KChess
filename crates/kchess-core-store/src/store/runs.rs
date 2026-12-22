@@ -277,4 +277,45 @@ mod tests {
             assert!(RunInput::try_from(sent).is_err(), "{key}");
         }
     }
+
+    #[test]
+    fn missed_drills_come_back_by_their_runs() {
+        let db = database();
+        let run = |kind: &str, variant: &str, score: f64, at: i64| {
+            db.execute(
+                "INSERT INTO runs (kind, variant, score, detail, playedAt) VALUES (?1, ?2, ?3, '{}', ?4)",
+                params![kind, variant, score, at],
+            )
+            .unwrap();
+        };
+        const DAY: i64 = 86_400_000;
+        let now = 1_800_000_000_000_i64;
+        run("endgame", "kr-vs-k", 0.0, now);
+        run("endgame", "kr-vs-k", 1.0, now + 60_000);
+        run(
+            "endgame",
+            "own:8/8/8/8/8/8/1k6/R3K3 w - - 0 1",
+            0.0,
+            now + 120_000,
+        );
+        run("endgame", "kq-vs-k", 1.0, now);
+        run("lesson", "opposition-1", 0.0, now);
+        let cards = run_schedule(&db, RunKind::Endgame).unwrap();
+        let due: Vec<(&str, f64, u32)> = cards
+            .iter()
+            .map(|card| (card.variant.as_str(), card.card.due, card.card.lapses))
+            .collect();
+        assert_eq!(
+            due,
+            [
+                (
+                    "own:8/8/8/8/8/8/1k6/R3K3 w - - 0 1",
+                    (now + 120_000) as f64,
+                    1
+                ),
+                ("kr-vs-k", (now + 60_000 + DAY) as f64, 1),
+            ]
+        );
+        assert!(run_schedule(&db, RunKind::Storm).unwrap().is_empty());
+    }
 }

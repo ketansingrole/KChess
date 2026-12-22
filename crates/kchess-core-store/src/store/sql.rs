@@ -752,4 +752,83 @@ mod tests {
             .expect("read");
         assert_eq!(x, 2);
     }
+
+    #[tokio::test]
+    async fn a_contended_lane_keeps_the_executor_free_and_close_drains_a_detached_worker() {
+        let lane = memory_lane(Arc::new(AtomicUsize::new(0)));
+        lane.run(|_| Ok(())).await.expect("first open");
+        let (held, held_rx) = tokio::sync::oneshot::channel();
+        let (release, release_rx) = std::sync::mpsc::channel::<()>();
+        let blocked = Arc::clone(&lane);
+        let caller = tokio::spawn(blocked.run(move |_| {
+            held.send(()).expect("notify");
+            release_rx
+                .recv_timeout(Duration::from_secs(5))
+                .expect("release");
+            Ok(())
+        }));
+        held_rx.await.expect("the worker runs");
+
+        caller.abort();
+        let _ = caller.await;
+        let closing = Arc::clone(&lane);
+        let close = tokio::spawn(async move { closing.close().await });
+        tokio::task::yield_now().await;
+        assert!(!close.is_finished(), "close waits for the detached worker");
+        release.send(()).expect("release");
+        tokio::time::timeout(Duration::from_secs(10), close)
+            .await
+            .expect("close completes")
+            .expect("close task");
+        assert_eq!(
+            lane.run(|_| Ok(())).await.expect_err("closed").message,
+            "closed"
+        );
+        assert_eq!(
+            lane.run_here(|_| Ok(())).expect_err("closed").message,
+            "closed"
+        );
+    }
+
+    #[tokio::test]
+    async fn cancelled_waiters_never_run_and_admission_is_checked_after_the_wait() {
+        let lane = memory_lane(Arc::new(AtomicUsize::new(0)));
+        let permit = lane.hold().await.expect("hold the lane");
+        let started = Arc::new(AtomicBool::new(false));
+        let queued_started = Arc::clone(&started);
+        let queued_lane = Arc::clone(&lane);
+        let queued = tokio::spawn(async move {
+            queued_lane
+                .run_admitted(|| {
+                    queued_started.store(true, Ordering::SeqCst);
+                    Ok(|_: &Connection| Ok(()))
+                })
+                .await
+        });
+        tokio::task::yield_now().await;
+        queued.abort();
+        let _ = queued.await;
+        drop(permit);
+        lane.run(|_| Ok(())).await.expect("next call");
+        assert!(
+            !started.load(Ordering::SeqCst),
+            "cancelled work never starts"
+        );
+
+        let permit = lane.hold().await.expect("hold the lane");
+        let current = AtomicBool::new(true);
+        let guarded = lane.run_admitted(|| {
+            if !current.load(Ordering::SeqCst) {
+                return Err(CoreError::aborted(kchess_contracts::said::Said::data(
+                    "Cancelled",
+                )));
+            }
+            Ok(|_: &Connection| Ok(()))
+        });
+        tokio::pin!(guarded);
+        assert!(futures_util::poll!(&mut guarded).is_pending());
+        current.store(false, Ordering::SeqCst);
+        drop(permit);
+        assert_eq!(guarded.await.expect_err("stale").message, "Cancelled");
+    }
 }

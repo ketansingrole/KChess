@@ -423,6 +423,7 @@ pub(crate) fn winner(pgn: &str) -> shakmaty::Color {
 
 #[cfg(test)]
 mod tests {
+    use super::winner;
     use shakmaty::Position as _;
 
     use super::CLASSICS;
@@ -461,5 +462,32 @@ mod tests {
             let end = view::position_at(&game.1, &game.0, game.0.len()).expect("the end");
             assert_eq!(end.is_checkmate(), mates, "{}", classic.players);
         }
+    }
+
+    #[test]
+    fn a_famous_game_is_guessed_as_its_winner() {
+        assert_eq!(winner(CLASSICS[0].pgn), shakmaty::Color::Black);
+        assert_eq!(winner(CLASSICS[1].pgn), shakmaty::Color::White);
+        assert_eq!(
+            CLASSICS[4].name.map(|name| name.to_string()).as_deref(),
+            Some("The Immortal Draw")
+        );
+        assert_eq!(winner(CLASSICS[4].pgn), shakmaty::Color::White);
+    }
+
+    #[test]
+    fn the_games_are_grouped_by_era_in_order() {
+        let eras = super::eras();
+        let names: Vec<&str> = eras.iter().map(|(era, _)| *era).collect();
+        assert_eq!(
+            names,
+            ["1800s", "1900–1924", "1925–1949", "1950s", "1970s", "1990s"]
+        );
+        let years: Vec<u16> = CLASSICS.iter().map(|classic| classic.year).collect();
+        assert!(years.is_sorted(), "{years:?}");
+        assert_eq!(
+            eras.iter().map(|(_, games)| games.len()).sum::<usize>(),
+            CLASSICS.len()
+        );
     }
 }

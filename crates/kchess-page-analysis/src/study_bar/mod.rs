@@ -278,3 +278,143 @@ fn neighbours(study: &Study, chapter: &str) -> (Option<String>, Option<String>) 
         ids.get(index + 1).cloned(),
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::MAX_CHAPTERS;
+    use super::StudyAction;
+    use super::neighbours;
+    use super::study_actions;
+    use StudyAction::*;
+    use kchess_contracts::types::Study;
+    use kchess_contracts::types::StudyChapter;
+    use kchess_contracts::types::StudyCloud;
+
+    fn study(chapters: usize) -> Study {
+        Study {
+            id: "s".into(),
+            name: "Study".into(),
+            pgn: String::new(),
+            chapters: (1..=chapters)
+                .map(|n| StudyChapter {
+                    id: format!("c{n}"),
+                    name: format!("Chapter {n}"),
+                    pgn: String::new(),
+                })
+                .collect(),
+            updated_at: 0.into(),
+            cloud: None,
+        }
+    }
+
+    fn cloud(structure_changed: bool) -> StudyCloud {
+        StudyCloud {
+            account: "alice".into(),
+            id: "abcd1234".into(),
+            downloaded_pgn: String::new(),
+            structure_changed,
+            downloaded_at: None,
+            lichess_modified: None,
+        }
+    }
+
+    #[test]
+    fn a_board_without_a_study_can_be_kept_as_one_or_in_a_database() {
+        assert_eq!(
+            study_actions(None, false),
+            [SaveAsStudy, Details, SaveToDatabase]
+        );
+        assert_eq!(
+            study_actions(None, true),
+            [SaveAsStudy, Details, SaveChanges, SaveToDatabase]
+        );
+    }
+
+    #[test]
+    fn a_study_of_one_chapter_cannot_lose_it_or_move_it() {
+        let one = study(1);
+        assert_eq!(
+            study_actions(Some((&one, "c1")), false),
+            [
+                Details,
+                SaveToDatabase,
+                SaveCopy,
+                Close,
+                Remove,
+                AddChapter,
+                RenameChapter,
+                DuplicateChapter,
+            ]
+        );
+    }
+
+    #[test]
+    fn a_middle_chapter_moves_and_steps_both_ways() {
+        let three = study(3);
+        let actions = study_actions(Some((&three, "c2")), false);
+        for action in [
+            MoveChapterUp,
+            MoveChapterDown,
+            RemoveChapter,
+            PreviousChapter,
+            NextChapter,
+        ] {
+            assert!(actions.contains(&action), "{action:?}");
+        }
+        assert!(!actions.contains(&RemoveCloudChapter));
+    }
+
+    #[test]
+    fn the_first_and_last_chapters_move_only_inwards() {
+        let three = study(3);
+        let first = study_actions(Some((&three, "c1")), false);
+        assert!(first.contains(&MoveChapterDown) && first.contains(&NextChapter));
+        assert!(!first.contains(&MoveChapterUp) && !first.contains(&PreviousChapter));
+        let last = study_actions(Some((&three, "c3")), false);
+        assert!(last.contains(&MoveChapterUp) && last.contains(&PreviousChapter));
+        assert!(!last.contains(&MoveChapterDown) && !last.contains(&NextChapter));
+    }
+
+    #[test]
+    fn a_full_study_takes_no_more_chapters() {
+        let full = study(MAX_CHAPTERS);
+        let actions = study_actions(Some((&full, "c1")), false);
+        assert!(!actions.contains(&AddChapter));
+        assert!(!actions.contains(&DuplicateChapter));
+        let room = study(MAX_CHAPTERS - 1);
+        assert!(study_actions(Some((&room, "c1")), false).contains(&AddChapter));
+    }
+
+    #[test]
+    fn a_game_from_a_database_is_saved_back_first_and_can_be_saved_anew() {
+        let two = study(2);
+        let actions = study_actions(Some((&two, "c1")), true);
+        assert_eq!(actions[1], SaveChanges);
+        assert!(actions.contains(&SaveToDatabase));
+    }
+
+    #[test]
+    fn a_lichess_chapter_is_deleted_there_only_while_the_chapters_stand_as_downloaded() {
+        let mut copy = study(2);
+        copy.cloud = Some(cloud(false));
+        assert!(study_actions(Some((&copy, "c1")), false).contains(&RemoveCloudChapter));
+        copy.cloud = Some(cloud(true));
+        assert!(!study_actions(Some((&copy, "c1")), false).contains(&RemoveCloudChapter));
+
+        let mut single = study(1);
+        single.cloud = Some(cloud(false));
+        assert!(!study_actions(Some((&single, "c1")), false).contains(&RemoveCloudChapter));
+    }
+
+    #[test]
+    fn a_chapter_the_study_does_not_have_has_no_neighbours() {
+        let three = study(3);
+        assert_eq!(neighbours(&three, "gone"), (None, None));
+        assert_eq!(
+            neighbours(&three, "c2"),
+            (Some("c1".to_string()), Some("c3".to_string()))
+        );
+        let actions = study_actions(Some((&three, "gone")), false);
+        assert!(!actions.contains(&MoveChapterUp) && !actions.contains(&NextChapter));
+    }
+}

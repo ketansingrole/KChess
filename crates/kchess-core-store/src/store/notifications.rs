@@ -139,15 +139,16 @@ fn write_raw(db: &Connection, value: &serde_json::Value) {
 mod tests {
     use super::*;
     use crate::store::in_memory;
+    use kchess_contracts::types::{NotificationInputFields, NotificationLink};
 
     use serde_json::json;
 
     const NOW: f64 = 1_800_000_000_000.;
 
     fn input(title: &str) -> NotificationInput {
-        NotificationInput::new(kchess_contracts::types::NotificationInputFields {
+        NotificationInput::new(NotificationInputFields {
             title: title.into(),
-            ..kchess_contracts::types::NotificationInputFields::default()
+            ..NotificationInputFields::default()
         })
         .expect("a notification")
     }
@@ -160,6 +161,70 @@ mod tests {
             let refused = record(ctx.host, ctx.db, input("x"), "a".into(), NOW).unwrap_err();
             assert_eq!(refused.said, DAMAGED_DOCUMENT);
             assert!(clear(ctx.host, ctx.db, None, NOW).is_err());
+        });
+    }
+
+    fn titles(entries: &[NotificationEntry]) -> Vec<&str> {
+        entries.iter().map(|e| e.title.as_str()).collect()
+    }
+
+    #[test]
+    fn the_same_key_replaces_or_leaves_the_one_kept() {
+        in_memory(|ctx| {
+            let update = |version: &str| {
+                NotificationInput::new(NotificationInputFields {
+                    title: format!("KChess {version} is available"),
+                    link: NotificationLink::Update {
+                        version: version.into(),
+                    },
+                    key: Some("update".into()),
+                    ..NotificationInputFields::default()
+                })
+                .expect("a notification")
+            };
+            record(ctx.host, ctx.db, update("2026.12.1"), "a".into(), NOW).unwrap();
+            mark_read(ctx.host, ctx.db, None, NOW).unwrap();
+
+            let again =
+                record(ctx.host, ctx.db, update("2026.12.1"), "b".into(), NOW + 1.).unwrap();
+            assert_eq!(again.len(), 1);
+            assert_eq!((again[0].id.as_str(), again[0].read), ("a", true));
+
+            let newer =
+                record(ctx.host, ctx.db, update("2026.12.2"), "c".into(), NOW + 2.).unwrap();
+            assert_eq!(newer.len(), 1);
+            assert_eq!((newer[0].id.as_str(), newer[0].read), ("c", false));
+        });
+    }
+
+    #[test]
+    fn read_and_cleared_one_at_a_time_or_all() {
+        in_memory(|ctx| {
+            for (n, title) in ["a", "b", "c"].iter().enumerate() {
+                record(
+                    ctx.host,
+                    ctx.db,
+                    input(title),
+                    title.to_string(),
+                    NOW + n as f64,
+                )
+                .unwrap();
+            }
+            let entries = mark_read(ctx.host, ctx.db, Some("b"), NOW).unwrap();
+            let read: Vec<_> = entries.iter().map(|e| e.read).collect();
+            assert_eq!(read, [false, true, false]);
+            assert_eq!(
+                titles(&clear(ctx.host, ctx.db, Some("c"), NOW).unwrap()),
+                ["b", "a"]
+            );
+            assert!(
+                mark_read(ctx.host, ctx.db, None, NOW)
+                    .unwrap()
+                    .iter()
+                    .all(|e| e.read)
+            );
+            assert!(clear(ctx.host, ctx.db, None, NOW).unwrap().is_empty());
+            assert!(list(ctx.host, ctx.db, NOW).unwrap().is_empty());
         });
     }
 }

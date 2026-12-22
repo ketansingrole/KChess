@@ -114,3 +114,26 @@ impl Render for MessageDialog {
             )
     }
 }
+
+#[cfg(test)]
+mod tests {
+
+    #[gpui_kit::test]
+    fn sending_again_clears_the_reconnect_banner(cx: &mut gpui_kit::TestAppContext) {
+        use gpui_kit::AppContext as _;
+        let (mut app, _script) = kchess_ui_board::testing::Started::scripted(cx);
+        let reconnect = app.with_window(|window, cx| {
+            let dialog =
+                cx.new(|cx| super::MessageDialog::new("Alice".into(), "Bob".into(), window, cx));
+            dialog.update(cx, |dialog, cx| {
+                dialog.sending.show_reconnect();
+                dialog
+                    .text
+                    .update(cx, |text, cx| text.set_value("Good game!", window, cx));
+                dialog.send(window, cx);
+                dialog.sending.needs_reconnect()
+            })
+        });
+        assert!(!reconnect);
+    }
+}

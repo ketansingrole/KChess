@@ -25,6 +25,7 @@ use crate::core::AppCore;
 use crate::game::tree::{analysis_context, format_eval};
 use crate::game::view;
 use crate::live_game::LiveGameHandle;
+use crate::loading::Epoch;
 use crate::position_engine::{EngineLook, PositionEngine};
 use crate::prefs::{ViewPreference, ViewPreferences};
 use crate::theme::Palette;
@@ -43,6 +44,7 @@ struct Preview {
 pub(super) struct BroadcastEngine {
     pub(super) engine: PositionEngine,
     ready: bool,
+    status_reads: Epoch,
     previews: HashMap<String, Preview>,
     previewing: Option<(String, String)>,
     preview_look: EngineLook,
@@ -98,6 +100,7 @@ impl BroadcastEngine {
         BroadcastEngine {
             engine: PositionEngine::default(),
             ready: false,
+            status_reads: Epoch::default(),
             previews: HashMap::new(),
             previewing: None,
             preview_look: EngineLook::default(),
@@ -198,9 +201,13 @@ impl WatchPage {
         let status = cx
             .global::<AppCore>()
             .request(calls::EngineStatus { variant: None });
-        cx.spawn(async move |this, cx| {
+        let turn = self.broadcasts.engine.status_reads.start();
+        let task = cx.spawn(async move |this, cx| {
             let ready = status.await.is_ok_and(|status| status.ready);
             this.update(cx, |this, cx| {
+                if !this.broadcasts.engine.status_reads.is_current(turn) {
+                    return;
+                }
                 if this.broadcasts.engine.ready != ready {
                     this.broadcasts.engine.ready = ready;
                     this.broadcasts.engine.previews.clear();
@@ -208,8 +215,8 @@ impl WatchPage {
                 this.engine_changed(cx);
             })
             .ok();
-        })
-        .detach();
+        });
+        self.broadcasts.engine.status_reads.hold(task);
     }
 
     fn engine_request(

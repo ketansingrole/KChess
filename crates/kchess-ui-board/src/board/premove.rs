@@ -364,3 +364,62 @@ pub(super) fn targets(
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{PremoveRules, targets};
+    use shakmaty::fen::Fen;
+    use shakmaty::{Board, Square};
+
+    fn allowed(
+        board: &str,
+        from: &str,
+        to: &str,
+        last: Option<(&str, &str)>,
+        rules: PremoveRules,
+    ) -> bool {
+        let board: Board = board.parse::<Fen>().expect("a FEN").into_setup().board;
+        let at = |name: &str| name.parse::<Square>().expect("a square");
+        let last = last.map(|(from, to)| (at(from), at(to)));
+        targets(&board, at(from), last, rules).contains(&at(to))
+    }
+
+    fn standard(board: &str, from: &str, to: &str) -> bool {
+        allowed(board, from, to, None, PremoveRules::Standard)
+    }
+
+    #[test]
+    fn an_empty_square_plans_nothing() {
+        let board = Board::new();
+        assert!(targets(&board, Square::E4, None, PremoveRules::Standard).is_empty());
+    }
+
+    #[test]
+    fn pieces_plan_along_their_own_lines() {
+        let open = "4k3/8/8/8/3QN3/8/8/4K3 w - - 0 1";
+        assert!(standard(open, "e4", "f6"));
+        assert!(!standard(open, "e4", "e5"));
+        assert!(standard(open, "d4", "d8"));
+        assert!(standard(open, "d4", "g7"));
+        assert!(!standard(open, "d4", "e6"));
+        assert!(standard(open, "e1", "e2"));
+        assert!(!standard(open, "e1", "e3"));
+    }
+
+    #[test]
+    fn a_pawn_plans_a_capture_only_where_something_could_stand() {
+        let fen = "4k3/3p4/8/4P3/8/8/4P3/4K3 w - - 0 1";
+        assert!(standard(fen, "e2", "e4"), "two squares from home");
+        assert!(!standard(fen, "e2", "e5"));
+        assert!(standard(fen, "e5", "d6"), "the d-pawn may step there");
+        assert!(!standard(fen, "e2", "e1"), "never backwards");
+    }
+
+    #[test]
+    fn a_king_plans_castling_with_a_rook_at_home() {
+        let fen = "4k3/8/8/8/8/8/8/4K2R w K - 0 1";
+        assert!(standard(fen, "e1", "g1"));
+        assert!(!standard(fen, "e1", "c1"), "no rook on that side");
+        assert!(!allowed(fen, "e1", "g1", None, PremoveRules::Antichess));
+    }
+}

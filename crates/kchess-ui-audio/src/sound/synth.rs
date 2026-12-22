@@ -114,3 +114,29 @@ pub(super) fn explosion() -> Vec<f32> {
         .collect();
     normalized(samples)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_made_clip_is_short_and_bounded() {
+        for (name, clip) in [
+            ("victory", victory()),
+            ("defeat", defeat()),
+            ("draw", draw()),
+            ("berserk", berserk()),
+            ("explosion", explosion()),
+        ] {
+            let loudest = clip.iter().map(|s| s.abs()).fold(0., f32::max);
+            assert!((loudest - PEAK).abs() < 1e-4, "{name} peaks at {loudest}");
+            let length = clip.len() as f32 / RATE as f32;
+            assert!((0.1..=1.).contains(&length), "{name} lasts {length} s");
+        }
+    }
+
+    #[test]
+    fn the_explosion_is_the_same_every_time() {
+        assert_eq!(explosion(), explosion());
+    }
+}

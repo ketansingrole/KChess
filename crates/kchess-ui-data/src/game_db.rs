@@ -678,3 +678,172 @@ pub fn import_card(cx: &App, primary: bool, palette: &Palette) -> impl IntoEleme
                 .child(error)
         }))
 }
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::{Context, Entity, TestAppContext};
+    use kchess_contracts::calls;
+    use kchess_contracts::types::{
+        DatabaseInfo, DatabaseSource, GameDbImported, GameDbPhase, GameDbProgress, GameDbStatus,
+    };
+    use kchess_ui_app::scripted::Script;
+
+    use super::{Chosen, GameDb, GameDbEvent, GameDbHandle, init};
+
+    fn tata() -> DatabaseInfo {
+        DatabaseInfo {
+            id: "tata".into(),
+            name: "Tata Steel".into(),
+            source: DatabaseSource::Imported,
+            games: 3,
+            bytes: 3072,
+            updated_at: 0,
+            index_depth: 0,
+            attribution: None,
+            player: None,
+            lichess_rating: None,
+        }
+    }
+
+    fn started(cx: &mut TestAppContext) -> (Script, Entity<GameDb>) {
+        let script = cx.update(|cx| {
+            gpui_kit::init(cx);
+            kchess_ui_app::scripted::start(cx)
+        });
+        script.answer::<calls::GameDbStatus>(GameDbStatus {
+            databases: vec![tata()],
+            busy: false,
+        });
+        cx.update(|cx| {
+            kchess_ui_app::jobs::init(cx);
+            init(cx);
+        });
+        cx.run_until_parked();
+        let db = cx.update(|cx| cx.global::<GameDbHandle>().0.clone());
+        (script, db)
+    }
+
+    fn act(
+        cx: &mut TestAppContext,
+        db: &Entity<GameDb>,
+        work: impl FnOnce(&mut GameDb, &mut Context<GameDb>),
+    ) -> Vec<String> {
+        let heard = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let hears = heard.clone();
+        let subscription = cx.update(|cx| {
+            cx.subscribe(db, move |_, event, _| {
+                hears.borrow_mut().push(match event {
+                    GameDbEvent::GamesDeleted { removed, .. } => format!("deleted {removed}"),
+                    GameDbEvent::GamesRestored { added } => format!("restored {added}"),
+                    GameDbEvent::DuplicatesRemoved { removed } => format!("duplicates {removed}"),
+                    GameDbEvent::Copied { added, .. } => format!("copied {added}"),
+                    _ => "something else".into(),
+                });
+            })
+        });
+        db.update(cx, work);
+        cx.run_until_parked();
+        drop(subscription);
+        heard.take()
+    }
+
+    fn failure(cx: &mut TestAppContext, db: &Entity<GameDb>) -> (bool, Option<String>) {
+        cx.update(|cx| {
+            let db = db.read(cx);
+            (db.busy(cx), db.error(cx).map(|error| error.to_string()))
+        })
+    }
+
+    #[gpui_kit::test]
+    fn games_are_deleted_brought_back_and_copied(cx: &mut TestAppContext) {
+        let (script, db) = started(cx);
+        let imported = GameDbImported {
+            database: tata(),
+            added: 2,
+            skipped: 0,
+        };
+        script
+            .answer::<calls::GameDbDeleteGames>(1)
+            .answer::<calls::GameDbRestoreDeleted>(imported.clone())
+            .answer::<calls::GameDbRemoveDuplicates>(4)
+            .answer::<calls::GameDbCopyGames>(imported);
+        let id = || "tata".to_string();
+        assert_eq!(
+            act(cx, &db, |db, cx| db.delete_games(id(), Chosen::Game(7), cx)),
+            ["deleted 1"]
+        );
+        let sent = script.calls::<calls::GameDbDeleteGames>();
+        assert_eq!(sent[0][1].to_string(), "[7]");
+        assert_eq!(
+            act(cx, &db, |db, cx| db.restore_deleted(id(), cx)),
+            ["restored 2"]
+        );
+        assert_eq!(
+            act(cx, &db, |db, cx| db.remove_duplicates(id(), cx)),
+            ["duplicates 4"]
+        );
+        let copied = act(cx, &db, |db, cx| {
+            db.copy_games(id(), Chosen::Game(7), None, Some("Best".into()), cx)
+        });
+        assert_eq!(copied, ["copied 2"]);
+        assert_eq!(failure(cx, &db), (false, None));
+    }
+
+    #[gpui_kit::test]
+    fn a_failed_download_says_why_unless_it_was_cancelled(cx: &mut TestAppContext) {
+        let (script, db) = started(cx);
+        script
+            .fail::<calls::GameDbTcecInstall>("The disk is full")
+            .answer::<calls::GameDbCancel>(());
+        act(cx, &db, |db, cx| db.install_tcec(cx));
+        assert_eq!(failure(cx, &db), (false, Some("The disk is full".into())));
+        act(cx, &db, |db, cx| {
+            db.install_tcec(cx);
+            db.cancel(cx);
+        });
+        assert_eq!(failure(cx, &db), (false, None), "the player stopped it");
+        assert_eq!(script.count::<calls::GameDbCancel>(), 1);
+    }
+
+    #[gpui_kit::test]
+    fn a_database_that_cannot_be_deleted_says_why(cx: &mut TestAppContext) {
+        let (script, db) = started(cx);
+        script.fail::<calls::GameDbDelete>("The file is in use");
+        act(cx, &db, |db, cx| db.delete("tata".into(), cx));
+        assert_eq!(failure(cx, &db).1.as_deref(), Some("The file is in use"));
+        assert_eq!(
+            cx.update(|cx| db.read(cx).databases(cx).len()),
+            1,
+            "still listed"
+        );
+    }
+
+    #[gpui_kit::test]
+    fn a_download_says_how_far_it_is(cx: &mut TestAppContext) {
+        let (_script, db) = started(cx);
+        let mut line = |phase, database: &str, games, total_bytes| {
+            db.update(cx, |db, _| {
+                db.progress = Some(GameDbProgress {
+                    phase,
+                    database: database.into(),
+                    games,
+                    skipped: 0,
+                    bytes: 50,
+                    total_bytes,
+                    month: None,
+                    message: None,
+                });
+                db.progress_line()
+            })
+        };
+        assert_eq!(
+            line(GameDbPhase::Downloading, "", 0, Some(100)).0,
+            Some(0.5)
+        );
+        assert_eq!(line(GameDbPhase::Downloading, "", 0, Some(0)).0, None);
+        assert_eq!(line(GameDbPhase::Reading, "", 0, Some(25)).0, Some(1.));
+        let (share, text) = line(GameDbPhase::Indexing, "", 12, None);
+        assert_eq!(share, None);
+        assert!(text.contains("12 games"), "{text}");
+    }
+}

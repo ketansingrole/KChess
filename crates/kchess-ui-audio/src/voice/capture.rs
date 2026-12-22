@@ -362,6 +362,11 @@ impl Heard {
 
 #[cfg(test)]
 mod tests {
+    use super::Heard;
+    use super::heard;
+    use super::level;
+    use super::parse_wav;
+    use super::pcm_base64;
     use super::*;
 
     use futures::StreamExt as _;
@@ -413,5 +418,66 @@ mod tests {
         assert!(futures::executor::block_on(chunks.next()).is_some());
         drop(capture);
         playing.join().unwrap();
+    }
+
+    #[test]
+    fn a_silent_or_quiet_microphone_is_named() {
+        assert_eq!(
+            heard(0., 10),
+            None,
+            "not yet: the player may not have spoken"
+        );
+        assert_eq!(heard(0., 30), Some(Heard::Nothing));
+
+        assert_eq!(heard(0.5, 30), None);
+        assert_eq!(heard(0.5, 50), Some(Heard::Quiet));
+
+        assert_eq!(heard(0.75, 50), None);
+        assert!(
+            Heard::Nothing
+                .message("Headset")
+                .starts_with("No sound from Headset.")
+        );
+        assert!(
+            Heard::Quiet
+                .message("")
+                .starts_with("The microphone sounds quiet.")
+        );
+    }
+
+    #[gpui_kit::test]
+    fn the_recording_the_app_set_plays(cx: &mut gpui_kit::TestAppContext) {
+        cx.update(|cx| {
+            assert_eq!(super::test_audio(cx), None);
+            cx.set_global(super::TestAudio("voice.wav".into()));
+            assert_eq!(super::test_audio(cx), Some("voice.wav".into()));
+        });
+    }
+
+    #[test]
+    fn a_wav_reads_as_mono_samples() {
+        let (samples, rate) = parse_wav(&wav(16_000, 2, &[&[16384, -16384], &[0, 0]])).unwrap();
+        assert_eq!(rate, 16_000);
+        assert_eq!(samples, vec![0., 0.]);
+        let (mono, _) = parse_wav(&wav(8_000, 1, &[&[16384]])).unwrap();
+        assert_eq!(mono, vec![0.5]);
+        assert!(parse_wav(b"not a wav").is_err());
+    }
+
+    #[test]
+    fn samples_travel_as_little_endian_pcm() {
+        assert_eq!(pcm_base64(&[0., 1.]), "AAD/fw==");
+        assert_eq!(level(&[]), 0.);
+        assert_eq!(level(&[0.; 10]), 0.);
+        assert!((level(&[0.2; 10]) - 1.).abs() < 1e-6);
+
+        let speech = level(&[0.0316; 10]);
+        assert!((speech - 0.75).abs() < 0.01, "{speech}");
+
+        let room = level(&[0.00178; 10]);
+        assert!((room - 0.125).abs() < 0.01, "{room}");
+        assert_eq!(level(&[0.0005; 10]), 0.);
+
+        assert!(level(&[0.01; 10]) < speech && speech < level(&[0.08; 10]));
     }
 }

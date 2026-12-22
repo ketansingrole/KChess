@@ -206,6 +206,11 @@ enum Press {
 impl EventEmitter<BoardEvent> for ChessBoard {}
 
 impl ChessBoard {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn drawn_shapes(&self) -> &[Drawn] {
+        &self.drawn
+    }
+
     pub fn new(state: BoardState) -> ChessBoard {
         ChessBoard {
             pieces: board_of(&state.fen),

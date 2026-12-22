@@ -7,6 +7,9 @@
     reason = "a test waits for the programs it runs, on its own thread (allowed: some platforms run none)"
 )]
 
+#[path = "service/admission.rs"]
+mod admission;
+
 use std::path::Path;
 use std::time::Duration;
 
@@ -25,13 +28,15 @@ fn window(kind: &str) -> Hello {
     }
 }
 
-async fn spawn_service(profile: &Path, idle: Duration) -> tokio::task::JoinHandle<()> {
-    let options = ServeOptions {
-        config: Config::new(profile.to_path_buf()),
-        idle,
-    };
-    let serving = start(options).await.expect("the service starts");
+async fn serving(config: Config, idle: Duration) -> tokio::task::JoinHandle<()> {
+    let serving = start(ServeOptions { config, idle })
+        .await
+        .expect("the service starts");
     tokio::spawn(serving.run())
+}
+
+async fn spawn_service(profile: &Path, idle: Duration) -> tokio::task::JoinHandle<()> {
+    serving(Config::new(profile.to_path_buf()), idle).await
 }
 
 async fn connect(profile: &Path, kind: &str) -> (Client, Events) {

@@ -5,6 +5,8 @@ use super::super::{
     downloads_in, meets_requirement, signer, swap_file,
 };
 use super::{processes, scratch};
+#[cfg(unix)]
+use kchess_contracts::{CoreError, said};
 use std::path::Path;
 #[cfg(unix)]
 use std::path::PathBuf;
@@ -179,16 +181,19 @@ esac"#,
     assert_eq!(update("real-developer-update"), Ok(()));
     assert_eq!(
         update("forged-developer"),
-        Err("The update is not signed by KChess's developer".into()),
+        Err(CoreError::new(said::UPDATE_NOT_SIGNED_BY_KCHESS)
+            .with_detail("another developer signed it")),
         "the team claimed, without Apple's chain"
     );
     assert_eq!(
         update("ad-hoc"),
-        Err("The update is not signed by KChess's developer".into())
+        Err(CoreError::new(said::UPDATE_NOT_SIGNED_BY_KCHESS)
+            .with_detail("another developer signed it"))
     );
     assert_eq!(
         update("tampered-developer"),
-        Err("The update's signature is not valid".into())
+        Err(CoreError::new(said::UPDATE_NOT_SIGNED_BY_KCHESS)
+            .with_detail("the signature is not valid"))
     );
     let ad_hoc = Install {
         package: Package::MacZip,
@@ -237,9 +242,9 @@ fn a_failed_swap_leaves_nothing_beside_the_app() {
     std::fs::write(&staged, "new").unwrap();
     let swapped = swap_file(&staged, &installed);
     assert!(
-        swapped
-            .as_ref()
-            .is_err_and(|cause| cause.starts_with("The update could not be installed (")),
+        swapped.as_ref().is_err_and(|cause| cause
+            .message
+            .starts_with("The update could not be installed")),
         "{swapped:?}"
     );
     assert!(!super::super::incoming(&installed).exists());
@@ -248,9 +253,9 @@ fn a_failed_swap_leaves_nothing_beside_the_app() {
     let bundle = folder.join("KChess.app");
     let replaced = super::super::replace_by(&folder.join("gone.app"), &bundle, |_, _| Ok(()));
     assert!(
-        replaced
-            .as_ref()
-            .is_err_and(|cause| cause.starts_with("The update could not be installed (")),
+        replaced.as_ref().is_err_and(|cause| cause
+            .message
+            .starts_with("The update could not be installed")),
         "{replaced:?}"
     );
     assert!(!super::super::incoming(&bundle).exists());

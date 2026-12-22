@@ -76,7 +76,7 @@ double ring and GPUI Kit's controls a 3 px one; every preset reaches 4.5:1 for t
 accented borders; the review chart's judgments have shapes; notification rows take the keyboard,
 and a notice with Undo stays until closed (ADR 0076). High contrast follows Increase Contrast,
 Windows's contrast themes and GNOME's high contrast, and Auto interface size follows the text size
-set in Windows and GNOME (ADR 0213). What remains is outside KChess's control or unverified here:
+set in Windows and GNOME (ADR [0213](adr/0213-auto-interface-size-follows-system-text-size.md)). What remains is outside KChess's control or unverified here:
 
 - macOS gives apps no system-wide text size to read; there Auto follows the display alone.
 - The Windows text size is read from the registry by code compiled and run only in CI's Windows
@@ -134,9 +134,9 @@ Windows and Linux have the menus as a top-bar button opened by F10, with About, 
 Quit in their places; menus follow the window's state; dialog buttons take the platform's order
 and Return never confirms a destructive one; key names are written the platform's way; F11 is
 full screen and ⌘W closes Settings (ADR 0080). F1 opens KChess Help on Windows and Linux and ⌘?
-on macOS, with Ctrl+? listing the shortcuts as GNOME does (ADR 0212). On Windows and Linux,
+on macOS, with Ctrl+? listing the shortcuts as GNOME does (ADR [0212](adr/0212-f1-opens-help.md)). On Windows and Linux,
 Alt+F, E, V, G, W and H open each menu, every item underlines its access key and takes it, and
-on Windows Alt pressed alone opens the menu (ADR 0214). What remains:
+on Windows Alt pressed alone opens the menu (ADR [0214](adr/0214-menu-access-keys.md)). What remains:
 
 - A submenu's own row cannot underline its letter (GPUI Kit draws its label as plain text), and
   buttons outside the menu have no access keys. Alt alone is tested headless, not on Windows.
@@ -166,9 +166,9 @@ The smallest window is 640×620 of the app's pixels at every interface size, and
 size is held to the largest step whose smallest window fits the display; one size class, measured
 from the page at Material's steps, lays out every page; History drops its secondary columns and
 Settings shows its list or one category when compact (ADR 0081). Linux's X11 and Wayland windows
-now take the new smallest size too, through a vendored backend (ADR 0210), and CI's Linux job
+now take the new smallest size too, through a vendored backend (ADR [0210](adr/0210-linux-window-keeps-its-smallest-size.md)), and CI's Linux job
 shrinks a real window at 200% under Xvfb and a window manager and fails unless it keeps that
-size, at which every page is checked for clipping (ADR 0216). What remains:
+size, at which every page is checked for clipping (ADR [0216](adr/0216-performance-budgets-and-the-real-window.md)). What remains:
 
 - macOS's and Windows's smallest size is tested headless only, through the same call.
 
@@ -176,7 +176,7 @@ size, at which every page is checked for clipping (ADR 0216). What remains:
 
 The top bar names the page and tab with Back and Forward beside it, and every page has a level-1
 heading. The sidebar shows 14 pages and More, which discloses five rarely used ones; every page
-is in the Go menu and Quick Pick, held by a test (ADR 0215). What remains:
+is in the Go menu and Quick Pick, held by a test (ADR [0215](adr/0215-sidebar-more.md)). What remains:
 
 - Which pages fold is a judgement: KChess has no usage figures to check it against.
 
@@ -232,7 +232,7 @@ test; `local-move` times a move to its frame; and launch has budgets (ADR 0083).
 
 Launch, a move and a page switch have budgets on every CI runner, set from seven runs' figures,
 and a page has a 100 ms budget beside the launch's and the move's in `--budgets`; a Linux VM
-drawing in software came within all of them (ADR 0216). What remains:
+drawing in software came within all of them (ADR [0216](adr/0216-performance-budgets-and-the-real-window.md)). What remains:
 
 - No low-end Windows laptop has been measured, and CI times the main thread's share headless,
   not real frames (`docs/benchmarks/platforms.md`).
@@ -245,7 +245,7 @@ Lichess for that scope beside those already granted, and the feature then works
 (`lichess_permissions.rs`). The privacy policy is built from the registry of hosts and opens
 inside KChess from About; the ChatGPT row says what goes to OpenAI; Delete all data signs out,
 removes the keychain key and erases the profile before it answers, so a crash before quitting
-cannot leave it (ADR 0082, ADR 0211). What remains is outside KChess's control:
+cannot leave it (ADR 0082, ADR [0211](adr/0211-delete-all-data-erases-before-quitting.md)). What remains is outside KChess's control:
 
 - A file another process holds open on Windows (an engine still running) is removed when KChess
   closes or next starts, not at once.

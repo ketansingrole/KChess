@@ -271,3 +271,35 @@ async fn a_changed_validator_mid_install_preserves_the_other_tables_and_allows_a
     assert_eq!(std::fs::read(path).unwrap(), original);
     assert_eq!(fixture.requests()[2].header("range"), None);
 }
+
+#[tokio::test]
+async fn the_status_counts_the_tables_on_disk_and_delete_removes_them() {
+    let mut files = fixture_files();
+    files.push(TableFile {
+        name: "KPvK.rtbw".into(),
+        bytes: 7824,
+        sha256: "0".repeat(64),
+    });
+    let (dir, tables) = installed(files);
+    let status = tables.status().await;
+    assert!(!status.installed);
+    assert_eq!((status.files, status.total_files), (4, 5));
+    assert_eq!(status.bytes, 272 + 5392 + 208 + 7632);
+    assert_eq!(status.total_bytes, status.bytes + 7824);
+    assert_eq!(status.pieces, 5);
+    assert!(!status.busy);
+
+    std::fs::write(dir.path().join("KQvK.rtbw"), b"short").unwrap();
+    assert_eq!(tables.status().await.files, 3);
+
+    let deleted = tables.delete().await.unwrap();
+    assert_eq!((deleted.files, deleted.bytes), (0, 0));
+    assert!(!dir.path().exists());
+    assert!(
+        looked_up(&tables, "7k/8/8/8/8/8/1Q6/K7 b - - 0 1")
+            .await
+            .is_none()
+    );
+
+    tables.delete().await.unwrap();
+}

@@ -1,3 +1,5 @@
+mod draw;
+
 use crate::loading::Epoch;
 use crate::prefs::{ViewPreference, ViewPreferences};
 use kchess_domain::color::ColorChoice;
@@ -200,6 +202,11 @@ pub struct Coordinates {
 }
 
 impl Coordinates {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn target_for_test(&self) -> &str {
+        &self.target
+    }
+
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> Coordinates {
         crate::prefs::observe(cx, |prefs| {
             (
@@ -676,346 +683,173 @@ impl Render for Coordinates {
     }
 }
 
-impl Coordinates {
-    fn render_prompt(&self, board_size: Pixels) -> impl IntoElement + use<> {
-        v_flex()
-            .id("coordinates-target")
-            .test_support()
-            .aria_label(self.target.clone())
-            .absolute()
-            .inset_0()
-            .items_center()
-            .justify_center()
-            .line_height(relative(1.))
-            .child(shadowed(
-                self.target.clone(),
-                board_size * 0.2,
-                FontWeight::MEDIUM,
-                0.9,
-            ))
-            .child(shadowed(
-                self.upcoming.clone(),
-                board_size * 0.08,
-                FontWeight::NORMAL,
-                0.6,
-            ))
-    }
+#[cfg(test)]
+mod tests {
+    use super::Drill as _;
+    use super::FILES;
+    use super::Mode;
+    use super::Press;
+    use super::chosen;
+    use super::pressed;
+    use super::random_square;
+    use super::record_base;
+    use super::side_scores;
+    use super::squares_on;
+    use super::toggled;
+    use kchess_contracts::calls;
+    use kchess_contracts::types::RunKind;
+    use kchess_contracts::types::RunSaved;
+    use kchess_contracts::types::RunSummary;
+    use serde_json::json;
 
-    fn render_row(
-        &self,
-        page: WeakEntity<Self>,
-        running: bool,
-        palette: &Palette,
-        cx: &Context<Self>,
-    ) -> (Div, Option<AnyElement>) {
-        if self.mode == Mode::Name {
-            let (voice, line) = self.voice.board_bar(
-                page.clone(),
-                |this: &mut Self| &mut this.voice,
-                BarSpec {
-                    id: "coordinates-voice",
-                    hint: text::practice::SAY_E_FOUR_OR_ECHO_FOUR.as_str(),
-                    active: running,
-                    grammar: kchess_domain::voice::grammar(
-                        kchess_domain::voice::Grammar::Coordinate,
-                    )
-                    .to_vec(),
-                },
-                cx,
-            );
-            let row = under_board::row(Some((&self.square_box, running)), Some(voice), palette);
-            (row, line)
-        } else {
-            (under_board::row(None, None, palette), None)
-        }
-    }
-
-    fn mode_pills(
-        &self,
-        page: WeakEntity<Self>,
-        running: bool,
-        palette: &Palette,
-    ) -> impl IntoElement {
-        widgets::pills(
-            "coordinates-mode",
-            vec![
-                Pill {
-                    icon: Some(icon("mouse-pointer-click")),
-                    label: text::practice::FIND_THE_SQUARE.into(),
-                    badge: None,
-                    disabled: running,
-                },
-                Pill {
-                    icon: Some(icon("keyboard")),
-                    label: text::practice::NAME_THE_SQUARE.into(),
-                    badge: None,
-                    disabled: running,
-                },
-            ],
-            MODES
-                .iter()
-                .position(|mode| *mode == self.mode)
-                .unwrap_or(0),
-            {
-                let page = page.clone();
-                move |index, _, cx| {
-                    page.update(cx, |this, cx| {
-                        this.mode = MODES[index];
-                        if this.mode != Mode::Name && this.voice.enabled {
-                            this.voice.toggle(false, Vec::new(), false, cx);
-                        }
-                        this.voice.stop_waiting_to_start();
-                        this.redraw(cx);
-                    })
-                    .ok();
-                }
-            },
-            false,
-            palette,
-        )
-    }
-
-    fn side_pills(
-        &self,
-        page: WeakEntity<Self>,
-        running: bool,
-        palette: &Palette,
-    ) -> impl IntoElement {
-        let sides = [ColorChoice::White, ColorChoice::Black, ColorChoice::Random];
-        widgets::pills(
-            "coordinates-side",
-            [text::SIDE_WHITE, text::SIDE_BLACK, text::practice::RANDOM]
-                .into_iter()
-                .map(|label| Pill {
-                    icon: None,
-                    label: label.into(),
-                    badge: None,
-                    disabled: running,
-                })
-                .collect(),
-            sides
-                .iter()
-                .position(|side| *side == self.side)
-                .unwrap_or(0),
-            {
-                let page = page.clone();
-                move |index, _, cx| {
-                    page.update(cx, |this, cx| {
-                        this.side = sides[index];
-                        this.redraw(cx);
-                    })
-                    .ok();
-                }
-            },
-            false,
-            palette,
-        )
-    }
-
-    fn render_drill(&self, palette: &Palette, cx: &Context<Self>) -> Div {
-        let mut drill = v_flex().gap(space::M);
-        drill = drill.child(run::hud(
-            &self.run,
-            f64::from(self.tally.score),
-            "correct",
-            palette,
-        ));
-        if self.mode == Mode::Name {
-            let pending = self.pending_file.clone();
-            drill = drill.child(
-                v_flex()
-                    .gap(space::S)
-                    .child(h_flex().gap(space::XS).children(FILES.iter().map(|file| {
-                        let chosen = pending.as_deref() == Some(*file);
-                        Button::new(SharedString::from(format!("answer-{file}")))
-                            .small()
-                            .flex_1()
-                            .when(chosen, |button| button.primary())
-                            .when(!chosen, |button| button.outline())
-                            .label(*file)
-                            .on_click(cx.listener(move |this, _, _, cx| this.press(file, cx)))
-                    })))
-                    .child(h_flex().gap(space::XS).children(RANKS.iter().map(|rank| {
-                        Button::new(SharedString::from(format!("answer-{rank}")))
-                            .small()
-                            .flex_1()
-                            .outline()
-                            .label(*rank)
-                            .disabled(pending.is_none())
-                            .on_click(cx.listener(move |this, _, _, cx| this.press(rank, cx)))
-                    }))),
-            );
-        }
-        drill = drill.child(
-            Button::new("coordinates-end")
-                .outline()
-                .icon(icon("flag"))
-                .label(text::practice::END_RUN)
-                .on_click(cx.listener(|this, _, _, cx| this.finish(cx))),
+    #[test]
+    fn a_file_then_a_rank_names_a_square() {
+        assert_eq!(pressed(None, "e"), Press::File("e".into()));
+        assert_eq!(
+            pressed(Some("e"), "d"),
+            Press::File("d".into()),
+            "a new file"
         );
-        drill
+        assert_eq!(pressed(Some("e"), "4"), Press::Square("e4".into()));
+        assert_eq!(pressed(None, "4"), Press::Nothing, "a rank alone");
+        assert_eq!(pressed(Some("e"), "9"), Press::Nothing);
+        assert_eq!(pressed(Some("e"), "x"), Press::Nothing);
     }
 
-    fn with_board_settings<E: ParentElement + gpui_kit::prelude::FluentBuilder>(
-        &self,
-        panel: E,
-        limited: bool,
-        running: bool,
-        cx: &mut Context<Self>,
-    ) -> E {
-        panel
-            .child(Self::switch(
-                "coordinates-limited",
-                text::practice::PRACTICE_ONLY_SOME_FILES_RANKS.as_str(),
-                (
-                    |prefs| prefs.coordinates_limited,
-                    ViewPreference::CoordinatesLimited,
-                ),
-                running,
-                cx,
-            ))
-            .when(limited, |panel| {
-                panel.child(
-                    v_flex()
-                        .gap(space::S)
-                        .child(self.file_rank_row(
-                            &FILES,
-                            Self::files(cx),
-                            "kchess:coordinates-files",
-                            ViewPreference::CoordinatesFiles,
-                            running,
-                            cx,
-                        ))
-                        .child(self.file_rank_row(
-                            &RANKS,
-                            Self::ranks(cx),
-                            "kchess:coordinates-ranks",
-                            ViewPreference::CoordinatesRanks,
-                            running,
-                            cx,
-                        )),
-                )
-            })
-            .child(Self::switch(
-                "coordinates-show",
-                text::practice::SHOW_COORDINATES.as_str(),
-                (
-                    |prefs| prefs.coordinates_show,
-                    ViewPreference::CoordinatesShow,
-                ),
-                running,
-                cx,
-            ))
-            .child(Self::switch(
-                "coordinates-on-squares",
-                text::practice::COORDINATES_ON_EVERY_SQUARE.as_str(),
-                (
-                    |prefs| prefs.coordinates_on_squares,
-                    ViewPreference::CoordinatesOnSquares,
-                ),
-                running,
-                cx,
-            ))
-            .child(Self::switch(
-                "coordinates-pieces",
-                text::practice::SHOW_PIECES.as_str(),
-                (
-                    |prefs| prefs.coordinates_pieces,
-                    ViewPreference::CoordinatesPieces,
-                ),
-                running,
-                cx,
-            ))
+    #[test]
+    fn practising_some_files_and_ranks_asks_their_squares_alone() {
+        let files = vec!["a".to_string(), "h".to_string()];
+        let ranks = vec!["1".to_string(), "8".to_string()];
+        assert_eq!(squares_on(&files, &ranks), ["a1", "a8", "h1", "h8"]);
+        assert!(squares_on(&files, &[]).is_empty());
     }
 
-    fn with_results<E: ParentElement>(&self, mut panel: E, length: u32, cx: &Context<Self>) -> E {
-        let palette = *cx.global::<Palette>();
-        let variant = self.record_variant(cx);
-        let best = self.run.best(&variant);
-        if self.run.stage() == Stage::Over {
-            let is_best = self.run.is_best();
-            let detail = if self.run_limited {
-                text::practice::NOT_SAVED_SOME_FILES_RANKS_ONLY.to_string()
-            } else if self.run.untimed() {
-                text::practice::in_text(self.run.clock())
-            } else if is_best {
-                text::practice::NEW_PERSONAL_BEST.to_string()
-            } else {
-                text::practice::best_so_far(&best.unwrap_or(f64::from(self.tally.score)))
-            };
-            panel = panel.child(
-                widgets::StatusBanner::new(
-                    if is_best { Tone::Win } else { Tone::Plain },
-                    if is_best {
-                        icon("trophy")
-                    } else {
-                        icon("timer")
-                    },
-                    text::practice::correct_accuracy(self.tally.score, self.tally.accuracy())
-                        .into(),
-                )
-                .announce()
-                .detail(detail.into()),
-            );
-        }
-        if length != 0 {
-            for (color, scores, average) in self.side_scores(cx) {
-                let name = if color == "white" {
-                    text::SIDE_WHITE
-                } else {
-                    text::SIDE_BLACK
+    #[test]
+    fn a_spoken_run_keeps_a_best_of_its_own() {
+        assert_eq!(record_base(Mode::Find, true), "find");
+        assert_eq!(record_base(Mode::Name, false), "name");
+        assert_eq!(record_base(Mode::Name, true), "name-voice");
+    }
+
+    fn summary(runs: &[(&str, f64, Option<&str>)]) -> RunSummary {
+        let recent: Vec<serde_json::Value> = runs
+            .iter()
+            .enumerate()
+            .map(|(id, (variant, score, side))| {
+                let detail = match side {
+                    Some(side) => json!({ "side": side }),
+                    None => json!({}),
                 };
-                panel = panel.child(
-                    v_flex()
-                        .gap(space::XS)
-                        .child(
-                            h_flex()
-                                .gap(space::XS)
-                                .text_size(font::LARGE)
-                                .child(text::practice::average_as(name))
-                                .child(
-                                    div()
-                                        .font_weight(FontWeight::MEDIUM)
-                                        .child(format!("{average}")),
-                                ),
-                        )
-                        .when(scores.len() > 1, |row| {
-                            row.child(run::sparkline(scores, &palette))
-                        }),
-                );
-            }
-        }
-        if self.run.stage() != Stage::Over && length != 0 {
-            panel = panel.child(widgets::caption(
-                text::practice::best(
-                    match self.mode {
-                        Mode::Find => "find",
-                        Mode::Name if self.spoken() => "voice",
-                        Mode::Name => "name",
-                    },
-                    run::length_label(length),
-                    best.map_or_else(|| "—".to_string(), |best| best.to_string()),
-                ),
-                &palette,
-            ));
-        }
-        panel = panel.child(
-            Button::new("coordinates-start")
-                .primary()
-                .large()
-                .w_full()
-                .icon(icon("play"))
-                .label(if self.run.stage() == Stage::Over {
-                    text::practice::PLAY_AGAIN
-                } else {
-                    text::practice::START
+                json!({
+                    "id": id, "kind": RunKind::Coordinates, "variant": variant, "score": score,
+                    "detail": detail, "playedAt": 0,
                 })
-                .loading(self.voice.waiting_to_start())
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.square_box.clear(window, cx);
-                    this.start(cx)
-                })),
+            })
+            .collect();
+        serde_json::from_value(json!({
+            "kind": RunKind::Coordinates, "best": {}, "recent": recent, "total": runs.len(),
+        }))
+        .expect("a summary")
+    }
+
+    #[test]
+    fn each_side_scores_its_own_runs_of_the_variant() {
+        let runs = summary(&[
+            ("find", 12., Some("black")),
+            ("find", 10., Some("white")),
+            ("name", 30., Some("white")),
+            ("find", 11., Some("white")),
+            ("find", 9., None),
+            ("find", 14., Some("white")),
+        ]);
+        assert_eq!(
+            side_scores(Some(&runs), "find"),
+            [
+                ("white", vec![14., 11., 10.], 11.67),
+                ("black", vec![12.], 12.)
+            ]
         );
-        panel
+        assert!(side_scores(Some(&runs), "find-60s").is_empty());
+        assert!(side_scores(None, "find").is_empty());
+    }
+
+    #[gpui_kit::test]
+    fn a_run_scores_each_square_named_and_saves_its_score(cx: &mut gpui_kit::TestAppContext) {
+        use gpui_kit::AppContext as _;
+        let (mut app, script) = kchess_ui_board::testing::Started::scripted(cx);
+        script.answer::<calls::RunSummary>(summary(&[]));
+        script.answer::<calls::SaveRun>(RunSaved {
+            summary: summary(&[("name", 2., Some("white"))]),
+            is_best: true,
+        });
+        let drill = app.with_window(|window, cx| cx.new(|cx| super::Coordinates::new(window, cx)));
+        app.cx().run_until_parked();
+        app.with_window(|_, cx| {
+            drill.update(cx, |drill, cx| {
+                drill.mode = Mode::Name;
+                drill.press("e", cx);
+                assert_eq!(drill.pending_file, None, "no run, no answer");
+                drill.start(cx);
+                assert!(drill.run.running());
+                assert_ne!(drill.target, drill.upcoming, "the next square is another");
+                let target = drill.target.clone();
+                let upcoming = drill.upcoming.clone();
+                let (file, rank) = target.split_at(1);
+                drill.press(file, cx);
+                assert_eq!(drill.pending_file.as_deref(), Some(file));
+                drill.press(rank, cx);
+                assert_eq!((drill.tally.score, drill.tally.mistakes), (1, 0));
+                assert_eq!(drill.target, upcoming, "the next square is asked");
+                assert_eq!(drill.pending_file, None);
+                let wrong = if drill.target == "a1" { "h8" } else { "a1" };
+                drill.typed(wrong, cx);
+                assert_eq!((drill.tally.score, drill.tally.mistakes), (1, 1));
+                assert_eq!(drill.target, upcoming, "a wrong square asks again");
+                let spoken = drill.target.clone();
+                drill.hear_for_test(&spoken, cx);
+                assert_eq!(
+                    (drill.tally.score, drill.tally.mistakes),
+                    (2, 1),
+                    "said aloud"
+                );
+                drill.hear_for_test("hello", cx);
+                assert_eq!(
+                    (drill.tally.score, drill.tally.mistakes),
+                    (2, 1),
+                    "no square"
+                );
+                drill.finish(cx);
+                assert!(!drill.run.running());
+            })
+        });
+        app.cx().run_until_parked();
+        let saved = script.calls::<calls::SaveRun>();
+        assert_eq!(saved.len(), 1, "{saved:?}");
+        assert_eq!(saved[0][0]["variant"], "name");
+        assert_eq!(saved[0][0]["kind"], json!(RunKind::Coordinates));
+        app.with_window(|_, cx| {
+            let drill = drill.read(cx);
+            assert!(drill.run.is_best(), "the core's answer is kept");
+            assert_eq!(drill.side_scores(cx).len(), 1);
+        });
+    }
+
+    #[test]
+    fn random_squares_never_repeat_and_stay_allowed() {
+        let allowed = vec!["a1".to_string(), "b2".to_string()];
+        for _ in 0..20 {
+            let square = random_square(Some("a1"), Some(&allowed));
+            assert_eq!(square, "b2");
+        }
+        assert_eq!(random_square(None, None).len(), 2);
+    }
+
+    #[test]
+    fn at_least_one_file_stays_chosen() {
+        let all = chosen(&FILES, &[]);
+        assert_eq!(all.len(), 8);
+        let one = vec!["c".to_string()];
+        assert_eq!(toggled(&one, "c"), one);
+        assert_eq!(toggled(&one, "d"), vec!["c", "d"]);
     }
 }

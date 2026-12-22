@@ -95,3 +95,26 @@ fn describe(section: Section) -> (&'static str, SectionGroup) {
         Section::Updates => ("refresh-cw", G::System),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Section;
+    use super::SectionExt as _;
+    use super::SectionGroup;
+
+    #[test]
+    fn each_category_is_listed_once_under_its_group() {
+        let listed: Vec<Section> = SectionGroup::ALL
+            .into_iter()
+            .flat_map(SectionGroup::sections)
+            .collect();
+        assert_eq!(listed, Section::ALL);
+        let headings: Vec<_> = SectionGroup::ALL.map(SectionGroup::heading).into();
+        assert_eq!(
+            headings,
+            ["Interface", "Play", "Analysis", "Lichess", "System"]
+        );
+        assert_eq!(Section::Voice.label().to_string(), "Voice input");
+        assert_eq!(Section::Accounts.group(), SectionGroup::Lichess);
+    }
+}

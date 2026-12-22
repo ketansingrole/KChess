@@ -1,3 +1,10 @@
+use super::correspondence_started;
+use super::describe_control;
+use kchess_contracts::calls;
+use kchess_contracts::types::ChallengeTimeControl;
+use kchess_ui_app::scripted::Script;
+use kchess_ui_board::testing::Started;
+use serde_json::Number;
 mod scripted {
     use gpui_kit::Entity;
     use gpui_kit::component::WindowExt as _;
@@ -568,4 +575,206 @@ mod scripted {
         );
         assert_eq!(script.count::<calls::OnlineChat>(), read_before + 1);
     }
+}
+
+fn started(cx: &mut gpui_kit::TestAppContext) -> (Started, Script) {
+    let (mut app, script) = Started::scripted_bare(cx);
+    app.with_window(|_, cx| super::init(cx));
+    app.cx().run_until_parked();
+    (app, script)
+}
+
+fn emit(app: &mut Started, event: kchess_contracts::events::CoreEvent) {
+    app.with_window(|_, cx| {
+        let events = cx.global::<kchess_ui_app::core::AppCore>().events.clone();
+        events.update(cx, |_, cx| {
+            cx.emit(kchess_ui_app::core::ClientEvent::Event(event))
+        });
+    });
+    app.cx().run_until_parked();
+}
+
+fn idle(session: u64) -> kchess_domain::online_game::connection::OnlineConnection {
+    serde_json::from_value(serde_json::json!({
+        "session": session, "account": "me", "gameId": "", "lane": "game", "phase": "idle",
+    }))
+    .expect("a connection report")
+}
+
+fn clock(limit: u64, increment: u64) -> ChallengeTimeControl {
+    ChallengeTimeControl::Clock {
+        limit: Number::from(limit),
+        increment: Number::from(increment),
+    }
+}
+
+#[test]
+fn a_correspondence_start_says_what_it_became() {
+    assert!(correspondence_started(None, true).contains("against Lichess AI started"));
+    assert!(correspondence_started(Some("Bob".into()), false).contains("sent to @Bob"));
+    assert!(correspondence_started(None, false).contains("seek created"));
+}
+
+#[test]
+fn controls_read_like_lichess() {
+    assert_eq!(describe_control(&clock(300, 3)), "5+3");
+    assert_eq!(describe_control(&clock(90, 0)), "1.5+0");
+    let days = ChallengeTimeControl::Correspondence {
+        days: Number::from(1),
+    };
+    assert_eq!(describe_control(&days), "1 day per move");
+    assert_eq!(describe_control(&ChallengeTimeControl::Unlimited), "∞");
+}
+
+#[gpui_kit::test]
+fn each_resume_is_counted_as_it_starts(cx: &mut gpui_kit::TestAppContext) {
+    let (mut app, _script) = started(cx);
+    let online = app.with_window(|_, cx| super::handle(cx));
+    let before = app.with_window(|_, cx| online.read(cx).resumes);
+    app.with_window(|_, cx| super::resume_quietly(online.clone(), true, cx));
+    app.with_window(|_, cx| super::resume(online.clone(), cx));
+    assert_eq!(app.with_window(|_, cx| online.read(cx).resumes), before + 2);
+}
+
+fn settled(app: &mut Started) -> gpui_kit::Entity<super::OnlineState> {
+    emit(
+        app,
+        kchess_contracts::events::CoreEvent::OnlineState(idle(1)),
+    );
+    let online = app.with_window(|_, cx| super::handle(cx));
+    assert!(
+        app.with_window(|_, cx| online.read(cx).assistance_allowed()),
+        "the startup check has ended"
+    );
+    online
+}
+
+#[gpui_kit::test]
+fn the_cores_lock_is_followed(cx: &mut gpui_kit::TestAppContext) {
+    use kchess_contracts::events::CoreEvent;
+    use kchess_contracts::types::Assistance;
+    let (mut app, _script) = started(cx);
+    let online = settled(&mut app);
+    let (before, after, taken) = app.with_window(|_, cx| {
+        online.update(cx, |state, cx| {
+            let before = state.assistance_reports;
+            state.receive(&CoreEvent::Assistance(Assistance::LiveGame), cx);
+            (before, state.assistance_reports, state.assistance)
+        })
+    });
+    assert_eq!((after, taken), (before + 1, Assistance::LiveGame));
+
+    app.with_window(|_, cx| online.update(cx, |state, cx| state.read_assistance(cx)));
+    app.cx().run_until_parked();
+    assert_eq!(
+        app.with_window(|_, cx| online.read(cx).assistance),
+        Assistance::Allowed
+    );
+}
+
+#[gpui_kit::test]
+fn games_in_progress_from_before_signing_out_do_not_come_back(cx: &mut gpui_kit::TestAppContext) {
+    let (mut app, _script) = started(cx);
+    let (stale, error) = app.with_window(|_, cx| {
+        super::handle(cx).update(cx, |online, cx| {
+            online
+                .ongoing_loading
+                .show_error(kchess_contracts::said::Said::data("Lichess did not answer"));
+            let asked = online.ongoing_loading.current();
+
+            online.refresh_ongoing(cx);
+            (
+                online.ongoing_loading.is_current(asked),
+                online.ongoing_loading.error(),
+            )
+        })
+    });
+    assert!(!stale);
+    assert_eq!(error, None);
+}
+
+fn ongoing(id: &str, speed: &str, my_turn: bool) -> kchess_contracts::types::OngoingGame {
+    serde_json::from_value(serde_json::json!({
+        "gameId": id,
+        "account": "alice",
+        "opponent": { "name": "bob" },
+        "fen": "8/8/8/8/8/8/8/8 w - - 0 1",
+        "isMyTurn": my_turn,
+        "variant": "standard",
+        "speed": speed,
+        "rated": false,
+    }))
+    .expect("an ongoing game")
+}
+
+#[test]
+fn only_a_correspondence_game_that_just_turned_to_you_is_your_move() {
+    let game = ongoing("abc", "correspondence", true);
+    assert!(super::is_your_move_now(&game, Some(false), "other"));
+
+    assert!(!super::is_your_move_now(
+        &ongoing("abc", "blitz", true),
+        Some(false),
+        "other"
+    ));
+
+    assert!(!super::is_your_move_now(
+        &ongoing("abc", "correspondence", false),
+        Some(false),
+        "other"
+    ));
+
+    assert!(!super::is_your_move_now(&game, Some(true), "other"));
+    assert!(!super::is_your_move_now(&game, None, "other"));
+
+    assert!(!super::is_your_move_now(&game, Some(false), "abc"));
+}
+
+#[gpui_kit::test]
+fn the_current_answer_for_games_in_progress_lands(cx: &mut gpui_kit::TestAppContext) {
+    let (mut app, script) = started(cx);
+    settled(&mut app);
+    script
+        .answer::<calls::LoadData>(kchess_contracts::types::AppData {
+            settings: kchess_contracts::defaults::default_settings().core(),
+            accounts: vec![kchess_contracts::types::Account {
+                username: "alice".into(),
+                connected: true,
+                last_synced_at: None,
+                synced_play_time: None,
+                game_alerts: true,
+            }],
+            game_count: 0,
+        })
+        .fail::<calls::OngoingGames>("Lichess did not answer");
+    app.with_window(|_, cx| {
+        kchess_ui_app::accounts::handle(cx).update(cx, |accounts, cx| accounts.refresh(cx))
+    });
+    app.cx().run_until_parked();
+    app.with_window(|_, cx| {
+        super::handle(cx).update(cx, |online, cx| {
+            assert!(!online.ongoing_loaded);
+            online.refresh_ongoing(cx);
+        });
+    });
+    app.cx().run_until_parked();
+    assert_eq!(script.count::<calls::OngoingGames>(), 1);
+    assert!(app.with_window(|_, cx| super::handle(cx).read(cx).ongoing_loaded));
+}
+
+#[gpui_kit::test]
+fn starting_a_game_is_busy_until_the_core_answers(cx: &mut gpui_kit::TestAppContext) {
+    let (mut app, script) = started(cx);
+    settled(&mut app);
+    script.fail::<calls::StartOnline>("Lichess did not answer");
+    let busy = app.with_window(|_, cx| {
+        super::handle(cx).update(cx, |online, cx| {
+            online.start(None, cx);
+            online.busy
+        })
+    });
+    assert!(busy);
+    app.cx().run_until_parked();
+    assert_eq!(script.count::<calls::StartOnline>(), 1);
+    assert!(!app.with_window(|_, cx| super::handle(cx).read(cx).busy));
 }

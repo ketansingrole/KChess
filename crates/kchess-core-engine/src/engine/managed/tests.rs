@@ -422,3 +422,49 @@ fn an_official_release_downloads_from_the_official_repository_only() {
         "http://127.0.0.1:9/a"
     ));
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn rejects_a_download_that_fails_its_digest_and_keeps_the_old_engine() {
+    let archive = tar_gz(&[Member::File("stockfish", FAKE_ENGINE.as_bytes())]);
+    let size = archive.len();
+    let fixture = serve(|base| {
+        vec![
+            Route(
+                "/release",
+                200,
+                release(
+                    "sf_17",
+                    vec![asset(
+                        LINUX_ASSET,
+                        &format!("{base}/asset"),
+                        size,
+                        Some(format!("sha256:{}", "0".repeat(64))),
+                    )],
+                ),
+            ),
+            Route("/asset", 200, archive),
+        ]
+    })
+    .await;
+    let dir = tempfile::tempdir().unwrap();
+    let engine = dir.path().join("current");
+    std::fs::create_dir_all(&engine).unwrap();
+    std::fs::write(engine.join(EXE), "old engine").unwrap();
+    std::fs::write(engine.join(VERSION_FILE), "sf_16\n").unwrap();
+
+    let error = install_managed_engine(&TestHost::default(), &location(&engine, &fixture.base))
+        .await
+        .unwrap_err();
+
+    assert_eq!(
+        error.message,
+        "Stockfish download failed its SHA-256 check."
+    );
+    assert_eq!(targets_with_tokens(&fixture), ["/release", "/asset"]);
+    let kept = |name: &str| std::fs::read_to_string(engine.join(name)).unwrap();
+    assert_eq!(kept(EXE), "old engine");
+    assert_eq!(kept(VERSION_FILE), "sf_16\n");
+    assert!(!engine.join(format!("{EXE}.pending")).exists());
+    assert!(!engine.join(format!("{VERSION_FILE}.pending")).exists());
+}

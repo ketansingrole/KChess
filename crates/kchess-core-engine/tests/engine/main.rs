@@ -7,6 +7,7 @@
 mod support;
 
 mod engine_analysis;
+mod engine_options;
 mod engine_review;
 mod engine_scheduler;
 mod engine_search;

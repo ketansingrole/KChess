@@ -491,3 +491,57 @@ fn turn_detail(paused: bool, check: bool) -> Option<&'static str> {
         None
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::clock_label;
+    use super::faces_active;
+    use super::result_title;
+    use super::turn_detail;
+    use kchess_domain::games::Clock;
+    use kchess_domain::games::local::LocalClock;
+    use shakmaty::Color;
+
+    fn even(minutes: f64, increment: f64) -> LocalClock {
+        LocalClock::even(Clock { minutes, increment })
+    }
+
+    #[test]
+    fn only_the_side_to_moves_clock_runs_while_the_clocks_run() {
+        assert_eq!(faces_active(true, Color::White), [true, false]);
+        assert_eq!(faces_active(true, Color::Black), [false, true]);
+        assert_eq!(faces_active(false, Color::Black), [false, false]);
+    }
+
+    #[test]
+    fn the_clock_label_names_the_time_control() {
+        assert_eq!(clock_label(even(5., 3.)), "5+3");
+        assert_eq!(clock_label(even(0.5, 0.)), "½+0");
+    }
+
+    #[test]
+    fn the_clock_label_names_blacks_minutes_when_they_give_odds() {
+        let clock = LocalClock {
+            black: Clock {
+                minutes: 3.,
+                increment: 2.,
+            },
+            ..even(10., 2.)
+        };
+        assert_eq!(clock_label(clock), "10+2 (Black 3 min)");
+    }
+
+    #[test]
+    fn the_result_names_the_winner_or_a_draw() {
+        assert_eq!(result_title(Some(Color::White)), "White wins");
+        assert_eq!(result_title(Some(Color::Black)), "Black wins");
+        assert_eq!(result_title(None), "Draw");
+    }
+
+    #[test]
+    fn a_paused_clock_is_said_before_a_check() {
+        assert_eq!(turn_detail(true, true), Some("Clock paused"));
+        assert_eq!(turn_detail(false, true), Some("Check"));
+        assert_eq!(turn_detail(false, false), None);
+    }
+}

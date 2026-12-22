@@ -1,7 +1,7 @@
 use crate::support;
 
 use kchess_core_store::store::{
-    games::{self},
+    games::{self, MAX_GAMES},
     reviews,
 };
 use serde_json::{Value, json};
@@ -693,5 +693,33 @@ fn a_page_is_searched_by_opponent_and_opening() {
     assert_eq!(ids(&search("  ")).len(), 4);
     assert!(
         check_page_query(&json!({ "search": "x".repeat(101), "offset": 0, "limit": 20 })).is_err()
+    );
+}
+
+#[test]
+fn the_retention_cap_is_applied_once_per_completed_sync_not_on_every_page() {
+    let store = fresh();
+    let games: Vec<Value> = (0..=MAX_GAMES)
+        .map(|i| library_game(&format!("T{i:07}"), &[("createdAt", json!(i + 1))]))
+        .collect();
+    save_page(&store, "Alice", &games);
+    assert_eq!(
+        store
+            .read(|c| games::load_app_data(c.db))
+            .expect("loadData")["gameCount"],
+        json!(MAX_GAMES + 1)
+    );
+    save_games(&store, "Alice", &[], 3000);
+    assert_eq!(
+        store
+            .read(|c| games::load_app_data(c.db))
+            .expect("loadData")["gameCount"],
+        json!(MAX_GAMES)
+    );
+    assert_eq!(
+        store
+            .read(|c| games::game_pgn(c.db, "Alice", "T0000000"))
+            .expect("gamePgn"),
+        Value::Null
     );
 }

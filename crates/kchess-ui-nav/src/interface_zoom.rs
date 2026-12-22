@@ -201,6 +201,7 @@ pub fn step_window(direction: i8, window: &mut Window, cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::auto_percent;
+    use super::step;
 
     #[test]
     fn the_smallest_window_grows_with_the_interface() {
@@ -239,5 +240,26 @@ mod tests {
         assert_eq!(auto_percent(3840., 2120., 1.), 150);
         assert_eq!(auto_percent(3840., 2120., 1.25), 175);
         assert_eq!(auto_percent(1920., 1040., 1.1), 110);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn traffic_lights_centre_on_the_top_bar_12pt_in() {
+        use gpui_kit::px;
+        for factor in [0.5, 0.76, 1., 1.25, 2.] {
+            let centre = super::traffic_lights(factor);
+            assert_eq!(centre.x, px(12.), "beside the toggle at {factor}");
+            let middle = super::TOPBAR_HEIGHT * factor / 2.;
+            assert_eq!(centre.y, middle, "on the top bar's middle at {factor}");
+        }
+    }
+
+    #[test]
+    fn steps_hold_at_the_ends() {
+        assert_eq!(step(100, 1), 110);
+        assert_eq!(step(100, -1), 90);
+        assert_eq!(step(300, 1), 300);
+        assert_eq!(step(50, -1), 50);
+        assert_eq!(step(133, 1), 150);
     }
 }
