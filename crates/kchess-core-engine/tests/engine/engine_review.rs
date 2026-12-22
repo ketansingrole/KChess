@@ -601,3 +601,54 @@ async fn a_review_left_without_scores_is_said_failed() {
     );
     rig.reviews.stop_reviews().await;
 }
+
+#[tokio::test]
+async fn cancel_during_storage_admission_does_not_enqueue_later() {
+    const LIMIT: Duration = Duration::from_secs(5);
+    let store = ReviewDb::new();
+
+    store.database.read(|_| Ok(())).expect("open the store");
+    let recording = support::host();
+    let context = support::context(
+        &recording,
+        support::scheduler(4, false),
+        "review",
+        &support::log_path("audit-cancel"),
+    );
+    let reviews = Reviews::new(context, store.database.clone());
+    let key = key_of(START, &["e2e4"]);
+
+    let held = store
+        .database
+        .hold_execution()
+        .await
+        .expect("hold the store");
+    let pending = reviews.request_review(asked(&["e2e4"], |_| {}));
+    tokio::pin!(pending);
+    assert!(
+        futures_util::poll!(&mut pending).is_pending(),
+        "the request waits for the store"
+    );
+    reviews.cancel_review(&key);
+    drop(held);
+    tokio::time::timeout(LIMIT, &mut pending)
+        .await
+        .expect("the cancelled request returns after storage")
+        .unwrap();
+    let waiting = reviews.review_status().waiting;
+
+    tokio::time::timeout(LIMIT, reviews.request_review(asked(&["e2e4"], |_| {})))
+        .await
+        .expect("a later request completes")
+        .unwrap();
+    assert_eq!(
+        reviews.review_status().waiting,
+        1,
+        "a new request may queue"
+    );
+    reviews.stop_reviews().await;
+    assert_eq!(
+        waiting, 0,
+        "cancelled request must not be enqueued after storage returns"
+    );
+}

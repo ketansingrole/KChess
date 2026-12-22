@@ -3,7 +3,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use kchess_core::{Config, Core, TestSwitches};
-use serde_json::json;
+use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 use tokio::sync::mpsc;
 
@@ -228,5 +228,50 @@ async fn the_master_games_install_by_month_and_a_later_call_brings_only_new_mont
         .await
         .expect("searches");
     assert_eq!(page["total"], 2);
+    core.close().await;
+}
+
+async fn master_games(core: &Core) -> u64 {
+    let status = core.call("gameDbStatus", vec![]).await.expect("status");
+    status["databases"]
+        .as_array()
+        .expect("databases")
+        .iter()
+        .find(|database| database["id"] == "master")
+        .map_or(0, |database| database["games"].as_u64().expect("a count"))
+}
+
+#[tokio::test]
+async fn a_month_that_fails_its_checksum_is_removed_and_the_months_in_are_kept() {
+    let profile = tempfile::tempdir().expect("profile");
+    let archive = Archive::default();
+    archive.publish(&["2026-08", "2026-09"], None);
+    let fixture = archive.serve().await;
+    let (core, host) = open(profile.path(), &fixture.base);
+    core.call("gameDbMasterInstall", vec![])
+        .await
+        .expect("installs");
+    archive.publish(&["2026-08", "2026-09", "2026-10"], Some("2026-10"));
+    let failed = core
+        .call("gameDbMasterInstall", vec![])
+        .await
+        .expect_err("the digest does not match");
+    assert_eq!(
+        failed.message,
+        "The broadcast games of 2026-10 did not arrive intact. Try again."
+    );
+    assert_eq!(month_requests(&fixture, "2026-10"), 1);
+    assert!(leftovers(profile.path()).is_empty());
+    assert_eq!(master_games(&core).await, 4);
+    let last: Value = host.named("gamedb:progress").pop().expect("reported");
+    assert_eq!(last["phase"], "failed");
+    assert_eq!(last["message"], json!(failed.said));
+
+    archive.publish(&["2026-08", "2026-09", "2026-10"], None);
+    let topped = core
+        .call("gameDbMasterInstall", vec![])
+        .await
+        .expect("tops up");
+    assert_eq!(topped["added"], 2);
     core.close().await;
 }

@@ -1,3 +1,6 @@
+use std::sync::Arc;
+use std::time::Duration;
+
 use kchess_core::{Config, Core};
 use serde_json::{Value, json};
 
@@ -289,4 +292,38 @@ async fn each_import_is_listed_as_a_job_with_how_it_ended() {
     assert_eq!(detail["progress"]["phase"], "done");
     assert!(detail["progress"]["games"].as_u64() > Some(0), "{detail}");
     core.close().await;
+}
+
+#[tokio::test]
+async fn closing_the_core_ends_an_import_and_leaves_no_database() {
+    let (profile, files) = (
+        tempfile::tempdir().expect("profile"),
+        tempfile::tempdir().expect("files"),
+    );
+    let host = support::host();
+    let core = Arc::new(
+        Core::open(Config::new(profile.path().to_path_buf()), host.clone()).expect("opens"),
+    );
+    let path = pgn_file(files.path(), &GAMES.repeat(20_000));
+    let import = {
+        let core = Arc::clone(&core);
+        tokio::spawn(async move { core.call("gameDbImport", vec![json!(path)]).await })
+    };
+    support::until("the import to report progress", || {
+        !host.named("gamedb:progress").is_empty()
+    })
+    .await;
+    tokio::time::timeout(Duration::from_secs(60), core.close())
+        .await
+        .expect("closing returns while the import runs");
+    let answer = import.await.expect("the import task");
+    assert!(answer.is_err(), "{answer:?}");
+    let left: Vec<String> = std::fs::read_dir(profile.path().join("databases"))
+        .map(|entries| {
+            entries
+                .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
+                .collect()
+        })
+        .unwrap_or_default();
+    assert!(left.is_empty(), "{left:?}");
 }

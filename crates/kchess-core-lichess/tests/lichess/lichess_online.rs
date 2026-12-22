@@ -6,7 +6,9 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use fixtures::{MemoryStore, Recording, Reply, Request, capabilities_for, http_client, serve};
+use fixtures::{
+    MemoryStore, Recording, Reply, Request, capabilities_for, http_client, no_challenges, serve,
+};
 use futures_util::future::BoxFuture;
 use kchess_contracts::error::{CoreError, Result as CoreResult};
 use kchess_contracts::types::{Assistance, ChallengeColor};
@@ -165,10 +167,6 @@ fn refuse(seen: &Request) -> Reply {
         401,
         json!({ "error": format!("refused {}", seen.path()) }).to_string(),
     )
-}
-
-fn no_challenges() -> Reply {
-    Reply::Json(200, json!({ "in": [], "out": [] }).to_string())
 }
 
 fn incoming(overrides: Value) -> ChallengeInfo {

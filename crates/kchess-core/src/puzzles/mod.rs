@@ -740,4 +740,58 @@ mod tests {
         assert_eq!(puzzles.status().await.unwrap().count, 1);
         puzzles.close().await;
     }
+
+    async fn downloading(puzzles: &PuzzleService) {
+        tokio::time::timeout(Duration::from_secs(30), async {
+            while !puzzles.status().await.unwrap().busy {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .expect("the download starts");
+    }
+
+    #[tokio::test]
+    async fn a_refused_download_fails_and_keeps_the_stored_puzzles() {
+        let dir = tempfile::tempdir().unwrap();
+        let (puzzles, host, _usage) = service(dir.path());
+        let good = serve(200, csv(&[("aaa", 1200, "fork")])).await;
+        puzzles.install(good).await.unwrap();
+        let refused = serve(404, b"gone".to_vec()).await;
+        let error = puzzles.install(refused).await.unwrap_err();
+        let failed = host.named("puzzledb:progress").pop().unwrap();
+        assert_eq!(failed["phase"], json!("failed"));
+        assert_eq!(failed["message"], json!(error.said));
+
+        let garbage = serve(200, b"definitely not zstd".to_vec()).await;
+        assert!(puzzles.install(garbage).await.is_err());
+        assert_eq!(puzzles.status().await.unwrap().count, 1);
+        assert!(host.logged("[puzzles] Puzzle operation install failed"));
+        puzzles.close().await;
+    }
+
+    #[tokio::test]
+    async fn an_aborted_install_stops_its_download() {
+        let dir = tempfile::tempdir().unwrap();
+        let (puzzles, host, _) = service(dir.path());
+        let puzzles = Arc::new(puzzles);
+        let fixture = loopback::serve(|_| {
+            let head = b"HTTP/1.1 200 OK\r\ncontent-length: 1000\r\n\r\n".to_vec();
+            Reply::Script(vec![Step::Send(head), Step::Stall])
+        })
+        .await;
+        let stalled = format!("{}/puzzles.csv.zst", fixture.base);
+        let first = tokio::spawn({
+            let puzzles = Arc::clone(&puzzles);
+            async move { puzzles.install(stalled).await }
+        });
+        downloading(&puzzles).await;
+        first.abort();
+        assert!(first.await.unwrap_err().is_cancelled());
+        assert!(!puzzles.status().await.unwrap().busy);
+
+        assert_eq!(phases(&host).last().map(String::as_str), Some("cancelled"));
+        puzzles.delete().await.expect("deleting is allowed again");
+        puzzles.close().await;
+    }
 }

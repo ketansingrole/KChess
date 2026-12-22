@@ -121,3 +121,58 @@ async fn two_editors_of_one_chapter_conflict_and_of_two_chapters_both_save() {
     assert!(read(&after, 1).as_str().unwrap().contains("d5"));
     core.close().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_study_downloaded_again_during_the_deletion_loses_nothing() {
+    let (open, gate) = tokio::sync::watch::channel(false);
+    let fixture = serve(move |seen| match seen.path() {
+        "/api/stream/event" => Reply::Hang,
+        _ if seen.method == "DELETE" => Reply::Gated(
+            gate.clone(),
+            Box::new(Reply::Text(204, "text/plain", String::new())),
+        ),
+        _ => Reply::Json(200, "{}".into()),
+    })
+    .await;
+    let profile = signed_in::open(&fixture.base).await;
+    let core = &profile.core;
+    let (id, chapters) = linked_study(core).await;
+
+    let deleting = {
+        let (core, id, chapter) = (std::sync::Arc::clone(core), id.clone(), chapters[1].clone());
+        tokio::spawn(async move {
+            core.call("deleteCloudChapter", vec![json!(id), json!(chapter)])
+                .await
+        })
+    };
+    fixture
+        .wait_for("the deletion", |requests| {
+            requests.iter().any(|seen| seen.method == "DELETE")
+        })
+        .await;
+    core.call(
+        "studyCommand",
+        vec![json!({
+            "op": "offline", "account": "Alice",
+            "remote": { "id": "Study001", "name": "Cloud" },
+            "chapters": [chapter("Chapter1", "1. e4 *"), chapter("Chapter3", "1. c4 *")],
+        })],
+    )
+    .await
+    .unwrap();
+    open.send(true).unwrap();
+    let refused = deleting.await.unwrap().unwrap_err();
+    assert!(
+        refused.message.contains("Download it again"),
+        "{}",
+        refused.message
+    );
+    let names: Vec<String> = study(core, &id).await["chapters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|chapter| chapter["name"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(names, ["Chapter1", "Chapter3"]);
+    core.close().await;
+}

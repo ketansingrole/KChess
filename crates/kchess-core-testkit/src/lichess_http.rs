@@ -128,6 +128,10 @@ pub fn capabilities_for(host: &Arc<Recording>) -> Arc<Capabilities> {
     capabilities
 }
 
+pub fn no_challenges() -> Reply {
+    Reply::Json(200, r#"{"in":[],"out":[]}"#.into())
+}
+
 pub fn http_client() -> reqwest::Client {
     kchess_core_lichess::lichess::client::http_client_builder()
         .no_proxy()

@@ -448,4 +448,37 @@ mod tests {
         record(&db, &keyed, 2).expect("record again");
         assert_eq!(progress_at(&db, "2026-10-19")["all"]["attempts"], 1);
     }
+
+    #[test]
+    fn missed_puzzles_come_back_by_their_attempts() {
+        const DAY: i64 = 86_400_000;
+        let t = 1_800_000_000_000_i64;
+        let db = setup();
+        let played = |id: &str, rating: f64, win: bool, retry: bool, at: i64| {
+            let mut attempt = attempt("2026-12-01", win, u32::from(win) * 3, false, retry);
+            attempt.puzzle.id = id.into();
+            attempt.puzzle.rating = rating;
+            record(&db, &attempt, at).expect("record");
+        };
+        played("later", 1500.0, false, false, t);
+        played("later", 1510.0, true, true, t + DAY);
+        played("sooner", 1600.0, false, false, t + 60_000);
+        played("solved", 1700.0, true, false, t);
+        played("solved", 1700.0, true, true, t + DAY);
+        let cards: Vec<(String, f64, i64, u32)> = schedule(&db)
+            .expect("schedule")
+            .into_iter()
+            .map(|card| {
+                let rating = card.puzzle.rating as i64;
+                (card.puzzle.id, card.card.due, rating, card.card.reps)
+            })
+            .collect();
+        assert_eq!(
+            cards,
+            [
+                ("sooner".into(), (t + 60_000 + DAY) as f64, 1600, 0),
+                ("later".into(), (t + 2 * DAY) as f64, 1510, 1),
+            ]
+        );
+    }
 }

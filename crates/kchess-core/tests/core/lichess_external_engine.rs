@@ -2,6 +2,7 @@ use crate::fixtures;
 use crate::support;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use fixtures::{Reply, Request, serve};
 use kchess_core::host::Host;
@@ -114,4 +115,133 @@ async fn a_provider_streams_its_search_for_a_request() {
     );
     provider.stop();
     assert!(!provider.serving());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_request_that_arrives_during_a_live_game_is_not_searched() {
+    let game = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let mut handed = 0;
+    let started = Arc::clone(&game);
+    let fixture = serve(move |seen| match seen.path() {
+        "/api/external-engine/work" if handed < 2 => {
+            handed += 1;
+
+            let moves = if handed == 1 {
+                started.store(true, std::sync::atomic::Ordering::SeqCst);
+                json!(["e2e4"])
+            } else {
+                json!([])
+            };
+            Reply::Json(
+                200,
+                json!({ "id": format!("job{handed}"),
+                        "work": { "sessionId": "s", "variant": "chess", "initialFen": START,
+                                  "moves": moves, "depth": 12 },
+                        "engine": engine("eei_kchess", "KChess") })
+                .to_string(),
+            )
+        }
+        "/api/external-engine/work" => Reply::Hang,
+        _ => Reply::Json(200, "{}".into()),
+    })
+    .await;
+    let log = support::log_path("provider-blocked");
+
+    let provider = serving_unless(
+        &fixture.base,
+        &log,
+        Arc::new(move || game.swap(false, std::sync::atomic::Ordering::SeqCst)),
+    );
+    fixture.requested("/api/external-engine/work/job2", 1).await;
+    assert!(
+        fixture.to("/api/external-engine/work/job1").is_empty(),
+        "the request of the game's time was answered"
+    );
+    let received = support::received(&log);
+    assert!(
+        !received.iter().any(|line| line.ends_with("moves e2e4")),
+        "{received:?}"
+    );
+    provider.stop();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_live_game_or_a_new_engine_ends_the_search_and_serving_goes_on() {
+    let mut handed = 0;
+    let fixture = serve(move |seen| match seen.path() {
+        "/api/external-engine/work" if handed < 3 => {
+            handed += 1;
+
+            let mut work = json!({ "sessionId": "s", "variant": "chess", "initialFen": START,
+                                   "moves": [] });
+            if handed < 3 {
+                work["movetime"] = json!(600_000);
+            } else {
+                work["depth"] = json!(12);
+            }
+            Reply::Json(
+                200,
+                json!({ "id": format!("job{handed}"), "work": work,
+                        "engine": engine("eei_kchess", "KChess") })
+                .to_string(),
+            )
+        }
+        "/api/external-engine/work" => Reply::Hang,
+        _ => Reply::Json(200, "{}".into()),
+    })
+    .await;
+    let log = support::log_path("provider-interrupt");
+    let provider = serving(&fixture.base, &log);
+    let searches = |log: &std::path::Path| {
+        support::received(log)
+            .iter()
+            .filter(|line| *line == "go movetime 600000")
+            .count()
+    };
+    let searching = |count: usize| {
+        let log = log.clone();
+        move || (searches(&log) == count).then_some(())
+    };
+
+    support::wait_until(Duration::from_secs(20), "the first search", searching(1)).await;
+    provider.interrupt();
+    let answered = fixture.requested("/api/external-engine/work/job1", 1).await;
+    assert!(
+        !answered[0].body.contains("bestmove"),
+        "{:?}",
+        answered[0].body
+    );
+
+    support::wait_until(Duration::from_secs(20), "the search stopped", || {
+        support::received(&log)
+            .contains(&"stop".to_string())
+            .then_some(())
+    })
+    .await;
+
+    support::wait_until(Duration::from_secs(20), "the second search", searching(2)).await;
+    provider.restart_engine();
+    fixture.requested("/api/external-engine/work/job2", 1).await;
+
+    let answered = fixture.requested("/api/external-engine/work/job3", 1).await;
+    assert!(
+        answered[0]
+            .body
+            .lines()
+            .last()
+            .unwrap()
+            .starts_with("bestmove ")
+    );
+    let received = support::received(&log);
+    assert!(
+        received.contains(&"go depth 12".to_string()),
+        "{received:?}"
+    );
+    assert_eq!(
+        received.iter().filter(|line| *line == "uci").count(),
+        2,
+        "{received:?}"
+    );
+    assert!(provider.serving());
+    provider.stop();
 }

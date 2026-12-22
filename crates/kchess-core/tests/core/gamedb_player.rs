@@ -210,3 +210,62 @@ async fn a_lichess_players_games_make_their_database_and_a_second_download_repla
         [("Some_Player".to_string(), "Newcomer".to_string())]
     );
 }
+
+#[tokio::test]
+async fn a_cancelled_download_keeps_the_players_database_as_it_was() {
+    let profile = tempfile::tempdir().expect("profile");
+    let sites = Sites::default();
+    sites.lichess.lock().unwrap().insert(
+        "some_player".into(),
+        game("Some_Player", "Rival", "1-0", "1. e4 e5"),
+    );
+    let fixture = sites.serve().await;
+    let (core, host) = open(profile.path(), &fixture.base);
+    check_no_game_is_live(&core).await;
+    let request = json!({ "site": "lichess", "username": "Some_Player" });
+    let first = core
+        .call("gameDbPlayerInstall", vec![request.clone()])
+        .await
+        .expect("downloads");
+    let id = first["database"]["id"].as_str().unwrap().to_string();
+
+    let (send, receive) = mpsc::unbounded_channel();
+    sites
+        .streams
+        .lock()
+        .unwrap()
+        .insert("some_player".into(), receive);
+    send.send(game("Some_Player", "Second", "1-0", "1. d4 d5"))
+        .expect("sends");
+    let running = {
+        let core = Arc::clone(&core);
+        tokio::spawn(async move { core.call("gameDbPlayerInstall", vec![request]).await })
+    };
+    let partial = profile.path().join(format!("databases/{id}.pgn.partial"));
+    let arrived = async {
+        while std::fs::metadata(&partial).map_or(0, |m| m.len()) == 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        }
+    };
+    tokio::time::timeout(fixtures::REQUEST_WAIT, arrived)
+        .await
+        .expect("the game arrives");
+    core.call("gameDbCancel", vec![]).await.expect("cancels");
+    let cancelled = running.await.expect("joins").expect_err("cancelled");
+    assert_eq!(cancelled.message, "Download cancelled.");
+    assert_eq!(
+        host.named("gamedb:progress")
+            .last()
+            .map(|p| p["phase"].clone()),
+        Some(json!("cancelled"))
+    );
+    let listed = databases(&core).await;
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0]["games"], 1);
+    assert_eq!(
+        players(&core, &id, "either").await,
+        [("Some_Player".to_string(), "Rival".to_string())]
+    );
+    assert!(leftovers(profile.path()).is_empty());
+    drop(send);
+}
