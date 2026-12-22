@@ -1,8 +1,10 @@
 use kchess_contracts::calls;
+use kchess_contracts::types::GameDbNovelty;
 use kchess_contracts::types::{
     DatabaseInfo, DatabaseSource, GameDbFoundGame, GameDbOpeningLine, GameDbOpeningReport,
     GameDbRow, GameDbSaved, GameDbStatus, GameResult, NoveltyMove, ProfileArea,
 };
+use std::time::Duration;
 
 use super::{Board, GAME, open_board};
 
@@ -157,4 +159,92 @@ fn the_game_is_saved_to_a_database(cx: &mut gpui_kit::TestAppContext) {
         saved.map(|game| (game.database, game.game)),
         Some(("tata".into(), 4))
     );
+}
+
+#[gpui_kit::test]
+fn the_novelty_waits_for_engine_help_and_databases(cx: &mut gpui_kit::TestAppContext) {
+    use kchess_ui_board::live_game::Pause;
+    let mut board = with_databases(cx, |core| {
+        core.answer::<calls::GameDbNovelty>(GameDbNovelty {
+            ply: Some(0),
+            games: 0,
+            played: Vec::new(),
+        });
+    });
+    board.pause(Some(Pause::LiveGame));
+    board.load(GAME);
+    board.wait(Duration::from_secs(1));
+    assert_eq!(board.script.count::<calls::GameDbNovelty>(), 0);
+    board.pause(None);
+    board.wait(Duration::from_secs(1));
+    assert_eq!(
+        board.script.count::<calls::GameDbNovelty>(),
+        1,
+        "asked once lent"
+    );
+    assert!(board.shows_label("e4, novelty"));
+    board.pause(Some(Pause::LiveGame));
+    assert!(!board.shows_label("e4, novelty"), "hidden again");
+}
+
+#[gpui_kit::test]
+fn the_novelty_is_not_asked_without_a_database(cx: &mut gpui_kit::TestAppContext) {
+    let mut bare = open_board(cx, Default::default(), |_| {});
+    bare.load(GAME);
+    bare.wait(Duration::from_secs(1));
+    assert_eq!(
+        bare.script.count::<calls::GameDbNovelty>(),
+        0,
+        "no database"
+    );
+}
+
+#[gpui_kit::test]
+fn the_opening_report_plays_its_lines(cx: &mut gpui_kit::TestAppContext) {
+    let mut board = with_databases(cx, |core| {
+        core.answer::<calls::GameDbOpeningReport>(report());
+    });
+    board.more("Opening report");
+    assert!(board.dialog_open());
+    let asked = board.script.calls::<calls::GameDbOpeningReport>();
+    assert_eq!(asked, [vec![serde_json::json!(crate::game::STANDARD_FEN)]]);
+    assert_eq!(board.label("opening-games").as_deref(), Some("12 games"));
+    assert!(
+        board.shows_label("Play 1. e4 c5 2. Nf3"),
+        "{:?}",
+        board.labels()
+    );
+    board.click(("opening-line", 0usize));
+    board.after_animations();
+    assert!(!board.dialog_open());
+    assert_eq!(board.san(), "Nf3", "the line played to its end");
+    assert!(board.pgn().contains("1. e4 c5 2. Nf3"), "{}", board.pgn());
+}
+
+#[gpui_kit::test]
+fn an_empty_or_failed_report_offers_nothing(cx: &mut gpui_kit::TestAppContext) {
+    let mut board = with_databases(cx, |core| {
+        core.answer::<calls::GameDbOpeningReport>(GameDbOpeningReport::default());
+    });
+    board.more("Opening report");
+    assert!(board.dialog_open());
+    assert!(!board.shows("opening-games"));
+    assert!(!board.shows(("opening-line", 0usize)));
+    board.press("escape");
+    board.after_animations();
+    board
+        .script
+        .fail::<calls::GameDbOpeningReport>("The database is locked");
+    board.more("Opening report");
+    assert!(board.dialog_open());
+    assert!(!board.shows("opening-games"));
+}
+
+#[gpui_kit::test]
+fn without_databases_there_is_no_opening_report(cx: &mut gpui_kit::TestAppContext) {
+    let mut board = open_board(cx, Default::default(), |_| {});
+    board.click("analysis-more");
+    assert!(board.shows_label("Copy FEN"), "the menu is open");
+    assert!(!board.shows_label("Opening report"));
+    assert!(!board.shows_label("Games with this position"));
 }

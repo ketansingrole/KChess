@@ -127,3 +127,42 @@ impl AnalysisPage {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::describe;
+    use kchess_contracts::types::GameDbNovelty;
+    use kchess_contracts::types::NoveltyMove;
+
+    #[test]
+    fn the_tooltip_names_the_games_before_and_their_moves() {
+        let found = GameDbNovelty {
+            ply: Some(5),
+            games: 12,
+            played: vec![
+                NoveltyMove {
+                    san: "a6".into(),
+                    uci: "a7a6".into(),
+                    games: 9,
+                },
+                NoveltyMove {
+                    san: "Nf6".into(),
+                    uci: "g8f6".into(),
+                    games: 3,
+                },
+            ],
+        };
+        assert_eq!(
+            describe(&found),
+            "Novelty: new to your databases. 12 games reached this position and played a6 (9), Nf6 (3)"
+        );
+        let ended = GameDbNovelty {
+            ply: Some(5),
+            ..GameDbNovelty::default()
+        };
+        assert_eq!(
+            describe(&ended),
+            "Novelty: the games in your databases stopped here"
+        );
+    }
+}

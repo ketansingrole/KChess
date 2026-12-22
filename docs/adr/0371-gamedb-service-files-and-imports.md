@@ -14,7 +14,7 @@ in the middle of one long SQLite statement. A system can fail to give random byt
 
 ## Decision
 - **One file, one read lane.** Each database is one SQLite file; removing a database removes its
-  file. Searches read each file through its own read-only `Lane` (ADR 0213), made on first use
+  file. Searches read each file through its own read-only `Lane` (ADR [0213](0213-sqlite-lane.md)), made on first use
   (`Inner::reader`), so they go on while an import writes. A file is released (`Inner::release`)
   before it is replaced or removed.
 - **Older files upgraded on open.** Opening a read lane first runs `schema::upgrade`; a file that

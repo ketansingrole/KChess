@@ -190,3 +190,69 @@ impl<T: Copy + PartialEq> History<T> {
         Some(page)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::History;
+    use super::Outcome;
+    use super::Swipe;
+    use super::THRESHOLD;
+    use gpui_kit::TouchPhase;
+
+    fn swipe(steps: &[(f32, f32)], can_go: bool) -> Vec<Outcome> {
+        let mut swipe = Swipe::default();
+        let mut out = vec![swipe.event(TouchPhase::Started, 0., 0., |_| can_go)];
+        for &(dx, dy) in steps {
+            out.push(swipe.event(TouchPhase::Moved, dx, dy, |_| can_go));
+        }
+        out.push(swipe.event(TouchPhase::Ended, 0., 0., |_| can_go));
+        out
+    }
+
+    #[test]
+    fn a_long_swipe_right_goes_back() {
+        let out = swipe(&[(20., 1.); 6], true);
+        assert_eq!(*out.last().unwrap(), Outcome::Go(-1));
+        let left = swipe(&[(-20., 0.); 6], true);
+        assert_eq!(*left.last().unwrap(), Outcome::Go(1));
+    }
+
+    #[test]
+    fn a_short_swipe_or_a_scroll_does_nothing() {
+        let short = swipe(&[(20., 0.), (20., 0.)], true);
+        assert_eq!(*short.last().unwrap(), Outcome::Clear);
+        let scroll = swipe(&[(1., 30.), (60., 0.), (60., 0.)], true);
+        assert!(scroll.iter().all(|o| *o == Outcome::Nothing));
+    }
+
+    #[test]
+    fn nowhere_to_go_never_commits() {
+        let out = swipe(&[(30., 0.); 6], false);
+        assert_eq!(*out.last().unwrap(), Outcome::Clear);
+        assert!(
+            out.iter()
+                .any(|o| matches!(o, Outcome::Feedback { blocked: true, .. }))
+        );
+    }
+
+    #[test]
+    fn coming_back_below_the_threshold_disarms() {
+        let mut steps = vec![(30., 0.); 4];
+        steps.push((-(120. - THRESHOLD * 0.7), 0.));
+        let out = swipe(&steps, true);
+        assert_eq!(*out.last().unwrap(), Outcome::Clear);
+    }
+
+    #[test]
+    fn history_goes_back_and_forward() {
+        let mut history = History::default();
+        history.visit(1, 2);
+        history.visit(2, 3);
+        assert!(history.can_go(-1) && !history.can_go(1));
+        assert_eq!(history.go(-1, 3), Some(2));
+        assert_eq!(history.go(1, 2), Some(3));
+        history.go(-1, 3);
+        history.visit(2, 4);
+        assert!(!history.can_go(1));
+    }
+}

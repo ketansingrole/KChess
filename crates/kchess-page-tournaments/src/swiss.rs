@@ -407,3 +407,26 @@ impl Render for SwissForm {
             ))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::LICHESS_PICKS_WAIT;
+    use super::ROUNDS_STARTED_BY_HAND;
+    use super::clock_label;
+    use super::wait_label;
+
+    #[test]
+    fn choices_read_like_lichess() {
+        assert_eq!(clock_label(30), "½ min");
+        assert_eq!(clock_label(600), "10 min");
+        assert_eq!(wait_label(LICHESS_PICKS_WAIT), "Automatic");
+        assert_eq!(
+            wait_label(ROUNDS_STARTED_BY_HAND),
+            "Start each round by hand"
+        );
+        assert_eq!(wait_label(30), "30 s");
+        assert_eq!(wait_label(1800), "30 min");
+        assert_eq!(wait_label(86_400), "1 day");
+        assert_eq!(wait_label(604_800), "1 week");
+    }
+}

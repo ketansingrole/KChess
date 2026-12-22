@@ -270,3 +270,34 @@ impl Render for OpeningReport {
             })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::line_text;
+    use kchess_contracts::types::GameDbOpeningLine;
+    use kchess_contracts::types::NoveltyMove;
+
+    #[test]
+    fn a_main_line_reads_with_its_move_numbers() {
+        let line = |ucis: &[&str]| GameDbOpeningLine {
+            moves: ucis
+                .iter()
+                .map(|uci| NoveltyMove {
+                    san: String::new(),
+                    uci: uci.to_string(),
+                    games: 1,
+                })
+                .collect(),
+            white: 1,
+            draws: 0,
+            black: 0,
+        };
+        let start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+        assert_eq!(
+            line_text(start, &line(&["e2e4", "e7e5", "g1f3"])),
+            "1. e4 e5 2. Nf3"
+        );
+        let black = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
+        assert_eq!(line_text(black, &line(&["c7c5", "g1f3"])), "1… c5 2. Nf3");
+    }
+}

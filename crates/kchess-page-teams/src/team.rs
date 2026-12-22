@@ -920,3 +920,19 @@ fn player_link(id: (&'static str, usize), name: &str, palette: &Palette) -> AnyE
         .child(shown)
         .into_any_element()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::TeamView;
+
+    #[test]
+    fn a_writes_reconnect_shows_until_another_team_opens() {
+        let mut view = TeamView::default();
+        view.reset(Some("chess-club".into()));
+        assert!(!view.needs_reconnect());
+        view.loading.show_reconnect();
+        assert!(view.needs_reconnect());
+        view.reset(Some("other-club".into()));
+        assert!(!view.needs_reconnect());
+    }
+}

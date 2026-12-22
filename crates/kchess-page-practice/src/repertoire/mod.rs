@@ -409,10 +409,25 @@ pub(crate) fn choose_opening(choice: kchess_ui_board::game::OpeningChoice, cx: &
 
 #[cfg(test)]
 mod tests {
+    use super::Keyed;
+    use super::TreeNode;
+    use super::due_in;
+    use super::expected_text;
+    use super::leads_to;
+    use super::pick_weak;
+    use super::player_names;
+    use super::schedule_text;
+    use super::study_roots;
+    use super::to_play;
+    use super::weakness;
     use super::{Kind, RepertoireAction, same_move_at};
     use kchess_contracts::calls;
     use kchess_contracts::types::Library;
+    use kchess_contracts::types::StudyChapter as Chapter;
+    use kchess_domain::training::repertoire_lines::merge;
+    use kchess_domain::training::repetition::Summary;
     use serde_json::json;
+    use shakmaty::Color;
 
     #[gpui_kit::test]
     fn a_study_line_is_drilled_to_its_end(cx: &mut gpui_kit::TestAppContext) {
@@ -503,5 +518,108 @@ mod tests {
         assert!(!same_move_at(castles, "e1g1", "e1c1"));
         let black = "r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 0 1";
         assert!(same_move_at(black, "e8c8", "e8a8"));
+    }
+
+    #[test]
+    fn players_sharing_a_name_are_told_apart_by_their_databases() {
+        assert_eq!(
+            player_names(&[
+                ("1", "Magnus", "Carlsen blitz"),
+                ("2", "magnus", "Carlsen classical"),
+                ("3", "Hikaru", "Nakamura"),
+            ]),
+            [
+                ("1".to_string(), "Carlsen blitz".to_string()),
+                ("2".to_string(), "Carlsen classical".to_string()),
+                ("3".to_string(), "Hikaru".to_string()),
+            ]
+        );
+        assert!(player_names(&[]).is_empty());
+    }
+
+    #[test]
+    fn a_wrong_move_is_told_what_was_expected() {
+        assert_eq!(expected_text(&["Nf3", "Nc3"]), "Expected Nf3 or Nc3");
+        assert_eq!(expected_text(&[]), "Expected nothing (line ended)");
+    }
+
+    fn chapter(pgn: &str) -> Chapter {
+        Chapter {
+            id: pgn.into(),
+            name: pgn.into(),
+            pgn: pgn.into(),
+        }
+    }
+
+    #[test]
+    fn a_finished_line_has_nothing_to_play() {
+        let roots = study_roots(&[chapter("1. e4 e5")]);
+        let e4 = &roots[0].children[0];
+        let e5 = &e4.children[0];
+        assert!(to_play(&roots[0], Color::White));
+        assert!(to_play(e4, Color::Black));
+        assert!(!to_play(e5, Color::White));
+        assert!(!to_play(e5, Color::Black));
+    }
+
+    #[test]
+    fn a_rook_move_is_not_castling() {
+        assert!(!same_move_at(
+            "1k6/8/8/8/8/8/8/K3R3 w - - 0 1",
+            "e1h1",
+            "e1g1"
+        ));
+    }
+
+    #[test]
+    fn missed_lines_come_up_more_often() {
+        let mut tree = TreeNode::new(None);
+        let e4 = tree.add_move("", "e2e4").unwrap();
+        tree.add_move("", "d2d4").unwrap();
+        let fen = tree.node_at(&e4).fen.clone();
+        let table = Keyed(vec![(fen, serde_json::Number::from(3))]);
+        let children: Vec<&TreeNode> = tree.children.iter().collect();
+        assert_eq!(weakness(children[0], Some(&table)), 3.);
+
+        assert_eq!(pick_weak(&children, Some(&table), 0.8), Some(0));
+        assert_eq!(pick_weak(&children, Some(&table), 0.9), Some(1));
+        assert_eq!(pick_weak(&[], Some(&table), 0.5), None);
+        let mut other = TreeNode::new(None);
+        other.add_move("", "c2c4").unwrap();
+        merge(&mut tree, other);
+        assert_eq!(tree.children.len(), 3);
+    }
+
+    #[test]
+    fn a_path_leads_to_the_lines_through_it() {
+        assert!(leads_to("e2e4", "e2e4 e7e5"));
+        assert!(leads_to("e2e4 e7e5", "e2e4 e7e5"));
+        assert!(!leads_to("e2e4 e7e6", "e2e4 e7e5 g1f3"));
+    }
+
+    #[test]
+    fn the_schedule_reads_as_due_lines_or_the_next_one() {
+        let now = 1_000_000_000.;
+        let summary = |due, next_due| Summary {
+            due,
+            new: 0,
+            next_due,
+        };
+        assert_eq!(schedule_text(&summary(0, None), now), None);
+        assert_eq!(
+            schedule_text(&summary(1, Some(now)), now).as_deref(),
+            Some("1 line due")
+        );
+        assert_eq!(
+            schedule_text(&summary(3, None), now).as_deref(),
+            Some("3 lines due")
+        );
+        assert_eq!(
+            schedule_text(&summary(0, Some(now + 86_400_000.)), now).as_deref(),
+            Some("Next line due in 1 day")
+        );
+        assert_eq!(due_in(now + 30_000., now), "in 1 min");
+        assert_eq!(due_in(now + 3. * 3_600_000., now), "in 3 h");
+        assert_eq!(due_in(now + 6. * 86_400_000., now), "in 6 days");
     }
 }

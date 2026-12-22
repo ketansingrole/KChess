@@ -342,3 +342,127 @@ mod theme_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[gpui_kit::test]
+    fn the_clips_played_are_kept_for_a_test(cx: &mut gpui_kit::TestAppContext) {
+        cx.update(|cx| {
+            kchess_ui_app::settings::init_for_tests(cx);
+            cx.set_global(Played::default());
+            play_at(Sound::Capture, 1., cx);
+            play_at(Sound::LowTime, 0.5, cx);
+            assert!(matches!(
+                cx.global::<Played>().0.as_slice(),
+                [Sound::Capture, Sound::LowTime]
+            ));
+        });
+    }
+
+    #[test]
+    fn an_atomic_capture_explodes() {
+        assert_eq!(move_clip("exd5", Variant::Atomic), Sound::Explosion);
+        assert_eq!(move_clip("Nxf7+", Variant::Atomic), Sound::Explosion);
+        assert_eq!(move_clip("e4", Variant::Atomic), Sound::Move);
+        assert_eq!(move_clip("exd5", Variant::Standard), Sound::Capture);
+        assert_eq!(move_clip("N@f3", Variant::Crazyhouse), Sound::Move);
+    }
+
+    #[test]
+    fn an_ending_sounds_as_the_player_saw_it() {
+        let white = Outcome::Wins(Color::White);
+        assert_eq!(Sound::ending(white, Some(Color::White)), Sound::Victory);
+        assert_eq!(Sound::ending(white, Some(Color::Black)), Sound::Defeat);
+        assert_eq!(Sound::ending(white, None), Sound::Victory);
+        assert_eq!(
+            Sound::ending(Outcome::Draw, Some(Color::Black)),
+            Sound::Draw
+        );
+        assert_eq!(Sound::ending(Outcome::Draw, None), Sound::Draw);
+    }
+
+    #[gpui_kit::test]
+    fn an_end_sounds_once_as_it_happens(cx: &mut gpui_kit::TestAppContext) {
+        cx.update(|cx| {
+            kchess_ui_app::settings::init_for_tests(cx);
+            cx.set_global(Played::default());
+            let won = Some(Outcome::Wins(Color::White));
+            let mut end = EndSound::opened(true);
+            end.changed(won, Some(Color::White), cx);
+            assert!(cx.global::<Played>().0.is_empty());
+
+            let mut end = EndSound::default();
+            end.changed(None, Some(Color::White), cx);
+            end.changed(won, Some(Color::White), cx);
+            end.changed(won, Some(Color::White), cx);
+
+            end.changed(None, Some(Color::White), cx);
+            end.changed(Some(Outcome::Draw), Some(Color::White), cx);
+            assert_eq!(cx.global::<Played>().0, [Sound::Victory, Sound::Draw]);
+        });
+    }
+
+    fn open_counting<'a>(
+        next: &'a mut u32,
+        flags: &'a mut Vec<Arc<AtomicBool>>,
+    ) -> impl FnOnce(Arc<AtomicBool>) -> Result<u32, &'static str> + 'a {
+        move |ended| {
+            *next += 1;
+            flags.push(ended);
+            Ok(*next)
+        }
+    }
+
+    #[test]
+    fn a_stream_that_ended_is_opened_again_at_the_next_sound() {
+        let (mut next, mut flags) = (0, Vec::new());
+        let mut output = Output::default();
+        assert_eq!(output.ready(open_counting(&mut next, &mut flags)), Some(&1));
+        assert_eq!(output.ready(open_counting(&mut next, &mut flags)), Some(&1));
+
+        stream_error(
+            &flags[0],
+            &cpal::Error::new(cpal::ErrorKind::StreamInvalidated),
+        );
+        assert_eq!(output.ready(open_counting(&mut next, &mut flags)), Some(&2));
+        assert_eq!(output.ready(open_counting(&mut next, &mut flags)), Some(&2));
+
+        stream_error(
+            &flags[1],
+            &cpal::Error::new(cpal::ErrorKind::DeviceNotAvailable),
+        );
+        assert_eq!(output.ready(open_counting(&mut next, &mut flags)), Some(&3));
+    }
+
+    #[test]
+    fn a_stream_that_survives_its_error_is_kept() {
+        let (mut next, mut flags) = (0, Vec::new());
+        let mut output = Output::default();
+        output.ready(open_counting(&mut next, &mut flags));
+        for kind in [
+            cpal::ErrorKind::Xrun,
+            cpal::ErrorKind::DeviceChanged,
+            cpal::ErrorKind::RealtimeDenied,
+        ] {
+            stream_error(&flags[0], &cpal::Error::new(kind));
+        }
+        assert_eq!(output.ready(open_counting(&mut next, &mut flags)), Some(&1));
+    }
+
+    #[test]
+    fn a_device_that_failed_to_open_is_tried_at_each_sound() {
+        let mut output = Output::<u32>::default();
+        let mut tries = 0;
+        for _ in 0..2 {
+            let missing = output.ready(|_| {
+                tries += 1;
+                Err("no device")
+            });
+            assert_eq!(missing, None);
+        }
+        assert_eq!(output.ready(|_| Ok::<_, &str>(7)), Some(&7));
+        assert_eq!(tries, 2);
+    }
+}

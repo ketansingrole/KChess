@@ -1,5 +1,19 @@
+use super::Action;
+use super::hours;
+use super::played_perfs;
+use super::title_choices;
+use super::title_shown;
+use gpui_kit::Focusable as _;
+use gpui_kit::test::TestWindowExt as _;
+use kchess_contracts::types::PlayerNote;
+use kchess_contracts::types::TournamentSystem;
+use kchess_contracts::types::ViewPreference;
+use kchess_ui_board::game::is_username;
+use kchess_ui_nav::link::Link;
+use kchess_ui_nav::page::PageView as _;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use gpui_kit::test::TestQueryExt as _;
 use kchess_contracts::calls;
@@ -259,6 +273,36 @@ impl Players {
     fn show(&mut self, name: &str) {
         self.on_page(|page, window, cx| page.show_player(name, window, cx));
     }
+
+    fn actions(&mut self) -> Vec<Action> {
+        let page = self.page.clone();
+        self.app.with_window(|_, cx| page.read(cx).actions(cx))
+    }
+
+    fn type_text(&mut self, text: &str) {
+        let input = self.read(|page| page.input.clone());
+        self.drawn(|window, cx| {
+            input.read(cx).focus_handle(cx).focus(window, cx);
+            window.input(text, cx);
+        });
+        self.wait(Duration::from_secs(1));
+    }
+
+    fn clear_field(&mut self) {
+        let input = self.read(|page| page.input.clone());
+        self.drawn(|window, cx| {
+            input.read(cx).focus_handle(cx).focus(window, cx);
+        });
+        self.press("secondary-a");
+        self.press("backspace");
+        self.wait(Duration::from_secs(1));
+    }
+
+    fn typed(&mut self) -> String {
+        let input = self.read(|page| page.input.clone());
+        self.app
+            .with_window(|_, cx| input.read(cx).value().to_string())
+    }
 }
 
 #[gpui_kit::test]
@@ -359,4 +403,570 @@ fn forward_restores_the_player_from_each_directory(cx: &mut gpui_kit::TestAppCon
         players.read(|page| page.shown_name()).as_deref(),
         Some(RIVAL)
     );
+}
+
+fn board() -> Vec<LeaderboardEntry> {
+    vec![
+        entry("GrandA", Some("GM"), 3100.),
+        entry("Plain", None, 3000.),
+        entry("Intl", Some("IM"), 2950.),
+        entry("GrandB", Some("GM"), 2900.),
+    ]
+}
+
+#[gpui_kit::test]
+fn the_leaderboard_lists_the_speed_kept(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open(cx);
+    let asked = players.script.calls::<calls::Leaderboard>();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0][0].as_str(), Some("blitz"));
+    for row in 0..4usize {
+        assert!(players.shows(("players-board-row", row)), "row {row}");
+    }
+    assert!(players.actions().is_empty(), "no player is open");
+}
+
+#[gpui_kit::test]
+fn the_leaderboard_shows_one_title(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open_with(cx, false, |_, cx| {
+        kchess_ui_app::prefs::set(
+            cx,
+            ViewPreference::LeaderboardTitle(Some(kchess_contracts::types::LeaderboardTitles::Gm)),
+        );
+    });
+    assert!(players.shows(("players-board-row", 0usize)));
+    assert!(players.shows(("players-board-row", 3usize)));
+    assert!(!players.shows(("players-board-row", 1usize)));
+    assert!(!players.shows(("players-board-row", 2usize)));
+    players.on_page(|page, _, cx| {
+        page.show_titles(kchess_contracts::types::LeaderboardTitles::Wgm, cx)
+    });
+    assert!(!players.shows(("players-board-row", 0usize)));
+    players.click("players-board-all");
+    assert!(players.shows(("players-board-row", 1usize)));
+
+    let starts = players.drawn(|window, _| {
+        [0usize, 1, 2].map(|row| window.find(("players-board-player", row)).bounds().origin.x)
+    });
+    assert!(starts.iter().all(|x| *x == starts[0]), "{starts:?}");
+    let kept = players
+        .app
+        .with_window(|_, cx| kchess_ui_app::prefs::get(cx).leaderboard_title.clone());
+    assert_eq!(kept, Some(kchess_contracts::types::LeaderboardTitles::All));
+}
+
+#[gpui_kit::test]
+fn all_categories_lists_every_top_ten(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open(cx);
+    players.on_page(|page, _, cx| {
+        page.board_perf = kchess_contracts::types::LeaderboardCategory::Top;
+        page.load_board(cx);
+    });
+    assert_eq!(players.script.count::<calls::TopPlayers>(), 1);
+    assert_eq!(
+        players.label(("players-tops-category", 0usize)).as_deref(),
+        Some("Bullet")
+    );
+    assert_eq!(
+        players.label(("players-tops-row", 0usize)).as_deref(),
+        Some("1. BulletKing0, 3200")
+    );
+
+    assert_eq!(
+        players.label(("players-tops-row", 10usize)).as_deref(),
+        Some("1. BlitzQueen0, 3050")
+    );
+    players.click(("players-tops-category", 0usize));
+    assert!(!players.shows("players-tops"));
+    let asked = players.script.calls::<calls::Leaderboard>();
+    assert_eq!(
+        asked.last().expect("a leaderboard")[0].as_str(),
+        Some("bullet")
+    );
+    assert!(players.shows(("players-board-row", 0usize)));
+}
+
+#[gpui_kit::test]
+fn a_failed_leaderboard_can_be_tried_again(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open_with(cx, false, |script, _| {
+        script.fail::<calls::Leaderboard>("Lichess is down for maintenance.");
+    });
+    assert!(players.shows("players-board-retry"));
+    assert!(!players.shows(("players-board-row", 0usize)));
+    players.script.answer::<calls::Leaderboard>(board());
+    players.click("players-board-retry");
+    assert!(players.shows(("players-board-row", 0usize)));
+}
+
+#[gpui_kit::test]
+fn a_player_looked_up_shows_their_profile_and_record(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open(cx);
+    players.show(RIVAL);
+    assert_eq!(players.read(|page| page.username()).as_deref(), Some(RIVAL));
+    assert_eq!(players.typed(), RIVAL);
+    assert!(!players.shows("players-board"), "the leaderboard gives way");
+    assert_eq!(players.label("players-rating").as_deref(), Some("1900"));
+    let perf = players.script.calls::<calls::PlayerPerf>();
+    assert_eq!(perf[0][1].as_str(), Some("blitz"));
+    assert!(players.read(|page| page.status.as_ref().is_some_and(|status| status.playing)));
+    let me = players.read(|page| page.extras_account.clone());
+    assert_eq!(me.as_deref(), Some(ACCOUNT));
+    assert_eq!(
+        players
+            .read(|page| page.score_line(Some(ACCOUNT), RIVAL))
+            .as_deref(),
+        Some("You (@alice) 2.5 – 1.5 Rival over 4 games")
+    );
+    assert!(players.shows(("players-played", 0usize)));
+    assert!(!players.shows("rating-speeds-retry"));
+    assert_eq!(
+        players.actions(),
+        [
+            Action::Follow,
+            Action::Challenge,
+            Action::Message,
+            Action::Watch
+        ]
+    );
+
+    players.show(RIVAL);
+    assert_eq!(players.script.count::<calls::Profile>(), 1);
+}
+
+#[gpui_kit::test]
+fn challenge_watch_and_a_tournament_open_the_other_pages(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open(cx);
+    players.show(RIVAL);
+    players.click("players-challenge");
+    players.click("players-watch");
+    players.click(("players-played", 0usize));
+    players.on_page(|page, window, cx| page.act(Action::Challenge, window, cx));
+    assert_eq!(
+        players.opened(),
+        [
+            format!("Online:{:?}", Link::ChallengePlayer(RIVAL.into())),
+            format!("Watch:{:?}", Link::WatchPlayer(RIVAL.into())),
+            format!(
+                "Tournaments:{:?}",
+                Link::Tournament {
+                    system: TournamentSystem::Arena,
+                    id: ARENA.into(),
+                }
+            ),
+            format!("Online:{:?}", Link::ChallengePlayer(RIVAL.into())),
+        ]
+    );
+}
+
+#[gpui_kit::test]
+fn follow_adds_the_player(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open(cx);
+    players.show(RIVAL);
+    players.click("players-follow");
+    let added = players.script.calls::<calls::AddAccount>();
+    assert_eq!(added.len(), 1);
+    assert_eq!(added[0][0].as_str(), Some(RIVAL));
+}
+
+#[gpui_kit::test]
+fn a_message_is_sent_from_the_dialog(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open(cx);
+    players.show(RIVAL);
+    players.click("players-message");
+    assert!(players.shows("message-send"));
+    players.drawn(|window, cx| window.input("Good game!", cx));
+    players.click("message-send");
+    let sent = players.script.calls::<calls::SendMessage>();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0][0].as_str(), Some(ACCOUNT));
+    assert_eq!(sent[0][1].as_str(), Some(RIVAL));
+    assert_eq!(sent[0][2].as_str(), Some("Good game!"));
+    assert!(!players.shows("message-send"), "the dialog closed");
+}
+
+#[gpui_kit::test]
+fn a_message_that_needs_a_reconnect_says_so(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open_with(cx, false, |script, _| {
+        script.answer::<calls::SendMessage>(Reply::NeedsReconnect);
+    });
+    players.show(RIVAL);
+    players.click("players-message");
+    players.drawn(|window, cx| window.input("Hello", cx));
+    players.click("message-send");
+    assert!(players.shows("message-reconnect"));
+    assert!(players.shows("message-send"), "the dialog stays");
+}
+
+#[gpui_kit::test]
+fn a_note_is_added(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open(cx);
+    players.show(RIVAL);
+    assert!(players.read(PlayersPage::notes_read));
+    players
+        .script
+        .answer::<calls::PlayerNotes>(Reply::Done(vec![PlayerNote {
+            text: "Plays the London".into(),
+            date: 0,
+        }]));
+    players.click("players-note-add");
+    players.drawn(|window, cx| window.input("Plays the London", cx));
+    players.click("players-note-save");
+    let added = players.script.calls::<calls::AddPlayerNote>();
+    assert_eq!(added.len(), 1);
+    assert_eq!(added[0][2].as_str(), Some("Plays the London"));
+    assert_eq!(
+        players.label(("players-note", 0usize)).as_deref(),
+        Some("Plays the London")
+    );
+}
+
+#[gpui_kit::test]
+fn notes_that_cannot_be_read_say_why(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open_with(cx, false, |script, _| {
+        script.answer::<calls::PlayerNotes>(Reply::NeedsReconnect);
+    });
+    players.show(RIVAL);
+    assert!(players.shows("players-notes-reconnect"));
+    players
+        .script
+        .fail::<calls::PlayerNotes>("Lichess timed out.");
+    players.show("Other");
+    assert!(players.shows("players-notes-retry"));
+    players
+        .script
+        .answer::<calls::PlayerNotes>(Reply::Done(Vec::new()));
+    players.click("players-notes-retry");
+    assert!(players.read(PlayersPage::notes_read));
+    assert!(!players.shows("players-notes-retry"));
+}
+
+#[gpui_kit::test]
+fn kid_mode_offers_no_message_and_no_notes(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open_with(cx, true, |_, _| {});
+    players.show(RIVAL);
+    assert!(players.shows("players-challenge"));
+    assert!(!players.shows("players-message"));
+    assert!(!players.shows("players-note-add"));
+    assert!(!players.read(PlayersPage::notes_read));
+    assert_eq!(players.script.count::<calls::PlayerNotes>(), 0);
+    assert!(!players.actions().contains(&Action::Message));
+}
+
+#[gpui_kit::test]
+fn what_lichess_does_not_send_is_said(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open_with(cx, false, |script, _| {
+        script
+            .fail::<calls::Presence>("Lichess timed out.")
+            .fail::<calls::Crosstable>("Lichess timed out.")
+            .fail::<calls::PlayerPerf>("Lichess timed out.")
+            .fail::<calls::RecentGames>("Not found.")
+            .fail::<calls::Activity>("Lichess timed out.")
+            .fail::<calls::PlayedTournaments>("Lichess timed out.");
+    });
+    players.show(RIVAL);
+    let mut failed = players.read(|page| page.extras_failed.clone());
+    failed.sort_unstable();
+    assert_eq!(
+        failed.iter().map(ToString::to_string).collect::<Vec<_>>(),
+        ["online status", "your record"]
+    );
+    assert!(players.shows("players-stats-retry"));
+    assert!(players.shows("players-games-retry"));
+    assert!(players.read(|page| page.days_error));
+    assert!(players.shows("players-events-retry"));
+    assert!(
+        !players.actions().contains(&Action::Watch),
+        "not known to play"
+    );
+    players.script.answer::<calls::PlayerPerf>(perf_stats());
+    players.click("players-stats-retry");
+    assert_eq!(players.label("players-rating").as_deref(), Some("1900"));
+    players.script.answer::<calls::RecentGames>(Vec::new());
+    players.click("players-games-retry");
+    assert!(!players.shows("players-games-retry"));
+    players
+        .script
+        .answer::<calls::PlayedTournaments>(vec![played()]);
+    players.click("players-events-retry");
+    assert!(players.shows(("players-played", 0usize)));
+}
+
+#[gpui_kit::test]
+fn a_withheld_rating_history_says_so(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open_with(cx, false, |script, _| {
+        script.answer::<calls::RatingHistory>(Vec::new());
+    });
+    players.show(RIVAL);
+    assert!(players.shows("rating-speeds-retry"));
+
+    let rated = players.script.calls::<calls::RecentGames>();
+    assert!(rated.iter().any(|args| args[1].as_bool() == Some(true)));
+    let asked = players.script.count::<calls::RatingHistory>();
+    players.click("rating-speeds-retry");
+    assert_eq!(players.script.count::<calls::RatingHistory>(), asked + 1);
+}
+
+#[gpui_kit::test]
+fn a_player_lookup_checks_the_name_and_survives_a_failed_request(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut players = open_with(cx, false, |script, _| {
+        script.fail::<calls::Profile>("Lichess could not be reached.");
+    });
+    players.type_text("!");
+    players.press("enter");
+    assert_eq!(
+        players.label("players-error").as_deref(),
+        Some("Lichess usernames are 2–30 letters, digits, - or _")
+    );
+    assert_eq!(players.script.count::<calls::Profile>(), 0);
+    players.clear_field();
+    players.type_text("carol");
+    players.press("enter");
+    assert_eq!(players.script.count::<calls::Profile>(), 1);
+    let error = players.label("players-error").unwrap_or_default();
+    assert!(
+        !error.is_empty() && !error.starts_with("Lichess usernames"),
+        "{error}"
+    );
+    assert_eq!(players.typed(), "carol");
+    assert_eq!(players.read(|page| page.username()), None);
+}
+
+#[gpui_kit::test]
+fn the_player_search_drops_a_stale_message_and_forgets_recent_names(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut players = open_with(cx, false, |_, cx| {
+        kchess_ui_app::prefs::set(
+            cx,
+            ViewPreference::PlayersRecent(Some(vec!["alice".into(), "bob".into()])),
+        );
+    });
+    players.type_text("!");
+    players.press("enter");
+    assert!(players.shows("players-error"));
+    players.type_text("x");
+    assert!(!players.shows("players-error"));
+    players.clear_field();
+    assert!(players.shows(("players-suggestion", 1usize)));
+    players.click("players-recent-clear");
+    assert!(!players.shows(("players-suggestion", 0usize)));
+    let kept = players
+        .app
+        .with_window(|_, cx| kchess_ui_app::prefs::get(cx).players_recent.clone());
+    assert_eq!(kept, Some(Vec::new()));
+}
+
+#[gpui_kit::test]
+fn a_player_is_found_and_left_for_the_leaderboard(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open(cx);
+    players.type_text(RIVAL);
+    assert_eq!(
+        players.label("players-match-typed").as_deref(),
+        Some("Look up Rival")
+    );
+    players.press("enter");
+    assert_eq!(players.read(|page| page.username()).as_deref(), Some(RIVAL));
+    players.step_back();
+    assert_eq!(players.typed(), "");
+    assert_eq!(players.read(|page| page.username()), None);
+    assert!(players.shows(("players-board-row", 0usize)));
+}
+
+#[gpui_kit::test]
+fn an_earlier_lookup_answering_late_is_dropped(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open(cx);
+    let hold = players.script.hold::<calls::Profile>();
+    players.show("First");
+    players.show("Second");
+    assert_eq!(hold.held(), 2);
+    hold.release_one(1);
+    players.app.cx().run_until_parked();
+    hold.release_one(0);
+    players.app.cx().run_until_parked();
+    assert_eq!(
+        players.read(|page| page.username()).as_deref(),
+        Some("Second")
+    );
+    assert_eq!(players.typed(), "Second");
+}
+
+#[gpui_kit::test]
+fn a_superseded_lookup_is_cancelled(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open(cx);
+    let activity = players.script.hold::<calls::Activity>();
+    players.show("First");
+    players.app.cx().run_until_parked();
+    assert_eq!(activity.waiting(), 1, "First's activity is on its way");
+    let profile = players.script.hold::<calls::Profile>();
+    players.show("Second");
+    players.app.cx().run_until_parked();
+    assert_eq!(activity.waiting(), 0, "First's activity was cancelled");
+    players.show("Third");
+    players.app.cx().run_until_parked();
+    assert_eq!(profile.held(), 2, "both were asked");
+    assert_eq!(profile.waiting(), 1, "Second's lookup was cancelled");
+    profile.release();
+    players.app.cx().run_until_parked();
+    assert_eq!(
+        players.read(|page| page.username()).as_deref(),
+        Some("Third")
+    );
+}
+
+#[gpui_kit::test]
+fn an_invalid_search_replaces_the_lookup_on_its_way(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open(cx);
+    let hold = players.script.hold::<calls::Profile>();
+    let (loading, stale) = players.on_page(|page, window, cx| {
+        page.lookup(Some("Alice".into()), window, cx);
+        let asked = page.profile_loading.current();
+        page.lookup(Some("a".into()), window, cx);
+        (
+            page.profile_loading.busy(),
+            page.profile_loading.is_current(asked),
+        )
+    });
+    assert!(!loading && !stale);
+    hold.release();
+    players.app.cx().run_until_parked();
+    assert_eq!(players.read(|page| page.username()), None);
+}
+
+#[gpui_kit::test]
+fn another_account_reads_the_record_again(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open(cx);
+    players.show(RIVAL);
+    assert_eq!(players.script.count::<calls::Crosstable>(), 1);
+    players.app.with_account("bob", true);
+    players.app.cx().run_until_parked();
+    let asked = players.script.calls::<calls::Crosstable>();
+    assert_eq!(asked.len(), 2);
+    assert_eq!(asked[1][0].as_str(), Some("bob"));
+}
+
+#[gpui_kit::test]
+fn a_chesscom_player_is_looked_up(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open(cx);
+    players.click(("players-site", 1usize));
+    assert!(!players.shows("players-board"));
+    players.type_text("e2e_erin");
+    players.press("enter");
+    assert!(players.shows("players-chesscom"));
+    assert_eq!(
+        players.read(|page| page.chesscom.as_ref().map(|player| player.username.clone())),
+        Some("e2e_erin".to_string())
+    );
+    assert_eq!(players.read(|page| page.username()), None);
+    players
+        .script
+        .fail::<calls::ChesscomPlayer>("Chess.com has no player by that name.");
+    players.clear_field();
+    players.type_text("nobody_here");
+    players.press("enter");
+    assert!(players.shows("players-error"));
+
+    players.click(("players-site", 0usize));
+    assert!(players.shows_label("Lichess username"));
+    assert!(!players.shows("players-chesscom"));
+}
+
+#[gpui_kit::test]
+fn a_fide_card_opens_by_id(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open(cx);
+    players.show(RIVAL);
+    players
+        .app
+        .with_window(|window, cx| super::open_fide_player(FIDE_ID, window, cx));
+    players.app.cx().run_until_parked();
+    assert!(players.shows("players-fide-card"));
+    assert_eq!(players.read(|page| page.username()), None);
+    assert_eq!(players.script.count::<calls::FideRatings>(), 1);
+    assert_eq!(players.typed(), "Erigaisi, Arjun");
+    players.step_back();
+    assert!(!players.shows("players-fide-card"));
+}
+
+#[gpui_kit::test]
+fn a_missing_fide_player_says_so(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open_with(cx, false, |script, _| {
+        script.fail::<calls::FidePlayer>("FIDE has no player with that id.");
+    });
+    players.on_page(|page, window, cx| page.show_fide(1, window, cx));
+    assert!(players.shows("players-error"));
+    assert!(!players.shows("players-fide-card"));
+}
+
+#[gpui_kit::test]
+fn a_profile_link_opens_the_player(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open(cx);
+    players
+        .app
+        .with_window(|window, cx| super::open_player(RIVAL, window, cx));
+    players.app.cx().run_until_parked();
+    assert_eq!(players.read(|page| page.username()).as_deref(), Some(RIVAL));
+}
+
+#[test]
+fn usernames_are_checked_before_asking() {
+    assert!(is_username("Magnus_C-1"));
+    assert!(!is_username("a"));
+    assert!(!is_username("two words"));
+    assert!(!is_username(&"x".repeat(31)));
+}
+
+#[test]
+fn played_speeds_come_most_played_first() {
+    let profile: LichessUser = serde_json::from_value(json!({ "perfs": {
+        "blitz": { "games": 10 },
+        "rapid": { "games": 40 },
+        "bullet": { "games": 0 },
+        "puzzle": { "games": 900 },
+    }}))
+    .expect("a user");
+    let keys: Vec<_> = played_perfs(&profile)
+        .into_iter()
+        .map(|(key, _)| key)
+        .collect();
+    assert_eq!(keys, ["rapid", "blitz"]);
+}
+
+#[test]
+fn play_time_reads_in_hours_or_minutes() {
+    assert_eq!(hours(7200.), "2 h");
+    assert_eq!(hours(1500.), "25 min");
+}
+
+#[test]
+fn titles_are_offered_as_the_board_holds_them() {
+    let board = [
+        entry("p", Some("GM"), 2500.),
+        entry("p", None, 2500.),
+        entry("p", Some("IM"), 2500.),
+        entry("p", Some("GM"), 2500.),
+    ];
+    let labels = |chosen: kchess_contracts::types::LeaderboardTitles| {
+        title_choices(&board, chosen)
+            .into_iter()
+            .map(|choice| choice.label.to_string())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        labels(kchess_contracts::types::LeaderboardTitles::All),
+        ["All players", "Titled (3)", "GM (2)", "IM (1)"]
+    );
+
+    assert_eq!(
+        labels(kchess_contracts::types::LeaderboardTitles::Wgm),
+        ["All players", "Titled (3)", "GM (2)", "IM (1)", "WGM (0)"]
+    );
+    assert!(!title_shown(
+        kchess_contracts::types::LeaderboardTitles::Titled,
+        Some("BOT")
+    ));
+    assert!(!title_shown(
+        kchess_contracts::types::LeaderboardTitles::Gm,
+        None
+    ));
 }

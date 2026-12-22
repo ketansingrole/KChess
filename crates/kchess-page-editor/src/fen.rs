@@ -57,3 +57,26 @@ pub(crate) fn standard_castling_pieces(key: &str) -> (Option<usize>, Option<usiz
         Some(if key.eq_ignore_ascii_case("k") { 7 } else { 0 }),
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::castling_pieces;
+    use super::standard_castling_pieces;
+
+    #[test]
+    fn a_castling_right_names_its_king_and_rook() {
+        let start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
+        for key in ["K", "Q", "k", "q"] {
+            assert_eq!(
+                castling_pieces(start, key),
+                standard_castling_pieces(key),
+                "{key}"
+            );
+        }
+        let shuffled = "bbqnnrkr/pppppppp/8/8/8/8/PPPPPPPP/BBQNNRKR";
+        assert_eq!(castling_pieces(shuffled, "K"), (Some(6), Some(7)));
+        assert_eq!(castling_pieces(shuffled, "q"), (Some(6), Some(5)));
+        let moved = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBK1BNR";
+        assert_ne!(castling_pieces(moved, "Q"), standard_castling_pieces("Q"));
+    }
+}

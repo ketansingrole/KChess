@@ -241,3 +241,26 @@ impl PlayersPage {
             .child(self.fide_history.clone())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::fide_series;
+    use kchess_contracts::types::FideRatingHistory;
+    use kchess_contracts::types::FideRatingPoint;
+
+    #[test]
+    fn fide_months_are_drawn_from_their_first_day() {
+        let history = FideRatingHistory {
+            standard: vec![FideRatingPoint {
+                year: 2026,
+                month: 1,
+                rating: 2746,
+            }],
+            ..FideRatingHistory::default()
+        };
+        let series = fide_series(&history);
+        assert_eq!(series[0].name, "Standard");
+        assert_eq!(series[0].points, [[2026, 0, 1, 2746]]);
+        assert!(series[1].points.is_empty() && series[2].points.is_empty());
+    }
+}

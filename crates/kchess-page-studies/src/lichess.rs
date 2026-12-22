@@ -833,3 +833,31 @@ fn location(offline: bool, chapters: Option<usize>) -> String {
             .unwrap_or_default()
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::downloaded_note;
+    use super::location;
+
+    #[test]
+    fn download_all_counts_the_studies_kept_and_left_out() {
+        let none: Option<&str> = None;
+        assert_eq!(downloaded_note(1, 0, none), "1 study available offline");
+        assert_eq!(
+            downloaded_note(3, 2, none),
+            "3 studies available offline · 2 in variants KChess does not play left out"
+        );
+        assert_eq!(
+            downloaded_note(0, 0, Some("The library is full")),
+            "0 studies available offline · The library is full"
+        );
+    }
+
+    #[test]
+    fn a_lichess_study_says_whether_it_is_kept_offline_and_its_chapters() {
+        assert_eq!(location(false, None), "Lichess");
+        assert_eq!(location(true, None), "Offline · Lichess");
+        assert_eq!(location(true, Some(1)), "Offline · Lichess · 1 chapter");
+        assert_eq!(location(true, Some(12)), "Offline · Lichess · 12 chapters");
+    }
+}

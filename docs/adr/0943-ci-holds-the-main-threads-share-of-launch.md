@@ -1,9 +1,9 @@
 # 0943. CI holds the main thread's share of launch, and reports the wait for the disk
 
-Status: Accepted, 2026-12-16. Changes the launch budget on CI of 0216.
+Status: Accepted, 2026-12-16. Changes the launch budget on CI of [0216](0216-performance-budgets-and-the-real-window.md).
 
 ## Context
-ADR 0216 held `launch_ready_ms` to 2 s on every CI runner: the wall-clock time from the launch to
+ADR [0216](0216-performance-budgets-and-the-real-window.md) held `launch_ready_ms` to 2 s on every CI runner: the wall-clock time from the launch to
 a ready Workspace, headless, over a profile the test creates. On 2026-12-11 it failed main on
 Windows at 3270 ms (run 48688276590), with every other figure at its usual value. One storage
 call, the first on the new profile, which opens and builds its database, took 3223 ms of that, on

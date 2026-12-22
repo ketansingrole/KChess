@@ -610,6 +610,7 @@ pub fn board_bar<V: 'static>(
 
 #[cfg(test)]
 mod tests {
+    use super::meant;
     use super::{Action, Offer, Said, Setup, SpokenMove, Turn, VoiceMoves, spoken_move};
     use crate::voice::{Heard, VoiceEvent};
     use kchess_contracts::types::VoiceSource;
@@ -688,5 +689,16 @@ mod tests {
         assert_eq!(spoken_move("confirm", &start), SpokenMove::Confirm);
         let empty = Setup::standard_at("8/8/8/8/8/8/8/8 w - - 0 1");
         assert_eq!(spoken_move("e four", &empty), SpokenMove::Invalid);
+    }
+
+    #[test]
+    fn phrases_learn_the_move_played_next_and_nothing_else() {
+        let line = |sans: &[&str]| sans.iter().map(|san| san.to_string()).collect::<Vec<_>>();
+        assert_eq!(meant(&line(&["e4"]), &line(&["e4", "e5"])), Some("e5"));
+        assert_eq!(meant(&[], &line(&["d4"])), Some("d4"));
+
+        assert_eq!(meant(&line(&["e4", "e5"]), &line(&["e4"])), None);
+        assert_eq!(meant(&line(&["e4"]), &line(&["e4", "e5", "Nf3"])), None);
+        assert_eq!(meant(&line(&["e4"]), &line(&["d4", "d5"])), None);
     }
 }

@@ -954,3 +954,265 @@ impl Render for Lesson {
         )
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Lesson;
+    use super::LessonAction;
+    use super::PlaysOut as _;
+    use super::goal;
+    use super::outcome;
+    use super::unreadable;
+    use kchess_contracts::calls;
+    use kchess_contracts::types::RunKind;
+    use kchess_contracts::types::RunSaved;
+    use kchess_contracts::types::RunSummary;
+    use kchess_domain::training::lessons;
+    use kchess_domain::training::lessons::Goal;
+    use kchess_domain::training::lessons::Reason;
+    use kchess_domain::training::lessons::Status;
+    use kchess_domain::training::lessons::Task;
+    use serde_json::json;
+
+    fn mate_in_one(fen: &str) -> Option<String> {
+        use shakmaty::fen::Fen;
+        use shakmaty::uci::UciMove;
+        use shakmaty::{CastlingMode, Chess, Position as _};
+        let position: Chess = fen
+            .parse::<Fen>()
+            .ok()?
+            .into_position(CastlingMode::Standard)
+            .ok()?;
+        position.legal_moves().into_iter().find_map(|m| {
+            let mut after = position.clone();
+            after.play_unchecked(m);
+            after
+                .is_checkmate()
+                .then(|| UciMove::from_move(m, CastlingMode::Standard).to_string())
+        })
+    }
+
+    fn summary() -> RunSummary {
+        serde_json::from_value(json!({
+            "kind": RunKind::Lesson, "best": {}, "recent": [], "total": 0,
+        }))
+        .expect("a summary")
+    }
+
+    #[gpui_kit::test]
+    fn a_chapter_is_read_and_solved_to_its_end(cx: &mut gpui_kit::TestAppContext) {
+        use gpui_kit::AppContext as _;
+        let (mut app, script) = kchess_ui_board::testing::Started::scripted(cx);
+        script.answer::<calls::SaveRun>(RunSaved {
+            summary: summary(),
+            is_best: true,
+        });
+        crate::engine_move::testing::script_first_legal_moves(&script);
+        let course =
+            crate::courses::in_groups(&kchess_domain::training::lessons::ENDGAME_GROUPS)[0].clone();
+        let steps = course.chapters[0].steps.len();
+        let lesson =
+            app.with_window(|window, cx| cx.new(|cx| Lesson::new(course, None, window, cx)));
+        app.cx().run_until_parked();
+        let mut wrong_tried = false;
+
+        let mut skipped = false;
+        for _ in 0..4 * steps {
+            let at = app.with_window(|_, cx| {
+                lesson.update(cx, |lesson, cx| {
+                    let at = (lesson.chapter, lesson.step);
+                    if lesson.chapter > 0 {
+                        return at;
+                    }
+                    if let Some(next) = lesson.next_on_return() {
+                        lesson.act(next, cx);
+                    } else if lesson.your_turn() {
+                        let step = lesson.step();
+                        let known = lessons::hint(&step.fen, &step.task, &lesson.moves)
+                            .expect("the step reads");
+                        let shown = known.is_some();
+                        let Some(hint) = known.or_else(|| mate_in_one(&lesson.status().fen)) else {
+                            let skip = [LessonAction::Next, LessonAction::NextChapter];
+                            let next = skip
+                                .into_iter()
+                                .find(|next| lesson.actions().contains(next));
+                            lesson.act(next.expect("a step after it"), cx);
+                            skipped = true;
+                            return at;
+                        };
+                        skipped = false;
+                        if !wrong_tried && hint != "a1a2" {
+                            wrong_tried = true;
+                            lesson.on_move("a1a2", cx);
+                            assert!(lesson.wrong, "refused");
+                            assert!(lesson.moves.is_empty() || lesson.your_turn());
+                        }
+                        if shown {
+                            lesson.act(LessonAction::Hint, cx);
+                            assert_eq!(lesson.hint.as_deref(), Some(hint.as_str()));
+                        }
+                        lesson.on_move(&hint, cx);
+                        assert!(!lesson.wrong);
+                        assert_eq!(lesson.hint, None);
+                    }
+                    at
+                })
+            });
+            if at.0 > 0 {
+                break;
+            }
+            app.cx()
+                .executor()
+                .advance_clock(std::time::Duration::from_secs(1));
+            app.cx().run_until_parked();
+        }
+        app.with_window(|_, cx| {
+            let lesson = lesson.read(cx);
+            assert_eq!((lesson.chapter, lesson.step), (1, 0), "the next chapter");
+            assert!(lesson.actions().contains(&LessonAction::Back));
+        });
+        let saved = script.calls::<calls::SaveRun>();
+        if skipped {
+            assert!(saved.is_empty(), "{saved:?}");
+        } else {
+            assert_eq!(saved.len(), 1, "{saved:?}");
+            assert_eq!(saved[0][0]["kind"], json!(RunKind::Lesson));
+        }
+        app.with_window(|_, cx| {
+            lesson.update(cx, |lesson, cx| {
+                lesson.act(LessonAction::Flip, cx);
+                assert!(lesson.flipped);
+                lesson.act(LessonAction::Next, cx);
+                if lesson.step > 0 {
+                    lesson.act(LessonAction::Previous, cx);
+                }
+                assert_eq!(lesson.step, 0);
+                assert!(!lesson.actions().contains(&LessonAction::Previous));
+            })
+        });
+    }
+
+    #[gpui_kit::test]
+    fn a_reading_faces_the_side_that_plays_its_chapter(cx: &mut gpui_kit::TestAppContext) {
+        use gpui_kit::AppContext as _;
+        let (mut app, _script) = kchess_ui_board::testing::Started::scripted(cx);
+        let course = crate::courses::courses()
+            .iter()
+            .find(|course| course.id == "tactics-1")
+            .expect("Tactics I")
+            .clone();
+        let lesson =
+            app.with_window(|window, cx| cx.new(|cx| Lesson::new(course, None, window, cx)));
+        app.cx().run_until_parked();
+        app.with_window(|_, cx| {
+            let lesson = lesson.read(cx);
+            assert!(matches!(lesson.step().task, lessons::Task::Read));
+            assert_eq!(lesson.status().turn, "black");
+            assert_eq!(lesson.player(), shakmaty::Color::White);
+        });
+    }
+
+    #[gpui_kit::test]
+    fn a_walk_marks_the_squares_left_and_refuses_a_check(cx: &mut gpui_kit::TestAppContext) {
+        use gpui_kit::AppContext as _;
+        use kchess_domain::training::lessons::LESSON_GROUPS;
+        let (mut app, script) = kchess_ui_board::testing::Started::scripted(cx);
+        script.answer::<calls::SaveRun>(RunSaved {
+            summary: summary(),
+            is_best: true,
+        });
+        let course = crate::courses::in_groups(&LESSON_GROUPS)[0].clone();
+        assert_eq!(course.id, "the-pieces");
+        let lesson =
+            app.with_window(|window, cx| cx.new(|cx| Lesson::new(course, None, window, cx)));
+        app.cx().run_until_parked();
+        app.with_window(|_, cx| {
+            lesson.update(cx, |lesson, cx| {
+                assert_eq!(lesson.next_on_return(), Some(LessonAction::Next));
+                lesson.act(LessonAction::Next, cx);
+                assert!(matches!(lesson.step().task, Task::Visit { .. }));
+                assert_eq!(lesson.status().targets, ["a7", "e7", "e3"]);
+
+                lesson.on_move("a1a8", cx);
+                assert!(lesson.wrong && lesson.moves.is_empty());
+                lesson.on_move("a1a7", cx);
+                assert!(!lesson.wrong);
+                assert_eq!(lesson.status().targets, ["e7", "e3"]);
+                assert!(lesson.your_turn(), "the other side never moves");
+            })
+        });
+        for _ in 0..12 {
+            let done = app.with_window(|_, cx| {
+                lesson.update(cx, |lesson, cx| {
+                    if let Some(next) = lesson.next_on_return() {
+                        if lesson.last_step() {
+                            return true;
+                        }
+                        lesson.act(next, cx);
+                    } else {
+                        let step = lesson.step();
+                        let hint = lessons::hint(&step.fen, &step.task, &lesson.moves)
+                            .expect("the step reads")
+                            .expect("a walk has a hint");
+                        lesson.on_move(&hint, cx);
+                        assert!(!lesson.wrong, "{hint}");
+                    }
+                    false
+                })
+            });
+            app.cx().run_until_parked();
+            if done {
+                break;
+            }
+        }
+        app.with_window(|_, cx| {
+            let lesson = lesson.read(cx);
+            let status = lesson.status();
+            assert!(lesson.last_step());
+            assert_eq!(status.reason, Some(Reason::Visited));
+            assert!(status.targets.is_empty());
+        });
+        let saved = script.calls::<calls::SaveRun>();
+        assert_eq!(saved.len(), 1, "{saved:?}");
+        assert_eq!(saved[0][0]["variant"], json!("bp-rook"));
+    }
+
+    #[test]
+    fn steps_say_what_they_ask() {
+        assert_eq!(
+            goal(&Task::Mate { within: 1 }, "White"),
+            "Checkmate in one move"
+        );
+        let hold = Task::Play {
+            goal: Goal::Draw,
+            within: 1,
+            squares: Vec::new(),
+        };
+        assert_eq!(goal(&hold, "Black"), "Hold the draw for 1 move");
+        assert_eq!(
+            goal(&Task::Line { moves: Vec::new() }, "Black"),
+            "Find the best move for Black"
+        );
+        let walk = Task::Visit {
+            squares: vec!["a5".into()],
+            within: 3,
+        };
+        assert_eq!(
+            goal(&walk, "White"),
+            "Land on every marked square within 3 moves"
+        );
+    }
+
+    #[test]
+    fn a_drawing_rule_reads_as_a_held_draw() {
+        let ended = |success| Status {
+            over: true,
+            success: Some(success),
+            reason: Some(Reason::Stalemate),
+            ..unreadable()
+        };
+        assert_eq!(outcome(&ended(true)), "Draw held — stalemate");
+        assert_eq!(outcome(&ended(false)), "Stalemate");
+        assert_eq!(outcome(&unreadable()), "");
+    }
+}

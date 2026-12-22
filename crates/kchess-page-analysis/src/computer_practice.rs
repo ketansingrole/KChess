@@ -514,3 +514,27 @@ fn stop_engine(cx: &mut App) {
         })
         .detach();
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Rating;
+    use super::from_square;
+    use super::glyph_after;
+    use shakmaty::Square;
+
+    #[test]
+    fn a_best_or_good_move_gets_no_glyph() {
+        assert_eq!(glyph_after(Rating::Best, "!"), "");
+        assert_eq!(glyph_after(Rating::Good, "!"), "");
+        for rating in [Rating::Inaccuracy, Rating::Mistake, Rating::Blunder] {
+            assert_eq!(glyph_after(rating, "?"), "?", "{rating:?}");
+        }
+    }
+
+    #[test]
+    fn a_move_starts_from_its_first_square() {
+        assert_eq!(from_square("g1f3"), Some(Square::G1));
+        assert_eq!(from_square("N@f3"), None);
+        assert_eq!(from_square("g"), None);
+    }
+}

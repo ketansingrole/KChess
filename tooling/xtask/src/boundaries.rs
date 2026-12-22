@@ -148,7 +148,9 @@ pub(crate) fn is_test_file(path: &str) -> bool {
     ["/e2e/", "/tests/", "/page_tests/"]
         .iter()
         .any(|dir| path.contains(dir))
-        || path.ends_with("/tests.rs")
+        || ["/tests.rs", "/page_tests.rs"]
+            .iter()
+            .any(|file| path.ends_with(file))
 }
 
 pub(crate) fn shipped(text: &str) -> &str {

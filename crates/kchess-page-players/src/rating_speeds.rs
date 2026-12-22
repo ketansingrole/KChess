@@ -509,3 +509,113 @@ impl Render for RatingSpeeds {
             })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Speed;
+    use super::rows;
+    use super::speeds;
+    use kchess_contracts::types::RatingSeries;
+
+    fn speed(key: &str, points: &[(f64, f64)]) -> Speed {
+        Speed {
+            key: key.into(),
+            name: key.into(),
+            slot: 1,
+            points: points.to_vec(),
+        }
+    }
+
+    #[gpui_kit::test]
+    fn the_rating_chart_keeps_its_place_as_it_loads(cx: &mut gpui_kit::TestAppContext) {
+        use gpui_kit::AppContext as _;
+        use gpui_kit::test::TestWindowExt as _;
+        use kchess_ui_board::testing::Started;
+        use std::rc::Rc;
+        let (mut app, _script) = Started::scripted(cx);
+        let window = app
+            .cx()
+            .add_window(|_, cx| super::RatingSpeeds::new("", cx));
+        let height = |app: &mut Started| {
+            app.cx()
+                .update_window(window.into(), |_, window, cx| {
+                    window.render_frame(cx);
+                    window.find("rating-speeds-area").bounds().size.height
+                })
+                .expect("the window")
+        };
+        let set = |app: &mut Started, official: Vec<RatingSeries>| {
+            window
+                .update(app.cx(), |chart, _, cx| chart.set(official, Vec::new(), cx))
+                .expect("the window");
+        };
+        let loading = height(&mut app);
+        set(&mut app, Vec::new());
+        let none = height(&mut app);
+        window
+            .update(app.cx(), |chart, _, cx| {
+                chart.set_withheld(Some(("Withheld".into(), Rc::new(|_, _| {}))), cx)
+            })
+            .expect("the window");
+        let withheld = height(&mut app);
+        set(
+            &mut app,
+            vec![RatingSeries {
+                name: "Blitz".into(),
+                points: vec![[2026, 0, 1, 1500], [2026, 0, 5, 1510]],
+            }],
+        );
+        let chart = height(&mut app);
+        assert_eq!([loading, none, withheld], [chart; 3]);
+    }
+
+    #[test]
+    fn colours_follow_the_speed_and_puzzles_stay_out() {
+        let series = |name: &str, points: &[[i64; 4]]| RatingSeries {
+            name: name.into(),
+            points: points.to_vec(),
+        };
+        let history = [
+            series("Rapid", &[[2026, 0, 1, 1500]]),
+            series("Bullet", &[[2026, 0, 2, 1400]]),
+            series("Puzzles", &[[2026, 0, 2, 2000]]),
+            series("Atomic", &[[2026, 0, 3, 1300]]),
+            series("Horde", &[[2026, 0, 3, 1200], [2026, 0, 4, 1210]]),
+            series("Classical", &[]),
+        ];
+        let slots: Vec<(String, usize)> = speeds(&history)
+            .into_iter()
+            .map(|speed| (speed.key, speed.slot))
+            .collect();
+        assert_eq!(
+            slots,
+            vec![
+                ("bullet".into(), 1),
+                ("rapid".into(), 3),
+                ("horde".into(), 8)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_rating_holds_until_the_next_game_and_ranges_start_at_their_edge() {
+        let blitz = speed("blitz", &[(1., 1500.), (3., 1510.)]);
+        let rapid = speed("rapid", &[(2., 1600.)]);
+        let shown = [&blitz, &rapid];
+        assert_eq!(
+            rows(&shown, 0.),
+            vec![
+                (1., vec![Some(1500.), None]),
+                (2., vec![Some(1500.), Some(1600.)]),
+                (3., vec![Some(1510.), Some(1600.)]),
+            ]
+        );
+        assert_eq!(
+            rows(&shown, 2.5),
+            vec![
+                (2.5, vec![Some(1500.), Some(1600.)]),
+                (3., vec![Some(1510.), Some(1600.)]),
+            ]
+        );
+    }
+}

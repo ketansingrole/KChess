@@ -24,5 +24,5 @@ if the core had not committed it.
 ## Consequences
 - A result is counted once however many times its save is sent.
 - The profile migration raises the profile's version, so an older release refuses the
-  migrated profile and leaves it untouched (ADR 0214). The puzzle database's new column is
+  migrated profile and leaves it untouched (ADR [0214](0214-sqlite-migrations-user-version.md)). The puzzle database's new column is
   ignored by an older release, which saves its attempts without a key.

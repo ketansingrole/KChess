@@ -578,4 +578,32 @@ mod tests {
         let mate = line(None, Some(-2.));
         assert_eq!(eval_of(&mate, Color::Black), Some(Eval::Mate(2)));
     }
+
+    #[gpui_kit::test]
+    fn the_engine_judges_only_when_installed_and_allowed(cx: &mut gpui_kit::TestAppContext) {
+        use gpui_kit::AppContext as _;
+        let mut app = kchess_ui_board::testing::Started::new(cx);
+        app.wait_for_engine_help();
+        let page = app.with_window(|window, cx| cx.new(|cx| super::GuessMoves::new(window, cx)));
+        let usable =
+            |app: &mut kchess_ui_board::testing::Started, ready: Option<bool>, allowed: bool| {
+                app.with_window(|_, cx| {
+                    kchess_ui_board::live_game::handle(cx).update(cx, |live, cx| {
+                        live.set(
+                            (!allowed).then_some(kchess_ui_board::live_game::Pause::LiveGame),
+                            false,
+                            cx,
+                        )
+                    });
+                    page.update(cx, |page, cx| {
+                        page.engine_ready = ready;
+                        page.engine_usable(cx)
+                    })
+                })
+            };
+        assert!(usable(&mut app, Some(true), true));
+        assert!(!usable(&mut app, Some(true), false), "a live game");
+        assert!(!usable(&mut app, Some(false), true), "not installed");
+        assert!(!usable(&mut app, None, true), "not known yet");
+    }
 }

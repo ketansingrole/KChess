@@ -1,3 +1,7 @@
+use super::Action;
+use kchess_contracts::types::LichessStudyCopy;
+use kchess_ui_board::analysis::Shown;
+use kchess_ui_nav::page::PageView as _;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -315,6 +319,10 @@ impl Studies {
 
     fn show_lichess_tab(&mut self) {
         self.click(("studies-tabs", 1usize));
+    }
+
+    fn script(&self) -> kchess_ui_app::scripted::Script {
+        self.script.clone()
     }
 }
 
@@ -678,7 +686,7 @@ fn download_latest_downloads_only_a_changed_study(cx: &mut gpui_kit::TestAppCont
 }
 
 mod rules {
-    use super::super::{import_chapters, import_name, rows_in_view};
+    use super::super::{import_chapters, import_name};
 
     #[test]
     fn an_imported_study_is_named_by_its_players_else_its_event() {
@@ -693,31 +701,6 @@ mod rules {
         );
         assert_eq!(named("[Event \"?\"]"), None);
         assert_eq!(import_name("not a game"), None);
-    }
-
-    use gpui_kit::px;
-
-    #[test]
-    fn only_the_rows_in_view_are_made() {
-        let heights = [px(100.); 10];
-        let gap = px(10.);
-        let (rows, above, below) = rows_in_view(&heights, gap, px(0.), px(250.));
-        assert_eq!((rows, above, below), (0..3, px(0.), px(770.)));
-        assert_eq!(rows_in_view(&heights, gap, px(0.), px(330.)).0, 0..4);
-        let (rows, above, below) = rows_in_view(&heights, gap, px(300.), px(500.));
-        assert_eq!((rows, above, below), (2..5, px(210.), px(550.)));
-        let made = px(100.) * 3. + gap * 3.;
-        assert_eq!(above + made + below, px(1090.));
-        let (rows, above, below) = rows_in_view(&heights, gap, px(980.), px(2000.));
-        assert_eq!((rows, above, below), (8..10, px(870.), px(0.)));
-        let (rows, above, _) = rows_in_view(&heights, gap, px(5000.), px(6000.));
-        assert_eq!((rows, above), (0..0, px(1090.)));
-        assert_eq!(rows_in_view(&[], gap, px(0.), px(100.)).0, 0..0);
-        let mixed = [px(100.), px(300.), px(100.)];
-        assert_eq!(
-            rows_in_view(&mixed, gap, px(450.), px(600.)),
-            (2..3, px(410.), px(0.))
-        );
     }
 
     #[test]
@@ -737,4 +720,732 @@ mod rules {
         );
         assert!(import_chapters("[Variant \"Chess960\"]\n[FEN \"bbqnnrkr/pppppppp/8/8/8/8/PPPPPPPP/BBQNNRKR w HFhf - 0 1\"]\n\n1. e4 *").is_ok());
     }
+}
+
+fn showing(study_id: &str, pgn: &str) -> Option<Shown> {
+    Some(Shown {
+        study_id: study_id.into(),
+        pgn: pgn.into(),
+        event: String::new(),
+    })
+}
+
+#[gpui_kit::test]
+fn with_no_study_the_page_offers_to_make_or_import_one(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, Vec::new(), &[]);
+    assert!(page.shows("empty-new-study"));
+    assert!(page.shows("empty-import"));
+    assert!(
+        !page.shows("import-pgn"),
+        "the header's actions wait for a study"
+    );
+    assert!(!page.shows_label("Search studies"));
+    assert!(!page.shows(("studies-tabs", 1usize)), "no account, no tabs");
+    page.click("empty-new-study");
+    assert_eq!(
+        *page.board.opened(),
+        [Opened::NewStudy("Untitled study".into())]
+    );
+    page.click("empty-import");
+    assert!(page.dialog_open());
+}
+
+#[gpui_kit::test]
+fn studies_that_cannot_be_read_say_why(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open_with(cx, Vec::new(), &[], Some("The studies file is damaged"));
+    assert_eq!(
+        page.label("studies-error").as_deref(),
+        Some("The studies file is damaged")
+    );
+    assert!(!page.shows("empty-new-study"));
+}
+
+#[gpui_kit::test]
+fn studies_are_listed_newest_first_or_by_name(cx: &mut gpui_kit::TestAppContext) {
+    let mut studies = three();
+    studies.push(study("ten", "Study 10", NAJDORF, 0));
+    studies.push(study("two", "Study 2", NAJDORF, 0));
+    let mut page = open(cx, studies, &[]);
+    assert_eq!(
+        page.listed(),
+        ["Game 6", "Club games", "Najdorf", "Study 10", "Study 2"]
+    );
+    assert!(page.shows("import-pgn"));
+    assert!(page.shows("new-study"));
+
+    page.click_label("Sort studies");
+    page.press("down");
+    page.press("enter");
+    assert_eq!(
+        page.listed(),
+        ["Club games", "Game 6", "Najdorf", "Study 2", "Study 10"]
+    );
+    let kept = page.read_with(|_, cx| crate::prefs::get(cx).studies_sort.clone());
+    assert_eq!(kept, Some(kchess_contracts::types::StudiesSort::Name));
+
+    page.reopen(Some(size()), StudiesPage::new);
+    assert_eq!(page.listed()[0], "Club games");
+}
+
+#[gpui_kit::test]
+fn a_search_finds_studies_by_name_players_or_event(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, three(), &[]);
+    assert_eq!(page.listed().len(), 3);
+    let made = page.read(StudiesPage::summaries_made);
+    assert_eq!(made, 3);
+
+    page.click_label("Search studies");
+    page.type_text("carlsen WORLD");
+    assert_eq!(page.listed(), ["Game 6"]);
+    page.press("secondary-a");
+    page.type_text("club");
+    assert_eq!(page.listed(), ["Club games"]);
+    page.press("secondary-a");
+    page.type_text("najd");
+    assert_eq!(page.listed(), ["Najdorf"]);
+    assert_eq!(
+        page.read(StudiesPage::summaries_made),
+        made,
+        "searching reads the kept summaries"
+    );
+
+    page.press("secondary-a");
+    page.type_text("caruana");
+    assert!(page.listed().is_empty());
+    assert!(page.shows_label("Search studies"), "the search stays");
+    page.press("secondary-a");
+    page.press("backspace");
+    assert_eq!(page.listed().len(), 3);
+    assert_eq!(page.read(StudiesPage::summaries_made), made);
+}
+
+#[gpui_kit::test]
+fn a_study_opens_on_the_board_or_in_practice(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, three(), &[]);
+    page.click("card-name-world");
+    page.click("card-picture-club");
+    page.choose_in_menu("Najdorf", "Open");
+    assert_eq!(
+        *page.board.opened(),
+        ["world", "club", "najdorf"].map(|id| Opened::Study(id.into()))
+    );
+    page.choose_in_menu("Game 6", "Drill as repertoire");
+    assert_eq!(page.opened(), [r#"Practice:TrainStudy("world")"#]);
+}
+
+#[gpui_kit::test]
+fn the_page_s_actions_start_or_import_a_study(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, vec![study("u", "Untitled study", NAJDORF, 1)], &[]);
+    let actions = page.read_with(|page, cx| page.actions(cx));
+    assert_eq!(actions, [Action::New, Action::Import]);
+    use kchess_ui_nav::page::PageAction as _;
+    assert_eq!(Action::New.info().id, "studies:new");
+    assert_eq!(Action::Import.info().id, "studies:import");
+    assert_eq!(page.read(|page| page.search_fields().len()), 1);
+
+    let entity = page.page.clone();
+    page.in_window(move |window, cx| StudiesPage::act(&entity, Action::New, window, cx));
+    assert_eq!(
+        *page.board.opened(),
+        [Opened::NewStudy("Untitled study 2".into())]
+    );
+    page.click("new-study");
+    assert_eq!(page.board.opened().len(), 2);
+    let entity = page.page.clone();
+    page.in_window(move |window, cx| StudiesPage::act(&entity, Action::Import, window, cx));
+    assert!(page.dialog_open());
+}
+
+#[gpui_kit::test]
+fn a_study_is_renamed_unless_the_name_is_refused(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, three(), &[]);
+    page.script
+        .fail::<calls::StudyCommand>("Another study is named Sicilian.");
+    page.choose_in_menu("Najdorf", "Rename…");
+    page.press("secondary-a");
+    page.type_text("Sicilian");
+    page.click("name-confirm");
+    assert_eq!(
+        page.label("name-error").as_deref(),
+        Some("Another study is named Sicilian.")
+    );
+    assert!(page.shows("name-confirm"), "the dialog stays");
+
+    let core = page.core.clone();
+    page.script
+        .on::<calls::StudyCommand>(move |call| core.command((*call.command).clone()));
+    page.click("name-confirm");
+    page.after_animations();
+    assert!(!page.shows("name-confirm"), "the dialog closed");
+    assert_eq!(
+        page.core.commands(),
+        [StudyCommandFields::Rename {
+            id: "najdorf".into(),
+            name: "Sicilian".into()
+        }]
+    );
+    assert_eq!(page.listed(), ["Game 6", "Club games", "Sicilian"]);
+}
+
+#[gpui_kit::test]
+fn a_study_is_duplicated_deleted_and_brought_back(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, three(), &[]);
+    page.choose_in_menu("Najdorf", "Duplicate");
+    assert_eq!(page.listed()[0], "Najdorf (copy)");
+
+    page.choose_in_menu("Club games", "Delete");
+    assert!(!page.listed().contains(&"Club games".to_string()));
+    assert!(page.notifications() > 0);
+    page.after_animations();
+    page.click("undo-delete");
+    assert!(page.listed().contains(&"Club games".to_string()));
+    let restored = page.core.commands().pop();
+    assert!(
+        matches!(restored, Some(StudyCommandFields::Restore { study }) if study.id == "club"),
+        "Undo restores the study removed"
+    );
+}
+
+#[gpui_kit::test]
+fn a_refused_command_says_why(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, three(), &[]);
+    page.script.fail::<calls::StudyCommand>("The disk is full");
+    let before = page.notifications();
+    let reads = page.script.count::<calls::Studies>();
+    page.choose_in_menu("Najdorf", "Duplicate");
+    assert_eq!(page.notifications(), before + 1, "a notification says why");
+    assert_eq!(
+        page.label("studies-error").as_deref(),
+        Some("The disk is full")
+    );
+    assert!(page.script.count::<calls::Studies>() > reads, "read again");
+    assert_eq!(page.listed().len(), 3);
+}
+
+#[gpui_kit::test]
+fn a_lichess_copy_is_removed_and_uploaded_anew_from_its_menu(cx: &mut gpui_kit::TestAppContext) {
+    let mut studies = three();
+    studies.push(cloud_copy("copy", "Cloud lines", ALICE, "abcd1234"));
+    let mut page = open(cx, studies, &[ALICE]);
+    page.click_label("Actions for Najdorf");
+    assert!(page.shows_label("Delete"));
+    assert!(!page.shows_label("Upload a new cloud copy"));
+    page.press("escape");
+    page.click_label("Actions for Cloud lines");
+    assert!(page.shows_label("Remove offline copy"));
+    assert!(page.shows_label("Upload a new cloud copy"));
+    page.press("escape");
+    assert_eq!(page.label("upload-copy").as_deref(), Some("Upload changes"));
+    assert_eq!(
+        page.label("upload-najdorf").as_deref(),
+        Some("Upload to Lichess")
+    );
+}
+
+#[gpui_kit::test]
+fn copy_pgn_puts_the_study_on_the_clipboard(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, three(), &[]);
+    page.choose_in_menu("Game 6", "Copy PGN");
+    let copied = page
+        .app
+        .cx()
+        .read_from_clipboard()
+        .and_then(|item| item.text())
+        .expect("the PGN copied");
+    let expected = crate::studies::document_pgn(&three()[1]);
+    assert_eq!(copied, expected);
+    assert!(copied.contains("Carlsen"));
+    assert!(page.notifications() > 0);
+}
+
+#[gpui_kit::test]
+fn an_imported_study_takes_the_name_typed_or_a_fresh_one(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, vec![study("i", "Imported study", NAJDORF, 1)], &[]);
+    page.import(NAJDORF, Some("Sicilian"));
+    page.click("import-run");
+    page.after_animations();
+    assert_eq!(last_made(&page).name, "Sicilian");
+    page.import(NAJDORF, None);
+    page.click("import-run");
+    page.after_animations();
+    assert_eq!(last_made(&page).name, "Imported study 2");
+}
+
+#[gpui_kit::test]
+fn an_import_that_cannot_be_made_says_why(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, three(), &[]);
+    page.import("1. e4 e5 2. Ke5 *", None);
+    page.click("import-run");
+    assert_eq!(
+        page.label("import-study-error").as_deref(),
+        Some(super::INVALID_IMPORT.as_str())
+    );
+    page.press("secondary-a");
+    page.type_text("[Variant \"Bughouse\"]\n\n1. e4 d5 2. exd5 *");
+    page.click("import-run");
+    assert_eq!(
+        page.label("import-study-error").as_deref(),
+        Some(super::VARIANT_IMPORT.as_str())
+    );
+    assert!(page.core.commands().is_empty(), "nothing saved");
+
+    page.script
+        .fail::<calls::StudyCommand>("The library is full");
+    page.press("secondary-a");
+    page.type_text(NAJDORF);
+    page.click("import-run");
+    assert_eq!(
+        page.label("import-study-error").as_deref(),
+        Some("The library is full")
+    );
+    assert!(page.dialog_open(), "the dialog stays for another try");
+    page.click("import-cancel");
+    page.after_animations();
+    assert!(!page.dialog_open());
+}
+
+#[gpui_kit::test]
+fn a_dropped_file_opens_the_import_holding_it(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, Vec::new(), &[]);
+    let pgn = format!("{WORLD}\n\n{CLUB}");
+    let dropped = pgn.clone();
+    page.in_window(move |window, cx| StudiesPage::open_import_with(Some(dropped), window, cx));
+    page.after_animations();
+    assert!(page.enabled("import-run"));
+    page.click("import-run");
+    page.after_animations();
+    assert_eq!(last_made(&page).chapters.len(), 2);
+}
+
+#[gpui_kit::test]
+fn a_linked_study_uploads_its_changes_or_a_new_copy(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(
+        cx,
+        vec![cloud_copy("copy", "Cloud lines", ALICE, "abcd1234")],
+        &[ALICE],
+    );
+    let synced = Arc::new(Mutex::new(Vec::new()));
+    let requests = synced.clone();
+    page.script.on::<calls::SyncLichessStudy>(move |call| {
+        lock(&requests).push(call.request);
+        Ok(Reply::Done(vec![ChapterInput {
+            name: "Cloud lines".into(),
+            pgn: NAJDORF.into(),
+        }]))
+    });
+    let sent = lichess_takes_uploads(&page, "other999");
+    page.click("upload-copy");
+    let synced = lock(&synced).clone();
+    assert_eq!(synced.len(), 1);
+    assert_eq!(synced[0].study_id, "abcd1234");
+    assert_eq!(synced[0].baseline, NAJDORF);
+    assert!(lock(&sent).is_empty(), "not a new study");
+    assert_eq!(page.script.count::<calls::LichessStudyChapters>(), 0);
+
+    page.choose_in_menu("Cloud lines", "Upload a new cloud copy");
+    assert_eq!(lock(&sent).len(), 1);
+    let cloud = page.core.study("copy").and_then(|study| study.cloud);
+    assert_eq!(cloud.map(|cloud| cloud.id).as_deref(), Some("other999"));
+
+    let before = page.notifications();
+    page.script
+        .fail::<calls::SyncLichessStudy>("A chapter was deleted on Lichess");
+    page.click("upload-copy");
+    page.script
+        .answer::<calls::SyncLichessStudy>(Reply::NeedsReconnect);
+    page.click("upload-copy");
+    assert_eq!(page.notifications(), before + 2);
+    assert!(page.read(|page| page.uploading.is_none()));
+}
+
+#[gpui_kit::test]
+fn an_upload_says_why_it_cannot_go(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(
+        cx,
+        vec![
+            cloud_copy("copy", "Cloud lines", "bob", "abcd1234"),
+            study("najdorf", "Najdorf", NAJDORF, 1),
+        ],
+        &[ALICE],
+    );
+    let before = page.notifications();
+    page.click("upload-copy");
+    assert_eq!(page.notifications(), before + 1, "switch to @bob");
+    assert_eq!(page.script.count::<calls::SyncLichessStudy>(), 0);
+
+    page.script
+        .answer::<calls::ExportToLichessStudy>(Reply::NeedsReconnect);
+    page.click("upload-najdorf");
+    assert_eq!(page.notifications(), before + 2, "connect again");
+    assert!(page.read(|page| page.uploading.is_none()));
+    assert_eq!(
+        page.core.study("najdorf").and_then(|study| study.cloud),
+        None
+    );
+
+    page.script
+        .answer::<calls::ExportToLichessStudy>(Reply::Done(StudyExport {
+            unfinished: None,
+            id: "newid123".into(),
+        }))
+        .answer::<calls::LichessStudyChapters>(Reply::NeedsReconnect);
+    page.click("upload-najdorf");
+    assert_eq!(page.notifications(), before + 3);
+    assert_eq!(
+        page.core.study("najdorf").and_then(|study| study.cloud),
+        None
+    );
+}
+
+#[gpui_kit::test]
+fn an_upload_with_no_account_asks_for_one(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, three(), &[]);
+    page.click("upload-najdorf");
+    assert_eq!(page.notifications(), 1);
+    assert_eq!(page.script.count::<calls::ExportToLichessStudy>(), 0);
+}
+
+#[gpui_kit::test]
+fn one_upload_at_a_time(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, three(), &[ALICE]);
+    let sent = lichess_takes_uploads(&page, "newid123");
+    let held = page.script.hold::<calls::ExportToLichessStudy>();
+    page.click("upload-najdorf");
+    assert_eq!(
+        page.read(|page| page.uploading.clone()).as_deref(),
+        Some("najdorf")
+    );
+    assert_eq!(page.disabled("upload-club"), Some(true));
+    page.update(|page, window, cx| page.upload("club".into(), false, window, cx));
+    held.release();
+    page.settle();
+    assert_eq!(lock(&sent).len(), 1);
+    assert!(page.read(|page| page.uploading.is_none()));
+}
+
+#[gpui_kit::test]
+fn the_lichess_tab_lists_the_account_s_studies(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, three(), &[ALICE]);
+    page.script
+        .answer::<calls::LichessStudies>(Reply::Done(vec![
+            lichess_study("study001", "Endgames"),
+            lichess_study("study002", "Openings"),
+        ]));
+    assert_eq!(
+        page.label(("studies-tabs", 0usize)).as_deref(),
+        Some("On this device · 3")
+    );
+    assert_eq!(page.script.count::<calls::LichessStudies>(), 0);
+    page.show_lichess_tab();
+    let asked = page.script.calls::<calls::LichessStudies>();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0][0].as_str(), Some(ALICE));
+    assert!(page.shows("card-name-lichess-study001"));
+    assert!(page.shows("card-name-lichess-study002"));
+    assert!(
+        page.listed().is_empty(),
+        "this device's studies are on their tab"
+    );
+    assert_eq!(
+        page.label("keep-study001").as_deref(),
+        Some("Make available offline")
+    );
+    assert!(page.enabled("lichess-studies-download-all"));
+    let kept = page.read_with(|_, cx| crate::prefs::get(cx).studies_tab.clone());
+    assert_eq!(kept, Some(kchess_contracts::types::StudiesTab::Lichess));
+
+    page.show();
+    assert_eq!(page.script.count::<calls::LichessStudies>(), 1);
+    page.click("lichess-studies-refresh");
+    assert_eq!(page.script.count::<calls::LichessStudies>(), 2);
+
+    page.click(("studies-tabs", 0usize));
+    assert_eq!(page.listed().len(), 3);
+}
+
+#[gpui_kit::test]
+fn the_lichess_tab_says_when_there_is_nothing_or_why(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, Vec::new(), &[ALICE]);
+    page.show_lichess_tab();
+    assert_eq!(
+        page.status().as_deref(),
+        Some("No studies on this account yet")
+    );
+    assert_eq!(page.disabled("lichess-studies-download-all"), Some(true));
+    assert!(
+        page.shows("import-pgn"),
+        "the header's actions show on this tab"
+    );
+
+    page.script
+        .answer::<calls::LichessStudies>(Reply::NeedsReconnect);
+    page.click("lichess-studies-refresh");
+    assert!(page.shows("lichess-studies-reconnect"), "offers to connect");
+    assert_eq!(page.status(), None);
+
+    page.script
+        .fail::<calls::LichessStudies>("Lichess is down for maintenance");
+    page.click("lichess-studies-refresh");
+    let status = page.status().expect("why");
+    assert!(status.contains("Lichess is down"), "{status}");
+}
+
+#[gpui_kit::test]
+fn studies_open_at_the_lichess_tab(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, Vec::new(), &[ALICE]);
+    page.in_window(super::open_lichess);
+    assert_eq!(page.opened(), ["Studies"]);
+    assert_eq!(page.script.count::<calls::LichessStudies>(), 1);
+    assert!(page.shows("lichess-studies-refresh"));
+
+    page.reopen(Some(size()), StudiesPage::new);
+    page.show();
+    assert!(page.shows("lichess-studies-refresh"));
+}
+
+#[gpui_kit::test]
+fn a_lichess_study_opens_kept_offline_first(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, Vec::new(), &[ALICE]);
+    page.script
+        .answer::<calls::LichessStudies>(Reply::Done(vec![lichess_study("study001", "Endgames")]))
+        .answer::<calls::LichessStudyChapters>(Reply::Done(LichessStudyDownload {
+            chapters: vec![
+                ChapterInput {
+                    name: "Lucena".into(),
+                    pgn: "[FEN \"1K1k4/1P6/8/8/8/8/r7/2R5 w - - 0 1\"]\n\n1. Rd1+ *".into(),
+                },
+                ChapterInput {
+                    name: "Philidor".into(),
+                    pgn: NAJDORF.into(),
+                },
+            ],
+            modified: Some(1000.),
+        }));
+    page.show_lichess_tab();
+    page.click("card-name-lichess-study001");
+    let copy = last_made(&page);
+    assert_eq!(copy.name, "Endgames");
+    assert_eq!(copy.chapters.len(), 2);
+    let cloud = copy.cloud.clone().expect("a Lichess copy");
+    assert_eq!(cloud.lichess_modified, Some(1000.));
+    assert_eq!(*page.board.opened(), [Opened::Study(copy.id.clone())]);
+    assert!(!page.read(|page| page.lichess.busy));
+    assert_eq!(
+        page.label("keep-study001").as_deref(),
+        Some("Download latest")
+    );
+
+    page.click("card-picture-lichess-study001");
+    assert_eq!(page.script.count::<calls::LichessStudyChapters>(), 1);
+    assert_eq!(page.board.opened().len(), 2);
+}
+
+#[gpui_kit::test]
+fn a_lichess_study_that_cannot_be_kept_says_why(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, Vec::new(), &[ALICE]);
+    page.script
+        .answer::<calls::LichessStudies>(Reply::Done(vec![lichess_study("study001", "Bughouse")]))
+        .answer::<calls::LichessStudyChapters>(Reply::Done(LichessStudyDownload {
+            chapters: vec![ChapterInput {
+                name: "Bughouse".into(),
+                pgn: "[Variant \"Bughouse\"]\n\n1. e4 d5 *".into(),
+            }],
+            modified: None,
+        }));
+    page.show_lichess_tab();
+    page.click("card-name-lichess-study001");
+    assert_eq!(
+        page.status().as_deref(),
+        Some(super::VARIANT_IMPORT.as_str())
+    );
+    assert!(page.board.opened().is_empty());
+    assert!(page.core.commands().is_empty());
+
+    page.script
+        .answer::<calls::LichessStudyChapters>(Reply::NeedsReconnect);
+    page.click("keep-study001");
+    assert!(page.dialog_open(), "asks to connect again");
+    page.press("escape");
+    page.after_animations();
+
+    page.script
+        .fail::<calls::LichessStudyChapters>("Lichess took too long");
+    page.click("keep-study001");
+    let status = page.status().expect("why");
+    assert!(status.contains("Lichess took too long"), "{status}");
+    assert!(!page.read(|page| page.lichess.busy));
+
+    page.script
+        .answer::<calls::LichessStudyChapters>(Reply::Done(LichessStudyDownload {
+            chapters: vec![ChapterInput {
+                name: "Najdorf".into(),
+                pgn: NAJDORF.into(),
+            }],
+            modified: None,
+        }))
+        .fail::<calls::StudyCommand>("The library is full");
+    page.click("card-picture-lichess-study001");
+    assert_eq!(page.status().as_deref(), Some("The library is full"));
+    assert!(page.board.opened().is_empty());
+}
+
+#[gpui_kit::test]
+fn every_lichess_study_is_kept_offline_at_once(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, Vec::new(), &[ALICE]);
+    let copy = |id: &str, name: &str, pgn: &str| LichessStudyCopy {
+        id: id.into(),
+        name: name.into(),
+        chapters: vec![ChapterInput {
+            name: name.into(),
+            pgn: pgn.into(),
+        }],
+        modified: None,
+    };
+    page.script
+        .answer::<calls::LichessStudies>(Reply::Done(vec![
+            lichess_study("study001", "Endgames"),
+            lichess_study("study002", "Openings"),
+            lichess_study("study003", "Bughouse"),
+        ]))
+        .answer::<calls::LichessStudiesExport>(Reply::Done(vec![
+            copy("study001", "Endgames", CLUB),
+            copy("study002", "Openings", NAJDORF),
+            copy(
+                "study003",
+                "Bughouse",
+                "[Variant \"Bughouse\"]\n\n1. e4 d5 *",
+            ),
+        ]));
+    page.show_lichess_tab();
+    page.click("lichess-studies-download-all");
+    assert_eq!(
+        page.status().as_deref(),
+        Some("2 studies available offline · 1 in variants KChess does not play left out")
+    );
+    assert_eq!(lock(&page.core.studies).len(), 2);
+    assert_eq!(
+        page.label("keep-study002").as_deref(),
+        Some("Download latest")
+    );
+    assert_eq!(
+        page.label(("studies-tabs", 0usize)).as_deref(),
+        Some("On this device · 2")
+    );
+
+    page.script
+        .fail::<calls::StudyCommand>("The library is full");
+    page.click("lichess-studies-download-all");
+    assert_eq!(
+        page.status().as_deref(),
+        Some("0 studies available offline · The library is full"),
+        "the library refused the first, and the rest would fail alike"
+    );
+
+    page.script
+        .answer::<calls::LichessStudiesExport>(Reply::NeedsReconnect);
+    page.click("lichess-studies-download-all");
+    assert!(page.dialog_open(), "asks to connect again");
+    page.press("escape");
+    page.after_animations();
+}
+
+#[gpui_kit::test]
+fn the_analysis_board_is_sent_to_a_lichess_study(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, three(), &[ALICE]);
+    page.script
+        .answer::<calls::LichessStudies>(Reply::Done(vec![lichess_study("study001", "Endgames")]));
+    let sent = lichess_takes_uploads(&page, "newid123");
+    page.board.show(showing("world", WORLD));
+    page.show_lichess_tab();
+    let reads = page.script.count::<calls::LichessStudies>();
+    page.click("lichess-studies-send");
+    assert_eq!(
+        lock(&sent).pop(),
+        Some((ALICE.into(), String::new(), "Game 6".into(), WORLD.into()))
+    );
+    assert_eq!(
+        page.status().as_deref(),
+        Some("Created a private study with “Game 6”")
+    );
+    assert_eq!(page.script.count::<calls::LichessStudies>(), reads + 1);
+
+    page.click_label("Send the analysis board to");
+    page.press("down");
+    page.press("enter");
+    page.board.show(showing("", NAJDORF));
+    page.click("lichess-studies-send");
+    assert_eq!(
+        lock(&sent).pop(),
+        Some((
+            ALICE.into(),
+            "study001".into(),
+            "KChess analysis".into(),
+            NAJDORF.into()
+        ))
+    );
+    assert_eq!(
+        page.status().as_deref(),
+        Some("Added “KChess analysis” as a chapter")
+    );
+
+    let before = page.notifications();
+    page.script
+        .fail::<calls::ExportToLichessStudy>("Lichess refused the PGN");
+    page.click("lichess-studies-send");
+    assert_eq!(page.notifications(), before + 1);
+    assert!(!page.read(|page| page.lichess.busy));
+
+    page.script
+        .answer::<calls::ExportToLichessStudy>(Reply::NeedsReconnect);
+    page.click("lichess-studies-send");
+    assert!(page.dialog_open(), "asks to connect again");
+    page.press("escape");
+    page.after_animations();
+
+    page.board.show(None);
+    let calls = page.script.count::<calls::ExportToLichessStudy>();
+    page.click("lichess-studies-send");
+    assert_eq!(page.script.count::<calls::ExportToLichessStudy>(), calls);
+}
+
+#[gpui_kit::test]
+fn the_lichess_tab_follows_the_account_chosen(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, Vec::new(), &[ALICE, "bob"]);
+    page.script.on::<calls::LichessStudies>(|call| {
+        Ok(Reply::Done(vec![lichess_study(
+            &format!("{}-1", call.account.as_str()),
+            "Theirs",
+        )]))
+    });
+    let sent = lichess_takes_uploads(&page, "newid123");
+    page.board.show(showing("", NAJDORF));
+    page.show_lichess_tab();
+    assert!(page.shows("card-name-lichess-alice-1"));
+    page.click_label("Send the analysis board to");
+    page.press("down");
+    page.press("enter");
+
+    page.click_label("Account");
+    page.press("down");
+    page.press("enter");
+    assert_eq!(page.read(|page| page.lichess.account.clone()), "bob");
+    assert!(page.shows("card-name-lichess-bob-1"));
+    assert!(!page.shows("card-name-lichess-alice-1"));
+    page.click("lichess-studies-send");
+    let (account, target, _, _) = lock(&sent).pop().expect("sent");
+    assert_eq!(account, "bob");
+    assert_ne!(target, "alice-1", "never another account's study");
+
+    *lock(&page.core.accounts) = vec![ALICE.into()];
+    let script = page.script();
+    page.in_window(move |_, cx| script.changed_elsewhere(cx, vec![ProfileArea::Accounts]));
+    assert_eq!(page.read(|page| page.lichess.account.clone()), ALICE);
+    assert!(!page.shows_label("Account"), "one account, no choice");
+    assert!(page.read(|page| page.lichess.entries.len() == 1));
+
+    lock(&page.core.accounts).clear();
+    let script = page.script();
+    page.in_window(move |_, cx| script.changed_elsewhere(cx, vec![ProfileArea::Accounts]));
+    assert!(!page.shows(("studies-tabs", 1usize)));
+    assert!(page.shows("empty-new-study"));
 }

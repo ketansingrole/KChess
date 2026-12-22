@@ -35,7 +35,7 @@ looks frozen.
 | 3G, 2 MB answer           | **failed** at 30 s                             | read in 44 s                                  |
 | Hotel: resets             | **13/120 failed**, 114 sent                    | 0/120 failed, 127 sent                        |
 | Hotel: roam               | 2/120 failed, p95 26 s, **frozen 30.5 s**      | 0/120 failed, p95 2.1 s, frozen 5.5 s         |
-| Stalled stream            | noticed after 41 s                             | noticed after 18 s (follow-up, ADR 0156)      |
+| Stalled stream            | noticed after 41 s                             | noticed after 18 s (follow-up, ADR [0156](../adr/0156-kept-alive-lichess-streams-stall-sooner.md))      |
 
 ## What changed
 
@@ -68,7 +68,7 @@ looks frozen.
   Disconnected after six tries).
 - **The seek stream** sends a keep-alive every 10 s (lila `BoardApiHookStream.scala`), so each
   stream's stall deadline now follows its own interval: 22 s for the event and game streams, 31 s
-  for the seek (ADR 0156).
+  for the seek (ADR [0156](../adr/0156-kept-alive-lichess-streams-stall-sooner.md)).
 - **Chess.com** had one 60 s limit for a whole request and asked again only on a 429. An answer
   now has 60 s to start and may then go 60 s without a chunk (ten minutes in all), and a read
   whose connection broke is asked again after 0.2 s, then 1 s
@@ -99,7 +99,7 @@ the same dead connection, the copy sent beside it included.
   when the ping goes unanswered for 10 s. That timeout counts as a connection that died, so the read
   is sent again (`a_connection_its_ping_found_dead_never_answered`, failing before).
 - One ordinary request at a time, holding its place until its body is read, with one game action
-  beside it; one lookup at a time per origin; nothing is sent beside itself (ADR 0157).
+  beside it; one lookup at a time per origin; nothing is sent beside itself (ADR [0157](../adr/0157-lichess-asked-one-thing-at-a-time.md)).
 
 Over HTTP/1.1 the roam scenario goes back to 1/120 failed and 30.5 s frozen. Nothing pings an
 HTTP/1.1 connection, so the read in flight waits out its deadline. The other HTTP/1.1 scenarios
@@ -112,7 +112,7 @@ Every scenario now fails past its limit, and the `Bad networks` workflow runs th
 ## Left as it is
 
 - **A dead live stream took 41 s to notice** (the 45 s stall deadline). The event and board game
-  streams send a keep-alive every 7 s, so they now stall after 22 s (ADR 0156) and a dead one is
+  streams send a keep-alive every 7 s, so they now stall after 22 s (ADR [0156](../adr/0156-kept-alive-lichess-streams-stall-sooner.md)) and a dead one is
   noticed after 18 s. TV and watched games keep 45 s: they have no keep-alive.
 - reqwest's own socket settings already suit these networks: TCP keep-alive after 15 s idle,
   every 15 s, 3 probes; `TCP_USER_TIMEOUT` 30 s on Linux; idle pooled connections dropped after

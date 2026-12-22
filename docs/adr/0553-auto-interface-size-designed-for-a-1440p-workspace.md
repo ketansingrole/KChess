@@ -14,7 +14,7 @@ taskbar along the long side shortens the side that sets the ratio by a few perce
 ## Decision
 `auto_percent` measures the work area's long and short sides against the design workspace
 (`DESIGN_WORKSPACE_LONG_SIDE`, `DESIGN_WORKSPACE_SHORT_SIDE`), takes the smaller ratio, never
-less than 100%, multiplies it by the system's text size (ADR 0213) and picks the largest step at
+less than 100%, multiplies it by the system's text size (ADR [0213](0213-auto-interface-size-follows-system-text-size.md)) and picks the largest step at
 or above 100% within `TASKBAR_SLACK_PERCENT` (3 percentage points) of that. Auto never picks a
 step below 100%. ⌘+ and ⌘− (`ZoomIn`, `ZoomOut`, `step_window`) move one step from the size in
 effect; ⌘0 returns to Auto.

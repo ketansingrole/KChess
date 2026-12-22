@@ -1,6 +1,7 @@
 use gpui_kit::KeyBinding;
 use gpui_kit::component::input::{Redo, Undo};
 use gpui_kit::test::TestQueryExt as _;
+use gpui_kit::test::TestWindowExt as _;
 use kchess_domain::variant::{Setup, Variant};
 use kchess_ui_board::testing::{Opened, PageWindow, RecordingBoard, Started};
 use kchess_ui_nav::link::Link;
@@ -271,4 +272,227 @@ fn a_picture_read_from_the_wrong_side_is_turned_around(cx: &mut gpui_kit::TestAp
     editor.set_board("Starting position");
     editor.wait_for_fen(START_FEN);
     assert!(!editor.visible("editor-turn-around"));
+}
+
+#[gpui_kit::test]
+fn the_editor_starts_from_the_standard_position(cx: &mut gpui_kit::TestAppContext) {
+    let mut editor = open(cx);
+    assert_eq!(editor.status(), None, "a legal position has no banner");
+    assert!(editor.enabled("analyse-position"));
+    assert_eq!(editor.selected(("editor-turn", 0usize)), Some(true));
+    for key in ["K", "Q", "k", "q"] {
+        assert_eq!(
+            editor.checked(format!("castling-{key}")),
+            Some(true),
+            "{key}"
+        );
+    }
+    assert!(editor.drawn(|window, _| window.try_find_by_label("En passant").is_none()));
+    assert_eq!(editor.read_with(|page, cx| page.actions(cx)), ALL_ACTIONS);
+}
+
+#[gpui_kit::test]
+fn pieces_are_placed_moved_and_cleared(cx: &mut gpui_kit::TestAppContext) {
+    let mut editor = open(cx);
+    editor.set_board("Empty board");
+    editor.wait_for_fen(EMPTY_FEN);
+    for (piece, squares) in [
+        ("spare-White-King", &["g1"][..]),
+        ("spare-White-Rook", &["a1"]),
+        ("spare-Black-King", &["g8"]),
+        ("spare-Black-Pawn", &["f7", "g7", "h7"]),
+    ] {
+        editor.click(piece);
+        for square in squares {
+            editor.click_square(square, true);
+        }
+    }
+    editor.wait_for_fen("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1");
+    assert_eq!(editor.status(), None, "a legal position has no banner");
+
+    editor.click("remove-pieces-White");
+    editor.click_square("h7", true);
+    editor.wait_for_fen("6k1/5pp1/8/8/8/8/8/R5K1 w - - 0 1");
+    editor.click("move-pieces-White");
+    editor.drag_square("a1", "a7", true);
+    editor.wait_for_fen("6k1/R4pp1/8/8/8/8/8/6K1 w - - 0 1");
+
+    editor.act(Action::ClearBoard);
+    editor.wait_for_fen(EMPTY_FEN);
+    editor.act(Action::StartPosition);
+    editor.wait_for_fen(START_FEN);
+}
+
+#[gpui_kit::test]
+fn a_spare_piece_is_a_named_button_that_is_chosen(cx: &mut gpui_kit::TestAppContext) {
+    let mut editor = open(cx);
+    let queen = editor.drawn(|window, _| window.find("spare-White-Queen"));
+    assert_eq!(queen.role(), Some(gpui_kit::Role::Button));
+    assert_eq!(queen.label(), Some("White queen"));
+    assert_eq!(queen.selected(), Some(false));
+    editor.click("spare-White-Queen");
+    assert_eq!(editor.selected("spare-White-Queen"), Some(true));
+    assert_eq!(editor.selected("spare-Black-Queen"), Some(false));
+    assert_eq!(editor.selected("move-pieces-White"), Some(false));
+}
+
+#[gpui_kit::test]
+fn the_side_to_move_and_castling_rights_show_in_the_fen(cx: &mut gpui_kit::TestAppContext) {
+    let mut editor = open(cx);
+    editor.click(("editor-turn", 1usize));
+    editor.wait_for_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1");
+    assert_eq!(editor.selected(("editor-turn", 1usize)), Some(true));
+    assert_eq!(editor.status(), None, "a legal position has no banner");
+    editor.click("castling-K");
+    editor.click("castling-q");
+    editor.wait_for_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b Qk - 0 1");
+
+    editor.set_board("Empty board");
+    assert!(!editor.enabled("castling-K"));
+    assert_eq!(editor.checked("castling-K"), Some(false));
+}
+
+#[gpui_kit::test]
+fn chess960_castling_is_kept_and_a_moved_king_drops_its_own(cx: &mut gpui_kit::TestAppContext) {
+    let mut editor = open(cx);
+    editor.drag_square("e1", "d1", true);
+    editor.wait_for_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBK1BNR w kq - 0 1");
+    assert!(editor.enabled("castling-Q"));
+    assert_eq!(editor.checked("castling-Q"), Some(false));
+
+    editor.type_fen("bbqnnrkr/pppppppp/8/8/8/8/PPPPPPPP/BBQNNRKR w HFhf - 0 1");
+    editor.wait_for_fen("bbqnnrkr/pppppppp/8/8/8/8/PPPPPPPP/BBQNNRKR w KQkq - 0 1");
+    for key in ["K", "Q", "k", "q"] {
+        assert_eq!(
+            editor.checked(format!("castling-{key}")),
+            Some(true),
+            "{key}"
+        );
+    }
+    assert_eq!(editor.status(), None, "a legal position has no banner");
+}
+
+#[gpui_kit::test]
+fn an_en_passant_square_is_kept_and_chosen(cx: &mut gpui_kit::TestAppContext) {
+    let mut editor = open(cx);
+    let passed = "rnbqkbnr/ppp1pppp/8/3pP3/8/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 1";
+    editor.type_fen(passed);
+    editor.wait_for_fen(passed);
+    assert_eq!(editor.read(|page| page.ep_squares.clone()), ["d6"]);
+
+    editor.click_label("En passant");
+    editor.press("up");
+    editor.press("enter");
+    editor.wait_for_fen("rnbqkbnr/ppp1pppp/8/3pP3/8/8/PPPP1PPP/RNBQKBNR w KQkq - 0 1");
+    editor.click_label("En passant");
+    editor.press("down");
+    editor.press("enter");
+    editor.wait_for_fen(passed);
+
+    editor.click(("editor-turn", 1usize));
+    editor.wait_for_fen("rnbqkbnr/ppp1pppp/8/3pP3/8/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1");
+    assert!(editor.read(|page| page.ep_squares.is_empty()));
+    assert!(editor.drawn(|window, _| window.try_find_by_label("En passant").is_none()));
+}
+
+#[gpui_kit::test]
+fn a_link_sets_up_its_position(cx: &mut gpui_kit::TestAppContext) {
+    let mut editor = open(cx);
+    let fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
+    editor.in_window(|window, cx| {
+        super::edit_position(Setup::standard_at(fen), Color::Black, window, cx)
+    });
+    editor.wait_for_fen(fen);
+    assert_eq!(editor.selected(("editor-turn", 1usize)), Some(true));
+    assert_eq!(editor.read(|page| page.orientation), Color::Black);
+    assert_eq!(
+        editor.opened(),
+        [format!(
+            "Editor:{:?}",
+            Link::EditPosition {
+                setup: Setup::standard_at(fen),
+                orientation: Color::Black,
+            }
+        )]
+    );
+}
+
+#[gpui_kit::test]
+fn set_the_board_sets_up_an_opening_and_an_endgame(cx: &mut gpui_kit::TestAppContext) {
+    let mut editor = open(cx);
+    editor.set_board("Ruy Lopez");
+    editor.wait_for_fen("r1bqkbnr/pppp1ppp/2n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 0 1");
+    assert_eq!(editor.selected(("editor-turn", 1usize)), Some(true));
+    assert_eq!(editor.status(), None, "a legal position has no banner");
+
+    const LUCENA: &str = "1K1k4/1P6/8/8/8/8/r7/2R5 w - - 0 1";
+    editor.set_board("Lucena");
+    editor.wait_for_fen(LUCENA);
+    let shown = editor.drawn(|window, _| {
+        window
+            .try_find_by_label("Set the board")
+            .and_then(|select| select.value().map(str::to_string))
+    });
+    assert_eq!(shown.as_deref(), Some("Set the board"));
+    assert_eq!(editor.selected(("editor-turn", 0usize)), Some(true));
+    assert_eq!(editor.checked("castling-K"), Some(false));
+    editor.click("remove-pieces-White");
+    editor.click_square("b7", true);
+    editor.wait_for_fen("1K1k4/8/8/8/8/8/r7/2R5 w - - 0 1");
+    editor.set_board("Lucena");
+    editor.wait_for_fen(LUCENA);
+}
+
+#[gpui_kit::test]
+fn the_squares_to_check_are_marked_until_changed(cx: &mut gpui_kit::TestAppContext) {
+    let mut editor = open(cx);
+    editor.in_window(|window, cx| {
+        super::edit_picture(
+            "4k3/8/8/8/4P3/8/8/4K3 w - - 0 1",
+            Color::White,
+            vec![Square::E4, Square::A3],
+            window,
+            cx,
+        )
+    });
+    editor.wait_for_fen("4k3/8/8/8/4P3/8/8/4K3 w - - 0 1");
+    assert_eq!(editor.opened(), ["Editor"]);
+    assert!(editor.visible("editor-marked"));
+    editor.click("spare-White-Queen");
+    editor.click_square("a3", true);
+    editor.wait_for_fen("4k3/8/8/8/4P3/Q7/8/4K3 w - - 0 1");
+    assert_eq!(editor.read(|page| page.marked().to_vec()), [Square::E4]);
+    editor.set_board("Starting position");
+    editor.wait_for_fen(START_FEN);
+    assert!(editor.read(|page| page.marked().is_empty()));
+    assert!(!editor.visible("editor-marked"));
+}
+
+#[gpui_kit::test]
+fn the_letters_pick_a_piece_x_the_eraser_and_escape_the_pointer(cx: &mut gpui_kit::TestAppContext) {
+    use kchess_ui_board::board::EditTool;
+    use shakmaty::{Color, Piece, Role};
+    let mut editor = open(cx);
+    editor.on_page(|page, window, cx| window.focus(&page.focus, cx));
+    let tool = |editor: &mut Editor| editor.read(|page| page.tool);
+    editor.press("q");
+    assert_eq!(
+        tool(&mut editor),
+        EditTool::Place(Piece {
+            color: Color::White,
+            role: Role::Queen
+        })
+    );
+    editor.press("shift-n");
+    assert_eq!(
+        tool(&mut editor),
+        EditTool::Place(Piece {
+            color: Color::Black,
+            role: Role::Knight
+        })
+    );
+    editor.press("x");
+    assert_eq!(tool(&mut editor), EditTool::Trash);
+    editor.press("escape");
+    assert_eq!(tool(&mut editor), EditTool::Pointer);
 }

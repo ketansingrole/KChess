@@ -1,7 +1,15 @@
+use crate::figures::balance;
+use crate::figures::best_and_weakest;
+use crate::figures::blunder_rate;
+use crate::figures::by_clock;
+use crate::figures::by_time;
+use crate::figures::seconds;
 use crate::{InsightsPage, Link};
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{AppContext as _, Entity};
 use kchess_contracts::calls;
+use kchess_contracts::types::Blunders;
+use kchess_contracts::types::OpeningRecord;
 use kchess_contracts::types::{
     Account, AppData, DatabaseInfo, DatabaseSource, EndgameRecord, EndgameReport, GameDbStatus,
     GameDbStructure, InsightsReport, MissedTactic, ProfileArea, StructureRecord, StructureReport,
@@ -226,4 +234,63 @@ fn games(win: i64, draw: i64, loss: i64) -> GameRecord {
         loss,
         draw,
     }
+}
+
+#[test]
+fn sections_balance_into_columns_as_css_does() {
+    let rows = [2., 6., 5., 4., 7., 6., 9.];
+    let heights: Vec<f32> = rows.iter().map(|rows| 70. + rows * 34. + 16.).collect();
+    assert_eq!(balance(&heights, 3), vec![0, 3, 5]);
+    assert_eq!(balance(&heights, 1), vec![0]);
+}
+
+#[test]
+fn hours_group_into_four_hour_blocks() {
+    let mut hours = vec![GameRecord::default(); 24];
+    hours[1] = games(2, 1, 0);
+    hours[3] = games(1, 0, 4);
+    let blocks = by_time(&hours);
+    let hour = kchess_ui::dates::hour_of_day;
+    let block = |from, to| format!("{}–{}", hour(from), hour(to));
+    assert_eq!(blocks.len(), 6);
+    assert_eq!(blocks[0], (block(0, 4), (3., 1., 4.)));
+    assert_eq!(blocks[5].0, block(20, 24));
+}
+
+#[test]
+fn the_best_and_weakest_need_five_games() {
+    let opening = |name: &str, win: i64, total: i64| OpeningRecord {
+        name: name.into(),
+        record: games(win, 0, total - win),
+        as_white: 0,
+    };
+    let openings = [
+        opening("Sicilian", 8, 10),
+        opening("French", 1, 6),
+        opening("Rare", 3, 3),
+    ];
+    assert_eq!(
+        best_and_weakest(&openings),
+        Some(("Sicilian".into(), "French".into()))
+    );
+    assert_eq!(best_and_weakest(&openings[..1]), None);
+}
+
+#[test]
+fn clock_figures_read_as_words() {
+    assert!(by_clock(None).is_empty());
+    let time = kchess_contracts::types::TimeUseReport {
+        trouble: games(1, 0, 2),
+        ..Default::default()
+    };
+    assert_eq!(
+        by_clock(Some(&time)),
+        vec![("Short of time".to_string(), (1., 0., 2.))],
+        "a side with no games is left out"
+    );
+    assert_eq!(seconds(4.2), "4.2 s");
+    assert_eq!(seconds(65.), "1 min 5 s");
+    let rate = |moves, blunders| blunder_rate(&Blunders { moves, blunders });
+    assert_eq!(rate(50, 2), Some(4.));
+    assert_eq!(rate(0, 0), None);
 }

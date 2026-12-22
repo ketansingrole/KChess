@@ -1,3 +1,5 @@
+use gpui_kit::Focusable as _;
+use gpui_kit::test::TestQueryExt as _;
 use gpui_kit::test::TestWindowExt as _;
 use kchess_contracts::calls;
 use kchess_contracts::types::{
@@ -6,7 +8,9 @@ use kchess_contracts::types::{
 };
 use kchess_ui_app::scripted::Script;
 use kchess_ui_board::testing::{PageWindow, Started};
+use kchess_ui_nav::link::Link;
 use serde_json::json;
+use std::rc::Rc;
 
 use super::TeamsPage;
 
@@ -265,4 +269,212 @@ fn forward_returns_to_the_team_left_with_back(cx: &mut gpui_kit::TestAppContext)
         assert_eq!(page.view.id.as_deref(), Some(CLUB));
         assert!(!page.can_step(1, cx));
     });
+}
+
+#[gpui_kit::test]
+fn the_most_popular_teams_are_listed_a_page_at_a_time(cx: &mut gpui_kit::TestAppContext) {
+    let mut teams = open(cx, false, false);
+    assert_eq!(
+        teams.label(("teams-found", 0usize)).as_deref(),
+        Some("KChess Club, 25 members")
+    );
+    teams.click("teams-found-page-2");
+    assert_eq!(
+        teams.label(("teams-found", 0usize)).as_deref(),
+        Some("Quiet Bishops, 2 members")
+    );
+    let pages: Vec<_> = teams
+        .script
+        .calls::<calls::SearchTeams>()
+        .iter()
+        .map(|args| args[1].as_u64())
+        .collect();
+    assert_eq!(pages, [Some(1), Some(2)]);
+    assert_eq!(teams.script.count::<calls::TeamsOf>(), 0);
+    assert!(!teams.shows("teams-updates-reconnect"));
+}
+
+#[gpui_kit::test]
+fn a_search_finds_teams_by_name(cx: &mut gpui_kit::TestAppContext) {
+    let mut teams = open(cx, false, false);
+    let search = teams.read(|page| page.search.clone());
+    teams.drawn(|window, cx| {
+        search.update(cx, |search, cx| search.set_value("quiet", window, cx));
+        search.read(cx).focus_handle(cx).focus(window, cx);
+    });
+    teams.drawn(|window, cx| window.press("enter", cx));
+    assert_eq!(
+        teams.label(("teams-found", 0usize)).as_deref(),
+        Some("Quiet Bishops, 2 members")
+    );
+    assert!(!teams.shows(("teams-found", 1usize)));
+    assert_eq!(
+        teams
+            .script
+            .calls::<calls::SearchTeams>()
+            .last()
+            .expect("a search")[0]
+            .as_str(),
+        Some("quiet")
+    );
+    teams.drawn(|window, cx| window.press("secondary-a", cx));
+    teams.drawn(|window, cx| window.press("backspace", cx));
+    assert_eq!(
+        teams.label(("teams-found", 0usize)).as_deref(),
+        Some("KChess Club, 25 members")
+    );
+}
+
+#[gpui_kit::test]
+fn a_team_shows_its_members_and_events(cx: &mut gpui_kit::TestAppContext) {
+    let opened: Rc<std::cell::RefCell<Vec<String>>> = Rc::default();
+    let mut teams = open(cx, false, false);
+    let seen = opened.clone();
+    teams.app.with_window(move |_, cx| {
+        cx.set_global(kchess_ui_data::player_search::OpenPlayer(|name, _, cx| {
+            cx.global::<Players>().0.borrow_mut().push(name.to_string());
+        }));
+        cx.set_global(Players(seen));
+    });
+    teams.click(("teams-found", 0usize));
+    assert!(teams.shows(("teams-member", 0usize)));
+    assert!(
+        teams
+            .label(("teams-event", 0usize))
+            .is_some_and(|label| label.starts_with("Club Arena, 3+2 rated, 12 players"))
+    );
+    assert!(!teams.shows("teams-join"));
+    teams.click(("teams-event", 0usize));
+    teams.click(("teams-member-name", 0usize));
+    assert_eq!(
+        *teams.shell.opened.borrow(),
+        [format!(
+            "Tournaments:{:?}",
+            Link::Tournament {
+                system: kchess_contracts::types::TournamentSystem::Arena,
+                id: "arena1".into()
+            }
+        )]
+    );
+    assert_eq!(*opened.borrow(), ["Member01"]);
+    teams.step_back();
+    assert!(teams.shows(("teams-found", 0usize)));
+}
+
+struct Players(Rc<std::cell::RefCell<Vec<String>>>);
+
+impl gpui_kit::Global for Players {}
+
+#[gpui_kit::test]
+fn joining_a_reviewed_team_sends_a_message(cx: &mut gpui_kit::TestAppContext) {
+    let mut teams = open(cx, true, false);
+    teams.open_team(QUIET);
+    teams.click("teams-join");
+    assert_eq!(teams.script.count::<calls::JoinTeam>(), 0, "asked first");
+    teams.script.answer::<calls::Team>(LichessTeam {
+        open: false,
+        requested: Some(true),
+        ..team(QUIET, "Quiet Bishops", 2)
+    });
+    teams.click_label("Message to the leaders");
+    teams.type_text("I play in the club every Thursday night");
+    teams.click("team-join-send");
+    let joins = teams.script.calls::<calls::JoinTeam>();
+    assert_eq!(joins.len(), 1);
+    assert_eq!(
+        joins[0][2].as_str(),
+        Some("I play in the club every Thursday night")
+    );
+    assert!(teams.shows("teams-requested"));
+}
+
+#[gpui_kit::test]
+fn a_leader_answers_requests_to_join(cx: &mut gpui_kit::TestAppContext) {
+    let mut teams = open(cx, true, true);
+    teams.open_team(CLUB);
+    assert!(teams.drawn(|window, _| window.try_find_by_label("@hopeful").is_some()));
+    teams.click(("teams-accept", 0usize));
+    let answers = teams.script.calls::<calls::AnswerTeamRequest>();
+    assert_eq!(answers.len(), 1);
+    assert_eq!(answers[0][2].as_str(), Some("hopeful"));
+    assert_eq!(answers[0][3].as_bool(), Some(true));
+    assert!(!teams.shows(("teams-accept", 0usize)));
+    teams.open_team(CLUB);
+    teams.click(("teams-decline", 0usize));
+    let answers = teams.script.calls::<calls::AnswerTeamRequest>();
+    assert_eq!(answers[1][3].as_bool(), Some(false));
+}
+
+#[gpui_kit::test]
+fn a_leader_messages_every_member(cx: &mut gpui_kit::TestAppContext) {
+    let mut teams = open(cx, true, true);
+    teams.open_team(CLUB);
+    teams.click("teams-message");
+    teams.type_text("Club Swiss tonight");
+    teams.click("team-message-send");
+    assert_eq!(teams.script.count::<calls::MessageTeam>(), 0, "asked first");
+    teams.click("ok");
+    let sent = teams.script.calls::<calls::MessageTeam>();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0][2].as_str(), Some("Club Swiss tonight"));
+}
+
+#[gpui_kit::test]
+fn the_accounts_teams_and_their_messages_are_listed(cx: &mut gpui_kit::TestAppContext) {
+    let mut teams = open(cx, true, false);
+    assert_eq!(
+        teams.label(("teams-mine", 0usize)).as_deref(),
+        Some("KChess Club, 25 members")
+    );
+    assert!(
+        teams.label(("teams-update", 0usize)).is_some_and(
+            |label| label.starts_with("@leader") && label.ends_with("Club Swiss tonight")
+        )
+    );
+    assert_eq!(
+        teams.script.calls::<calls::TeamsOf>()[0][0].as_str(),
+        Some(ACCOUNT)
+    );
+}
+
+#[gpui_kit::test]
+fn a_team_that_fails_to_load_can_be_asked_again(cx: &mut gpui_kit::TestAppContext) {
+    let mut teams = open(cx, true, false);
+    teams
+        .script
+        .fail::<calls::Team>("Lichess could not be reached.");
+    teams.open_team(CLUB);
+    assert!(teams.drawn(|window, _| { window.try_find_by_label("Try again").is_some() }));
+    assert!(teams.shows("teams-team-retry"));
+    teams.script.answer::<calls::Team>(club(false));
+    teams.click("teams-team-retry");
+    assert_eq!(teams.script.count::<calls::Team>(), 2);
+    assert!(teams.shows("teams-leave"));
+}
+
+#[gpui_kit::test]
+fn a_refused_write_asks_to_connect_again(cx: &mut gpui_kit::TestAppContext) {
+    let mut teams = open(cx, true, false);
+    teams
+        .script
+        .answer::<calls::LeaveTeam>(Reply::NeedsReconnect);
+    teams.open_team(CLUB);
+    teams.click("teams-leave");
+    teams.click("ok");
+    assert!(teams.shows("teams-reconnect"));
+    assert!(teams.shows("teams-leave"));
+    teams.open_team("open-rooks");
+    assert!(!teams.shows("teams-reconnect"));
+}
+
+#[gpui_kit::test]
+fn messages_that_need_a_new_login_ask_for_one(cx: &mut gpui_kit::TestAppContext) {
+    let mut teams = open(cx, true, false);
+    assert!(!teams.shows("teams-updates-reconnect"));
+    teams
+        .script
+        .answer::<calls::TeamUpdates>(Reply::NeedsReconnect);
+    teams.update(|page, _, cx| page.load_account(cx));
+    assert!(teams.shows("teams-updates-reconnect"));
+    assert!(!teams.shows(("teams-update", 0usize)));
 }

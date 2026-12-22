@@ -271,7 +271,11 @@ impl Render for NewGame {
 
 #[cfg(test)]
 mod tests {
+    use super::chess960_number;
+    use super::own_start;
     use super::{Setup, Variant, chess960, chosen_clock, chosen_setup, fen_problem};
+    use kchess_domain::games::Clock;
+    use kchess_domain::games::local::LocalClock;
 
     use kchess_domain::games::local::LocalGame;
 
@@ -324,6 +328,120 @@ mod tests {
                     "row {row}, odds {odds:?}"
                 );
             }
+        }
+    }
+
+    const ENDGAME: &str = "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1";
+
+    #[test]
+    fn a_chess960_game_is_chosen_by_its_number_whatever_the_fen() {
+        let setup = chosen_setup(Variant::Chess960, "518", "not-a-fen");
+        assert_eq!(
+            setup,
+            Some(Setup {
+                variant: Variant::Chess960,
+                fen: chess960(518),
+            })
+        );
+        assert_eq!(fen_problem(Variant::Chess960, "not-a-fen"), None);
+    }
+
+    #[test]
+    fn a_chess960_game_without_a_number_cannot_start() {
+        assert_eq!(chosen_setup(Variant::Chess960, "1000", ""), None);
+    }
+
+    #[test]
+    fn an_empty_fen_starts_the_variants_usual_position() {
+        for variant in Variant::ALL
+            .iter()
+            .copied()
+            .filter(|variant| *variant != Variant::Chess960)
+        {
+            assert_eq!(chosen_setup(variant, "", "  "), Some(Setup::of(variant)));
+            assert_eq!(fen_problem(variant, "  "), None);
+        }
+    }
+
+    #[test]
+    fn a_typed_fen_is_trimmed_and_kept_in_its_variant() {
+        let typed = format!(" {ENDGAME} ");
+        assert_eq!(
+            chosen_setup(Variant::KingOfTheHill, "", &typed),
+            Some(Setup {
+                variant: Variant::KingOfTheHill,
+                fen: ENDGAME.to_string(),
+            })
+        );
+        assert_eq!(
+            chosen_setup(Variant::Standard, "", &typed),
+            Some(Setup {
+                variant: Variant::Standard,
+                fen: ENDGAME.to_string(),
+            })
+        );
+    }
+
+    #[test]
+    fn the_form_opens_on_a_chess960_games_number() {
+        let current = Setup {
+            variant: Variant::Chess960,
+            fen: chess960(42),
+        };
+        assert_eq!(chess960_number(&current), Some(42));
+        assert_eq!(own_start(&current), None);
+        assert_eq!(chess960_number(&Setup::standard()), None);
+    }
+
+    #[test]
+    fn the_form_opens_on_the_position_a_game_started_from_unless_it_is_the_usual_one() {
+        assert_eq!(own_start(&Setup::standard()), None);
+        assert_eq!(own_start(&Setup::of(Variant::Horde)), None);
+        let endgame = Setup {
+            variant: Variant::Standard,
+            fen: ENDGAME.to_string(),
+        };
+        assert_eq!(own_start(&endgame).as_deref(), Some(ENDGAME));
+    }
+
+    #[test]
+    fn no_clock_is_an_untimed_game() {
+        assert_eq!(chosen_clock(0, "3"), None);
+        assert_eq!(chosen_clock(crate::game::CLOCKS.len(), ""), None);
+    }
+
+    #[test]
+    fn a_clock_gives_both_sides_the_same_time_without_odds() {
+        let clock = chosen_clock(1, "");
+        let three_two = Clock {
+            minutes: 3.,
+            increment: 2.,
+        };
+        assert_eq!(
+            clock,
+            Some(LocalClock {
+                white: three_two,
+                black: three_two,
+            })
+        );
+    }
+
+    #[test]
+    fn blacks_minutes_give_odds_from_one_minute() {
+        let black = |odds: &str| chosen_clock(4, odds).map(|clock| clock.black);
+        assert_eq!(
+            black(" 1 "),
+            Some(Clock {
+                minutes: 1.,
+                increment: 0.,
+            })
+        );
+        for even in ["0.5", "0", "-3", "five"] {
+            assert_eq!(
+                black(even).map(|clock| clock.minutes),
+                Some(10.),
+                "{even:?}"
+            );
         }
     }
 }

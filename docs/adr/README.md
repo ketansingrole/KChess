@@ -797,3 +797,4 @@ the old one's status `Superseded by NNNN`.
 | [0944](0944-linux-packages-build-on-ubuntu-22-04.md) | Linux packages build on Ubuntu 22.04, and the Snap packs from the same executables on 24.04 |
 | [0945](0945-the-app-opens-files-sockets-and-programs-only-where-listed.md) | The app opens files, sockets and programs only in the files a rule lists |
 | [0946](0946-a-source-file-ships-at-most-1000-lines.md) | A source file ships at most 1,000 lines outside its tests |
+| [0947](0947-a-shared-decision-number-is-linked.md) | A mention of a decision number that several records share links the record it means |

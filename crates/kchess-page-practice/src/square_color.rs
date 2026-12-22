@@ -386,3 +386,79 @@ fn answer(
         .child(label)
         .child(shortcut_key(shortcut, palette))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Drill as _;
+    use super::heard_color;
+    use super::square_color;
+    use kchess_contracts::calls;
+    use kchess_contracts::types::RunKind;
+    use kchess_contracts::types::RunSaved;
+    use kchess_contracts::types::RunSummary;
+    use serde_json::json;
+
+    #[test]
+    fn a_phrase_names_the_colour_said_anywhere_in_it() {
+        assert_eq!(heard_color("Light"), Some("light"));
+        assert_eq!(heard_color("it is dark"), Some("dark"));
+        assert_eq!(heard_color("darkness"), None, "a whole word");
+        assert_eq!(heard_color(""), None);
+    }
+
+    fn summary() -> RunSummary {
+        serde_json::from_value(json!({
+            "kind": RunKind::SquareColor, "best": { "standard": { "score": 7, "playedAt": 0 } },
+            "recent": [], "total": 1,
+        }))
+        .expect("a summary")
+    }
+
+    #[gpui_kit::test]
+    fn a_run_scores_each_colour_and_saves_its_score(cx: &mut gpui_kit::TestAppContext) {
+        use gpui_kit::AppContext as _;
+        let (mut app, script) = kchess_ui_board::testing::Started::scripted(cx);
+        script.answer::<calls::RunSummary>(summary());
+        script.answer::<calls::SaveRun>(RunSaved {
+            summary: summary(),
+            is_best: false,
+        });
+        let drill = app.with_window(|_, cx| cx.new(super::SquareColors::new));
+        app.cx().run_until_parked();
+        app.with_window(|_, cx| {
+            drill.update(cx, |drill, cx| {
+                assert_eq!(drill.run.best("standard"), Some(7.));
+                drill.answer("light", cx);
+                assert_eq!(drill.tally.score + drill.tally.mistakes, 0, "no run yet");
+                drill.start(cx);
+                let right = square_color(&drill.square);
+                drill.answer(right, cx);
+                assert_eq!(drill.flash, Some(true));
+                let wrong = if square_color(&drill.square) == "light" {
+                    "dark"
+                } else {
+                    "light"
+                };
+                drill.answer(wrong, cx);
+                assert_eq!(drill.flash, Some(false));
+                assert_eq!((drill.tally.score, drill.tally.mistakes), (1, 1));
+                let said = square_color(&drill.square);
+                let heard = drill.voice.hear_clearly(said);
+                drill.voice_heard(&heard, cx);
+                assert_eq!((drill.tally.score, drill.tally.mistakes), (2, 1));
+                let heard = drill.voice.hear_clearly("purple");
+                drill.voice_heard(&heard, cx);
+                assert_eq!((drill.tally.score, drill.tally.mistakes), (2, 1));
+                assert!(drill.voice.feedback.is_some(), "asked to say a colour");
+                assert_eq!(drill.timer_count(), 2, "the clock and the flash");
+                drill.finish(cx);
+            })
+        });
+        app.cx().run_until_parked();
+        let saved = script.calls::<calls::SaveRun>();
+        assert_eq!(saved.len(), 1, "{saved:?}");
+        assert_eq!(saved[0][0]["score"], 2);
+        assert_eq!(saved[0][0]["detail"]["mistakes"], 1);
+        app.with_window(|_, cx| assert!(!drill.read(cx).run.running()));
+    }
+}
