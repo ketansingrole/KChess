@@ -113,6 +113,16 @@ pub struct KnightPaths {
 }
 
 impl KnightPaths {
+    #[cfg(test)]
+    pub(crate) fn knight_for_test(&self) -> &str {
+        &self.knight
+    }
+
+    #[cfg(test)]
+    pub(crate) fn goal_for_test(&self) -> &str {
+        &self.goal
+    }
+
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> KnightPaths {
         crate::prefs::observe(cx, |prefs| prefs.knight_length);
         let board = cx.new(|_| ChessBoard::new(BoardState::start()));

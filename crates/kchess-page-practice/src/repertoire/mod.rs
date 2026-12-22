@@ -138,6 +138,12 @@ pub struct Repertoire {
 }
 
 impl Repertoire {
+    #[cfg(test)]
+    pub(crate) fn drilled_opening(&self) -> Option<&str> {
+        let (opening, _) = self.drill_for.as_ref()?;
+        opening.as_ref().map(|opening| opening.name.as_str())
+    }
+
     fn follow_app(cx: &mut Context<Self>) -> Vec<Subscription> {
         let settings = cx.global::<SettingsHandle>().0.clone();
         vec![

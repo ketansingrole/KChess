@@ -1,3 +1,9 @@
+mod engine;
+mod links;
+mod practice;
+mod review;
+use kchess_ui_board::analysis::Open;
+use kchess_ui_board::live_game::Pause;
 use std::rc::Rc;
 
 use gpui_kit::{AppContext as _, Entity};
@@ -189,6 +195,19 @@ impl Board {
                 .collect()
         })
     }
+
+    pub(crate) fn fen(&mut self) -> String {
+        self.read(|page| page.shown_fen())
+    }
+
+    pub(crate) fn core_event(&mut self, event: kchess_contracts::CoreEvent) {
+        self.in_window(move |_, cx| {
+            let events = cx.global::<kchess_ui_app::core::AppCore>().events.clone();
+            events.update(cx, |_, cx| {
+                cx.emit(kchess_ui_app::core::ClientEvent::Event(event))
+            });
+        });
+    }
 }
 
 impl std::ops::Deref for Board {
@@ -257,4 +276,247 @@ pub(crate) fn open_board(
 
 pub(crate) fn open(cx: &mut gpui_kit::TestAppContext) -> Board {
     open_board(cx, Default::default(), |_| {})
+}
+
+#[gpui_kit::test]
+fn a_position_from_another_page_is_shown(cx: &mut gpui_kit::TestAppContext) {
+    let (mut app, page, shell) = analysis(cx);
+    app.with_window(|window, cx| {
+        kchess_ui_board::analysis::open(Open::Position(Some(AFTER_E4.into())), window, cx)
+    });
+    app.cx().run_until_parked();
+    let shown = app.with_window(|_, cx| page.read(cx).shown_fen());
+    assert_eq!(shown, AFTER_E4);
+    assert_eq!(*shell.opened.borrow(), ["Analysis"]);
+}
+
+#[gpui_kit::test]
+fn the_engine_says_why_the_live_game_holds_it_back(cx: &mut gpui_kit::TestAppContext) {
+    let (mut app, page, _shell) = analysis(cx);
+    let ready = |app: &mut Started| app.with_window(|_, cx| page.read(cx).engine_ready());
+    assert!(ready(&mut app), "Stockfish is found");
+    let pause = |app: &mut Started, pause: Option<Pause>| {
+        app.with_window(|_, cx| {
+            kchess_ui_board::live_game::handle(cx).update(cx, |live, cx| live.set(pause, false, cx))
+        });
+        app.cx().run_until_parked();
+        app.with_window(|_, cx| page.read(cx).engine_text(cx))
+    };
+    let held = pause(&mut app, Some(Pause::Unverified));
+    assert!(held.contains(Pause::Unverified.text()), "{held}");
+    let lent = pause(&mut app, None);
+    assert!(!lent.contains(Pause::Unverified.text()), "{lent}");
+}
+
+#[gpui_kit::test]
+fn headers_and_positions_load_with_the_board(cx: &mut gpui_kit::TestAppContext) {
+    let (mut app, page, _shell) = analysis(cx);
+    app.with_window(|_, cx| {
+        page.update(cx, |page, cx| {
+            let game = format!("[White \"Ann\"]\n[Black \"Bob\"]\n\n{GAME}");
+            assert!(page.load_pgn(&game, cx));
+            assert_eq!(page.header("White"), "Ann");
+            assert_eq!(page.players().as_deref(), Some("Ann – Bob"));
+            page.set_header("White", "Cleo", cx);
+            assert_eq!(page.header("White"), "Cleo");
+            page.load(Some(AFTER_E4), cx);
+            assert_eq!(page.shown_fen(), AFTER_E4);
+            assert!(!page.pgn().contains("Cleo"), "another board");
+            page.load_line(&["e2e4".into(), "e7e5".into(), "g1f3".into()], cx);
+            assert_eq!(page.node().san, "Nf3");
+        })
+    });
+}
+
+fn review_of(key: String) -> kchess_contracts::types::StoredReview {
+    use kchess_contracts::types::{ReviewEval, ReviewSource, StoredReview};
+    let eval = |cp: f64, best: &str| {
+        Some(ReviewEval {
+            cp: Some(cp),
+            best: Some(best.to_string()),
+            ..ReviewEval::default()
+        })
+    };
+    StoredReview {
+        key,
+        fen: kchess_ui_board::game::STANDARD_FEN.into(),
+        moves: ["e2e4", "e7e5", "g1f3", "b8c6"].map(String::from).to_vec(),
+        source: ReviewSource::Local,
+        engine: None,
+        evals: vec![
+            eval(30., "e2e4"),
+            eval(30., "e7e5"),
+            eval(40., "g1f3"),
+            eval(-300., "b8c6"),
+            eval(-310., "f1b5"),
+        ],
+        depth: 20,
+        complete: true,
+        updated_at: 0,
+        game_id: None,
+        judgments: None,
+        accuracy: None,
+        variant: None,
+        rest: Default::default(),
+    }
+}
+
+fn shown(app: &mut Started, page: &Entity<AnalysisPage>) -> Vec<String> {
+    use gpui_kit::test::TestQueryExt as _;
+    app.draw(page, |window| {
+        window
+            .elements()
+            .iter()
+            .filter_map(|element| element.label().map(str::to_string))
+            .filter(|label| !label.contains(", "))
+            .collect()
+    })
+}
+
+fn show_tool(app: &mut Started, tool: &str) {
+    app.with_window(|_, cx| {
+        kchess_ui_app::prefs::set(
+            cx,
+            kchess_ui_nav::page::ViewPreference::AnalysisTool(Some(
+                serde_json::from_value(serde_json::json!(tool)).expect("a tool"),
+            )),
+        )
+    });
+}
+
+#[gpui_kit::test]
+fn the_move_list_shows_the_moves_variations_and_comments(cx: &mut gpui_kit::TestAppContext) {
+    let (mut app, page, _shell) = analysis(cx);
+    app.with_window(|_, cx| page.update(cx, |page, cx| assert!(page.load_pgn(GAME, cx))));
+    let labels = shown(&mut app, &page);
+    for label in [
+        "e4",
+        "e5",
+        "c5",
+        "Nf3",
+        "Develops",
+        "Nc6",
+        "Add a comment",
+        "Save as study",
+    ] {
+        assert!(
+            labels.iter().any(|shown| shown == label),
+            "{label}: {labels:?}"
+        );
+    }
+    app.with_window(|_, cx| {
+        page.update(cx, |page, cx| {
+            page.show_line(&["e2e4".into(), "c7c5".into()], cx);
+            let at = page.path.clone();
+            page.remove(&at, cx);
+            assert_eq!(page.node().san, "e4");
+        })
+    });
+    let labels = shown(&mut app, &page);
+    assert!(!labels.iter().any(|shown| shown == "c5"), "{labels:?}");
+}
+
+#[gpui_kit::test]
+fn each_tool_shows_its_panel(cx: &mut gpui_kit::TestAppContext) {
+    let (mut app, page, _shell) = analysis(cx);
+    app.with_window(|_, cx| page.update(cx, |page, cx| assert!(page.load_pgn(GAME, cx))));
+    show_tool(&mut app, "review");
+    let labels = shown(&mut app, &page);
+    assert!(
+        labels.iter().any(|shown| shown == "Review game"),
+        "{labels:?}"
+    );
+    show_tool(&mut app, "explorer");
+    let labels = shown(&mut app, &page);
+    for label in ["Lichess", "Masters", "Tablebase", "Look up this position"] {
+        assert!(
+            labels.iter().any(|shown| shown == label),
+            "{label}: {labels:?}"
+        );
+    }
+}
+
+#[gpui_kit::test]
+fn a_finished_review_offers_its_mistakes_to_practise(cx: &mut gpui_kit::TestAppContext) {
+    let (mut app, page, _shell, script) = scripted_analysis(cx);
+    app.with_window(|_, cx| page.update(cx, |page, cx| assert!(page.load_pgn(GAME, cx))));
+    script.fail::<calls::ReviewRequest>("The engine is busy");
+    app.with_window(|_, cx| page.update(cx, |page, cx| page.request_review(cx)));
+    app.cx().run_until_parked();
+    app.with_window(|_, cx| {
+        let page = page.read(cx);
+        assert_eq!(
+            page.review
+                .request_error
+                .as_ref()
+                .map(ToString::to_string)
+                .as_deref(),
+            Some("The engine is busy")
+        );
+        assert!(page.finished_review(cx).is_none());
+    });
+    let key = app.with_window(|_, cx| page.read(cx).mainline_key());
+    script.answer::<calls::ReviewRequest>(Some(review_of(key)));
+    app.with_window(|_, cx| page.update(cx, |page, cx| page.request_review(cx)));
+    app.cx().run_until_parked();
+    let asked = script.calls::<calls::ReviewRequest>();
+    assert_eq!(asked.len(), 2, "{asked:?}");
+    assert_eq!(
+        asked[1][0]["moves"],
+        serde_json::json!(["e2e4", "e7e5", "g1f3", "b8c6"])
+    );
+    let (review, _) = app
+        .with_window(|_, cx| page.read(cx).finished_review(cx))
+        .expect("the review is kept");
+    assert!(review.complete);
+    let labels = shown(&mut app, &page);
+    assert!(
+        labels.iter().any(|shown| shown == "Practice mistakes"),
+        "{labels:?}"
+    );
+}
+
+fn review_answered_on_the_next_game(
+    cx: &mut gpui_kit::TestAppContext,
+    answer: Result<Option<kchess_contracts::types::StoredReview>, &str>,
+) -> (Option<String>, String, String) {
+    let (mut app, page, _shell, script) = scripted_analysis(cx);
+    script.answer::<calls::ReviewGet>(None);
+    match answer {
+        Ok(stored) => script.answer::<calls::ReviewRequest>(stored),
+        Err(message) => script.fail::<calls::ReviewRequest>(message),
+    };
+    let held = script.hold::<calls::ReviewRequest>();
+    let first = app.with_window(|_, cx| {
+        page.update(cx, |page, cx| {
+            assert!(page.load_pgn("1. e4 e5 2. Nf3 *", cx));
+            page.request_review(cx);
+            let first = page.mainline_key();
+            assert!(page.load_pgn("1. d4 d5 2. c4 *", cx));
+            first
+        })
+    });
+    app.cx().run_until_parked();
+    held.release_one(0);
+    app.cx().run_until_parked();
+    app.with_window(|_, cx| {
+        let page = page.read(cx);
+        (
+            page.review.request_error.as_ref().map(ToString::to_string),
+            page.review.shown.clone(),
+            first,
+        )
+    })
+}
+
+#[gpui_kit::test]
+fn a_failed_review_of_the_game_before_is_not_shown(cx: &mut gpui_kit::TestAppContext) {
+    let (error, _, _) = review_answered_on_the_next_game(cx, Err("Lichess could not be reached"));
+    assert_eq!(error, None);
+}
+
+#[gpui_kit::test]
+fn a_review_of_the_game_before_is_not_shown(cx: &mut gpui_kit::TestAppContext) {
+    let (_, shown, first) = review_answered_on_the_next_game(cx, Ok(None));
+    assert_ne!(shown, first);
 }

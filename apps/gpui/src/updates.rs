@@ -451,19 +451,19 @@ impl Updates {
             return crate::quit::quit_saved(cx);
         }
         self.staged = None;
+        let applied = staged.clone();
         let done = on_runtime(async move {
-            let applied = downloads_root()
+            downloads_root()
                 .and_then(|root| InstallLock::take(&root, &install.path))
-                .and_then(|installing| apply(&staged, &install, &installing, true));
-            applied.map_err(|cause| (cause, staged))
+                .and_then(|installing| apply(&applied, &install, &installing, true))
         });
         self.work = Some(cx.spawn(async move |this, cx| {
-            let done = done.await.unwrap_or_else(|_| {
-                Err((CoreError::new(said::UPDATE_NOT_INSTALLED), PathBuf::new()))
-            });
+            let done = done
+                .await
+                .unwrap_or_else(|_| Err(CoreError::new(said::UPDATE_NOT_INSTALLED)));
             this.update(cx, |this, cx| match done {
                 Ok(()) => cx.quit(),
-                Err((cause, staged)) => {
+                Err(cause) => {
                     log(&format!("install failed: {cause:#}"));
                     if staged.exists() {
                         this.staged = Some(staged);

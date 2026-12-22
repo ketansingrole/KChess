@@ -202,6 +202,11 @@ pub struct Coordinates {
 }
 
 impl Coordinates {
+    #[cfg(test)]
+    pub(crate) fn target_for_test(&self) -> &str {
+        &self.target
+    }
+
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> Coordinates {
         crate::prefs::observe(cx, |prefs| {
             (
