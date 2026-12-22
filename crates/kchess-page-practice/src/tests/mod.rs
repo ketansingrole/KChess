@@ -1,4 +1,5 @@
 mod drills;
+mod endgames;
 mod guess;
 mod repertoire;
 use kchess_ui_nav::link::Link;

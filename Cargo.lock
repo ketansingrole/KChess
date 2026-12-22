@@ -5572,6 +5572,7 @@ dependencies = [
  "kchess-ui-nav",
  "serde_json",
  "shakmaty",
+ "tempfile",
 ]
 
 [[package]]

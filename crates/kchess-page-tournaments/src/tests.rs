@@ -1,3 +1,4 @@
+use gpui_kit::component::WindowExt as _;
 use gpui_kit::test::TestQueryExt as _;
 use gpui_kit::test::TestWindowExt as _;
 use kchess_contracts::calls;
@@ -226,6 +227,18 @@ impl Tournaments {
         self.click_label(label);
         self.press("secondary-a");
         self.type_text(text);
+    }
+
+    fn dialog_open(&mut self) -> bool {
+        self.in_window(|window, cx| window.has_active_dialog(cx))
+    }
+
+    fn notifications(&mut self) -> usize {
+        self.in_window(|window, cx| window.notifications(cx).len())
+    }
+
+    fn after_animations(&mut self) {
+        self.wait(std::time::Duration::from_secs(1));
     }
 
     fn open_event(&mut self, system: &str, id: &str) {
@@ -781,4 +794,89 @@ fn bulk_pairings_refused_ask_to_connect_again(cx: &mut gpui_kit::TestAppContext)
     page.click("tournaments-pairings");
     assert!(page.shows("bulk-reconnect"));
     assert!(!page.shows(("bulk-cancel", 0usize)));
+}
+
+#[gpui_kit::test]
+fn a_team_battles_teams_and_leaders_are_changed(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open_with(cx, &[ACCOUNT], false, |script| {
+        script.fail::<calls::UpdateTeamBattle>("That team does not exist");
+    });
+    page.open_event("arena", BATTLE);
+    page.click("tournament-teams");
+    page.fill_in("Team ids", "kc-club, kc-rivals\nkc-third");
+    page.click(("team-battle", 2usize));
+    assert!(page.dialog_open(), "refused, so still open");
+    page.script
+        .answer::<calls::UpdateTeamBattle>(Reply::Done(true));
+    let read = page.script.count::<calls::Tournament>();
+    page.click(("team-battle", 2usize));
+    page.after_animations();
+    assert!(!page.dialog_open(), "saved, so closed");
+    let sent = page.script.calls::<calls::UpdateTeamBattle>();
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[1][1].as_str(), Some(BATTLE));
+    assert_eq!(sent[1][2], json!(["kc-club", "kc-rivals", "kc-third"]));
+    assert_eq!(sent[1][3], json!(5));
+    assert!(
+        page.script.count::<calls::Tournament>() > read,
+        "read again"
+    );
+}
+
+#[gpui_kit::test]
+fn a_swiss_round_is_scheduled_only_in_the_future(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open_with(cx, &[ACCOUNT], false, |script| {
+        script.answer::<calls::ScheduleSwissRound>(Reply::Done(true));
+    });
+    page.open_event("swiss", SWISS);
+    page.click("tournament-next-round");
+    page.fill_in("Next round starts", "2001-01-01 10:00");
+    assert!(!page.enabled(("next-round", 2usize)), "long past");
+    page.fill_in("Next round starts", "2091-01-01 10:00");
+    page.click(("next-round", 2usize));
+    page.after_animations();
+    assert!(!page.dialog_open(), "scheduled, so closed");
+    let sent = page.script.calls::<calls::ScheduleSwissRound>();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0][1].as_str(), Some(SWISS));
+}
+
+#[gpui_kit::test]
+fn a_swiss_report_is_saved_where_chosen(cx: &mut gpui_kit::TestAppContext) {
+    let folder = tempfile::tempdir().expect("a folder");
+    let chosen = folder.path().join("club.trf");
+    let mut page = open_with(cx, &[ACCOUNT], false, |script| {
+        script.answer::<calls::SwissTrf>("012 Club Swiss".into());
+    });
+    page.open_event("swiss", SWISS);
+    page.click("tournament-trf");
+    let place = chosen.clone();
+    page.app
+        .cx()
+        .simulate_new_path_selection(move |_| Some(place));
+    page.settle();
+    assert_eq!(
+        std::fs::read_to_string(&chosen).expect("the report"),
+        "012 Club Swiss"
+    );
+    assert_eq!(page.notifications(), 1);
+    page.script
+        .fail::<calls::SwissTrf>("Lichess is down for maintenance");
+    page.click("tournament-trf");
+    assert_eq!(page.notifications(), 2, "says why it could not");
+    assert!(page.enabled("tournament-trf"));
+}
+
+#[gpui_kit::test]
+fn an_events_games_are_downloaded_into_a_database(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, &[ACCOUNT], false);
+    page.open_event("arena", BATTLE);
+    assert!(!page.shows("tournament-download"), "nothing played yet");
+    page.open_event("arena", DONE);
+    page.click("tournament-download");
+    assert_eq!(page.script.count::<calls::GameDbTournamentInstall>(), 0);
+    page.click("target-confirm");
+    let sent = page.script.calls::<calls::GameDbTournamentInstall>();
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert!(sent[0].contains(&json!(DONE)));
 }
