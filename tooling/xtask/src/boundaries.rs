@@ -145,7 +145,10 @@ fn too_long(files: &[(String, String)]) -> Vec<String> {
 }
 
 pub(crate) fn is_test_file(path: &str) -> bool {
-    path.contains("/e2e/") || path.contains("/tests/") || path.ends_with("/tests.rs")
+    ["/e2e/", "/tests/", "/page_tests/"]
+        .iter()
+        .any(|dir| path.contains(dir))
+        || path.ends_with("/tests.rs")
 }
 
 pub(crate) fn shipped(text: &str) -> &str {
@@ -301,6 +304,7 @@ fn a_file_with_too_many_shipped_lines_fails_and_its_tests_are_not_counted() {
     let over = format!("{full}fn b() {{}}\n");
     assert_eq!(too_long(&[file(path, &over)]).len(), 1);
     assert!(too_long(&[file("crates/kchess-page-home/src/tests.rs", &over)]).is_empty());
+    assert!(too_long(&[file("crates/kchess-page-watch/src/page_tests/tv.rs", &over)]).is_empty());
     assert!(too_long(&[file(LONGER[0], &over)]).is_empty());
 }
 

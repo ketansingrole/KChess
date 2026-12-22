@@ -53,8 +53,8 @@ fn from_square(uci: &str) -> Option<Square> {
 }
 
 impl AnalysisPage {
-    #[cfg(test)]
-    pub(crate) fn computer_practice_for_test(&self) -> Option<(Vec<String>, Option<Rating>)> {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn computer_practice_for_test(&self) -> Option<(Vec<String>, Option<Rating>)> {
         let practice = &self.computer.as_ref()?.practice;
         let rating = practice.last_move().and_then(|(_, rating)| rating);
         Some((practice.moves().to_vec(), rating))

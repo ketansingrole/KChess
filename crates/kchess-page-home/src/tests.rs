@@ -174,7 +174,9 @@ fn state(home: &mut Home) -> Vec<String> {
 }
 
 fn shows_empty(home: &mut Home) -> bool {
-    let activity = home.read(|page| page.activity()).expect("an activity");
+    let activity = home
+        .read(|page| page.activity.as_ref().map(|(_, view)| view.clone()))
+        .expect("an activity");
     home.read_with(|_, cx| activity.read(cx).shows_empty())
 }
 

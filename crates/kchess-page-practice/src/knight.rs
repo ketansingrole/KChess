@@ -113,13 +113,13 @@ pub struct KnightPaths {
 }
 
 impl KnightPaths {
-    #[cfg(test)]
-    pub(crate) fn knight_for_test(&self) -> &str {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn knight_for_test(&self) -> &str {
         &self.knight
     }
 
-    #[cfg(test)]
-    pub(crate) fn goal_for_test(&self) -> &str {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn goal_for_test(&self) -> &str {
         &self.goal
     }
 

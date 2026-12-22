@@ -138,8 +138,8 @@ pub struct Repertoire {
 }
 
 impl Repertoire {
-    #[cfg(test)]
-    pub(crate) fn drilled_opening(&self) -> Option<&str> {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn drilled_opening(&self) -> Option<&str> {
         let (opening, _) = self.drill_for.as_ref()?;
         opening.as_ref().map(|opening| opening.name.as_str())
     }

@@ -512,11 +512,6 @@ impl HomePage {
         Some(board.read(cx).state().fen.clone())
     }
 
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn activity(&self) -> Option<Entity<lichess::LichessActivity>> {
-        self.activity.as_ref().map(|(_, view)| view.clone())
-    }
-
     pub(crate) fn refresh(&mut self, cx: &mut Context<Self>) {
         crate::accounts::handle(cx).update(cx, |accounts, cx| accounts.refresh(cx));
         if let Some((account, activity)) = &self.activity {

@@ -202,8 +202,8 @@ pub struct Coordinates {
 }
 
 impl Coordinates {
-    #[cfg(test)]
-    pub(crate) fn target_for_test(&self) -> &str {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn target_for_test(&self) -> &str {
         &self.target
     }
 

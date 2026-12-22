@@ -67,8 +67,8 @@ fn last_move_squares(m: Move) -> Option<(Square, Square)> {
     crate::board::last_squares(&UciMove::from_move(m, CastlingMode::Standard).to_string())
 }
 
-#[cfg(test)]
-pub(crate) enum Expected {
+#[cfg(any(test, feature = "test-support"))]
+pub enum Expected {
     Choice { right: usize, count: usize },
     Square(String),
 }
@@ -90,8 +90,8 @@ pub struct Visualise {
 }
 
 impl Visualise {
-    #[cfg(test)]
-    pub(crate) fn expected_for_test(&self) -> Option<Expected> {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn expected_for_test(&self) -> Option<Expected> {
         let round = self.round.as_ref()?;
         Some(match round.answer {
             Answer::Square(square) => Expected::Square(square.to_string()),
@@ -102,8 +102,8 @@ impl Visualise {
         })
     }
 
-    #[cfg(test)]
-    pub(crate) fn asked_for_test(&self) -> u32 {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn asked_for_test(&self) -> u32 {
         self.asked
     }
 

@@ -67,7 +67,7 @@ impl Source {
     }
 }
 
-pub struct LichessActivity {
+pub(crate) struct LichessActivity {
     account: String,
     source: Source,
     profile: LichessUser,
@@ -350,15 +350,6 @@ impl LichessActivity {
             Source::Lichess => &self.account,
             Source::Chesscom(name) => name,
         }
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn summary(&self) -> (SharedString, String, f64) {
-        (
-            self.source.heading().text(),
-            format!("@{}", self.handle()),
-            self.counts()[0],
-        )
     }
 }
 
