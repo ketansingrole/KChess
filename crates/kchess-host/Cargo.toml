@@ -15,7 +15,7 @@ url = "2"
 # The core's configuration crosses to the service as JSON (`config.rs`).
 serde.workspace = true
 # Every HTTP client starts in `http.rs`, with ring as rustls's cryptography and HTTP/2 pings that
-# find a dead connection (ADR 0157).
+# find a dead connection (docs/adr/0157-lichess-asked-one-thing-at-a-time.md).
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 # A private file is written under a random name beside it (`disk::write_private`).

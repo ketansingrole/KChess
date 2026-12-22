@@ -9,7 +9,7 @@ and entry passwords are limited to 100 characters, and an empty search lists the
 
 ## Decision
 The arguments check their text as they are made, so a frontend cannot send what the core would
-refuse (0253, on contract arguments). `TeamJoinMessage` is trimmed and holds 30 to 2,000
+refuse ([0253](0253-contract-arguments-are-parsed-by-their-deserialize.md), on contract arguments). `TeamJoinMessage` is trimmed and holds 30 to 2,000
 characters. `TeamQuery` is trimmed and holds at most 100, and may be empty. `TeamPassword` is kept
 as typed and holds at most 100.
 

@@ -799,12 +799,12 @@ impl PositionExplorer {
             return div()
                 .text_size(font::BODY)
                 .text_color(palette.error)
-                .child(failure.message.clone())
+                .child(text::said(&failure.said))
                 .into_any_element();
         }
         widgets::retry_line(
             "explorer-retry",
-            failure.message.clone(),
+            text::said(&failure.said),
             palette.error,
             cx.listener(|this, _, window, cx| this.lookup(None, true, Some(window), cx)),
         )

@@ -931,7 +931,7 @@ struct Own {
     profile: tempfile::TempDir,
     database: Arc<Database>,
     games: Arc<GameDbService>,
-    _host: Arc<TestHost>,
+    host: Arc<TestHost>,
 }
 
 impl Own {
@@ -947,8 +947,23 @@ impl Own {
             games: Arc::new(GameDbService::new(&config, host.clone())),
             profile,
             database,
-            _host: host,
+            host,
         }
+    }
+
+    fn half_written(&self) -> Vec<String> {
+        std::fs::read_dir(&self.games.inner.dir)
+            .map(|entries| {
+                entries
+                    .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+                    .filter(|name| {
+                        name.ends_with(".partial")
+                            || name.starts_with(".tree-")
+                            || name.starts_with(".deep-")
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     fn keep(&self, quiet: Duration) {
@@ -1725,4 +1740,122 @@ async fn a_deep_search_keeps_the_games_of_a_length_speed_material_structure_and_
         })
         .await;
     assert!(refused.is_err());
+}
+
+#[tokio::test]
+async fn a_cancelled_import_leaves_no_database() {
+    let (profile, files) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (games, host) = service(profile.path());
+    games.hold_imports();
+    let path = source(files.path(), "held.pgn", GAMES.as_bytes());
+    let games = Arc::new(games);
+    let running = {
+        let games = Arc::clone(&games);
+        tokio::spawn(async move {
+            games
+                .import(
+                    path,
+                    PgnPacking::Plain,
+                    None,
+                    None,
+                    DatabaseSource::Imported,
+                )
+                .await
+        })
+    };
+    while host.named("gamedb:progress").is_empty() {
+        tokio::task::yield_now().await;
+    }
+    games.cancel();
+    assert!(running.await.unwrap().is_err());
+    assert_eq!(
+        host.named("gamedb:progress").last().unwrap()["phase"],
+        "cancelled"
+    );
+    let status = games.status().await.unwrap();
+    assert!(status.databases.is_empty() && !status.busy);
+    let left = std::fs::read_dir(profile.path().join("databases"))
+        .unwrap()
+        .count();
+    assert_eq!(left, 0);
+}
+
+#[tokio::test]
+async fn closing_ends_a_rebuild_and_leaves_nothing_half_written() {
+    let own = Own::new(tempfile::tempdir().unwrap()).await;
+    let moves = ["e4", "e5", "Nf3", "Nc6", "Bb5", "a6"];
+    let many: Vec<serde_json::Value> = (0..3_000)
+        .map(|n| synced(&format!("g{n}"), &moves, true))
+        .collect();
+    own.sync(many).await;
+    own.keep(NEVER_QUIET);
+    let mut report = own.games.own_report();
+    let settled = {
+        let games = Arc::clone(&own.games);
+        tokio::spawn(async move { games.settle_own().await })
+    };
+    report.wait_for(|report| report.building).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(60), own.games.close())
+        .await
+        .expect("closing waits for the rebuild to end");
+
+    settled.await.unwrap();
+    assert!(!own.games.own_report().borrow().building);
+    assert_eq!(own.half_written(), Vec::<String>::new());
+    let own = own.reopened().await;
+    own.keep(NEVER_QUIET);
+    own.games.settle_own().await;
+    assert_eq!(own.own().await.unwrap().games, 3_000);
+    assert_eq!(own.half_written(), Vec::<String>::new());
+    own.games.close().await;
+}
+
+#[tokio::test]
+async fn a_rebuild_waits_for_the_import_running() {
+    let own = Own::new(tempfile::tempdir().unwrap()).await;
+    own.keep(NEVER_QUIET);
+
+    own.games.hold_imports();
+    let files = tempfile::tempdir().unwrap();
+    let path = source(files.path(), "held.pgn", GAMES.as_bytes());
+    let importing = {
+        let games = Arc::clone(&own.games);
+        tokio::spawn(async move {
+            games
+                .import(
+                    path,
+                    PgnPacking::Plain,
+                    None,
+                    None,
+                    DatabaseSource::Imported,
+                )
+                .await
+        })
+    };
+    while own.host.named("gamedb:progress").is_empty() {
+        tokio::task::yield_now().await;
+    }
+    own.sync(vec![synced("g1", &["e4", "e5"], true)]).await;
+    let settled = {
+        let games = Arc::clone(&own.games);
+        tokio::spawn(async move { games.settle_own().await })
+    };
+    own.games.cancel();
+    assert!(importing.await.unwrap().is_err());
+    assert_eq!(settled.await.unwrap().rebuilds, 1);
+
+    let events = own.host.events();
+    let ended = events
+        .iter()
+        .position(|(name, body)| name == "gamedb:progress" && body["phase"] == "cancelled")
+        .expect("the import ended");
+    let rebuilt = events
+        .iter()
+        .position(|(name, body)| {
+            name == "profile:changed" && body["areas"] == serde_json::json!(["gameDb"])
+        })
+        .expect("Your games was written");
+    assert!(ended < rebuilt, "{events:?}");
+    assert_eq!(own.own().await.unwrap().games, 1);
+    own.games.close().await;
 }

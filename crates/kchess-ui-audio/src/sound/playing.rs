@@ -269,3 +269,64 @@ impl Session {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_sound_on_bluetooth_turns_the_signal_on_until_a_quiet_spell() {
+        let start = Instant::now();
+        let mut signal = Signal::default();
+        assert_eq!(signal.sound(start, true, || false), Step::TurnOn);
+        let later = start + Duration::from_secs(30);
+        assert_eq!(signal.sound(later, true, || unreachable!()), Step::Keep);
+        assert_eq!(signal.deadline(), Some(later + IDLE));
+        assert_eq!(
+            signal.tick(later + IDLE - Duration::from_secs(1)),
+            Step::Keep
+        );
+        assert_eq!(signal.tick(later + IDLE), Step::TurnOff);
+        assert_eq!(signal.deadline(), None);
+        assert_eq!(signal.sound(later + IDLE * 2, true, || false), Step::TurnOn);
+    }
+
+    #[test]
+    fn media_already_playing_leaves_the_signal_off() {
+        let mut signal = Signal::default();
+        assert_eq!(signal.sound(Instant::now(), true, || true), Step::Keep);
+        assert_eq!(signal.deadline(), None);
+    }
+
+    #[test]
+    fn pause_pressed_turns_the_signal_off() {
+        let now = Instant::now();
+        let mut signal = Signal::default();
+        assert_eq!(signal.pressed(), Step::Keep);
+        assert_eq!(signal.sound(now, true, || false), Step::TurnOn);
+        assert_eq!(signal.pressed(), Step::TurnOff);
+        assert_eq!(signal.deadline(), None);
+
+        assert_eq!(signal.sound(now, true, || true), Step::Keep);
+    }
+
+    #[test]
+    fn an_output_that_is_not_bluetooth_never_has_the_signal() {
+        let now = Instant::now();
+        let mut signal = Signal::default();
+        assert_eq!(signal.sound(now, false, || unreachable!()), Step::Keep);
+        assert_eq!(signal.sound(now, true, || false), Step::TurnOn);
+        assert_eq!(signal.sound(now, false, || unreachable!()), Step::TurnOff);
+        assert_eq!(signal.deadline(), None);
+    }
+
+    #[test]
+    fn an_endpoint_id_names_its_key() {
+        assert_eq!(
+            endpoint_key("{0.0.0.00000000}.{c260f4c5-792f-4684-8af9-c124697a7553}"),
+            Some("{c260f4c5-792f-4684-8af9-c124697a7553}")
+        );
+        assert_eq!(endpoint_key("default"), None);
+        assert_eq!(endpoint_key("{0.0.0.00000000}.{"), None);
+    }
+}

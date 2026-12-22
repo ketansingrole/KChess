@@ -5267,6 +5267,7 @@ dependencies = [
  "kchess-ui-reader",
  "serde_json",
  "shakmaty",
+ "tempfile",
 ]
 
 [[package]]
@@ -5351,6 +5352,7 @@ dependencies = [
  "kchess-ui-nav",
  "serde_json",
  "shakmaty",
+ "tempfile",
 ]
 
 [[package]]
@@ -5367,6 +5369,7 @@ dependencies = [
  "kchess-ui-board",
  "kchess-ui-data",
  "kchess-ui-nav",
+ "serde_json",
  "shakmaty",
 ]
 
@@ -5437,6 +5440,7 @@ dependencies = [
  "kchess-ui-board",
  "kchess-ui-explorer",
  "kchess-ui-nav",
+ "serde_json",
  "shakmaty",
 ]
 
@@ -5568,6 +5572,7 @@ dependencies = [
  "kchess-ui-nav",
  "serde_json",
  "shakmaty",
+ "tempfile",
 ]
 
 [[package]]

@@ -66,8 +66,91 @@ const RULES: [Rule; 4] = [
     },
 ];
 
+const APP_RULES: [Rule; 3] = [
+    Rule {
+        needle: "std::fs",
+        why: "the core owns the profile's files: the app opens only what a person picked, its own \
+          log and the look it starts with, in the files listed in \
+          tooling/xtask/src/boundaries.rs",
+        allowed: &[
+            "apps/gpui/src/bench.rs",
+            "apps/gpui/src/core.rs",
+            "apps/gpui/src/launch.rs",
+            "apps/gpui/src/links.rs",
+            "apps/gpui/src/profile.rs",
+            "apps/gpui/src/updates.rs",
+            "crates/kchess-ui/src/motion.rs",
+            "crates/kchess-ui-app/src/crashes.rs",
+            "crates/kchess-ui-app/src/log.rs",
+            "crates/kchess-ui-app/src/prefs.rs",
+            "crates/kchess-ui-audio/src/voice/capture.rs",
+            "crates/kchess-ui-board/src/export.rs",
+            "crates/kchess-ui-data/src/game_db.rs",
+            "crates/kchess-ui-nav/src/page.rs",
+            "crates/kchess-ui-reader/src/book.rs",
+            "crates/kchess-ui-reader/src/picture/tests/corpus.rs",
+        ],
+    },
+    Rule {
+        needle: "std::net",
+        why: "the core owns networking: the app asks it by `CoreApi` method \
+          (tooling/xtask/src/boundaries.rs)",
+        allowed: &["apps/gpui/src/bench.rs"],
+    },
+    Rule {
+        needle: "std::process::Command",
+        why: "the core runs engines and helpers: the app starts only the desktop's own settings \
+          readers (tooling/xtask/src/boundaries.rs)",
+        allowed: &[
+            "crates/kchess-ui/src/contrast.rs",
+            "crates/kchess-ui/src/motion.rs",
+            "crates/kchess-ui/src/text_scale.rs",
+        ],
+    },
+];
+
+fn names(line: &str, needle: &str) -> bool {
+    if line.contains(needle) {
+        return true;
+    }
+    let Some(module) = needle.strip_prefix("std::") else {
+        return false;
+    };
+    let first = module.split("::").next().unwrap_or(module);
+    line.trim_start()
+        .strip_prefix("use std::{")
+        .is_some_and(|group| {
+            group
+                .split(|c: char| !c.is_alphanumeric() && c != '_')
+                .any(|word| word == first)
+        })
+}
+
+const SHIPPED_LINES: usize = 1_000;
+const LONGER: [&str; 1] = ["crates/kchess-domain/src/said/words.rs"];
+
+fn too_long(files: &[(String, String)]) -> Vec<String> {
+    files
+        .iter()
+        .filter(|(path, _)| !is_test_file(path) && !LONGER.contains(&path.as_str()))
+        .map(|(path, text)| (path, shipped(text).lines().count()))
+        .filter(|(_, lines)| *lines > SHIPPED_LINES)
+        .map(|(path, lines)| {
+            format!(
+                "{path}: {lines} shipped lines, over {SHIPPED_LINES}: move one of its jobs into \
+                 a module of its own (tooling/xtask/src/boundaries.rs)"
+            )
+        })
+        .collect()
+}
+
 pub(crate) fn is_test_file(path: &str) -> bool {
-    path.contains("/e2e/") || path.contains("/tests/") || path.ends_with("/tests.rs")
+    ["/e2e/", "/tests/", "/page_tests/"]
+        .iter()
+        .any(|dir| path.contains(dir))
+        || ["/tests.rs", "/page_tests.rs"]
+            .iter()
+            .any(|file| path.ends_with(file))
 }
 
 pub(crate) fn shipped(text: &str) -> &str {
@@ -90,7 +173,7 @@ fn offences(rule: &Rule, files: &[(String, String)]) -> Vec<String> {
             continue;
         }
         for (index, line) in shipped(text).lines().enumerate() {
-            if line.contains(rule.needle) {
+            if names(line, rule.needle) {
                 found.push(format!(
                     "{path}:{}: names `{}`: {}",
                     index + 1,
@@ -108,9 +191,19 @@ fn check_in(repo: &Path) -> Result {
     for dir in frontends() {
         sources_under(repo, dir, &mut files)?;
     }
+    let mut app_files = Vec::new();
+    for dir in APP_SOURCES {
+        sources_under(repo, dir, &mut app_files)?;
+    }
+    let mut workspace = Vec::new();
+    for dir in ["crates", "apps"] {
+        sources_under(repo, dir, &mut workspace)?;
+    }
     let found: Vec<String> = RULES
         .iter()
         .flat_map(|rule| offences(rule, &files))
+        .chain(APP_RULES.iter().flat_map(|rule| offences(rule, &app_files)))
+        .chain(too_long(&workspace))
         .collect();
     if found.is_empty() {
         Ok(())
@@ -178,6 +271,57 @@ fn a_frontend_that_opens_the_profile_itself_fails() {
     assert_eq!(found.len(), 2, "{found:?}");
     assert!(found[0].starts_with("crates/kchess-ui-app/src/prefs.rs:2: names `kchess_core`"));
     assert!(found[1].starts_with("crates/kchess-page-history/src/list.rs:1: names `rusqlite`"));
+}
+
+#[test]
+fn a_page_that_opens_files_sockets_or_programs_itself_fails() {
+    let page = "crates/kchess-page-home/src/lib.rs";
+    for line in [
+        "let text = std::fs::read(path);",
+        "use std::{env, fs};",
+        "std::net::TcpStream::connect(host);",
+        "std::process::Command::new(\"stockfish\");",
+    ] {
+        let files = [file(page, line)];
+        let found: Vec<String> = APP_RULES
+            .iter()
+            .flat_map(|rule| offences(rule, &files))
+            .collect();
+        assert_eq!(found.len(), 1, "{line}: {found:?}");
+    }
+    let harmless = [file(page, "use std::{collections::HashMap, sync::Arc};")];
+    assert!(
+        APP_RULES
+            .iter()
+            .all(|rule| offences(rule, &harmless).is_empty())
+    );
+}
+
+#[test]
+fn a_file_with_too_many_shipped_lines_fails_and_its_tests_are_not_counted() {
+    let path = "crates/kchess-page-home/src/lib.rs";
+    let full = "fn a() {}\n".repeat(SHIPPED_LINES);
+    let tested = format!("{full}#[cfg(test)]\nmod tests {{\n{full}}}\n");
+    assert!(too_long(&[file(path, &tested)]).is_empty());
+    let over = format!("{full}fn b() {{}}\n");
+    assert_eq!(too_long(&[file(path, &over)]).len(), 1);
+    assert!(too_long(&[file("crates/kchess-page-home/src/tests.rs", &over)]).is_empty());
+    assert!(too_long(&[file("crates/kchess-page-watch/src/page_tests/tv.rs", &over)]).is_empty());
+    assert!(too_long(&[file(LONGER[0], &over)]).is_empty());
+}
+
+#[test]
+fn every_file_a_rule_allows_still_needs_it() {
+    for rule in &APP_RULES {
+        for path in rule.allowed {
+            let text = std::fs::read_to_string(root().join(path)).expect(path);
+            assert!(
+                shipped(&text).lines().any(|line| names(line, rule.needle)),
+                "{path} no longer names `{}`: take it off the list",
+                rule.needle
+            );
+        }
+    }
 }
 
 #[test]

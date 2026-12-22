@@ -755,7 +755,11 @@ pub(crate) fn amend(entry: Entry, update: VoiceUpdateFields, cx: &App) {
 
 #[cfg(test)]
 mod tests {
+    use super::ErrorKind;
+    use super::handle;
+    use super::progress_of;
     use super::{heard_of, model};
+    use kchess_contracts::CoreError;
 
     use serde_json::json;
 
@@ -784,5 +788,117 @@ mod tests {
         .unwrap();
         assert!(noise.text.is_empty() && noise.unclear);
         assert!(heard_of(&utterance(json!({ "text": " ", "words": [] }))).is_none());
+    }
+
+    fn started(cx: &mut gpui_kit::TestAppContext) -> kchess_ui_app::tests::TestCore {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            let core = kchess_ui_app::tests::start_core(cx);
+            kchess_ui_app::settings::init_for_tests(cx);
+            super::init(cx);
+            core
+        })
+    }
+
+    #[gpui_kit::test]
+    fn the_microphone_opens_without_freezing_the_windows(cx: &mut gpui_kit::TestAppContext) {
+        let _core = started(cx);
+        let (opening, answer) = super::capture::Opening::pending();
+        let voice = cx.update(|cx| handle(cx));
+        let waiting = cx.update(|cx| {
+            voice.update(cx, |voice, cx| {
+                voice.owner = Some(1);
+                voice.ready = true;
+                voice.state = super::State::Loading;
+                let began = std::time::Instant::now();
+                voice.adopt_microphone(opening, cx);
+                (began.elapsed(), voice.capture.is_some(), voice.state)
+            })
+        });
+        assert!(
+            waiting.0 < std::time::Duration::from_secs(1),
+            "waited {:?}",
+            waiting.0
+        );
+        assert_eq!((waiting.1, waiting.2), (false, super::State::Loading));
+        answer.send(Ok((16_000., "Headset".into()))).unwrap();
+        cx.run_until_parked();
+        let opened = cx.update(|cx| voice.read(cx).capture.as_ref().map(|c| c.device.clone()));
+        assert_eq!(opened.as_deref(), Some("Headset"));
+    }
+
+    #[gpui_kit::test]
+    fn a_failed_start_says_only_what_the_core_said(cx: &mut gpui_kit::TestAppContext) {
+        let _core = started(cx);
+        let message = "Voice input isn’t available in this build.";
+        let error = cx.update(|cx| {
+            let voice = handle(cx);
+            voice.update(cx, |voice, cx| {
+                voice.owner = Some(1);
+                let epoch = voice.epoch;
+                voice.answered(
+                    epoch,
+                    Err(CoreError::new(kchess_contracts::said::Said::data(message))),
+                    cx,
+                );
+                voice.error.clone()
+            })
+        });
+        assert_eq!(error, Some((message.to_string(), ErrorKind::Model)));
+    }
+
+    #[gpui_kit::test]
+    fn a_reconnect_while_voice_opens_keeps_the_opening(cx: &mut gpui_kit::TestAppContext) {
+        let _core = started(cx);
+        let (before, after) = cx.update(|cx| {
+            handle(cx).update(cx, |voice, cx| {
+                voice.owner = Some(1);
+                voice.state = super::State::Loading;
+                let before = voice.epoch;
+                voice.reset(cx);
+                (before, voice.epoch)
+            })
+        });
+        assert_eq!(after, before);
+    }
+
+    #[test]
+    fn only_the_model_s_progress_reaches_its_listener() {
+        use crate::core::CoreEvent;
+        let report = model::Progress {
+            phase: model::Phase::Downloading,
+            received: 3,
+            total: Some(9),
+        };
+        assert_eq!(
+            progress_of(&CoreEvent::VoiceModelProgress(report.clone())),
+            Some(report)
+        );
+        let puzzles = kchess_contracts::types::PuzzleDbProgress {
+            phase: kchess_contracts::types::PuzzleDbPhase::Downloading,
+            received: 3,
+            kept: 0,
+            total: Some(9),
+            message: None,
+        };
+        assert_eq!(progress_of(&CoreEvent::PuzzleDbProgress(puzzles)), None);
+    }
+
+    #[gpui_kit::test]
+    fn turning_voice_on_starts_preparing_it(cx: &mut gpui_kit::TestAppContext) {
+        cx.executor().allow_parking();
+        let _core = started(cx);
+        let (loading, preparing) = cx.update(|cx| {
+            handle(cx).update(cx, |voice, cx| {
+                let owner = voice.new_owner();
+                voice.enable(owner, Vec::new(), true, false, cx);
+                (
+                    matches!(voice.state, super::State::Loading),
+                    voice.preparing.clone(),
+                )
+            })
+        });
+        assert!(loading);
+        assert_eq!(preparing, "Preparing voice input…");
     }
 }

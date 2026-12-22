@@ -24,6 +24,7 @@ async fn a_live_games_calls_reach_lichess_until_it_is_left() {
         ),
         ("GET", "/api/game/AbCd1234/chat") => Reply::Json(200, json!({ "lines": [] }).to_string()),
         ("POST", _) => Reply::Json(200, json!({ "ok": true }).to_string()),
+        ("GET", "/api/challenge") => crate::fixtures::no_challenges(),
         _ => Reply::Hang,
     })
     .await;
@@ -208,6 +209,7 @@ async fn two_windows_moving_from_one_position_send_one_move() {
             held.clone(),
             Box::new(Reply::Json(200, json!({ "ok": true }).to_string())),
         ),
+        ("GET", "/api/challenge") => crate::fixtures::no_challenges(),
         _ => Reply::Hang,
     })
     .await;
@@ -258,6 +260,7 @@ async fn a_move_whose_answer_is_lost_is_not_sent_again() {
         ("POST", "/api/board/game/AbCd1234/move/e2e4") => {
             Reply::Script(vec![kchess_testkit::loopback::Step::Close])
         }
+        ("GET", "/api/challenge") => crate::fixtures::no_challenges(),
         _ => Reply::Hang,
     })
     .await;
@@ -312,6 +315,7 @@ async fn a_move_made_on_a_board_lichess_has_moved_past_is_refused() {
             Reply::Json(400, json!({"error":"Illegal move"}).to_string())
         }
         ("POST", _) => Reply::Json(200, json!({ "ok": true }).to_string()),
+        ("GET", "/api/challenge") => crate::fixtures::no_challenges(),
         _ => Reply::Hang,
     })
     .await;
@@ -509,6 +513,7 @@ async fn a_game_left_says_nothing_more_from_its_old_stream() {
             json!({ "nowPlaying": [{ "gameId": "AbCd1234", "speed": "rapid" }] }).to_string(),
         ),
         ("POST", _) => Reply::Json(200, json!({ "ok": true }).to_string()),
+        ("GET", "/api/challenge") => crate::fixtures::no_challenges(),
         _ => Reply::Hang,
     })
     .await;
@@ -745,6 +750,7 @@ async fn the_core_follows_the_game_as_a_window_reading_the_same_stream_does() {
             json!({ "nowPlaying": [{ "gameId": "AbCd1234", "speed": "rapid" }] }).to_string(),
         ),
         ("POST", _) => Reply::Json(200, json!({ "ok": true }).to_string()),
+        ("GET", "/api/challenge") => crate::fixtures::no_challenges(),
         _ => Reply::Hang,
     })
     .await;

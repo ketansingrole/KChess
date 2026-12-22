@@ -26,7 +26,7 @@ compared under different loads.
 - With `live [--user <name>] [--runs 5]` it asks lichess.org itself (public endpoints, no
   sign-in), so the result is Lichess's own compression over the network the machine is on. It
   waits `LICHESS_PAUSE_BETWEEN_REQUESTS` between requests, because Lichess asks API clients to
-  make one request at a time (see 0157).
+  make one request at a time (see [0157](0157-lichess-asked-one-thing-at-a-time.md)).
 - The two clients alternate run by run, the after client first on odd runs
   (`before_first_on_even_runs`), so a change in load falls on both.
 

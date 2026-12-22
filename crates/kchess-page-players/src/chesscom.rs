@@ -229,3 +229,53 @@ impl PlayersPage {
             .child(detail_rows(rows, palette))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::played_speeds;
+    use kchess_contracts::types::ChesscomPlayer;
+    use kchess_contracts::types::ChesscomRating;
+    use kchess_contracts::types::ChesscomSpeed;
+
+    fn rating(speed: ChesscomSpeed, games: i64) -> ChesscomRating {
+        ChesscomRating {
+            speed,
+            rating: 1500,
+            deviation: None,
+            rated_at: None,
+            best: None,
+            best_at: None,
+            win: games,
+            draw: 0,
+            loss: 0,
+        }
+    }
+
+    #[test]
+    fn speeds_come_most_played_first() {
+        let player = ChesscomPlayer {
+            username: "p".into(),
+            title: None,
+            name: None,
+            joined_at: None,
+            seen_at: None,
+            ratings: vec![
+                rating(ChesscomSpeed::Bullet, 3),
+                rating(ChesscomSpeed::Rapid, 40),
+                rating(ChesscomSpeed::Daily, 7),
+            ],
+        };
+        let speeds: Vec<_> = played_speeds(&player)
+            .into_iter()
+            .map(|rating| rating.speed)
+            .collect();
+        assert_eq!(
+            speeds,
+            [
+                ChesscomSpeed::Rapid,
+                ChesscomSpeed::Daily,
+                ChesscomSpeed::Bullet
+            ]
+        );
+    }
+}

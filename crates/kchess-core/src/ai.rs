@@ -624,6 +624,21 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_renewal_finishes_after_its_caller_went_away() {
+        let ai = Ai::new(Some("http://127.0.0.1:9".into()), CancellationToken::new()).unwrap();
+        let (answer, answered) = tokio::sync::oneshot::channel::<&str>();
+        let (save, mut saved) = tokio::sync::mpsc::channel(1);
+        let renewing = ai.renew(async move {
+            save.send(answered.await.unwrap()).await.unwrap();
+        });
+        drop(renewing);
+        answer.send("refresh-2").unwrap();
+        assert_eq!(saved.recv().await, Some("refresh-2"));
+        ai.close_renewals();
+        ai.renewals.wait().await;
+    }
+
+    #[tokio::test]
     async fn a_request_sends_what_the_plan_requires() {
         let body = "data: {\"type\":\"response.output_text.delta\",\"delta\":\"Ok\"}\n\ndata: {\"type\":\"response.completed\"}\n\n";
         let served =

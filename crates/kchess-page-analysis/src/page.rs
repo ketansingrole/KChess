@@ -204,3 +204,50 @@ impl PageView for AnalysisPage {
         super::new_board(window, cx);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Action;
+    use super::StudyAction;
+    use kchess_ui_nav::page::PageAction as _;
+
+    #[test]
+    fn removing_a_lichess_study_forgets_only_its_offline_copy() {
+        let local = Action::Study(StudyAction::Remove, false).info();
+        let cloud = Action::Study(StudyAction::Remove, true).info();
+        assert_eq!(local.label, "Delete study");
+        assert_eq!(cloud.label, "Remove offline copy");
+        assert_eq!(local.id, cloud.id);
+    }
+
+    #[test]
+    fn every_study_action_has_an_id_of_its_own() {
+        use StudyAction::*;
+        let all = [
+            SaveAsStudy,
+            SaveToDatabase,
+            SaveChanges,
+            Details,
+            SaveCopy,
+            Close,
+            Remove,
+            AddChapter,
+            RenameChapter,
+            DuplicateChapter,
+            MoveChapterUp,
+            MoveChapterDown,
+            RemoveChapter,
+            RemoveCloudChapter,
+            PreviousChapter,
+            NextChapter,
+        ];
+        let mut ids: Vec<String> = all
+            .iter()
+            .map(|action| Action::Study(*action, false).info().id.to_string())
+            .collect();
+        assert!(ids.iter().all(|id| id.starts_with("study:")));
+        ids.sort();
+        ids.dedup();
+        assert_eq!(ids.len(), all.len());
+    }
+}

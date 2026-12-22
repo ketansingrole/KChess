@@ -104,7 +104,11 @@ pub fn follow(link: Link, window: &mut Window, cx: &mut App) {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::Link;
+    use crate::page::Page;
+    use kchess_domain::variant::Setup;
+    use kchess_domain::variant::Variant;
+    use shakmaty::Color;
 
     #[test]
     fn a_game_is_guessed_as_its_winner_and_as_white_after_a_draw() {
@@ -115,5 +119,62 @@ mod tests {
         assert_eq!(side(Some(Color::Black)), Some(Color::Black));
         assert_eq!(side(Some(Color::White)), Some(Color::White));
         assert_eq!(side(None), Some(Color::White));
+    }
+
+    #[test]
+    fn each_link_names_the_page_that_shows_it() {
+        let setup = Setup {
+            variant: Variant::Standard,
+            fen: "8/8/8/8/8/8/8/K6k w - - 0 1".into(),
+        };
+        for (link, page) in [
+            (
+                Link::EditPosition {
+                    setup: setup.clone(),
+                    orientation: Color::Black,
+                },
+                Page::Editor,
+            ),
+            (Link::GamesAt(setup.fen.clone()), Page::Database),
+            (Link::ManageDatabases, Page::Database),
+            (Link::PlayComputerFrom(setup.clone()), Page::Computer),
+            (Link::PlayFriendFrom(setup), Page::Local),
+            (Link::Challenge("abcdEFGH".into()), Page::Online),
+            (Link::ChallengePlayer("alice".into()), Page::Online),
+            (Link::WatchPlayer("alice".into()), Page::Watch),
+            (Link::OnlineGame("abcdEFGH".into()), Page::Online),
+            (Link::WatchGame("abcdEFGH".into()), Page::Watch),
+            (Link::Mistakes, Page::Practice),
+            (
+                Link::Tournament {
+                    system: kchess_contracts::types::TournamentSystem::Swiss,
+                    id: "abcdEFGH".into(),
+                },
+                Page::Tournaments,
+            ),
+            (Link::TournamentById("abcdEFGH".into()), Page::Tournaments),
+            (Link::YourEndgames(Vec::new()), Page::Practice),
+            (
+                Link::TrainOpening(kchess_contracts::types::OpeningChoice {
+                    name: "Sicilian Defense".into(),
+                    moves: vec!["e2e4".into(), "c7c5".into()],
+                }),
+                Page::Practice,
+            ),
+            (
+                Link::OpeningPuzzles("Sicilian Defense".into()),
+                Page::Puzzles,
+            ),
+            (
+                Link::GamesWithStructure {
+                    database: "own".into(),
+                    player: "alice".into(),
+                    structure: kchess_contracts::types::GameDbStructure::Stonewall,
+                },
+                Page::Database,
+            ),
+        ] {
+            assert_eq!(link.page(), page, "{link:?}");
+        }
     }
 }

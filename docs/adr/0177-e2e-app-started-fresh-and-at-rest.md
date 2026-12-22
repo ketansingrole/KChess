@@ -18,7 +18,7 @@ leave the machine or depend on the machine running it:
 - `#[gpui_kit::test]` drains the shared scheduler after the test, which runs the tasks of an app
   a test restarted, so that app must stay alive until the test's thread ends.
 - Tests run side by side in one process, so a switch set for the process would be every test's
-  (0157).
+  ([0157](0157-tests-pass-their-switches-in.md)).
 
 ## Decision
 `use_layout` gives each app its own `Layout` of switches: the scripted engine (`kchess-fake-uci` in

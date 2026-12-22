@@ -1,14 +1,14 @@
 # 0216. Performance budgets, held on CI, and a real window at 200%
 
 Status: Accepted, 2026-12-10. Extends the launch budgets of 0083 and the smallest window of 0081
-and 0210.
+and [0210](0210-linux-window-keeps-its-smallest-size.md).
 
 ## Context
 ADR 0083 set launch budgets for `cargo xtask bench --budgets`: 500 ms to the first window, 2 s to
 a ready Workspace and 50 ms from a move to its frame. Nothing held them: the frame benchmark needs
 a window that draws, CI's runners were said to draw none, and the headless timing CI runs on every
 platform (`e2e::perf::launch_and_a_move_on_this_platform`) gated nothing. Switching pages had no
-budget at all. The smallest window (0081, 0210) was tested headless only: a window manager, not
+budget at all. The smallest window (0081, [0210](0210-linux-window-keeps-its-smallest-size.md)) was tested headless only: a window manager, not
 GPUI, enforces a window's size hints on Linux, so the headless test could not show the hints
 reach a real one.
 

@@ -815,3 +815,176 @@ impl Render for Mistakes {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::MistakeGame;
+    use super::judgment_counts;
+    use super::title;
+    use serde_json::Value;
+    use serde_json::json;
+
+    #[gpui_kit::test]
+    fn a_load_that_works_clears_an_earlier_failure(cx: &mut gpui_kit::TestAppContext) {
+        use gpui_kit::AppContext as _;
+        let mut app = kchess_ui_board::testing::Started::new(cx);
+        let page = app.with_window(|window, cx| {
+            let page = cx.new(|cx| super::Mistakes::new(window, cx));
+            page.update(cx, |page, cx| {
+                page.loading.show_error(kchess_contracts::said::Said::data(
+                    "The library could not be read",
+                ));
+                page.shown(cx);
+            });
+            page
+        });
+        app.wait_for("the overview to load", |_, cx| {
+            !page.read(cx).loading.busy()
+        });
+        let error = app.with_window(|_, cx| page.read(cx).loading.error());
+        assert_eq!(error, None);
+    }
+
+    fn drill() -> kchess_contracts::types::Drill {
+        serde_json::from_value(json!({
+            "id": "k:1", "fen": "", "solution": [], "judgment": "mistake",
+            "dueAt": 0, "streak": 0, "attempts": 0,
+        }))
+        .expect("a drill")
+    }
+
+    #[gpui_kit::test]
+    fn no_mistakes_yet_is_said_only_when_none_are_saved_or_coming(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        use gpui_kit::AppContext as _;
+        let mut app = kchess_ui_board::testing::Started::new(cx);
+        let page = app.with_window(|window, cx| cx.new(|cx| super::Mistakes::new(window, cx)));
+        app.with_window(|_, cx| {
+            page.update(cx, |page, _| {
+                page.loading.stop();
+                assert!(page.nothing_saved(), "idle and empty");
+                page.loading.start();
+                assert!(!page.nothing_saved(), "busy and empty");
+                page.items = vec![drill()];
+                assert!(!page.nothing_saved(), "busy with a drill");
+                page.loading.stop();
+                assert!(!page.nothing_saved(), "idle with a drill");
+            })
+        });
+    }
+
+    #[gpui_kit::test]
+    fn one_kind_of_tactic_is_practised_alone_once_its_drills_arrive(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        use gpui_kit::AppContext as _;
+        use kchess_contracts::types::MissedTactic;
+        let mut app = kchess_ui_board::testing::Started::new(cx);
+        let page = app.with_window(|window, cx| cx.new(|cx| super::Mistakes::new(window, cx)));
+        app.wait_for("the first load", |_, cx| !page.read(cx).loading.busy());
+        let start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+        let drill = |id: &str, tactic: Option<&str>| serde_json::json!({ "id": id, "fen": start, "solution": ["e2e4"], "tactic": tactic });
+        app.with_window(|_, cx| {
+            page.update(cx, |page, cx| {
+                page.tactic = Some(MissedTactic::MissedFork);
+                page.start_tactic = true;
+                page.seed(vec![drill("hung:1", Some("hanging"))], cx);
+                page.start_pending(cx);
+                assert_eq!(page.current, None, "none of the kind yet: still waiting");
+                page.seed(
+                    vec![
+                        drill("hung:1", Some("hanging")),
+                        drill("fork:3", Some("missedFork")),
+                        drill("plain:5", None),
+                    ],
+                    cx,
+                );
+                page.start_pending(cx);
+                assert_eq!(page.current.as_deref(), Some("fork:3"));
+                assert_eq!(
+                    (page.due().len(), page.heading()),
+                    (1, "Forks missed".to_string())
+                );
+
+                page.practise_all(cx);
+                assert_eq!(
+                    (page.due().len(), page.heading()),
+                    (3, "Practice your mistakes".to_string())
+                );
+            })
+        });
+    }
+
+    #[gpui_kit::test]
+    fn a_load_redraws_the_overview_when_it_answers(cx: &mut gpui_kit::TestAppContext) {
+        use gpui_kit::AppContext as _;
+        let mut app = kchess_ui_board::testing::Started::new(cx);
+        let page = app.with_window(|window, cx| cx.new(|cx| super::Mistakes::new(window, cx)));
+        app.wait_for("the first load", |_, cx| !page.read(cx).loading.busy());
+        let redraws = std::rc::Rc::new(std::cell::Cell::new(0));
+        let _watch = app.with_window(|_, cx| {
+            let redraws = redraws.clone();
+            cx.observe(&page, move |page, cx| {
+                if !page.read(cx).loading.busy() {
+                    redraws.set(redraws.get() + 1);
+                }
+            })
+        });
+        app.with_window(|_, cx| page.update(cx, |page, cx| page.shown(cx)));
+        app.wait_for("the load", |_, cx| !page.read(cx).loading.busy());
+        assert!(redraws.get() > 0, "the answer redraws the overview");
+    }
+
+    #[gpui_kit::test]
+    fn an_answered_drill_clears_an_earlier_failure(cx: &mut gpui_kit::TestAppContext) {
+        use gpui_kit::AppContext as _;
+        let mut app = kchess_ui_board::testing::Started::new(cx);
+        let page = app.with_window(|window, cx| cx.new(|cx| super::Mistakes::new(window, cx)));
+        app.wait_for("the first load", |_, cx| !page.read(cx).loading.busy());
+        app.with_window(|_, cx| {
+            page.update(cx, |page, cx| {
+                page.loading
+                    .show_error(kchess_contracts::said::Said::data("Saving failed"));
+                page.answered("nope:1", true, cx)
+            })
+        });
+        app.wait_for("the failure cleared", |_, cx| {
+            page.read(cx).loading.error().is_none()
+        });
+    }
+
+    #[test]
+    fn a_game_is_named_by_your_opponent() {
+        let game = |value: Value| -> MistakeGame {
+            let mut game = json!({ "key": "k", "fen": "", "moves": [], "playedAt": 0 });
+            game.as_object_mut()
+                .expect("an object")
+                .extend(value.as_object().cloned().unwrap_or_default());
+            serde_json::from_value(game).expect("a game")
+        };
+        let played = game(json!({ "white": "You", "black": "Stockfish", "player": "white" }));
+        assert_eq!(title(&played), "vs Stockfish");
+        assert_eq!(title(&game(json!({ "player": "black" }))), "You as Black");
+        assert_eq!(title(&game(json!({ "white": "A", "black": "B" }))), "A – B");
+        assert_eq!(title(&game(json!({}))), "Analysis board game");
+    }
+
+    #[test]
+    fn counts_read_worst_first() {
+        let drill = |judgment: &str| -> kchess_contracts::types::Drill {
+            serde_json::from_value(json!({
+                "id": "k:1", "fen": "", "solution": [], "judgment": judgment,
+                "dueAt": 0, "streak": 0, "attempts": 0,
+            }))
+            .expect("a drill")
+        };
+        let items = [drill("mistake"), drill("blunder"), drill("blunder")];
+        let items: Vec<_> = items.iter().collect();
+        let counts: Vec<String> = judgment_counts(&items)
+            .into_iter()
+            .map(|(_, text)| text)
+            .collect();
+        assert_eq!(counts, ["2 blunders", "1 mistake"]);
+    }
+}

@@ -284,6 +284,10 @@ fn page_window<V: Render>(
 }
 
 impl<V: PageView> PageWindow<V> {
+    pub fn step_back(&mut self) {
+        self.on_page(|page, window, cx| page.step(-1, window, cx));
+    }
+
     pub fn open(
         mut app: Started,
         script: kchess_ui_app::scripted::Script,

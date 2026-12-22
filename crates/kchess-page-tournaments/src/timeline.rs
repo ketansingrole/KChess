@@ -625,7 +625,14 @@ fn schedule_canvas(
 
 #[cfg(test)]
 mod tests {
+    use super::Category;
+    use super::category_of;
+    use super::range;
+    use super::rows;
     use super::visible_span;
+    use kchess_contracts::types::TournamentSummary;
+    use serde_json::Value;
+    use serde_json::json;
 
     #[test]
     fn schedule_content_fits_between_both_viewport_edges() {
@@ -633,5 +640,71 @@ mod tests {
         assert_eq!(visible_span(380., 520., 100., 300.), (0., 20.));
         assert_eq!(visible_span(0., 520., 100., 300.), (100., 300.));
         assert_eq!(visible_span(0., 90., 100., 300.), (90., 0.));
+    }
+
+    fn arena(fields: Value) -> TournamentSummary {
+        let mut arena = json!({
+            "id": "a", "system": "arena", "name": "Hourly", "status": "created",
+            "variant": "standard", "variantName": "Standard", "rated": true,
+            "clock": { "limit": 180, "increment": 0 }, "nbPlayers": 0, "startsAt": 0,
+            "playable": true,
+        });
+        for (key, value) in fields.as_object().expect("fields") {
+            arena[key] = value.clone();
+        }
+        serde_json::from_value(arena).expect("an arena")
+    }
+
+    const HOUR: f64 = 3_600_000.;
+
+    #[test]
+    fn arenas_are_coloured_by_kind() {
+        assert_eq!(
+            category_of(&arena(json!({ "perf": "blitz", "freq": "hourly" }))),
+            Category::Standard
+        );
+        assert_eq!(
+            category_of(&arena(json!({ "perf": "blitz", "freq": "weekly" }))),
+            Category::Special
+        );
+        assert_eq!(
+            category_of(&arena(json!({ "perf": "blitz", "maxRating": 1700 }))),
+            Category::Capped
+        );
+        assert_eq!(
+            category_of(&arena(json!({ "perf": "atomic" }))),
+            Category::Variant
+        );
+    }
+
+    #[test]
+    fn a_series_keeps_its_row_and_overlaps_get_another() {
+        let now = 100. * HOUR;
+        let at = |id: &str, perf: &str, start: f64| {
+            arena(
+                json!({ "id": id, "perf": perf, "startsAt": (now + start * HOUR) as i64, "minutes": 60 }),
+            )
+        };
+        let arenas = [
+            at("b1", "blitz", 0.),
+            at("u1", "bullet", 0.),
+            at("b2", "blitz", 1.),
+            at("v1", "atomic", 0.),
+        ];
+        let lanes = rows(&arenas, range(&arenas, now));
+        let ids: Vec<Vec<&str>> = lanes
+            .iter()
+            .map(|lane| lane.iter().map(|a| a.id.as_str()).collect())
+            .collect();
+
+        assert_eq!(ids, vec![vec!["u1"], vec!["b1", "b2"], vec!["v1"]]);
+    }
+
+    #[test]
+    fn the_schedule_spans_an_hour_back_to_at_least_three_ahead() {
+        let now = 100. * HOUR + 7. * 60_000.;
+        let (start, end) = range(&[], now);
+        assert!(start <= now - HOUR && start > now - HOUR - 10. * 60_000.);
+        assert!(end >= now + 3. * HOUR);
     }
 }

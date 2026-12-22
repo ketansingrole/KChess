@@ -1,3 +1,4 @@
+use kchess_contracts::types::LichessPreferences;
 use std::sync::{Arc, Mutex};
 
 use kchess_contracts::calls;
@@ -133,4 +134,89 @@ fn chesscom_players_are_added_and_removed(cx: &mut gpui_kit::TestAppContext) {
     settings.confirm("Remove");
     assert_eq!(settings.script.count::<calls::RemoveChesscomAccount>(), 1);
     assert!(!settings.shows("chesscom-remove-hikaru"));
+}
+
+#[gpui_kit::test]
+fn a_failed_sign_in_says_why(cx: &mut gpui_kit::TestAppContext) {
+    let mut settings = open_with(cx, |script| {
+        script.fail::<calls::ConnectLichess>("The browser was closed.");
+    });
+    settings.show(Section::Accounts);
+    let before = settings.notifications();
+    settings.click("accounts-connect");
+    assert_eq!(settings.notifications(), before + 1);
+    assert!(settings.enabled("accounts-connect"));
+    assert_eq!(
+        settings.label("accounts-connect").as_deref(),
+        Some("Connect my account")
+    );
+}
+
+#[gpui_kit::test]
+fn lichess_settings_are_applied_once_confirmed(cx: &mut gpui_kit::TestAppContext) {
+    let mut settings = with_alice(cx, |script| {
+        script.answer::<calls::AccountPreferences>(Reply::Done(LichessPreferences {
+            board_theme: Some("blue".into()),
+            zen: Some(1),
+            ..LichessPreferences::default()
+        }));
+    });
+    let before = settings.settings().frontend;
+    assert_ne!(before.board_theme, "blue");
+    settings.click("account-prefs-alice");
+    assert!(settings.asking());
+    settings.cancel();
+    assert_eq!(settings.settings().frontend, before);
+    settings.click("account-prefs-alice");
+    settings.confirm("Apply");
+    let after = settings.settings().frontend;
+    assert_eq!(after.board_theme, "blue");
+    assert!(after.zen_mode);
+
+    let notes = settings.notifications();
+    settings.click("account-prefs-alice");
+    assert!(!settings.asking());
+    assert_eq!(settings.notifications(), notes + 1, "already match Lichess");
+}
+
+#[gpui_kit::test]
+fn reading_lichess_settings_without_permission_asks_to_reconnect(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut settings = with_alice(cx, |script| {
+        script.answer::<calls::AccountPreferences>(Reply::NeedsReconnect);
+    });
+    let before = settings.settings();
+    let notes = settings.notifications();
+    settings.click("account-prefs-alice");
+    assert!(!settings.asking());
+    assert_eq!(settings.notifications(), notes + 1);
+    assert_eq!(settings.settings(), before);
+}
+
+#[gpui_kit::test]
+fn kid_mode_turns_on_on_lichess(cx: &mut gpui_kit::TestAppContext) {
+    let mut settings = with_alice(cx, |script| {
+        script.answer::<calls::SetAccountKid>(Reply::Done(true));
+    });
+    assert_eq!(settings.checked("account-kid-alice"), Some(false));
+    settings.click("account-kid-alice");
+    let calls = settings.script.calls::<calls::SetAccountKid>();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(settings.checked("account-kid-alice"), Some(true));
+}
+
+#[gpui_kit::test]
+fn the_account_playing_online_is_chosen(cx: &mut gpui_kit::TestAppContext) {
+    let accounts = Arc::new(Mutex::new(vec![
+        account("alice", true),
+        account("bob", true),
+    ]));
+    let mut settings = open_with(cx, |script| accounts_core(script, &accounts));
+    settings.show(Section::Accounts);
+    assert!(!settings.shows("account-activate-alice"), "alice plays");
+    assert!(settings.shows("account-activate-bob"));
+    settings.click("account-activate-bob");
+    assert!(settings.shows("account-activate-alice"));
+    assert!(!settings.shows("account-activate-bob"), "bob plays");
 }

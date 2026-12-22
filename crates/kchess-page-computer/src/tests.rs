@@ -1,3 +1,7 @@
+use super::Action;
+use super::Engine;
+use gpui_kit::test::TestQueryExt as _;
+use kchess_ui_board::live_game::Pause;
 use std::time::Duration;
 
 use gpui_kit::test::TestWindowExt as _;
@@ -96,6 +100,10 @@ impl Computer {
 
     fn saved(&mut self) {
         self.wait(kchess_ui_board::game::session::SAVE_DELAY + Duration::from_millis(1));
+    }
+
+    fn act(&mut self, action: Action) {
+        self.on_page(|page, window, cx| page.act(action, window, cx));
     }
 }
 
@@ -357,4 +365,535 @@ fn an_opening_lookup_for_a_game_given_up_starts_no_search(cx: &mut gpui_kit::Tes
         0,
         "nobody waits for a move in the game given up"
     );
+}
+
+const CHESS960: &str = "1rk4r/pppppppp/8/8/8/8/PPPPPPPP/1RK4R w HBhb - 0 1";
+
+#[gpui_kit::test]
+fn a_new_game_is_played_at_the_level_and_side_asked(cx: &mut gpui_kit::TestAppContext) {
+    let mut computer = open(cx);
+    let level = computer.read(|page| page.levels.last().copied().expect("a level"));
+    computer.in_window(|window, cx| {
+        super::play_level(level, super::ColorChoice::Black, window, cx);
+    });
+    computer.app.cx().run_until_parked();
+    assert_eq!(computer.moves(), ["e4"]);
+    assert_eq!(computer.read(|page| page.user_color()), Color::Black);
+    assert_eq!(computer.read(|page| page.game().level()), level);
+    let asked = computer.script.calls::<calls::BestMove>();
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert_eq!(asked[0][1].as_str(), Some(level.as_str()), "{asked:?}");
+    assert!(computer.read(ComputerPage::takes_moves));
+
+    assert_eq!(*computer.shell.opened.borrow(), ["Computer"]);
+}
+
+#[gpui_kit::test]
+fn a_dragged_move_is_played(cx: &mut gpui_kit::TestAppContext) {
+    let mut computer = open(cx);
+    computer.drag_square("d2", "d4", true);
+    assert_eq!(computer.moves()[0], "d4");
+}
+
+#[gpui_kit::test]
+fn a_typed_move_is_played(cx: &mut gpui_kit::TestAppContext) {
+    let mut computer = open(cx);
+    computer.click_label("Enter a chess move in SAN or UCI");
+    computer.type_text("e4");
+    computer.press("enter");
+    assert_eq!(computer.moves(), ["e4", "e5"]);
+}
+
+#[gpui_kit::test]
+fn an_illegal_move_is_not_played(cx: &mut gpui_kit::TestAppContext) {
+    let mut computer = open(cx);
+    computer.click_square("e2", true);
+    computer.click_square("e5", true);
+    assert!(computer.moves().is_empty());
+    computer.play("e2e5");
+    assert!(computer.moves().is_empty());
+    assert_eq!(computer.script.count::<calls::BestMove>(), 0);
+}
+
+#[gpui_kit::test]
+fn the_computer_moves_first_when_you_switch_to_black(cx: &mut gpui_kit::TestAppContext) {
+    let mut computer = open(cx);
+    computer.click("flip");
+    assert_eq!(computer.moves(), ["e4"]);
+    computer.click_square("e7", false);
+    computer.click_square("e5", false);
+    assert_eq!(computer.moves(), ["e4", "e5", "d4"]);
+}
+
+#[gpui_kit::test]
+fn take_back_undoes_your_move(cx: &mut gpui_kit::TestAppContext) {
+    let mut computer = open(cx);
+    computer.play("e2e4");
+    assert_eq!(computer.moves(), ["e4", "e5"]);
+    computer.click("takeback");
+    assert!(computer.moves().is_empty());
+    assert!(!computer.enabled("takeback"));
+    assert!(computer.read(ComputerPage::takes_moves));
+}
+
+#[gpui_kit::test]
+fn a_takeback_while_the_engine_thinks_stops_its_search(cx: &mut gpui_kit::TestAppContext) {
+    let mut computer = open(cx);
+    let held = computer.script.hold::<calls::BestMove>();
+    computer.play("e2e4");
+    assert!(computer.read(ComputerPage::thinking));
+    assert_eq!(computer.script.count::<calls::StopEngine>(), 0);
+    computer.act(Action::TakeBack);
+    assert_eq!(computer.script.count::<calls::StopEngine>(), 1);
+    drop(held);
+    computer.app.cx().run_until_parked();
+    assert!(computer.moves().is_empty(), "the late answer is not played");
+    assert!(computer.read(ComputerPage::takes_moves));
+}
+
+#[gpui_kit::test]
+fn s_switches_sides_once_asked(cx: &mut gpui_kit::TestAppContext) {
+    let mut computer = open(cx);
+    computer.play("e2e4");
+    computer.on_page(|page, window, cx| window.focus(&page.focus, cx));
+    computer.press("s");
+    computer.click("cancel");
+    assert_eq!(
+        computer.read(|page| page.user_color()),
+        shakmaty::Color::White
+    );
+    computer.press("s");
+    computer.click("ok");
+    assert_eq!(
+        computer.read(|page| page.user_color()),
+        shakmaty::Color::Black
+    );
+}
+
+#[gpui_kit::test]
+fn new_game_asks_first_then_clears_the_board(cx: &mut gpui_kit::TestAppContext) {
+    let mut computer = open(cx);
+    computer.play("e2e4");
+    computer.click("new-game");
+    computer.click("cancel");
+    assert_eq!(computer.moves(), ["e4", "e5"]);
+    computer.click("new-game");
+    computer.click("ok");
+    assert!(computer.moves().is_empty());
+}
+
+#[gpui_kit::test]
+fn moves_can_be_stepped_through(cx: &mut gpui_kit::TestAppContext) {
+    let mut computer = open(cx);
+    computer.play("e2e4");
+    assert!(!computer.enabled("chevron-right"));
+    computer.click("skip-back");
+    assert!(!computer.enabled("skip-back"));
+    assert!(
+        !computer.read(ComputerPage::takes_moves),
+        "not at the latest move"
+    );
+    computer.click("chevron-right");
+    assert_eq!(computer.read(ComputerPage::ply), 1);
+    computer.click("skip-forward");
+    assert_eq!(computer.read(ComputerPage::ply), 2);
+    assert!(computer.read(ComputerPage::takes_moves));
+}
+
+#[gpui_kit::test]
+fn commands_said_aloud_take_back_and_resign(cx: &mut gpui_kit::TestAppContext) {
+    let mut computer = open(cx);
+    let say = |computer: &mut Computer, text: &str| {
+        computer.update(|page, window, cx| {
+            let heard = page.voice.control.hear_clearly(text);
+            page.voice_heard(&heard, window, cx)
+        });
+        computer.app.cx().run_until_parked();
+    };
+    computer.play("e2e4");
+    say(&mut computer, "take back");
+    assert!(computer.moves().is_empty());
+
+    computer.play("d2d4");
+    say(&mut computer, "resign");
+    assert!(computer.shows("cancel"));
+    say(&mut computer, "cancel");
+    assert!(!computer.shows("cancel"));
+    assert!(computer.shows("resign"), "cancelling kept the game going");
+    say(&mut computer, "resign");
+    assert!(computer.shows("cancel"));
+    say(&mut computer, "confirm");
+    assert!(!computer.shows("resign"));
+    assert!(computer.read(|page| page.game().result().is_some()));
+}
+
+#[gpui_kit::test]
+fn a_game_resumed_on_the_computers_turn_asks_the_engine(cx: &mut gpui_kit::TestAppContext) {
+    let mut computer = open_with(cx, Some(saved_game(1)), |_| {});
+    assert_eq!(computer.moves(), ["e4", "e5"]);
+    assert_eq!(computer.script.count::<calls::BestMove>(), 1);
+}
+
+#[gpui_kit::test]
+fn no_move_is_taken_before_the_saved_game_is_restored(cx: &mut gpui_kit::TestAppContext) {
+    let mut computer = open(cx);
+    computer.update(|page, _, _| kchess_ui_board::game::session::Resumes::saver(page).forget());
+    computer.click_square("e2", true);
+    computer.click_square("e4", true);
+    assert!(computer.moves().is_empty());
+    assert!(!computer.read(ComputerPage::takes_moves));
+    computer.update(|page, window, cx| {
+        kchess_ui_board::game::session::SessionSaver::answer(page, window, cx)
+    });
+    computer.app.cx().run_until_parked();
+    assert!(computer.read(ComputerPage::takes_moves));
+}
+
+#[gpui_kit::test]
+fn a_position_sent_by_link_is_played(cx: &mut gpui_kit::TestAppContext) {
+    let mut computer = open(cx);
+    let setup = kchess_ui_board::game::setup_from_fen(CHESS960);
+    computer.in_window(|window, cx| {
+        kchess_ui_nav::link::follow(Link::PlayComputerFrom(setup.clone()), window, cx)
+    });
+    computer.app.cx().run_until_parked();
+    assert_eq!(
+        *computer.shell.opened.borrow(),
+        [format!("Computer:{:?}", Link::PlayComputerFrom(setup))]
+    );
+    assert_eq!(
+        computer.read(|page| (page.setup_variant(), page.setup_fen())),
+        (Variant::Chess960, CHESS960.to_string())
+    );
+    assert_eq!(computer.read(ComputerPage::user_color), Color::White);
+    assert!(computer.read(ComputerPage::takes_moves));
+    computer.click_label("Enter a chess move in SAN or UCI");
+    computer.type_text("O-O-O");
+    computer.press("enter");
+    assert_eq!(computer.moves()[0], "O-O-O");
+}
+
+#[gpui_kit::test]
+fn a_position_that_cannot_be_played_only_opens_the_page(cx: &mut gpui_kit::TestAppContext) {
+    let mut computer = open(cx);
+    computer.play("e2e4");
+    let setup = Setup {
+        variant: Variant::Standard,
+
+        fen: "8/8/8/8/8/8/8/8 w - - 0 1".into(),
+    };
+    computer.in_window(|window, cx| {
+        kchess_ui_nav::link::follow(Link::PlayComputerFrom(setup), window, cx)
+    });
+    computer.app.cx().run_until_parked();
+    assert!(!computer.shows("cancel"), "nothing to ask");
+    assert_eq!(computer.moves(), ["e4", "e5"]);
+    assert_eq!(
+        computer.read(|page| page.setup_variant()),
+        Variant::Standard
+    );
+}
+
+#[gpui_kit::test]
+fn a_missing_engine_is_said_and_checked_again(cx: &mut gpui_kit::TestAppContext) {
+    let mut computer = open_with(cx, None, |script| {
+        script.answer::<calls::EngineStatus>(engine_status(false));
+    });
+    assert!(computer.read(|page| page.engine == Engine::Missing));
+    assert!(computer.shows_label("Stockfish isn't set up"));
+    assert!(!computer.read(ComputerPage::takes_moves));
+    computer.play("e2e4");
+    assert!(computer.moves().is_empty());
+
+    computer
+        .script
+        .answer::<calls::EngineStatus>(engine_status(true));
+    computer.click("check-engine");
+    assert!(computer.read(|page| page.engine == Engine::Ready));
+    assert!(!computer.shows("check-engine"));
+    assert!(computer.read(ComputerPage::takes_moves));
+}
+
+#[gpui_kit::test]
+fn a_failed_search_is_said_and_tried_again(cx: &mut gpui_kit::TestAppContext) {
+    let mut computer = open_with(cx, None, |script| {
+        script.fail::<calls::BestMove>("The engine stopped");
+    });
+    let checks = computer.script.count::<calls::EngineStatus>();
+    let check = computer.script.hold::<calls::EngineStatus>();
+    computer.play("e2e4");
+    assert_eq!(computer.moves(), ["e4"]);
+    assert!(
+        computer.read(
+            |page| page.error == Some(kchess_contracts::said::Said::data("The engine stopped"))
+        )
+    );
+    assert!(computer.read(|page| page.engine == Engine::Checking));
+    assert!(!computer.read(ComputerPage::thinking));
+    assert_eq!(computer.script.count::<calls::EngineStatus>(), checks + 1);
+
+    computer
+        .script
+        .on::<calls::BestMove>(|_| Ok(PLAN[1].to_string()));
+    drop(check);
+    computer.app.cx().run_until_parked();
+    assert_eq!(computer.moves(), ["e4", "e5"]);
+    assert!(computer.read(|page| page.error.is_none()));
+    assert!(computer.read(ComputerPage::takes_moves));
+}
+
+#[gpui_kit::test]
+fn searches_that_keep_failing_wait_for_try_again(cx: &mut gpui_kit::TestAppContext) {
+    let mut computer = open_with(cx, None, |script| {
+        script.fail::<calls::BestMove>("The engine stopped");
+    });
+    assert!(!computer.shows("try-again"));
+    computer.play("e2e4");
+    computer.app.cx().run_until_parked();
+    assert_eq!(computer.moves(), ["e4"]);
+    assert_eq!(
+        computer.script.count::<calls::BestMove>(),
+        2,
+        "one search, one retry"
+    );
+    assert!(computer.read(|page| page.engine == Engine::Ready));
+    assert!(
+        computer.read(
+            |page| page.error == Some(kchess_contracts::said::Said::data("The engine stopped"))
+        )
+    );
+    assert!(computer.shows("try-again"));
+    assert!(!computer.read(ComputerPage::thinking));
+
+    computer
+        .script
+        .on::<calls::BestMove>(|_| Ok(PLAN[1].to_string()));
+    computer.click("try-again");
+    computer.app.cx().run_until_parked();
+    assert_eq!(computer.moves(), ["e4", "e5"]);
+    assert_eq!(computer.script.count::<calls::BestMove>(), 3);
+    assert!(!computer.shows("try-again"));
+    assert!(computer.read(|page| page.error.is_none()));
+    assert!(computer.read(ComputerPage::takes_moves));
+}
+
+#[gpui_kit::test]
+fn a_failed_search_with_the_engine_gone_shows_it_missing(cx: &mut gpui_kit::TestAppContext) {
+    let mut computer = open_with(cx, None, |script| {
+        script.fail::<calls::BestMove>("The engine stopped");
+    });
+    computer
+        .script
+        .answer::<calls::EngineStatus>(engine_status(false));
+    computer.play("e2e4");
+    assert_eq!(computer.moves(), ["e4"]);
+    assert!(computer.read(|page| page.engine == Engine::Missing));
+    assert!(computer.shows("check-engine"));
+    assert_eq!(computer.script.count::<calls::BestMove>(), 1);
+    assert!(!computer.read(ComputerPage::thinking));
+}
+
+#[gpui_kit::test]
+fn an_earlier_engine_check_does_not_stop_a_new_game(cx: &mut gpui_kit::TestAppContext) {
+    let mut computer = open(cx);
+    computer.update(|page, _, cx| {
+        page.engine = Engine::Checking;
+        let earlier = page.engine_checks.start();
+        let later = page.engine_checks.start();
+        page.engine_checked(later, true, cx);
+        page.engine_checked(earlier, false, cx);
+    });
+    assert!(computer.read(|page| page.engine == Engine::Ready));
+    assert!(computer.read(ComputerPage::takes_moves));
+}
+
+#[gpui_kit::test]
+fn a_live_game_holds_the_engine_back(cx: &mut gpui_kit::TestAppContext) {
+    let mut computer = open(cx);
+    computer.pause(Some(Pause::LiveGame));
+    assert!(!computer.read(ComputerPage::takes_moves));
+    computer.play("e2e4");
+    assert!(computer.moves().is_empty(), "no move while a game is live");
+
+    computer.update(|page, _, cx| page.switch_sides(cx));
+    computer.app.cx().run_until_parked();
+    assert_eq!(computer.script.count::<calls::BestMove>(), 0);
+    computer.pause(None);
+    assert_eq!(computer.script.count::<calls::BestMove>(), 1);
+    assert_eq!(computer.moves(), ["e4"]);
+    assert!(computer.read(ComputerPage::takes_moves));
+}
+
+#[gpui_kit::test]
+fn a_live_game_stops_a_search_under_way(cx: &mut gpui_kit::TestAppContext) {
+    let mut computer = open(cx);
+    let held = computer.script.hold::<calls::BestMove>();
+    computer.play("e2e4");
+    assert!(computer.read(ComputerPage::thinking));
+    computer.pause(Some(Pause::LiveGame));
+    assert_eq!(computer.script.count::<calls::StopEngine>(), 1);
+    drop(held);
+    computer.app.cx().run_until_parked();
+    assert_eq!(
+        computer.moves(),
+        ["e4"],
+        "the stopped search's move is not played"
+    );
+}
+
+#[gpui_kit::test]
+fn game_options_play_the_side_picked(cx: &mut gpui_kit::TestAppContext) {
+    let side = |window: &mut gpui_kit::Window| {
+        window
+            .try_find_by_label("You play")
+            .and_then(|select| select.value().map(str::to_string))
+    };
+    let mut computer = open(cx);
+    computer.click("game-options");
+    assert_eq!(
+        computer.drawn(|window, _| side(window)).as_deref(),
+        Some("White")
+    );
+    computer.click_label("You play");
+    computer.press("down");
+    computer.press("enter");
+    assert_eq!(
+        computer.drawn(|window, _| side(window)).as_deref(),
+        Some("Black")
+    );
+    computer.click("start-game");
+    assert!(!computer.shows("start-game"));
+
+    assert_eq!(computer.moves(), ["e4"]);
+    computer.click("game-options");
+    assert_eq!(
+        computer.drawn(|window, _| side(window)).as_deref(),
+        Some("Black")
+    );
+}
+
+#[gpui_kit::test]
+fn game_options_play_the_clock_picked(cx: &mut gpui_kit::TestAppContext) {
+    let clock = |window: &mut gpui_kit::Window| {
+        window
+            .try_find_by_label("Clock")
+            .and_then(|select| select.value().map(str::to_string))
+    };
+    let mut computer = open(cx);
+    computer.click("game-options");
+    assert_eq!(
+        computer.drawn(|window, _| clock(window)).as_deref(),
+        Some("∞")
+    );
+    computer.click_label("Clock");
+    computer.press("down");
+    computer.press("enter");
+    assert_eq!(
+        computer.drawn(|window, _| clock(window)).as_deref(),
+        Some("3+2")
+    );
+    computer.click("start-game");
+    assert!(!computer.shows("start-game"));
+    assert!(computer.read(|page| page.game().timed()));
+    computer.click("game-options");
+    assert_eq!(
+        computer.drawn(|window, _| clock(window)).as_deref(),
+        Some("3+2")
+    );
+}
+
+#[gpui_kit::test]
+fn the_computers_move_is_announced(cx: &mut gpui_kit::TestAppContext) {
+    let mut computer = open(cx);
+    computer.play("e2e4");
+    let announced = computer.script.calls::<calls::RecordNotification>();
+    assert_eq!(announced.len(), 1, "{announced:?}");
+    let entry = &announced[0][0];
+    assert_eq!(entry["title"], "Stockfish moved");
+    assert_eq!(entry["body"], "e5. Your move.");
+    assert_eq!(entry["link"]["kind"], "computerGame");
+}
+
+#[gpui_kit::test]
+fn game_options_start_a_variant_from_a_position(cx: &mut gpui_kit::TestAppContext) {
+    let value = |window: &mut gpui_kit::Window, label: &str| {
+        window
+            .try_find_by_label(label)
+            .and_then(|field| field.value().map(str::to_string))
+    };
+    let mut computer = open(cx);
+    computer.click("game-options");
+    computer.click(("start", 2usize));
+
+    computer
+        .app
+        .cx()
+        .executor()
+        .advance_clock(Duration::from_secs(1));
+    computer.click_label("Choose a variant");
+
+    for _ in 0..6 {
+        computer.press("down");
+    }
+    computer.press("enter");
+    let fen = "rnb1kbnr/ppp1pppp/8/3q4/8/8/PPPP1PPP/RNBQKBNR[Pp] w KQkq - 0 3";
+    computer.click_label("Start from a FEN (optional)");
+    computer.type_text("not-a-fen");
+    assert!(!computer.enabled("start-game"));
+    computer.press("secondary-a");
+    computer.type_text(fen);
+    computer.click("start-game");
+
+    computer
+        .app
+        .cx()
+        .executor()
+        .advance_clock(Duration::from_secs(1));
+    assert!(!computer.shows("start-game"));
+    assert_eq!(
+        computer.read(|page| (page.setup_variant(), page.setup_fen())),
+        (Variant::Crazyhouse, fen.to_string())
+    );
+
+    let asked = computer.script.calls::<calls::EngineStatus>();
+    assert_eq!(
+        asked.last().map(|args| args[0].clone()),
+        Some(serde_json::json!("crazyhouse"))
+    );
+
+    computer.click("game-options");
+    computer
+        .app
+        .cx()
+        .executor()
+        .advance_clock(Duration::from_secs(1));
+    assert_eq!(
+        computer
+            .drawn(|window, _| value(window, "Choose a variant"))
+            .as_deref(),
+        Some("Crazyhouse")
+    );
+    assert_eq!(
+        computer
+            .drawn(|window, _| value(window, "Start from a FEN (optional)"))
+            .as_deref(),
+        Some(fen)
+    );
+    computer.click_label("Choose a variant");
+
+    computer.press("up");
+    computer.press("up");
+    computer.press("enter");
+    assert_eq!(
+        computer
+            .drawn(|window, _| value(window, "Choose a variant"))
+            .as_deref(),
+        Some("Horde")
+    );
+    assert!(
+        computer
+            .drawn(|window, _| value(window, "Start from a FEN (optional)"))
+            .is_none_or(|value| value.is_empty())
+    );
+    assert!(computer.enabled("start-game"));
 }

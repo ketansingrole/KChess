@@ -790,3 +790,109 @@ fn one_page<T>(rows: &[T], page: usize, per_page: usize) -> &[T] {
     rows.get(start..rows.len().min(start + per_page))
         .unwrap_or(&[])
 }
+
+#[cfg(test)]
+mod tests {
+    use super::facts;
+    use super::featured_clock;
+    use super::featured_running;
+    use super::status_line;
+    use kchess_contracts::types::TournamentDetail;
+    use kchess_contracts::types::TournamentFeatured;
+    use serde_json::Value;
+    use serde_json::json;
+    use shakmaty::Color;
+
+    fn detail(fields: Value) -> TournamentDetail {
+        let mut detail = json!({
+            "id": "a", "system": "arena", "name": "Hourly", "status": "created",
+            "variant": "standard", "variantName": "Standard", "rated": false,
+            "clock": { "limit": 180, "increment": 0 }, "nbPlayers": 0, "startsAt": 0,
+            "playable": true, "standing": [],
+        });
+        for (key, value) in fields.as_object().expect("fields") {
+            detail[key] = value.clone();
+        }
+        serde_json::from_value(detail).expect("a tournament")
+    }
+
+    fn featured(fields: Value) -> TournamentFeatured {
+        let mut featured = json!({
+            "id": "g", "fen": "", "orientation": "white",
+            "white": { "name": "A" }, "black": { "name": "B" },
+        });
+        for (key, value) in fields.as_object().expect("fields") {
+            featured[key] = value.clone();
+        }
+        serde_json::from_value(featured).expect("a featured game")
+    }
+
+    #[test]
+    fn the_top_games_side_to_move_loses_time_between_refreshes() {
+        let featured = featured(json!({
+            "fen": "8/8/8/8/8/8/8/8 b - - 0 1", "lastMove": "e2e4",
+            "clocks": { "white": 255, "black": 239 },
+        }));
+        assert_eq!(
+            featured_clock(&featured, Color::Black, 30.),
+            Some(("3:29".to_string(), true))
+        );
+        assert_eq!(
+            featured_clock(&featured, Color::White, 30.),
+            Some(("4:15".to_string(), false))
+        );
+
+        assert_eq!(
+            featured_clock(&featured, Color::Black, 400.),
+            Some(("0:00.0".to_string(), true))
+        );
+    }
+
+    #[test]
+    fn the_top_games_clocks_wait_for_the_first_move() {
+        let featured = featured(json!({
+            "fen": "8/8/8/8/8/8/8/8 w - - 0 1", "clocks": { "white": 180, "black": 180 },
+        }));
+        assert_eq!(featured_running(&featured), None);
+        assert_eq!(
+            featured_clock(&featured, Color::White, 30.),
+            Some(("3:00".to_string(), false))
+        );
+    }
+
+    #[test]
+    fn the_status_says_what_happens_next() {
+        assert_eq!(
+            status_line(&detail(json!({ "status": "finished" }))),
+            "Finished"
+        );
+        assert_eq!(
+            status_line(&detail(
+                json!({ "status": "created", "secondsToStart": 290 })
+            )),
+            "Starts in 5 min"
+        );
+        assert_eq!(
+            status_line(&detail(
+                json!({ "status": "started", "secondsToFinish": 61 })
+            )),
+            "2 min left"
+        );
+        assert_eq!(
+            status_line(&detail(json!({ "status": "started" }))),
+            "Under way"
+        );
+    }
+
+    #[test]
+    fn facts_name_the_clock_variant_and_length() {
+        let detail = detail(json!({
+            "clock": { "limit": 180, "increment": 2 }, "variant": "atomic",
+            "variantName": "Atomic", "rated": true, "minutes": 60, "berserkable": true,
+        }));
+        assert_eq!(
+            facts(&detail),
+            ["3+2", "Atomic", "Rated", "60 min", "Berserk allowed"]
+        );
+    }
+}

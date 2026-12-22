@@ -13,6 +13,16 @@ use kchess_ui_app::log::ResultExt as _;
 use shakmaty::Position as _;
 
 impl AnalysisPage {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn engine_text(&self, cx: &App) -> String {
+        self.engine_status(cx)
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn engine_target(&self) -> (String, String) {
+        (self.engine_fen(), self.subject().context())
+    }
+
     pub fn engine_on(cx: &App) -> bool {
         crate::prefs::get(cx).analysis_engine.unwrap_or(true)
     }

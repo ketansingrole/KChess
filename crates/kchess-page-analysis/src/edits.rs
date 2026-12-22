@@ -81,3 +81,71 @@ impl Edits {
         Some(next)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tree(moves: &[&str]) -> TreeNode {
+        let mut root = TreeNode::new(None);
+        let mut path = String::new();
+        for uci in moves {
+            path = root.add_move(&path, uci).expect("a legal move");
+        }
+        root
+    }
+
+    #[test]
+    fn moves_are_undone_and_redone_in_order() {
+        let empty = tree(&[]);
+        let mut edits = Edits::new(&empty, "");
+        assert!(!edits.can_undo());
+        let one = tree(&["e2e4"]);
+        edits.track(&one, "e2e4", None);
+        let two = tree(&["e2e4", "e7e5"]);
+        edits.track(&two, "e2e4 e7e5", None);
+
+        edits.track(&two, "", None);
+
+        let back = edits.undo().expect("a step");
+        assert!(back.root == one && back.path == "e2e4");
+        let back = edits.undo().expect("a step");
+        assert!(back.root == empty && back.path.is_empty());
+        assert!(edits.undo().is_none());
+
+        let again = edits.redo().expect("a step");
+        assert!(again.root == one);
+
+        edits.track(&tree(&["d2d4"]), "d2d4", None);
+        assert!(!edits.can_redo());
+        assert!(edits.undo().expect("a step").root == one);
+    }
+
+    #[test]
+    fn typing_one_comment_is_one_step() {
+        let start = tree(&["e2e4"]);
+        let mut edits = Edits::new(&start, "e2e4");
+        for text in ["G", "Go", "Good"] {
+            let mut root = start.clone();
+            root.node_at_mut("e2e4").comments = Some(vec![text.into()]);
+            edits.track(&root, "e2e4", Some("e2e4".into()));
+        }
+        assert!(edits.undo().expect("a step").root == start);
+        assert!(!edits.can_undo());
+    }
+
+    #[test]
+    fn a_comment_typed_again_later_is_a_step_of_its_own() {
+        let start = tree(&["e2e4"]);
+        let mut edits = Edits::new(&start, "e2e4");
+        let mut first = start.clone();
+        first.node_at_mut("e2e4").comments = Some(vec!["Good".into()]);
+        edits.track(&first, "e2e4", Some("e2e4".into()));
+        edits.track(&first, "", None);
+        let mut second = first.clone();
+        second.node_at_mut("e2e4").comments = Some(vec!["Good move".into()]);
+        edits.track(&second, "e2e4", Some("e2e4".into()));
+        assert!(edits.undo().expect("a step").root == first);
+        assert!(edits.undo().expect("a step").root == start);
+    }
+}

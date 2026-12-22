@@ -241,3 +241,103 @@ impl Render for PushDialog {
             ))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::component::WindowExt as _;
+    use kchess_contracts::calls;
+    use kchess_contracts::types::{BroadcastPushed, MyBroadcastRound, Reply};
+
+    use gpui_kit::{App, Context, FocusHandle, Focusable, IntoElement, Render, Window, div};
+    use kchess_ui_nav::page::{Page, PageView as _};
+
+    use crate::testing::{PageWindow, Started};
+
+    struct Blank(FocusHandle);
+
+    impl Render for Blank {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+        }
+    }
+
+    impl Focusable for Blank {
+        fn focus_handle(&self, _: &App) -> FocusHandle {
+            self.0.clone()
+        }
+    }
+
+    impl kchess_ui_nav::page::PageView for Blank {
+        const PAGE: Page = Page::Watch;
+
+        type Action = std::convert::Infallible;
+
+        fn create(_: &mut Window, cx: &mut Context<Self>) -> Blank {
+            Blank(cx.focus_handle())
+        }
+    }
+
+    fn round(id: &str, name: &str, finished: bool) -> MyBroadcastRound {
+        MyBroadcastRound {
+            tour_id: "tour0001".into(),
+            tour_name: "Club Open".into(),
+            round_id: id.into(),
+            round_name: name.into(),
+            writeable: true,
+            ongoing: !finished,
+            finished,
+            starts_at: None,
+        }
+    }
+
+    #[test]
+    fn only_rounds_that_still_take_games_are_offered() {
+        let mut read_only = round("round003", "Round 3", false);
+        read_only.writeable = false;
+        let offered = super::open_rounds(&[
+            round("round001", "Round 1", true),
+            round("round002", "Round 2", false),
+            read_only,
+        ]);
+        let offered: Vec<_> = offered
+            .iter()
+            .map(|round| round.value.to_string())
+            .collect();
+        assert_eq!(offered, ["round002"]);
+    }
+
+    #[gpui_kit::test]
+    fn a_game_is_sent_to_the_open_round(cx: &mut gpui_kit::TestAppContext) {
+        let (app, script) = Started::scripted(cx);
+        script
+            .answer::<calls::MyBroadcastRounds>(Reply::Done(vec![
+                round("round001", "Round 1", true),
+                round("round002", "Round 2", false),
+            ]))
+            .answer::<calls::PushBroadcastRound>(Reply::Done(BroadcastPushed {
+                games: 1,
+                errors: vec!["Illegal move".into()],
+            }));
+        let size = gpui_kit::size(gpui_kit::px(900.), gpui_kit::px(900.));
+        let mut page = PageWindow::open(app, script.clone(), size, Blank::create);
+        page.show();
+        page.in_window(|window, cx| {
+            super::open("alice".into(), None, Some("1. e4 *".into()), window, cx)
+        });
+        page.settle();
+        page.click("broadcast-push-send");
+        let sent = script.calls::<calls::PushBroadcastRound>();
+        assert_eq!(sent[0][0], serde_json::json!("alice"));
+        assert_eq!(sent[0][1], serde_json::json!("round002"));
+        assert!(
+            page.in_window(|window, cx| window.has_active_dialog(cx)),
+            "Lichess refused a game, so the dialog stays"
+        );
+        script.answer::<calls::PushBroadcastRound>(Reply::Done(BroadcastPushed {
+            games: 1,
+            errors: Vec::new(),
+        }));
+        page.click("broadcast-push-send");
+        assert!(!page.in_window(|window, cx| window.has_active_dialog(cx)));
+    }
+}

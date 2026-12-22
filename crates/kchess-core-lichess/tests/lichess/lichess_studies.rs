@@ -38,10 +38,14 @@ async fn study_fixture(cloud: Arc<Mutex<String>>, post: u16) -> fixtures::Fixtur
 }
 
 fn request(pgn: &str) -> StudySyncRequest {
+    request_from("Alice", BASELINE, pgn)
+}
+
+fn request_from(account: &str, baseline: &str, pgn: &str) -> StudySyncRequest {
     StudySyncRequest::new(StudySyncRequestFields {
-        account: "Alice".into(),
+        account: account.into(),
         study_id: "Study001".into(),
-        baseline: BASELINE.into(),
+        baseline: baseline.into(),
         pgn: pgn.into(),
     })
     .expect("an upload the core takes")
@@ -169,4 +173,101 @@ fn splits_a_study_into_chapters() {
         BASELINE.replace("Example", "Second")
     );
     assert_eq!(split_pgn(&two).len(), 2);
+}
+
+#[tokio::test]
+async fn two_accounts_uploads_of_one_study_take_turns() {
+    let cloud = Arc::new(Mutex::new(BASELINE.to_string()));
+    let fixture = serve({
+        let cloud = Arc::clone(&cloud);
+        move |seen| {
+            if seen.method == "GET" {
+                Reply::Text(
+                    200,
+                    "application/x-chess-pgn",
+                    cloud.lock().unwrap().clone(),
+                )
+            } else {
+                if seen.path().ends_with("/moves") {
+                    *cloud.lock().unwrap() = form_field(&seen.body, "pgn").unwrap_or_default();
+                }
+                Reply::Json(200, "{\"ok\":true}".into())
+            }
+        }
+    })
+    .await;
+    let lichess = lichess_service(
+        &fixture.base,
+        &Arc::new(Recording::default()),
+        MemoryStore::with_accounts(&[("Alice", true), ("Bob", true)]),
+        MemoryTokens::with(&[("Alice", "lip_alice"), ("Bob", "lip_bob")]),
+    );
+    let first = BASELINE.replace("{Keep}", "{First window}");
+    let second = BASELINE.replace("{Keep}", "{Second window}");
+    let (first, second) = (request(&first), request_from("Bob", BASELINE, &second));
+    let (one, two) = tokio::join!(
+        sync_lichess_study(&lichess, &first),
+        sync_lichess_study(&lichess, &second),
+    );
+    let refused = [&one, &two]
+        .iter()
+        .filter(|result| {
+            result.as_ref().is_err_and(|error| {
+                error.said == kchess_contracts::said::THE_CLOUD_STUDY_CHANGED_DOWNLOAD_ITS_LATEST
+            })
+        })
+        .count();
+    assert_eq!(refused, 1, "{one:?} {two:?}");
+    let moves = posts(&fixture)
+        .iter()
+        .filter(|seen| seen.path().ends_with("/moves"))
+        .count();
+    assert_eq!(moves, 1);
+}
+
+#[tokio::test]
+async fn resumes_an_upload_that_stopped_partway_without_rewriting_what_it_wrote() {
+    let second = "[Site \"https://lichess.org/study/Study001/Chapter2\"]\n[Event \"Two\"]\n[Result \"*\"]\n\n1. d4 *";
+    let baseline = format!("{BASELINE}\n\n{second}");
+    let edited = format!(
+        "{}\n\n{}",
+        BASELINE.replace("{Keep}", "{Edited notes}"),
+        second.replace("1. d4", "1. c4")
+    );
+
+    let written = BASELINE
+        .replace("{Keep}", "{Edited notes}")
+        .replace("[Result", "[Annotator \"Alice\"]\n[Result");
+    let cloud = Arc::new(Mutex::new(format!("{written}\n\n{second}")));
+    let fixture = study_fixture(cloud, 200).await;
+    let lichess = service(&fixture.base);
+    let retry = request_from("Alice", &baseline, &edited);
+    sync_lichess_study(&lichess, &retry).await.unwrap();
+    let targets: Vec<String> = posts(&fixture)
+        .iter()
+        .map(|seen| seen.path().to_string())
+        .collect();
+    assert_eq!(
+        targets,
+        [
+            "/api/study/Study001/Chapter2/moves",
+            "/api/study/Study001/Chapter2/tags"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn blocks_upload_when_the_cloud_changed_without_any_mutations() {
+    let cloud = Arc::new(Mutex::new(BASELINE.replace("Keep", "Cloud edit")));
+    let fixture = study_fixture(cloud, 200).await;
+    let lichess = service(&fixture.base);
+    let edited = BASELINE.replace("{Keep}", "{Edited notes}");
+    let error = sync_lichess_study(&lichess, &request(&edited))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.said,
+        kchess_contracts::said::THE_CLOUD_STUDY_CHANGED_DOWNLOAD_ITS_LATEST
+    );
+    assert!(posts(&fixture).is_empty());
 }

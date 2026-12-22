@@ -2,9 +2,12 @@ use crate::support;
 
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use kchess_core::{Config, Core};
 use kchess_core_base::test_host::TestHost;
+use kchess_core_engine::engine::search;
+use serde_json::json;
 
 const CLOSED_ANSWER: &str = "The KChess core is closed.";
 
@@ -68,4 +71,51 @@ async fn a_closed_core_refuses_later_calls_and_reopens_nothing() {
     assert_eq!(later.message, CLOSED_ANSWER);
     assert!(!core.analysis_running_for_tests());
     assert!(!db.exists(), "the database was not opened again");
+}
+
+const LIMIT: Duration = Duration::from_secs(20);
+
+#[tokio::test]
+async fn closing_ends_an_engine_search_in_flight() {
+    let dir = tempfile::tempdir().expect("profile");
+    let host = TestHost::new();
+    let core = open(dir.path(), &host);
+    let engine = support::engine_copy(dir.path(), "search");
+    support::save_engine_path(&core, &engine);
+
+    core.call("resumeOnline", vec![]).await.expect("resume");
+
+    let search = {
+        let core = Arc::clone(&core);
+        tokio::spawn(async move {
+            core.call(
+                "bestMove",
+                vec![json!(["e2e4"]), json!("max"), json!({ "movetime": 5_000 })],
+            )
+            .await
+        })
+    };
+
+    support::until("the engine's search", || {
+        support::received(&support::copy_log(&engine))
+            .iter()
+            .any(|line| line.starts_with("go movetime"))
+    })
+    .await;
+
+    tokio::time::timeout(LIMIT, core.close())
+        .await
+        .expect("closing returns while the search runs");
+    let answer = tokio::time::timeout(LIMIT, search)
+        .await
+        .expect("the search ends when the core closes")
+        .expect("the search task");
+    let error = answer.expect_err("the search was stopped, not answered");
+    assert_eq!(error.said, search::SUPERSEDED);
+
+    let later = core
+        .call("loadData", vec![])
+        .await
+        .expect_err("a closed core refuses");
+    assert_eq!(later.message, CLOSED_ANSWER);
 }

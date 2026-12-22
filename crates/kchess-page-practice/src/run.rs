@@ -349,3 +349,48 @@ pub(crate) fn sparkline(scores: Vec<f64>, palette: &Palette) -> impl IntoElement
     .w_full()
     .h(px(44.))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Tally;
+    use super::judged;
+    use super::length_label;
+    use super::record_variant;
+    use crate::voice::VoiceOutcome;
+
+    #[test]
+    fn a_spoken_answer_is_judged_against_what_was_asked() {
+        assert_eq!(judged(true, Some("e4"), "e4"), VoiceOutcome::Unclear);
+        assert_eq!(judged(true, None, "e4"), VoiceOutcome::Unclear);
+        assert_eq!(judged(false, None, "e4"), VoiceOutcome::Invalid);
+        assert_eq!(judged(false, Some("e4"), "e4"), VoiceOutcome::Correct);
+        assert_eq!(judged(false, Some("e5"), "e4"), VoiceOutcome::Wrong);
+    }
+
+    #[test]
+    fn a_tally_counts_answers_and_rounds_its_accuracy() {
+        let mut tally = Tally::default();
+        assert_eq!(tally.accuracy(), 0);
+        tally.record(true);
+        tally.record(true);
+        tally.record(false);
+        assert_eq!(
+            tally,
+            Tally {
+                score: 2,
+                mistakes: 1
+            }
+        );
+        assert_eq!(tally.accuracy(), 67);
+        tally.record(true);
+        assert_eq!(tally.accuracy(), 75);
+    }
+
+    #[test]
+    fn records_keep_their_names_per_length() {
+        assert_eq!(record_variant("find", 30, 30), "find");
+        assert_eq!(record_variant("find", 120, 30), "find-120s");
+        assert_eq!(length_label(60), "1 min");
+        assert_eq!(length_label(0), "∞");
+    }
+}

@@ -110,3 +110,21 @@ pub(crate) fn column(
         .child(row)
         .children(voice_line)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::square_typed;
+
+    #[test]
+    fn a_square_answers_once_typed_whole() {
+        assert_eq!(square_typed(""), (String::new(), None));
+        assert_eq!(square_typed("e"), ("e".into(), None));
+        assert_eq!(square_typed("e4"), (String::new(), Some("e4".into())));
+        assert_eq!(square_typed("e 4"), (String::new(), Some("e4".into())));
+
+        assert_eq!(square_typed("4"), (String::new(), None));
+        assert_eq!(square_typed("x"), (String::new(), None));
+        assert_eq!(square_typed("ex"), ("e".into(), None));
+        assert_eq!(square_typed("e9"), ("e".into(), None));
+    }
+}

@@ -4,7 +4,8 @@ use std::time::Duration;
 
 use futures::StreamExt as _;
 use gpui_kit::{App, AppContext as _, Context, Entity, Global, Task};
-use kchess_contracts::Level;
+use kchess_contracts::said;
+use kchess_contracts::{CoreError, Level};
 
 use crate::settings::{SettingsChanged, SettingsHandle};
 
@@ -116,7 +117,7 @@ pub(crate) fn init(cx: &mut App) {
     let workspace = feed.as_ref().and_then(|_| {
         downloads_root()
             .and_then(|root| Workspace::open(&root))
-            .inspect_err(|cause| log(&format!("no download folder: {cause}")))
+            .inspect_err(|cause| log(&format!("no download folder: {cause:#}")))
             .ok()
     });
     let updates = cx.new(|cx: &mut Context<Updates>| {
@@ -144,7 +145,7 @@ pub(crate) fn init(cx: &mut App) {
             released: None,
             checked_at: None,
             progress: None,
-            error: failed,
+            error: failed.map(|said| kchess_ui::text::said(&said)),
             release: None,
             skipped: None,
             skipped_work: None,
@@ -176,7 +177,7 @@ pub(crate) fn init(cx: &mut App) {
         };
         Some(Box::new(move || {
             if let Err(cause) = apply_on_quit(&staged, &install, reopen) {
-                log(&cause);
+                log(&format!("{cause:#}"));
             }
         }))
     });
@@ -229,7 +230,7 @@ impl Updates {
         self.work = Some(cx.spawn(async move |this, cx| {
             let answer = answer
                 .await
-                .unwrap_or_else(|_| Err(text::app::THE_CHECK_STOPPED.into()));
+                .unwrap_or_else(|_| Err(CoreError::new(said::UPDATE_ANSWER_UNREADABLE)));
             this.update(cx, |this, cx| {
                 this.checked_at = Some(crate::dates::now_millis());
                 match answer {
@@ -241,7 +242,7 @@ impl Updates {
                     Err(cause) => {
                         this.phase = Phase::Error;
                         this.check_again(&cause, cx);
-                        this.error = Some(cause);
+                        this.error = Some(kchess_ui::text::said(&cause.said));
                     }
                 }
                 cx.notify();
@@ -250,18 +251,18 @@ impl Updates {
         }));
     }
 
-    fn check_again(&mut self, cause: &str, cx: &mut Context<Self>) {
+    fn check_again(&mut self, cause: &CoreError, cx: &mut Context<Self>) {
         let wait = CHECK_AGAIN_AFTER
             .get(self.failed_checks)
             .copied()
             .filter(|_| crate::settings::frontend(cx).update_auto_check);
         let Some(wait) = wait else {
-            log(&format!("check failed: {cause}"));
+            log(&format!("check failed: {cause:#}"));
             return;
         };
         self.failed_checks += 1;
         log(&format!(
-            "check failed: {cause}; checking again in {} s",
+            "check failed: {cause:#}; checking again in {} s",
             wait.as_secs()
         ));
         self._again = Some(kchess_ui_app::timer::after(wait, cx, |this, cx| {
@@ -353,7 +354,7 @@ impl Updates {
                 kept_folder(&root, &version)
             }
             Err(cause) => {
-                log(&format!("no folder to keep downloads in: {cause}"));
+                log(&format!("no folder to keep downloads in: {cause:#}"));
                 work.clone()
             }
         };
@@ -379,7 +380,7 @@ impl Updates {
             }
             let done = done
                 .await
-                .unwrap_or_else(|_| Err(text::app::THE_DOWNLOAD_STOPPED.into()));
+                .unwrap_or_else(|_| Err(CoreError::new(said::UPDATE_DOWNLOAD_STOPPED)));
             this.update(cx, |this, cx| {
                 match done {
                     Ok(staged) => {
@@ -389,9 +390,9 @@ impl Updates {
                         this.fetch_skipped(cx);
                     }
                     Err(cause) => {
-                        log(&format!("download failed: {cause}"));
+                        log(&format!("download failed: {cause:#}"));
                         this.phase = Phase::Error;
-                        this.error = Some(cause);
+                        this.error = Some(kchess_ui::text::said(&cause.said));
                     }
                 }
                 cx.notify();
@@ -450,30 +451,27 @@ impl Updates {
             return crate::quit::quit_saved(cx);
         }
         self.staged = None;
+        let applied = staged.clone();
         let done = on_runtime(async move {
-            let applied = downloads_root()
+            downloads_root()
                 .and_then(|root| InstallLock::take(&root, &install.path))
-                .and_then(|installing| apply(&staged, &install, &installing, true));
-            applied.map_err(|cause| (cause, staged))
+                .and_then(|installing| apply(&applied, &install, &installing, true))
         });
         self.work = Some(cx.spawn(async move |this, cx| {
-            let done = done.await.unwrap_or_else(|_| {
-                Err((
-                    text::app::THE_UPDATE_COULD_NOT_BE_INSTALLED.into(),
-                    PathBuf::new(),
-                ))
-            });
+            let done = done
+                .await
+                .unwrap_or_else(|_| Err(CoreError::new(said::UPDATE_NOT_INSTALLED)));
             this.update(cx, |this, cx| match done {
                 Ok(()) => cx.quit(),
-                Err((cause, staged)) => {
-                    log(&format!("install failed: {cause}"));
+                Err(cause) => {
+                    log(&format!("install failed: {cause:#}"));
                     if staged.exists() {
                         this.staged = Some(staged);
                     } else {
                         this.stage(None);
                     }
                     this.phase = Phase::Error;
-                    this.error = Some(cause);
+                    this.error = Some(kchess_ui::text::said(&cause.said));
                     cx.notify();
                 }
             })
@@ -492,14 +490,14 @@ impl Updates {
         self.skipped_work = Some(cx.spawn(async move |this, cx| {
             let answer = answer
                 .await
-                .unwrap_or_else(|_| Err(text::app::THE_CHECK_STOPPED.into()));
+                .unwrap_or_else(|_| Err(CoreError::new(said::UPDATE_ANSWER_UNREADABLE)));
             this.update(cx, |this, _| match answer {
                 Ok(releases) => {
                     let skipped = skipped(releases, &this.current, &version);
                     this.skipped = Some((version, skipped));
                 }
                 Err(cause) => log(&format!(
-                    "no notes of the releases before {version}: {cause}"
+                    "no notes of the releases before {version}: {cause:#}"
                 )),
             })
             .ok();

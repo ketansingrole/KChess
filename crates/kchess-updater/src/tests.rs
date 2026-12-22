@@ -6,6 +6,7 @@ use super::{
     Install, Package, Release, Signer, Workspace, aside, asset_name, detect, downloads_in,
     incoming, latest, offer, parse_version, replace_by, signed_alike, swap_file, tidy,
 };
+use kchess_contracts::{CoreError, said};
 use sha2::{Digest, Sha256};
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
@@ -133,7 +134,7 @@ fn without_an_exchange_the_installed_app_stays_in_place() {
     std::fs::write(staged.join("kchess"), "new").unwrap();
     let unsupported = |_: &Path, _: &Path| Err(std::io::ErrorKind::Unsupported.into());
     let failed = replace_by(&staged, &installed, unsupported).unwrap_err();
-    assert!(failed.contains("Install the update by hand"), "{failed}");
+    assert_eq!(failed.said, said::UPDATE_COULD_NOT_REPLACE_KCHESS);
     assert_eq!(
         std::fs::read_to_string(installed.join("kchess")).unwrap(),
         "old"
@@ -374,7 +375,9 @@ async fn a_request_that_may_pass_is_tried_again_after_the_backoff() {
         let tries = tried.len();
         async move {
             if tries < TRIES as usize {
-                Err(Answer::Retry("busy".into()))
+                Err(Answer::Retry(CoreError::new(
+                    said::UPDATE_SERVER_UNREACHABLE,
+                )))
             } else {
                 Ok(tries)
             }
@@ -408,7 +411,7 @@ async fn check_and_download_signed(
     feed: String,
     folder: PathBuf,
     key: Option<Vec<u8>>,
-) -> Result<PathBuf, String> {
+) -> Result<PathBuf, CoreError> {
     check_and_download_held(feed, folder, key)
         .await
         .map(|downloaded| downloaded.path)
@@ -418,10 +421,10 @@ async fn check_and_download_held(
     feed: String,
     folder: PathBuf,
     key: Option<Vec<u8>>,
-) -> Result<super::Downloaded, String> {
+) -> Result<super::Downloaded, CoreError> {
     let release: Release = latest(feed).await?;
     let version =
-        offer(&release, "2026.10.12", Some(Package::AppImage)).ok_or("no update offered")?;
+        offer(&release, "2026.10.12", Some(Package::AppImage)).expect("an update offered");
     let name = asset_name(&version, Package::AppImage).unwrap();
     let asset = release
         .assets
@@ -471,7 +474,7 @@ fn an_update_needs_checksums_signed_by_the_release_key() {
             folder.join("unsigned"),
             Some(public.clone())
         )),
-        Err("The release's checksums are not signed".into())
+        Err(CoreError::new(said::UPDATE_NOT_SIGNED_BY_KCHESS).with_detail("SHA256SUMS.txt.sig"))
     );
 
     let other_key = key_pair();
@@ -484,7 +487,8 @@ fn an_update_needs_checksums_signed_by_the_release_key() {
             folder.join("forged"),
             Some(public.clone())
         )),
-        Err("The release's checksums are not signed by KChess".into())
+        Err(CoreError::new(said::UPDATE_NOT_SIGNED_BY_KCHESS)
+            .with_detail("the checksums are signed by another key"))
     );
     assert!(!folder.join("forged").exists(), "nothing downloaded");
 
@@ -495,10 +499,35 @@ fn an_update_needs_checksums_signed_by_the_release_key() {
             folder.join("garbled"),
             Some(public)
         )),
-        Err("The release's checksum signature could not be read".into())
+        Err(CoreError::new(said::UPDATE_NOT_SIGNED_BY_KCHESS)
+            .with_detail("the checksum signature could not be read"))
     );
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn an_app_without_the_release_key_refuses_every_update() {
+    let folder = scratch("keyless");
+    let release_key = key_pair();
+    let served = feed_signed(
+        "2026.11.0",
+        b"the new KChess",
+        |digest, name| format!("{digest}  {name}\n"),
+        |sums| Some(base64(release_key.sign(sums).as_ref())),
+    );
+    let target = folder.join("refused");
+    assert_eq!(
+        block_on(check_and_download_signed(
+            served.url(),
+            target.clone(),
+            None
+        )),
+        Err(CoreError::new(said::UPDATE_KEY_MISSING))
+    );
+    assert!(!target.exists(), "nothing downloaded");
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
 #[test]
 fn a_developer_id_update_must_be_signed_through_apple() {
     assert_eq!(
@@ -680,7 +709,8 @@ fn a_patch_is_staged_as_its_package_installs() {
     );
     assert_eq!(
         refused,
-        Err("The update patch is from 2026.11.0 to 2026.11.1, not 2026.10.9 to 2026.11.1".into())
+        Err(CoreError::new(said::UPDATE_PATCH_UNUSABLE)
+            .with_detail("it is from 2026.11.0 to 2026.11.1, not 2026.10.9 to 2026.11.1"))
     );
     let _ = std::fs::remove_dir_all(&root);
 }

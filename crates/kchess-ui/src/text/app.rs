@@ -194,12 +194,9 @@ labels! {
     ERASER = "app-eraser";
     POINTER = "app-pointer";
     KCHESS_COULD_NOT_START = "app-kchess-could-not-start";
-    THE_CHECK_STOPPED = "app-the-check-stopped";
     KCHESS_HAS_NO_PRIVATE_FOLDER_TO = "app-kchess-has-no-private-folder-to";
-    THE_DOWNLOAD_STOPPED = "app-the-download-stopped";
     THIS_COPY_OF_KCHESS_IS_NOT = "app-this-copy-of-kchess-is-not";
     RESTART_WITHOUT_SAVING = "app-restart-without-saving";
-    THE_UPDATE_COULD_NOT_BE_INSTALLED = "app-the-update-could-not-be-installed";
     YOUR_LICHESS_GAME_IS_STILL_ON_2 = "app-your-lichess-game-is-still-on-2";
     YOUR_PUZZLE_RUN_ENDS = "app-your-puzzle-run-ends";
     KCHESS_CLOSES_AND_REOPENS = "app-kchess-closes-and-reopens";

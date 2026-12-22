@@ -17,7 +17,8 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use futures::StreamExt as _;
-use kchess_contracts::Level;
+use kchess_contracts::said::{self, Said};
+use kchess_contracts::{CoreError, Level};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
@@ -144,13 +145,12 @@ pub fn asset_name(version: &str, package: Package) -> Option<String> {
     Some(asset.name(version, kchess_delta::Arch::current()?))
 }
 
-pub(crate) fn sums_signed_by(key: &[u8], sums: &[u8], signature: &str) -> Result<(), String> {
+pub(crate) fn sums_signed_by(key: &[u8], sums: &[u8], signature: &str) -> Result<(), CoreError> {
     sums::verify(key, sums, signature).map_err(|unsigned| {
-        match unsigned {
-            sums::Unsigned::Unreadable => "The release's checksum signature could not be read",
-            sums::Unsigned::NotTheKeys => "The release's checksums are not signed by KChess",
-        }
-        .to_string()
+        CoreError::new(said::UPDATE_NOT_SIGNED_BY_KCHESS).with_detail(match unsigned {
+            sums::Unsigned::Unreadable => "the checksum signature could not be read",
+            sums::Unsigned::NotTheKeys => "the checksums are signed by another key",
+        })
     })
 }
 

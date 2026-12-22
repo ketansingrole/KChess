@@ -134,13 +134,8 @@ impl PuzzleDb {
                     Ok(status) => this.adopt(status, cx),
                     Err(cause) => this.failed(&cause),
                 }
-                let ended = this.progress.as_ref().is_none_or(|progress| {
-                    matches!(
-                        progress.phase,
-                        PuzzleDbPhase::Done | PuzzleDbPhase::Cancelled
-                    )
-                });
-                if ended || this.action_failure.is_none() {
+                let another_download_runs = this.action_failure.is_some() && this.running.is_some();
+                if !another_download_runs {
                     this.progress = None;
                 }
                 cx.notify();
@@ -452,7 +447,7 @@ pub fn card(compact: bool, cx: &App, palette: &Palette) -> impl IntoElement + us
 
 #[cfg(test)]
 mod tests {
-    use gpui_kit::TestAppContext;
+    use gpui_kit::{Context, TestAppContext};
     use kchess_contracts::CoreEvent;
     use kchess_contracts::calls;
     use kchess_contracts::types::{
@@ -512,5 +507,62 @@ mod tests {
         cx.update(|cx| script.emit(cx, CoreEvent::JobsRevised(jobs(2, JobPhase::Cancelled))));
         cx.run_until_parked();
         assert!(!busy(cx));
+    }
+
+    fn started(cx: &mut TestAppContext, status: PuzzleDbStatus) -> kchess_ui_app::scripted::Script {
+        let script = cx.update(|cx| {
+            gpui_kit::init(cx);
+            kchess_ui_app::scripted::start(cx)
+        });
+        script.answer::<calls::PuzzleDbStatus>(status);
+        cx.update(|cx| {
+            kchess_ui_app::jobs::init(cx);
+            init(cx);
+        });
+        cx.run_until_parked();
+        script
+    }
+
+    fn act(cx: &mut TestAppContext, work: fn(&mut super::PuzzleDb, &mut Context<super::PuzzleDb>)) {
+        let db = cx.update(|cx| cx.global::<PuzzleDbHandle>().0.clone());
+        db.update(cx, work);
+        cx.run_until_parked();
+    }
+
+    fn shown(cx: &mut TestAppContext) -> (bool, bool, Option<String>) {
+        cx.update(|cx| {
+            let db = cx.global::<PuzzleDbHandle>().0.read(cx);
+            let error = db.shown_error(cx).map(|error| error.to_string());
+            (db.installed(cx), db.busy(cx), error)
+        })
+    }
+
+    #[gpui_kit::test]
+    fn the_puzzles_are_downloaded_and_deleted(cx: &mut TestAppContext) {
+        let script = started(cx, PuzzleDbStatus::default());
+        assert_eq!(shown(cx), (false, false, None));
+        let ready = PuzzleDbStatus {
+            installed: true,
+            count: 3,
+            bytes: 2048,
+            ..Default::default()
+        };
+        script.answer::<calls::PuzzleDbInstall>(ready);
+        act(cx, super::PuzzleDb::install);
+        assert_eq!(shown(cx), (true, false, None));
+        script.fail::<calls::PuzzleDbDelete>("The disk is full");
+        act(cx, super::PuzzleDb::delete);
+        assert_eq!(shown(cx), (true, false, Some("The disk is full".into())));
+        script.answer::<calls::PuzzleDbDelete>(PuzzleDbStatus::default());
+        act(cx, super::PuzzleDb::delete);
+        assert_eq!(shown(cx), (false, false, None));
+    }
+
+    #[gpui_kit::test]
+    fn a_puzzle_download_refused_at_once_says_why_and_can_be_tried_again(cx: &mut TestAppContext) {
+        let script = started(cx, PuzzleDbStatus::default());
+        script.fail::<calls::PuzzleDbInstall>("No connection");
+        act(cx, super::PuzzleDb::install);
+        assert_eq!(shown(cx), (false, false, Some("No connection".into())));
     }
 }

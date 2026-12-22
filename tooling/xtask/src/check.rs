@@ -5,39 +5,39 @@ use std::process::Command;
 use crate::members::{self, APP};
 use crate::util::{Result, available, output, root, run, run_with, say};
 
-const FLOORS: [(&str, f64); 3] = [("lines", 77.0), ("regions", 77.0), ("functions", 76.0)];
+const FLOORS: [(&str, f64); 3] = [("lines", 80.0), ("regions", 79.0), ("functions", 79.0)];
 
-const UI_FLOORS: [(&str, f64); 3] = [("lines", 40.0), ("regions", 39.0), ("functions", 39.0)];
+const UI_FLOORS: [(&str, f64); 3] = [("lines", 78.0), ("regions", 77.0), ("functions", 77.0)];
 
 const UI_CRATE_FLOORS: [(&str, f64); 28] = [
-    ("kchess-page-analysis", 38.0),
-    ("kchess-page-books", 0.0),
-    ("kchess-page-computer", 42.0),
-    ("kchess-page-database", 40.0),
-    ("kchess-page-editor", 0.0),
+    ("kchess-page-analysis", 77.0),
+    ("kchess-page-books", 82.0),
+    ("kchess-page-computer", 73.0),
+    ("kchess-page-database", 85.0),
+    ("kchess-page-editor", 77.0),
     ("kchess-page-friends", 78.0),
-    ("kchess-page-history", 2.0),
-    ("kchess-page-home", 0.0),
-    ("kchess-page-insights", 0.0),
-    ("kchess-page-local", 59.0),
-    ("kchess-page-online", 44.0),
-    ("kchess-page-openings", 3.0),
-    ("kchess-page-players", 54.0),
-    ("kchess-page-practice", 20.0),
-    ("kchess-page-puzzles", 34.0),
-    ("kchess-page-settings", 39.0),
-    ("kchess-page-studies", 67.0),
-    ("kchess-page-teams", 63.0),
-    ("kchess-page-tournaments", 56.0),
-    ("kchess-page-watch", 34.0),
-    ("kchess-ui", 60.0),
-    ("kchess-ui-app", 62.0),
-    ("kchess-ui-audio", 31.0),
-    ("kchess-ui-board", 59.0),
-    ("kchess-ui-data", 46.0),
-    ("kchess-ui-explorer", 15.0),
-    ("kchess-ui-nav", 38.0),
-    ("kchess-ui-reader", 11.0),
+    ("kchess-page-history", 87.0),
+    ("kchess-page-home", 79.0),
+    ("kchess-page-insights", 73.0),
+    ("kchess-page-local", 83.0),
+    ("kchess-page-online", 70.0),
+    ("kchess-page-openings", 75.0),
+    ("kchess-page-players", 81.0),
+    ("kchess-page-practice", 81.0),
+    ("kchess-page-puzzles", 79.0),
+    ("kchess-page-settings", 79.0),
+    ("kchess-page-studies", 90.0),
+    ("kchess-page-teams", 83.0),
+    ("kchess-page-tournaments", 75.0),
+    ("kchess-page-watch", 87.0),
+    ("kchess-ui", 79.0),
+    ("kchess-ui-app", 74.0),
+    ("kchess-ui-audio", 63.0),
+    ("kchess-ui-board", 75.0),
+    ("kchess-ui-data", 73.0),
+    ("kchess-ui-explorer", 89.0),
+    ("kchess-ui-nav", 60.0),
+    ("kchess-ui-reader", 52.0),
 ];
 
 fn step(name: &str, work: impl FnOnce() -> Result) -> Result {

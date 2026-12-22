@@ -227,3 +227,74 @@ impl Render for YourGamesCheck {
         )
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::GameDbRepertoireGap;
+    use super::Step;
+    use super::Whose;
+    use super::reason;
+
+    fn step(moves: &[&str]) -> Step {
+        Step {
+            start: String::new(),
+            fen: String::new(),
+            ply: 2,
+            line: Vec::new(),
+            moves: moves
+                .iter()
+                .map(|san| (String::new(), san.to_string(), String::new()))
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn a_gap_says_whose_move_it_was_and_how_it_went() {
+        let mut gap = GameDbRepertoireGap {
+            san: "Nc3".into(),
+            yours: true,
+            games: 2,
+            drawn: 1,
+            lost: 1,
+            last: Some("2024.01.06".into()),
+            ..GameDbRepertoireGap::default()
+        };
+        assert_eq!(
+            reason(&gap, &step(&["Nf3", "d4"]), &Whose::Yours),
+            "You played it in 2 games · You scored 25% · Repertoire: Nf3, d4 · Last\u{a0}2024.01.06"
+        );
+        gap.yours = false;
+        gap.last = None;
+        (gap.won, gap.drawn, gap.lost) = (0, 0, 0);
+        assert_eq!(
+            reason(&gap, &step(&["Nf3"]), &Whose::Yours),
+            "Played against you in 2 games · No answer in the repertoire"
+        );
+    }
+
+    #[test]
+    fn a_players_move_says_how_they_scored_and_whether_it_is_prepared() {
+        let whose = Whose::Player {
+            database: "db".into(),
+            name: "Rival".into(),
+        };
+        let mut gap = GameDbRepertoireGap {
+            san: "c5".into(),
+            games: 4,
+            won: 1,
+            drawn: 1,
+            lost: 2,
+            ..GameDbRepertoireGap::default()
+        };
+
+        assert_eq!(
+            reason(&gap, &step(&["Nf3"]), &whose),
+            "Rival played it in 4 games · Rival scored 63% · No answer in the repertoire"
+        );
+        gap.prepared = true;
+        assert_eq!(
+            reason(&gap, &step(&["Nf3"]), &whose),
+            "Rival played it in 4 games · Rival scored 63%"
+        );
+    }
+}

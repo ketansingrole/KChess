@@ -204,3 +204,48 @@ impl Meter for UsageBatch {
         self.record(account, kind.as_str(), requests as i64, bytes as i64);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_host::TestHost;
+    use serde_json::json;
+    use std::path::Path;
+
+    fn batch(dir: &Path) -> Arc<UsageBatch> {
+        let host: Arc<dyn Host> = TestHost::quiet();
+        let database = Arc::new(Database::new(
+            crate::host::Config::new(dir.to_path_buf()),
+            Arc::clone(&host),
+        ));
+        UsageBatch::new(database, host, dir.to_path_buf())
+    }
+
+    #[tokio::test]
+    async fn forgetting_an_account_drops_its_pending_counts() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let batch = batch(dir.path());
+        batch.record("Alice", "games", 1, 10);
+        batch.record("Bob", "games", 1, 20);
+        batch.forget(&["ALICE".to_string()]);
+        let report = json!(batch.report().await.expect("report"));
+        assert!(report["accounts"].get("alice").is_none());
+        assert_eq!(report["accounts"]["bob"]["total"]["bytesIn"], json!(20));
+    }
+
+    #[tokio::test]
+    async fn a_reset_clears_pending_and_stored_counts() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let batch = batch(dir.path());
+        batch.record("Alice", "games", 1, 10);
+        batch.flush().await;
+        batch.record("Alice", "games", 1, 10);
+        batch.reset().await.expect("reset");
+        let report = json!(batch.report().await.expect("report"));
+        assert!(
+            report["accounts"]
+                .as_object()
+                .is_some_and(|accounts| accounts.is_empty())
+        );
+    }
+}

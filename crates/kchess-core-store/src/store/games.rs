@@ -1,3 +1,5 @@
+mod accounts;
+
 use crate::time::now_ms;
 use std::collections::BTreeMap;
 
@@ -9,6 +11,10 @@ use serde_json::{Map, Value, json};
 use super::StoreContext;
 use super::sql::{Sql as _, transaction};
 use crate::host::{Host, Level};
+pub use accounts::{
+    add_account, add_friends, clear_account_data, dismissed_friends, logout_accounts,
+    remove_account, set_game_alerts,
+};
 use kchess_contracts::check::{Username, check};
 use kchess_contracts::defaults::default_settings;
 use kchess_contracts::error::{CoreError, Result};
@@ -603,88 +609,6 @@ pub fn write_api_cache(db: &Connection, key: &str, value: &Value) -> Result<()> 
     Ok(())
 }
 
-fn lichess_username(name: &str) -> Result<String> {
-    check::<Username>(Value::String(name.to_owned()))
-        .map(Username::into_string)
-        .map_err(CoreError::new)
-}
-
-pub fn add_account(db: &Connection, username: &str, connected: bool) -> Result<AppData> {
-    let normalized = lichess_username(username)?;
-    let existing = db
-        .query_row(
-            "SELECT username, connected FROM accounts WHERE username = ? COLLATE NOCASE",
-            [&normalized],
-            |row| row.get::<_, i64>(1),
-        )
-        .optional()
-        .sql()?;
-    match existing {
-        Some(was_connected) => {
-            if connected && was_connected != 1 {
-                db.execute(
-                    "UPDATE accounts SET connected = 1 WHERE username = ? COLLATE NOCASE",
-                    [&normalized],
-                )
-                .sql()?;
-            }
-        }
-        None => {
-            db.execute(
-                "INSERT INTO accounts (username, connected) VALUES (?, ?)",
-                params![normalized, i64::from(connected)],
-            )
-            .sql()?;
-        }
-    }
-    db.execute(
-        "DELETE FROM dismissed_friends WHERE username = ? COLLATE NOCASE",
-        [&normalized],
-    )
-    .sql()?;
-    load_app_data(db)
-}
-
-pub fn add_friends(db: &Connection, usernames: &[String]) -> Result<AppData> {
-    transaction(db, || {
-        for raw in usernames {
-            let name = lichess_username(raw)?;
-            let exists = db
-                .query_row(
-                    "SELECT 1 FROM accounts WHERE username = ? COLLATE NOCASE",
-                    [&name],
-                    |_| Ok(()),
-                )
-                .optional()
-                .sql()?;
-            if exists.is_none() {
-                db.execute(
-                    "INSERT INTO accounts (username, connected) VALUES (?, 0)",
-                    [&name],
-                )
-                .sql()?;
-            }
-            db.execute(
-                "DELETE FROM dismissed_friends WHERE username = ? COLLATE NOCASE",
-                [&name],
-            )
-            .sql()?;
-        }
-        Ok(())
-    })?;
-    load_app_data(db)
-}
-
-pub fn dismissed_friends(db: &Connection) -> Result<Vec<String>> {
-    let mut statement = db.prepare("SELECT username FROM dismissed_friends").sql()?;
-    let names = statement
-        .query_map([], |row| row.get::<_, String>(0))
-        .sql()?
-        .collect::<rusqlite::Result<Vec<_>>>()
-        .sql()?;
-    Ok(names.iter().map(|name| name.to_lowercase()).collect())
-}
-
 pub(super) fn purge_account_data(
     db: &Connection,
     account: &str,
@@ -741,105 +665,6 @@ pub(super) fn purge_account_data(
         [],
     )?;
     Ok(())
-}
-
-pub fn logout_accounts(db: &Connection, username: Option<&str>) -> Result<AppData> {
-    transaction(db, || {
-        let filter = username.map_or(SqlValue::Null, |name| SqlValue::Text(name.to_owned()));
-        let accounts = {
-            let mut statement = db
-                .prepare(
-                    "SELECT username FROM accounts WHERE connected = 1 AND (? IS NULL OR username = ? COLLATE NOCASE)",
-                )
-                .sql()?;
-            statement
-                .query_map(params_from_iter([filter.clone(), filter]), |row| {
-                    row.get::<_, String>(0)
-                })
-                .sql()?
-                .collect::<rusqlite::Result<Vec<_>>>()
-                .sql()?
-        };
-        for account in &accounts {
-            purge_account_data(db, account, true).sql()?;
-            db.execute(
-                "DELETE FROM tokens WHERE username = ? COLLATE NOCASE",
-                [account],
-            )
-            .sql()?;
-            db.execute(
-                "DELETE FROM accounts WHERE username = ? COLLATE NOCASE",
-                [account],
-            )
-            .sql()?;
-        }
-        if username.is_none() {
-            db.execute("DELETE FROM tokens", []).sql()?;
-        }
-        Ok(())
-    })?;
-    load_app_data(db)
-}
-
-pub fn set_game_alerts(db: &Connection, username: &str, on: bool) -> Result<AppData> {
-    let changed = db
-        .execute(
-            "UPDATE accounts SET gameAlerts = ? WHERE username = ? COLLATE NOCASE AND connected = 0",
-            params![on as i64, username],
-        )
-        .sql()?;
-    if changed == 0 {
-        return Err(CoreError::new(
-            kchess_contracts::said::THAT_PLAYER_IS_NOT_ON_YOUR_FOLLOWING,
-        ));
-    }
-    load_app_data(db)
-}
-
-pub fn remove_account(db: &Connection, username: &str) -> Result<AppData> {
-    transaction(db, || {
-        let connected = db
-            .query_row(
-                "SELECT connected FROM accounts WHERE username = ? COLLATE NOCASE",
-                [username],
-                |row| row.get::<_, i64>(0),
-            )
-            .optional()
-            .sql()?;
-        if connected == Some(0) {
-            db.execute(
-                "INSERT OR REPLACE INTO dismissed_friends (username, dismissedAt) VALUES (?, ?)",
-                params![username, now_ms()],
-            )
-            .sql()?;
-        }
-        purge_account_data(db, username, true).sql()?;
-        db.execute(
-            "DELETE FROM tokens WHERE username = ? COLLATE NOCASE",
-            [username],
-        )
-        .sql()?;
-        db.execute(
-            "DELETE FROM accounts WHERE username = ? COLLATE NOCASE",
-            [username],
-        )
-        .sql()?;
-        Ok(())
-    })?;
-    load_app_data(db)
-}
-
-pub fn clear_account_data(db: &Connection, username: &str) -> Result<AppData> {
-    transaction(db, || {
-        purge_account_data(db, username, false).sql()?;
-        db.execute(
-            "UPDATE accounts SET lastSyncedAt = NULL, syncedPlayTime = NULL WHERE username = ? COLLATE NOCASE",
-            [username],
-        )
-        .sql()?;
-        Ok(())
-    })?;
-    load_app_data(db)
 }
 
 pub(super) fn in_progress(game: &Value) -> bool {
@@ -1028,7 +853,9 @@ pub fn save_synced_play_time(db: &Connection, username: &str, play_time: i64) ->
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kchess_contracts::types::EngineLevel;
+    use kchess_contracts::types::{
+        CoordinateMode, EngineLevel, PieceAnimation, PromotionMode, ReviewAuto,
+    };
 
     fn database() -> Connection {
         let db = Connection::open_in_memory().unwrap();
@@ -1139,5 +966,23 @@ mod tests {
         let settings = Settings::new(fields).unwrap();
         save_settings(&db, &settings).unwrap();
         assert_eq!(get_settings(&db).unwrap(), settings);
+    }
+
+    #[test]
+    fn stored_settings_no_longer_offered_are_normalized() {
+        let db = database();
+        db.execute_batch(
+            "INSERT INTO settings (id, appearance, boardTheme, coordinates, soundEnabled, soundVolume, enginePath, promotion, pieceAnimation, reviewAuto, engineLevels, correspondencePoll)
+               VALUES (1, 'dark', 'brown', 'bogus', 1, 80, '/x', 'rook', 'warp', 'sometimes', 'club,nonsense', 900);",
+        )
+        .unwrap();
+        let settings = read_settings(&db).unwrap().unwrap();
+        assert_eq!(settings.frontend.coordinates, CoordinateMode::Inside);
+        assert_eq!(settings.frontend.promotion, PromotionMode::Premove);
+        assert_eq!(settings.frontend.piece_animation, PieceAnimation::Normal);
+        assert_eq!(settings.core.review_auto, ReviewAuto::Recent);
+        assert_eq!(settings.frontend.sound_volume, 0.8);
+        assert_eq!(settings.core.correspondence_poll, 120.0);
+        assert_eq!(settings.core.engine_levels, [EngineLevel::Club]);
     }
 }

@@ -1,1 +1,275 @@
+use gpui_kit::ElementId;
+use gpui_kit::test::TestWindowExt as _;
+use kchess_contracts::calls;
+use kchess_contracts::types::{DescriptionBlock, OpeningDescription, PopularityMonth};
+use kchess_ui_board::testing::{Opened, PageWindow, RecordingBoard, Started};
+use kchess_ui_nav::link::Link;
 
+use super::{Action, OpeningChoice, OpeningsPage};
+
+const KIESERITZKY: &str = "King's Gambit Accepted: Kieseritzky Gambit";
+
+const KIESERITZKY_LINE: [&str; 9] = [
+    "e2e4", "e7e5", "f2f4", "e5f4", "g1f3", "g7g5", "h2h4", "g5g4", "f3e5",
+];
+
+fn description() -> OpeningDescription {
+    OpeningDescription {
+        title: "Kieseritzky Gambit".into(),
+        url: "https://en.wikibooks.org/wiki/Chess_Opening_Theory".into(),
+        blocks: vec![
+            DescriptionBlock {
+                heading: false,
+                text: "White gives a pawn for quick play.".into(),
+            },
+            DescriptionBlock {
+                heading: true,
+                text: "History".into(),
+            },
+        ],
+        fetched_at: 0,
+    }
+}
+
+fn year() -> Vec<PopularityMonth> {
+    (1..=12)
+        .map(|month| PopularityMonth {
+            month: format!("2025-{month:02}"),
+            share: 0.1,
+            games: 100,
+        })
+        .collect()
+}
+
+struct Openings {
+    driver: PageWindow<OpeningsPage>,
+    board: RecordingBoard,
+}
+
+impl std::ops::Deref for Openings {
+    type Target = PageWindow<OpeningsPage>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.driver
+    }
+}
+
+impl std::ops::DerefMut for Openings {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.driver
+    }
+}
+
+fn open(cx: &mut gpui_kit::TestAppContext) -> Openings {
+    let (mut app, script) = Started::scripted(cx);
+    script
+        .answer::<calls::OpeningDescription>(Some(description()))
+        .answer::<calls::OpeningPopularity>(year());
+    app.cx().run_until_parked();
+    let board = app.with_window(|_, cx| RecordingBoard::install(cx));
+    let size = gpui_kit::size(gpui_kit::px(1200.), gpui_kit::px(1600.));
+    let driver = PageWindow::open(app, script, size, OpeningsPage::new);
+    let mut openings = Openings { driver, board };
+    openings.show();
+    openings
+}
+
+impl Openings {
+    fn type_text(&mut self, text: &str) {
+        self.drawn(|window, cx| window.input(text, cx));
+        self.wait(std::time::Duration::from_millis(200));
+    }
+
+    fn reveal(&mut self, id: impl Into<ElementId>) {
+        let id = id.into();
+        for step in (0..40).map(|_| -300.).chain((0..80).map(|_| 300.)) {
+            if self.visible(id.clone()) {
+                return;
+            }
+            self.drawn(|window, cx| {
+                let by = gpui_kit::point(gpui_kit::px(0.), gpui_kit::px(step));
+                window.scroll("openings", gpui_kit::ScrollDelta::Pixels(by), cx);
+            });
+        }
+        panic!("{id:?} never came into view");
+    }
+
+    fn open_kieseritzky(&mut self) {
+        self.click_label("Search openings");
+        self.type_text("kieseritzky");
+        self.click(format!("result-{KIESERITZKY}"));
+        assert_eq!(self.label("opening-title").as_deref(), Some(KIESERITZKY));
+    }
+}
+
+#[gpui_kit::test]
+fn a_search_opens_a_line_that_steps_back_and_is_described(cx: &mut gpui_kit::TestAppContext) {
+    let mut openings = open(cx);
+    openings.open_kieseritzky();
+    assert_eq!(
+        openings.label(("opening-move", 0usize)).as_deref(),
+        Some("e4")
+    );
+    assert_eq!(
+        openings.label(("opening-move", 8usize)).as_deref(),
+        Some("Ne5")
+    );
+    let asked = openings.script.calls::<calls::OpeningDescription>();
+    assert_eq!(
+        asked.last().expect("a description asked")[0],
+        serde_json::json!(KIESERITZKY_LINE)
+    );
+    assert!(openings.visible("description-more"));
+    assert_eq!(openings.read(|page| page.popularity_months), 12);
+    assert_eq!(openings.read(|page| page.popularity_san.clone()), "Ne5");
+
+    openings.click(("opening-move", 2usize));
+    assert_eq!(
+        openings.label("opening-title").as_deref(),
+        Some("King's Gambit")
+    );
+    assert!(!openings.visible(("opening-move", 3usize)));
+    assert_eq!(openings.read(|page| page.popularity_san.clone()), "f4");
+
+    openings.on_page(|page, window, cx| page.act(Action::AllOpenings, window, cx));
+    assert!(!openings.visible("opening-title"));
+    assert!(!openings.visible(format!("result-{KIESERITZKY}")));
+}
+
+#[gpui_kit::test]
+fn a_typed_move_the_position_cannot_take_is_refused(cx: &mut gpui_kit::TestAppContext) {
+    let mut openings = open(cx);
+    openings.open_kieseritzky();
+    openings.click_label("Enter a chess move in SAN or UCI");
+    openings.type_text("Ka8");
+    openings.press("enter");
+    assert_eq!(
+        openings.label("move-box-message").as_deref(),
+        Some("Enter a legal move, such as Nf3 or g1f3")
+    );
+    assert!(!openings.visible(("opening-move", 9usize)));
+
+    openings.click_label("Enter a chess move in SAN or UCI");
+    openings.press("secondary-a");
+    openings.type_text("Nf6");
+    openings.press("enter");
+    assert_eq!(
+        openings.label(("opening-move", 9usize)).as_deref(),
+        Some("Nf6")
+    );
+}
+
+#[gpui_kit::test]
+fn the_openings_just_seen_are_listed_and_kept(cx: &mut gpui_kit::TestAppContext) {
+    let mut openings = open(cx);
+    assert!(!openings.visible(format!("recent-{KIESERITZKY}")));
+    openings.open_kieseritzky();
+    openings.click(("opening-move", 2usize));
+    openings.on_page(|page, window, cx| page.act(Action::AllOpenings, window, cx));
+    assert!(openings.visible("recent-King's Gambit"));
+    assert!(openings.visible(format!("recent-{KIESERITZKY}")));
+    let recent: Vec<String> = openings.read_with(|_, cx| {
+        OpeningsPage::recent(cx)
+            .into_iter()
+            .map(|choice| choice.name)
+            .collect()
+    });
+    assert_eq!(recent, ["King's Gambit", KIESERITZKY]);
+
+    openings.remake();
+    assert!(openings.visible("recent-King's Gambit"));
+    openings.click(format!("recent-{KIESERITZKY}"));
+    assert_eq!(
+        openings.label("opening-title").as_deref(),
+        Some(KIESERITZKY)
+    );
+}
+
+#[gpui_kit::test]
+fn a_line_is_trained_analysed_and_drilled_with_puzzles(cx: &mut gpui_kit::TestAppContext) {
+    let mut openings = open(cx);
+    openings.reveal("train-Sicilian Defense");
+    openings.click("train-Sicilian Defense");
+    openings.open_kieseritzky();
+    openings.click(("opening-move", 2usize));
+    openings.click("train-line");
+    openings.click("train-puzzles");
+    openings.click("analyse-line");
+    let line = |moves: &[&str]| moves.iter().map(|uci| uci.to_string()).collect::<Vec<_>>();
+    assert_eq!(
+        openings.opened(),
+        [
+            format!(
+                "Practice:{:?}",
+                Link::TrainOpening(OpeningChoice {
+                    name: "Sicilian Defense".into(),
+                    moves: line(&["e2e4", "c7c5"]),
+                })
+            ),
+            format!(
+                "Practice:{:?}",
+                Link::TrainOpening(OpeningChoice {
+                    name: "King's Gambit".into(),
+                    moves: line(&KIESERITZKY_LINE[..3]),
+                })
+            ),
+            format!("Puzzles:{:?}", Link::OpeningPuzzles("King's Gambit".into())),
+        ]
+    );
+    assert_eq!(
+        *openings.board.opened(),
+        [Opened::Line(line(&KIESERITZKY_LINE[..3]))]
+    );
+}
+
+#[gpui_kit::test]
+fn a_line_whose_lookups_fail_is_shown_without_them(cx: &mut gpui_kit::TestAppContext) {
+    let mut openings = open(cx);
+    openings
+        .script
+        .fail::<calls::OpeningDescription>("Wikibooks is unreachable.")
+        .fail::<calls::OpeningPopularity>("Lichess is unreachable.")
+        .fail::<calls::PositionLookup>("Lichess is unreachable.");
+    openings.app.with_window(|_, cx| {
+        let settings = kchess_contracts::defaults::default_settings().core();
+        kchess_ui_app::accounts::handle(cx).update(cx, |accounts, cx| {
+            accounts.data = Some(kchess_contracts::types::AppData {
+                settings,
+                accounts: vec![kchess_contracts::types::Account {
+                    username: "alice".into(),
+                    connected: true,
+                    last_synced_at: None,
+                    synced_play_time: None,
+                    game_alerts: true,
+                }],
+                game_count: 0,
+            });
+            cx.notify();
+        });
+    });
+    openings.open_kieseritzky();
+    assert!(openings.visible(("opening-move", 8usize)));
+    assert!(!openings.visible("description-more"));
+    assert_eq!(openings.read(|page| page.popularity_months), 0);
+    openings.wait(std::time::Duration::from_secs(1));
+    assert!(openings.visible("explorer-retry"));
+    let looked = openings.script.count::<calls::PositionLookup>();
+    assert!(looked > 0);
+    openings.click("explorer-retry");
+    assert!(openings.script.count::<calls::PositionLookup>() > looked);
+
+    openings
+        .script
+        .answer::<calls::OpeningDescription>(Some(description()))
+        .answer::<calls::OpeningPopularity>(year()[..6].to_vec());
+    openings.click(("opening-move", 2usize));
+    assert!(openings.visible("description-more"));
+    assert_eq!(openings.read(|page| page.popularity_months), 0);
+}
+
+impl Openings {
+    fn remake(&mut self) {
+        self.reopen(None, OpeningsPage::new);
+        self.show();
+    }
+}

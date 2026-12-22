@@ -25,11 +25,11 @@ kchess-hack = { version = "0.1", path = "../kchess-hack" }
 [dev-dependencies]
 # The starting positions the test pictures are drawn from.
 kchess-domain.workspace = true
-# Where a picture is saved as JPEG and read back (`picture/corpus.rs`).
+# Where a picture is saved as JPEG and read back (`picture/tests/corpus.rs`).
 tempfile = "3"
-# The seeded random positions board pictures are measured on (`picture/corpus.rs`).
+# The seeded random positions board pictures are measured on (`picture/tests/corpus.rs`).
 kchess-testkit.workspace = true
-# The switch that keeps the pictures read wrongly (`picture/corpus.rs`).
+# The switch that keeps the pictures read wrongly (`picture/tests/corpus.rs`).
 kchess-host.workspace = true
 
 [lints]

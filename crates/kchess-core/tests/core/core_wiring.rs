@@ -2,6 +2,7 @@ use crate::support;
 
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use kchess_core::{Config, Core};
 use kchess_core_base::test_host::TestHost;
@@ -109,4 +110,74 @@ async fn moving_focus_between_two_windows_moves_the_alert_owner_once() {
         );
         core.close().await;
     }
+}
+
+const WAIT: Duration = Duration::from_secs(20);
+
+const START: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+
+async fn with_engine(core: &Core, script: &str) {
+    support::save_engine_path(core, script);
+    core.call("resumeOnline", vec![])
+        .await
+        .expect("no game to resume");
+}
+
+#[tokio::test]
+async fn automatic_reviews_wait_for_the_online_check() {
+    let dir = profile();
+    let host = TestHost::new();
+    let core = core(&host, dir.path());
+    core.call("loadData", vec![]).await.expect("loadData");
+    core.call("addAccount", vec![json!("Alice")])
+        .await
+        .expect("an account whose games may be reviewed");
+    let status = support::wait_until(WAIT, "a paused status", || {
+        host.named("review:status")
+            .into_iter()
+            .find(|status| status["paused"] == json!("online"))
+    })
+    .await;
+    assert_eq!(status["paused"], json!("online"));
+    core.close().await;
+}
+
+#[tokio::test]
+async fn managed_replacement_stops_running_engines_before_it_publishes() {
+    let dir = profile();
+    let host = TestHost::new();
+    let engine_dir = dir.path().join("managed");
+    let config = Config {
+        managed_engine_dir: Some(engine_dir.clone()),
+        ..Config::new(dir.path().to_path_buf())
+    };
+    let core = Core::open(config, host.clone()).expect("the profile opens");
+    let script = support::engine_copy(dir.path(), "search");
+    with_engine(&core, &script).await;
+    let id = core
+        .call(
+            "startAnalysis",
+            vec![json!({ "fen": START, "lines": 1, "infinite": true })],
+        )
+        .await
+        .expect("analysis started");
+    support::wait_until(WAIT, "the analysis to run", || {
+        core.analysis_running_for_tests().then_some(())
+    })
+    .await;
+
+    std::fs::create_dir_all(&engine_dir).expect("engine dir");
+    std::fs::write(engine_dir.join("stockfish"), b"binary").expect("engine file");
+    core.call("deleteEngine", vec![]).await.expect("delete");
+    assert!(!engine_dir.exists(), "the executable was replaced");
+    assert!(!core.analysis_running_for_tests());
+    let finals: Vec<Value> = host
+        .named("engine:analysis")
+        .into_iter()
+        .filter(|update| update["done"] == json!(true))
+        .collect();
+    assert_eq!(finals.len(), 1, "the analysis ended once");
+    assert_eq!(finals[0]["id"], id, "the ended analysis is the one started");
+    assert_eq!(finals[0]["reason"], json!("interrupted"));
+    core.close().await;
 }

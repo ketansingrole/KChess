@@ -43,6 +43,7 @@ pub fn is_picture_file(path: &std::path::Path) -> bool {
 }
 
 #[cfg(test)]
+#[path = "picture/tests/corpus.rs"]
 mod corpus;
 
 #[cfg(test)]

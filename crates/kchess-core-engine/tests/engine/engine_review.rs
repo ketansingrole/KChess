@@ -5,14 +5,18 @@ use kchess_core_base::time::now_ms;
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use kchess_core_engine::engine::review::{
-    Pause, ReviewRequest, ReviewRequestFields, ReviewStore, Reviews, StoredReview,
+    Pause, ReviewEval, ReviewRequest, ReviewRequestFields, ReviewStore, Reviews, StoredReview,
 };
 use kchess_core_engine::engine::scheduler::Scheduler;
 use kchess_core_engine::engine::status::EngineLocations;
+use serde_json::json;
 use support::reviews::{GameRow, ReviewDb, ScriptedHost, settings};
-use support::{Recording, context, fake_path, log_path, scheduler};
+use support::{Recording, context, fake_path, log_path, received, scheduler, wait_until};
+
+const WAIT: Duration = Duration::from_secs(30);
 
 const START: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const SCHOLARS_MATE: [&str; 7] = ["e2e4", "e7e5", "f1c4", "b8c6", "d1h5", "g8f6", "h5f7"];
@@ -21,8 +25,8 @@ struct Rig {
     reviews: Reviews,
     host: Arc<ScriptedHost>,
     store: Arc<ReviewDb>,
-    _recording: Arc<Recording>,
-    _log: PathBuf,
+    recording: Arc<Recording>,
+    log: PathBuf,
 }
 
 fn rig_on(scheduler: Arc<Scheduler>, mode: &str, name: &str, auto: &str, on_battery: bool) -> Rig {
@@ -38,8 +42,8 @@ fn rig_on(scheduler: Arc<Scheduler>, mode: &str, name: &str, auto: &str, on_batt
         reviews,
         host,
         store,
-        _recording: recording,
-        _log: log,
+        recording,
+        log,
     }
 }
 
@@ -265,4 +269,386 @@ async fn a_review_cancelled_by_its_key_ends_its_job_as_cancelled() {
     rig.reviews.cancel_review(&key_of(START, &SCHOLARS_MATE));
     assert_eq!(review_job(&jobs, JobPhase::Cancelled).await.id, running.id);
     rig.reviews.stop_reviews().await;
+}
+
+fn updates_of(rig: &Rig) -> Vec<StoredReview> {
+    rig.host
+        .updates
+        .lock()
+        .expect("updates")
+        .iter()
+        .map(|update| update.review.clone())
+        .collect()
+}
+
+#[tokio::test]
+async fn a_review_interrupted_by_a_live_game_tells_no_window() {
+    let rig = rig("slow-review", "live-interrupt", false, "off", true);
+    rig.reviews
+        .request_review(asked(&SCHOLARS_MATE, |_| {}))
+        .await
+        .expect("the request");
+    wait_until(WAIT, "the review to search", || {
+        received(&rig.log)
+            .iter()
+            .any(|line| line.starts_with("go "))
+            .then_some(())
+    })
+    .await;
+    *rig.host.busy.lock().expect("busy") = Some(Pause::Online);
+    let before = updates_of(&rig).len();
+    wait_until(WAIT, "the review to pause", || {
+        let status = rig.reviews.review_status();
+        (status.current.is_none() && status.paused == Some(Pause::Online)).then_some(())
+    })
+    .await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(
+        updates_of(&rig).len(),
+        before,
+        "no review reached a window during the live game"
+    );
+    rig.reviews.stop_reviews().await;
+}
+
+#[tokio::test]
+async fn restarting_the_review_engine_stops_the_review_and_its_engine() {
+    let rig = rig("stall", "restart", false, "off", true);
+    rig.reviews
+        .request_review(asked(&SCHOLARS_MATE, |_| {}))
+        .await
+        .expect("the request");
+    wait_until(WAIT, "the quick pass", || {
+        updates_of(&rig)
+            .into_iter()
+            .find(|review| !review.complete && review.evals.iter().all(Option::is_some))
+    })
+    .await;
+    assert!(!rig.recording.logged("Engine stopped"));
+    rig.reviews.restart_review_engine();
+    assert!(rig.recording.logged("Engine stopped"), "the engine closed");
+    wait_until(WAIT, "the review to stop", || {
+        (rig.host.last_status()?.current.is_none()).then_some(())
+    })
+    .await;
+    assert!(rig.host.complete_updates().is_empty());
+
+    assert_eq!(
+        rig.host.last_status().and_then(|status| status.cancelled),
+        Some(key_of(START, &SCHOLARS_MATE))
+    );
+    rig.reviews.stop_reviews().await;
+}
+
+#[tokio::test]
+async fn a_failed_review_closes_the_engine_left_open() {
+    let rig = rig("review", "failed-closes", false, "off", true);
+    rig.reviews
+        .request_review(asked(&["e2e4", "e7e5"], |_| {}))
+        .await
+        .expect("the request");
+    wait_until(WAIT, "the complete review", || {
+        rig.host.complete_updates().into_iter().next()
+    })
+    .await;
+    rig.host.settings.lock().expect("settings").engine_path = "/no/such/engine".into();
+    rig.reviews
+        .request_review(asked(&["d2d4", "d7d5"], |_| {}))
+        .await
+        .expect("the request");
+    wait_until(WAIT, "the failed review", || rig.host.last_status()?.failed).await;
+    assert!(rig.recording.logged("Engine stopped"), "the engine closed");
+    rig.reviews.stop_reviews().await;
+}
+
+#[tokio::test]
+async fn a_review_that_panicked_runs_when_asked_for_again() {
+    let rig = rig("review", "panicked-review", false, "off", true);
+
+    rig.host
+        .panic_on_update
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    rig.reviews
+        .request_review(asked(&SCHOLARS_MATE, |_| {}))
+        .await
+        .expect("the request");
+    wait_until(WAIT, "the failed pass", || {
+        rig.recording.logged("a review step panicked").then_some(())
+    })
+    .await;
+    rig.reviews
+        .request_review(asked(&SCHOLARS_MATE, |_| {}))
+        .await
+        .expect("the second request");
+    wait_until(WAIT, "the review asked for again", || {
+        rig.host.complete_updates().into_iter().next()
+    })
+    .await;
+    rig.reviews.stop_reviews().await;
+}
+
+#[tokio::test]
+async fn a_review_asked_again_as_it_stops_runs_again() {
+    let rig = rig("stall-late", "ask-again", false, "off", true);
+    rig.reviews
+        .request_review(asked(&SCHOLARS_MATE, |_| {}))
+        .await
+        .expect("the request");
+    let key = key_of(START, &SCHOLARS_MATE);
+    wait_until(WAIT, "the quick pass", || {
+        updates_of(&rig)
+            .into_iter()
+            .find(|review| !review.complete && review.evals.iter().all(Option::is_some))
+    })
+    .await;
+    let searches = |rig: &Rig| {
+        received(&rig.log)
+            .iter()
+            .filter(|line| line.starts_with("go "))
+            .count()
+    };
+    let before = searches(&rig);
+    rig.reviews.cancel_review(&key);
+    rig.reviews
+        .request_review(asked(&SCHOLARS_MATE, |_| {}))
+        .await
+        .expect("the request again");
+    wait_until(WAIT, "the review to run again", || {
+        (searches(&rig) > before).then_some(())
+    })
+    .await;
+    rig.reviews.stop_reviews().await;
+}
+
+#[tokio::test]
+async fn a_save_admitted_after_its_account_is_discarded_writes_nothing() {
+    let rig = rig("review", "discard-admitted", false, "off", true);
+    rig.store.add_account("tester");
+
+    let (release_settings, held_settings) = tokio::sync::oneshot::channel();
+    *rig.host.hold_settings.lock().expect("hold") = Some(held_settings);
+    let asking = asked(&SCHOLARS_MATE, |fields| {
+        fields.account = Some("tester".into());
+    });
+    rig.reviews
+        .request_review(asking)
+        .await
+        .expect("the request");
+    wait_until(WAIT, "the review to read its settings", || {
+        (rig.host
+            .settings_reads
+            .load(std::sync::atomic::Ordering::SeqCst)
+            > 0)
+        .then_some(())
+    })
+    .await;
+
+    let held = rig
+        .store
+        .database
+        .hold_execution()
+        .await
+        .expect("hold the store");
+    release_settings.send(()).expect("release the settings");
+    wait_until(WAIT, "the first position's save", || {
+        (rig.host.last_status()?.current?.done == 1).then_some(())
+    })
+    .await;
+    rig.reviews.discard_account_reviews(&["tester".to_string()]);
+    drop(held);
+    wait_until(WAIT, "the discarded review to end", || {
+        (rig.host.last_status()?.current.is_none()).then_some(())
+    })
+    .await;
+    assert!(updates_of(&rig).is_empty(), "nothing reached a window");
+    assert!(rig.store.review(&key_of(START, &SCHOLARS_MATE)).is_none());
+    rig.reviews.stop_reviews().await;
+}
+
+#[tokio::test]
+async fn a_quick_pass_shows_first_then_the_deep_pass_completes_and_finds_the_blunder() {
+    let rig = rig("review", "scholar", false, "off", true);
+    assert!(
+        rig.reviews
+            .request_review(asked(&SCHOLARS_MATE, |_| {}))
+            .await
+            .expect("the request")
+            .is_none()
+    );
+    let quick = wait_until(WAIT, "the quick pass", || {
+        updates_of(&rig)
+            .into_iter()
+            .find(|review| !review.complete && review.evals.iter().all(Option::is_some))
+    })
+    .await;
+    let (last, scored) = quick.evals.split_last().expect("positions");
+    assert!(scored.iter().flatten().all(|eval| eval.depth == Some(10.0)));
+    assert!(last.is_some());
+    let full = wait_until(WAIT, "the deep pass", || {
+        rig.host.complete_updates().into_iter().next()
+    })
+    .await;
+    let (last, scored) = full.evals.split_last().expect("positions");
+    assert!(scored.iter().flatten().all(|eval| eval.depth == Some(18.0)));
+
+    assert_eq!(
+        last,
+        &Some(ReviewEval {
+            mate: Some(0.0),
+            ..ReviewEval::default()
+        })
+    );
+    let analysis =
+        serde_json::to_value(kchess_domain::review::analyse(&full).expect("an analysis"))
+            .expect("json");
+    assert_eq!(analysis["black"]["blunder"], json!(1), "Nf6 is the blunder");
+    assert_eq!(
+        full.evals[5]
+            .as_ref()
+            .and_then(|eval| eval.best.clone())
+            .as_deref(),
+        Some("d8e7")
+    );
+    rig.reviews.stop_reviews().await;
+}
+
+#[tokio::test]
+async fn the_tablebases_judge_a_reviews_endgame() {
+    const WON: &str = "8/8/8/8/8/8/1k6/R3K3 w - - 0 1";
+    let rig = rig("review", "tablebase", false, "off", true);
+    let fixtures = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../kchess-core-store/src/tablebase/fixtures");
+    let folder = tempfile::tempdir().expect("a folder");
+    for name in ["KRvK.rtbw", "KRvK.rtbz"] {
+        std::fs::copy(fixtures.join(name), folder.path().join(name)).expect("a table");
+    }
+    rig.reviews
+        .use_tablebases(kchess_core_store::tablebase::Tablebases::new(
+            rig.recording.clone(),
+            Arc::new(kchess_core_store::usage::Unmetered),
+            folder.path().to_path_buf(),
+            "http://127.0.0.1:9/unused".to_string(),
+            Vec::new(),
+        ));
+    let slip = ["a1a2", "b2a2"];
+    rig.reviews
+        .request_review(asked(&slip, |fields| fields.fen = WON.to_string()))
+        .await
+        .expect("the request");
+    let full = wait_until(WAIT, "the review", || {
+        rig.host.complete_updates().into_iter().next()
+    })
+    .await;
+    let won = full.evals[0].clone().expect("the start's score");
+    assert_eq!((won.cp, won.tablebase), (Some(1000.0), true));
+    let best = won.best.expect("the tables' move");
+    assert!(best.starts_with("a1") && best != "a1a2", "{best}");
+    let drawn = full.evals[1].clone().expect("the score after Ra2+");
+    assert_eq!((drawn.cp, drawn.tablebase), (Some(0.0), true));
+    let analysis =
+        serde_json::to_value(kchess_domain::review::analyse(&full).expect("an analysis"))
+            .expect("json");
+    assert_eq!(analysis["white"]["blunder"], json!(1), "Ra2+ draws the win");
+    rig.reviews.stop_reviews().await;
+}
+
+#[tokio::test]
+async fn cancelling_keeps_the_finished_quick_pass_and_is_not_complete() {
+    let rig = rig("stall", "cancel", false, "off", true);
+    rig.reviews
+        .request_review(asked(&SCHOLARS_MATE, |_| {}))
+        .await
+        .expect("the request");
+    let key = key_of(START, &SCHOLARS_MATE);
+    wait_until(WAIT, "the quick pass", || {
+        updates_of(&rig)
+            .into_iter()
+            .find(|review| !review.complete && review.evals.iter().all(Option::is_some))
+    })
+    .await;
+    rig.reviews.cancel_review(&key);
+    wait_until(WAIT, "the cancelled review to end", || {
+        (rig.host.last_status()?.current.is_none()).then_some(())
+    })
+    .await;
+
+    assert_eq!(
+        rig.host.last_status().and_then(|status| status.cancelled),
+        Some(key.clone())
+    );
+    let stored = rig.store.review(&key).expect("the partial review is kept");
+    assert!(!stored.complete, "an interrupted review is never complete");
+    assert!(stored.evals.iter().all(Option::is_some));
+
+    let (_, scored) = stored.evals.split_last().expect("positions");
+    assert!(scored.iter().flatten().all(|eval| eval.depth == Some(10.0)));
+    assert!(received(&rig.log).iter().any(|line| line == "stop"));
+    rig.reviews.stop_reviews().await;
+}
+
+#[tokio::test]
+async fn a_review_left_without_scores_is_said_failed() {
+    let rig = rig("scoreless", "scoreless", false, "off", true);
+    rig.reviews
+        .request_review(asked(&["e2e4", "e7e5"], |_| {}))
+        .await
+        .expect("the request");
+    let failed = wait_until(WAIT, "the failed review", || rig.host.last_status()?.failed).await;
+    assert_eq!(failed.key, key_of(START, &["e2e4", "e7e5"]));
+    assert!(
+        rig.host.complete_updates().is_empty(),
+        "nothing complete without scores"
+    );
+    rig.reviews.stop_reviews().await;
+}
+
+#[tokio::test]
+async fn cancel_during_storage_admission_does_not_enqueue_later() {
+    const LIMIT: Duration = Duration::from_secs(5);
+    let store = ReviewDb::new();
+
+    store.database.read(|_| Ok(())).expect("open the store");
+    let recording = support::host();
+    let context = support::context(
+        &recording,
+        support::scheduler(4, false),
+        "review",
+        &support::log_path("audit-cancel"),
+    );
+    let reviews = Reviews::new(context, store.database.clone());
+    let key = key_of(START, &["e2e4"]);
+
+    let held = store
+        .database
+        .hold_execution()
+        .await
+        .expect("hold the store");
+    let pending = reviews.request_review(asked(&["e2e4"], |_| {}));
+    tokio::pin!(pending);
+    assert!(
+        futures_util::poll!(&mut pending).is_pending(),
+        "the request waits for the store"
+    );
+    reviews.cancel_review(&key);
+    drop(held);
+    tokio::time::timeout(LIMIT, &mut pending)
+        .await
+        .expect("the cancelled request returns after storage")
+        .unwrap();
+    let waiting = reviews.review_status().waiting;
+
+    tokio::time::timeout(LIMIT, reviews.request_review(asked(&["e2e4"], |_| {})))
+        .await
+        .expect("a later request completes")
+        .unwrap();
+    assert_eq!(
+        reviews.review_status().waiting,
+        1,
+        "a new request may queue"
+    );
+    reviews.stop_reviews().await;
+    assert_eq!(
+        waiting, 0,
+        "cancelled request must not be enqueued after storage returns"
+    );
 }

@@ -1,3 +1,15 @@
+mod tabs;
+use super::PuzzleStatus;
+use super::panel::coach_allowed;
+use crate::widgets;
+use crate::widgets::format_bytes;
+use kchess_ui_board::analysis::Analysis;
+use kchess_ui_board::analysis::AnalysisBoard;
+use kchess_ui_board::analysis::Open;
+use kchess_ui_board::analysis::Saving;
+use kchess_ui_board::analysis::Shown;
+use std::cell::RefCell;
+use std::rc::Rc;
 mod choices;
 mod rush;
 mod train;
@@ -135,4 +147,112 @@ fn the_sessions_whole_floats_reach_the_core_as_integers() {
             .expect("a ladder");
     assert_eq!((ladder.from, ladder.to, ladder.count), (600, 1800, 30));
     assert!(as_contract::<LocalLadderQuery>(&serde_json::json!({ "from": "x" })).is_err());
+}
+
+#[derive(Clone, Default)]
+pub(super) struct Board(Rc<RefCell<Vec<String>>>);
+
+impl Board {
+    pub(super) fn set(page: &mut Page) -> Rc<RefCell<Vec<String>>> {
+        let board = Board::default();
+        let opened = board.0.clone();
+        page.in_window(move |_, cx| cx.set_global(Analysis(Rc::new(board))));
+        opened
+    }
+}
+
+impl AnalysisBoard for Board {
+    fn open(&self, open: Open, _: &mut gpui_kit::Window, _: &mut gpui_kit::App) {
+        let opened = match open {
+            Open::Puzzle {
+                puzzle,
+                wrong_moves,
+            } => format!("puzzle {} {}", puzzle.id, wrong_moves.len()),
+            _ => "something else".to_string(),
+        };
+        self.0.borrow_mut().push(opened);
+    }
+
+    fn shown(&self, _: &mut gpui_kit::Window, _: &mut gpui_kit::App) -> Option<Shown> {
+        None
+    }
+
+    fn save_study(&self, _: &mut gpui_kit::Window, _: &mut gpui_kit::App) -> Option<Saving> {
+        None
+    }
+}
+
+#[test]
+fn a_rated_attempt_has_no_coach_until_it_is_over() {
+    assert!(!coach_allowed(true, PuzzleStatus::Playing));
+    for over in [
+        PuzzleStatus::Solved,
+        PuzzleStatus::Failed,
+        PuzzleStatus::Revealed,
+    ] {
+        assert!(coach_allowed(true, over));
+    }
+    assert!(coach_allowed(false, PuzzleStatus::Playing));
+}
+
+#[test]
+fn sizes_and_counts_read_plainly() {
+    assert_eq!(format_bytes(0.), "0 B");
+    assert_eq!(format_bytes(1536.), "1.5 KB");
+    assert_eq!(format_bytes(300. * 1024. * 1024.), "300 MB");
+    assert_eq!(widgets::format_count(100_000.), "100,000");
+    assert_eq!(widgets::format_count(999.), "999");
+}
+
+#[gpui_kit::test]
+fn other_pages_open_puzzles_at_what_they_asked(cx: &mut gpui_kit::TestAppContext) {
+    use gpui_kit::AppContext as _;
+    let mut app = kchess_ui_board::testing::Started::new(cx);
+    let shell = app.with_window(|window, cx| {
+        crate::puzzle_db::init(cx);
+        let page = cx.new(|cx| super::PuzzlesPage::new(window, cx));
+        let shell = std::rc::Rc::new(kchess_ui_nav::testing::OnlyPage::of(page));
+        cx.set_global(kchess_ui_nav::shell::Navigator(shell.clone()));
+        shell
+    });
+    let tab_and_angle = |app: &mut kchess_ui_board::testing::Started| {
+        app.with_window(|_, cx| {
+            (
+                Tab::stored(cx),
+                crate::prefs::get(cx)
+                    .puzzle_angle
+                    .clone()
+                    .unwrap_or_default(),
+            )
+        })
+    };
+    app.with_window(|window, cx| {
+        Tab::Rush.store(cx);
+        super::open_puzzle("abcde".into(), window, cx);
+    });
+    assert_eq!(tab_and_angle(&mut app).0, Tab::Daily);
+    app.with_window(|window, cx| {
+        Tab::Rush.store(cx);
+        let link = kchess_ui_nav::link::Link::OpeningPuzzles("Sicilian Defense".into());
+        kchess_ui_nav::link::follow(link, window, cx);
+    });
+    let opening = kchess_domain::training::openings::opening_key("Sicilian Defense");
+    assert_eq!(tab_and_angle(&mut app), (Tab::Train, opening));
+    app.with_window(|window, cx| {
+        Tab::Rush.store(cx);
+        super::train_theme("fork".into(), window, cx);
+    });
+    app.cx().run_until_parked();
+    assert_eq!(tab_and_angle(&mut app), (Tab::Train, "fork".to_string()));
+    assert_eq!(
+        *shell.opened.borrow(),
+        ["Puzzles", r#"Puzzles:OpeningPuzzles("Sicilian Defense")"#]
+    );
+}
+
+#[gpui_kit::test]
+fn each_tab_is_a_place_to_go(cx: &mut gpui_kit::TestAppContext) {
+    use kchess_ui_nav::page::PageView as _;
+    let places = cx.read(|cx| super::PuzzlesPage::places(cx).len());
+    assert_eq!(places, Tab::ALL.len());
 }

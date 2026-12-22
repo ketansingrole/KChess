@@ -442,3 +442,46 @@ impl Render for CreateArena {
             .child(self.render_footer(problem.is_some(), &palette, cx))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::duration_label;
+    use super::given_name;
+    use super::minutes_label;
+    use super::next_round_hour;
+
+    #[test]
+    fn an_edited_arenas_name_is_the_one_it_was_given() {
+        assert_eq!(given_name("Club Night Arena"), "Club Night");
+        assert_eq!(given_name("Arena of Champions"), "Arena of Champions");
+    }
+
+    #[test]
+    fn choices_read_like_lichess() {
+        assert_eq!(minutes_label(0.5), "½ min");
+        assert_eq!(minutes_label(3.), "3 min");
+        assert_eq!(duration_label(90.), "90 min");
+        assert_eq!(duration_label(120.), "2 h");
+    }
+
+    #[test]
+    fn the_next_round_hour_is_an_hour_away_and_skips_the_spring_forward_gap() {
+        let zone = jiff::tz::TimeZone::get("America/New_York").unwrap();
+        let at = |day, hour, minute, second| {
+            jiff::civil::date(2026, 3, day)
+                .at(hour, minute, second, 0)
+                .to_zoned_datetime(zone.clone())
+                .unwrap()
+        };
+        let said = |hour: &jiff::ZonedDateTime| {
+            kchess_ui::dates::start_field(hour.timestamp().as_millisecond() as f64)
+        };
+
+        assert_eq!(next_round_hour(&at(9, 14, 59, 50)), said(&at(9, 16, 0, 0)));
+        assert_eq!(next_round_hour(&at(9, 14, 0, 0)), said(&at(9, 15, 0, 0)));
+
+        assert_eq!(next_round_hour(&at(8, 0, 30, 0)), said(&at(8, 3, 0, 0)));
+
+        assert_eq!(next_round_hour(&at(8, 1, 30, 0)), said(&at(8, 4, 0, 0)));
+    }
+}

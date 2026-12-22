@@ -293,3 +293,15 @@ fn add_comment_button(palette: &Palette, cx: &Context<AnalysisPage>) -> impl Int
                 .child("C"),
         )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::with_glyph;
+
+    #[test]
+    fn a_glyph_replaces_the_last_and_comes_off_again() {
+        assert_eq!(with_glyph(None, Some(5)), Some(vec![5]));
+        assert_eq!(with_glyph(Some(&[5]), Some(2)), Some(vec![2]));
+        assert_eq!(with_glyph(Some(&[2]), None), None);
+    }
+}

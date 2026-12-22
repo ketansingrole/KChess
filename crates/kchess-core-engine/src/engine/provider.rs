@@ -247,7 +247,7 @@ async fn answer(
     let configured = (parts.configured)().await?;
     let located = inner.engine.locate(&configured, fairy.is_some()).await?;
     let target = inner.engine.open(&located, || job.is_cancelled())?.uci;
-    let (lines, received) = mpsc::unbounded_channel::<String>();
+    let (lines, received) = mpsc::channel::<String>(UPLOAD_LINES);
     let body = reqwest::Body::wrap_stream(futures_util::stream::unfold(
         (received, job.clone()),
         |(mut received, job)| async move {
@@ -298,7 +298,7 @@ async fn search(
     work: &Work,
     fairy: Option<&'static str>,
     job: &CancellationToken,
-    lines: mpsc::UnboundedSender<String>,
+    lines: mpsc::Sender<String>,
 ) -> Result<()> {
     inner
         .ctx
@@ -324,7 +324,7 @@ async fn search(
                     &go_command(work),
                     move |line: &str| {
                         if line.starts_with("info ") && line.contains(" pv ") {
-                            let _ = info.send(line.to_string());
+                            pass_on_if_there_is_room(&info, line);
                         }
                     },
                     None,
@@ -332,11 +332,17 @@ async fn search(
                 )
                 .await?;
             if finished.starts_with("bestmove") {
-                let _ = lines.send(finished);
+                let _ = lines.send(finished).await;
             }
             Ok(())
         })
         .await
+}
+
+const UPLOAD_LINES: usize = 256;
+
+fn pass_on_if_there_is_room(lines: &mpsc::Sender<String>, line: &str) {
+    let _ = lines.try_send(line.to_string());
 }
 
 fn go_command(work: &Work) -> String {
@@ -348,5 +354,27 @@ fn go_command(work: &Work) -> String {
         format!("go nodes {}", nodes.max(1))
     } else {
         "go movetime 1000".to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_stalled_upload_keeps_a_bounded_number_of_lines_and_still_sends_the_move() {
+        let (lines, mut received) = mpsc::channel(UPLOAD_LINES);
+        for depth in 0..UPLOAD_LINES * 40 {
+            pass_on_if_there_is_room(&lines, &format!("info depth {depth} pv e2e4"));
+        }
+        assert_eq!(received.len(), UPLOAD_LINES);
+
+        let sending = tokio::spawn(async move { lines.send("bestmove e2e4".into()).await });
+        let mut last = None;
+        while let Some(line) = received.recv().await {
+            last = Some(line);
+        }
+        assert_eq!(last.as_deref(), Some("bestmove e2e4"));
+        assert!(sending.await.expect("joined").is_ok());
     }
 }

@@ -52,7 +52,7 @@ impl<'ast> Visit<'ast> for WritesBack {
             for arg in &call.args {
                 assigns.visit_expr(arg);
             }
-            self.0 |= assigns.assigns && !assigns.compares;
+            self.0 |= !assigns.fields.is_empty() && !assigns.compares_another_field();
         }
         visit::visit_expr_method_call(self, call);
     }
@@ -60,22 +60,35 @@ impl<'ast> Visit<'ast> for WritesBack {
 
 #[derive(Default)]
 struct Assigns {
-    assigns: bool,
-    compares: bool,
+    fields: Vec<String>,
+    compared: Vec<String>,
+}
+
+impl Assigns {
+    fn compares_another_field(&self) -> bool {
+        self.compared
+            .iter()
+            .any(|compared| !self.fields.contains(compared))
+    }
+}
+
+fn written(expr: &syn::Expr) -> String {
+    quote::ToTokens::to_token_stream(expr).to_string()
 }
 
 impl<'ast> Visit<'ast> for Assigns {
     fn visit_expr_assign(&mut self, assign: &'ast syn::ExprAssign) {
-        self.assigns = true;
+        self.fields.push(written(&assign.left));
         visit::visit_expr_assign(self, assign);
     }
 
     fn visit_expr_binary(&mut self, binary: &'ast syn::ExprBinary) {
-        let field = |expr: &syn::Expr| matches!(expr, syn::Expr::Field(_));
-        if matches!(binary.op, syn::BinOp::Eq(_) | syn::BinOp::Ne(_))
-            && (field(&binary.left) || field(&binary.right))
-        {
-            self.compares = true;
+        if matches!(binary.op, syn::BinOp::Eq(_) | syn::BinOp::Ne(_)) {
+            for side in [&binary.left, &binary.right] {
+                if matches!(**side, syn::Expr::Field(_)) {
+                    self.compared.push(written(side));
+                }
+            }
         }
         visit::visit_expr_binary(self, binary);
     }

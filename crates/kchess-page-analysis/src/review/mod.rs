@@ -106,3 +106,107 @@ impl ReviewState {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::tablebase_said;
+    use super::tried_nag;
+    use kchess_contracts::types::Judgment;
+    use kchess_domain::records::review::ReviewEval;
+    use kchess_domain::records::review::ReviewSource;
+    use kchess_domain::records::review::StoredReview;
+    use kchess_domain::trainer::analysis_tree::move_glyph;
+    use shakmaty::Color;
+
+    fn rook_ending(turn: &str) -> String {
+        format!("8/8/8/8/8/2k5/8/R3K3 {turn} - - 0 1")
+    }
+
+    fn reviewed(fen: &str, best: &str, before: f64, after: f64, tablebase: bool) -> StoredReview {
+        let eval = |cp: f64, best: Option<&str>| {
+            Some(ReviewEval {
+                cp: Some(cp),
+                best: best.map(str::to_string),
+                tablebase,
+                ..ReviewEval::default()
+            })
+        };
+        StoredReview {
+            key: "k".into(),
+            fen: fen.into(),
+            moves: vec!["a1a2".into()],
+            source: ReviewSource::Local,
+            engine: None,
+            evals: vec![eval(before, Some(best)), eval(after, None)],
+            depth: 20,
+            complete: true,
+            updated_at: 0,
+            game_id: None,
+            judgments: None,
+            accuracy: None,
+            variant: None,
+            rest: Default::default(),
+        }
+    }
+
+    #[test]
+    fn the_tables_say_a_won_ending_turned_into_a_loss() {
+        let review = reviewed(&rook_ending("w"), "e1e2", 1000., -1000., true);
+        assert_eq!(
+            tablebase_said(&review, 0, Color::White).as_deref(),
+            Some("turns the win into a loss · Ke2 wins (tablebase)")
+        );
+    }
+
+    #[test]
+    fn the_tables_say_a_drawn_ending_was_lost_and_the_move_that_held_it() {
+        let review = reviewed(&rook_ending("w"), "e1e2", 0., -1000., true);
+        assert_eq!(
+            tablebase_said(&review, 0, Color::White).as_deref(),
+            Some("loses the drawn endgame · Ke2 holds the draw (tablebase)")
+        );
+    }
+
+    #[test]
+    fn blacks_moves_are_judged_from_blacks_side() {
+        let review = reviewed(&rook_ending("b"), "c3d3", -1000., 0., true);
+        assert_eq!(
+            tablebase_said(&review, 0, Color::Black).as_deref(),
+            Some("throws away the win · Kd3 wins (tablebase)")
+        );
+
+        assert_eq!(tablebase_said(&review, 0, Color::White), None);
+    }
+
+    #[test]
+    fn the_tables_say_nothing_of_a_move_that_kept_the_result() {
+        for (before, after) in [(1000., 1000.), (0., 0.), (-1000., -1000.), (0., 1000.)] {
+            let review = reviewed(&rook_ending("w"), "e1e2", before, after, true);
+            assert_eq!(
+                tablebase_said(&review, 0, Color::White),
+                None,
+                "{before} → {after}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_move_the_engine_judged_is_not_the_tables_to_explain() {
+        let review = reviewed(&rook_ending("w"), "e1e2", 1000., -1000., false);
+        assert_eq!(tablebase_said(&review, 0, Color::White), None);
+        let tables = reviewed(&rook_ending("w"), "e1e2", 1000., -1000., true);
+        assert_eq!(tablebase_said(&tables, 1, Color::White), None);
+    }
+
+    #[test]
+    fn a_judged_tried_move_gets_its_glyph() {
+        for (judgment, glyph) in [
+            (Judgment::Inaccuracy, "?!"),
+            (Judgment::Mistake, "?"),
+            (Judgment::Blunder, "??"),
+        ] {
+            let shown = move_glyph(&[tried_nag(judgment) as f64]).unwrap();
+            assert_eq!(shown.glyph, glyph, "{judgment:?}");
+        }
+    }
+}
