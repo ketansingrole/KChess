@@ -1,7 +1,9 @@
+mod lists;
 use gpui_kit::Pixels;
 use kchess_contracts::calls;
 use kchess_contracts::types::{Account, AppData, BroadcastPage, EngineStatus, Reply};
 use kchess_ui_app::core::{AppCore, ClientEvent, CoreEvent};
+use kchess_ui_board::testing::Opened;
 use kchess_ui_board::testing::{PageWindow, RecordingBoard, Started};
 use serde_json::{Value, json};
 
@@ -13,7 +15,7 @@ mod tv;
 
 pub(super) struct Watch {
     driver: PageWindow<WatchPage>,
-    _board: RecordingBoard,
+    board: RecordingBoard,
 }
 
 impl std::ops::Deref for Watch {
@@ -116,10 +118,7 @@ pub(super) fn open_with(
     });
     app.cx().run_until_parked();
     let driver = PageWindow::open(app, scripted, size(), WatchPage::new);
-    Watch {
-        driver,
-        _board: board,
-    }
+    Watch { driver, board }
 }
 
 impl Watch {
@@ -133,4 +132,109 @@ impl Watch {
     pub(super) fn tab(&mut self, tab: super::Tab) {
         self.on_page(|page, window, cx| page.show_tab(tab, window, cx));
     }
+
+    pub(super) fn reconnect(&mut self) {
+        self.in_window(|_, cx| {
+            let events = cx.global::<AppCore>().events.clone();
+            events.update(cx, |_, cx| cx.emit(ClientEvent::Reconnected));
+        });
+    }
+
+    pub(super) fn watched(&self) -> Vec<Value> {
+        self.script
+            .calls::<calls::Watch>()
+            .into_iter()
+            .map(|args| args[0].clone())
+            .collect()
+    }
+
+    pub(super) fn last_watched(&self) -> Value {
+        self.watched().pop().expect("a watch asked for")
+    }
+
+    pub(super) fn opened_on_board(&self) -> std::cell::Ref<'_, Vec<Opened>> {
+        self.board.opened()
+    }
+
+    pub(super) fn reveal(&mut self, id: impl Into<gpui_kit::ElementId>) {
+        use gpui_kit::test::TestWindowExt as _;
+        use gpui_kit::{InputEvent as _, Modifiers, ScrollDelta, ScrollEvent, point, px};
+        let id = id.into();
+        for _ in 0..40 {
+            let over = self.drawn(|window, _| {
+                let height = window.viewport_size().height;
+                let bounds = window.try_find(id.clone())?.bounds();
+                (bounds.bottom() > height).then(|| {
+                    point(
+                        bounds.origin.x + px(4.),
+                        bounds.origin.y.min(height - px(4.)),
+                    )
+                })
+            });
+            let Some(over) = over else {
+                return;
+            };
+            self.in_window(|window, cx| {
+                let event = ScrollEvent {
+                    position: over,
+                    delta: ScrollDelta::Pixels(point(px(0.), px(-200.))),
+                    modifiers: Modifiers::default(),
+                    touch_phase: gpui_kit::TouchPhase::Moved,
+                    source: Default::default(),
+                }
+                .to_platform_input();
+                window.dispatch_event(event, cx);
+            });
+        }
+        panic!("{id:?} never came into the window");
+    }
+
+    pub(super) fn own_game(&mut self, busy: bool) {
+        self.app.cx().update(|cx| {
+            kchess_ui_board::live_game::handle(cx).update(cx, |live, cx| {
+                live.set(
+                    busy.then_some(kchess_ui_board::live_game::Pause::LiveGame),
+                    busy,
+                    cx,
+                )
+            })
+        });
+        self.settle();
+    }
+}
+
+pub(super) fn player(name: &str) -> Value {
+    json!({ "name": name })
+}
+
+pub(super) fn frame(session: u64, game: &str, fields: Value) -> CoreEvent {
+    let mut frame = json!({
+        "session": session, "source": "tv", "channel": "blitz", "gameId": game,
+        "white": { "name": "Alice", "rating": 2500 }, "black": { "name": "Bob", "title": "GM" },
+        "orientation": "white",
+        "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+        "lastMove": "e7e5", "variant": "standard", "speed": "blitz", "rated": true,
+        "clock": { "initial": 180, "increment": 2 }, "whiteClock": 170.0, "blackClock": 175.0,
+        "finished": false,
+        "startFen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        "moves": ["e2e4", "e7e5"],
+    });
+    for (key, value) in fields.as_object().expect("fields") {
+        frame[key] = value.clone();
+    }
+    CoreEvent::WatchFrame(Box::new(from(frame)))
+}
+
+pub(super) fn live_game(id: &str, white: &str, black: &str) -> Value {
+    json!({
+        "id": id, "white": player(white), "black": player(black), "variant": "standard",
+        "speed": "blitz", "finished": false,
+        "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1", "lastMove": "e2e4",
+    })
+}
+
+pub(super) fn open(cx: &mut gpui_kit::TestAppContext) -> Watch {
+    let mut page = open_with(cx, &[], |_| {});
+    page.show();
+    page
 }

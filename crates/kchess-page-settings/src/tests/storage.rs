@@ -1,3 +1,12 @@
+use super::TABLEBASE_BYTES;
+use super::tablebases;
+use kchess_contracts::types::TablebasePhase;
+use kchess_contracts::types::TablebaseProgress;
+use kchess_contracts::voice::Phase;
+use kchess_contracts::voice::Progress;
+use kchess_ui_app::core::CoreEvent;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering;
 
 use kchess_contracts::calls;
@@ -365,4 +374,208 @@ fn a_speech_model_download_from_voice_input_shows_app_wide_until_the_model_is_re
     assert!(downloads(&mut settings, |downloads| downloads
         .speech()
         .is_none()));
+}
+
+const MB: u64 = 1024 * 1024;
+
+#[gpui_kit::test]
+fn cancelling_a_tablebase_download_offers_to_resume(cx: &mut gpui_kit::TestAppContext) {
+    let stopped = Arc::new(AtomicBool::new(false));
+    let mut settings = open_with(cx, |script| {
+        let (read, cancel) = (stopped.clone(), stopped.clone());
+        script
+            .on::<calls::TablebaseStatus>(move |_| {
+                Ok(tablebases(if read.load(Ordering::SeqCst) {
+                    100 * MB
+                } else {
+                    0
+                }))
+            })
+            .on::<calls::TablebaseCancel>(move |_| {
+                cancel.store(true, Ordering::SeqCst);
+                Ok(())
+            })
+            .answer::<calls::TablebaseInstall>(tablebases(100 * MB));
+    });
+    settings.show(Section::Storage);
+    let held = settings.script.hold::<calls::TablebaseInstall>();
+    settings.click("storage-tablebases-download");
+    settings.click("storage-tablebases-cancel");
+    assert_eq!(settings.script.count::<calls::TablebaseCancel>(), 1);
+    settings.core_sends(CoreEvent::TablebaseProgress(TablebaseProgress {
+        phase: TablebasePhase::Cancelled,
+        received: 100 * MB,
+        total: TABLEBASE_BYTES,
+        message: None,
+    }));
+    held.release();
+    settings.drawn(|_, _| ());
+    assert!(!settings.shows("storage-tablebases-cancel"));
+    assert_eq!(
+        settings.label("storage-tablebases-download").as_deref(),
+        Some("Resume")
+    );
+    assert!(
+        !settings.shows("storage-tablebases-error"),
+        "cancelling is no failure"
+    );
+}
+
+#[gpui_kit::test]
+fn a_failed_tablebase_download_says_why(cx: &mut gpui_kit::TestAppContext) {
+    let mut settings = open_with(cx, |script| {
+        script.fail::<calls::TablebaseInstall>("The server stopped sending.");
+    });
+    settings.show(Section::Storage);
+    settings.click("storage-tablebases-download");
+    assert!(settings.shows("storage-tablebases-error"));
+    assert!(!settings.shows("storage-tablebases-cancel"));
+    assert_eq!(
+        settings.label("storage-tablebases-download").as_deref(),
+        Some("Download")
+    );
+
+    settings.show(Section::Sound);
+    settings.show(Section::Storage);
+    assert!(!settings.shows("storage-tablebases-error"));
+}
+
+#[gpui_kit::test]
+fn a_download_on_a_full_disk_asks_first(cx: &mut gpui_kit::TestAppContext) {
+    let mut settings = open_with(cx, |script| {
+        script.answer::<calls::TablebaseInstall>(tablebases(0));
+    });
+    settings
+        .app
+        .with_window(|_, cx| cx.set_global(kchess_ui_data::room::PinnedFreeSpace(100 * MB)));
+    settings.show(Section::Storage);
+    settings.click("storage-tablebases-download");
+    assert!(settings.asking(), "Your disk is almost full");
+    settings.cancel();
+    assert_eq!(settings.script.count::<calls::TablebaseInstall>(), 0);
+    settings.click("storage-tablebases-download");
+    settings.confirm("Download anyway");
+    assert_eq!(settings.script.count::<calls::TablebaseInstall>(), 1);
+}
+
+#[gpui_kit::test]
+fn the_voice_model_downloads_with_its_progress_and_deletes(cx: &mut gpui_kit::TestAppContext) {
+    let installed = Arc::new(AtomicBool::new(false));
+    let mut settings = open_with(cx, |script| {
+        let (read, install, delete) = (installed.clone(), installed.clone(), installed.clone());
+        script
+            .on::<calls::VoiceModelStatus>(move |_| {
+                let mut status = voice_model(read.load(Ordering::SeqCst));
+                status.bytes = if status.installed { 48 * MB } else { 0 };
+                Ok(status)
+            })
+            .on::<calls::VoiceModelInstall>(move |_| {
+                install.store(true, Ordering::SeqCst);
+                Ok(())
+            })
+            .on::<calls::VoiceModelDelete>(move |_| {
+                delete.store(false, Ordering::SeqCst);
+                Ok(())
+            });
+    });
+    settings.show(Section::Storage);
+    let held = settings.script.hold::<calls::VoiceModelInstall>();
+    settings.click("storage-voice-download");
+    settings.core_sends(CoreEvent::VoiceModelProgress(Progress {
+        phase: Phase::Downloading,
+        received: 10 * MB,
+        total: Some(50 * MB),
+    }));
+    assert_eq!(
+        settings.label("storage-voice").as_deref(),
+        Some("Voice input, Downloading… 10.0 MB of 50.0 MB")
+    );
+    assert!(!settings.shows("storage-voice-download"), "downloading");
+    held.release();
+    settings.drawn(|_, _| ());
+    assert_eq!(
+        settings.label("storage-voice").as_deref(),
+        Some("Voice input, English speech model · 48.0 MB")
+    );
+    settings.click("storage-voice-delete");
+    settings.cancel();
+    assert_eq!(settings.script.count::<calls::VoiceModelDelete>(), 0);
+    settings.click("storage-voice-delete");
+    settings.confirm("Delete");
+    assert_eq!(settings.script.count::<calls::VoiceModelDelete>(), 1);
+    assert!(settings.shows("storage-voice-download"));
+}
+
+#[gpui_kit::test]
+fn resetting_the_counters_asks_first(cx: &mut gpui_kit::TestAppContext) {
+    let reset = Arc::new(AtomicBool::new(false));
+    let mut settings = open_with(cx, |script| {
+        let (read, write) = (reset.clone(), reset.clone());
+        script
+            .on::<calls::Usage>(move |_| {
+                let requests = if read.load(Ordering::SeqCst) { 0 } else { 12 };
+                Ok(serde_json::from_value(serde_json::json!({
+                    "accounts": {
+                        "": { "total": { "bytesIn": 4096, "requests": requests }, "byKind": {} }
+                    },
+                    "storage": {},
+                    "dbBytes": 0,
+                }))
+                .expect("a usage report"))
+            })
+            .on::<calls::ResetUsage>(move |_| {
+                write.store(true, Ordering::SeqCst);
+                Ok(())
+            });
+    });
+    settings.show(Section::Storage);
+    let downloaded = settings.label("storage-downloaded").unwrap_or_default();
+    assert!(downloaded.contains("12 requests"), "{downloaded}");
+    assert!(settings.enabled("data-reset-usage"));
+    settings.click("data-reset-usage");
+    settings.cancel();
+    assert_eq!(settings.script.count::<calls::ResetUsage>(), 0);
+    settings.click("data-reset-usage");
+    settings.confirm("Reset");
+    assert_eq!(settings.script.count::<calls::ResetUsage>(), 1);
+    assert!(!settings.enabled("data-reset-usage"), "nothing counted now");
+}
+
+#[gpui_kit::test]
+fn a_failed_clean_up_says_why(cx: &mut gpui_kit::TestAppContext) {
+    let mut settings = open_with(cx, |script| {
+        script
+            .answer::<calls::LeftoverSize>(3 * MB)
+            .fail::<calls::RemoveLeftovers>("A file is in use.");
+    });
+    settings.show(Section::Storage);
+    settings.click("storage-leftovers-remove");
+    settings.confirm("Clean up");
+    assert!(settings.shows("storage-leftovers-error"));
+    assert!(settings.enabled("storage-leftovers-remove"));
+}
+
+#[gpui_kit::test]
+fn storage_adds_up_what_kchess_keeps(cx: &mut gpui_kit::TestAppContext) {
+    let mut settings = open_with(cx, |script| {
+        script
+            .answer::<calls::ProfileSize>(300 * MB)
+            .answer::<calls::LeftoverSize>(100 * MB)
+            .answer::<calls::TablebaseStatus>(tablebases(TABLEBASE_BYTES / 2));
+    });
+    settings.show(Section::Storage);
+    let total = settings.label("storage-total").unwrap_or_default();
+
+    assert_eq!(total, "KChess uses 569 MB");
+    let mut parts = Vec::new();
+    for index in 0..3usize {
+        if settings.shows(("storage-segment", index)) {
+            parts.extend(settings.label(("storage-segment", index)));
+        }
+    }
+    assert_eq!(
+        parts,
+        ["Endgame tablebases", "Files from earlier versions"],
+        "the profile's other files are not more than what has a row"
+    );
 }

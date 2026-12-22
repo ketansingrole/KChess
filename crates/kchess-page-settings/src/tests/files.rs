@@ -1,4 +1,10 @@
+use super::engine_status;
+use super::open_with;
+use kchess_contracts::types::EngineStatus;
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering;
 
 use kchess_contracts::calls;
 
@@ -174,4 +180,95 @@ fn settings_are_not_backed_up_while_they_cannot_be_saved(cx: &mut gpui_kit::Test
             .is_some_and(|note| note.contains("The disk is full")),
         "{note:?}"
     );
+}
+
+#[gpui_kit::test]
+fn diagnostics_that_cannot_be_written_say_why(cx: &mut gpui_kit::TestAppContext) {
+    let folder = Folder::new("unwritable");
+    let mut settings = open(cx);
+    settings.reveal(Section::Storage, "Diagnostics");
+    settings.click("data-diagnostics");
+
+    let chosen = folder.0.join("missing").join("diagnostics.json");
+    settings
+        .app
+        .cx()
+        .simulate_new_path_selection(move |_| Some(chosen));
+    settings.drawn(|_, _| ());
+    let note = diagnostics_note(&mut settings).unwrap_or_default();
+    assert!(!note.is_empty() && note != "Diagnostics exported", "{note}");
+}
+
+#[gpui_kit::test]
+fn the_voice_history_is_exported(cx: &mut gpui_kit::TestAppContext) {
+    let folder = Folder::new("voice");
+    let file = folder.0.join("voice.json");
+    let mut settings = open_with(cx, |script| {
+        script
+            .answer::<calls::VoiceHistory>(super::voice::phrases(1))
+            .answer::<calls::VoiceHistoryDocument>("[]".into());
+    });
+    settings.show(Section::Voice);
+    let before = settings.notifications();
+    settings.click("voice-history-export");
+    let chosen = file.clone();
+    settings
+        .app
+        .cx()
+        .simulate_new_path_selection(move |_| Some(chosen));
+    settings.drawn(|_, _| ());
+    assert_eq!(std::fs::read_to_string(&file).expect("the file"), "[]");
+    assert_eq!(
+        settings.notifications(),
+        before + 1,
+        "Saved the voice history"
+    );
+}
+
+#[gpui_kit::test]
+fn a_chosen_file_that_is_no_engine_says_so(cx: &mut gpui_kit::TestAppContext) {
+    let trusted = Arc::new(AtomicBool::new(false));
+    let mut settings = open_with(cx, |script| {
+        let (trust, read) = (trusted.clone(), trusted.clone());
+        script
+            .on::<calls::TrustEnginePath>(move |_| {
+                trust.store(true, Ordering::SeqCst);
+                Ok(())
+            })
+            .on::<calls::EngineStatus>(move |_| {
+                Ok(if read.load(Ordering::SeqCst) {
+                    EngineStatus {
+                        ready: false,
+                        ..engine_status(false)
+                    }
+                } else {
+                    engine_status(true)
+                })
+            });
+    });
+    settings.show(Section::Engine);
+    let before = settings.notifications();
+    settings.click("engine-choose");
+    assert!(settings.app.cx().did_prompt_for_paths());
+    settings
+        .app
+        .cx()
+        .simulate_path_prompt_response(|_| Some(vec![PathBuf::from("/home/me/notes.txt")]));
+    settings.drawn(|_, _| ());
+    let asked = settings.script.calls::<calls::TrustEnginePath>();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(settings.settings().core.engine_path, "/home/me/notes.txt");
+    assert_eq!(settings.notifications(), before + 1, "not a chess engine");
+    assert!(settings.shows("engine-use-bundled"));
+}
+
+#[gpui_kit::test]
+fn offline_nothing_can_be_downloaded(cx: &mut gpui_kit::TestAppContext) {
+    let mut settings = open(cx);
+    settings
+        .app
+        .with_window(|_, cx| kchess_ui_app::network::go_offline(cx));
+    settings.show(Section::Storage);
+    assert!(!settings.enabled("storage-voice-download"));
+    assert!(!settings.enabled("storage-tablebases-download"));
 }

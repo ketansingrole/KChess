@@ -74,6 +74,15 @@ fn revised(network: &Entity<Network>, revised: Revised<NetworkState>, cx: &mut A
     followed(network, |follow| follow.revised(revised), cx);
 }
 
+#[cfg(any(test, feature = "test-support"))]
+pub fn go_offline(cx: &mut App) {
+    let network = cx.new(|_| Network {
+        online: false,
+        follow: Follow::new(),
+    });
+    cx.set_global(NetworkHandle(network));
+}
+
 pub fn init(cx: &mut App) {
     init_with(kchess_host::env::var_os(LEGACY).is_some(), cx);
 }
