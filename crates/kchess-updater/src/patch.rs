@@ -1,3 +1,5 @@
+use kchess_contracts::CoreError;
+use kchess_contracts::said;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -20,7 +22,7 @@ pub(crate) struct Patch<'a> {
     pub deb: &'a str,
 }
 
-pub(crate) fn rebuild(patch: &Patch, work: &Path) -> Result<PathBuf, String> {
+pub(crate) fn rebuild(patch: &Patch, work: &Path) -> Result<PathBuf, CoreError> {
     let Patch {
         delta,
         package,
@@ -30,13 +32,16 @@ pub(crate) fn rebuild(patch: &Patch, work: &Path) -> Result<PathBuf, String> {
         version,
         deb,
     } = *patch;
-    let text = |cause: kchess_delta::Error| cause.0;
+    let text =
+        |cause: kchess_delta::Error| CoreError::caused_by(said::UPDATE_PATCH_UNUSABLE, cause);
     let mut delta = Delta::open(delta).map_err(text)?;
     if delta.header.from != current || delta.header.to != version {
-        return Err(format!(
-            "The update patch is from {} to {}, not {current} to {version}",
-            delta.header.from, delta.header.to
-        ));
+        return Err(
+            CoreError::new(said::UPDATE_PATCH_UNUSABLE).with_detail(format!(
+                "it is from {} to {}, not {current} to {version}",
+                delta.header.from, delta.header.to
+            )),
+        );
     }
     let out = work.join("patched");
     std::fs::remove_dir_all(&out).ok_if_missing().warn_on_err();
@@ -68,7 +73,10 @@ pub(crate) fn rebuild(patch: &Patch, work: &Path) -> Result<PathBuf, String> {
                 .iter()
                 .find(|extra| extra.name.starts_with("control.tar"))
                 .map(|extra| extra.name.clone())
-                .ok_or("The update patch has no package control")?;
+                .ok_or_else(|| {
+                    CoreError::new(said::UPDATE_PATCH_UNUSABLE)
+                        .with_detail("it has no package control")
+                })?;
             let control_data = delta.extra(&control).map_err(text)?;
             let package = out.join(deb);
             write_deb(
@@ -89,8 +97,8 @@ fn write_deb(
     control: &str,
     control_data: &[u8],
     out: &Path,
-) -> Result<(), String> {
-    let fail = |cause: std::io::Error| cause.to_string();
+) -> Result<(), CoreError> {
+    let fail = |cause: std::io::Error| CoreError::caused_by(said::UPDATE_PATCH_UNUSABLE, cause);
     let data_path = out.with_extension("data.tar");
     let mut tar = tar::Builder::new(std::io::BufWriter::new(
         std::fs::File::create(&data_path).map_err(fail)?,

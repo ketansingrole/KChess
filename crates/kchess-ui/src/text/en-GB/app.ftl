@@ -342,13 +342,10 @@ app-kchess-could-not-start = KChess could not start
 
 ## Updates
 
-app-the-check-stopped = The check stopped
 app-kchess-is-available = KChess { $version } is available
 app-kchess-has-no-private-folder-to = KChess has no private folder to download the update to
-app-the-download-stopped = The download stopped
 app-this-copy-of-kchess-is-not = This copy of KChess is not an installed package; install the update by hand
 app-restart-without-saving = Restart without saving
-app-the-update-could-not-be-installed = The update could not be installed
 
 ## Whats new
 

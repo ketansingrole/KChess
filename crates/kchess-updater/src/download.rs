@@ -1,24 +1,15 @@
 use super::*;
 
-pub(crate) fn causes(error: &dyn std::error::Error) -> String {
-    let mut line = error.to_string();
-    let mut source = error.source();
-    while let Some(cause) = source {
-        line.push_str(&format!(": {cause}"));
-        source = cause.source();
+pub(crate) fn failed(message: Said) -> impl FnOnce(reqwest::Error) -> CoreError {
+    move |error| {
+        let failure = CoreError::caused_by(message, error);
+        log::write(Level::Warn, "updates", &format!("{failure:#}"));
+        failure
     }
-    line
 }
 
-pub(crate) fn failed(message: &'static str) -> impl FnOnce(reqwest::Error) -> String {
-    move |error| {
-        log::write(
-            Level::Warn,
-            "updates",
-            &format!("{message}: {}", causes(&error)),
-        );
-        message.to_string()
-    }
+pub(crate) fn unusable_folder(cause: std::io::Error) -> CoreError {
+    CoreError::caused_by(said::UPDATE_FOLDER_UNUSABLE, cause)
 }
 
 pub fn on_runtime<T: Send + 'static>(
@@ -36,34 +27,36 @@ pub fn on_runtime<T: Send + 'static>(
     result
 }
 
-pub(crate) fn http() -> Result<reqwest::Client, String> {
+pub(crate) fn http() -> Result<reqwest::Client, CoreError> {
     kchess_host::http::client()
         .user_agent(kchess_contracts::USER_AGENT)
         .connect_timeout(Duration::from_secs(20))
         .read_timeout(IDLE)
         .no_gzip()
         .build()
-        .map_err(|cause| cause.to_string())
+        .map_err(|cause| CoreError::caused_by(said::UPDATE_SERVER_UNREACHABLE, cause))
 }
 
 pub(crate) const TRIES: u32 = 3;
 
 pub(crate) enum Answer {
-    Fail(String),
-    Retry(String),
+    Fail(CoreError),
+    Retry(CoreError),
 }
 
 pub(crate) async fn retried<T, F: Future<Output = Result<T, Answer>>>(
     what: &str,
     mut request: impl FnMut() -> F,
-) -> Result<T, String> {
+) -> Result<T, CoreError> {
     let mut tries = 1;
     loop {
         match request().await {
             Ok(answer) => return Ok(answer),
             Err(Answer::Fail(cause)) => return Err(cause),
             Err(Answer::Retry(cause)) if tries < TRIES => {
-                log(&format!("{what}: {cause}, trying again ({tries}/{TRIES})"));
+                log(&format!(
+                    "{what}: {cause:#}, trying again ({tries}/{TRIES})"
+                ));
                 tokio::time::sleep(backoff(tries)).await;
                 tries += 1;
             }
@@ -74,16 +67,21 @@ pub(crate) async fn retried<T, F: Future<Output = Result<T, Answer>>>(
 
 pub(crate) fn answered(
     response: Result<reqwest::Response, reqwest::Error>,
-    failure: &'static str,
-    refused: impl FnOnce(reqwest::StatusCode) -> String,
+    failure: Said,
+    refused: impl FnOnce(reqwest::StatusCode) -> Said,
 ) -> Result<reqwest::Response, Answer> {
-    let response = response.map_err(failed(failure)).map_err(Answer::Retry)?;
+    let response = response
+        .map_err(failed(failure.clone()))
+        .map_err(Answer::Retry)?;
     let status = response.status();
     if status.is_success() {
         return Ok(response);
     }
-    log(&format!("{failure}: the server answered {status}"));
-    let cause = refused(status);
+    let cause = CoreError::new(refused(status)).with_detail(format!(
+        "{}: the server answered {status}",
+        failure.english()
+    ));
+    log(&format!("{cause:#}"));
     if status.is_server_error() || status == reqwest::StatusCode::TOO_MANY_REQUESTS {
         Err(Answer::Retry(cause))
     } else {
@@ -91,7 +89,7 @@ pub(crate) fn answered(
     }
 }
 
-pub async fn latest(feed: String) -> Result<Release, String> {
+pub async fn latest(feed: String) -> Result<Release, CoreError> {
     let url = format!("{feed}/repos/{REPOSITORY}/releases/latest");
     let client = http()?;
     retried("check", || async {
@@ -101,18 +99,18 @@ pub async fn latest(feed: String) -> Result<Release, String> {
             .timeout(Duration::from_secs(30))
             .send()
             .await;
-        answered(response, "Could not reach the update server", |status| {
-            format!("The update server answered {status}.")
+        answered(response, said::UPDATE_SERVER_UNREACHABLE, |status| {
+            said::update_server_answered(status.as_u16())
         })?
         .json::<Release>()
         .await
-        .map_err(failed("The update server's answer could not be read"))
+        .map_err(failed(said::UPDATE_ANSWER_UNREADABLE))
         .map_err(Answer::Retry)
     })
     .await
 }
 
-pub async fn recent(feed: String) -> Result<Vec<Release>, String> {
+pub async fn recent(feed: String) -> Result<Vec<Release>, CoreError> {
     let url = format!("{feed}/repos/{REPOSITORY}/releases?per_page={RECENT}");
     let client = http()?;
     retried("notes", || async {
@@ -122,12 +120,12 @@ pub async fn recent(feed: String) -> Result<Vec<Release>, String> {
             .timeout(Duration::from_secs(30))
             .send()
             .await;
-        answered(response, "Could not reach the update server", |status| {
-            format!("The update server answered {status}.")
+        answered(response, said::UPDATE_SERVER_UNREACHABLE, |status| {
+            said::update_server_answered(status.as_u16())
         })?
         .json::<Vec<Release>>()
         .await
-        .map_err(failed("The update server's answer could not be read"))
+        .map_err(failed(said::UPDATE_ANSWER_UNREADABLE))
         .map_err(Answer::Retry)
     })
     .await
@@ -217,8 +215,8 @@ impl Part {
 }
 
 pub(crate) enum Stop {
-    Fail(String),
-    Dropped(String),
+    Fail(CoreError),
+    Dropped(CoreError),
 }
 
 pub(crate) fn content_range(value: &str) -> Option<(u64, Option<u64>)> {
@@ -233,7 +231,7 @@ pub(crate) async fn receive(
     part: &mut Part,
     progress: &futures::channel::mpsc::UnboundedSender<(u64, u64)>,
 ) -> Result<(), Stop> {
-    let io = |cause: std::io::Error| Stop::Fail(cause.to_string());
+    let io = |cause: std::io::Error| Stop::Fail(unusable_folder(cause));
     let mut request = client.get(url);
     if part.received > 0 {
         request = request.header(reqwest::header::RANGE, format!("bytes={}-", part.received));
@@ -241,20 +239,20 @@ pub(crate) async fn receive(
     let response = request
         .send()
         .await
-        .map_err(failed("Could not download the update"))
+        .map_err(failed(said::UPDATE_DOWNLOAD_FAILED))
         .map_err(Stop::Dropped)?;
     let status = response.status();
     if status == reqwest::StatusCode::RANGE_NOT_SATISFIABLE {
         part.restart().map_err(io)?;
-        return Err(Stop::Dropped("The download stopped".into()));
+        return Err(Stop::Dropped(CoreError::new(said::UPDATE_DOWNLOAD_STOPPED)));
     }
     if status.is_server_error() {
         log(&format!("download answered {status}"));
-        return Err(Stop::Dropped("Could not download the update".into()));
+        return Err(Stop::Dropped(CoreError::new(said::UPDATE_DOWNLOAD_FAILED)));
     }
     if !status.is_success() {
         log(&format!("download answered {status}"));
-        return Err(Stop::Fail("Could not download the update".into()));
+        return Err(Stop::Fail(CoreError::new(said::UPDATE_DOWNLOAD_FAILED)));
     }
     let resumed = status == reqwest::StatusCode::PARTIAL_CONTENT
         && response
@@ -277,13 +275,13 @@ pub(crate) async fn receive(
     let mut body = response.bytes_stream();
     while let Some(chunk) = body.next().await {
         let chunk = chunk
-            .map_err(failed("The download stopped"))
+            .map_err(failed(said::UPDATE_DOWNLOAD_STOPPED))
             .map_err(Stop::Dropped)?;
         part.write(&chunk).map_err(io)?;
         part.report(progress);
     }
     if part.total > 0 && part.received < part.total {
-        return Err(Stop::Dropped("The download stopped".into()));
+        return Err(Stop::Dropped(CoreError::new(said::UPDATE_DOWNLOAD_STOPPED)));
     }
     Ok(())
 }
@@ -293,7 +291,7 @@ pub(crate) async fn receive_all(
     url: &str,
     part: &mut Part,
     progress: &futures::channel::mpsc::UnboundedSender<(u64, u64)>,
-) -> Result<String, String> {
+) -> Result<String, CoreError> {
     let mut resumes = 0;
     loop {
         match receive(client, url, part, progress).await {
@@ -302,7 +300,7 @@ pub(crate) async fn receive_all(
             Err(Stop::Dropped(cause)) if resumes < RESUMES => {
                 resumes += 1;
                 log(&format!(
-                    "{cause} at {} of {} bytes, resuming ({resumes}/{RESUMES})",
+                    "{cause:#} at {} of {} bytes, resuming ({resumes}/{RESUMES})",
                     part.received, part.total
                 ));
                 tokio::time::sleep(backoff(resumes)).await;
@@ -310,7 +308,7 @@ pub(crate) async fn receive_all(
             Err(Stop::Dropped(cause)) => return Err(cause),
         }
     }
-    part.finish().map_err(|cause| cause.to_string())
+    part.finish().map_err(unusable_folder)
 }
 
 pub(crate) const KEPT: &str = ".kept";
@@ -363,30 +361,28 @@ pub(crate) async fn small_file(
     client: &reqwest::Client,
     release: &Release,
     name: &str,
-    missing: &'static str,
-    failure: &'static str,
-) -> Result<String, String> {
+    missing: Said,
+    failure: Said,
+) -> Result<String, CoreError> {
     let entry = release
         .assets
         .iter()
         .find(|entry| entry.name == name)
-        .ok_or(missing)?;
+        .ok_or_else(|| CoreError::new(missing).with_detail(name))?;
     retried(name, || async {
         let response = client
             .get(&entry.browser_download_url)
             .timeout(Duration::from_secs(60))
             .send()
             .await;
-        answered(response, failure, |_| failure.to_string())?
+        answered(response, failure.clone(), |_| failure.clone())?
             .text()
             .await
-            .map_err(failed(failure))
+            .map_err(failed(failure.clone()))
             .map_err(Answer::Retry)
     })
     .await
 }
-
-const NO_RELEASE_KEY: &str = "This KChess has no release key to check the update with";
 
 pub(crate) async fn download_signed(
     release: Release,
@@ -394,29 +390,29 @@ pub(crate) async fn download_signed(
     folder: PathBuf,
     progress: futures::channel::mpsc::UnboundedSender<(u64, u64)>,
     key: Option<Vec<u8>>,
-) -> Result<Downloaded, String> {
-    let key = key.ok_or(NO_RELEASE_KEY)?;
+) -> Result<Downloaded, CoreError> {
+    let key = key.ok_or_else(|| CoreError::new(said::UPDATE_KEY_MISSING))?;
     let client = http()?;
     let sums = small_file(
         &client,
         &release,
         sums::FILE,
-        "The release lists no checksums",
-        "Could not download the checksums",
+        said::UPDATE_HAS_NO_CHECKSUM,
+        said::UPDATE_DOWNLOAD_FAILED,
     )
     .await?;
     let signature = small_file(
         &client,
         &release,
         sums::SIGNATURE,
-        "The release's checksums are not signed",
-        "Could not download the checksum signature",
+        said::UPDATE_NOT_SIGNED_BY_KCHESS,
+        said::UPDATE_DOWNLOAD_FAILED,
     )
     .await?;
     sums_signed_by(&key, sums.as_bytes(), &signature)?;
     let expected = sums::digest_of(&sums, &asset.name)
-        .ok_or("The release lists no checksum for this package")?;
-    let fail = |cause: std::io::Error| cause.to_string();
+        .ok_or_else(|| CoreError::new(said::UPDATE_HAS_NO_CHECKSUM).with_detail(&asset.name))?;
+    let fail = unusable_folder;
     std::fs::create_dir_all(&folder).map_err(fail)?;
     let lock = std::fs::File::options()
         .create(true)
@@ -461,7 +457,7 @@ pub(crate) async fn download_signed(
         std::fs::remove_file(&part_path)
             .ok_if_missing()
             .warn_on_err();
-        return Err("The downloaded update did not match its checksum".into());
+        return Err(CoreError::new(said::UPDATE_DAMAGED));
     }
     std::fs::rename(&part_path, &file_path).map_err(fail)?;
     let hold = hold_kept(&folder);
@@ -476,26 +472,26 @@ pub(crate) async fn download_signed(
     clippy::disallowed_methods,
     reason = "the updater's own thread runs it (`on_runtime`); allowed, not expected, since some platforms' builds have no such call"
 )]
-pub(crate) fn unpack(tools: &Tools, archive: &Path, folder: &Path) -> Result<PathBuf, String> {
+pub(crate) fn unpack(tools: &Tools, archive: &Path, folder: &Path) -> Result<PathBuf, CoreError> {
     let unpacked = folder.join("app");
     std::fs::remove_dir_all(&unpacked)
         .ok_if_missing()
         .warn_on_err();
-    std::fs::create_dir_all(&unpacked).map_err(|cause| cause.to_string())?;
+    std::fs::create_dir_all(&unpacked).map_err(unusable_folder)?;
     let status = Command::new(&tools.ditto)
         .args(["-x", "-k"])
         .arg(archive)
         .arg(&unpacked)
         .status();
     if !status.is_ok_and(|status| status.success()) {
-        return Err("The update could not be unpacked".into());
+        return Err(CoreError::new(said::UPDATE_NOT_UNPACKED));
     }
     std::fs::read_dir(&unpacked)
-        .map_err(|cause| cause.to_string())?
+        .map_err(unusable_folder)?
         .filter_map(Result::ok)
         .map(|entry| entry.path())
         .find(|path| path.extension().is_some_and(|ext| ext == "app"))
-        .ok_or_else(|| "The update holds no app".into())
+        .ok_or_else(|| CoreError::new(said::UPDATE_NOT_UNPACKED).with_detail("it holds no app"))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -508,7 +504,7 @@ pub(crate) async fn fetch(
     work: PathBuf,
     progress: futures::channel::mpsc::UnboundedSender<(u64, u64)>,
     key: Option<Vec<u8>>,
-) -> Result<Downloaded, String> {
+) -> Result<Downloaded, CoreError> {
     let tools = Tools::system();
     let file = download_signed(release, asset, folder, progress, key).await?;
     let staged = match package {
@@ -547,7 +543,7 @@ pub async fn fetch_update(
     work: PathBuf,
     progress: futures::channel::mpsc::UnboundedSender<(u64, u64)>,
     key: Option<Vec<u8>>,
-) -> Result<Downloaded, String> {
+) -> Result<Downloaded, CoreError> {
     let patch = install
         .clone()
         .and_then(|install| Some((install, patch_asset(&release, package, &current)?)));
@@ -572,7 +568,7 @@ pub async fn fetch_update(
                 });
             }
             Err(cause) => log(&format!(
-                "patch failed: {cause}; downloading the whole package"
+                "patch failed: {cause:#}; downloading the whole package"
             )),
         }
     }
@@ -599,7 +595,7 @@ pub(crate) async fn fetch_patch(
     work: PathBuf,
     progress: futures::channel::mpsc::UnboundedSender<(u64, u64)>,
     key: Option<Vec<u8>>,
-) -> Result<PathBuf, String> {
+) -> Result<PathBuf, CoreError> {
     let version = release.tag_name.trim_start_matches('v').to_string();
     let deb = asset_name(&version, package).unwrap_or_default();
     let downloaded = download_signed(release, delta, folder, progress, key).await?;
@@ -621,13 +617,15 @@ pub(crate) async fn fetch_patch(
     Ok(staged)
 }
 
-pub fn downloads_root() -> Result<PathBuf, String> {
-    let cache = dirs::cache_dir().ok_or("KChess has no folder to download updates to")?;
+pub fn downloads_root() -> Result<PathBuf, CoreError> {
+    let cache = dirs::cache_dir().ok_or_else(|| {
+        CoreError::new(said::UPDATE_FOLDER_UNUSABLE).with_detail("no cache folder")
+    })?;
     downloads_in(&cache)
 }
 
-pub(crate) fn downloads_in(cache: &Path) -> Result<PathBuf, String> {
-    std::fs::create_dir_all(cache).map_err(|cause| cause.to_string())?;
+pub(crate) fn downloads_in(cache: &Path) -> Result<PathBuf, CoreError> {
+    std::fs::create_dir_all(cache).map_err(unusable_folder)?;
     let parent = cache.join("kchess-update");
     private_dir(&parent, cache)?;
     let root = parent.join(PREFIX);
@@ -635,28 +633,29 @@ pub(crate) fn downloads_in(cache: &Path) -> Result<PathBuf, String> {
     Ok(root)
 }
 
-pub(crate) fn private_dir(dir: &Path, owner: &Path) -> Result<(), String> {
-    let refused = || format!("The update folder {} is not private", dir.display());
+pub(crate) fn private_dir(dir: &Path, owner: &Path) -> Result<(), CoreError> {
+    let refused = || {
+        CoreError::new(said::UPDATE_FOLDER_UNUSABLE)
+            .with_detail(format!("{} is not private", dir.display()))
+    };
     match std::fs::create_dir(dir) {
         Ok(()) => {}
         Err(cause) if cause.kind() == std::io::ErrorKind::AlreadyExists => {}
-        Err(cause) => return Err(cause.to_string()),
+        Err(cause) => return Err(unusable_folder(cause)),
     }
-    let found = std::fs::symlink_metadata(dir).map_err(|cause| cause.to_string())?;
+    let found = std::fs::symlink_metadata(dir).map_err(unusable_folder)?;
     if !found.is_dir() {
         return Err(refused());
     }
     #[cfg(unix)]
     {
         use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
-        let user = std::fs::metadata(owner)
-            .map_err(|cause| cause.to_string())?
-            .uid();
+        let user = std::fs::metadata(owner).map_err(unusable_folder)?.uid();
         if found.uid() != user {
             return Err(refused());
         }
         std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
-            .map_err(|cause| cause.to_string())?;
+            .map_err(unusable_folder)?;
     }
     #[cfg(not(unix))]
     let _ = owner;
@@ -669,8 +668,8 @@ pub struct Workspace {
 }
 
 impl Workspace {
-    pub fn open(root: &Path) -> Result<Self, String> {
-        let fail = |cause: std::io::Error| cause.to_string();
+    pub fn open(root: &Path) -> Result<Self, CoreError> {
+        let fail = unusable_folder;
         let guard = std::fs::File::options()
             .create(true)
             .truncate(false)
@@ -685,7 +684,8 @@ impl Workspace {
             .unwrap_or_default();
         let name = format!("{}-{nanos}", std::process::id());
         let held = std::fs::File::create_new(root.join(format!("{name}.lock"))).map_err(fail)?;
-        held.try_lock().map_err(|cause| cause.to_string())?;
+        held.try_lock()
+            .map_err(|cause| CoreError::caused_by(said::UPDATE_FOLDER_UNUSABLE, cause))?;
         let path = root.join(name);
         std::fs::create_dir(&path).map_err(fail)?;
         Ok(Self { path, _held: held })

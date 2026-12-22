@@ -7,15 +7,19 @@ pub(crate) struct Signer {
     pub(crate) app: Option<String>,
 }
 
-pub(crate) fn signed_alike(running: &Signer, update: &Signer) -> Result<(), String> {
+pub(crate) fn signed_alike(running: &Signer, update: &Signer) -> Result<(), CoreError> {
     if running.valid && !update.valid {
-        return Err("The update's signature is not valid".into());
+        return Err(CoreError::new(said::UPDATE_NOT_SIGNED_BY_KCHESS)
+            .with_detail("the signature is not valid"));
     }
     if running.identity.is_some() && update.identity != running.identity {
-        return Err("The update is not signed by KChess's developer".into());
+        return Err(CoreError::new(said::UPDATE_NOT_SIGNED_BY_KCHESS)
+            .with_detail("another developer signed it"));
     }
     if running.app.is_some() && update.app != running.app {
-        return Err("The update is not KChess".into());
+        return Err(
+            CoreError::new(said::UPDATE_NOT_SIGNED_BY_KCHESS).with_detail("it is another app")
+        );
     }
     Ok(())
 }
@@ -144,7 +148,7 @@ pub(crate) fn signed_as_running(
     package: Package,
     install: &Install,
     staged: &Path,
-) -> Result<(), String> {
+) -> Result<(), CoreError> {
     let exe = std::env::current_exe().ok();
     let running = running_signer(tools, install, exe.as_deref());
     signed_alike(&running, &signer(tools, package, staged))?;
@@ -152,7 +156,8 @@ pub(crate) fn signed_as_running(
         && let (Some(team), Some(app)) = (&running.identity, &running.app)
         && !meets_requirement(tools, staged, &developer_requirement(app, team))
     {
-        return Err("The update is not signed by KChess's developer".into());
+        return Err(CoreError::new(said::UPDATE_NOT_SIGNED_BY_KCHESS)
+            .with_detail("another developer signed it"));
     }
     Ok(())
 }
