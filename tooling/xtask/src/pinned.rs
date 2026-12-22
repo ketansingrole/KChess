@@ -88,17 +88,17 @@ pub const VOSK_WINDOWS_X64: Pin = Pin {
 pub const ASC_MACOS_ARM64: Pin = Pin {
     name: "asc for Apple silicon",
     repo: "rorkai/App-Store-Connect-CLI",
-    version: "7.18.2",
-    file: "asc_7.18.2_macOS_arm64",
-    sha256: "ddbb0c90281078ced8cf91cacc83c595805a3b199dbb088b361af7d1bbaf699e",
+    version: "7.21.5",
+    file: "asc_7.21.5_macOS_arm64",
+    sha256: "19c7de268c95de21244ab02f6be4d44e3afd5fa9a588d30fe7b159e6ea836a92",
     source: Source::Release,
 };
 pub const ASC_MACOS_X64: Pin = Pin {
     name: "asc for Intel Macs",
     repo: "rorkai/App-Store-Connect-CLI",
-    version: "7.18.2",
-    file: "asc_7.18.2_macOS_amd64",
-    sha256: "85f336b51d7c0dffeb17fefccfa1ee78522c42a1f2f5fd60963bd5bc43cef15b",
+    version: "7.21.5",
+    file: "asc_7.21.5_macOS_amd64",
+    sha256: "bb22275d59d721597c674ff7826500e899d3dcc3643c2a798af42e2c830cbeed",
     source: Source::Release,
 };
 
