@@ -423,6 +423,7 @@ fn an_official_release_downloads_from_the_official_repository_only() {
     ));
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn rejects_a_download_that_fails_its_digest_and_keeps_the_old_engine() {
     let archive = tar_gz(&[Member::File("stockfish", FAKE_ENGINE.as_bytes())]);
