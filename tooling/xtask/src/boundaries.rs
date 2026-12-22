@@ -88,7 +88,7 @@ const APP_RULES: [Rule; 3] = [
             "crates/kchess-ui-data/src/game_db.rs",
             "crates/kchess-ui-nav/src/page.rs",
             "crates/kchess-ui-reader/src/book.rs",
-            "crates/kchess-ui-reader/src/picture/corpus.rs",
+            "crates/kchess-ui-reader/src/picture/tests/corpus.rs",
         ],
     },
     Rule {

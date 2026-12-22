@@ -437,3 +437,31 @@ pub(super) fn connection_failure(online: &OnlineState) -> Failure {
         _ => Failure::Interrupted,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{lichess_signal_from_latency, ping_points, ping_stats};
+
+    #[test]
+    fn a_ping_is_rated_as_lichess_rates_it() {
+        let rated = [20., 150., 300., 500.].map(lichess_signal_from_latency);
+        assert_eq!(rated, [4, 3, 2, 1]);
+    }
+
+    #[test]
+    fn pings_read_as_the_latest_the_average_and_the_worst() {
+        assert_eq!(ping_stats(&[]), None);
+        assert_eq!(ping_stats(&[40., 101., 60.]), Some((60., 67., 101.)));
+    }
+
+    #[test]
+    fn the_ping_graph_spans_its_width_and_puts_the_worst_at_the_top() {
+        assert!(ping_points(&[50.]).is_empty(), "one ping draws no line");
+        assert_eq!(ping_points(&[0., 400.]), [(0., 1.), (1., 0.)]);
+        assert_eq!(
+            ping_points(&[100., 100.])[0],
+            (0., 0.5),
+            "small pings stay low"
+        );
+    }
+}
