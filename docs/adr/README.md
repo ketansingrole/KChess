@@ -795,3 +795,4 @@ the old one's status `Superseded by NNNN`.
 | [0942](0942-a-new-lockfile-warms-no-package-cache.md) | A push to main warms the package caches only when it leaves them nothing to restore |
 | [0943](0943-ci-holds-the-main-threads-share-of-launch.md) | CI holds the main thread's share of launch to its budget, and reports the wall clock without one |
 | [0944](0944-linux-packages-build-on-ubuntu-22-04.md) | Linux packages build on Ubuntu 22.04, and the Snap packs from the same executables on 24.04 |
+| [0945](0945-the-app-opens-files-sockets-and-programs-only-where-listed.md) | The app opens files, sockets and programs only in the files a rule lists |
