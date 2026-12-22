@@ -426,6 +426,11 @@ impl GameDbService {
         }
     }
 
+    #[cfg(test)]
+    fn hold_imports(&self) {
+        self.inner.hold_imports.store(true, Ordering::SeqCst);
+    }
+
     pub fn keep_own(&self, database: Arc<Database>) {
         own::start(&self.inner, database, own::QUIET);
     }

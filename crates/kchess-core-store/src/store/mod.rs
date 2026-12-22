@@ -707,4 +707,246 @@ mod tests {
             .expect("drop");
         assert_eq!(left, 0);
     }
+
+    #[test]
+    fn every_table_says_where_it_shows() {
+        let (_dir, database) = database();
+        let tables: Vec<String> = database
+            .read(|ctx| {
+                let mut statement = ctx
+                    .db
+                    .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+                    .sql()?;
+                let names = statement
+                    .query_map([], |row| row.get::<_, String>(0))
+                    .sql()?
+                    .collect::<rusqlite::Result<Vec<_>>>()
+                    .sql()?;
+                Ok(names)
+            })
+            .expect("tables");
+        assert!(tables.contains(&"usage".to_string()), "{tables:?}");
+        for table in tables.iter().filter(|table| !table.starts_with("sqlite_")) {
+            assert_ne!(super::shown_in(table), super::Shown::Unknown, "{table}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_write_no_call_made_is_announced_and_a_calls_is_not() {
+        let dir = tempfile::tempdir().expect("profile");
+        let host = crate::test_host::TestHost::new();
+        let database = Arc::new(Database::new(
+            Config::new(dir.path().to_path_buf()),
+            host.clone(),
+        ));
+        let changes = || host.named("profile:changed");
+        let usage = |account: &str| {
+            vec![crate::store::usage::UsageRow {
+                account: account.into(),
+                kind: "api".into(),
+                requests: 1,
+                bytes_in: 1,
+            }]
+        };
+        let rows = usage("alice");
+        database
+            .write_async(move |ctx| usage::flush_usage(ctx.db, &rows))
+            .await
+            .expect("flushed");
+        assert_eq!(
+            changes(),
+            [serde_json::json!({"areas": ["usage"], "origin": crate::connection::NOBODY})]
+        );
+        let rows = usage("bob");
+        let database_in_call = Arc::clone(&database);
+        crate::connection::scope(3, async move {
+            database_in_call
+                .write_async(move |ctx| usage::flush_usage(ctx.db, &rows))
+                .await
+        })
+        .await
+        .expect("flushed in a call");
+        assert_eq!(changes().len(), 1, "a call's write is the call's to report");
+
+        database
+            .read_async(usage::usage_report)
+            .await
+            .expect("read");
+        assert_eq!(changes().len(), 1);
+        database.close_async().await;
+    }
+
+    #[test]
+    fn a_kept_read_lasts_until_a_table_it_came_from_changes() {
+        type Change = fn(&StoreContext) -> Result<()>;
+        let changes: [(&str, Change, (bool, bool)); 7] = [
+            (
+                "nothing",
+                |ctx| games::load_app_data(ctx.db).map(drop),
+                (true, true),
+            ),
+            (
+                "the settings",
+                |ctx| {
+                    games::save_settings(ctx.db, &kchess_contracts::defaults::default_settings())
+                        .map(drop)
+                },
+                (true, true),
+            ),
+            (
+                "a view preference",
+                |ctx| {
+                    view_preferences::set(
+                        ctx,
+                        &kchess_contracts::types::ViewPreference::BoardSize(Some(1.)),
+                    )
+                },
+                (true, true),
+            ),
+            (
+                "an account",
+                |ctx| games::add_account(ctx.db, "Alice", false).map(drop),
+                (false, true),
+            ),
+            (
+                "a session",
+                |ctx| {
+                    ctx.db
+                        .execute(
+                            "INSERT INTO documents (key, body, updatedAt) VALUES ('session:local', '{}', 1)",
+                            [],
+                        )
+                        .sql()
+                        .map(drop)
+                },
+                (true, false),
+            ),
+            (
+                "a played game",
+                |ctx| {
+                    let game = json!({
+                        "id": "one", "source": "board", "startedAt": 1, "updatedAt": 2,
+                        "white": "A", "black": "B", "result": "1-0", "reason": "Checkmate",
+                        "timeControl": "-", "finished": true,
+                        "moves": ["e2e4", "e7e5", "d1h5", "b8c6", "f1c4", "g8f6", "h5f7"],
+                        "setup": { "variant": "standard", "fen": kchess_domain::rules::INITIAL_FEN },
+                    });
+                    let game =
+                        kchess_domain::library::decode_archived_game(&game).ok_or_else(|| {
+                            kchess_contracts::error::CoreError::new(
+                                kchess_contracts::said::Said::data("not a game"),
+                            )
+                        })?;
+                    library::write_game(ctx.db, &game)
+                },
+                (true, false),
+            ),
+            (
+                "a scratch table emptied",
+                |ctx| {
+                    ctx.db
+                        .execute_batch(
+                            "CREATE TEMP TABLE IF NOT EXISTS scratch (x);
+                             INSERT INTO scratch VALUES (1);
+                             DELETE FROM scratch;",
+                        )
+                        .sql()
+                },
+                (true, true),
+            ),
+        ];
+        let (_dir, database) = database();
+        for (change, write, expected) in changes {
+            database
+                .read(|ctx| {
+                    ctx.cache.remember_count(ctx.db, "all".into(), 3);
+                    library::cached_library(ctx, 0.0).map(drop)
+                })
+                .expect("read");
+            database.write(write).expect(change);
+            let kept = database
+                .read(|ctx| {
+                    Ok((
+                        ctx.cache.count(ctx.db, "all").is_some(),
+                        ctx.cache.library(ctx.db).is_some(),
+                    ))
+                })
+                .expect("read");
+            assert_eq!(kept, expected, "after a change to {change}");
+        }
+    }
+
+    #[test]
+    fn an_insights_report_lasts_until_its_games_reviews_or_period_change() {
+        let (_dir, database) = database();
+        let report = InsightsReport {
+            variants: vec![kchess_domain::variant::Variant::Chess960],
+            ..InsightsReport::default()
+        };
+        let keep = || {
+            database
+                .read(|ctx| {
+                    let stamp = ctx.cache.insights_stamp(ctx.db);
+                    ctx.cache
+                        .remember_insights(stamp, "alice".into(), None, 100.0, 200.0, &report);
+                    Ok(())
+                })
+                .expect("keep")
+        };
+        let kept = |key: &str, now: f64| {
+            database
+                .read(|ctx| Ok(ctx.cache.insights(ctx.db, key, now)))
+                .expect("read")
+        };
+        keep();
+        assert_eq!(kept("alice", 150.0), Some(report.clone()));
+        assert_eq!(kept("bob", 150.0), None, "another filter");
+        assert_eq!(
+            kept("alice", 200.0),
+            None,
+            "its oldest game left the period"
+        );
+        assert_eq!(kept("alice", 50.0), None, "the clock went back");
+        database
+            .write(|ctx| {
+                games::save_settings(ctx.db, &kchess_contracts::defaults::default_settings())
+                    .map(drop)
+            })
+            .expect("settings");
+        assert_eq!(
+            kept("alice", 150.0),
+            Some(report.clone()),
+            "a setting keeps it"
+        );
+        type Change = fn(&StoreContext) -> Result<()>;
+        let changes: [(&str, Change); 2] = [
+            ("a review", |ctx| {
+                ctx.db
+                    .execute(
+                        "INSERT INTO reviews (key, source, complete, depth, data, summary,
+                           updatedAt) VALUES ('r', 'local', 1, 18, '{}', '{}', 1)",
+                        [],
+                    )
+                    .sql()
+                    .map(drop)
+            }),
+            ("a game", |ctx| {
+                games::add_account(ctx.db, "Alice", false)?;
+                ctx.db
+                    .execute(
+                        "INSERT INTO games (account, id, createdAt, lastMoveAt, rated, speed, perf,
+                           status, color, opponent, moves)
+                         VALUES ('Alice', 'g', 1, 1, 1, 'blitz', 'blitz', 'mate', 'white', 'X', '')",
+                        [],
+                    )
+                    .sql()
+                    .map(drop)
+            }),
+        ];
+        for (change, write) in changes {
+            keep();
+            database.write(write).expect(change);
+            assert_eq!(kept("alice", 150.0), None, "after {change}");
+        }
+    }
 }

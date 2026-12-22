@@ -1028,7 +1028,9 @@ pub fn save_synced_play_time(db: &Connection, username: &str, play_time: i64) ->
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kchess_contracts::types::EngineLevel;
+    use kchess_contracts::types::{
+        CoordinateMode, EngineLevel, PieceAnimation, PromotionMode, ReviewAuto,
+    };
 
     fn database() -> Connection {
         let db = Connection::open_in_memory().unwrap();
@@ -1139,5 +1141,23 @@ mod tests {
         let settings = Settings::new(fields).unwrap();
         save_settings(&db, &settings).unwrap();
         assert_eq!(get_settings(&db).unwrap(), settings);
+    }
+
+    #[test]
+    fn stored_settings_no_longer_offered_are_normalized() {
+        let db = database();
+        db.execute_batch(
+            "INSERT INTO settings (id, appearance, boardTheme, coordinates, soundEnabled, soundVolume, enginePath, promotion, pieceAnimation, reviewAuto, engineLevels, correspondencePoll)
+               VALUES (1, 'dark', 'brown', 'bogus', 1, 80, '/x', 'rook', 'warp', 'sometimes', 'club,nonsense', 900);",
+        )
+        .unwrap();
+        let settings = read_settings(&db).unwrap().unwrap();
+        assert_eq!(settings.frontend.coordinates, CoordinateMode::Inside);
+        assert_eq!(settings.frontend.promotion, PromotionMode::Premove);
+        assert_eq!(settings.frontend.piece_animation, PieceAnimation::Normal);
+        assert_eq!(settings.core.review_auto, ReviewAuto::Recent);
+        assert_eq!(settings.frontend.sound_volume, 0.8);
+        assert_eq!(settings.core.correspondence_poll, 120.0);
+        assert_eq!(settings.core.engine_levels, [EngineLevel::Club]);
     }
 }
