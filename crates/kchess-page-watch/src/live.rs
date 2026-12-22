@@ -784,8 +784,8 @@ impl WatchPage {
                 &setup.fen,
                 self.live.game.moves(),
                 &[
-                    (text::SIDE_WHITE.as_str(), &frame.white.name),
-                    (text::SIDE_BLACK.as_str(), &frame.black.name),
+                    (kchess_domain::pgn::tag::WHITE, &frame.white.name),
+                    (kchess_domain::pgn::tag::BLACK, &frame.black.name),
                 ],
             );
             if let Ok(pgn) = pgn {

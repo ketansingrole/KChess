@@ -704,6 +704,19 @@ mod rules {
     }
 
     #[test]
+    fn an_imported_study_is_named_in_every_language() {
+        use kchess_ui::text::{Language, use_language_on_this_thread};
+        for language in Language::CHOOSABLE {
+            use_language_on_this_thread(Some(language));
+            let players = import_name("[White \"A\"]\n[Black \"B\"]\n\n1. e4 *");
+            let event = import_name("[Event \"Club\"]\n\n1. e4 *");
+            use_language_on_this_thread(None);
+            assert_eq!(players.as_deref(), Some("A – B"));
+            assert_eq!(event.as_deref(), Some("Club"));
+        }
+    }
+
+    #[test]
     fn an_import_names_its_chapters() {
         let text = "[Event \"Club\"]\n[White \"A\"]\n[Black \"B\"]\n[ChapterName \"Main\"]\n\n1. e4 e5 *\n\n[Event \"Club\"]\n\n1. d4 *";
         let chapters = import_chapters(text).unwrap();

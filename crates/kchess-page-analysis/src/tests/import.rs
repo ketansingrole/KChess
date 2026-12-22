@@ -55,6 +55,19 @@ fn a_lichess_game_link_fetches_the_game(cx: &mut gpui_kit::TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_players_are_named_from_the_pgn_in_german(cx: &mut gpui_kit::TestAppContext) {
+    use kchess_ui::text::{Language, use_language_on_this_thread};
+    let mut board = open(cx);
+    board.load("[White \"Ann\"]\n[Black \"Bob\"]\n\n1. e4 *");
+    use_language_on_this_thread(Some(Language::German));
+    let names = board.read(|page| {
+        [shakmaty::Color::White, shakmaty::Color::Black].map(|color| page.player_name(color))
+    });
+    use_language_on_this_thread(None);
+    assert_eq!(names, ["Ann", "Bob"]);
+}
+
+#[gpui_kit::test]
 fn a_cancelled_fetch_is_not_opened(cx: &mut gpui_kit::TestAppContext) {
     let mut board = open(cx);
     board.load(GAME);

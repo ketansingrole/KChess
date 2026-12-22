@@ -8,7 +8,6 @@ labels! {
     UPLOAD_CHANGES = "studies-upload-changes";
     PASTE_VALID_PGN_WITH_UP_TO = "studies-paste-valid-pgn-with-up-to";
     A_CHAPTER_IS_IN_A_VARIANT = "studies-a-chapter-is-in-a-variant";
-    EVENT = "studies-event";
     IMPORT_A_STUDY = "studies-import-a-study";
     NAME_OPTIONAL_TAKEN_FROM_THE_PGN = "studies-name-optional-taken-from-the-pgn";
     IMPORTED_STUDY = "studies-imported-study";
