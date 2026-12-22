@@ -1,6 +1,6 @@
 use super::*;
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 const DOCUMENTED: [&str; 6] = [
     "crates/", "apps/", "tooling/", "docs/", ".github/", ".config/",
@@ -139,16 +139,16 @@ fn a_mention_of_a_shared_decision_number_links_its_record() {
     markdown_under(&root.join("docs"), &mut paths);
     let mut found = Vec::new();
     for path in paths {
-        let name = path
-            .strip_prefix(&root)
-            .expect("under the root")
-            .display()
-            .to_string();
-        if name == "docs/adr/0401-owner-pull-requests-kept-in-the-merge-queue.md" {
+        let name = path.strip_prefix(&root).expect("under the root");
+        if name == Path::new("docs/adr/0401-owner-pull-requests-kept-in-the-merge-queue.md") {
             continue;
         }
         let text = std::fs::read_to_string(&path).expect("a document");
-        found.extend(ambiguous_mentions(&name, &text, &shared));
+        found.extend(ambiguous_mentions(
+            &name.display().to_string(),
+            &text,
+            &shared,
+        ));
     }
     assert!(
         found.is_empty(),
