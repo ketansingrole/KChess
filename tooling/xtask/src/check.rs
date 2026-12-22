@@ -7,37 +7,37 @@ use crate::util::{Result, available, output, root, run, run_with, say};
 
 const FLOORS: [(&str, f64); 3] = [("lines", 80.0), ("regions", 79.0), ("functions", 79.0)];
 
-const UI_FLOORS: [(&str, f64); 3] = [("lines", 71.0), ("regions", 69.0), ("functions", 69.0)];
+const UI_FLOORS: [(&str, f64); 3] = [("lines", 78.0), ("regions", 77.0), ("functions", 77.0)];
 
 const UI_CRATE_FLOORS: [(&str, f64); 28] = [
-    ("kchess-page-analysis", 65.0),
+    ("kchess-page-analysis", 77.0),
     ("kchess-page-books", 82.0),
     ("kchess-page-computer", 73.0),
     ("kchess-page-database", 85.0),
-    ("kchess-page-editor", 65.0),
+    ("kchess-page-editor", 77.0),
     ("kchess-page-friends", 78.0),
     ("kchess-page-history", 87.0),
     ("kchess-page-home", 79.0),
-    ("kchess-page-insights", 61.0),
-    ("kchess-page-local", 59.0),
-    ("kchess-page-online", 69.0),
+    ("kchess-page-insights", 73.0),
+    ("kchess-page-local", 83.0),
+    ("kchess-page-online", 70.0),
     ("kchess-page-openings", 75.0),
-    ("kchess-page-players", 61.0),
-    ("kchess-page-practice", 65.0),
+    ("kchess-page-players", 81.0),
+    ("kchess-page-practice", 81.0),
     ("kchess-page-puzzles", 79.0),
     ("kchess-page-settings", 79.0),
-    ("kchess-page-studies", 67.0),
-    ("kchess-page-teams", 63.0),
-    ("kchess-page-tournaments", 66.0),
+    ("kchess-page-studies", 90.0),
+    ("kchess-page-teams", 83.0),
+    ("kchess-page-tournaments", 75.0),
     ("kchess-page-watch", 87.0),
-    ("kchess-ui", 78.0),
-    ("kchess-ui-app", 73.0),
-    ("kchess-ui-audio", 46.0),
-    ("kchess-ui-board", 69.0),
-    ("kchess-ui-data", 68.0),
+    ("kchess-ui", 79.0),
+    ("kchess-ui-app", 74.0),
+    ("kchess-ui-audio", 63.0),
+    ("kchess-ui-board", 75.0),
+    ("kchess-ui-data", 73.0),
     ("kchess-ui-explorer", 89.0),
-    ("kchess-ui-nav", 43.0),
-    ("kchess-ui-reader", 21.0),
+    ("kchess-ui-nav", 60.0),
+    ("kchess-ui-reader", 52.0),
 ];
 
 fn step(name: &str, work: impl FnOnce() -> Result) -> Result {

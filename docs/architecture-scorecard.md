@@ -19,8 +19,8 @@ every row, some of it on figures that had stopped being true.
 | Security | 9.5 | Updates refuse to run unsigned; the UI opens files and programs only where listed |
 | Performance | 9.5 | CI budgets, measured far inside them |
 | Build, tooling and CI | 9.5 | A failing check names its rule and the fix |
-| Testability | 9 | Some UI crates are still thinly tested |
-| Documentation | 9 | Shared decision numbers; two translations unreviewed |
+| Testability | 9.5 | Both halves over 80% of lines, with a floor for every UI crate |
+| Documentation | 9.5 | Checks hold the paths, the map of crates and every ambiguous mention |
 | Dependencies | 7 | Seven patched copies of GPUI crates to carry |
 
 ## Evidence
@@ -67,13 +67,22 @@ benchmark (`cargo xtask bench --budgets`) was not run for this score.
 
 | | Lines | Floor |
 | --- | --- | --- |
-| Everything but the app, its UI crates and the tooling | 82.14% | 80% |
-| The UI crates | 78.81% | 71% |
+| Everything but the app, its UI crates and the tooling | 82.17% | 80% |
+| The UI crates | 85.80% | 78% |
 
 A purge on 9 December removed about 100,000 lines of tests. Those that checked what a player
-sees were brought back and fitted to today's code; those of timers, appearance and wiring were
-not. The UI crates' 719 tests run in 12 seconds. The UI floors stand about 7 points under the
-macOS figures because CI measures on Linux: raise them from CI's own run (ADR 0095).
+sees were brought back and fitted to today's code, and new ones cover what never had any: the
+endgame hub, running an event, sending a broadcast, the databases' downloads. The UI crates' 1,020
+tests run in 14 seconds. The UI floors stand about 7 points under the macOS figures because CI
+measures on Linux: raise them from CI's own run (ADR 0095).
+
+Three crates read lower than they are. `kchess-ui-nav` (68%) holds a table of pages the compiler
+evaluates, which no test can run; `kchess-ui-reader` (59%) counts its hand-run measurements;
+`kchess-ui-audio` (70%) opens microphones and speakers, which a test machine may not have.
+
+**Documentation.** Tests check that the paths the documents name exist, that the architecture map
+lists every crate, and that a mention of a decision number several records share links the one it
+means (ADR 0947).
 
 ## What is left
 
@@ -81,8 +90,6 @@ macOS figures because CI measures on Linux: raise them from CI's own run (ADR 00
   it GPUI. Every upstream release has to be merged by hand. `deny.toml` also accepts seven
   "unmaintained" advisories that arrive through GPUI, the tray and the keyring. The score rises
   as patches are accepted upstream and the copies go.
-- **Testability.** Lowest covered: `kchess-ui-reader` (29%), `kchess-ui-nav` (50%),
-  `kchess-ui-audio` (53%), `kchess-page-local` (64%) and `kchess-page-teams` (66%).
-- **Documentation.** 11 decision numbers are used twice; ADR 0401 leaves them, since renumbering
-  would break mentions no tool can find. The updater's German and Arabic messages need a native
-  reader.
+- **Translations.** Not scored here, but owed to players: the German and Arabic catalogs were
+  drafted by machine and need a native reader, and a few words are still English in every language
+  ("once" and "their" or "your" in Insights, "loses" in an endgame drill's idea).

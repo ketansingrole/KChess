@@ -15,6 +15,8 @@ use kchess_contracts::types::{
     GameDbStructure, InsightsReport, MissedTactic, ProfileArea, StructureRecord, StructureReport,
     TacticRecord, TacticsReport,
 };
+use kchess_contracts::types::{BlundersByTime, ClockAt, PhaseTime, TimeUseReport};
+use kchess_domain::time_use::Phase;
 use kchess_ui_app::scripted::Script;
 use kchess_ui_board::testing::Started;
 use kchess_ui_nav::testing::OnlyPage;
@@ -293,4 +295,55 @@ fn clock_figures_read_as_words() {
     let rate = |moves, blunders| blunder_rate(&Blunders { moves, blunders });
     assert_eq!(rate(50, 2), Some(4.));
     assert_eq!(rate(0, 0), None);
+}
+
+#[gpui_kit::test]
+fn a_report_shows_time_use_and_offers_the_tablebases_it_lacks(cx: &mut gpui_kit::TestAppContext) {
+    let mut report = report();
+    let phase = |phase, seconds, share| PhaseTime {
+        phase,
+        moves: 10,
+        seconds,
+        share,
+    };
+    report.time_use = Some(TimeUseReport {
+        games: 4,
+        phases: vec![
+            phase(Phase::Opening, 3., Some(20.)),
+            phase(Phase::Middlegame, 65., None),
+            phase(Phase::Endgame, 5., None),
+        ],
+        clock_at: vec![ClockAt {
+            at_move: 20,
+            games: 4,
+            player: 95.,
+            opponent: 120.,
+        }],
+        blunders: Some(BlundersByTime {
+            games: 4,
+            short: Blunders {
+                moves: 50,
+                blunders: 2,
+            },
+            spare: Blunders {
+                moves: 100,
+                blunders: 1,
+            },
+        }),
+        ..Default::default()
+    });
+    report.endgames = Some(EndgameReport {
+        tables: false,
+        games: 1,
+        won: Vec::new(),
+        drawn: Vec::new(),
+    });
+    let (mut app, _script, window, _page, shell) = open(cx, report);
+    let shown = |window: &mut gpui_kit::Window, id: &'static str| window.try_find(id).is_some();
+    assert!(drawn(&mut app, window, |window, _| shown(
+        window,
+        "insights-time-use"
+    )));
+    click(&mut app, window, "insights-endgame-tablebases");
+    assert_eq!(*shell.opened.borrow(), ["Settings", "Settings:Storage"]);
 }
