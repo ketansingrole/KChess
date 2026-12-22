@@ -48,7 +48,14 @@ impl GameDbService {
                         kchess_contracts::said::THAT_DATABASE_IS_NOT_ON_THIS_COMPUTER,
                     ));
                 }
-                (id, import::Target::Existing { file })
+                let target = match replacing {
+                    Some(old) => import::Target::Swap {
+                        file,
+                        old: i64::try_from(old).unwrap_or(i64::MAX),
+                    },
+                    None => import::Target::Existing { file },
+                };
+                (id, target)
             }
             edit::Into::New(name) => {
                 let id = new_id(&name);
@@ -92,10 +99,6 @@ impl GameDbService {
             let game: i64 = schema::open_read(&file)?
                 .query_row("SELECT MAX(id) FROM games", [], |row| row.get(0))
                 .sql()?;
-            if let Some(old) = replacing {
-                let old = i64::try_from(old).unwrap_or(i64::MAX);
-                edit::remove(&file, &dir, &[old], TREE_ROWS, &mut reporter)?;
-            }
             Ok((count, game as u64))
         })
         .await
@@ -493,5 +496,45 @@ mod tests {
             host.named("gamedb:progress").last().unwrap()["phase"],
             "failed"
         );
+    }
+
+    #[tokio::test]
+    async fn a_replacement_that_cannot_remove_the_old_game_adds_nothing() {
+        let (profile, files) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (games, _host) = service(profile.path());
+        let id = imported(&games, source(files.path(), "g.pgn", GAMES.as_bytes()))
+            .await
+            .database
+            .id;
+        let before = games.game(&id, 1).await.unwrap();
+        rusqlite::Connection::open(games.inner.file(&id))
+            .unwrap()
+            .execute_batch(
+                "CREATE TRIGGER held BEFORE DELETE ON games WHEN OLD.id = 1
+                 BEGIN SELECT RAISE(ABORT, 'held'); END;",
+            )
+            .unwrap();
+        let replacement = "[White \"New\"]\n\n1. d4 d5 *\n";
+        games
+            .replace_game(&id, 1, replacement.into())
+            .await
+            .unwrap_err();
+        assert_eq!(games.game(&id, 1).await.unwrap(), before);
+        assert_eq!(games.status().await.unwrap().databases[0].games, 3);
+
+        rusqlite::Connection::open(games.inner.file(&id))
+            .unwrap()
+            .execute_batch("DROP TRIGGER held;")
+            .unwrap();
+        let saved = games
+            .replace_game(&id, 1, replacement.into())
+            .await
+            .unwrap();
+        assert_eq!(
+            saved.database.games, 3,
+            "the new game took the old one's place"
+        );
+        games.game(&id, 1).await.unwrap_err();
+        assert!(games.game(&id, saved.game).await.is_ok());
     }
 }

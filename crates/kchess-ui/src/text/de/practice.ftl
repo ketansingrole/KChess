@@ -69,7 +69,6 @@ practice-drills = Übungen
 practice-only-standard-chess-games-can-be = Nur Partien im Standardschach können erraten werden
 practice-that-pgn-could-not-be-read = Dieses PGN konnte nicht gelesen werden
 practice-that-game-has-no-moves = Diese Partie hat keine Züge
-practice-date = Datum
 practice-the-move-played = Der gespielte Zug
 practice-better-than-the-move-played = Besser als der gespielte Zug
 practice-as-good-as-the-best-move = So gut wie der beste Zug

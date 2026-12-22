@@ -62,7 +62,6 @@ labels! {
     ONLY_STANDARD_CHESS_GAMES_CAN_BE = "practice-only-standard-chess-games-can-be";
     THAT_PGN_COULD_NOT_BE_READ = "practice-that-pgn-could-not-be-read";
     THAT_GAME_HAS_NO_MOVES = "practice-that-game-has-no-moves";
-    DATE = "practice-date";
     THE_MOVE_PLAYED = "practice-the-move-played";
     BETTER_THAN_THE_MOVE_PLAYED = "practice-better-than-the-move-played";
     AS_GOOD_AS_THE_BEST_MOVE = "practice-as-good-as-the-best-move";

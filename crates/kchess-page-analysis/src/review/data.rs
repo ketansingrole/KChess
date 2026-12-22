@@ -276,9 +276,9 @@ impl AnalysisPage {
             .map(str::to_string)
             .or_else(|| {
                 let header = self.header(if color == Color::White {
-                    text::SIDE_WHITE.as_str()
+                    kchess_domain::pgn::tag::WHITE
                 } else {
-                    text::SIDE_BLACK.as_str()
+                    kchess_domain::pgn::tag::BLACK
                 });
                 (!header.is_empty()).then_some(header)
             })

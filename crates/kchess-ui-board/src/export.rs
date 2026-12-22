@@ -154,10 +154,10 @@ fn game_pgn(game: &PlayedGame) -> Option<String> {
         &game.setup.fen,
         &game.moves,
         &[
-            (text::SIDE_BLACK.as_str(), &game.black),
-            (text::board::DATE.as_str(), &date),
-            (text::board::RESULT.as_str(), result),
-            (text::SIDE_WHITE.as_str(), &game.white),
+            (kchess_domain::pgn::tag::BLACK, &game.black),
+            (kchess_domain::pgn::tag::DATE, &date),
+            (kchess_domain::pgn::tag::RESULT, result),
+            (kchess_domain::pgn::tag::WHITE, &game.white),
         ],
     )
     .ok()
@@ -628,6 +628,33 @@ mod tests {
         assert!(pgn.contains("[White \"You\"]"));
         assert!(pgn.contains("[Result \"*\"]"));
         assert!(pgn.contains("1. e4 e5"));
+    }
+
+    #[test]
+    fn a_pgn_keeps_its_tags_in_every_language() {
+        use kchess_ui::text::{Language, use_language_on_this_thread};
+        let mut played = game(
+            Variant::Standard,
+            crate::game::STANDARD_FEN,
+            &["e2e4"],
+            None,
+        );
+        (played.white, played.black) = ("Ann".into(), "Bob".into());
+        for language in Language::CHOOSABLE {
+            use_language_on_this_thread(Some(language));
+            let pgn = game_pgn(&played);
+            use_language_on_this_thread(None);
+            let pgn = pgn.unwrap();
+            for tag in [
+                "[White \"Ann\"]",
+                "[Black \"Bob\"]",
+                "[Result \"*\"]",
+                "[Date \"2",
+            ] {
+                assert!(pgn.contains(tag), "{language:?}: {pgn}");
+            }
+            assert!(kchess_domain::tree::TreeNode::from_pgn(&pgn).is_some());
+        }
     }
 
     #[cfg(unix)]

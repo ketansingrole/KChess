@@ -86,7 +86,6 @@ practice-drills = Drills
 practice-only-standard-chess-games-can-be = Only standard chess games can be guessed
 practice-that-pgn-could-not-be-read = That PGN could not be read
 practice-that-game-has-no-moves = That game has no moves
-practice-date = Date
 practice-the-move-played = The move played
 practice-better-than-the-move-played = Better than the move played
 practice-as-good-as-the-best-move = As good as the best move

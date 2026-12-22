@@ -52,8 +52,6 @@ labels! {
     LINE_STILL_CALCULATING = "board-line-still-calculating";
     STOCKFISH = "board-stockfish";
     SHOW_IN_FOLDER = "board-show-in-folder";
-    DATE = "board-date";
-    RESULT = "board-result";
     COULD_NOT_UPLOAD_THE_GAME = "board-could-not-upload-the-game";
     THAT_GAME_CANNOT_BE_REPLAYED = "board-that-game-cannot-be-replayed";
     COPIED_THE_LICHESS_LINK = "board-copied-the-lichess-link";

@@ -10,7 +10,6 @@ studies-edited = عُدّلت { $now }
 studies-paste-valid-pgn-with-up-to = الصق PGN صالحاً بحد أقصى 64 فصلاً
 studies-a-chapter-is-in-a-variant = أحد الفصول بنوع لا يلعبه KChess
 studies-chapter = الفصل { $index }
-studies-event = الحدث
 studies-import-a-study = استيراد دراسة
 studies-name-optional-taken-from-the-pgn = الاسم (اختياري: يؤخذ من PGN)
 studies-imported-study = دراسة مستوردة

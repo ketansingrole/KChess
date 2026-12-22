@@ -268,6 +268,23 @@ fn analyse_flip_and_stop(cx: &mut gpui_kit::TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_watched_game_keeps_its_players_names_when_analysed_in_german(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    use kchess_ui::text::{Language, use_language_on_this_thread};
+    let mut page = open(cx);
+    page.emit(frame(1, "watched1", json!({})));
+    use_language_on_this_thread(Some(Language::German));
+    page.click("watch-analyse");
+    let opened = page.opened_on_board();
+    use_language_on_this_thread(None);
+    assert!(
+        matches!(&opened[..], [Opened::Pgn { pgn, .. }] if pgn.contains("[White \"Alice\"]")),
+        "{opened:?}"
+    );
+}
+
+#[gpui_kit::test]
 fn a_variant_kchess_does_not_play_is_not_analysed(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx);
     page.emit(frame(
