@@ -56,11 +56,11 @@ pub(super) fn import_name(first: &str) -> Option<String> {
             .map(str::to_string)
     };
     match (
-        header(text::SIDE_WHITE.as_str()),
-        header(text::SIDE_BLACK.as_str()),
+        header(kchess_domain::pgn::tag::WHITE),
+        header(kchess_domain::pgn::tag::BLACK),
     ) {
         (Some(white), Some(black)) => Some(format!("{white} – {black}")),
-        _ => header(text::studies::EVENT.as_str()),
+        _ => header(kchess_domain::pgn::tag::EVENT),
     }
 }
 

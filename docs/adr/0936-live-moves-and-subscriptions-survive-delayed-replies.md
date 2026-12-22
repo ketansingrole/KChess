@@ -14,7 +14,9 @@ The client and service bounded calls but queued results and events were limited 
   lock before sending. Recheck the game stream and account after authentication. A changed move
   line, including a takeback, clears the reservation. Repeated positions and clock updates keep
   it. A definite provider refusal permits a new choice. On an ambiguous failure reconcile with
-  the provider without replay. Only the current stream can mutate the live game.
+  the provider without replay. The full game a reconnected stream opens with is that answer: it
+  releases an unconfirmed move, which the player may then make again. Only the current stream
+  can mutate the live game.
 - A local subscription token identifies one snapshot attempt. The FIFO connection pump puts
   the reconnect marker between old and new events. An independent snapshot future must present
   the current token. Only snapshot reads retry after 1, 3 and 10 seconds while still current.

@@ -12,7 +12,6 @@ studies-edited = Edited { $now }
 studies-paste-valid-pgn-with-up-to = Paste valid PGN with up to 64 chapters
 studies-a-chapter-is-in-a-variant = A chapter is in a variant KChess doesn't play
 studies-chapter = Chapter { $index }
-studies-event = Event
 studies-import-a-study = Import a study
 studies-name-optional-taken-from-the-pgn = Name (optional: taken from the PGN)
 studies-imported-study = Imported study

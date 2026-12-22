@@ -204,6 +204,10 @@ impl OnlineSession {
                     let moves = full.state.as_ref().and_then(|state| state.moves.as_deref());
                     if let Some(game) = st.live.as_mut().filter(|game| game.id == game_id) {
                         game.correspondence = correspondence;
+                        if game.unconfirmed && moves.is_some() {
+                            game.pending_ply = None;
+                            game.unconfirmed = false;
+                        }
                         game.reported(moves);
                         game.full = Some(event.clone());
                         game.state = None;

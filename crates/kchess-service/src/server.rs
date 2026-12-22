@@ -474,7 +474,7 @@ pub(crate) async fn handle(state: Arc<State>, stream: Stream, same_user: bool) {
         .await;
         return;
     }
-    if protocol != state.protocol {
+    if protocol != state.protocol || release != state.release {
         refuse_version(&state, &mut writer, &release).await;
         return;
     }

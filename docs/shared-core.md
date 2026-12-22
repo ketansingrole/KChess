@@ -319,7 +319,8 @@ window can do.
 
 ## Version check
 
-KChess apps from different releases do not share a core. A person running two apps updates the
+KChess apps from different releases do not share a core, even when their protocols match: a
+fix inside the core must reach the person who installed it. A person running two apps updates the
 older one; nothing tries to make two versions work together.
 
 - Every build computes a **protocol hash**: a hash of the method names and parameters
@@ -328,12 +329,12 @@ older one; nothing tries to make two versions work together.
   JSON shape of every type those name. Clients built from the same release always agree, and two
   releases whose JSON differs anywhere never share a core.
 - `hello` carries the client's app, release and protocol hash.
-  - Same hash: `welcome`.
-  - Different hash, and the client is the only connection: the service closes and the client
-    starts its own release's service. Database migrations run as today when a newer core opens the
-    profile.
-  - Different hash while other clients are connected: `refuse`, with the connected apps and their
-    releases. The window that cannot connect tells the person which app to update:
+  - Same release and hash: `welcome`.
+  - Different release or hash, and the client is the only connection: the service closes and the
+    client starts its own release's service. Database migrations run as today when a newer core
+    opens the profile.
+  - Different release or hash while other clients are connected: `refuse`, with the connected apps
+    and their releases. The window that cannot connect tells the person which app to update:
     - this app is older: "KChess 2026.11.0 (GPUI) is open on this profile. Update this app to
       2026.11.0 to use them together.", with the app's own Update button (Settings → Updates);
     - this app is newer: "KChess 2026.11.0 is open on this profile. Update it to 2026.11.1, or

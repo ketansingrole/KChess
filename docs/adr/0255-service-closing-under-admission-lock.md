@@ -4,8 +4,8 @@ Status: Accepted. Recorded from code comments, 2026-12-10.
 
 ## Context
 The service closes in two cases: no client has been connected for the idle period, or the sole
-client of another release (another protocol hash) was refused and needs this core gone so it can
-start its own release's (`docs/shared-core.md`, Version check). A client of the same protocol may
+client of another release (or another protocol hash) was refused and needs this core gone so it can
+start its own release's (`docs/shared-core.md`, Version check). A client of the same build may
 say `hello` at the same moment. If it were welcomed into a core that is closing, it would lose its
 core straight after connecting; if the core closed while a client had just been welcomed, that
 client's work would end. Two builds of the same release can also differ in protocol (a development
