@@ -60,8 +60,19 @@ a debug build:
 | A move, slowest | 1.7 ms | 200 ms |
 | A page switch, median | 2.7 ms | 150 ms |
 
-These say how long the main thread works, not how long a real window takes to appear. The windowed
-benchmark (`cargo xtask bench --budgets`) was not run for this score.
+In real windows, a release build on the same Mac, plugged in: 12 scenarios of 10 seconds, 3 runs each,
+none covered (`cargo xtask bench --budgets`). Medians, for the scenario that measures each:
+
+| | Measured | Budget |
+| --- | --- | --- |
+| Launch to a drawn window (`local-move`) | 163 ms | 500 ms |
+| Launch to ready (`local-move`) | 197 ms | 2,000 ms |
+| A move to its frame, 95th percentile (`local-move`) | 15 ms | 50 ms |
+| A page opened, 95th percentile (`pages-tour`) | 15 ms | 100 ms |
+
+The slowest launch, the first of the run, drew its window in 364 ms. The command still ends in an
+error on macOS: `window-resize` shrinks the window from code, which skips the smallest size macOS
+holds when a person drags the edge. That check is for Linux, where CI runs it.
 
 **Testability.** Coverage of lines, on macOS:
 
