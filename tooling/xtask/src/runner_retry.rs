@@ -31,6 +31,8 @@ pub(crate) const DEQUEUED_FOR_CHECKS: &str = "Dequeued — checks failed";
 
 const RUNNERS_FOR: i64 = 6 * 60 * 60;
 
+const REPORT_ENDS_WITHIN: i64 = 15 * 60;
+
 const REQUEUES: usize = 24;
 
 pub(crate) const QUEUE_COMMAND: &str = "@mergifyio queue";
@@ -108,51 +110,10 @@ fn retry(repo: &str, id: &str, attempt: &str, gh: Gh, clock: &Clock) -> Result<S
     ])?;
     let run =
         parse_run(&answer).ok_or_else(|| format!("GitHub described run {id} as {answer:?}."))?;
-    let jobs = parse_jobs(&gh(&[
-        "api",
-        "--paginate",
-        &format!(
-            "repos/{repo}/actions/runs/{id}/attempts/{}/jobs?per_page=100",
-            run.attempt
-        ),
-        "--jq",
-        JOBS,
-    ])?);
-    let annotated = |job: &Job| -> Result<bool> {
-        let messages = gh(&[
-            "api",
-            &format!("repos/{repo}/check-runs/{}/annotations", job.id),
-            "--jq",
-            ".[].message",
-        ])?;
-        Ok(messages.contains(NOT_ACQUIRED))
-    };
+    let jobs = attempt_jobs(repo, id, &run.attempt, gh)?;
+    let annotated = |job: &Job| not_acquired(repo, job, gh);
     let named = format!("Run {id} ({} on {})", run.event, run.branch);
-    let outside_attempt_began = || -> Result<String> {
-        let mut number: u64 = run
-            .attempt
-            .parse()
-            .map_err(|_| format!("GitHub numbered run {id}'s attempt {:?}.", run.attempt))?;
-        loop {
-            let answer = gh(&[
-                "api",
-                &format!("repos/{repo}/actions/runs/{id}/attempts/{number}"),
-                "--jq",
-                r#"[.triggering_actor.login // "", .run_started_at // ""] | @tsv"#,
-            ])?;
-            let [actor, started] = answer
-                .trim_end_matches('\n')
-                .split('\t')
-                .collect::<Vec<_>>()[..]
-            else {
-                return Err(format!("GitHub described attempt {number} as {answer:?}."));
-            };
-            if actor != WORKFLOW_BOT || number <= 1 {
-                return Ok(started.to_string());
-            }
-            number -= 1;
-        }
-    };
+    let outside_attempt_began = || outside_attempt_began(repo, id, &run.attempt, gh);
     match decide(
         repo,
         attempt,
@@ -188,6 +149,94 @@ fn retry(repo: &str, id: &str, attempt: &str, gh: Gh, clock: &Clock) -> Result<S
         }
         Decision::Requeue => requeue(repo, &named, &run, gh, clock),
     }
+}
+
+fn attempt_jobs(repo: &str, id: &str, attempt: &str, gh: Gh) -> Result<Vec<Job>> {
+    Ok(parse_jobs(&gh(&[
+        "api",
+        "--paginate",
+        &format!("repos/{repo}/actions/runs/{id}/attempts/{attempt}/jobs?per_page=100"),
+        "--jq",
+        JOBS,
+    ])?))
+}
+
+fn not_acquired(repo: &str, job: &Job, gh: Gh) -> Result<bool> {
+    let messages = gh(&[
+        "api",
+        &format!("repos/{repo}/check-runs/{}/annotations", job.id),
+        "--jq",
+        ".[].message",
+    ])?;
+    Ok(messages.contains(NOT_ACQUIRED))
+}
+
+fn outside_attempt_began(repo: &str, id: &str, attempt: &str, gh: Gh) -> Result<String> {
+    let mut number: u64 = attempt
+        .parse()
+        .map_err(|_| format!("GitHub numbered run {id}'s attempt {attempt:?}."))?;
+    loop {
+        let answer = gh(&[
+            "api",
+            &format!("repos/{repo}/actions/runs/{id}/attempts/{number}"),
+            "--jq",
+            r#"[.triggering_actor.login // "", .run_started_at // ""] | @tsv"#,
+        ])?;
+        let [actor, started] = answer
+            .trim_end_matches('\n')
+            .split('\t')
+            .collect::<Vec<_>>()[..]
+        else {
+            return Err(format!("GitHub described attempt {number} as {answer:?}."));
+        };
+        if actor != WORKFLOW_BOT || number <= 1 {
+            return Ok(started.to_string());
+        }
+        number -= 1;
+    }
+}
+
+pub(crate) fn unfinished_run_will_run_again(
+    repo: &str,
+    id: &str,
+    attempt: &str,
+    now: i64,
+    gh: Gh,
+) -> Result<bool> {
+    let mut finished = attempt_jobs(repo, id, attempt, gh)?;
+    finished.retain(|job| !job.conclusion.is_empty());
+    let annotated = |job: &Job| not_acquired(repo, job, gh);
+    if failed_for_more_than_a_runner(&finished, &annotated)?.is_some() {
+        return Ok(false);
+    }
+    let began = outside_attempt_began(repo, id, attempt, gh)?;
+    Ok(unix_seconds(&began).is_some_and(|began| now + REPORT_ENDS_WITHIN - began < RUNNERS_FOR))
+}
+
+fn failed_for_more_than_a_runner(
+    jobs: &[Job],
+    annotated: &dyn Fn(&Job) -> Result<bool>,
+) -> Result<Option<String>> {
+    let failed: Vec<&Job> = jobs
+        .iter()
+        .filter(|job| job.name != SUMMARY_JOB)
+        .filter(|job| !matches!(job.conclusion.as_str(), "success" | "skipped" | "neutral"))
+        .collect();
+    if failed.is_empty() {
+        return Ok(Some("no job but the summary failed.".into()));
+    }
+    for job in failed {
+        if job.conclusion != "cancelled" {
+            return Ok(Some(format!("{} ended {}.", job.name, job.conclusion)));
+        }
+        if !job.runner.is_empty() || job.steps > 0 || !annotated(job)? {
+            return Ok(Some(format!(
+                "{} was cancelled after it started.",
+                job.name
+            )));
+        }
+    }
+    Ok(None)
 }
 
 fn parse_run(tsv: &str) -> Option<Run> {
@@ -258,21 +307,8 @@ fn decide(
     if run.conclusion != "failure" {
         return leave(&format!("it ended {}, not failed.", run.conclusion));
     }
-    let failed: Vec<&Job> = jobs
-        .iter()
-        .filter(|job| job.name != SUMMARY_JOB)
-        .filter(|job| !matches!(job.conclusion.as_str(), "success" | "skipped" | "neutral"))
-        .collect();
-    if failed.is_empty() {
-        return leave("no job but the summary failed.");
-    }
-    for job in &failed {
-        if job.conclusion != "cancelled" {
-            return leave(&format!("{} ended {}.", job.name, job.conclusion));
-        }
-        if !job.runner.is_empty() || job.steps > 0 || !annotated(job)? {
-            return leave(&format!("{} was cancelled after it started.", job.name));
-        }
+    if let Some(reason) = failed_for_more_than_a_runner(jobs, annotated)? {
+        return leave(&reason);
     }
     if run.branch.starts_with(QUEUE_BRANCH) && run.event == "pull_request" {
         return Ok(Decision::Requeue);
@@ -557,26 +593,55 @@ mod tests {
     }
 
     #[test]
-    fn runner_retry_follows_the_app_store_publish_by_its_name() {
-        let workflow = |file: &str| {
-            std::fs::read_to_string(crate::util::root().join(".github/workflows").join(file))
-                .unwrap()
-        };
-        let publish = workflow("app-store-publish.yml");
-        let name = publish
-            .lines()
-            .find_map(|line| line.strip_prefix("name: "))
-            .expect("the App Store publish workflow has a name");
-        let followed = workflow("runner-retry.yml")
+    fn runner_retry_follows_ci_the_app_store_publish_and_every_reported_schedule_by_name() {
+        let workflows = crate::util::root().join(".github/workflows");
+        let read = |path: &std::path::Path| std::fs::read_to_string(path).unwrap();
+        let retry = read(&workflows.join("runner-retry.yml"));
+        let followed: Vec<&str> = retry
             .lines()
             .find_map(|line| line.trim().strip_prefix("workflows: ["))
             .and_then(|list| list.strip_suffix(']'))
             .expect("Runner retry lists the workflows it follows")
             .split(", ")
-            .map(str::to_string)
-            .collect::<Vec<_>>();
-        assert!(followed.contains(&"CI".to_string()));
-        assert!(followed.contains(&name.to_string()), "{followed:?}");
+            .collect();
+        let mut reported = 0;
+        for entry in std::fs::read_dir(&workflows).unwrap() {
+            let path = entry.unwrap().path();
+            let workflow = read(&path);
+            let reports = workflow.contains("uses: ./.github/actions/scheduled-report");
+            reported += usize::from(reports);
+            if reports || path.ends_with("app-store-publish.yml") {
+                let name = workflow
+                    .lines()
+                    .find_map(|line| line.strip_prefix("name: "))
+                    .expect("a workflow has a name");
+                assert!(
+                    followed.contains(&name),
+                    "runner-retry.yml must list {name:?} under `workflows`: {followed:?}"
+                );
+            }
+        }
+        assert!(reported > 1);
+    }
+
+    #[test]
+    fn a_scheduled_report_ends_before_its_run_is_given_up() {
+        let workflows = crate::util::root().join(".github/workflows");
+        for entry in std::fs::read_dir(workflows).unwrap() {
+            let workflow = std::fs::read_to_string(entry.unwrap().path()).unwrap();
+            let Some((until_the_report, _)) =
+                workflow.split_once("uses: ./.github/actions/scheduled-report")
+            else {
+                continue;
+            };
+            let minutes: i64 = until_the_report
+                .lines()
+                .rev()
+                .find_map(|line| line.trim().strip_prefix("timeout-minutes: "))
+                .and_then(|minutes| minutes.parse().ok())
+                .expect("a report job has a time limit");
+            assert!(minutes * 60 <= REPORT_ENDS_WITHIN);
+        }
     }
 
     #[test]

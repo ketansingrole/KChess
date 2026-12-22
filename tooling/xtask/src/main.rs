@@ -188,8 +188,8 @@ const COMMANDS: &[Command] = &[
         name: "runner-retry",
         forms: &[(
             "<run-id> <attempt>",
-            "Try a failed CI or App Store publish run again when its only failures are jobs \
-             GitHub found no runner for: run them again once, or queue a merge queue batch's \
+            "Try a failed CI, App Store publish or scheduled run again when its only failures are \
+             jobs GitHub found no runner for: run them again, or queue a merge queue batch's \
              pull requests again (the Runner retry workflow)",
         )],
         run: runner_retry::run,
@@ -200,8 +200,8 @@ const COMMANDS: &[Command] = &[
             "<name> <run-id> [--greens <n>]",
             "Keep the issue “Scheduled run failing: <name>” for a scheduled run: open it or add \
              to it when a job of the run did not pass, naming each job's failed tests or step, \
-             and close it once <n> scheduled runs (1) passed in a row (the scheduled-report \
-             action)",
+             and close it once <n> scheduled runs (1) passed in a row; a run that Runner retry \
+             will run again writes nothing (the scheduled-report action)",
         )],
         run: scheduled_report::run,
     },

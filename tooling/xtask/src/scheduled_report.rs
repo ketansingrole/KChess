@@ -1,6 +1,6 @@
 use crate::ci_times::{failed_tests, job_and_platform};
-use crate::runner_retry::{Gh, NOT_ACQUIRED};
-use crate::util::{Result, output, repository, say};
+use crate::runner_retry::{Gh, NOT_ACQUIRED, unfinished_run_will_run_again};
+use crate::util::{Result, output, repository, say, unix_now};
 
 const TESTS_NAMED: usize = 20;
 
@@ -32,7 +32,7 @@ pub fn run(args: &[String]) -> Result {
         ));
     }
     let gh = |args: &[&str]| output("gh", args);
-    say(&report(&repository(), name, id, greens, &gh)?);
+    say(&report(&repository(), name, id, greens, unix_now(), &gh)?);
     Ok(())
 }
 
@@ -250,7 +250,7 @@ fn title(name: &str) -> String {
     format!("Scheduled run failing: {name}")
 }
 
-fn report(repo: &str, name: &str, id: &str, greens: usize, gh: Gh) -> Result<String> {
+fn report(repo: &str, name: &str, id: &str, greens: usize, now: i64, gh: Gh) -> Result<String> {
     let described = gh(&[
         "api",
         &format!("repos/{repo}/actions/runs/{id}"),
@@ -269,6 +269,13 @@ fn report(repo: &str, name: &str, id: &str, greens: usize, gh: Gh) -> Result<Str
         "--jq",
         JOBS,
     ])?);
+    if !failed.is_empty()
+        && unfinished_run_will_run_again(repo, id, attempt, now, gh).unwrap_or(false)
+    {
+        return Ok(format!(
+            "{name} waits for a runner: Runner retry runs its failed jobs again, and that attempt reports."
+        ));
+    }
     let title = title(name);
     let open = gh(&[
         "api",
@@ -301,16 +308,44 @@ mod tests {
     use std::cell::RefCell;
 
     use super::*;
+    use crate::util::unix_seconds;
 
     const WINDOWS_LOG: &str = "\
 2026-12-06T11:02:13Z         FAIL [   2.569s] [1/3] (1300/1742) kchess-gpui::bin/KChess e2e::live_game::the_chat_counts_what_came_while_it_was_closed
 2026-12-06T11:06:13Z         FAIL [   2.106s] [2/3] (1298/1742) kchess-gpui::bin/KChess e2e::live_game::the_chat_counts_what_came_while_it_was_closed
 ";
 
+    const BEGAN: &str = "2026-12-22T09:28:54Z";
+
+    const NO_MAC_ON_2026_12_22: &str = "\
+10\tstress (ubuntu-latest)\tcompleted\tsuccess\t
+11\tstress (windows-latest)\tcompleted\tsuccess\t
+12\tstress (macos-latest)\tcompleted\tcancelled\t
+13\treport\tin_progress\t\t
+";
+
+    fn as_runner_retry_reads(jobs: &str) -> String {
+        jobs.lines()
+            .map(|job| {
+                let fields: Vec<&str> = job.split('\t').collect();
+                let (runner, steps) = if fields[3] == "cancelled" {
+                    ("", 0)
+                } else {
+                    ("GitHub Actions 1", 9)
+                };
+                format!(
+                    "{}\t{}\t{}\t{runner}\t{steps}\n",
+                    fields[0], fields[1], fields[3]
+                )
+            })
+            .collect()
+    }
+
     struct GitHub {
         jobs: &'static str,
         open_issues: &'static str,
         earlier_runs: &'static str,
+        waited: i64,
         written: RefCell<Vec<String>>,
     }
 
@@ -331,7 +366,13 @@ mod tests {
             if path.ends_with("/actions/runs/7") {
                 Ok("42\t1\thttps://github.test/runs/7\n".into())
             } else if path.contains("/attempts/1/jobs") {
-                Ok(self.jobs.into())
+                Ok(if args.last().unwrap().contains("runner_name") {
+                    as_runner_retry_reads(self.jobs)
+                } else {
+                    self.jobs.into()
+                })
+            } else if path.ends_with("/attempts/1") {
+                Ok(format!("owner\t{BEGAN}\n"))
             } else if path.contains("/issues?state=open") {
                 Ok(self.open_issues.into())
             } else if path.contains("/actions/workflows/42/runs") {
@@ -349,10 +390,9 @@ mod tests {
         }
 
         fn reported(&self, greens: usize) -> (String, Vec<String>) {
-            let said = report("owner/repo", "Stress", "7", greens, &|args| {
-                self.answer(args)
-            })
-            .unwrap();
+            let now = unix_seconds(BEGAN).unwrap() + self.waited;
+            let gh = |args: &[&str]| self.answer(args);
+            let said = report("owner/repo", "Stress", "7", greens, now, &gh).unwrap();
             (said, self.written.borrow().clone())
         }
     }
@@ -377,6 +417,7 @@ mod tests {
             jobs: STRESS_JOBS_OF_2026_12_15,
             open_issues: "3\tScheduled run failing: Fuzz\n",
             earlier_runs: "",
+            waited: 0,
             written: RefCell::default(),
         };
         let (_, written) = github.reported(5);
@@ -403,11 +444,28 @@ mod tests {
     }
 
     #[test]
-    fn a_job_github_found_no_runner_for_is_not_a_pass() {
+    fn a_run_that_only_lacked_a_runner_writes_nothing_while_it_will_run_again() {
+        for open_issues in ["", "980\tScheduled run failing: Stress\n"] {
+            let github = GitHub {
+                jobs: NO_MAC_ON_2026_12_22,
+                open_issues,
+                earlier_runs: "",
+                waited: 28 * 60,
+                written: RefCell::default(),
+            };
+            let (said, written) = github.reported(5);
+            assert!(written.is_empty(), "{written:?}");
+            assert!(said.starts_with("Stress waits for a runner"), "{said}");
+        }
+    }
+
+    #[test]
+    fn a_run_no_runner_came_for_in_six_hours_is_a_failure() {
         let github = GitHub {
-            jobs: "10\tstress (ubuntu-latest)\tcompleted\tsuccess\t\n12\tstress (macos-latest)\tcompleted\tcancelled\t\n",
+            jobs: NO_MAC_ON_2026_12_22,
             open_issues: "980\tScheduled run failing: Stress\n",
             earlier_runs: "",
+            waited: 6 * 60 * 60 - 10 * 60,
             written: RefCell::default(),
         };
         let (_, written) = github.reported(1);
@@ -425,6 +483,7 @@ mod tests {
             jobs: "14\tfuzz (pgn)\tcompleted\tfailure\tBuild the target; Fuzz\n",
             open_issues: "",
             earlier_runs: "",
+            waited: 0,
             written: RefCell::default(),
         };
         let (_, written) = github.reported(1);
@@ -441,6 +500,7 @@ mod tests {
             jobs: ALL_GREEN,
             open_issues: "980\tScheduled run failing: Stress\n",
             earlier_runs: "6\tsuccess\n5\tsuccess\n4\tsuccess\n3\tfailure\n",
+            waited: 0,
             written: RefCell::default(),
         };
         let (said, written) = github.reported(5);
@@ -462,6 +522,7 @@ mod tests {
             jobs: ALL_GREEN,
             open_issues: "980\tScheduled run failing: Stress\n",
             earlier_runs: "7\tsuccess\n6\tsuccess\n5\tsuccess\n4\tsuccess\n3\tsuccess\n2\tfailure\n",
+            waited: 0,
             written: RefCell::default(),
         };
         let (_, written) = github.reported(5);
@@ -480,6 +541,7 @@ mod tests {
             jobs: ALL_GREEN,
             open_issues: "3\tScheduled run failing: Stress\n",
             earlier_runs: "6\tfailure\n",
+            waited: 0,
             written: RefCell::default(),
         };
         let (_, written) = github.reported(1);
@@ -498,6 +560,7 @@ mod tests {
             jobs: ALL_GREEN,
             open_issues: "3\tScheduled run failing: Fuzz\n",
             earlier_runs: "",
+            waited: 0,
             written: RefCell::default(),
         };
         let (said, written) = github.reported(5);

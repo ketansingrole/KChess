@@ -300,7 +300,7 @@ the old one's status `Superseded by NNNN`.
 | [0289](0289-stored-game-encodings-outlive-shakmaty.md) | A database's move, line and position encodings depend on nothing a shakmaty upgrade could change |
 | [0290](0290-stored-game-columns-and-extra.md) | A stored game keeps its kept headers as columns and only what they cannot hold in `extra` |
 | [0291](0291-kchess-contracts-tournament-wire-meanings.md) | The tournament wire types carry fixed units, Lichess's keys and meanings of absence |
-| [0292](0292-xtask-runner-retry.md) | A CI or App Store publish run that failed only for want of a runner is run again, or its merge queue batch queued again |
+| [0292](0292-xtask-runner-retry.md) | A CI, App Store publish or scheduled run that failed only for want of a runner is run again, or its merge queue batch queued again |
 | [0293](0293-players-wire-meanings.md) | The players' wire types carry Lichess's units, key forms, orders and scales |
 | [0294](0294-kchess-cli-failures-are-answers.md) | kchess-cli answers every failure with a message and an exit code, never a panic, and opens the core only for commands that need it |
 | [0295](0295-kchess-cli-analysis-sends-history.md) | kchess-cli sends a game's moves to the engine with their starting position, and a variant's to Fairy-Stockfish |
