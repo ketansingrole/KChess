@@ -12,7 +12,7 @@ rules:
   cache-poisoning:
     ignore:
       - release.yml
-  # `workflow_run` runs with this repository's token after any CI run, a fork's included. The Runner
+  # `workflow_run` runs with this repository's token after any CI or Fuzz run, a fork's included. The Runner
   # retry workflow checks out main and runs main's xtask, reads only the run's id and attempt from
   # the event, and `cargo xtask runner-retry` leaves a run whose code is not this repository's.
   dangerous-triggers:

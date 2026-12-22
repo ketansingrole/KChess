@@ -21,6 +21,8 @@ false in the report job. The 12-10 run closed 980 as passed, and the 12-15 run o
   run a failure, whatever `needs` says.
 - The issue, and each later failure's comment, has a line for each such job: the tests its log
   names as failed, else the steps that failed, else that GitHub found no runner for it.
+- A run whose only failures are jobs without a runner writes nothing while Runner retry will run it
+  again (ADR 0292); once six hours brought no runner, it is reported.
 - The issue closes after `greens` scheduled runs passed in a row, counted from the workflow's run
   history. A pass short of that adds a comment with the count.
 
@@ -32,8 +34,8 @@ five passes would hold a fixed issue open for five weeks.
 
 ## Consequences
 A pull request that fixes the cause still closes the issue by naming it; a later failure opens a
-new one. A night without a runner counts as a failure of Stress and restarts its count, because
-that platform tested nothing. The report job needs `actions: read` and `checks: read`, and builds
+new one. A night that found no runner in six hours counts as a failure of Stress and restarts
+its count, because that platform tested nothing. The report job needs `actions: read` and `checks: read`, and builds
 xtask when main's cache has none for its sources.
 
 ## Where

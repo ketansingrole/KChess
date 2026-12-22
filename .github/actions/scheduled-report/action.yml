@@ -2,7 +2,8 @@ name: Report a scheduled run
 description: >-
   Keeps one open issue per scheduled check while it fails (`cargo xtask scheduled-report`, ADR
   0940): a run with a job that did not pass opens it or adds the run to it, naming each job's
-  failed tests or step, and `greens` passing runs in a row close it. Fuzz failed every week from
+  failed tests or step, and `greens` passing runs in a row close it. A run
+  that only lacked a runner writes nothing while Runner retry will run it again (ADR 0292). Fuzz failed every week from
   2026-11-09 and the mutants of main's rules every Saturday, each a red run nobody was told about.
   It reads the run's jobs itself: `needs.*.result` named neither failure nor cancelled on
   2026-12-10 and 12-15, when GitHub found no macOS runner for Stress, and the red run closed its
