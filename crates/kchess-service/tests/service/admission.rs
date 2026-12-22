@@ -60,15 +60,16 @@ async fn a_closing_core_lets_nobody_in() {
     drop(gpui);
     let token = discovery::read_token(profile.path()).expect("token");
     let info = discovery::read_info(profile.path()).expect("core.json");
-    let say_hello = |stream: transport::Stream, protocol: String| {
+    let say_hello = |stream: transport::Stream, release: &str| {
+        let release = release.to_string();
         let token = token.clone();
         async move {
             let (mut reader, mut writer) = tokio::io::split(stream);
             let hello = Frame::Hello {
                 token,
                 kind: "test".into(),
-                release: "1999.1.0".into(),
-                protocol,
+                release,
+                protocol: protocol::protocol(),
                 capabilities: Vec::new(),
             };
             write_frame(&mut writer, &hello).await.expect("hello");
@@ -84,7 +85,7 @@ async fn a_closing_core_lets_nobody_in() {
             let second = transport::connect(Path::new(&info.socket))
                 .await
                 .expect("socket");
-            match say_hello(first, "another-release".into()).await {
+            match say_hello(first, "1999.1.0").await {
                 Some(Frame::Refuse { sole: true, .. }) => return second,
                 Some(Frame::Refuse { sole: false, .. }) => {
                     tokio::time::sleep(Duration::from_millis(10)).await;
@@ -95,7 +96,7 @@ async fn a_closing_core_lets_nobody_in() {
     })
     .await
     .expect("the core lets go of the window that left");
-    let late = say_hello(second, protocol::protocol()).await;
+    let late = say_hello(second, &protocol::release()).await;
     assert!(
         !matches!(late, Some(Frame::Welcome { .. })),
         "welcomed into a closing core: {late:?}"
@@ -302,4 +303,27 @@ async fn a_window_that_stops_reading_is_cut_off_and_cleaned_up() {
         .expect("the stalled window was disconnected")
         .expect("closed cleanly");
     drop(writer);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn another_release_with_the_same_protocol_gets_a_core_of_its_own() {
+    let profile = tempfile::tempdir().expect("profile");
+    let service = spawn_service(profile.path(), Duration::from_secs(30)).await;
+    let token = discovery::read_token(profile.path()).expect("token");
+    let answer = raw_hello(profile.path(), token, protocol::protocol()).await;
+    assert!(
+        matches!(
+            answer,
+            Frame::Refuse {
+                reason: RefuseReason::Version,
+                sole: true,
+                ..
+            }
+        ),
+        "{answer:?}"
+    );
+    tokio::time::timeout(WAIT, service)
+        .await
+        .expect("the core makes way for the other release")
+        .expect("closed cleanly");
 }

@@ -93,8 +93,6 @@ board-stockfish = Stockfish
 
 board-show-in-folder = Show in folder
 board-vs = { $white } vs { $black } { $today }
-board-date = Date
-board-result = Result
 board-copied = { $what } copied
 board-could-not-copy-the = Could not copy the { $what }
 board-could-not-upload-the-game = Could not upload the game

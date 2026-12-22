@@ -69,7 +69,6 @@ practice-drills = التمارين
 practice-only-standard-chess-games-can-be = لا يمكن تخمين إلا مباريات الشطرنج القياسي
 practice-that-pgn-could-not-be-read = تعذّرت قراءة هذا الـPGN
 practice-that-game-has-no-moves = لا نقلات في هذه المباراة
-practice-date = التاريخ
 practice-the-move-played = النقلة الملعوبة
 practice-better-than-the-move-played = أفضل من النقلة الملعوبة
 practice-as-good-as-the-best-move = بجودة أفضل نقلة
