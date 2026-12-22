@@ -1027,4 +1027,41 @@ mod tests {
         drop(reading);
         next_read.await.expect("the next read");
     }
+
+    #[tokio::test]
+    async fn a_rate_limited_sync_does_not_hold_up_moves() {
+        let policy = quiet_policy();
+        let cancel = CancellationToken::new();
+        *lock(&policy.cooldown_until) = Some((policy.now)() + 60_000);
+        let mut sync = Box::pin(policy.admit(false, &cancel));
+        let mut other = Box::pin(policy.admit(false, &cancel));
+        poll_once_to_queue(&mut sync).await;
+        poll_once_to_queue(&mut other).await;
+        assert_eq!(lock(&policy.lanes).active, 0, "waiting without a lane");
+        let first = tokio::time::timeout(Duration::from_secs(1), policy.admit(true, &cancel))
+            .await
+            .expect("a move is admitted at once")
+            .expect("slot");
+        drop(first);
+
+        *lock(&policy.interactive_cooldown_until) = Some((policy.now)() + 60_000);
+        let mut moved = Box::pin(policy.admit(true, &cancel));
+        poll_once_to_queue(&mut moved).await;
+        cancel.cancel();
+        assert!(sync.await.is_err() && other.await.is_err() && moved.await.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_dropped_wait_passes_on_the_bulk_lane_handed_to_it() {
+        let policy = quiet_policy();
+        let cancel = CancellationToken::new();
+        let first = policy.acquire_bulk(&cancel).await.expect("the lane");
+        let mut second = Box::pin(policy.acquire_bulk(&cancel));
+        poll_once_to_queue(&mut second).await;
+        drop(first);
+        drop(second);
+        let lanes = lock(&policy.lanes);
+        assert!(!lanes.bulk_active, "the lane is free");
+        assert!(lanes.bulk_waiting.is_empty());
+    }
 }

@@ -189,3 +189,84 @@ async fn a_sign_in_after_a_feature_was_refused_asks_for_its_scope_and_keeps_the_
     assert!(!asked.contains(&"email:read"), "{asked:?}");
     assert_eq!(asked.len(), SIGN_IN_SCOPES.len() + 2);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_login_that_a_logout_overtakes_saves_nothing() {
+    let origin = lichess_origin().await;
+    let host = Arc::new(Recording::default());
+    *host.answers.lock().unwrap() = default_answers();
+    let store = MemoryStore::with_accounts(&[]);
+    let lichess = service(&origin.base, &host, Arc::clone(&store));
+
+    let (report, mut visits) = mpsc::unbounded_channel();
+    let logout_during = Arc::clone(&lichess);
+    *host.browser.lock().unwrap() = Some(Box::new(move |url: String| {
+        logout_during.invalidate_login(&[]);
+        let query = query_of(&url);
+        let callback = format!(
+            "{}?code=late&state={}",
+            query["redirect_uri"], query["state"]
+        );
+        visit(callback, report.clone());
+    }));
+
+    let error = lichess.connect_lichess(None).await.unwrap_err();
+    assert_eq!(error.message, "Login was cancelled by logout.");
+    assert!(store.logins.lock().unwrap().is_empty());
+    let _ = visits.recv().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_callback_with_the_wrong_state_or_path_does_not_end_the_login() {
+    let origin = lichess_origin().await;
+    let host = Arc::new(Recording::default());
+    *host.answers.lock().unwrap() = default_answers();
+    let store = MemoryStore::with_accounts(&[]);
+    let lichess = service(&origin.base, &host, Arc::clone(&store));
+
+    let (report, mut visits) = mpsc::unbounded_channel();
+    *host.browser.lock().unwrap() = Some(Box::new(move |url: String| {
+        let query = query_of(&url);
+        let redirect = query["redirect_uri"].clone();
+        let state = query["state"].clone();
+        let report = report.clone();
+        tokio::spawn(async move {
+            let client = http_client();
+
+            let origin = redirect.trim_end_matches("/callback").to_string();
+            let favicon = client
+                .get(format!("{origin}/favicon.ico"))
+                .send()
+                .await
+                .unwrap();
+            let _ = report.send((favicon.status().as_u16(), String::new()));
+            let forged = client
+                .get(format!("{redirect}?code=forged&state=not-the-state"))
+                .send()
+                .await
+                .unwrap();
+            let _ = report.send((forged.status().as_u16(), String::new()));
+            let real = client
+                .get(format!("{redirect}?code=real&state={state}"))
+                .send()
+                .await
+                .unwrap();
+            let _ = report.send((real.status().as_u16(), String::new()));
+        });
+    }));
+
+    let connected = lichess.connect_lichess(None).await.unwrap();
+    assert_eq!(connected.username, "Alice");
+    let statuses: Vec<u16> = {
+        let mut seen = Vec::new();
+        for _ in 0..3 {
+            seen.push(visits.recv().await.expect("a visit's status").0);
+        }
+        seen
+    };
+    assert_eq!(statuses, vec![404, 404, 200]);
+
+    let exchange = origin.to("/api/token");
+    assert_eq!(exchange.len(), 1);
+    assert!(exchange[0].body.contains("code=real"));
+}
