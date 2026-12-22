@@ -1,3 +1,4 @@
+#[cfg(unix)]
 use super::super::Install;
 use super::super::{
     Package, Signer, Tools, authenticode, codesign_details, codesign_verify, developer_requirement,
