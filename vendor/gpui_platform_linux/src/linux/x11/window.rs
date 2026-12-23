@@ -29,7 +29,14 @@ use x11rb::{
 };
 
 use std::{
-    cell::RefCell, ffi::c_void, fmt::Display, num::NonZeroU32, ptr::NonNull, rc::Rc, sync::Arc,
+    cell::{Cell, RefCell},
+    ffi::c_void,
+    fmt::Display,
+    num::NonZeroU32,
+    ptr::NonNull,
+    rc::Rc,
+    sync::Arc,
+    time::{Duration, Instant},
 };
 
 use super::{X11Display, XINPUT_ALL_DEVICE_GROUPS, XINPUT_ALL_DEVICES};
@@ -269,6 +276,64 @@ pub struct Callbacks {
     button_layout_changed: Option<Box<dyn FnMut()>>,
 }
 
+/// KChess patch: how long the refresh loop keeps its rate after a frame was last wanted.
+const FRAMES_LINGER: Duration = Duration::from_millis(200);
+
+/// KChess patch: the refresh loop's rate while no frame is wanted. It still ticks, because a
+/// reply or the Vulkan driver can read an X event into xcb's queue without waking the event loop.
+pub(crate) const RESTING_INTERVAL: Duration = Duration::from_secs(1);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Pace {
+    Ticking,
+    Resting,
+    Woken,
+}
+
+/// KChess patch: whether a window's refresh loop ticks at the display's rate or rests.
+pub(crate) struct FrameClock {
+    wanted_at: Cell<Instant>,
+    pace: Cell<Pace>,
+    ping: calloop::ping::Ping,
+}
+
+impl FrameClock {
+    pub(crate) fn new(ping: calloop::ping::Ping) -> Self {
+        Self {
+            wanted_at: Cell::new(Instant::now()),
+            pace: Cell::new(Pace::Ticking),
+            ping,
+        }
+    }
+
+    /// A frame is wanted. A resting loop is started again from the event loop, since the client
+    /// may be borrowed here.
+    fn want(&self) {
+        self.wanted_at.set(Instant::now());
+        if self.pace.get() == Pace::Resting {
+            self.pace.set(Pace::Woken);
+            self.ping.ping();
+        }
+    }
+
+    /// Whether a frame was wanted since the loop came to rest.
+    pub(crate) fn take_woken(&self) -> bool {
+        let woken = self.pace.get() == Pace::Woken;
+        if woken {
+            self.pace.set(Pace::Ticking);
+        }
+        woken
+    }
+
+    /// Called after each tick: whether the loop rests until a frame is wanted.
+    pub(crate) fn rests(&self) -> bool {
+        let rests = self.wanted_at.get().elapsed() > FRAMES_LINGER;
+        self.pace
+            .set(if rests { Pace::Resting } else { Pace::Ticking });
+        rests
+    }
+}
+
 pub struct X11WindowState {
     parent: Option<X11WindowStatePtr>,
     children: FxHashSet<xproto::Window>,
@@ -331,6 +396,7 @@ pub(crate) struct X11WindowStatePtr {
     pub(crate) callbacks: Rc<RefCell<Callbacks>>,
     xcb: Rc<XCBConnection>,
     pub(crate) x_window: xproto::Window,
+    pub(crate) frame_clock: Rc<FrameClock>,
 }
 
 impl rwh::HasWindowHandle for RawWindow {
@@ -947,6 +1013,7 @@ impl X11Window {
         parent_window: Option<X11WindowStatePtr>,
         supports_xinput_gestures: bool,
         is_bgr: bool,
+        frame_ping: calloop::ping::Ping,
     ) -> anyhow::Result<Self> {
         let ptr = X11WindowStatePtr {
             state: Rc::new(RefCell::new(X11WindowState::new(
@@ -970,6 +1037,7 @@ impl X11Window {
             callbacks: Rc::new(RefCell::new(Callbacks::default())),
             xcb: xcb.clone(),
             x_window,
+            frame_clock: Rc::new(FrameClock::new(frame_ping)),
         };
 
         let state = ptr.state.borrow_mut();
@@ -1756,6 +1824,17 @@ impl PlatformWindow for X11Window {
         self.0.state.borrow().fullscreen
     }
 
+    // KChess patch: the refresh loop rests while no frame is wanted.
+    fn frame_waker(&self) -> Option<Rc<dyn Fn()>> {
+        let clock = Rc::clone(&self.0.frame_clock);
+        Some(Rc::new(move || clock.want()))
+    }
+
+    // KChess patch: as above.
+    fn schedule_frame(&self) {
+        self.0.frame_clock.want();
+    }
+
     fn on_request_frame(&self, callback: Box<dyn FnMut(RequestFrameOptions)>) {
         self.0.callbacks.borrow_mut().request_frame = Some(callback);
     }
@@ -1831,6 +1910,8 @@ impl PlatformWindow for X11Window {
             }
 
             inner.force_render_after_recovery = true;
+            // KChess patch: drawn again even when nothing else wants a frame.
+            self.0.frame_clock.want();
             return;
         }
 
@@ -1838,6 +1919,8 @@ impl PlatformWindow for X11Window {
 
         if renderer.needs_redraw() {
             inner.force_render_after_recovery = true;
+            // KChess patch: drawn again even when nothing else wants a frame.
+            self.0.frame_clock.want();
         }
     }
 
