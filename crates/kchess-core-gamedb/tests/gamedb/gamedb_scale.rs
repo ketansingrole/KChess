@@ -138,7 +138,11 @@ async fn gamedb_scale() {
     let lone = by_games("white + draws + black = 1");
     let none = by_games("white + draws + black = 0");
     let lone_rows: i64 = db
-        .query_row("SELECT COUNT(*) FROM lone", [], |r| r.get(0))
+        .query_row(
+            "SELECT COALESCE(SUM(LENGTH(entries)), 0) / 6 FROM lone_games",
+            [],
+            |r| r.get(0),
+        )
         .unwrap_or(0);
     println!(
         "tree rows of one game: {lone} ({:.1}%), of none: {none}, of more: {}; lone rows: {lone_rows}",
@@ -149,7 +153,7 @@ async fn gamedb_scale() {
         "games",
         "games_replay",
         "tree",
-        "lone",
+        "lone_games",
         "players",
         "player_words",
         "events",

@@ -26,7 +26,7 @@ position index at all.
   to fill buckets one at a time. It holds `CAPACITY` entries (64 MB) during an import, and
   `BUILD_CAPACITY` (128 MB) while building the index of an older file, then writes sorted run
   files (`.deep-`) and merges them at the end, merged in turn into the buckets already there
-  (`merge_into`), as the opening tree does. The caller holds the transaction.
+  (`Buckets::write_open`), as the opening tree does. The caller holds the transaction.
 - **Older files built once.** `ensure` builds the index of a file an older release wrote from
   every finished game, on every core: a few seconds a million games, once.
 
@@ -38,6 +38,7 @@ listing in `structures`. Changing `LOW_BITS` or `ENTRY` changes the file format:
 index must be rebuilt.
 
 ## Where
-- `crates/kchess-core-gamedb/src/gamedb/deep.rs`: `LOW_BITS`, `ENTRY`, `CAPACITY`,
-  `BUILD_CAPACITY`, `entry`, `structures`, `DeepBuilder`, `merge_into`, `games`, `ensure`
+- `crates/kchess-core-gamedb/src/gamedb/buckets.rs`: `LOW_BITS`, `ENTRY`, `Buckets`
+- `crates/kchess-core-gamedb/src/gamedb/deep.rs`: `CAPACITY`,
+  `BUILD_CAPACITY`, `entry`, `structures`, `DeepBuilder`, `games`, `ensure`
 - `crates/kchess-domain/src/gamedb/mod.rs`: `structure_key`

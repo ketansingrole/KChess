@@ -75,7 +75,7 @@ impl Turn<'_> {
         }
     }
 
-    fn king_move(&self, targets: Bitboard, index: usize) -> Result<Move, usize> {
+    fn king_moves(&self, targets: Bitboard) -> Vec<Move> {
         let castles = CastlingSide::ALL
             .into_iter()
             .flat_map(|side| self.pos.castling_moves(side));
@@ -85,7 +85,7 @@ impl Turn<'_> {
             .chain(castles)
             .collect();
         moves.sort_unstable_by_key(super::order_key);
-        moves.get(index).copied().ok_or(moves.len())
+        moves
     }
 
     fn plain(&self, role: Role, from: Square, to: Square, promotion: Option<Role>) -> Move {
@@ -98,16 +98,48 @@ impl Turn<'_> {
         }
     }
 
+    fn number_of(&self, m: &Move) -> Option<usize> {
+        let board = self.pos.board();
+        let wanted = m.from()?;
+        let mut before = 0;
+        for from in board.by_color(self.us) {
+            let role = board.role_at(from)?;
+            let targets = self.targets(from, role);
+            if role == Role::King {
+                let moves = self.king_moves(targets);
+                if from == wanted {
+                    return Some(before + moves.iter().position(|legal| legal == m)?);
+                }
+                before += moves.len();
+                continue;
+            }
+            let promotes =
+                role == Role::Pawn && from.rank() == self.us.fold_wb(Rank::Seventh, Rank::Second);
+            let ways = if promotes { PROMOTIONS.len() } else { 1 };
+            if from == wanted {
+                let to = targets.into_iter().position(|to| to == m.to())?;
+                let way = match m.promotion() {
+                    Some(role) => PROMOTIONS.iter().position(|one| *one == role)?,
+                    None => 0,
+                };
+                return Some(before + to * ways + way);
+            }
+            before += targets.count() * ways;
+        }
+        None
+    }
+
     fn numbered(&self, mut index: usize) -> Option<Move> {
         let board = self.pos.board();
         for from in board.by_color(self.us) {
             let role = board.role_at(from)?;
             let targets = self.targets(from, role);
             if role == Role::King {
-                match self.king_move(targets, index) {
-                    Ok(m) => return Some(m),
-                    Err(moves) => index -= moves,
+                let moves = self.king_moves(targets);
+                if let Some(m) = moves.get(index) {
+                    return Some(*m);
                 }
+                index -= moves.len();
                 continue;
             }
             let promotes =
@@ -123,6 +155,17 @@ impl Turn<'_> {
         }
         None
     }
+}
+
+pub(super) fn number_of(pos: &VariantPosition, m: &Move) -> Option<usize> {
+    if let VariantPosition::Chess(chess) = pos
+        && let Some(turn) = Turn::of(chess)
+    {
+        return turn.number_of(m);
+    }
+    super::ordered_moves(pos)
+        .iter()
+        .position(|legal| legal == m)
 }
 
 pub(super) fn numbered_move(pos: &VariantPosition, byte: u8) -> Option<Move> {
@@ -149,6 +192,9 @@ mod tests {
 
     fn each_number_names_its_move(pos: &VariantPosition) {
         let moves = super::super::ordered_moves(pos);
+        for (number, m) in moves.iter().enumerate() {
+            assert_eq!(number_of(pos, m), Some(number), "{m:?} in {pos:?}");
+        }
         for byte in 0..=u8::MAX {
             assert_eq!(
                 numbered_move(pos, byte),
