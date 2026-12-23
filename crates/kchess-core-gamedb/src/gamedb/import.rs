@@ -822,10 +822,8 @@ fn finish_import(
         .sql()?;
         Ok(())
     };
-    if adding {
-        transaction(db, finish)?;
-    } else {
-        finish()?;
+    transaction(db, finish)?;
+    if !adding {
         if watch.cancelled() {
             return Err(cancelled_error());
         }
