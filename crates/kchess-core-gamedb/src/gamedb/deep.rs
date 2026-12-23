@@ -109,6 +109,7 @@ impl DeepBuilder {
     }
 
     pub(crate) fn write(self, db: &Connection, cancelled: &dyn Fn() -> bool) -> Result<()> {
+        debug_assert!(!db.is_autocommit(), "an index written row by row");
         let mut bucket: Option<u32> = None;
         let mut added: Vec<u8> = Vec::new();
         let mut written = 0u64;
@@ -355,7 +356,7 @@ mod tests {
                     for &(key, game) in *part {
                         builder.add(key, game).unwrap();
                     }
-                    builder.write(&db, &|| false).unwrap();
+                    crate::store::sql::transaction(&db, || builder.write(&db, &|| false)).unwrap();
                 }
                 db
             };
