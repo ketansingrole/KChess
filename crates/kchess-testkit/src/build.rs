@@ -21,6 +21,12 @@ pub fn workspace_binary(package: &str, name: &str) -> io::Result<Built> {
     })
 }
 
+pub fn own_copy(package: &str, name: &str, folder: &Path) -> io::Result<PathBuf> {
+    let copy = folder.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+    workspace_binary(package, name)?.copy_to(&copy)?;
+    Ok(copy)
+}
+
 pub struct Built {
     path: PathBuf,
     _lock: File,
