@@ -32,7 +32,7 @@ pub mod testing;
 pub mod widgets;
 
 use kchess_ui_audio::space_talks;
-pub use kchess_ui_audio::{SpaceTalks, microphone, sound, voice};
+pub use kchess_ui_audio::{SpaceTalks, microphone, sound, speech, voice};
 
 use kchess_ui::{dates, theme};
 use kchess_ui_app::{accounts, core, loading, log, network, played, quit, settings};

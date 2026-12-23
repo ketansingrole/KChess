@@ -5901,6 +5901,41 @@
         "$ref": "#/$defs/VoiceModelStatus"
       }
     },
+    "voiceSpeak": {
+      "params": [
+        {
+          "name": "words",
+          "optional": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "language",
+          "optional": false,
+          "schema": {
+            "$ref": "#/$defs/SpeechLanguage"
+          }
+        },
+        {
+          "name": "rate",
+          "optional": false,
+          "schema": {
+            "$ref": "#/$defs/SpeechRate"
+          }
+        },
+        {
+          "name": "systems_language",
+          "optional": false,
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "answer": {
+        "$ref": "#/$defs/Speech"
+      }
+    },
     "voiceStart": {
       "params": [
         {
@@ -16990,6 +17025,15 @@
         },
         "confirmEveryMove": {
           "type": "boolean"
+        },
+        "speakMoves": {
+          "$ref": "#/$defs/SpeakMoves"
+        },
+        "speechRate": {
+          "$ref": "#/$defs/SpeechRate"
+        },
+        "speakResults": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -17045,7 +17089,10 @@
         "highlightMoves",
         "premoveQueue",
         "reduceMotion",
-        "confirmEveryMove"
+        "confirmEveryMove",
+        "speakMoves",
+        "speechRate",
+        "speakResults"
       ]
     },
     "SettingsSection": {
@@ -17181,6 +17228,86 @@
       "required": [
         "database",
         "player"
+      ]
+    },
+    "SpeakMoves": {
+      "type": "string",
+      "enum": [
+        "off",
+        "opponent",
+        "all"
+      ]
+    },
+    "Speech": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "outcome": {
+              "type": "string",
+              "const": "recorded"
+            },
+            "audio": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "outcome",
+            "audio"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "outcome": {
+              "type": "string",
+              "const": "spoken"
+            }
+          },
+          "required": [
+            "outcome"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "outcome": {
+              "type": "string",
+              "const": "noVoice"
+            }
+          },
+          "required": [
+            "outcome"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "outcome": {
+              "type": "string",
+              "const": "failed"
+            }
+          },
+          "required": [
+            "outcome"
+          ]
+        }
+      ]
+    },
+    "SpeechLanguage": {
+      "type": "string",
+      "enum": [
+        "en",
+        "de",
+        "ar"
+      ]
+    },
+    "SpeechRate": {
+      "type": "string",
+      "enum": [
+        "slow",
+        "normal",
+        "fast"
       ]
     },
     "Speed": {

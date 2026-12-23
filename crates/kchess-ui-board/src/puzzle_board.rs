@@ -400,7 +400,7 @@ impl PuzzleBoard {
         }
         self.feedback = Feedback::Good;
         self.hinted = false;
-        crate::sound::move_sound(&board.last_san(), cx);
+        crate::sound::move_sound(&board.last_san(), crate::sound::By::Player, cx);
         let solved = board.solved();
         cx.emit(PuzzleBoardEvent::Move {
             index,
@@ -429,7 +429,7 @@ impl PuzzleBoard {
                 }
                 if let Some(board) = &mut this.on_board {
                     board.opponent_reply(&uci);
-                    crate::sound::move_sound(&board.last_san(), cx);
+                    crate::sound::move_sound(&board.last_san(), crate::sound::By::Opponent, cx);
                 }
                 this.waiting = false;
                 this.redraw(cx);
@@ -475,7 +475,7 @@ impl PuzzleBoard {
                         let Some(reply) = board.reveal_next() else {
                             return Err(());
                         };
-                        crate::sound::move_sound(&board.last_san(), cx);
+                        crate::sound::move_sound(&board.last_san(), crate::sound::By::Player, cx);
                         this.redraw(cx);
                         Ok(reply)
                     })
@@ -489,7 +489,11 @@ impl PuzzleBoard {
                         }
                         if let Some(board) = &mut this.on_board {
                             board.opponent_reply(&reply);
-                            crate::sound::move_sound(&board.last_san(), cx);
+                            crate::sound::move_sound(
+                                &board.last_san(),
+                                crate::sound::By::Opponent,
+                                cx,
+                            );
                         }
                         this.redraw(cx);
                     })

@@ -45,3 +45,18 @@ audio-several-moves-match-say-its-number = Mehrere Züge passen: sag die Nummer 
 audio-played = { $san } gespielt
 audio-cancel-move = Zug abbrechen
 audio-move-cancelled = Zug abgebrochen
+
+## Moves spoken aloud
+
+audio-castles-kingside = rochiert kurz
+audio-castles-queenside = rochiert lang
+audio-spoken-check = Schach
+audio-spoken-checkmate = Schachmatt
+audio-spoken-draw = Remis
+audio-spoken-you-won = Du hast gewonnen
+audio-spoken-you-lost = Du hast verloren
+audio-spoken-white-won = Weiß hat gewonnen
+audio-spoken-black-won = Schwarz hat gewonnen
+audio-piece-takes = { $mover } schlägt { $square }
+audio-piece-dropped-on = { $piece } eingesetzt auf { $square }
+audio-promotes-to = Umwandlung in { $piece }

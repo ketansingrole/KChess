@@ -13,6 +13,7 @@ use tokio::io::AsyncWriteExt;
 use tokio_util::sync::CancellationToken;
 
 pub mod recognizer;
+pub mod speech;
 
 use crate::archive::{self, Refusal};
 use crate::download;

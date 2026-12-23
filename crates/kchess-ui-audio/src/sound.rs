@@ -1,5 +1,6 @@
 #[cfg(windows)]
 mod playing;
+mod speaking;
 mod synth;
 
 use std::collections::HashMap;
@@ -17,8 +18,12 @@ use kchess_contracts::types::SoundTheme;
 use kchess_domain::color::Color;
 use kchess_domain::games::Outcome;
 use kchess_domain::variant::Variant;
+pub(crate) use speaking::Playing;
+use speaking::Speaking;
+
+pub use crate::speech::By;
 use rodio::buffer::SamplesBuffer;
-use rodio::{Decoder, DeviceSinkBuilder, DeviceSinkError, MixerDeviceSink, Source as _};
+use rodio::{Decoder, DeviceSinkBuilder, DeviceSinkError, MixerDeviceSink, Source};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Sound {
@@ -87,12 +92,17 @@ impl Sound {
     }
 }
 
-struct Player(mpsc::Sender<(Sound, SoundTheme, f32)>);
+enum Request {
+    Clip(Sound, SoundTheme, f32),
+    Speech(Speaking),
+}
+
+struct Player(mpsc::Sender<Request>);
 
 impl Global for Player {}
 
 pub fn init(cx: &mut App) {
-    let (sender, queue) = mpsc::channel::<(Sound, SoundTheme, f32)>();
+    let (sender, queue) = mpsc::channel::<Request>();
     let started = std::thread::Builder::new()
         .name("kchess-sound".into())
         .spawn(move || {
@@ -108,17 +118,23 @@ pub fn init(cx: &mut App) {
                     );
                 })
                 .ok();
-            while let Ok((sound, theme, volume)) = queue.recv() {
+            while let Ok(request) = queue.recv() {
                 let Some(device) = output.ready(open_default) else {
                     continue;
                 };
-                let key = (sound, theme);
-                let clip = match clips.get(&key) {
-                    Some(clip) => clip.clone(),
-                    None => match decode(sound, theme) {
-                        Some(clip) => clips.entry(key).or_insert(clip).clone(),
-                        None => continue,
-                    },
+                let source: Box<dyn Source + Send> = match request {
+                    Request::Speech(speaking) => Box::new(speaking),
+                    Request::Clip(sound, theme, volume) => {
+                        let key = (sound, theme);
+                        let clip = match clips.get(&key) {
+                            Some(clip) => clip.clone(),
+                            None => match decode(sound, theme) {
+                                Some(clip) => clips.entry(key).or_insert(clip).clone(),
+                                None => continue,
+                            },
+                        };
+                        Box::new(clip.amplify(volume))
+                    }
                 };
                 #[cfg(windows)]
                 if let Some(playing) = &playing {
@@ -127,7 +143,7 @@ pub fn init(cx: &mut App) {
                         std::thread::sleep(wait);
                     }
                 }
-                device.mixer().add(clip.amplify(volume));
+                device.mixer().add(source);
             }
         });
     match started {
@@ -264,12 +280,13 @@ fn decode(sound: Sound, theme: SoundTheme) -> Option<SamplesBuffer> {
     ))
 }
 
-pub fn move_sound(san: &str, cx: &mut App) {
-    move_sound_in(san, Variant::Standard, cx);
+pub fn move_sound(san: &str, by: By, cx: &mut App) {
+    move_sound_in(san, Variant::Standard, by, cx);
 }
 
-pub fn move_sound_in(san: &str, variant: Variant, cx: &mut App) {
+pub fn move_sound_in(san: &str, variant: Variant, by: By, cx: &mut App) {
     play(move_clip(san, variant), cx);
+    crate::speech::say_move(san, by, cx);
 }
 
 fn move_clip(san: &str, variant: Variant) -> Sound {
@@ -294,9 +311,14 @@ impl EndSound {
         let ended = outcome.is_some() && !self.over;
         self.over = outcome.is_some();
         if ended && let Some(outcome) = outcome {
-            play(Sound::ending(outcome, player), cx);
+            end_sound(outcome, player, cx);
         }
     }
+}
+
+pub fn end_sound(outcome: Outcome, player: Option<Color>, cx: &mut App) {
+    play(Sound::ending(outcome, player), cx);
+    crate::speech::say_result(outcome, player, cx);
 }
 
 pub fn play(sound: Sound, cx: &mut App) {
@@ -321,8 +343,18 @@ pub fn play_at(sound: Sound, gain: f64, cx: &mut App) {
     }
     let volume = (frontend.sound_volume.clamp(0., 1.) * gain) as f32;
     if let Some(player) = cx.try_global::<Player>() {
-        let _ = player.0.send((sound, frontend.sound_theme, volume));
+        let _ = player
+            .0
+            .send(Request::Clip(sound, frontend.sound_theme, volume));
     }
+}
+
+pub(crate) fn play_speech(samples: Vec<f32>, rate: u32, cx: &App) -> Option<Playing> {
+    let volume = crate::settings::frontend(cx).sound_volume.clamp(0., 1.) as f32;
+    let player = cx.try_global::<Player>()?;
+    let (speaking, playing) = Speaking::new(samples, rate, volume)?;
+    player.0.send(Request::Speech(speaking)).ok()?;
+    Some(playing)
 }
 
 #[cfg(test)]

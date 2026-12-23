@@ -1,8 +1,10 @@
-use kchess_contracts::check::{SampleRate, VoiceAudio, VoiceGrammar};
+use kchess_contracts::check::{SampleRate, SpokenWords, VoiceAudio, VoiceGrammar};
 use kchess_contracts::core_api::VoiceApi;
-use kchess_contracts::voice::{Heard, Status};
+use kchess_contracts::types::{SpeechLanguage, SpeechRate};
+use kchess_contracts::voice::{Heard, Speech, Status};
 
 use crate::core::Core;
+use crate::voice::speech::{Manner, speak};
 use kchess_contracts::error::{CoreError, Result};
 
 const ELSEWHERE: kchess_contracts::said::Said =
@@ -67,6 +69,21 @@ impl VoiceApi for Core {
             self.voice.stop().await;
         }
         Ok(())
+    }
+
+    async fn voice_speak(
+        &self,
+        words: SpokenWords,
+        language: SpeechLanguage,
+        rate: SpeechRate,
+        systems_language: bool,
+    ) -> Result<Speech> {
+        let manner = Manner {
+            language,
+            rate,
+            systems_language,
+        };
+        Ok(speak(words.as_str(), manner).await)
     }
 
     async fn voice_model_status(&self) -> Result<Status> {

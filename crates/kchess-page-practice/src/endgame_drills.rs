@@ -79,7 +79,11 @@ impl PlaysOut for EndgameDrills {
         self.hint = None;
         self.moves.push(uci.to_string());
         let san = san_from(&self.drill.fen, &self.moves);
-        crate::sound::move_sound(san.last().map_or("", String::as_str), cx);
+        crate::sound::move_sound(
+            san.last().map_or("", String::as_str),
+            crate::sound::By::Player,
+            cx,
+        );
         self.moved(cx);
     }
 
@@ -260,7 +264,11 @@ impl EndgameDrills {
             |this, reply, cx| {
                 this.moves.push(reply);
                 let san = san_from(&this.drill.fen, &this.moves);
-                crate::sound::move_sound(san.last().map_or("", String::as_str), cx);
+                crate::sound::move_sound(
+                    san.last().map_or("", String::as_str),
+                    crate::sound::By::Opponent,
+                    cx,
+                );
                 this.moved(cx);
             },
             cx,

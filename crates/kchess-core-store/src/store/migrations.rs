@@ -304,6 +304,9 @@ pub(crate) const MIGRATIONS: &[&str] = &[
   CREATE UNIQUE INDEX idx_runs_save_key ON runs (saveKey) WHERE saveKey IS NOT NULL;"#,
     "ALTER TABLE settings ADD COLUMN soundTheme TEXT NOT NULL DEFAULT 'standard';",
     "ALTER TABLE settings ADD COLUMN secondEnginePath TEXT NOT NULL DEFAULT '';",
+    "ALTER TABLE settings ADD COLUMN speakMoves TEXT NOT NULL DEFAULT 'off';
+  ALTER TABLE settings ADD COLUMN speechRate TEXT NOT NULL DEFAULT 'normal';
+  ALTER TABLE settings ADD COLUMN speakResults INTEGER NOT NULL DEFAULT 1;",
 ];
 
 pub fn migrate(db: &Connection) -> Result<()> {
@@ -372,6 +375,7 @@ mod tests {
         0x68e96fa0cb6f5aef,
         0xc13050d33e04cf75,
         0x0bf0843eaffda2e5,
+        0x9fb4bd22db5d6670,
     ];
 
     #[test]

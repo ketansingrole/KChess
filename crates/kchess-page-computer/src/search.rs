@@ -45,7 +45,12 @@ impl ComputerPage {
                     .detach();
             }
             ComputerEffect::Moved { san, computer } => {
-                crate::sound::move_sound_in(&san, self.game().setup().variant, cx);
+                let by = if computer {
+                    crate::sound::By::Opponent
+                } else {
+                    crate::sound::By::Player
+                };
+                crate::sound::move_sound_in(&san, self.game().setup().variant, by, cx);
                 if computer {
                     kchess_ui_app::notifications::announce(
                         kchess_ui_app::notifications::Announcement {

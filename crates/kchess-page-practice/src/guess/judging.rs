@@ -131,7 +131,7 @@ impl GuessMoves {
                 let mut sans = view::sans(&game.setup, &line);
                 (sans.len() == line.len()).then(|| sans.pop()).flatten()
             });
-        crate::sound::move_sound(&played_san, cx);
+        crate::sound::move_sound(&played_san, crate::sound::By::Player, cx);
         self.guesses.push(Guessed {
             ply: self.ply,
             san,

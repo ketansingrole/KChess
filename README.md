@@ -129,6 +129,11 @@ reuses the release binaries already built. Release packages come from the Releas
 
 `.github/workflows/ci.yml` says what CI runs where.
 
+### Spoken moves
+
+**Settings → Sound → Speak moves** says your opponent's moves, or all moves, aloud with your system's
+voice, in KChess's language. On Linux it needs `espeak-ng` or speech-dispatcher (`spd-say`).
+
 ### Voice input
 
 In **Play with Computer**, turn on voice with the **Voice** button under the board and allow

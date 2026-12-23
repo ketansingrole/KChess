@@ -54,7 +54,7 @@ const fn quick(id: &'static str, icon: &'static str, keywords: &'static str) -> 
     })
 }
 
-pub static TOGGLES: [Toggle; 37] = [
+pub static TOGGLES: [Toggle; 38] = [
     Toggle {
         id: "legal-moves",
         title: text::settings::SHOW_POSSIBLE_MOVES,
@@ -219,6 +219,15 @@ pub static TOGGLES: [Toggle; 37] = [
             keywords: "mute audio",
             page_key: None,
         }),
+    },
+    Toggle {
+        id: "speak-results",
+        title: text::settings::SPEAK_GAME_RESULTS,
+        hint: None,
+        section: Section::Sound,
+        on: |s| s.frontend.speak_results,
+        set: |s, on| s.frontend.speak_results = on,
+        quick: None,
     },
     Toggle {
         id: "notifications",

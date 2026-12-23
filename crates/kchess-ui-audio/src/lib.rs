@@ -13,6 +13,7 @@ use kchess_hack as _;
 
 pub mod microphone;
 pub mod sound;
+pub mod speech;
 pub mod voice;
 
 use gpui_kit::{App, Global};
