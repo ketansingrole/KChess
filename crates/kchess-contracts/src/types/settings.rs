@@ -92,6 +92,7 @@ pub struct CustomThemeReport {
 #[schemars(rename = "CoreSettings")]
 pub struct CoreSettingsFields {
     pub engine_path: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub second_engine_path: String,
     pub voice_history: bool,
     pub engine_levels: Vec<EngineLevel>,

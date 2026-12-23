@@ -8506,7 +8506,6 @@
       },
       "required": [
         "enginePath",
-        "secondEnginePath",
         "voiceHistory",
         "engineLevels",
         "reviewAuto",
@@ -16995,7 +16994,6 @@
       },
       "required": [
         "enginePath",
-        "secondEnginePath",
         "voiceHistory",
         "engineLevels",
         "reviewAuto",

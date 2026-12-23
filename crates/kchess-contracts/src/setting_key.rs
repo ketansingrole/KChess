@@ -144,7 +144,9 @@ mod tests {
     #[test]
     fn every_stored_setting_is_one_key_in_stored_order() {
         let defaults = crate::defaults::default_settings();
-        let stored = serde_json::to_value(&defaults).expect("settings as JSON");
+        let mut filled = defaults.clone().into_inner();
+        filled.core.second_engine_path = "/engines/second".into();
+        let stored = serde_json::to_value(&filled).expect("settings as JSON");
         let names: Vec<&str> = stored
             .as_object()
             .expect("settings are an object")

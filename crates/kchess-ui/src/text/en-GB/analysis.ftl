@@ -377,6 +377,6 @@ analysis-at-most-positions = At most { $positions } positions in { $time }
 analysis-deep-analysis-progress = { $done } positions · at most { $time } left
 analysis-deep-analysis-found = { $positions } positions searched, { $moves } moves added.
 analysis-is-right = { $san } is right
-analysis-isnt-it-try-again = { $san } isn’t it. Try again.
+analysis-isnt-it-try-again = { $san } isn't it. Try again.
 analysis-the-move-was = The move was { $san }
 analysis-points-of = { $earned } of { $possible } points
