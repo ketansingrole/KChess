@@ -9,6 +9,7 @@ use rusqlite::{Connection, OptionalExtension as _, params};
 
 use super::deep::{self, DeepBuilder};
 use super::interest;
+use super::prepare::{self, Ready};
 use super::schema;
 use super::tree::{Stats, TreeBuilder};
 use crate::store::sql::{Sql as _, batched, transaction};
@@ -16,8 +17,6 @@ use kchess_contracts::check::PgnPacking;
 use kchess_contracts::error::{CoreError, Result};
 use kchess_contracts::types::DatabaseSource;
 use kchess_domain::gamedb::{self, Stored};
-use kchess_domain::pgn::{PgnItem, PgnReader};
-use kchess_domain::result::GameResult;
 
 const GAMES_PER_COMMIT: u64 = 5_000;
 
@@ -150,7 +149,10 @@ impl<R: io::BufRead> Read for HeaderFilter<R> {
     }
 }
 
-fn kept(input: impl io::BufRead + 'static, keep: Option<Keep>) -> Box<dyn io::BufRead> {
+fn kept(
+    input: impl io::BufRead + Send + 'static,
+    keep: Option<Keep>,
+) -> Box<dyn io::BufRead + Send> {
     match keep {
         Some(keep) => Box::new(BufReader::with_capacity(
             1 << 20,
@@ -459,7 +461,7 @@ fn low_elo(stored: &Stored) -> Option<u16> {
     Some(stored.white_elo?.min(stored.black_elo?))
 }
 
-fn rating(stored: &Stored) -> Option<u16> {
+pub(super) fn rating(stored: &Stored) -> Option<u16> {
     match (stored.white_elo, stored.black_elo) {
         (Some(w), Some(b)) => Some(((u32::from(w) + u32::from(b)) / 2) as u16),
         (one, other) => one.or(other),
@@ -469,7 +471,9 @@ fn rating(stored: &Stored) -> Option<u16> {
 fn insert_game(
     db: &Connection,
     import: i64,
-    stored: &Stored,
+    Ready {
+        stored, interest, ..
+    }: &Ready,
     players: &mut Names,
     events: &mut Names,
 ) -> Result<i64> {
@@ -510,82 +514,8 @@ fn insert_game(
     ])
     .sql()?;
     let id = db.last_insert_rowid();
-    let score = interest::score(
-        stored.fen.as_deref(),
-        &stored.moves,
-        stored.outcome,
-        rating(stored),
-    );
-    interest::keep(db, id, score)?;
+    interest::keep(db, id, *interest)?;
     Ok(id)
-}
-
-fn index_game(
-    tree: &mut TreeBuilder,
-    deep: &mut DeepBuilder,
-    id: i64,
-    stored: &Stored,
-    depth: u32,
-) -> Result<()> {
-    let game = Indexed {
-        id,
-        outcome: stored.outcome,
-        rating: rating(stored),
-        date: date_key(stored),
-        fen: stored.fen.as_deref(),
-        moves: &stored.moves,
-    };
-    index_moves(tree, deep, &game, depth)
-}
-
-pub(crate) struct Indexed<'a> {
-    pub id: i64,
-    pub outcome: GameResult,
-    pub rating: Option<u16>,
-    pub date: u32,
-    pub fen: Option<&'a str>,
-    pub moves: &'a [u8],
-}
-
-pub(crate) fn index_moves(
-    tree: &mut TreeBuilder,
-    deep: &mut DeepBuilder,
-    game: &Indexed<'_>,
-    depth: u32,
-) -> Result<()> {
-    if game.outcome == GameResult::Unknown {
-        return Ok(());
-    }
-    let Some(start) = gamedb::start_of(game.fen) else {
-        return Ok(());
-    };
-    let id = game.id;
-    let stats = Stats::of(id, game.outcome, game.rating, game.date);
-    let mut ply = 0;
-    let mut failed = None;
-    let mut structure = None;
-    gamedb::walk_line(&start, game.moves, |pos, m| {
-        let added = if ply < depth {
-            tree.add(gamedb::position_key(pos), gamedb::pack_move(m), &stats)
-        } else {
-            let key = gamedb::structure_key(pos);
-            if structure == Some(key) {
-                Ok(())
-            } else {
-                structure = Some(key);
-                deep.add(key, id)
-            }
-        };
-        ply += 1;
-        match added {
-            Ok(()) => true,
-            Err(error) => {
-                failed = Some(error);
-                false
-            }
-        }
-    });
-    failed.map_or(Ok(()), Err)
 }
 
 pub(crate) fn run(
@@ -809,7 +739,7 @@ fn finish_import(
                 .sql()?;
             db.execute_batch(
                 "DELETE FROM tree;
-                             DELETE FROM lone;
+                             DELETE FROM lone_games;
                              DELETE FROM deep;
                              DELETE FROM players WHERE id NOT IN
                                (SELECT white FROM games UNION SELECT black FROM games);
@@ -845,7 +775,7 @@ fn finish_import(
 fn read_games(
     db: &Connection,
     import: i64,
-    input: impl std::io::BufRead,
+    input: impl std::io::BufRead + Send,
     depth: u32,
     dir: &Path,
     capacity: usize,
@@ -862,21 +792,16 @@ fn read_games(
         ..Count::default()
     };
     batched(db, GAMES_PER_COMMIT, |batches| {
-        for item in PgnReader::new(input) {
-            let item = item.map_err(|e| {
-                CoreError::caused_by(kchess_contracts::said::COULD_NOT_READ_THAT_FILE, e)
-            })?;
-            let stored = match item {
-                PgnItem::Game(game) => gamedb::store(&game).ok(),
-                PgnItem::TooLarge => None,
-            };
-            let Some(stored) = stored else {
+        prepare::games(input, depth, |ready| {
+            let Some(ready) = ready else {
                 count.skipped += 1;
-                continue;
+                return Ok(());
             };
             batches.write(|| {
-                let id = insert_game(db, import, &stored, &mut players, &mut events)?;
-                index_game(&mut tree, &mut deep, id, &stored, depth)?;
+                let id = insert_game(db, import, &ready, &mut players, &mut events)?;
+                let stored = &ready.stored;
+                let stats = Stats::of(id, stored.outcome, rating(stored), date_key(stored));
+                ready.passed.index(&mut tree, &mut deep, id, &stats)?;
                 count.games += 1;
                 if (count.games + count.skipped).is_multiple_of(1_000) {
                     if watch.cancelled() {
@@ -886,9 +811,8 @@ fn read_games(
                     watch.reading(count);
                 }
                 Ok(())
-            })?;
-        }
-        Ok(())
+            })
+        })
     })?;
     count.bytes = read.load(Ordering::Relaxed);
     watch.reading(count);
