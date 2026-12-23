@@ -3,8 +3,8 @@ use std::{rc::Rc, sync::Arc};
 use crate::{ActiveTheme, Sizable, Size};
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, Global, Hsla, IntoElement, Pixels, Radians,
-    Render, RenderOnce, SharedString, StyleRefinement, Styled, Svg, Transformation, Window,
-    prelude::FluentBuilder as _, svg,
+    Render, RenderOnce, SharedString, StyleRefinement, Styled, Svg, TimedTransformation,
+    Transformation, Window, prelude::FluentBuilder as _, svg,
 };
 pub use gpui_kit_assets::IconNamed;
 
@@ -149,6 +149,8 @@ pub struct Icon {
     text_color: Option<Hsla>,
     size: Option<Size>,
     transformation: Option<Transformation>,
+    // KChess patch: a transformation the window plays without drawing the view again.
+    timed: Option<TimedTransformation>,
 }
 
 impl Default for Icon {
@@ -159,6 +161,7 @@ impl Default for Icon {
             text_color: None,
             size: None,
             transformation: None,
+            timed: None,
         }
     }
 }
@@ -227,6 +230,12 @@ impl Icon {
         self
     }
 
+    // KChess patch: a transformation the window plays without drawing the view again.
+    pub(crate) fn timed_transform(mut self, transformation: TimedTransformation) -> Self {
+        self.timed = Some(transformation);
+        self
+    }
+
     pub fn empty() -> Self {
         Self::default()
     }
@@ -274,6 +283,9 @@ impl Icon {
             })
             .when_some(self.transformation, |this, transformation| {
                 this.with_transformation(transformation)
+            })
+            .when_some(self.timed, |this, timed| {
+                this.with_timed_transformation(timed)
             })
     }
 }
