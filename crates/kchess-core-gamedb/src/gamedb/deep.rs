@@ -1,14 +1,13 @@
 use std::io::{Read, Write};
 
-use rusqlite::{Connection, OptionalExtension as _, params};
+use rusqlite::{Connection, OptionalExtension as _};
 use shakmaty::variant::VariantPosition;
 
+use super::buckets::{Buckets, Table};
 use crate::store::sql::Sql as _;
 use kchess_contracts::error::{CoreError, Result};
 use kchess_domain::gamedb;
 
-const LOW_BITS: u32 = 16;
-const ENTRY: usize = 2 + 4;
 pub(crate) const CAPACITY: usize = 8 << 20;
 const BUILD_CAPACITY: usize = 16 << 20;
 
@@ -109,107 +108,22 @@ impl DeepBuilder {
     }
 
     pub(crate) fn write(self, db: &Connection, cancelled: &dyn Fn() -> bool) -> Result<()> {
-        let mut bucket: Option<u32> = None;
-        let mut added: Vec<u8> = Vec::new();
+        debug_assert!(!db.is_autocommit(), "an index written row by row");
+        let mut buckets = Buckets::new(db, Table::Deep);
         let mut written = 0u64;
         self.merged(|value| {
             if written.is_multiple_of(1 << 20) && cancelled() {
                 return Err(CoreError::new(kchess_contracts::said::IMPORT_CANCELLED));
             }
             written += 1;
-            let key = (value >> 32) as u32;
-            let at = key >> LOW_BITS;
-            if bucket != Some(at) {
-                if let Some(done) = bucket {
-                    merge_into(db, done, &added)?;
-                }
-                bucket = Some(at);
-                added.clear();
-            }
-            added.extend_from_slice(&(key as u16).to_le_bytes());
-            added.extend_from_slice(&(value as u32).to_le_bytes());
-            Ok(())
+            buckets.add((value >> 32) as u32, value as u32)
         })?;
-        if let Some(done) = bucket {
-            merge_into(db, done, &added)?;
-        }
-        Ok(())
+        buckets.finish()
     }
 }
 
-fn read_entry(bytes: &[u8; ENTRY]) -> (u16, u32) {
-    let low = u16::from_le_bytes([bytes[0], bytes[1]]);
-    let game = u32::from_le_bytes([bytes[2], bytes[3], bytes[4], bytes[5]]);
-    (low, game)
-}
-
-fn merge_into(db: &Connection, bucket: u32, added: &[u8]) -> Result<()> {
-    let earlier: Option<Vec<u8>> = db
-        .prepare_cached("SELECT entries FROM deep WHERE bucket = ?1")
-        .sql()?
-        .query_row([bucket], |row| row.get(0))
-        .optional()
-        .sql()?;
-    let merged = match earlier {
-        None => added.to_vec(),
-        Some(earlier) => {
-            let mut merged = Vec::with_capacity(earlier.len() + added.len());
-            let (mut a, mut b) = (
-                earlier.as_chunks::<ENTRY>().0.iter(),
-                added.as_chunks::<ENTRY>().0.iter(),
-            );
-            let (mut x, mut y) = (a.next(), b.next());
-            loop {
-                match (x, y) {
-                    (Some(left), Some(right)) => {
-                        if read_entry(left) <= read_entry(right) {
-                            merged.extend_from_slice(left);
-                            x = a.next();
-                        } else {
-                            merged.extend_from_slice(right);
-                            y = b.next();
-                        }
-                    }
-                    (Some(left), None) => {
-                        merged.extend_from_slice(left);
-                        x = a.next();
-                    }
-                    (None, Some(right)) => {
-                        merged.extend_from_slice(right);
-                        y = b.next();
-                    }
-                    (None, None) => break,
-                }
-            }
-            merged
-        }
-    };
-    db.prepare_cached("INSERT OR REPLACE INTO deep (bucket, entries) VALUES (?1, ?2)")
-        .sql()?
-        .execute(params![bucket, merged])
-        .sql()?;
-    Ok(())
-}
-
 pub fn games(db: &Connection, key: u32) -> Result<Vec<i64>> {
-    let blob: Option<Vec<u8>> = db
-        .prepare_cached("SELECT entries FROM deep WHERE bucket = ?1")
-        .sql()?
-        .query_row([key >> LOW_BITS], |row| row.get(0))
-        .optional()
-        .sql()?;
-    let Some(blob) = blob else {
-        return Ok(Vec::new());
-    };
-    let low = key as u16;
-    let entries = blob.as_chunks::<ENTRY>().0;
-    let first = entries.partition_point(|bytes| read_entry(bytes).0 < low);
-    Ok(entries[first..]
-        .iter()
-        .map(read_entry)
-        .take_while(|(at, _)| *at == low)
-        .map(|(_, game)| i64::from(game))
-        .collect())
+    Table::Deep.games(db, key)
 }
 
 pub(crate) fn built(db: &Connection) -> Result<bool> {
@@ -316,6 +230,7 @@ pub(crate) fn ensure(db: &Connection, path: &std::path::Path) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::buckets::LOW_BITS;
     use super::*;
     use kchess_contracts::types::DatabaseSource;
     use kchess_testkit::random;
@@ -355,7 +270,7 @@ mod tests {
                     for &(key, game) in *part {
                         builder.add(key, game).unwrap();
                     }
-                    builder.write(&db, &|| false).unwrap();
+                    crate::store::sql::transaction(&db, || builder.write(&db, &|| false)).unwrap();
                 }
                 db
             };
