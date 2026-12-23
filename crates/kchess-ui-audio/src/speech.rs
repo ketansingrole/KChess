@@ -7,12 +7,13 @@ use gpui_kit::*;
 use kchess_contracts::check::SpokenWords;
 use kchess_contracts::types::{SpeakMoves, SpeechLanguage};
 use kchess_contracts::voice::Speech as Made;
-use kchess_contracts::{CoreError, Level, calls};
+use kchess_contracts::{Level, calls};
 use kchess_domain::color::Color;
 use kchess_domain::games::Outcome;
 use kchess_ui::text::{self, Language};
 
 use crate::core::AppCore;
+use crate::log::ResultExt as _;
 
 pub use words::{move_words, result_words};
 
@@ -160,19 +161,20 @@ impl Speech {
                 let (_, words) = this.waiting.pop_front()?;
                 let language = text::language();
                 let rate = crate::settings::frontend(cx).speech_rate;
-                Some(cx.global::<AppCore>().request(calls::build(|| {
+                Some(calls::build(|| {
                     Ok(calls::VoiceSpeak {
                         words: SpokenWords::new(words)?,
                         language: spoken_language(language),
                         rate,
                         systems_language: text::system_language() == Some(language),
                     })
-                })))
+                }))
             });
-            let Ok(Some(asked)) = next else {
+            let Ok(Some(words)) = next else {
                 break;
             };
-            let made = asked.await;
+            let asked = cx.update(|cx| cx.global::<AppCore>().request(words));
+            let made = asked.await.warn_on_err();
             let playing = this.update(cx, |this, cx| this.made(made, cx));
             if let Ok(Some(playing)) = playing {
                 playing.finished().await;
@@ -188,17 +190,17 @@ impl Speech {
 
     fn made(
         &mut self,
-        made: Result<Made, CoreError>,
+        made: Option<Made>,
         cx: &mut Context<Self>,
     ) -> Option<crate::sound::Playing> {
         let (failure, playing) = match made {
-            Ok(Made::Recorded { audio }) => match crate::voice::capture::wav_of(&audio) {
+            Some(Made::Recorded { audio }) => match crate::voice::capture::wav_of(&audio) {
                 Some((samples, rate)) => (None, crate::sound::play_speech(samples, rate, cx)),
                 None => (Some(Failure::Failed), None),
             },
-            Ok(Made::Spoken) => (None, None),
-            Ok(Made::NoVoice) => (Some(Failure::NoVoice), None),
-            Ok(Made::Failed) | Err(_) => (Some(Failure::Failed), None),
+            Some(Made::Spoken) => (None, None),
+            Some(Made::NoVoice) => (Some(Failure::NoVoice), None),
+            Some(Made::Failed) | None => (Some(Failure::Failed), None),
         };
         if self.failure != failure {
             if let Some(failure) = failure {
