@@ -119,11 +119,10 @@ fn an_interrupted_search_is_asked_again_and_a_failed_one_ends_it(
     assert_eq!(board.script.count::<calls::StartAnalysis>(), searches);
     board.wait(Duration::from_secs(4));
     assert_eq!(board.script.count::<calls::StartAnalysis>(), searches + 1);
+    let before = super::opens::notifications(&mut board);
     answer(&mut board, Vec::new(), Some(AnalysisReason::Failed));
     assert!(board.read(|page| page.deep.is_none()));
-    assert!(
-        board.shows_label("The engine stopped"),
-        "{:?}",
-        board.labels()
-    );
+    assert_eq!(super::opens::notifications(&mut board), before + 1);
+    let said = board.read_with(|_, cx| kchess_ui::notice::spoken(cx));
+    assert!(said.contains("The engine stopped"), "{said}");
 }

@@ -76,7 +76,10 @@ fn the_questions_are_answered_on_the_board(cx: &mut gpui_kit::TestAppContext) {
     assert_eq!(side, shakmaty::Color::Black);
 
     board.click("quiz-hint");
-    assert!(board.shows_label("The centre"), "{:?}", board.labels());
+    assert_eq!(
+        board.label(("quiz-hint-shown", 0usize)).as_deref(),
+        Some("The centre")
+    );
     board.drag_square("d7", "d5", false);
     assert_eq!(board.san(), "e4", "taken back");
     board.drag_square("e7", "e5", false);

@@ -294,7 +294,10 @@ fn a_second_engine_is_shown_beside_the_first(cx: &mut gpui_kit::TestAppContext) 
         error: None,
         beside: true,
     }));
-    assert!(board.shows_label("Berserk 13"), "{:?}", board.labels());
+    assert_eq!(
+        board.label("second-engine-name").as_deref(),
+        Some("Berserk 13")
+    );
     assert_eq!(board.label("second-engine-score").as_deref(), Some("−0.4"));
     board.click("second-pv-0-0");
     assert_eq!(board.san(), "d4", "its move is played");

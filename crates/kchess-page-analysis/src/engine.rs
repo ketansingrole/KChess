@@ -150,7 +150,11 @@ impl AnalysisPage {
             infinite: crate::prefs::get(cx).analysis_infinite.unwrap_or(false),
             allowed: Self::assistance_allowed(cx)
                 && self.reviewing(cx).is_none()
-                && self.computer.is_none(),
+                && self.computer.is_none()
+                && !self
+                    .quiz
+                    .as_ref()
+                    .is_some_and(questions::Quiz::hides_answer),
             legal_moves: position
                 .filter(|_| !over)
                 .map_or(0, |position| position.legal_moves().len()),

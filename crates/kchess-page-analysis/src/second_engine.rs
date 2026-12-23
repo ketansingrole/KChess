@@ -74,6 +74,9 @@ impl AnalysisPage {
             .text_size(font::SMALL)
             .child(
                 div()
+                    .id("second-engine-name")
+                    .test_support()
+                    .aria_label(name.clone())
                     .min_w_0()
                     .truncate()
                     .font_weight(FontWeight::MEDIUM)

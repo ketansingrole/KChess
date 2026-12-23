@@ -435,9 +435,6 @@ mod tests {
             long.len() < 2 * short.len(),
             "words are drawn once and reused"
         );
-        if let Some(folder) = std::env::var_os("KCHESS_PDF_FOLDER") {
-            std::fs::write(std::path::Path::new(&folder).join("study.pdf"), long).unwrap();
-        }
     }
 
     #[test]

@@ -343,8 +343,16 @@ impl AnalysisPage {
             question
                 .hints
                 .iter()
+                .enumerate()
                 .take(quiz.hints)
-                .map(|hint| note(hint)),
+                .map(|(index, hint)| {
+                    div()
+                        .id(("quiz-hint-shown", index))
+                        .test_support()
+                        .aria_label(hint.clone())
+                        .child(note(hint))
+                        .into_any_element()
+                }),
         );
         if !self.at_question() {
             lines.push(
