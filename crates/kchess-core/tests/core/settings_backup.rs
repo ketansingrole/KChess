@@ -107,6 +107,22 @@ async fn choosing_the_engine_keeps_a_desktop_change_saved_in_between() {
         .await
         .expect("a chosen second engine");
     assert_eq!(kept["secondEnginePath"], second["secondEnginePath"]);
+    let stored = core.call("desktopSettings", vec![]).await.expect("reads");
+    assert_eq!(stored, kept);
+
+    let backup = files.path().join("another-computer.json");
+    let mut theirs = kept.clone();
+    theirs["enginePath"] = json!("/another/computer/first");
+    theirs["secondEnginePath"] = json!("/another/computer/second");
+    theirs["zenMode"] = json!(!kept["zenMode"].as_bool().expect("a flag"));
+    std::fs::write(&backup, json!({ "kchessSettings": theirs }).to_string()).expect("writes");
+    let restored = core
+        .call("settingsImport", vec![json!(backup.to_string_lossy())])
+        .await
+        .expect("restores another computer's backup");
+    assert_eq!(restored["enginePath"], kept["enginePath"]);
+    assert_eq!(restored["secondEnginePath"], kept["secondEnginePath"]);
+    assert_eq!(restored["zenMode"], theirs["zenMode"]);
     core.close().await;
 }
 
