@@ -210,6 +210,7 @@ pub enum Effect {
     },
     Moved {
         san: Option<String>,
+        opponent: bool,
     },
     ResetView,
     Started,

@@ -29,6 +29,15 @@ pub struct Status {
     pub progress: Option<Progress>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(tag = "outcome", rename_all = "camelCase")]
+pub enum Speech {
+    Recorded { audio: String },
+    Spoken,
+    NoVoice,
+    Failed,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Heard {

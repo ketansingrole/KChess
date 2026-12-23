@@ -690,6 +690,12 @@ core_api! {
         VoiceAccept = "voiceAccept" fn voice_accept(audio: VoiceAudio) -> crate::voice::Heard;
         VoiceFinish = "voiceFinish" fn voice_finish() -> crate::voice::Heard;
         VoiceStop = "voiceStop" fn voice_stop() -> ();
+        VoiceSpeak = "voiceSpeak" fn voice_speak(
+            words: SpokenWords,
+            language: SpeechLanguage,
+            rate: SpeechRate,
+            systems_language: bool
+        ) -> crate::voice::Speech;
         VoiceModelStatus = "voiceModelStatus" fn voice_model_status() -> crate::voice::Status;
         VoiceModelInstall = "voiceModelInstall" fn voice_model_install() -> ();
         VoiceModelDelete = "voiceModelDelete" fn voice_model_delete() -> ();

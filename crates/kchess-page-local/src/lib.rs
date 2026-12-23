@@ -477,7 +477,7 @@ impl LocalPage {
     fn perform(&mut self, effect: LocalEffect, cx: &mut Context<Self>) {
         match effect {
             LocalEffect::MoveSound { san, variant } => {
-                crate::sound::move_sound_in(&san, variant, cx);
+                crate::sound::move_sound_in(&san, variant, crate::sound::By::Player, cx);
             }
             LocalEffect::LowTimeSound => crate::sound::play(crate::sound::Sound::LowTime, cx),
             LocalEffect::Finished(_) => {}

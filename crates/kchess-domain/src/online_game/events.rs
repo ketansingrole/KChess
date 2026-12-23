@@ -313,8 +313,11 @@ impl Run<'_> {
         if previous > 0 && self.m.online_moves.len() > previous {
             let replayed = self.m.replayed();
             let san = replayed.played.last().cloned();
-            self.effect(Effect::Moved { san: san.clone() });
             let opponent_moved = crate::rules::fen_turn(&replayed.setup.fen) == self.m.online_color;
+            self.effect(Effect::Moved {
+                san: san.clone(),
+                opponent: opponent_moved,
+            });
             if opponent_moved {
                 let body = match &san {
                     Some(san) => said::san_your_move(san),

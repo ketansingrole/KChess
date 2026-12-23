@@ -448,7 +448,11 @@ impl Lesson {
     fn play(&mut self, uci: String, cx: &mut Context<Self>) {
         self.moves.push(uci);
         let sans = san_from(&self.step().fen, &self.moves);
-        crate::sound::move_sound(sans.last().map_or("", String::as_str), cx);
+        crate::sound::move_sound(
+            sans.last().map_or("", String::as_str),
+            crate::sound::By::Player,
+            cx,
+        );
         self.moved(cx);
     }
 
