@@ -16,9 +16,11 @@ to read English read Spanish, French, Portuguese, Russian or Hindi.
 - **The layout audit runs in each**, as in German and Arabic.
 - **No English fragments inside a sentence.** "your" and "their" are chosen by the message, not
   passed to it.
+- **Settings offers the languages in a menu**, since nine choices no longer fit in one row.
 
 ## Consequences
 A new en-GB message needs seven drafts. None of these files has been read by a native speaker.
 
 ## Where
+- `crates/kchess-page-settings/src/language.rs`
 - `crates/kchess-ui/src/text.rs`, `crates/kchess-ui/src/text/`, `crates/kchess-domain/src/said.rs`, `crates/kchess-domain/src/said/`
