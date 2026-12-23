@@ -1,31 +1,22 @@
 use std::path::Path;
-use std::process::Command;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use kchess_contracts::types::SpeechRate;
+use kchess_contracts::voice::Speech;
+use tokio::process::Command;
 
+use super::Manner;
 use super::program::{Ran, record, run};
-use super::{Failure, Made, Manner};
 
-static SERVICE_SPEAKING: AtomicBool = AtomicBool::new(false);
-
-pub(super) fn synthesize(words: &str, manner: Manner) -> Result<Made, Failure> {
-    match record(|recording| espeak(words, manner, recording)) {
+pub(super) async fn speak(words: &str, manner: Manner) -> Speech {
+    match record(|recording| espeak(words, manner, recording)).await {
+        Ok(speech) => return speech,
         Err(Ran::Missing) => {}
-        made => return made.map_err(Failure::from),
+        Err(_) => return Speech::Failed,
     }
-    SERVICE_SPEAKING.store(true, Ordering::Release);
-    let ran = run(&mut speech_service(words, manner));
-    SERVICE_SPEAKING.store(false, Ordering::Release);
-    match ran {
-        Ran::Well => Ok(Made::Spoken),
-        ran => Err(ran.into()),
-    }
-}
-
-pub(super) fn interrupt() {
-    if SERVICE_SPEAKING.load(Ordering::Acquire) {
-        std::thread::spawn(|| run(Command::new("spd-say").arg("--stop")));
+    match run(&mut speech_service(words, manner)).await {
+        Ran::Well => Speech::Spoken,
+        Ran::Missing => Speech::NoVoice,
+        Ran::Badly => Speech::Failed,
     }
 }
 
@@ -37,7 +28,7 @@ fn espeak(words: &str, manner: Manner, recording: &Path) -> Command {
     };
     let mut command = Command::new("espeak-ng");
     command
-        .args(["-v", manner.language.tag(), "-s", words_a_minute, "-w"])
+        .args(["-v", manner.language.as_str(), "-s", words_a_minute, "-w"])
         .arg(recording)
         .arg(words);
     command
@@ -52,7 +43,7 @@ fn speech_service(words: &str, manner: Manner) -> Command {
     let mut command = Command::new("spd-say");
     command
         .args(["--wait", "--application-name", "kchess"])
-        .args(["--language", manner.language.tag(), "--rate", rate])
+        .args(["--language", manner.language.as_str(), "--rate", rate])
         .arg(words);
     command
 }
@@ -60,10 +51,11 @@ fn speech_service(words: &str, manner: Manner) -> Command {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kchess_ui::text::Language;
+    use kchess_contracts::types::SpeechLanguage;
 
     fn arguments(command: &Command) -> Vec<String> {
         command
+            .as_std()
             .get_args()
             .map(|argument| argument.to_string_lossy().into_owned())
             .collect()
@@ -72,8 +64,9 @@ mod tests {
     #[test]
     fn both_programs_are_told_the_language_and_rate() {
         let manner = Manner {
-            language: Language::German,
+            language: SpeechLanguage::German,
             rate: SpeechRate::Fast,
+            systems_language: false,
         };
         assert_eq!(
             arguments(&espeak("Springer F 3", manner, Path::new("/tmp/a.wav"))),

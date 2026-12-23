@@ -1,15 +1,23 @@
 use kchess_contracts::types::SpeechRate;
+use kchess_contracts::voice::Speech;
 use windows::Media::SpeechSynthesis::SpeechSynthesizer;
 use windows::Storage::Streams::DataReader;
 use windows::core::HSTRING;
 
-use super::{Failure, Made, Manner};
+use super::Manner;
 
-pub(super) fn synthesize(words: &str, manner: Manner) -> Result<Made, Failure> {
-    let wav = spoken_wav(words, manner)?;
-    crate::voice::capture::parse_wav(&wav)
-        .map(|(samples, rate)| Made::Audio { samples, rate })
-        .map_err(|_| Failure::Failed)
+enum Failure {
+    NoVoice,
+    Failed,
+}
+
+pub(super) async fn speak(words: &str, manner: Manner) -> Speech {
+    let words = words.to_string();
+    match tokio::task::spawn_blocking(move || spoken_wav(&words, manner)).await {
+        Ok(Ok(wav)) => super::recorded(&wav),
+        Ok(Err(Failure::NoVoice)) => Speech::NoVoice,
+        Ok(Err(Failure::Failed)) | Err(_) => Speech::Failed,
+    }
 }
 
 impl From<windows::core::Error> for Failure {
@@ -20,7 +28,7 @@ impl From<windows::core::Error> for Failure {
 
 fn spoken_wav(words: &str, manner: Manner) -> Result<Vec<u8>, Failure> {
     let synthesizer = SpeechSynthesizer::new()?;
-    choose_voice(&synthesizer, manner.language.tag())?;
+    choose_voice(&synthesizer, manner.language.as_str())?;
     synthesizer.Options()?.SetSpeakingRate(match manner.rate {
         SpeechRate::Slow => 0.75,
         SpeechRate::Normal => 1.,
@@ -38,13 +46,12 @@ fn spoken_wav(words: &str, manner: Manner) -> Result<Vec<u8>, Failure> {
 }
 
 fn choose_voice(synthesizer: &SpeechSynthesizer, tag: &str) -> Result<(), Failure> {
-    let wanted = tag.split('-').next().unwrap_or(tag);
     let speaks = |language: &HSTRING| {
         language
             .to_string()
             .split('-')
             .next()
-            .is_some_and(|spoken| spoken.eq_ignore_ascii_case(wanted))
+            .is_some_and(|spoken| spoken.eq_ignore_ascii_case(tag))
     };
     if let Ok(default) = SpeechSynthesizer::DefaultVoice()
         && speaks(&default.Language()?)

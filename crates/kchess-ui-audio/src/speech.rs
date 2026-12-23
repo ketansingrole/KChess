@@ -1,19 +1,26 @@
-mod system;
 mod words;
 
 use std::collections::VecDeque;
 use std::time::Duration;
 
 use gpui_kit::*;
-use kchess_contracts::Level;
-use kchess_contracts::types::{SpeakMoves, SpeechRate};
+use kchess_contracts::check::SpokenWords;
+use kchess_contracts::types::{SpeakMoves, SpeechLanguage};
+use kchess_contracts::voice::Speech as Made;
+use kchess_contracts::{CoreError, Level, calls};
 use kchess_domain::color::Color;
 use kchess_domain::games::Outcome;
 use kchess_ui::text::{self, Language};
 
-pub use system::Failure;
-use system::Made;
+use crate::core::AppCore;
+
 pub use words::{move_words, result_words};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Failure {
+    NoVoice,
+    Failed,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum By {
@@ -32,16 +39,17 @@ enum Kind {
     Result,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Manner {
-    language: Language,
-    rate: SpeechRate,
+fn spoken_language(language: Language) -> SpeechLanguage {
+    match language {
+        Language::English | Language::Pseudo | Language::PseudoRightToLeft => {
+            SpeechLanguage::English
+        }
+        Language::German => SpeechLanguage::German,
+        Language::Arabic => SpeechLanguage::Arabic,
+    }
 }
 
-type Synthesize = fn(&str, Manner) -> Result<Made, Failure>;
-
 pub struct Speech {
-    synthesize: Synthesize,
     waiting: VecDeque<(Kind, String)>,
     speaking: Option<Task<()>>,
     failure: Option<Failure>,
@@ -52,12 +60,7 @@ struct SpeechHandle(Entity<Speech>);
 impl Global for SpeechHandle {}
 
 pub fn init(cx: &mut App) {
-    init_with(system::synthesize, cx);
-}
-
-fn init_with(synthesize: Synthesize, cx: &mut App) {
     let speech = cx.new(|_| Speech {
-        synthesize,
         waiting: VecDeque::new(),
         speaking: None,
         failure: None,
@@ -133,9 +136,7 @@ impl Speech {
 
     fn stop(&mut self) {
         self.waiting.clear();
-        if self.speaking.take().is_some() {
-            system::interrupt();
-        }
+        self.speaking = None;
     }
 
     fn say(&mut self, kind: Kind, words: String, cx: &mut Context<Self>) {
@@ -157,18 +158,21 @@ impl Speech {
         loop {
             let next = this.update(cx, |this, cx| {
                 let (_, words) = this.waiting.pop_front()?;
-                let manner = Manner {
-                    language: text::language(),
-                    rate: crate::settings::frontend(cx).speech_rate,
-                };
-                Some((words, manner, this.synthesize))
+                let language = text::language();
+                let rate = crate::settings::frontend(cx).speech_rate;
+                Some(cx.global::<AppCore>().request(calls::build(|| {
+                    Ok(calls::VoiceSpeak {
+                        words: SpokenWords::new(words)?,
+                        language: spoken_language(language),
+                        rate,
+                        systems_language: text::system_language() == Some(language),
+                    })
+                })))
             });
-            let Ok(Some((words, manner, synthesize))) = next else {
+            let Ok(Some(asked)) = next else {
                 break;
             };
-            let made = cx
-                .background_spawn(async move { synthesize(&words, manner) })
-                .await;
+            let made = asked.await;
             let playing = this.update(cx, |this, cx| this.made(made, cx));
             if let Ok(Some(playing)) = playing {
                 playing.finished().await;
@@ -184,39 +188,44 @@ impl Speech {
 
     fn made(
         &mut self,
-        made: Result<Made, Failure>,
+        made: Result<Made, CoreError>,
         cx: &mut Context<Self>,
     ) -> Option<crate::sound::Playing> {
-        let failure = made.as_ref().err().copied();
-        if let Some(failure) = failure
-            && self.failure != Some(failure)
-        {
-            crate::log::write(
-                Level::Warn,
-                "speech",
-                &format!("a move could not be spoken: {failure:?}"),
-            );
-        }
+        let (failure, playing) = match made {
+            Ok(Made::Recorded { audio }) => match crate::voice::capture::wav_of(&audio) {
+                Some((samples, rate)) => (None, crate::sound::play_speech(samples, rate, cx)),
+                None => (Some(Failure::Failed), None),
+            },
+            Ok(Made::Spoken) => (None, None),
+            Ok(Made::NoVoice) => (Some(Failure::NoVoice), None),
+            Ok(Made::Failed) | Err(_) => (Some(Failure::Failed), None),
+        };
         if self.failure != failure {
+            if let Some(failure) = failure {
+                crate::log::write(
+                    Level::Warn,
+                    "speech",
+                    &format!("a move could not be spoken: {failure:?}"),
+                );
+            }
             self.failure = failure;
             cx.notify();
         }
-        match made {
-            Ok(Made::Audio { samples, rate }) => crate::sound::play_speech(samples, rate, cx),
-            Ok(Made::Spoken) | Err(_) => None,
-        }
+        playing
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        By, Failure, Kind, Made, ROOM_ECHO, Spoken, failure, handle, init_with, say_move,
-        say_result, say_sample,
+        By, Failure, Kind, Made, ROOM_ECHO, Spoken, failure, handle, init, say_move, say_result,
+        say_sample,
     };
     use gpui_kit::App;
+    use kchess_contracts::calls;
     use kchess_contracts::types::SpeakMoves;
     use kchess_domain::games::Outcome;
+    use kchess_ui_app::scripted::Script;
 
     fn choose(speak_moves: SpeakMoves, speak_results: bool, cx: &mut App) {
         crate::settings::change(cx, move |settings| {
@@ -226,9 +235,10 @@ mod tests {
         cx.set_global(Spoken::default());
     }
 
-    fn start(cx: &mut App) {
-        kchess_ui_app::scripted::start(cx);
+    fn start(cx: &mut App) -> Script {
+        let script = kchess_ui_app::scripted::start(cx);
         kchess_ui_app::settings::init_for_tests(cx);
+        script
     }
 
     fn said(cx: &App) -> Vec<String> {
@@ -271,8 +281,8 @@ mod tests {
     #[gpui_kit::test]
     fn a_new_move_cuts_off_the_last_and_comes_before_the_result(cx: &mut gpui_kit::TestAppContext) {
         let speech = cx.update(|cx| {
-            start(cx);
-            init_with(|_, _| Ok(Made::Spoken), cx);
+            start(cx).answer::<calls::VoiceSpeak>(Made::Spoken);
+            init(cx);
             handle(cx).expect("speech")
         });
         cx.update(|cx| {
@@ -300,19 +310,23 @@ mod tests {
 
     #[gpui_kit::test]
     fn a_missing_voice_is_known_until_one_speaks(cx: &mut gpui_kit::TestAppContext) {
-        let speech = cx.update(|cx| {
-            start(cx);
-            init_with(|_, _| Err(Failure::NoVoice), cx);
+        let script = cx.update(|cx| {
+            let script = start(cx);
+            script.answer::<calls::VoiceSpeak>(Made::NoVoice);
+            init(cx);
             say_sample(cx);
-            handle(cx).expect("speech")
+            script
         });
         cx.run_until_parked();
         cx.update(|cx| {
             assert_eq!(failure(cx), Some(Failure::NoVoice));
-            speech.update(cx, |speech, _| speech.synthesize = |_, _| Ok(Made::Spoken));
+            script.answer::<calls::VoiceSpeak>(Made::Spoken);
             say_sample(cx);
         });
         cx.run_until_parked();
         cx.update(|cx| assert_eq!(failure(cx), None));
+        let asked = script.calls::<calls::VoiceSpeak>();
+        assert_eq!(asked.len(), 2);
+        assert_eq!(asked[0][0], "knight takes F 3, check");
     }
 }

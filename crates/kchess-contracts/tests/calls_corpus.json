@@ -5243,6 +5243,18 @@
     }
   },
   {
+    "method": "voiceSpeak",
+    "args": [
+      "knight F 3",
+      "en",
+      "normal",
+      true
+    ],
+    "answer": {
+      "outcome": "spoken"
+    }
+  },
+  {
     "method": "voiceStart",
     "args": [
       [

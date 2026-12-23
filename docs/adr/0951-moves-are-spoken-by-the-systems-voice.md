@@ -10,11 +10,11 @@ either of which may be missing. With voice input on, the recognizer listens for 
 KChess would say, so a spoken "knight F 3" could be played as the player's own move.
 
 ## Decision
-- **The system makes the words, KChess plays them.** The system's voice writes a recording and the
-  sound thread plays it, so the volume setting applies, a word can be cut off, and KChess knows when
+- **The core has the words recorded, the app plays them.** The core runs the system's programs, as it
+  runs every other, and answers `voiceSpeak` with the recording. The app's sound thread plays it, so the volume setting applies, a word can be cut off, and KChess knows when
   it ends. Linux without `espeak-ng` falls back to `spd-say`, which plays its own sound at the
   system's volume. It waits for ever when the service has no sound device, so every speech program is
-  stopped after ten seconds.
+  stopped after ten seconds. Holding the key to talk cannot cut `spd-say` off.
 - **The microphone is deaf while KChess speaks**, and for a quarter of a second after, for the
   room's echo. What was half heard before is dropped. Holding the key to talk silences KChess
   instead.
@@ -34,7 +34,8 @@ Every move sound says who made the move (`By`). A new way to play a move goes th
 ## Where
 - `crates/kchess-domain/src/aloud.rs`: `said_move`
 - `crates/kchess-ui-audio/src/speech.rs`: `Speech`, `By`, `ROOM_ECHO`
-- `crates/kchess-ui-audio/src/speech/system/program.rs`: `LONGEST`
+- `crates/kchess-core-voice/src/voice/speech.rs`: `speak`
+- `crates/kchess-core-voice/src/voice/speech/program.rs`: `LONGEST`
 - `crates/kchess-ui-audio/src/sound/speaking.rs`: `Speaking`, `Playing`
 - `crates/kchess-ui-audio/src/voice/mod.rs`: `Voice::mute`
 - `crates/kchess-page-settings/src/speech.rs`
