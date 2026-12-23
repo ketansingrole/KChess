@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, HashSet};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
-use std::sync::{Mutex, PoisonError};
 
 use rusqlite::{Connection, OptionalExtension as _};
 use shakmaty::Position as _;
@@ -9,6 +9,7 @@ use shakmaty::fen::Fen;
 use super::scan::{self, Seen};
 use super::search;
 use crate::store::sql::Sql as _;
+use crate::tasks::lock;
 use kchess_contracts::error::{CoreError, Result};
 use kchess_contracts::types::{GameDbFoundGame, GameDbQueryFields, GameDbSimilarGame};
 use kchess_domain::gamedb::similar::{LEAST_SIMILAR, Likeness};
@@ -39,7 +40,10 @@ impl Best {
     }
 
     fn found(&self, percent: u8, game: &Seen) {
-        let mut games = self.games.lock().unwrap_or_else(PoisonError::into_inner);
+        if percent <= self.least.load(Ordering::Relaxed) {
+            return;
+        }
+        let mut games = lock(&self.games);
         let listed_once = (game.white, game.black, game.moves.len());
         games.entry(percent).or_default().insert(listed_once);
         let mut better: HashSet<&ListedOnce> = HashSet::new();
@@ -49,6 +53,7 @@ impl Best {
         });
         if let Some(least) = least {
             self.least.fetch_max(least, Ordering::Relaxed);
+            games.retain(|percent, _| *percent > least);
         }
     }
 }
