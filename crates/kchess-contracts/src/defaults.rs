@@ -67,6 +67,9 @@ pub fn default_settings() -> Settings {
             premove_queue: false,
             reduce_motion: false,
             confirm_every_move: false,
+            speak_moves: crate::types::SpeakMoves::Off,
+            speech_rate: crate::types::SpeechRate::Normal,
+            speak_results: true,
         },
     })
 }

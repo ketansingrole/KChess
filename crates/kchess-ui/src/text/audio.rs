@@ -32,6 +32,15 @@ labels! {
     SEVERAL_MOVES_MATCH_SAY_ITS_NUMBER = "audio-several-moves-match-say-its-number";
     CANCEL_MOVE = "audio-cancel-move";
     MOVE_CANCELLED = "audio-move-cancelled";
+    CASTLES_KINGSIDE = "audio-castles-kingside";
+    CASTLES_QUEENSIDE = "audio-castles-queenside";
+    SPOKEN_CHECK = "audio-spoken-check";
+    SPOKEN_CHECKMATE = "audio-spoken-checkmate";
+    SPOKEN_DRAW = "audio-spoken-draw";
+    SPOKEN_YOU_WON = "audio-spoken-you-won";
+    SPOKEN_YOU_LOST = "audio-spoken-you-lost";
+    SPOKEN_WHITE_WON = "audio-spoken-white-won";
+    SPOKEN_BLACK_WON = "audio-spoken-black-won";
 }
 
 messages! {
@@ -48,4 +57,7 @@ messages! {
     fn did_you_mean_say_confirm_or(san: impl Argument) = "audio-did-you-mean-say-confirm-or";
     fn play_say_confirm_or_cancel(san: impl Argument) = "audio-play-say-confirm-or-cancel";
     fn played(san: impl Argument) = "audio-played";
+    fn piece_takes(mover: impl Argument, square: impl Argument) = "audio-piece-takes";
+    fn piece_dropped_on(piece: impl Argument, square: impl Argument) = "audio-piece-dropped-on";
+    fn promotes_to(piece: impl Argument) = "audio-promotes-to";
 }

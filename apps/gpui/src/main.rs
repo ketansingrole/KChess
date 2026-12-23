@@ -173,6 +173,7 @@ fn start_models(profile: startup::Profile, cx: &mut App) {
     game_db::init(cx);
     updates::init(cx);
     sound::init(cx);
+    kchess_ui_board::speech::init(cx);
     network::init(cx);
     kchess_ui_app::online_game::init(cx);
     cx.set_global(pages::online::host::Alerts {

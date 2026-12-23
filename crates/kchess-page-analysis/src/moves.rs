@@ -3,6 +3,7 @@ use super::{AnalysisPage, Tool, practice, review};
 use crate::board::{Arrow, Badge, BoardState};
 use crate::game::tree::{TreeNode, child_path, move_glyph, moves_of, path_of};
 use crate::prefs::ViewPreference;
+use crate::sound::By;
 use crate::theme::Palette;
 use gpui_kit::*;
 use kchess_domain::variant::Setup;
@@ -27,7 +28,7 @@ impl AnalysisPage {
             Some(next) => {
                 self.path = next;
                 if !self.quiet_moves {
-                    self.move_sound(cx);
+                    self.move_sound(By::Player, cx);
                 }
                 self.changed(cx);
                 true
@@ -58,15 +59,15 @@ impl AnalysisPage {
             .is_some_and(|(_, before)| *before == *moves_of(&self.path));
         self.path = next;
         if forward {
-            self.move_sound(cx);
+            self.move_sound(By::Player, cx);
         }
         self.changed(cx);
     }
 
-    pub(super) fn move_sound(&self, cx: &mut Context<Self>) {
+    pub(super) fn move_sound(&self, by: By, cx: &mut Context<Self>) {
         let san = &self.node().san;
         if !san.is_empty() {
-            crate::sound::move_sound_in(san, self.root.variant(), cx);
+            crate::sound::move_sound_in(san, self.root.variant(), by, cx);
         }
     }
 

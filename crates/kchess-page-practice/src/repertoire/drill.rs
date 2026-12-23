@@ -253,7 +253,7 @@ impl Repertoire {
         };
         let (uci, san, last) = (next.uci.clone(), next.san.clone(), next.children.is_empty());
         self.at = Some((root, child_path(&path, &uci)));
-        crate::sound::move_sound(&san, cx);
+        crate::sound::move_sound(&san, crate::sound::By::Opponent, cx);
         if last {
             self.finish_line(cx);
         }
@@ -316,7 +316,7 @@ impl Repertoire {
         self.correct += 1;
         self.hint.clear();
         self.at = Some((root, child_path(&path, &uci)));
-        crate::sound::move_sound(&san, cx);
+        crate::sound::move_sound(&san, crate::sound::By::Player, cx);
         self.feedback = Some(Feedback {
             kind: Kind::Ok,
             text: format!("{san} ✓"),

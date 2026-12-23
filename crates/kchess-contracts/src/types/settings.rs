@@ -21,6 +21,24 @@ wire_enum!(#[doc = "Which set of Lichess clips plays for moves and game events."
     Futuristic = "futuristic",
 });
 
+wire_enum!(#[doc = "Whose moves KChess says aloud."] SpeakMoves, SPEAK_MOVES {
+    Off = "off",
+    Opponent = "opponent",
+    All = "all",
+});
+
+wire_enum!(#[doc = "How fast KChess speaks."] SpeechRate, SPEECH_RATES {
+    Slow = "slow",
+    Normal = "normal",
+    Fast = "fast",
+});
+
+wire_enum!(#[doc = "The language KChess speaks."] SpeechLanguage, SPEECH_LANGUAGES {
+    English = "en",
+    German = "de",
+    Arabic = "ar",
+});
+
 wire_enum!(#[doc = "How long a piece takes to slide to its square."] PieceAnimation, PIECE_ANIMATIONS {
     None = "none",
     Fast = "fast",
@@ -155,6 +173,9 @@ pub struct FrontendPreferences {
     pub premove_queue: bool,
     pub reduce_motion: bool,
     pub confirm_every_move: bool,
+    pub speak_moves: SpeakMoves,
+    pub speech_rate: SpeechRate,
+    pub speak_results: bool,
 }
 
 #[derive(Serialize, Debug, Clone, PartialEq, schemars::JsonSchema)]

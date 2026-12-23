@@ -42,6 +42,7 @@ text_newtype!(
 text_newtype!(ChatText);
 text_newtype!(BroadcastQuery);
 text_newtype!(VoiceAudio);
+text_newtype!(SpokenWords);
 
 impl TryFrom<Value> for FullFen {
     type Error = Refusal;
@@ -97,6 +98,23 @@ impl TryFrom<Value> for BroadcastQuery {
         let text = js::trim(&text);
         max_chars(text, 100, None, "")?;
         Ok(BroadcastQuery(text.to_owned()))
+    }
+}
+
+impl TryFrom<Value> for SpokenWords {
+    type Error = Refusal;
+
+    fn try_from(value: Value) -> Result<Self, Refusal> {
+        const INVALID: crate::said::Said = crate::said::CHECK_INVALID_VOICE_SETTING;
+        let words = text_or(value, INVALID)?;
+        max_chars(&words, 200, Some(INVALID), "")?;
+        ensure(
+            words.starts_with(char::is_alphanumeric),
+            Some(INVALID),
+            "",
+            || "words that start with a letter or digit".into(),
+        )?;
+        Ok(SpokenWords(words))
     }
 }
 
@@ -598,6 +616,7 @@ parsed!(
     ChatText,
     BroadcastQuery,
     VoiceAudio,
+    SpokenWords,
     PresenceUsers,
     StreamUsers,
     TvChannelKey,
@@ -619,7 +638,8 @@ text!(
     TournamentPassword,
     ChatText,
     BroadcastQuery,
-    VoiceAudio
+    VoiceAudio,
+    SpokenWords
 );
 
 number!(SampleRate: f64);
