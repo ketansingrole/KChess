@@ -19,6 +19,7 @@ const WANTED: Wanted = Wanted {
     lines: 3,
     infinite: false,
     allowed: true,
+    beside: false,
     legal_moves: 20,
 };
 
@@ -56,6 +57,7 @@ fn finished(subject: &Subject, lines: usize) -> AnalysisUpdate {
         reason: Some(AnalysisReason::Completed),
         engine: "stockfish".into(),
         error: None,
+        beside: false,
     }
 }
 
@@ -77,6 +79,38 @@ fn a_finished_search_is_not_run_again_even_with_fewer_moves_than_lines() {
         };
         assert!(matches!(engine.plan(&at, &infinite), Plan::Search(_)));
     }
+}
+
+#[test]
+fn a_second_engine_is_asked_until_it_has_finished_too() {
+    let mut engine = engine();
+    engine.choose_second("/opt/lc0");
+    let at = subject(&["e2e4"]);
+    let both = Wanted {
+        beside: true,
+        ..WANTED
+    };
+    engine.remember(&finished(&at, 3));
+    let Plan::Search(asked) = engine.plan(&at, &both) else {
+        panic!("the second engine has not searched here");
+    };
+    assert_eq!(asked.beside, Some(true));
+    let second = AnalysisUpdate {
+        engine: "lc0".into(),
+        beside: true,
+        ..finished(&at, 3)
+    };
+    engine.remember(&second);
+    assert_eq!(engine.plan(&at, &both), Plan::Settled);
+    assert_eq!(engine.shown_beside(None, &at), Some(&second));
+    assert_eq!(
+        engine.shown(None, &at).map(|shown| shown.engine.as_str()),
+        Some("stockfish")
+    );
+
+    engine.choose_second("/opt/komodo");
+    assert_eq!(engine.shown_beside(None, &at), None);
+    assert!(matches!(engine.plan(&at, &both), Plan::Search(_)));
 }
 
 #[test]

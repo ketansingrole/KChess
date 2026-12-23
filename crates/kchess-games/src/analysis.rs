@@ -39,6 +39,7 @@ pub struct Wanted {
     pub lines: usize,
     pub infinite: bool,
     pub allowed: bool,
+    pub beside: bool,
     pub legal_moves: usize,
 }
 
@@ -54,6 +55,8 @@ pub struct AnalysisEngine {
     identity: Option<String>,
     remote: Option<LichessEngineChoice>,
     evaluations: Evaluations,
+    second: String,
+    second_evaluations: Evaluations,
 }
 
 impl AnalysisEngine {
@@ -63,6 +66,8 @@ impl AnalysisEngine {
             identity: None,
             remote: None,
             evaluations: Evaluations::new(evaluations_kept),
+            second: String::new(),
+            second_evaluations: Evaluations::new(evaluations_kept),
         }
     }
 
@@ -96,6 +101,13 @@ impl AnalysisEngine {
         true
     }
 
+    pub fn choose_second(&mut self, path: &str) {
+        if self.second != path {
+            self.second = path.to_string();
+            self.second_evaluations.clear();
+        }
+    }
+
     fn current(&self) -> Option<String> {
         match &self.remote {
             Some(choice) => Some(format!("lichess:{}", choice.id)),
@@ -116,7 +128,11 @@ impl AnalysisEngine {
         };
         let settled =
             self.evaluations
-                .settled(&subject.context(), self.current().as_deref(), possible);
+                .settled(&subject.context(), self.current().as_deref(), possible)
+                && (!wanted.beside
+                    || self
+                        .second_evaluations
+                        .finished(&subject.context(), possible));
         if settled && !wanted.infinite {
             return Plan::Settled;
         }
@@ -133,15 +149,21 @@ impl AnalysisEngine {
             client_id: None,
             variant: subject.variant,
             lichess_engine: self.remote.clone(),
+            beside: wanted.beside.then_some(true),
         }))
     }
 
     pub fn remember(&mut self, update: &AnalysisUpdate) {
-        self.evaluations.remember(update);
+        if update.beside {
+            self.second_evaluations.remember(update);
+        } else {
+            self.evaluations.remember(update);
+        }
     }
 
     pub fn forget(&mut self) {
         self.evaluations.clear();
+        self.second_evaluations.clear();
     }
 
     pub fn kept(&self, context: &str) -> Option<&AnalysisUpdate> {
@@ -153,10 +175,26 @@ impl AnalysisEngine {
         live: Option<&'a AnalysisUpdate>,
         subject: &Subject,
     ) -> Option<&'a AnalysisUpdate> {
-        let context = subject.context();
-        live.filter(|live| live.fen == subject.searched_fen() && live.context == context)
-            .or_else(|| self.evaluations.get(&context))
+        shown_of(&self.evaluations, live, subject)
     }
+
+    pub fn shown_beside<'a>(
+        &'a self,
+        live: Option<&'a AnalysisUpdate>,
+        subject: &Subject,
+    ) -> Option<&'a AnalysisUpdate> {
+        shown_of(&self.second_evaluations, live, subject)
+    }
+}
+
+fn shown_of<'a>(
+    kept: &'a Evaluations,
+    live: Option<&'a AnalysisUpdate>,
+    subject: &Subject,
+) -> Option<&'a AnalysisUpdate> {
+    let context = subject.context();
+    live.filter(|live| live.fen == subject.searched_fen() && live.context == context)
+        .or_else(|| kept.get(&context))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

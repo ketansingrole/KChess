@@ -31,6 +31,7 @@ mod facade_tournaments;
 mod gamedb_edit;
 mod gamedb_event;
 mod gamedb_lichess;
+mod gamedb_lookups;
 mod gamedb_master;
 mod gamedb_novelty;
 mod gamedb_player;

@@ -25,6 +25,7 @@ impl AnalysisPage {
     pub(super) fn follow_game(&mut self, cx: &mut Context<Self>) {
         self.follow_review(cx);
         self.check_practice(cx);
+        self.check_quiz(cx);
         self.check_computer_practice(cx);
         self.redraw(cx);
         self.analyse(cx);

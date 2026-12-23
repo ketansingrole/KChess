@@ -54,6 +54,7 @@ impl BooksPage {
                 client_id: None,
                 variant: None,
                 lichess_engine: None,
+                beside: None,
             });
         self.engine.search(request, engine_of, cx);
         self.redraw_board(cx);

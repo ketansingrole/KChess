@@ -12,6 +12,7 @@ pub fn default_settings() -> Settings {
     Settings(SettingsFields {
         core: CoreSettingsFields {
             engine_path: String::new(),
+            second_engine_path: String::new(),
             voice_history: true,
             engine_levels,
             review_auto: ReviewAuto::Recent,

@@ -77,10 +77,9 @@ impl SettingsApi for Core {
         let mut restored = read_backup(std::path::Path::new(path.as_str()))?.into_inner();
         let _writing = self.settings_writes.lock().await;
         let current = self.get_settings().await?;
-        restored
-            .core
-            .engine_path
-            .clone_from(&current.core.engine_path);
+        for key in [SettingKey::EnginePath, SettingKey::SecondEnginePath] {
+            key.copy(&current, &mut restored);
+        }
         self.persist_settings(Settings::new(restored)?).await
     }
 }

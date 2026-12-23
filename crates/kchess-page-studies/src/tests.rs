@@ -432,6 +432,23 @@ fn save_pgn_writes_the_study_where_chosen(cx: &mut gpui_kit::TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn save_pdf_writes_the_study_where_chosen(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, three(), &[]);
+    let folder = tempfile::tempdir().expect("a folder");
+    let chosen = folder.path().join("najdorf.pdf");
+    let path = chosen.clone();
+    page.choose_in_menu("Najdorf", "Save PDF…");
+    page.settle();
+    page.app
+        .cx()
+        .simulate_new_path_selection(move |_| Some(path));
+    page.settle();
+    let written = std::fs::read(&chosen).expect("the file written");
+    assert!(written.starts_with(b"%PDF-"));
+    assert_eq!(page.notifications(), 1);
+}
+
+#[gpui_kit::test]
 fn a_pasted_pgn_becomes_a_study_named_by_its_players(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx, Vec::new(), &[]);
     page.click("empty-import");

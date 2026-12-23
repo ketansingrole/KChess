@@ -117,6 +117,8 @@ impl AnalysisPage {
         let standard = self.standard_rules();
         let practisable = self.can_practise_computer(cx);
         MenuState {
+            deep: !over && self.can_analyse_deeply(cx),
+            questions: self.has_questions(),
             at_start,
             can_undo,
             can_redo,
@@ -232,8 +234,22 @@ impl AnalysisPage {
     }
 }
 
+fn hidden_note(note: &'static str, palette: &Palette) -> AnyElement {
+    div()
+        .flex_1()
+        .px(space::S)
+        .py(space::XXL)
+        .text_size(font::BODY)
+        .text_center()
+        .text_color(palette.text_muted)
+        .child(note)
+        .into_any_element()
+}
+
 #[derive(Clone, Copy)]
 struct MenuState {
+    deep: bool,
+    questions: bool,
     at_start: bool,
     can_undo: bool,
     can_redo: bool,
@@ -340,6 +356,28 @@ fn leave_items(menu: PopupMenu, page: &WeakEntity<AnalysisPage>, state: MenuStat
                     .on_click(page_action(page, |page, window, cx| {
                         page.open_opening_report(window, cx)
                     })),
+            )
+            .item(
+                PopupMenuItem::new(text::analysis::SIMILAR_GAMES)
+                    .icon(icon("search"))
+                    .on_click(page_action(page, |page, window, cx| {
+                        page.open_similar_games(window, cx)
+                    })),
+            )
+        })
+        .item(
+            PopupMenuItem::new(text::analysis::DEEP_ANALYSIS_2)
+                .icon(icon("list-tree"))
+                .disabled(!state.deep)
+                .on_click(page_action(page, |page, window, cx| {
+                    page.open_deep_analysis(window, cx)
+                })),
+        )
+        .when(state.questions, |menu| {
+            menu.item(
+                PopupMenuItem::new(text::analysis::ANSWER_THE_QUESTIONS)
+                    .icon(icon("circle-help"))
+                    .on_click(page_action(page, |page, _, cx| page.start_quiz(cx))),
             )
         })
         .when(state.standard, |menu| {
@@ -494,21 +532,14 @@ impl AnalysisPage {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let note = if self.hides_engine() {
-            Some(
-                div()
-                    .flex_1()
-                    .px(space::S)
-                    .py(space::XXL)
-                    .text_size(font::BODY)
-                    .text_center()
-                    .text_color(palette.text_muted)
-                    .child(if self.computer.is_some() {
-                        text::analysis::HIDDEN_WHILE_YOU_PRACTISE
-                    } else {
-                        text::analysis::SHOWN_ONCE_YOU_FIND_THE_MOVE
-                    })
-                    .into_any_element(),
-            )
+            Some(hidden_note(
+                if self.computer.is_some() {
+                    text::analysis::HIDDEN_WHILE_YOU_PRACTISE.as_str()
+                } else {
+                    text::analysis::SHOWN_ONCE_YOU_FIND_THE_MOVE.as_str()
+                },
+                palette,
+            ))
         } else {
             pause.map(|pause| paused_note(pause, palette))
         };
@@ -541,7 +572,15 @@ impl AnalysisPage {
         let tool = crate::shown_tool(cx);
         let pause = Self::pause(cx);
         let board_size = self.board_size(window, cx);
+        let hidden = self
+            .quiz
+            .as_ref()
+            .is_some_and(questions::Quiz::hides_answer);
         let tool_body: AnyElement = match tool {
+            Tool::Moves if hidden => hidden_note(
+                text::analysis::SHOWN_ONCE_YOU_FIND_THE_MOVE.as_str(),
+                &palette,
+            ),
             Tool::Moves => self.render_moves_tool(&palette, cx),
             Tool::Review => self.render_review_tool(pause, &palette, cx),
             Tool::Explorer => self.render_explorer_tool(pause, &palette, cx),
@@ -563,8 +602,21 @@ impl AnalysisPage {
             .when(self.practice.is_some() && self.assisted, |panel| {
                 panel.child(self.render_practice(cx, &palette))
             })
+            .children(
+                self.quiz
+                    .as_ref()
+                    .map(|quiz| self.render_quiz(quiz, cx, &palette)),
+            )
+            .children(
+                self.deep
+                    .as_ref()
+                    .map(|deep| self.render_deep_analysis(deep, cx, &palette)),
+            )
             .when(
-                (self.practice.is_none() || !self.assisted) && self.computer.is_none(),
+                (self.practice.is_none() || !self.assisted)
+                    && self.computer.is_none()
+                    && self.deep.is_none()
+                    && !hidden,
                 |panel| panel.child(self.render_engine(cx, &palette)),
             )
             .child(self.render_tabs(tool, &palette))

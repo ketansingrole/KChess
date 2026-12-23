@@ -13,14 +13,23 @@ use kchess_contracts::types::{
 };
 
 use crate::core::{Core, LocationOverride, Mutation};
+use crate::engine::analysis::Configured;
 use crate::engine::status::{engine_identity, engine_status, variant_engine_status};
 use kchess_contracts::error::{CoreError, Result};
 
 impl Core {
     async fn configured_engine(&self, gate: Assist) -> Result<String> {
+        Ok(self.configured_engines(gate).await?.first)
+    }
+
+    async fn configured_engines(&self, gate: Assist) -> Result<Configured> {
         let settings = self.get_settings().await?;
         self.assistance_allowed(gate)?;
-        Ok(settings.into_inner().core.engine_path)
+        let core = settings.into_inner().core;
+        Ok(Configured {
+            first: core.engine_path,
+            second: core.second_engine_path,
+        })
     }
 }
 
@@ -121,7 +130,7 @@ impl EngineApi for Core {
             }
             None => None,
         };
-        let configured = self.configured_engine(Assist::Analysis);
+        let configured = self.configured_engines(Assist::Analysis);
         let online = self.services.online().clone();
         let connection = crate::connection::current_or_app();
         self.analysis

@@ -200,6 +200,44 @@ labels! {
     HIDDEN_WHILE_YOU_PRACTISE = "analysis-hidden-while-you-practise";
     SHOWN_ONCE_YOU_FIND_THE_MOVE = "analysis-shown-once-you-find-the-move";
     SAY_A_MOVE_LIKE_KNIGHT_F = "analysis-say-a-move-like-knight-f";
+    GAMES_BY_YEAR = "analysis-games-by-year";
+    RESULTS_BY_RATING = "analysis-results-by-rating";
+    FIRST_PLAYED = "analysis-first-played";
+    WHERE_THE_PIECES_GO = "analysis-where-the-pieces-go";
+    WHAT_THE_GAMES_BECOME = "analysis-what-the-games-become";
+    SIMILAR_GAMES = "analysis-similar-games";
+    NO_SIMILAR_GAMES = "analysis-no-similar-games";
+    NO_GAME_IN_YOUR_DATABASES_COMES = "analysis-no-game-in-your-databases-comes";
+    MORE_SYMBOLS = "analysis-more-symbols";
+    SECOND_ENGINE = "analysis-second-engine";
+    SECOND_ENGINE_OFF = "analysis-second-engine-off";
+    CHOOSE_AN_ENGINE_FILE = "analysis-choose-an-engine-file";
+    A_SECOND_ENGINE_ON_THE_SAME_POSITION = "analysis-a-second-engine-on-the-same-position";
+    DEEP_ANALYSIS = "analysis-deep-analysis";
+    DEEP_ANALYSIS_2 = "analysis-deep-analysis-2";
+    TIME_PER_POSITION = "analysis-time-per-position";
+    MOVES_TO_COMPARE = "analysis-moves-to-compare";
+    LENGTH_OF_THE_LINES = "analysis-length-of-the-lines";
+    START_DEEP_ANALYSIS = "analysis-start-deep-analysis";
+    STOP_DEEP_ANALYSIS = "analysis-stop-deep-analysis";
+    DEEP_ANALYSIS_PAUSED = "analysis-deep-analysis-paused";
+    DEEP_ANALYSIS_STOPPED = "analysis-deep-analysis-stopped";
+    DEEP_ANALYSIS_FINISHED = "analysis-deep-analysis-finished";
+    ASK_ABOUT_THIS_MOVE = "analysis-ask-about-this-move";
+    TRAINING_QUESTION = "analysis-training-question";
+    FIND_THE_MOVE = "analysis-find-the-move";
+    QUESTION = "analysis-question";
+    FIRST_HINT = "analysis-first-hint";
+    SECOND_HINT = "analysis-second-hint";
+    SAID_WHEN_FOUND = "analysis-said-when-found";
+    POINTS = "analysis-points";
+    REMOVE_QUESTION = "analysis-remove-question";
+    ANSWER_THE_QUESTIONS = "analysis-answer-the-questions";
+    NEXT_QUESTION = "analysis-next-question";
+    STOP_THE_QUESTIONS = "analysis-stop-the-questions";
+    ANSWER_AGAIN = "analysis-answer-again";
+    A_QUESTION_IS_ASKED_HERE = "analysis-a-question-is-asked-here";
+    SAVE_QUESTION = "analysis-save-question";
 }
 
 messages! {
@@ -244,4 +282,22 @@ messages! {
     fn judgment_summary(inaccuracies: Count, mistakes: Count, blunders: Count) = "analysis-judgment-summary";
     fn could_not_fetch_that_game_2(cause: impl Argument) = "analysis-could-not-fetch-that-game-2";
     fn could_not_fetch_that_study_2(cause: impl Argument) = "analysis-could-not-fetch-that-study-2";
+    fn games_from_to(games: impl Argument, first: impl Argument, last: impl Argument) = "analysis-games-from-to";
+    fn rated_under(rating: impl Argument) = "analysis-rated-under";
+    fn rated_over(rating: impl Argument) = "analysis-rated-over";
+    fn rated_between(from: impl Argument, to: impl Argument) = "analysis-rated-between";
+    fn in_of_games(what: impl Argument, percent: impl Argument) = "analysis-in-of-games";
+    fn alike_against(percent: impl Argument, white: impl Argument, black: impl Argument) = "analysis-alike-against";
+    fn second_engine_2(name: impl Argument) = "analysis-second-engine-2";
+    fn seconds_each(seconds: impl Argument) = "analysis-seconds-each";
+    fn minutes_long(minutes: impl Argument) = "analysis-minutes-long";
+    fn hours_long(hours: impl Argument, minutes: impl Argument) = "analysis-hours-long";
+    fn half_moves(count: impl Argument) = "analysis-half-moves";
+    fn at_most_positions(positions: impl Argument, time: impl Argument) = "analysis-at-most-positions";
+    fn deep_analysis_progress(done: impl Argument, time: impl Argument) = "analysis-deep-analysis-progress";
+    fn deep_analysis_found(positions: impl Argument, moves: impl Argument) = "analysis-deep-analysis-found";
+    fn is_right(san: impl Argument) = "analysis-is-right";
+    fn isnt_it_try_again(san: impl Argument) = "analysis-isnt-it-try-again";
+    fn the_move_was(san: impl Argument) = "analysis-the-move-was";
+    fn points_of(earned: impl Argument, possible: impl Argument) = "analysis-points-of";
 }

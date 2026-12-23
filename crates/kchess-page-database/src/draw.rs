@@ -24,11 +24,44 @@ use kchess_ui::theme::font;
 use kchess_ui::theme::icon_size;
 use kchess_ui_data::game_db_list;
 
+fn field(input: &Entity<InputState>, width: f32, label: text::Message) -> Div {
+    div()
+        .w(px(width))
+        .child(Input::new(input).cleanable(true).aria_label(label))
+}
+
+fn select(state: &Entity<SelectState<Vec<Choice>>>, width: f32, label: text::Message) -> Div {
+    div()
+        .w(px(width))
+        .child(Select::new(state).accessibility_label(label))
+}
+
 impl DatabasePage {
+    fn render_more_filters(&self) -> impl IntoElement {
+        use kchess_ui::text::database::{
+            ANNOTATOR, COMMENT_TEXT, MANOEUVRE, MATERIAL, MAX_MOVES, MIN_MOVES, PAWN_STRUCTURE,
+            PIECES, THEME, TIME_CONTROL,
+        };
+        h_flex()
+            .id("database-more-filters")
+            .flex_wrap()
+            .gap(space::S)
+            .child(field(&self.min_moves_input, 96., MIN_MOVES))
+            .child(field(&self.max_moves_input, 96., MAX_MOVES))
+            .child(select(&self.speed_select, 150., TIME_CONTROL))
+            .child(field(&self.material_input, 180., MATERIAL))
+            .child(select(&self.structure_select, 170., PAWN_STRUCTURE))
+            .child(field(&self.pieces_input, 180., PIECES))
+            .child(select(&self.theme_select, 220., THEME))
+            .child(field(&self.manoeuvre_input, 220., MANOEUVRE))
+            .child(field(&self.annotator_input, 160., ANNOTATOR))
+            .child(field(&self.comment_input, 200., COMMENT_TEXT))
+    }
+
     fn render_toolbar(&self, cx: &mut Context<Self>, palette: &Palette) -> impl IntoElement {
         use kchess_ui::text::database::{
-            CLEAR_FILTERS, EVENT, FROM_YEAR, MATERIAL, MAX_MOVES, MIN_MOVES, MORE_FILTERS, ORDER,
-            PAWN_STRUCTURE, PIECES, PLAYER, PLAYERS_SIDE, RATING, TIME_CONTROL, TO_YEAR,
+            CLEAR_FILTERS, EVENT, FROM_YEAR, MORE_FILTERS, ORDER, PLAYER, PLAYERS_SIDE, RATING,
+            TO_YEAR,
         };
         let player = typed(self.player_input.read(cx).value().as_ref()).is_some();
         let chosen = match self.result {
@@ -59,17 +92,6 @@ impl DatabasePage {
             true,
             palette,
         );
-        let field = |input: &Entity<InputState>, width: f32, label: text::Message| {
-            div()
-                .w(px(width))
-                .child(Input::new(input).cleanable(true).aria_label(label))
-        };
-        let select =
-            |state: &Entity<SelectState<Vec<Choice>>>, width: f32, label: text::Message| {
-                div()
-                    .w(px(width))
-                    .child(Select::new(state).accessibility_label(label))
-            };
         let more = self.more || self.more_filtered(cx);
         let toolbar = h_flex()
             .flex_wrap()
@@ -110,20 +132,10 @@ impl DatabasePage {
                         ),
                 )
             });
-        v_flex().gap(space::S).child(toolbar).when(more, |column| {
-            column.child(
-                h_flex()
-                    .id("database-more-filters")
-                    .flex_wrap()
-                    .gap(space::S)
-                    .child(field(&self.min_moves_input, 96., MIN_MOVES))
-                    .child(field(&self.max_moves_input, 96., MAX_MOVES))
-                    .child(select(&self.speed_select, 150., TIME_CONTROL))
-                    .child(field(&self.material_input, 180., MATERIAL))
-                    .child(select(&self.structure_select, 170., PAWN_STRUCTURE))
-                    .child(field(&self.pieces_input, 180., PIECES)),
-            )
-        })
+        v_flex()
+            .gap(space::S)
+            .child(toolbar)
+            .when(more, |column| column.child(self.render_more_filters()))
     }
 
     pub(super) fn render_row(

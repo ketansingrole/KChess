@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use kchess_contracts::types::AnalysisReason as Reason;
-use kchess_core_engine::engine::analysis::{Analysis, AnalysisSink, AnalysisUpdate};
+use kchess_core_engine::engine::analysis::{Analysis, AnalysisSink, AnalysisUpdate, Configured};
 use serde_json::json;
 use support::{context, fake_path, log_path, received, scheduler, wait_until};
 
@@ -37,7 +37,11 @@ async fn requests_that_are_not_positions_are_refused() {
     let (_updates, sink) = recorder();
     assert!(
         analysis
-            .start_analysis(json!({ "fen": "startpos", "lines": 1 }), &fake_path(), sink)
+            .start_analysis(
+                json!({ "fen": "startpos", "lines": 1 }),
+                fake_path().as_str(),
+                sink
+            )
             .is_err()
     );
     assert!(!analysis.analysis_running());
@@ -55,7 +59,7 @@ async fn a_variant_request_is_checked_under_its_rules() {
     ] {
         assert!(
             analysis
-                .start_analysis(request.clone(), &fake_path(), Arc::clone(&sink))
+                .start_analysis(request.clone(), fake_path().as_str(), Arc::clone(&sink))
                 .is_err(),
             "{request}"
         );
@@ -79,7 +83,7 @@ async fn a_superseded_request_is_interrupted_and_the_newer_one_wins() {
     let first = analysis
         .start_analysis(
             json!({ "fen": ITALIAN, "lines": 1, "infinite": true }),
-            &fake_path(),
+            fake_path().as_str(),
             Arc::clone(&sink),
         )
         .expect("first");
@@ -91,7 +95,7 @@ async fn a_superseded_request_is_interrupted_and_the_newer_one_wins() {
     let second = analysis
         .start_analysis(
             json!({ "fen": MATE_IN_ONE, "lines": 1, "infinite": true }),
-            &fake_path(),
+            fake_path().as_str(),
             sink,
         )
         .expect("second");
@@ -137,14 +141,14 @@ async fn a_start_that_lands_after_its_stop_is_refused() {
     analysis.stop_mine(false, Some(20));
     for client in [20, 19] {
         let refused = analysis
-            .start_analysis(request(client), &fake_path(), Arc::clone(&sink))
+            .start_analysis(request(client), fake_path().as_str(), Arc::clone(&sink))
             .expect_err("a start its stop already ended");
         assert!(refused.aborted, "{client}: a cancellation, not a failure");
     }
     assert!(!analysis.analysis_running());
 
     let started = analysis
-        .start_analysis(request(21), &fake_path(), Arc::clone(&sink))
+        .start_analysis(request(21), fake_path().as_str(), Arc::clone(&sink))
         .expect("a newer search");
     wait_until(WAIT, "the newer search's lines", || {
         find(&updates, |u| u.id == started && !u.lines.is_empty())
@@ -152,7 +156,7 @@ async fn a_start_that_lands_after_its_stop_is_refused() {
     .await;
 
     let late = analysis
-        .start_analysis(request(20), &fake_path(), sink)
+        .start_analysis(request(20), fake_path().as_str(), sink)
         .expect_err("an older start");
     assert!(late.aborted);
     assert!(analysis.analysis_running());
@@ -162,7 +166,7 @@ async fn a_start_that_lands_after_its_stop_is_refused() {
     let unnumbered = analysis
         .start_analysis(
             json!({ "fen": ITALIAN, "lines": 1, "infinite": true }),
-            &fake_path(),
+            fake_path().as_str(),
             plain_sink,
         )
         .expect("an unnumbered search");
@@ -176,5 +180,85 @@ async fn a_start_that_lands_after_its_stop_is_refused() {
         find(&plain, |u| u.id == unnumbered && !u.lines.is_empty())
     })
     .await;
+    analysis.stop_analysis(true);
+}
+
+fn beside(second: &str) -> Configured {
+    Configured {
+        first: fake_path(),
+        second: second.to_string(),
+    }
+}
+
+#[tokio::test]
+async fn two_engines_search_one_position_at_the_same_time() {
+    let log = log_path("analysis-beside");
+    let (analysis, _) = analysis_with("search", &log);
+    let (updates, sink) = recorder();
+    let id = analysis
+        .start_analysis(
+            json!({ "fen": MATE_IN_ONE, "lines": 1, "infinite": true, "beside": true }),
+            beside(&fake_path()),
+            sink,
+        )
+        .expect("started");
+    for second in [false, true] {
+        let found = wait_until(WAIT, "a line from each engine", || {
+            find(&updates, |u| {
+                u.id == id && u.beside == second && !u.done && !u.lines.is_empty()
+            })
+        })
+        .await;
+        assert_eq!(found.fen, MATE_IN_ONE);
+    }
+    let threads: Vec<String> = received(&log)
+        .into_iter()
+        .filter(|line| line.contains("name Threads"))
+        .collect();
+    assert_eq!(
+        threads,
+        [
+            "setoption name Threads value 2",
+            "setoption name Threads value 2"
+        ],
+        "the budget of four is shared"
+    );
+    analysis.stop_analysis(false);
+    for second in [false, true] {
+        let ended = wait_until(WAIT, "each engine's last update", || {
+            find(&updates, |u| u.beside == second && u.done)
+        })
+        .await;
+        assert_eq!(ended.reason, Some(Reason::Interrupted));
+    }
+    analysis.stop_analysis(true);
+}
+
+#[tokio::test]
+async fn a_second_engine_that_is_gone_leaves_the_first_searching() {
+    let log = log_path("analysis-beside-gone");
+    let (analysis, _) = analysis_with("search", &log);
+    let (updates, sink) = recorder();
+    analysis
+        .start_analysis(
+            json!({ "fen": MATE_IN_ONE, "lines": 1, "infinite": true, "beside": true }),
+            beside("/nowhere/lc0"),
+            sink,
+        )
+        .expect("started");
+    let failed = wait_until(WAIT, "the second engine's failure", || {
+        find(&updates, |u| u.beside && u.done)
+    })
+    .await;
+    assert_eq!(failed.reason, Some(Reason::Failed));
+    assert_eq!(
+        failed.error,
+        Some(kchess_contracts::said::THE_SECOND_ENGINE_COULD_NOT_BE_FOUND)
+    );
+    wait_until(WAIT, "the first engine's line", || {
+        find(&updates, |u| !u.beside && !u.lines.is_empty())
+    })
+    .await;
+    assert!(find(&updates, |u| !u.beside && u.done).is_none());
     analysis.stop_analysis(true);
 }

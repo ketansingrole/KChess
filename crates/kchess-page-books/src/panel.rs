@@ -149,6 +149,7 @@ impl BooksPage {
         let lines = self.study.as_ref().filter(|_| active).map(|study| {
             crate::engine_view::engine_lines(
                 crate::engine_view::EngineLines {
+                    beside: false,
                     fen: &kchess_domain::rules::make_fen(study.position()),
                     variant: Variant::Standard,
                     orientation: study.orientation,

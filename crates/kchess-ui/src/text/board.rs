@@ -115,6 +115,8 @@ labels! {
     ZEN_MODE_2 = "board-zen-mode-2";
     BLINDFOLD_HIDE_THE_PIECES = "board-blindfold-hide-the-pieces";
     GAME_CANNOT_BE_REPLAYED = "board-game-cannot-be-replayed";
+    THE_PDF_COULD_NOT_BE_MADE = "board-the-pdf-could-not-be-made";
+    PDF_WITH_DIAGRAMS = "board-pdf-with-diagrams";
 }
 
 messages! {

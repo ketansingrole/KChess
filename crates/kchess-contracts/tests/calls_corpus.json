@@ -1835,6 +1835,128 @@
     }
   },
   {
+    "method": "gameDbOpeningTrends",
+    "args": [
+      "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3"
+    ],
+    "answer": {
+      "years": [
+        {
+          "year": 2001,
+          "tally": {
+            "white": 1,
+            "draws": 0,
+            "black": 0
+          }
+        },
+        {
+          "year": 2003,
+          "tally": {
+            "white": 2,
+            "draws": 0,
+            "black": 0
+          }
+        }
+      ],
+      "ratings": [
+        {
+          "from": 2400,
+          "to": 2599,
+          "tally": {
+            "white": 3,
+            "draws": 0,
+            "black": 0
+          }
+        }
+      ],
+      "first": [
+        {
+          "database": "club-0fa3de",
+          "game": {
+            "id": 1,
+            "white": "Ana",
+            "black": "Rival",
+            "whiteElo": 2500,
+            "blackElo": 2450,
+            "result": "1-0",
+            "date": "2001.05.01",
+            "plies": 16
+          }
+        },
+        {
+          "database": "club-0fa3de",
+          "game": {
+            "id": 2,
+            "white": "Ana",
+            "black": "Rival",
+            "whiteElo": 2500,
+            "blackElo": 2450,
+            "result": "1-0",
+            "date": "2003.05.01",
+            "plies": 12
+          }
+        },
+        {
+          "database": "club-0fa3de",
+          "game": {
+            "id": 3,
+            "white": "Eve",
+            "black": "Rival",
+            "whiteElo": 2500,
+            "blackElo": 2450,
+            "result": "1-0",
+            "date": "2003.05.01",
+            "plies": 12
+          }
+        }
+      ],
+      "followed": 3,
+      "plans": [
+        {
+          "side": "white",
+          "san": "Bc4",
+          "games": 2
+        },
+        {
+          "side": "white",
+          "san": "Bb3",
+          "games": 1
+        },
+        {
+          "side": "white",
+          "san": "Ba4",
+          "games": 1
+        },
+        {
+          "side": "white",
+          "san": "Bb5",
+          "games": 1
+        },
+        {
+          "side": "white",
+          "san": "Re1",
+          "games": 1
+        },
+        {
+          "side": "black",
+          "san": "Nf6",
+          "games": 3
+        },
+        {
+          "side": "black",
+          "san": "Bc5",
+          "games": 2
+        },
+        {
+          "side": "black",
+          "san": "Be7",
+          "games": 1
+        }
+      ],
+      "themes": []
+    }
+  },
+  {
     "method": "gameDbPlayer",
     "args": [
       "tata-3d6750",
@@ -2131,11 +2253,30 @@
     }
   },
   {
+    "method": "gameDbSimilar",
+    "args": [
+      "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3"
+    ],
+    "answer": []
+  },
+  {
     "method": "gameDbStatus",
     "args": [],
     "answer": {
       "databases": [],
       "busy": true
+    }
+  },
+  {
+    "method": "gameDbStyle",
+    "args": [
+      "club-0fa3de",
+      "Ana"
+    ],
+    "answer": {
+      "games": 2,
+      "compared": 1,
+      "traits": []
     }
   },
   {

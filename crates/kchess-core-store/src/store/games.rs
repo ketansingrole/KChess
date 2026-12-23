@@ -18,6 +18,7 @@ pub use accounts::{
 use kchess_contracts::check::{Username, check};
 use kchess_contracts::defaults::default_settings;
 use kchess_contracts::error::{CoreError, Result};
+use kchess_contracts::setting_key::SettingKey;
 use kchess_contracts::types::EngineLevel;
 use kchess_contracts::types::{
     Account, AppData, GameLibraryOverview, GamePage, GamePageQuery, GameRecord, LichessGame,
@@ -122,10 +123,15 @@ pub(super) fn to_sql(value: Option<&Value>) -> Result<SqlValue> {
 }
 
 fn default_settings_by_column() -> Map<String, Value> {
-    match serde_json::to_value(default_settings()) {
-        Ok(Value::Object(object)) => object,
-        _ => unreachable!("the settings serialize as an object"),
+    let Ok(Value::Object(mut columns)) = serde_json::to_value(default_settings()) else {
+        unreachable!("the settings serialize as an object")
+    };
+    for key in SettingKey::ALL {
+        columns
+            .entry(key.stored_name())
+            .or_insert_with(|| Value::String(String::new()));
     }
+    columns
 }
 
 fn stored_number(value: &Value) -> Option<f64> {
@@ -963,9 +969,12 @@ mod tests {
         fields.frontend.sound_volume = 0.25;
         fields.frontend.sound_theme = kchess_contracts::types::SoundTheme::Piano;
         fields.core.engine_levels = vec![EngineLevel::Gm];
-        let settings = Settings::new(fields).unwrap();
-        save_settings(&db, &settings).unwrap();
-        assert_eq!(get_settings(&db).unwrap(), settings);
+        for second_engine in ["/engines/second", ""] {
+            fields.core.second_engine_path = second_engine.into();
+            let settings = Settings::new(fields.clone()).unwrap();
+            save_settings(&db, &settings).unwrap();
+            assert_eq!(get_settings(&db).unwrap(), settings);
+        }
     }
 
     #[test]

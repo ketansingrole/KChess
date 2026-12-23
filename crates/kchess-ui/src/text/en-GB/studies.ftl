@@ -99,3 +99,6 @@ studies-studies-count =
         [one] { $count } study
        *[other] { $count } studies
     }
+studies-save-pdf = Save PDF…
+studies-pdf-saved = PDF saved
+studies-could-not-save-the-pdf = Could not save the PDF

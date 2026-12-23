@@ -140,10 +140,12 @@ fn a_moves_notes_and_annotation_are_kept(cx: &mut gpui_kit::TestAppContext) {
     });
 }
 
+mod deep_analysis;
 mod editing;
 mod import;
 mod lookups;
 mod opens;
+mod questions;
 mod reconnect;
 mod study;
 
