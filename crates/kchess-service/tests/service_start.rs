@@ -3,11 +3,10 @@
     reason = "tests write their fixtures as JSON"
 )]
 
-use std::path::Path;
 use std::time::Duration;
 
 use kchess_service::{Capability, Hello, Start, connect_or_start, discovery, protocol};
-use support::Cores;
+use support::{Cores, service_in};
 
 mod support;
 
@@ -25,8 +24,9 @@ async fn the_first_app_starts_the_service_and_the_second_reuses_it() {
     let _cores = Cores::of([profile.path()]);
     let earlier = runtime.path().join("core").join("1999.1.0");
     std::fs::create_dir_all(&earlier).expect("earlier release");
+    let programs = tempfile::tempdir().expect("programs");
     let start = Start {
-        binary: env!("CARGO_BIN_EXE_kchess-service").into(),
+        binary: service_in(programs.path()),
         config: kchess_core::Config::default(),
         runtime: Some(runtime.path().join("core")),
     };
@@ -35,11 +35,11 @@ async fn the_first_app_starts_the_service_and_the_second_reuses_it() {
         .expect("started");
     let info = discovery::read_info(profile.path()).expect("core.json");
     assert_ne!(info.pid, std::process::id(), "a process of its own");
-    let copied = runtime.path().join("core").join(protocol::release()).join(
-        Path::new(env!("CARGO_BIN_EXE_kchess-service"))
-            .file_name()
-            .expect("name"),
-    );
+    let copied = runtime
+        .path()
+        .join("core")
+        .join(protocol::release())
+        .join(start.binary.file_name().expect("name"));
     assert!(copied.exists(), "it runs from this release's copy");
     assert!(!earlier.exists(), "other releases' copies are removed");
 
@@ -69,8 +69,9 @@ async fn a_core_a_test_started_ends_with_the_test() {
     let profile = tempfile::tempdir().expect("profile");
     let runtime = tempfile::tempdir().expect("runtime");
     let cores = Cores::of([profile.path()]);
+    let programs = tempfile::tempdir().expect("programs");
     let start = Start {
-        binary: env!("CARGO_BIN_EXE_kchess-service").into(),
+        binary: service_in(programs.path()),
         config: kchess_core::Config::default(),
         runtime: Some(runtime.path().to_path_buf()),
     };

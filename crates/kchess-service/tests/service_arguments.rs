@@ -3,6 +3,10 @@ use kchess_service::protocol::StartReport;
 #[tokio::test]
 async fn a_service_started_with_wrong_arguments_says_why_as_it_stops() {
     let profile = tempfile::tempdir().expect("profile");
+    let programs = tempfile::tempdir().expect("programs");
+    let service =
+        kchess_testkit::build::own_copy("kchess-service", "kchess-service", programs.path())
+            .expect("the service builds");
     for (wrong, said) in [
         (["--config", "{"], "invalid --config"),
         (["--idle-ms", "soon"], "invalid --idle-ms"),
@@ -11,7 +15,7 @@ async fn a_service_started_with_wrong_arguments_says_why_as_it_stops() {
             "unknown or incomplete option --colour",
         ),
     ] {
-        let ran = tokio::process::Command::new(env!("CARGO_BIN_EXE_kchess-service"))
+        let ran = tokio::process::Command::new(&service)
             .arg("serve")
             .arg("--profile")
             .arg(profile.path())
@@ -29,7 +33,7 @@ async fn a_service_started_with_wrong_arguments_says_why_as_it_stops() {
             other => panic!("{wrong:?} reported {other:?} in {line:?}"),
         }
     }
-    let ran = tokio::process::Command::new(env!("CARGO_BIN_EXE_kchess-service"))
+    let ran = tokio::process::Command::new(&service)
         .arg("serve")
         .output()
         .await

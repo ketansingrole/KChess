@@ -4,6 +4,11 @@ use std::time::Duration;
 const STARTING_WITHIN: Duration = Duration::from_secs(30);
 const ENDING_WITHIN: Duration = Duration::from_secs(10);
 
+pub fn service_in(folder: &Path) -> PathBuf {
+    kchess_testkit::build::own_copy("kchess-service", "kchess-service", folder)
+        .expect("the service builds")
+}
+
 pub struct Cores(Vec<PathBuf>);
 
 impl Cores {

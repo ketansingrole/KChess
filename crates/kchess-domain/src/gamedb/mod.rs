@@ -10,6 +10,7 @@ use crate::rules;
 pub mod manoeuvre;
 pub mod names;
 mod notes;
+mod numbered;
 pub mod patterns;
 pub mod remarks;
 pub mod similar;
@@ -77,13 +78,7 @@ fn ordered_moves(pos: &VariantPosition) -> MoveList {
 }
 
 pub fn coded_move(pos: &VariantPosition, byte: u8) -> Option<Move> {
-    let mut moves = pos.legal_moves();
-    let index = usize::from(byte);
-    if index >= moves.len() {
-        return None;
-    }
-    moves.select_nth_unstable_by_key(index, order_key);
-    Some(moves[index])
+    numbered::numbered_move(pos, byte)
 }
 
 fn order_key(m: &Move) -> (u8, u8, u8) {

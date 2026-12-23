@@ -1,3 +1,4 @@
+use shakmaty::variant::VariantPosition;
 use shakmaty::{Bitboard, Board, Color, File, Position, Rank, Role, Square, attacks};
 
 use super::patterns::HOLD;
@@ -166,6 +167,38 @@ impl Theme {
     }
 }
 
+impl Theme {
+    pub fn held_in(
+        self,
+        start: &VariantPosition,
+        code: &[u8],
+        by: impl Fn(Color) -> bool,
+    ) -> Option<bool> {
+        let sides: Vec<Color> = Color::ALL.into_iter().filter(|color| by(*color)).collect();
+        let mut lasting = [0; 2];
+        let mut look = |board: &Board| {
+            for (color, lasting) in sides.iter().zip(&mut lasting) {
+                *lasting = if self.held_by(board, *color) {
+                    *lasting + 1
+                } else {
+                    0
+                };
+            }
+            lasting
+        };
+        let mut pos = start.clone();
+        let mut held = look(pos.board());
+        for &byte in code {
+            pos.play_unchecked(super::coded_move(&pos, byte)?);
+            held = look(pos.board());
+            if held.into_iter().any(|lasting| lasting >= HOLD) {
+                return Some(true);
+            }
+        }
+        Some(held.into_iter().any(|lasting| lasting > 0))
+    }
+}
+
 pub struct Held {
     themes: Vec<(Theme, Color)>,
     lasting: Vec<usize>,
@@ -228,6 +261,8 @@ pub fn themes_held<P: Position + Clone>(
 mod tests {
     use super::*;
     use crate::rules;
+    use kchess_testkit::random;
+    use shakmaty::variant::Variant;
 
     fn on(theme: Theme, fen: &str) -> [bool; 2] {
         let pos = rules::standard_from_fen(fen).unwrap();
@@ -334,5 +369,35 @@ mod tests {
         assert!(line(&["Rd7"]).contains(&seventh));
         assert!(!line(&["Rd7", "g6", "Rd1", "Kg7"]).contains(&seventh));
         assert!(line(&["Rd7", "g6", "Kf1", "Kg7", "Rd1"]).contains(&seventh));
+    }
+
+    #[test]
+    fn looking_for_one_theme_finds_what_listing_them_all_does() {
+        random::check(80, |rng| {
+            let start = rules::default_position(Variant::Chess);
+            let mut pos = start.clone();
+            let mut moves = Vec::new();
+            for _ in 0..rng.below(150) {
+                let Some(m) = rng.pick(&pos.legal_moves()).copied() else {
+                    break;
+                };
+                moves.push(m);
+                pos.play_unchecked(m);
+            }
+            let code = crate::gamedb::encode_line(&start, &moves).unwrap();
+            let held = themes_held(&start, &moves);
+            for theme in Theme::ALL {
+                for color in Color::ALL {
+                    assert_eq!(
+                        theme.held_in(&start, &code, |side| side == color),
+                        Some(held.contains(&(theme, color)))
+                    );
+                }
+                assert_eq!(
+                    theme.held_in(&start, &code, |_| true),
+                    Some(held.iter().any(|(one, _)| *one == theme))
+                );
+            }
+        });
     }
 }

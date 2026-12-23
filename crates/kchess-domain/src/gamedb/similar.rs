@@ -1,4 +1,4 @@
-use shakmaty::{Board, Color, Role, Square};
+use shakmaty::{Bitboard, Board, Color, Role, Square};
 
 const ROLES: [Role; 4] = [Role::Knight, Role::Bishop, Role::Rook, Role::Queen];
 const PIECES_APART: u32 = 2;
@@ -13,17 +13,24 @@ pub const LEAST_SIMILAR: u8 = 65;
 pub struct Likeness {
     facing: [Side; 2],
     pieces: usize,
+    officers: u32,
 }
 
 #[derive(Clone, Debug)]
 struct Side {
     board: Board,
     counts: [[u32; 4]; 2],
+    pawns_from: Vec<(Color, Bitboard)>,
 }
 
 fn counts(board: &Board) -> [[u32; 4]; 2] {
     [Color::White, Color::Black]
         .map(|color| ROLES.map(|role| board.by_piece(role.of(color)).count() as u32))
+}
+
+fn pieces(board: &Board) -> u32 {
+    let others = board.by_role(Role::Pawn) | board.by_role(Role::King);
+    (board.occupied() & !others).count() as u32
 }
 
 fn turned(board: &Board) -> Board {
@@ -34,6 +41,17 @@ fn turned(board: &Board) -> Board {
     turned
 }
 
+fn where_a_pawn_came_from(pawn: Square, color: Color) -> Bitboard {
+    Square::ALL
+        .into_iter()
+        .filter(|from| {
+            let climbed = i32::from(pawn.rank()) - i32::from(from.rank());
+            let climbed = if color.is_white() { climbed } else { -climbed };
+            climbed >= i32::from(pawn.file()).abs_diff(i32::from(from.file())) as i32
+        })
+        .collect()
+}
+
 fn nearness(from: Square, to: Square) -> f64 {
     1. - f64::from(from.distance(to).min(FAR)) / f64::from(FAR)
 }
@@ -42,6 +60,15 @@ impl Side {
     fn of(board: Board) -> Side {
         Side {
             counts: counts(&board),
+            pawns_from: Color::ALL
+                .into_iter()
+                .flat_map(|color| {
+                    board
+                        .by_piece(Role::Pawn.of(color))
+                        .into_iter()
+                        .map(move |pawn| (color, where_a_pawn_came_from(pawn, color)))
+                })
+                .collect(),
             board,
         }
     }
@@ -68,6 +95,20 @@ impl Side {
         } else {
             (shared as f64 / all as f64).powi(2)
         }
+    }
+
+    fn most_from_here(&self, board: &Board) -> f64 {
+        let reachable = self
+            .pawns_from
+            .iter()
+            .filter(|(color, from)| !(board.by_piece(Role::Pawn.of(*color)) & *from).is_empty())
+            .count();
+        let share = if self.pawns_from.is_empty() {
+            1.
+        } else {
+            reachable as f64 / self.pawns_from.len() as f64
+        };
+        PAWNS * share.powi(2) + MATERIAL + PLACES + KINGS
     }
 
     fn places(&self, board: &Board) -> f64 {
@@ -119,14 +160,17 @@ impl Likeness {
     pub fn to(board: &Board) -> Likeness {
         Likeness {
             pieces: board.occupied().count(),
+            officers: pieces(board),
             facing: [Side::of(board.clone()), Side::of(turned(board))],
         }
     }
 
-    pub fn still_possible(&self, board: &Board) -> bool {
-        let least: u32 = self.facing[0].counts.iter().flatten().sum();
-        let left: u32 = counts(board).iter().flatten().sum();
-        left + PIECES_APART >= least
+    pub fn still_possible(&self, over: u8, board: &Board) -> bool {
+        pieces(board) + PIECES_APART >= self.officers
+            && self
+                .facing
+                .iter()
+                .any(|side| side.most_from_here(board) > f64::from(over))
     }
 
     pub fn is_the_position(&self, board: &Board) -> bool {
@@ -135,6 +179,9 @@ impl Likeness {
     }
 
     pub fn better_than(&self, over: u8, board: &Board) -> Option<u8> {
+        if pieces(board).abs_diff(self.officers) > PIECES_APART {
+            return None;
+        }
         let theirs = counts(board);
         self.facing
             .iter()
@@ -147,7 +194,9 @@ impl Likeness {
 mod tests {
     use super::*;
     use crate::rules;
+    use kchess_testkit::random;
     use shakmaty::Position as _;
+    use shakmaty::variant::Variant;
 
     fn board(fen: &str) -> Board {
         rules::standard_from_fen(fen).unwrap().board().clone()
@@ -194,6 +243,32 @@ mod tests {
         let likeness = Likeness::to(&board(
             "r1bq1rk1/pp2bppp/2p2n2/3p4/3P4/2N1P3/PP2NPPP/R1BQKB1R w KQ - 0 1",
         ));
-        assert!(!likeness.still_possible(&board(LUCENA)));
+        assert!(!likeness.still_possible(LEAST_SIMILAR, &board(LUCENA)));
+    }
+
+    #[test]
+    fn a_game_is_left_only_when_nothing_later_in_it_is_nearer() {
+        random::check(80, |rng| {
+            let mut boards = vec![rules::default_position(Variant::Chess)];
+            while boards.len() < 90 {
+                let mut pos = boards[boards.len() - 1].clone();
+                let Some(m) = rng.pick(&pos.legal_moves()).copied() else {
+                    break;
+                };
+                pos.play_unchecked(m);
+                boards.push(pos);
+            }
+            let wanted = boards[rng.below(boards.len())].board().clone();
+            for likeness in [Likeness::to(&wanted), Likeness::to(&turned(&wanted))] {
+                let over = LEAST_SIMILAR + rng.below(30) as u8;
+                let left = boards
+                    .iter()
+                    .position(|pos| !likeness.still_possible(over, pos.board()))
+                    .unwrap_or(boards.len());
+                for pos in &boards[left..] {
+                    assert_eq!(likeness.better_than(over, pos.board()), None);
+                }
+            }
+        });
     }
 }
