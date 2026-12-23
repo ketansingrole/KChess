@@ -244,7 +244,7 @@ fn a_symbol_is_written_beside_the_mark_on_a_move(cx: &mut gpui_kit::TestAppConte
     board.load(GAME);
     let knight = path(&["e2e4", "e7e5", "g1f3"]);
     board.click(format!("tree-{knight}"));
-    board.click("tool-notes");
+    board.on_page(|page, window, cx| page.focus_notes(window, cx));
     board.click("glyph-1");
     board.click("more-symbols");
     board.click_label("±  White is better");

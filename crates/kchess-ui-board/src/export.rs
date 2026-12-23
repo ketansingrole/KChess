@@ -19,6 +19,7 @@ use kchess_ui::direction::h_flex;
 use kchess_ui::notice::Notice;
 
 use crate::game_image::{self, ImageOptions};
+use crate::game_pdf::{Chapter, Document};
 use kchess_ui::icon;
 
 pub fn save_text(
@@ -29,7 +30,7 @@ pub fn save_text(
     save_bytes(name, text.into_bytes(), cx)
 }
 
-pub(crate) fn save_bytes(
+pub fn save_bytes(
     name: &str,
     data: Vec<u8>,
     cx: &mut App,
@@ -131,6 +132,7 @@ enum Kind {
     Gif,
     Png,
     Pgn,
+    Pdf,
 }
 
 impl Kind {
@@ -139,6 +141,7 @@ impl Kind {
             Kind::Gif => "gif",
             Kind::Png => "png",
             Kind::Pgn => "pgn",
+            Kind::Pdf => "pdf",
         }
     }
 }
@@ -335,6 +338,17 @@ impl Exporter {
                         game_image::position_png(&options, game.ply.unwrap_or(game.moves.len()))
                     }
                 },
+                Kind::Pdf => game_pgn(&game)
+                    .ok_or_else(|| text::board::THAT_GAME_CANNOT_BE_REPLAYED.to_string())
+                    .and_then(|pgn| {
+                        Document {
+                            title: format!("{} – {}", game.white, game.black),
+                            on_the_first_page: false,
+                            chapters: vec![Chapter { name: None, pgn }],
+                            orientation: game.orientation,
+                        }
+                        .pdf()
+                    }),
                 Kind::Pgn => game_pgn(&game)
                     .map(String::into_bytes)
                     .ok_or_else(|| text::board::THAT_GAME_CANNOT_BE_REPLAYED.to_string()),
@@ -470,6 +484,11 @@ pub fn export_menu(
                         Kind::Png,
                     ))
                     .item(item(text::board::PGN_FILE, icon("file-text"), Kind::Pgn))
+                    .item(item(
+                        text::board::PDF_WITH_DIAGRAMS,
+                        icon("book-open"),
+                        Kind::Pdf,
+                    ))
                     .when(copy, |menu| {
                         menu.separator()
                             .item(

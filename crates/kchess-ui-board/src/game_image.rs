@@ -104,13 +104,17 @@ fn escape(text: &str) -> String {
         .collect()
 }
 
-fn rasterize(svg: &[u8], width: u32, height: u32) -> Result<Pixmap, String> {
+pub(crate) fn svg_tree(svg: &[u8]) -> Result<usvg::Tree, String> {
     let resolvers = usvg::Resolvers {
         font: &*SYSTEM_FONTS,
         ..usvg::Resolvers::default()
     };
-    let tree = usvg::Tree::from_data(svg, &usvg::Options::default(), &resolvers)
-        .map_err(|cause| cause.to_string())?;
+    usvg::Tree::from_data(svg, &usvg::Options::default(), &resolvers)
+        .map_err(|cause| cause.to_string())
+}
+
+fn rasterize(svg: &[u8], width: u32, height: u32) -> Result<Pixmap, String> {
+    let tree = svg_tree(svg)?;
     let mut pixmap =
         Pixmap::new(width, height).ok_or(text::board::THE_IMAGE_COULD_NOT_BE_MADE.as_str())?;
     let scale = tree.size();

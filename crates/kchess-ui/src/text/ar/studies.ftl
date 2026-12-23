@@ -92,3 +92,6 @@ studies-studies-count =
         [few] { $count } دراسات
        *[other] { $count } دراسة
     }
+studies-save-pdf = احفظ PDF…
+studies-pdf-saved = حُفظ ملف PDF
+studies-could-not-save-the-pdf = تعذّر حفظ ملف PDF

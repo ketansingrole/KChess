@@ -237,16 +237,15 @@ impl AnalysisPage {
                     .accessibility_label(text::analysis::STOP_THE_QUESTIONS)
                     .on_click(cx.listener(|this, _, _, cx| this.stop_quiz(cx))),
             );
+        let points = text::analysis::points_of(quiz.earned, quiz.possible());
         let body = match quiz.current() {
             Some((_, question)) if !done => self.quiz_ongoing(quiz, question, palette, cx),
             _ => vec![
-                status_line(
-                    text::analysis::points_of(quiz.earned, quiz.possible()).into_any_element(),
-                    palette.text,
-                )
-                .id("quiz-points")
-                .test_support()
-                .into_any_element(),
+                status_line(points.clone().into_any_element(), palette.text)
+                    .id("quiz-points")
+                    .test_support()
+                    .aria_label(points)
+                    .into_any_element(),
                 h_flex()
                     .gap(space::S)
                     .child(
@@ -287,9 +286,10 @@ impl AnalysisPage {
             question.text.clone()
         };
         let mut lines = vec![
-            status_line(asked.into_any_element(), palette.text)
+            status_line(asked.clone().into_any_element(), palette.text)
                 .id("quiz-question")
                 .test_support()
+                .aria_label(asked)
                 .into_any_element(),
         ];
         let said = match quiz.status {

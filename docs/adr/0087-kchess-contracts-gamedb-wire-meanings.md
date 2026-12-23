@@ -74,6 +74,13 @@ What absence or a flag means
 - `GameDbRepertoireGap.won`, `drawn` and `lost` count the gap's games from the repertoire's side,
   also for `gameDbRepertoirePlayer`: a player checked with the other side scored `lost` plus half
   of `drawn`.
+- `GameDbQuery.manoeuvre` names one piece's squares in order (`Nf3-d2-f1`), for either colour;
+  `annotator` and `comment` match whatever their case, `comment` the words together as written.
+- `GameDbSimilarGame.ply` is the ply at which the game came closest, `fen` the position there, and
+  `percent` how alike it is, 100 for the same men on the same squares.
+- `GameDbTrait.usual_share` is the share of other players' sides that had the theme, from 0 to 1;
+  `over_usual` is in points a game ([0948](0948-similar-games-and-playing-style.md)), and both mean
+  nothing when `GameDbStyle.compared` is 0.
 - `GameDbQuery.side` absent means either; `GameDbQuery` filters all must match.
 - `YourEndgames.tables` false means the tablebases are missing and nothing can be found.
 

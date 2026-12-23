@@ -299,6 +299,7 @@ impl AnalysisPage {
                                 div()
                                     .id("deep-analysis-status")
                                     .test_support()
+                                    .aria_label(status.clone())
                                     .text_size(font::CAPTION)
                                     .text_color(palette.text_muted)
                                     .font_features(widgets::tabular())
@@ -403,6 +404,10 @@ impl Render for DeepDialog {
         let palette = *cx.global::<Palette>();
         let (reach, seconds) = self.chosen(cx);
         let positions = reach.most_positions();
+        let estimate = text::analysis::at_most_positions(
+            positions,
+            time_said(positions as u64 * u64::from(seconds)),
+        );
         let row = |label: text::Message, pick: &Pick| {
             crate::widgets::setting_row(
                 div().flex_1().child(label),
@@ -417,15 +422,10 @@ impl Render for DeepDialog {
             .child(row(text::analysis::MOVES_TO_COMPARE, &self.width))
             .child(row(text::analysis::LENGTH_OF_THE_LINES, &self.length))
             .child(
-                widgets::caption(
-                    text::analysis::at_most_positions(
-                        positions,
-                        time_said(positions as u64 * u64::from(seconds)),
-                    ),
-                    &palette,
-                )
-                .id("deep-analysis-estimate")
-                .test_support(),
+                widgets::caption(estimate.clone(), &palette)
+                    .id("deep-analysis-estimate")
+                    .test_support()
+                    .aria_label(estimate),
             )
             .child(widgets::dialog_footer(
                 None,

@@ -19,6 +19,11 @@ every game.
   rows through every move from the position and every move the main lines meet, highest rated
   first, each database's game once, and lists five (`BEST`). The strongest game of all is always
   among them, without replaying the position's games.
+- **Trends.** `gameDbOpeningTrends` is a call of its own, since it does replay games: the years,
+  the results in five bands of the players' average rating and the three earliest dated games come
+  from every game that reached the position, and the piece moves and themes from its 4,000
+  strongest games (`FOLLOWED`), each followed for 24 plies (`PLIES_FOLLOWED`). The page asks for
+  it once the report shows that games reached the position.
 - A position that is not standard chess has an empty report.
 
 ## Consequences
@@ -29,4 +34,5 @@ games, which is slow on a large database near the start.
 ## Where
 - `crates/kchess-core-gamedb/src/gamedb/opening.rs`: `report`, `moves_at`, `games_to_follow`,
   `LINES`, `PLIES`, `BEST`, `FOLLOWED_SHARE_OF_LINE`, `FOLLOWED_MIN_GAMES`
+- `crates/kchess-core-gamedb/src/gamedb/trends.rs`: `trends`, `FOLLOWED`, `PLIES_FOLLOWED`
 - `crates/kchess-core-gamedb/src/gamedb/explore.rs`: `moves_from`

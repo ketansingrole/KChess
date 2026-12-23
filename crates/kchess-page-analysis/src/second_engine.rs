@@ -66,6 +66,7 @@ impl AnalysisPage {
             Some(error) => text::said(error),
             None => search_status(threat, update, infinite),
         };
+        let score = format_eval(lines.first());
         let page = cx.entity().downgrade();
         let failed = beside.error.is_some();
         let head = h_flex()
@@ -82,6 +83,7 @@ impl AnalysisPage {
                 div()
                     .id("second-engine-status")
                     .test_support()
+                    .aria_label(status.clone())
                     .flex_1()
                     .min_w_0()
                     .truncate()
@@ -98,10 +100,11 @@ impl AnalysisPage {
                 div()
                     .id("second-engine-score")
                     .test_support()
+                    .aria_label(score.clone())
                     .flex_none()
                     .font_weight(FontWeight::MEDIUM)
                     .font_features(widgets::tabular())
-                    .child(format_eval(lines.first())),
+                    .child(score),
             );
         let shown = (!failed).then(|| {
             crate::engine_view::engine_lines(

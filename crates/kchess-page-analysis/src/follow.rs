@@ -85,6 +85,7 @@ impl AnalysisPage {
         vec![
             cx.subscribe(&settings, |this, _, _: &SettingsChanged, cx| {
                 this.ask_cloud(cx);
+                this.analyse(cx);
                 this.redraw(cx);
             }),
             cx.observe(&crate::lichess_engines::handle(cx), |this, _, cx| {

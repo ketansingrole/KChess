@@ -59,7 +59,7 @@ Board and play
 default, as the other alerts are.
 
 Settings added after the first set are optional on the wire. A frontend that does not send one
-keeps its default: `confirmCorrespondence`, `showTrayIcon`, `updateShowNotes`, `highlightMoves`
+keeps its default: `secondEnginePath` is empty, which means no second engine; `confirmCorrespondence`, `showTrayIcon`, `updateShowNotes`, `highlightMoves`
 and `notifyFollowing` default to on; `figurineNotation`, `openAtLogin`, `premoveQueue`,
 `reduceMotion` and `confirmEveryMove` default to off; and `closeAction` defaults to `default`. A
 newer setting must be optional in the same way, so an older frontend's save is still accepted.

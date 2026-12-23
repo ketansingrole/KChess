@@ -301,7 +301,7 @@ fn the_opening_report_follows_the_opening_through_the_years(cx: &mut gpui_kit::T
         Some("2,600 and over: 12 games")
     );
     let plan = board.label(("opening-white-plan", 0usize));
-    assert_eq!(plan.as_deref(), Some("Nf3 in 75% of the games"));
+    assert_eq!(plan.as_deref(), Some("Nf3, in 75% of the games"));
     assert!(
         board.shows(("opening-theme", 0usize)),
         "{:?}",

@@ -16,6 +16,11 @@ engine in its own units and keys.
   to move (ADR 0105).
 - `AnalysisRequestFields::root_fen` with `moves` gives the history: the moves played from the
   root must reach `fen`, so the engine counts repetitions.
+- `AnalysisRequestFields::beside` asks the second engine the settings name
+  (`CoreSettingsFields::second_engine_path`) to search the position too. Its reports carry
+  `AnalysisUpdate::beside` and the request's client, and each engine says for itself when it is
+  done or has failed. Without a second engine, for a variant or for a Lichess engine, the request
+  is an ordinary one.
 - `EngineStatus::path` is empty when the bundled engine is the one in use (`bundled`), and
   `identity` (which changes when the executable's file changes) is set only on a ready engine.
   `EngineManaged::version` is the release tag recorded at download (such as `sf_17.1`), and
@@ -30,6 +35,6 @@ A frontend that shows a score from `EngineLine` must turn it to the side it show
 any of these meanings changes every frontend without changing the wire schema.
 
 ## Where
-- `crates/kchess-contracts/src/types/engine.rs`: `EngineLine`, `BestLine`, `AnalysisRequestFields`, `EngineStatus`, `EngineManaged`, `LichessEngine`
+- `crates/kchess-contracts/src/types/engine.rs`: `EngineLine`, `BestLine`, `AnalysisRequestFields`, `AnalysisUpdate`, `EngineStatus`, `EngineManaged`, `LichessEngine`
 - `crates/kchess-core-engine/src/engine/status.rs`
 - `crates/kchess-core/src/facade/engine.rs`

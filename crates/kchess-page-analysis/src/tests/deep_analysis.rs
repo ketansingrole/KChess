@@ -95,7 +95,7 @@ fn a_live_game_pauses_it_and_stopping_keeps_what_was_found(cx: &mut gpui_kit::Te
         Some(AnalysisReason::Completed),
     );
     let searches = board.script.count::<calls::StartAnalysis>();
-    board.pause(Some(Pause::Playing));
+    board.pause(Some(Pause::Unverified));
     assert_eq!(
         board.label("deep-analysis-status").as_deref(),
         Some("Paused")

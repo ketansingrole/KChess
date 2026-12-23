@@ -143,3 +143,5 @@ board-moves-count =
        *[other] { $count } Züge
     }
 board-game-cannot-be-replayed = Diese Partie kann nicht nachgespielt werden
+board-the-pdf-could-not-be-made = Das PDF konnte nicht erstellt werden
+board-pdf-with-diagrams = PDF mit Diagrammen
