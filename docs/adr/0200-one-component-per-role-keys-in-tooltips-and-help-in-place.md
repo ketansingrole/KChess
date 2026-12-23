@@ -26,7 +26,8 @@ The [design guidelines scorecard](../design-guidelines-scorecard.md) scored cons
 holds the large size to it. `widgets::spinner` takes a `SpinnerSize` (beside a caption, beside
 text, a page's wait), as the HIG's progress indicators come in small, regular and large.
 Every wait turns: the loader icon is drawn only by `widgets::spinner`, and a "Loading…" is
-`widgets::loading`, which carries a spinner, never a plain hint; the Lichess seek card once showed
+`widgets::loading`, which carries a spinner, never a plain hint. The window turns the icon as it
+presents, without drawing the page again (`vendor/gpui-component/KCHESS-PATCH.md`); the Lichess seek card once showed
 a loader that never moved.
 `space::CARD_GAP` separates cards in a grid. The top bar has one breakpoint
 (`shell::top_bar_roomy`), and a page lays out by its size class ([0081](0081-window-minimum-follows-interface-size.md)).
