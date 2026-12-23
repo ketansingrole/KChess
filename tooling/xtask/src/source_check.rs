@@ -110,6 +110,7 @@ fn check_of(source: &Source) -> Option<Check> {
         url if url == sources::TCEC.url => |fetch, _| tcec(fetch),
         url if url == sources::STOCKFISH.url => |fetch, _| stockfish(fetch),
         url if url == sources::VOSK_MODEL.url => |fetch, _| vosk_model(fetch),
+        url if url == sources::HUMAN_MODEL.url => |fetch, _| human_model(fetch),
         url if url == sources::SYZYGY.url => |fetch, known| syzygy(fetch, known.tables),
         url if url == sources::CHESSCOM.url => |fetch, _| chesscom_games(fetch),
         _ => return None,
@@ -294,11 +295,21 @@ fn vosk_model(fetch: &mut Fetch) -> Found {
     let url = sources::VOSK_MODEL.url;
     let answer = fetch(&Request::head(url, 4))?;
     magic(&answer, is_zip, "a zip", url)?;
-    if answer.total == Some(VOSK_MODEL_BYTES) {
-        Ok(format!("{VOSK_MODEL_BYTES} bytes"))
+    pinned_size(&answer, VOSK_MODEL_BYTES, url)
+}
+
+fn human_model(fetch: &mut Fetch) -> Found {
+    let url = sources::HUMAN_MODEL.url;
+    let answer = fetch(&Request::head(url, 4))?;
+    pinned_size(&answer, kchess_upstream::human_model::BYTES, url)
+}
+
+fn pinned_size(answer: &Answer, bytes: u64, url: &str) -> Found {
+    if answer.total == Some(bytes) {
+        Ok(format!("{bytes} bytes"))
     } else {
         Err(format!(
-            "{url} is {} bytes, not the pinned model's {VOSK_MODEL_BYTES}",
+            "{url} is {} bytes, not the pinned model's {bytes}",
             answer
                 .total
                 .map_or("an unknown number of".into(), |t| t.to_string())

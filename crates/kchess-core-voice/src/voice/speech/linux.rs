@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use kchess_contracts::types::SpeechRate;
+use kchess_contracts::types::{SpeechLanguage, SpeechRate};
 use kchess_contracts::voice::Speech;
 use tokio::process::Command;
 
@@ -20,6 +20,13 @@ pub(super) async fn speak(words: &str, manner: Manner) -> Speech {
     }
 }
 
+fn spoken(language: SpeechLanguage) -> &'static str {
+    match language {
+        SpeechLanguage::Portuguese => "pt-br",
+        other => other.as_str(),
+    }
+}
+
 fn espeak(words: &str, manner: Manner, recording: &Path) -> Command {
     let words_a_minute = match manner.rate {
         SpeechRate::Slow => "130",
@@ -28,7 +35,7 @@ fn espeak(words: &str, manner: Manner, recording: &Path) -> Command {
     };
     let mut command = Command::new("espeak-ng");
     command
-        .args(["-v", manner.language.as_str(), "-s", words_a_minute, "-w"])
+        .args(["-v", spoken(manner.language), "-s", words_a_minute, "-w"])
         .arg(recording)
         .arg(words);
     command
@@ -43,7 +50,7 @@ fn speech_service(words: &str, manner: Manner) -> Command {
     let mut command = Command::new("spd-say");
     command
         .args(["--wait", "--application-name", "kchess"])
-        .args(["--language", manner.language.as_str(), "--rate", rate])
+        .args(["--language", spoken(manner.language), "--rate", rate])
         .arg(words);
     command
 }
@@ -51,7 +58,6 @@ fn speech_service(words: &str, manner: Manner) -> Command {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kchess_contracts::types::SpeechLanguage;
 
     fn arguments(command: &Command) -> Vec<String> {
         command
@@ -85,5 +91,20 @@ mod tests {
                 "Springer F 3"
             ]
         );
+    }
+
+    #[test]
+    fn portuguese_is_spoken_as_in_brazil() {
+        let manner = Manner {
+            language: SpeechLanguage::Portuguese,
+            rate: SpeechRate::Normal,
+            systems_language: false,
+        };
+        for command in [
+            espeak("Xeque", manner, Path::new("/tmp/a.wav")),
+            speech_service("Xeque", manner),
+        ] {
+            assert!(arguments(&command).contains(&"pt-br".to_string()));
+        }
     }
 }

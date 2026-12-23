@@ -47,6 +47,11 @@ fn spoken_language(language: Language) -> SpeechLanguage {
         }
         Language::German => SpeechLanguage::German,
         Language::Arabic => SpeechLanguage::Arabic,
+        Language::Spanish => SpeechLanguage::Spanish,
+        Language::French => SpeechLanguage::French,
+        Language::Portuguese => SpeechLanguage::Portuguese,
+        Language::Russian => SpeechLanguage::Russian,
+        Language::Hindi => SpeechLanguage::Hindi,
     }
 }
 

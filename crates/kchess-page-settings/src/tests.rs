@@ -68,6 +68,14 @@ fn tablebases(bytes: u64) -> TablebaseStatus {
     }
 }
 
+fn human_model(installed: bool) -> kchess_contracts::types::HumanModelStatus {
+    kchess_contracts::types::HumanModelStatus {
+        installed,
+        bytes: 20_968_519,
+        busy: false,
+    }
+}
+
 fn voice_model(installed: bool) -> kchess_contracts::voice::Status {
     kchess_contracts::voice::Status {
         installed,
@@ -84,6 +92,7 @@ fn script_core(script: &Script) {
         .answer::<calls::ProfileSize>(1024 * 1024)
         .answer::<calls::LeftoverSize>(0)
         .answer::<calls::TablebaseStatus>(tablebases(0))
+        .answer::<calls::HumanModelStatus>(human_model(false))
         .answer::<calls::VoiceModelStatus>(voice_model(false))
         .answer::<calls::VoiceHistory>(Vec::new())
         .answer::<calls::AiStatus>(Default::default())

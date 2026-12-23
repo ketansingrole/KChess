@@ -348,7 +348,9 @@ impl SettingsPage {
             .row(
                 text::settings::LANGUAGE,
                 None,
-                language_choice(cx, palette),
+                widgets::setting_field(
+                    Select::new(&self.language).accessibility_label(text::settings::LANGUAGE),
+                ),
                 None,
                 palette,
             )
@@ -479,36 +481,4 @@ impl SettingsPage {
             )
             .card(palette)
     }
-}
-
-fn language_choice(cx: &App, palette: &Palette) -> impl IntoElement {
-    let choices: Vec<Option<text::Language>> = std::iter::once(None)
-        .chain(text::Language::CHOOSABLE.map(Some))
-        .collect();
-    let chosen = kchess_ui_app::interface_language::chosen(cx);
-    let selected = choices
-        .iter()
-        .position(|choice| *choice == chosen)
-        .unwrap_or(0);
-    let labels = choices
-        .iter()
-        .map(|choice| {
-            let label = choice.map_or_else(
-                || SharedString::from(text::settings::SYSTEM),
-                |language| SharedString::from(language.own_name()),
-            );
-            (None, label)
-        })
-        .collect();
-    widgets::setting_pills(
-        "interface-language",
-        labels,
-        selected,
-        move |index, _, cx| {
-            if let Some(&choice) = choices.get(index) {
-                kchess_ui_app::interface_language::choose(choice, cx);
-            }
-        },
-        palette,
-    )
 }

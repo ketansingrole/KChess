@@ -23,6 +23,7 @@ const STAMPED_NUMBERS: &[&str] = &[
     "dbBytes",
     "bytes",
     "due",
+    "reviewed",
 ];
 
 fn unstamped(answer: Value, ids: &mut HashMap<String, String>) -> Value {

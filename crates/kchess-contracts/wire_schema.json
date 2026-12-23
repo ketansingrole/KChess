@@ -2416,6 +2416,59 @@
         }
       }
     },
+    "humanChances": {
+      "params": [
+        {
+          "name": "fen",
+          "optional": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "rating",
+          "optional": false,
+          "schema": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          }
+        }
+      ],
+      "answer": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "$ref": "#/$defs/HumanChance"
+        }
+      }
+    },
+    "humanModelCancel": {
+      "params": [],
+      "answer": {
+        "type": "null"
+      }
+    },
+    "humanModelDelete": {
+      "params": [],
+      "answer": {
+        "$ref": "#/$defs/HumanModelStatus"
+      }
+    },
+    "humanModelInstall": {
+      "params": [],
+      "answer": {
+        "$ref": "#/$defs/HumanModelStatus"
+      }
+    },
+    "humanModelStatus": {
+      "params": [],
+      "answer": {
+        "$ref": "#/$defs/HumanModelStatus"
+      }
+    },
     "humanMove": {
       "params": [
         {
@@ -7856,11 +7909,10 @@
     "Card": {
       "type": "object",
       "properties": {
-        "interval": {
-          "type": "number",
-          "format": "double"
+        "memory": {
+          "$ref": "#/$defs/Memory"
         },
-        "ease": {
+        "reviewed": {
           "type": "number",
           "format": "double"
         },
@@ -7880,8 +7932,8 @@
         }
       },
       "required": [
-        "interval",
-        "ease",
+        "memory",
+        "reviewed",
         "due",
         "reps",
         "lapses"
@@ -10703,7 +10755,8 @@
       "enum": [
         "newest",
         "oldest",
-        "rating"
+        "rating",
+        "interest"
       ]
     },
     "GameDbStatus": {
@@ -11611,6 +11664,47 @@
         "kind"
       ]
     },
+    "HumanChance": {
+      "type": "object",
+      "properties": {
+        "uci": {
+          "type": "string"
+        },
+        "san": {
+          "type": "string"
+        },
+        "share": {
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "uci",
+        "san",
+        "share"
+      ]
+    },
+    "HumanModelStatus": {
+      "type": "object",
+      "properties": {
+        "installed": {
+          "type": "boolean"
+        },
+        "bytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "busy": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "installed",
+        "bytes",
+        "busy"
+      ]
+    },
     "Identity": {
       "type": "object",
       "properties": {
@@ -11990,7 +12084,8 @@
         "gameDownload",
         "review",
         "accountSync",
-        "voiceModel"
+        "voiceModel",
+        "humanModelDownload"
       ]
     },
     "JobOwner": {
@@ -13209,6 +13304,23 @@
         }
       }
     },
+    "Memory": {
+      "type": "object",
+      "properties": {
+        "stability": {
+          "type": "number",
+          "format": "double"
+        },
+        "difficulty": {
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "stability",
+        "difficulty"
+      ]
+    },
     "MessageSent": {
       "type": "object",
       "properties": {
@@ -13226,10 +13338,14 @@
         "hanging",
         "allowedFork",
         "allowedPin",
+        "allowedSkewer",
+        "allowedDiscovery",
         "allowedMate",
         "missedCapture",
         "missedFork",
         "missedPin",
+        "missedSkewer",
+        "missedDiscovery",
         "missedMate"
       ]
     },
@@ -15067,7 +15183,8 @@
         "viewPreferences",
         "broadcasts",
         "notifications",
-        "tablebases"
+        "tablebases",
+        "humanModel"
       ]
     },
     "ProfileChange": {
@@ -17299,7 +17416,12 @@
       "enum": [
         "en",
         "de",
-        "ar"
+        "ar",
+        "es",
+        "fr",
+        "pt",
+        "ru",
+        "hi"
       ]
     },
     "SpeechRate": {

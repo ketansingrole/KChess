@@ -1,0 +1,116 @@
+# Português (Brasil). Rascunho feito por máquina, aguardando revisão de falantes nativos.
+# Portuguese (Brazil), machine-drafted: a draft awaiting native review.
+
+players-clear = Limpar
+players-clear-recent-players = Limpar jogadores recentes
+players-recent = Recentes
+players-synced = Sincronizados
+players-look-up = Procurar
+players-leaderboard = Classificação
+players-follow-player = Seguir jogador
+players-challenge = Desafiar
+players-message = Mensagem
+players-unblock = Desbloquear
+players-block = Bloquear
+players-more-actions = Mais ações
+players-you-over-games = Você (@{ $me }) { $me2 } – { $username } { $username2 } em { $games } partidas
+players-today = {" "}· hoje { $me } – { $username }
+players-games-joined = { $f64 } partidas · entrou { $f642 }
+players-seen = {" "}· visto { $f64 }
+players-playing = Jogando
+players-online = Online
+players-blocked-by = Bloqueado por @{ $me }
+players-could-not-load = Não foi possível carregar { $join }
+players-or = {" "}ou{" "}
+players-record = Retrospecto
+players-rating-speed = Ritmo do rating
+players-rank = posição #{ $rank }
+players-better-than-of-players = melhor que { $percentile }% dos jogadores
+players-loading = Carregando…
+players-results = Resultados
+players-best-rated-wins = Melhores vitórias
+players-none-yet = Nenhuma ainda
+players-worst-rated-losses = Piores derrotas
+players-none = Nenhuma
+players-leaderboard-titles = Títulos da classificação
+players-leaderboard-speed = Ritmo da classificação
+players-no-titled-players-in-this-leaderboard = Nenhum titulado nesta classificação
+players-show-all-players = Mostrar todos
+players-lichess-isnt-sending-this-players-activity = O Lichess não está enviando a atividade deste jogador
+players-no-recent-activity = Sem atividade recente
+players-lichess-isnt-sending-this-players-games = O Lichess não está enviando as partidas deste jogador agora
+players-now = { $current } agora · { $word } { $best }
+players-rated = { $all } · { $rated } ranqueadas
+players-opponents-average = Média dos adversários
+players-time-played = Tempo jogado
+players-tournament-games = Partidas de torneio
+players-berserked = { $tour } · { $berserk } com berserk
+players-highest = Máximo
+players-lowest = Mínimo
+players-winning-streak = Sequência de vitórias
+players-losing-streak = Sequência de derrotas
+players-rating-change-over-the-last-12 = Mudança de rating nas últimas 12 partidas
+players-no-in-this-leaderboard-2 = Nenhum { $title } nesta classificação
+
+players-lichess-username = Usuário do Lichess
+players-chess-com-username = Usuário do Chess.com
+players-enter-a-chess-com-username = Digite um usuário do Chess.com
+players-games = { $f64 } partidas
+players-joined = {" "}· entrou { $f64 }
+players-best = {" "}· melhor { $best }
+players-no-rated-games-yet = Nenhuma partida ranqueada ainda
+players-best-2 = Melhor
+players-last-rated-game = Última ranqueada
+
+players-standard = Padrão
+players-fide-player = Jogador FIDE
+players-lichess-isnt-sending-this-players-fide = O Lichess não está enviando os ratings FIDE deste jogador agora
+players-born = nascido em { $year }
+players-fide-id = ID FIDE { $id }
+players-inactive = Inativo
+
+players-min = { $round } min
+players-built-from-the-last-200-rated = Feito com as últimas 200 partidas ranqueadas
+players-all-categories = Todas as categorias
+players-enter-a-lichess-username = Digite um usuário do Lichess
+players-lichess-usernames-are-230-letters-digits = Usuários do Lichess têm de 2 a 30 letras, dígitos, - ou _
+players-block-2 = Bloquear { $name }?
+players-stops-seeing-their-messages-challenges-and = @{ $account } deixa de ver mensagens, desafios e chat dele no Lichess.
+players-online-status = status online
+players-your-record = seu retrospecto
+players-lichess-isnt-sending-this-players-rating = O Lichess não está enviando o histórico de rating deste jogador agora
+players-all-players = Todos os jogadores
+players-titled = Titulados ({ $titled })
+players-message-3 = Mensagem para { $username }
+players-titled-2 = Titulados ({ $titled })
+
+players-write-a-message = Escreva uma mensagem
+players-message-sent-to = Mensagem enviada a { $username }
+players-sent-from-as-a-lichess-private = Enviada por @{ $account } como mensagem privada do Lichess
+players-connect-again-to-allow-sending-messages = Conecte @{ $account } de novo para permitir enviar mensagens
+players-send = Enviar
+
+players-add-note = Adicionar nota
+players-notes = Notas
+players-connect-again-to-allow-notes = Conecte @{ $account } de novo para permitir notas
+players-only-you-see-notes = Só você vê as notas
+players-a-note-about = Uma nota sobre @{ $username }
+players-note = Nota
+players-save = Salvar
+
+players-all = Tudo
+players-not-enough-rated-games-in-this = Partidas ranqueadas insuficientes no período
+players-no-fide-ratings-yet = Sem ratings FIDE ainda
+players-not-enough-ratings-in-this-range = Ratings insuficientes no período
+players-rating-history = Histórico de rating: { $join }
+players-hide = Ocultar
+players-rating-history-2 = Histórico de rating
+players-pick-a-speed-to-show = Escolha um ritmo para exibir
+
+players-played = Jogados
+players-organised = Organizados
+players-lichess-isnt-sending-this-players-tournaments = O Lichess não está enviando os torneios deste jogador agora
+players-no-tournaments-played-yet = Nenhum torneio jogado ainda
+players-no-tournaments-organised-yet = Nenhum torneio organizado ainda
+players-rated-as = { $label } { $rating }
+players-unrated = { $label } sem rating

@@ -38,6 +38,7 @@ mod gamedb_player;
 mod gamedb_tcec;
 mod gamedb_tidy;
 mod gamedb_tournament;
+mod human_model;
 mod jobs;
 mod lichess_bulk_pairing;
 mod lichess_external_engine;

@@ -77,6 +77,7 @@ database-both-2700 = Beide 2700+
 database-newest-first = Neueste zuerst
 database-oldest-first = Älteste zuerst
 database-best-rated-first = Höchste Wertung zuerst
+database-most-exciting-first = Spannendste zuerst
 database-all-2 = Alle
 database-white-won = Weiß gewann
 database-draws = Remis

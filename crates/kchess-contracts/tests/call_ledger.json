@@ -947,6 +947,49 @@
       "events": [],
       "replaySafe": true
     },
+    "humanChances": {
+      "authority": "engine",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "humanModelCancel": {
+      "authority": "core",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "jobs:revised"
+      ],
+      "replaySafe": true,
+      "note": "the revision comes from the running install this stops, not from the cancel call itself"
+    },
+    "humanModelDelete": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "humanModelInstall": {
+      "authority": "network",
+      "effect": "command",
+      "lifetime": "streams",
+      "events": [
+        "jobs:revised",
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "humanModelStatus": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
     "humanMove": {
       "authority": "engine",
       "effect": "query",

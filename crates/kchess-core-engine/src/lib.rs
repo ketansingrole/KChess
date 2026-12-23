@@ -18,3 +18,4 @@ pub(crate) use kchess_core_base::{
 pub(crate) use kchess_core_store::{store, tablebase, usage};
 
 pub mod engine;
+pub mod human_model;

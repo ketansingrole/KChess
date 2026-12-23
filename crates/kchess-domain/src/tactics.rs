@@ -35,6 +35,21 @@ pub enum Tactic {
         pinned: String,
         behind: String,
     },
+    #[serde(rename_all = "camelCase")]
+    Skewer {
+        role: &'static str,
+        square: String,
+        san: String,
+        front: String,
+        won: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    Discovery {
+        role: &'static str,
+        square: String,
+        san: String,
+        target: String,
+    },
 }
 
 #[derive(Serialize, Debug, Clone, PartialEq, Eq, schemars::JsonSchema)]
@@ -282,6 +297,86 @@ fn pin(start: &VariantPosition, steps: &[Step], side: Color, gain: i32) -> Optio
     None
 }
 
+fn skewer(steps: &[Step], side: Color, gain: i32) -> Option<Tactic> {
+    if gain <= 0 {
+        return None;
+    }
+    steps.iter().enumerate().find_map(|(index, step)| {
+        let answer = steps.get(index + 1).filter(|_| step.mover == side)?;
+        let board = step.after.board();
+        let slider = step.played.to();
+        let front = answer.played.from()?;
+        let first = board.piece_at(front)?;
+        if !board.attacks_from(slider).contains(front) {
+            return None;
+        }
+        let behind = steps[index + 2..]
+            .iter()
+            .filter(|later| later.mover == side && later.played.from() == Some(slider))
+            .find(|later| later.played.is_capture())?
+            .played
+            .to();
+        let second = board.piece_at(behind).filter(|piece| {
+            piece.color != side && !matches!(piece.role, Role::Pawn | Role::King)
+        })?;
+        let through = attacks::between(slider, behind) & board.occupied();
+        let bigger = first.role == Role::King || value(first.role) >= value(second.role);
+        if through.single_square() != Some(front) || !bigger {
+            return None;
+        }
+        Some(Tactic::Skewer {
+            role: role_name(board.role_at(slider)?),
+            square: slider.to_string(),
+            san: step.san.clone(),
+            front: named(&step.after, front)?.1,
+            won: named(&step.after, behind)?.1,
+        })
+    })
+}
+
+fn discovery(steps: &[Step], side: Color, gain: i32) -> Option<Tactic> {
+    if gain <= 0 {
+        return None;
+    }
+    steps.iter().enumerate().find_map(|(index, step)| {
+        if step.mover != side {
+            return None;
+        }
+        let from = step.played.from()?;
+        let moved = step.played.to();
+        let board = step.after.board();
+        let opened = board.by_color(side) & board.sliders();
+        opened
+            .into_iter()
+            .filter(|&slider| slider != moved)
+            .flat_map(|slider| {
+                real_targets(&step.after, slider, side.other())
+                    .into_iter()
+                    .filter(move |&target| attacks::between(slider, target).contains(from))
+                    .map(move |target| (slider, target))
+            })
+            .find(|&(slider, target)| {
+                steps[index + 1..].iter().any(|later| {
+                    later.mover == side
+                        && later.played.is_capture()
+                        && later.played.from() == Some(slider)
+                        && later.played.to() == target
+                }) || (board.role_at(target) == Some(Role::King)
+                    && steps.get(index + 2).is_some_and(|later| {
+                        later.played.is_capture() && later.played.from() == Some(moved)
+                    }))
+            })
+            .and_then(|(slider, target)| {
+                Some(Tactic::Discovery {
+                    role: role_name(board.role_at(slider)?),
+                    square: slider.to_string(),
+                    san: step.san.clone(),
+                    target: named(&step.after, target)?.1,
+                })
+            })
+    })
+}
+
 pub(crate) fn line_facts<S: AsRef<str>>(
     start: &VariantPosition,
     line: &[S],
@@ -299,10 +394,15 @@ pub(crate) fn line_facts<S: AsRef<str>>(
         });
     }
     let gain = settled_gain(start, &steps, side);
-    let mut tactics: Vec<Tactic> = [fork(&steps, side, gain), pin(start, &steps, side, gain)]
-        .into_iter()
-        .flatten()
-        .collect();
+    let mut tactics: Vec<Tactic> = [
+        fork(&steps, side, gain),
+        discovery(&steps, side, gain),
+        skewer(&steps, side, gain),
+        pin(start, &steps, side, gain),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
     if tactics.is_empty() {
         tactics.extend(hanging(start, &steps, side, gain));
     }
@@ -393,10 +493,14 @@ crate::wire_enum!(
         Hanging = "hanging",
         AllowedFork = "allowedFork",
         AllowedPin = "allowedPin",
+        AllowedSkewer = "allowedSkewer",
+        AllowedDiscovery = "allowedDiscovery",
         AllowedMate = "allowedMate",
         MissedCapture = "missedCapture",
         MissedFork = "missedFork",
         MissedPin = "missedPin",
+        MissedSkewer = "missedSkewer",
+        MissedDiscovery = "missedDiscovery",
         MissedMate = "missedMate",
     }
 );
@@ -407,10 +511,14 @@ impl MissedTactic {
             MissedTactic::Hanging => crate::said::PIECES_LEFT_HANGING,
             MissedTactic::AllowedFork => crate::said::FORKS_ALLOWED,
             MissedTactic::AllowedPin => crate::said::PINS_ALLOWED,
+            MissedTactic::AllowedSkewer => crate::said::SKEWERS_ALLOWED,
+            MissedTactic::AllowedDiscovery => crate::said::DISCOVERED_ATTACKS_ALLOWED,
             MissedTactic::AllowedMate => crate::said::MATES_ALLOWED,
             MissedTactic::MissedCapture => crate::said::FREE_PIECES_MISSED,
             MissedTactic::MissedFork => crate::said::FORKS_MISSED,
             MissedTactic::MissedPin => crate::said::PINS_MISSED,
+            MissedTactic::MissedSkewer => crate::said::SKEWERS_MISSED,
+            MissedTactic::MissedDiscovery => crate::said::DISCOVERED_ATTACKS_MISSED,
             MissedTactic::MissedMate => crate::said::MATES_MISSED,
         }
     }
@@ -430,6 +538,8 @@ impl MissedTactic {
                     Tactic::Hanging { .. } => MissedTactic::Hanging,
                     Tactic::Fork { .. } => MissedTactic::AllowedFork,
                     Tactic::Pin { .. } => MissedTactic::AllowedPin,
+                    Tactic::Skewer { .. } => MissedTactic::AllowedSkewer,
+                    Tactic::Discovery { .. } => MissedTactic::AllowedDiscovery,
                 });
             }
             if line.material > 0 {
@@ -444,6 +554,8 @@ impl MissedTactic {
             Tactic::Hanging { .. } => MissedTactic::MissedCapture,
             Tactic::Fork { .. } => MissedTactic::MissedFork,
             Tactic::Pin { .. } => MissedTactic::MissedPin,
+            Tactic::Skewer { .. } => MissedTactic::MissedSkewer,
+            Tactic::Discovery { .. } => MissedTactic::MissedDiscovery,
         })
     }
 }
@@ -523,6 +635,8 @@ mod tests {
                 Tactic::Hanging { .. } => "hanging",
                 Tactic::Fork { .. } => "fork",
                 Tactic::Pin { .. } => "pin",
+                Tactic::Skewer { .. } => "skewer",
+                Tactic::Discovery { .. } => "discovery",
             })
             .collect()
     }
@@ -573,6 +687,66 @@ mod tests {
         );
         assert_eq!(line.material, 3);
         assert_eq!(kinds(&line), ["pin"]);
+    }
+
+    #[test]
+    fn a_skewer_is_credited_when_the_piece_behind_falls() {
+        let line = facts(
+            "3r4/8/8/3k4/8/8/7R/4K3 w - - 0 1",
+            &["h2d2", "d5e5", "d2d8", "e5e4"],
+        );
+        assert_eq!(line.material, 5);
+        assert_eq!(kinds(&line), ["skewer"]);
+        let Tactic::Skewer {
+            front, won, san, ..
+        } = &line.tactics[0]
+        else {
+            panic!("{line:?}");
+        };
+        assert_eq!(
+            (san.as_str(), front.as_str(), won.as_str()),
+            ("Rd2+", "Kd5", "Rd8")
+        );
+        let kept = facts(
+            "3r4/8/4k3/3n4/8/8/7R/4K3 w - - 0 1",
+            &["h2d2", "d5f6", "d2d8", "e6e7"],
+        );
+        assert!(
+            !kinds(&kept).contains(&"skewer"),
+            "the smaller piece stood in front: {kept:?}"
+        );
+    }
+
+    #[test]
+    fn a_discovered_attack_is_credited_when_it_wins_something() {
+        let queen = facts(
+            "3qk3/p7/8/8/3B4/8/8/3RK3 w - - 0 1",
+            &["d4a7", "e8f7", "d1d8", "f7g6"],
+        );
+        assert_eq!(kinds(&queen), ["discovery"]);
+        let Tactic::Discovery {
+            role,
+            square,
+            target,
+            ..
+        } = &queen.tactics[0]
+        else {
+            panic!("{queen:?}");
+        };
+        assert_eq!(
+            (*role, square.as_str(), target.as_str()),
+            ("rook", "d1", "Qd8")
+        );
+        let check = facts(
+            "4k3/8/8/1q6/4N3/8/8/3KR3 w - - 0 1",
+            &["e4c3", "e8f7", "c3b5", "f7f6"],
+        );
+        assert_eq!(kinds(&check), ["discovery"]);
+        let nothing = facts(
+            "4k3/8/8/1q6/4N3/8/8/3KR3 w - - 0 1",
+            &["e4c3", "e8f7", "d1c1", "f7f6"],
+        );
+        assert!(nothing.tactics.is_empty(), "{nothing:?}");
     }
 
     #[test]
@@ -810,6 +984,46 @@ mod tests {
             Mates::default(),
         );
         assert_eq!(kind, Some(MissedTactic::MissedFork));
+    }
+
+    #[test]
+    fn skewers_and_discovered_attacks_are_told_apart_as_allowed_or_missed() {
+        let kind = |fen: &str, played: &str, best: &[&str], reply: &[&str]| {
+            kind_of(fen, played, best, reply, Mates::default())
+        };
+        let skewer = ["h2d2", "d5e5", "d2d8", "e5e4"];
+        assert_eq!(
+            kind("3r4/8/8/3k4/8/8/7R/4K3 w - - 0 1", "e1f1", &skewer, &[]),
+            Some(MissedTactic::MissedSkewer)
+        );
+        assert_eq!(
+            kind(
+                "3r4/8/4k3/8/8/8/7R/4K3 b - - 0 1",
+                "e6d5",
+                &["e6e7"],
+                &skewer
+            ),
+            Some(MissedTactic::AllowedSkewer)
+        );
+        let discovery = ["d4a7", "e8f7", "d1d8", "f7g6"];
+        assert_eq!(
+            kind(
+                "3qk3/p7/8/8/3B4/8/8/3RK3 w - - 0 1",
+                "e1f1",
+                &discovery,
+                &[]
+            ),
+            Some(MissedTactic::MissedDiscovery)
+        );
+        assert_eq!(
+            kind(
+                "2q1k3/p7/8/8/3B4/8/8/3RK3 b - - 0 1",
+                "c8d8",
+                &["c8c7"],
+                &discovery
+            ),
+            Some(MissedTactic::AllowedDiscovery)
+        );
     }
 
     #[test]

@@ -36,9 +36,7 @@ impl Repertoire {
         cx.notify();
         // gpui-lints: allow(unguarded_answer) one build at a time: `making` hides the button until it ends
         cx.spawn_in(window, async move |this, cx| {
-            let whose = name
-                .as_deref()
-                .map_or("your".to_string(), |name| format!("{name}'s"));
+            let whose = name.clone().unwrap_or_else(|| "your".to_string());
             let built = match made.await {
                 Ok(built) if built.moves > 0 => Ok(built),
                 Ok(built) if built.games == 0 => {

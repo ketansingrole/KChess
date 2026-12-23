@@ -28,6 +28,9 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 tempfile = "3"
 # `CancellationToken`: cancels the engine controllers and scheduler.
 tokio-util = { version = "0.7", features = ["rt"] }
+# The network of human play (`human_model`): reads Maia's ONNX file and runs it on the processor.
+tract-onnx = "0.23"
+shakmaty.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "io-util", "process", "net"] }

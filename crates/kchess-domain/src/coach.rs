@@ -23,6 +23,8 @@ pub struct Allowed {
     pub secret: HashSet<String>,
     pub fork: bool,
     pub pin: bool,
+    pub skewer: bool,
+    pub discovery: bool,
     pub mate: bool,
 }
 
@@ -92,6 +94,8 @@ fn credit(line: &LineFacts, allowed: &mut Allowed) {
         match tactic {
             Tactic::Fork { .. } => allowed.fork = true,
             Tactic::Pin { .. } => allowed.pin = true,
+            Tactic::Skewer { .. } => allowed.skewer = true,
+            Tactic::Discovery { .. } => allowed.discovery = true,
             Tactic::Hanging { .. } => {}
         }
     }
@@ -115,7 +119,9 @@ pub fn check_reply(reply: &str, allowed: &Allowed) -> bool {
         }
         let word = token.to_lowercase();
         let claims = |stems: &[&str]| stems.iter().any(|stem| word.starts_with(stem));
-        if claims(&["skewer", "discover", "deflect", "decoy", "zwischen"])
+        if claims(&["deflect", "decoy", "zwischen"])
+            || (!allowed.skewer && claims(&["skewer"]))
+            || (!allowed.discovery && claims(&["discover"]))
             || (!allowed.fork && claims(&["fork"]))
             || (!allowed.pin && (word == "pin" || claims(&["pins", "pinn"])))
             || (!allowed.mate && (word.contains("mate") && !claims(&["material", "ultimate"])))
@@ -226,6 +232,12 @@ fn tactic_words(tactic: &Tactic, missed: bool) -> Said {
             behind,
             ..
         } => said::coach_pin(verb, *role, pinned.as_str(), behind.as_str()),
+        Tactic::Skewer {
+            san, front, won, ..
+        } => said::coach_skewer(verb, san.as_str(), front.as_str(), won.as_str()),
+        Tactic::Discovery { san, target, .. } => {
+            said::coach_discovery(verb, san.as_str(), target.as_str())
+        }
         Tactic::Hanging { role, san, .. } if missed => {
             said::coach_missed_winning_piece(san.as_str(), *role)
         }
@@ -266,6 +278,8 @@ pub(crate) fn clue(line: &LineFacts) -> Said {
     match line.tactics.first() {
         Some(Tactic::Fork { .. }) => said::COACH_LOOK_FOR_A_FORK,
         Some(Tactic::Pin { .. }) => said::COACH_LOOK_FOR_A_PIN,
+        Some(Tactic::Skewer { .. }) => said::COACH_LOOK_FOR_A_SKEWER,
+        Some(Tactic::Discovery { .. }) => said::COACH_LOOK_FOR_A_DISCOVERED_ATTACK,
         Some(Tactic::Hanging { .. }) => said::COACH_SOMETHING_IS_UNDEFENDED,
         None if line.ends_in_mate() => said::COACH_THERE_IS_A_FORCED_MATE,
         None if line.material > 0 => said::COACH_THERE_IS_MATERIAL_TO_WIN,
@@ -532,6 +546,28 @@ mod tests {
         ] {
             assert!(!check_reply(reply, &allowed), "{reply}");
         }
+    }
+
+    #[test]
+    fn a_skewer_or_a_discovered_attack_may_be_named_only_where_the_line_has_one() {
+        let named = |fen: &str, line: &[&str]| {
+            let brief = nudge_brief(fen, line).unwrap();
+            (
+                check_reply("There is a skewer here.", &brief.allowed),
+                check_reply("Think of a discovered attack.", &brief.allowed),
+            )
+        };
+        let skewer = ["h2d2", "d5e5", "d2d8", "e5e4"];
+        assert_eq!(
+            named("3r4/8/8/3k4/8/8/7R/4K3 w - - 0 1", &skewer),
+            (true, false)
+        );
+        let discovery = ["d4a7", "e8f7", "d1d8", "f7g6"];
+        assert_eq!(
+            named("3qk3/p7/8/8/3B4/8/8/3RK3 w - - 0 1", &discovery),
+            (false, true)
+        );
+        assert_eq!(named(FORK, &["b5c7", "e8d7", "c7a8"]), (false, false));
     }
 
     #[test]

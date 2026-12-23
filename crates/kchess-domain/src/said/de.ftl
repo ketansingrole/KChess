@@ -368,8 +368,18 @@ core-coach-fork = { $verb ->
         [missed] { $san } übersehen, eine Gabel auf { $targets }.
        *[allows] Erlaubt { $san }, eine Gabel auf { $targets }.
     }
+core-coach-skewer = { $verb ->
+        [missed] { $san } übersehen, einen Spieß, der { $won } hinter { $front } gewinnt.
+       *[allows] Erlaubt { $san }, einen Spieß, der { $won } hinter { $front } gewinnt.
+    }
+core-coach-discovery = { $verb ->
+        [missed] { $san } übersehen, einen Abzugsangriff auf { $target }.
+       *[allows] Erlaubt { $san }, einen Abzugsangriff auf { $target }.
+    }
 core-coach-look-for-a-fork = Suche nach einer Gabel.
 core-coach-look-for-a-pin = Suche nach einer Fesselung.
+core-coach-look-for-a-skewer = Suche nach einem Spieß.
+core-coach-look-for-a-discovered-attack = Suche nach einem Abzugsangriff.
 core-coach-look-for-the-most-forcing-move = Suche nach dem forcierendsten Zug.
 core-coach-loses-material = Verliert { $points ->
             [one] { $points } Materialpunkt
@@ -823,6 +833,10 @@ core-piece-white-rook = Weißer Turm
 core-pieces-left-hanging = Hängen gelassene Figuren
 core-pins-allowed = Zugelassene Fesselungen
 core-pins-missed = Übersehene Fesselungen
+core-skewers-allowed = Zugelassene Spieße
+core-skewers-missed = Übersehene Spieße
+core-discovered-attacks-allowed = Zugelassene Abzugsangriffe
+core-discovered-attacks-missed = Übersehene Abzugsangriffe
 core-port-is-busy-close-what-uses-it = Port { $first_port } ist belegt. Schließe, was ihn nutzt, und versuche es erneut.
 core-position-lookup-could-not-be-saved = Die Stellungsabfrage konnte nicht gespeichert werden.
 core-position-lookup-failed-check-your-connection-and = Die Stellungsabfrage ist fehlgeschlagen. Prüfe deine Verbindung und versuche es erneut.
@@ -1057,6 +1071,12 @@ core-the-study-library-is-full-export-and = Die Studienbibliothek ist voll. Expo
 core-the-tablebases = die Endspieldatenbanken
 core-the-tablebases-are-already-downloading = Die Endspieldatenbanken werden bereits heruntergeladen.
 core-the-tablebases-are-still-downloading = Die Endspieldatenbanken werden noch heruntergeladen.
+core-the-human-play-model = das Maia-Modell
+core-hugging-face = Hugging Face
+core-could-not-save-the-human-play-model = Das Maia-Modell konnte nicht gespeichert werden.
+core-could-not-delete-the-human-play-model = Das Maia-Modell konnte nicht gelöscht werden.
+core-the-human-play-model-did-not-download-correctly = Das Maia-Modell wurde nicht richtig heruntergeladen. Versuche es erneut.
+core-the-human-play-model-is-already-downloading = Das Maia-Modell wird bereits heruntergeladen.
 core-the-token-could-not-be-written = Das Token konnte nicht geschrieben werden: { $reason }
 core-the-tournament-report-is-too-large = Der Turnierbericht ist zu groß.
 core-the-voice-model = das Sprachmodell

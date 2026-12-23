@@ -170,7 +170,7 @@ async fn a_game_is_added_replaced_and_deleted() {
 
 #[tokio::test]
 async fn deleting_games_leaves_the_tree_a_fresh_import_would_make() {
-    let (_profile, files, core) = open().await;
+    let (profile, files, core) = open().await;
     let id = import(&core, files.path(), "Club", &four_games()).await;
     let at_e4 = json!({ "database": id, "position": AFTER_E4, "offset": 0, "limit": 20 });
     assert_eq!(search(&core, at_e4.clone()).await["total"], 3);
@@ -197,6 +197,14 @@ async fn deleting_games_leaves_the_tree_a_fresh_import_would_make() {
         .expect("deletes");
     assert_eq!(removed, 2);
     assert_eq!(names(&core, &id).await, ["Ben-Dora"]);
+    let file = profile.path().join("databases").join(format!("{id}.kdb"));
+    let scored: Vec<i64> = {
+        let db = rusqlite::Connection::open(file).expect("opens");
+        let mut rows = db.prepare("SELECT game FROM interest").expect("reads");
+        let games = rows.query_map([], |row| row.get(0)).expect("reads");
+        games.map(|game| game.expect("a game")).collect()
+    };
+    assert_eq!(scored.len(), 1, "a deleted game keeps no score: {scored:?}");
     let status = core.call("gameDbStatus", vec![]).await.expect("status");
     assert_eq!(status["databases"][0]["games"], 1, "{status}");
     let carl = search(

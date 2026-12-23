@@ -278,6 +278,8 @@ said! {
     const COACH_ALLOWS_MATE = "core-coach-allows-mate";
     const COACH_LOOK_FOR_A_FORK = "core-coach-look-for-a-fork";
     const COACH_LOOK_FOR_A_PIN = "core-coach-look-for-a-pin";
+    const COACH_LOOK_FOR_A_SKEWER = "core-coach-look-for-a-skewer";
+    const COACH_LOOK_FOR_A_DISCOVERED_ATTACK = "core-coach-look-for-a-discovered-attack";
     const COACH_LOOK_FOR_THE_MOST_FORCING_MOVE = "core-coach-look-for-the-most-forcing-move";
     const COACH_MISSED_MATE = "core-coach-missed-mate";
     const COACH_SOMETHING_IS_UNDEFENDED = "core-coach-something-is-undefended";
@@ -596,6 +598,10 @@ said! {
     const PIECES_LEFT_HANGING = "core-pieces-left-hanging";
     const PINS_ALLOWED = "core-pins-allowed";
     const PINS_MISSED = "core-pins-missed";
+    const SKEWERS_ALLOWED = "core-skewers-allowed";
+    const SKEWERS_MISSED = "core-skewers-missed";
+    const DISCOVERED_ATTACKS_ALLOWED = "core-discovered-attacks-allowed";
+    const DISCOVERED_ATTACKS_MISSED = "core-discovered-attacks-missed";
     const POSITION_LOOKUP_COULD_NOT_BE_SAVED = "core-position-lookup-could-not-be-saved";
     const POSITION_LOOKUP_FAILED_CHECK_YOUR_CONNECTION_AND = "core-position-lookup-failed-check-your-connection-and";
     const POSITION_LOOKUP_RETURNED_AN_ILLEGAL_MOVE = "core-position-lookup-returned-an-illegal-move";
@@ -805,6 +811,12 @@ said! {
     const THE_TABLEBASES = "core-the-tablebases";
     const THE_TABLEBASES_ARE_ALREADY_DOWNLOADING = "core-the-tablebases-are-already-downloading";
     const THE_TABLEBASES_ARE_STILL_DOWNLOADING = "core-the-tablebases-are-still-downloading";
+    const THE_HUMAN_PLAY_MODEL = "core-the-human-play-model";
+    const HUGGING_FACE = "core-hugging-face";
+    const COULD_NOT_SAVE_THE_HUMAN_PLAY_MODEL = "core-could-not-save-the-human-play-model";
+    const COULD_NOT_DELETE_THE_HUMAN_PLAY_MODEL = "core-could-not-delete-the-human-play-model";
+    const THE_HUMAN_PLAY_MODEL_DID_NOT_DOWNLOAD_CORRECTLY = "core-the-human-play-model-did-not-download-correctly";
+    const THE_HUMAN_PLAY_MODEL_IS_ALREADY_DOWNLOADING = "core-the-human-play-model-is-already-downloading";
     const THE_TOURNAMENT_REPORT_IS_TOO_LARGE = "core-the-tournament-report-is-too-large";
     const THE_VOICE_MODEL = "core-the-voice-model";
     const THE_VOICE_MODEL_IS_STILL_DOWNLOADING = "core-the-voice-model-is-still-downloading";
@@ -966,6 +978,8 @@ said! {
     fn coach_missed_winning_material(san, points) = "core-coach-missed-winning-material";
     fn coach_missed_winning_piece(san, role) = "core-coach-missed-winning-piece";
     fn coach_pin(verb, role, pinned, behind) = "core-coach-pin";
+    fn coach_skewer(verb, san, front, won) = "core-coach-skewer";
+    fn coach_discovery(verb, san, target) = "core-coach-discovery";
     fn coach_points_of_material(points) = "core-coach-points-of-material";
     fn comma_listed_pair(what, more) = "core-comma-listed";
     fn connect_in_kchess_to_pair_them(name) = "core-connect-in-kchess-to-pair-them";

@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use kchess_delta::Asset;
+use kchess_delta::{Asset, installed};
 
 use super::{Built, Identity, elf};
 use crate::deb::{ar, gzip, tarball, xz};
@@ -24,6 +24,7 @@ const SYSTEM_LIBRARIES: &[&str] = &[
 ];
 
 const BUNDLED_LIBRARIES: &str = "lib";
+const OLDEST_GLIBC: (u32, u32) = (2, 34);
 
 const DEPENDS: &str = "libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, \
 libvulkan1, libfontconfig1, libfreetype6, libx11-6, libx11-xcb1, libxcb1, libasound2t64 | libasound2, \
@@ -41,6 +42,31 @@ pub fn desktop_entry(identity: &Identity, exec: &str) -> String {
 
 fn stage_folder(identity: &Identity, built: &Built, folder: &Path) -> Result {
     super::stage_folder(built, folder, identity.linux_exe)
+}
+
+fn reach_older_systems(folder: &Path) -> Result {
+    for (path, needs) in programs(folder)? {
+        if path
+            .file_name()
+            .is_some_and(|name| name == installed::STOCKFISH)
+        {
+            continue;
+        }
+        let failed = |cause: String| format!("{}: {cause}", path.display());
+        let mut program = std::fs::read(&path).map_err(|cause| failed(cause.to_string()))?;
+        elf::use_first_versions(&mut program).map_err(failed)?;
+        let needed = elf::needs(&program).map_err(failed)?.glibc;
+        if needed != needs.glibc {
+            std::fs::write(&path, &program).map_err(|cause| failed(cause.to_string()))?;
+        }
+        if needed > Some(OLDEST_GLIBC) {
+            let (major, minor) = needed.unwrap_or(OLDEST_GLIBC);
+            return Err(failed(format!(
+                "it needs glibc {major}.{minor}, which RHEL 9 does not have: package on Ubuntu 22.04, or find what asks for it (docs/adr/0956-linux-packages-start-on-glibc-2-34.md)."
+            )));
+        }
+    }
+    Ok(())
 }
 
 fn appimage(identity: &Identity, built: &Built, stage: &Path, out: &Path) -> Result<PathBuf> {
@@ -76,6 +102,7 @@ fn appimage_with(
     pinned(APPIMAGE_RUNTIME.name, url, sha256, &runtime, &tools.fetch)?;
     let dir = stage.join("AppDir");
     stage_folder(identity, built, &dir)?;
+    reach_older_systems(&dir)?;
     bundle_libraries(&dir)?;
     let icon = format!("{}.png", identity.linux_exe);
     std::fs::copy(root().join("apps/gpui/build/icon.png"), dir.join(&icon))
@@ -228,6 +255,7 @@ pub fn control(identity: &Identity, installed_kb: u64, glibc: (u32, u32)) -> Str
 fn deb(identity: &Identity, built: &Built, stage: &Path, out: &Path) -> Result<PathBuf> {
     let folder = stage.join("deb").join(identity.name);
     stage_folder(identity, built, &folder)?;
+    reach_older_systems(&folder)?;
     let opt = format!("opt/{}", identity.name);
     let mut entries = Vec::new();
     let mut dirs = vec!["opt".to_string(), opt.clone(), format!("{opt}/voice")];
@@ -563,6 +591,32 @@ mod tests {
             "not found",
         );
         assert!(resolved_inside(&missing_system, dir, &bundled).is_err());
+    }
+
+    #[test]
+    fn a_program_that_rhel_9_cannot_start_is_not_packaged() {
+        let dir = tempfile::tempdir().unwrap();
+        let program = |name: &str, versions: &[(&str, &[&str])]| {
+            std::fs::write(
+                dir.path().join(name),
+                elf::fake_program(&["libm.so.6"], versions),
+            )
+            .unwrap();
+        };
+        let first: (&str, &[&str]) = ("GLIBC_2.2.5", &["memcpy"]);
+        program("kchess", &[first, ("GLIBC_2.35", &["hypot"])]);
+        program("stockfish", &[first, ("GLIBC_2.35", &["_dl_find_object"])]);
+        reach_older_systems(dir.path()).unwrap();
+        let glibc = |name: &str| {
+            elf::needs(&std::fs::read(dir.path().join(name)).unwrap())
+                .unwrap()
+                .glibc
+        };
+        assert_eq!(glibc("kchess"), Some((2, 2)));
+        assert_eq!(glibc("stockfish"), Some((2, 35)), "the release's own file");
+        program("kchess-cli", &[first, ("GLIBC_2.36", &["arc4random"])]);
+        let refused = reach_older_systems(dir.path()).unwrap_err();
+        assert!(refused.contains("needs glibc 2.36"), "{refused}");
     }
 
     #[test]

@@ -31,6 +31,7 @@ impl AnalysisPage {
         self.analyse(cx);
         self.ask_cloud(cx);
         self.find_novelty(cx);
+        self.ask_what_people_play(cx);
     }
 
     pub(super) fn schedule_save(&mut self, cx: &mut Context<Self>) {

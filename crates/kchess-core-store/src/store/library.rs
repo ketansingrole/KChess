@@ -1282,7 +1282,7 @@ mod tests {
         let cases: Vec<(&str, &str, &str, Write)> = vec![
             (
                 SCHEDULE,
-                r#"{"version":2,"lines":{"study:white":{"e2e4":{"due":0}}}}"#,
+                r#"{"version":3,"lines":{"study:white":{"e2e4":{"due":0}}}}"#,
                 "reviewRepertoireLine",
                 |db, _| {
                     review_repertoire_line(
@@ -1363,10 +1363,10 @@ mod tests {
             review_repertoire_line(&QUIET, &db, "study:white", line, correct, at)
         };
         let schedule = review("e2e4 e7e5", true, now).expect("review");
-        assert_eq!(schedule["study:white"]["e2e4 e7e5"]["interval"], json!(1.0));
+        assert_eq!(schedule["study:white"]["e2e4 e7e5"]["reps"], json!(1));
         assert_eq!(
             schedule["study:white"]["e2e4 e7e5"]["due"],
-            json!(now + repetition::DAY_MS)
+            json!(now + 2. * repetition::DAY_MS)
         );
         let schedule = review("d2d4", false, now).expect("review");
         assert_eq!(schedule["study:white"]["d2d4"]["due"], json!(now));
@@ -1379,7 +1379,7 @@ mod tests {
         let stored = read_document_text(&db, SCHEDULE)
             .expect("read")
             .expect("stored");
-        assert!(stored.starts_with(r#"{"version":1,"lines":"#), "{stored}");
+        assert!(stored.starts_with(r#"{"version":2,"lines":"#), "{stored}");
 
         assert!(review("not moves", true, now).is_err());
         let after = snapshot_of(&QUIET, &db, now).expect("library");

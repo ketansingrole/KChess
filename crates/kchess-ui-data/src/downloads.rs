@@ -12,6 +12,7 @@ pub struct Downloads {
     tablebases: Option<TablebaseProgress>,
     speech: Option<Progress>,
     stockfish: bool,
+    human_model: bool,
     running: Running,
     _jobs: Option<Subscription>,
     _heard: Subscription,
@@ -32,6 +33,7 @@ pub fn handle(cx: &mut App) -> Entity<Downloads> {
         tablebases: None,
         speech: None,
         stockfish: false,
+        human_model: false,
         running: Running::default(),
         _jobs: follow_jobs(cx),
         _speech_changed: speech_changed(cx),
@@ -91,6 +93,10 @@ impl Downloads {
         self.speech.as_ref().map(speech_line)
     }
 
+    pub fn human_model(&self) -> bool {
+        self.human_model
+    }
+
     pub fn stockfish(&self) -> bool {
         self.stockfish
     }
@@ -144,6 +150,10 @@ impl Downloads {
                     self.tablebases_ended(cx);
                 }
             }
+        }
+        let human_model = running(JobKind::HumanModelDownload).is_some();
+        if std::mem::replace(&mut self.human_model, human_model) != human_model {
+            cx.notify();
         }
         match running(JobKind::VoiceModel) {
             Some(job) => {
@@ -285,6 +295,17 @@ mod tests {
         );
         revised(cx, &script, 2, vec![ended]);
         assert_eq!(tablebases(cx), None);
+    }
+
+    #[gpui_kit::test]
+    fn every_window_knows_while_the_human_play_model_downloads(cx: &mut TestAppContext) {
+        let running = job(JobKind::HumanModelDownload, JobPhase::Running, 0, None);
+        let script = started(cx, vec![running]);
+        let downloading =
+            |cx: &mut TestAppContext| cx.update(|cx| handle(cx).read(cx).human_model());
+        assert!(downloading(cx));
+        revised(cx, &script, 2, vec![]);
+        assert!(!downloading(cx));
     }
 
     #[gpui_kit::test]

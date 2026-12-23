@@ -238,3 +238,46 @@ async fn castling_reaches_the_engine_in_the_notation_of_its_mode() {
             .any(|line| line == "position startpos moves e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 e1h1 f8c5")
     );
 }
+
+const HUMAN_MODEL: &[u8] = include_bytes!("../../src/human_model/tiny.onnx");
+
+#[tokio::test]
+async fn a_player_of_a_rating_is_played_by_the_model_once_it_is_installed() {
+    use kchess_core_engine::human_model::{HumanModel, ModelFile};
+    use kchess_testkit::loopback::{Reply, serve};
+    use sha2::{Digest as _, Sha256};
+
+    let log = log_path("human-model");
+    let (search, host) = search_with("search", false, &log);
+    let served = serve(|_| Reply::Bytes(200, Vec::new(), HUMAN_MODEL.to_vec())).await;
+    let folder = tempfile::tempdir().unwrap();
+    let model = HumanModel::new(
+        host,
+        folder.path().to_path_buf(),
+        ModelFile {
+            url: format!("{}/maia", served.base),
+            bytes: HUMAN_MODEL.len() as u64,
+            sha256: Sha256::digest(HUMAN_MODEL)
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect(),
+        },
+    );
+    search.use_human_model(model.clone());
+    let play = |options| search.human_move(json!([]), 1000, &fake_path(), options);
+    let searched = || {
+        received(&log)
+            .iter()
+            .filter(|line| line.starts_with("go "))
+            .count()
+    };
+    play(json!({ "movetime": 50 })).await.expect("the engine");
+    assert_eq!(searched(), 1, "no model yet");
+    model.install().await.expect("installs");
+    play(json!({ "movetime": 50 })).await.expect("the model");
+    assert_eq!(searched(), 1, "the engine was not asked");
+    play(json!({ "movetime": 50, "chess960": true }))
+        .await
+        .expect("the engine");
+    assert_eq!(searched(), 2, "the model knows standard chess only");
+}

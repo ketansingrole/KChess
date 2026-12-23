@@ -48,6 +48,7 @@ mod broadcasts;
 mod engine;
 mod gamedb;
 mod games;
+mod human_model;
 mod insights;
 mod jobs;
 mod library;
@@ -77,6 +78,7 @@ pub use broadcasts::*;
 pub use engine::*;
 pub use gamedb::*;
 pub use games::*;
+pub use human_model::*;
 pub use insights::*;
 pub use jobs::*;
 pub use library::*;
@@ -214,6 +216,7 @@ pub enum ProfileArea {
     Broadcasts,
     Notifications,
     Tablebases,
+    HumanModel,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, schemars::JsonSchema)]

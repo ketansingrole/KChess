@@ -1,6 +1,7 @@
 pub mod archive;
 pub mod computer;
 pub mod human;
+pub mod human_model;
 pub mod local;
 pub mod otb_clock;
 pub mod practice;
