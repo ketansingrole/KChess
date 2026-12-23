@@ -1,6 +1,3 @@
-use std::sync::Arc;
-
-use kchess_core_base::meter::Unmetered;
 use kchess_domain::games::human_model::position;
 use kchess_testkit::loopback::{Reply, serve};
 
@@ -13,7 +10,6 @@ const TINY_SHA256: &str = "bf28292815534f8e4083af26c7c0acb9c0c9c42386691225845db
 fn model(directory: &Path, url: String) -> HumanModel {
     HumanModel::new(
         TestHost::quiet(),
-        Arc::new(Unmetered),
         folder(directory),
         ModelFile {
             url,

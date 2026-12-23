@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use kchess_contracts::error::{CoreError, Result};
 use kchess_contracts::types::{HumanModelStatus, UsageKind};
-use kchess_core_base::meter::Meter;
+use kchess_core_base::meter::Unmetered;
 use kchess_domain::games::human_model::HumanChance;
 use shakmaty::Chess;
 use tokio_util::sync::CancellationToken;
@@ -70,7 +70,6 @@ struct State {
 
 struct Inner {
     host: Arc<dyn Host>,
-    meter: Arc<dyn Meter>,
     directory: PathBuf,
     file: ModelFile,
     state: Mutex<State>,
@@ -84,16 +83,10 @@ pub struct HumanModel {
 }
 
 impl HumanModel {
-    pub fn new(
-        host: Arc<dyn Host>,
-        meter: Arc<dyn Meter>,
-        directory: PathBuf,
-        file: ModelFile,
-    ) -> HumanModel {
+    pub fn new(host: Arc<dyn Host>, directory: PathBuf, file: ModelFile) -> HumanModel {
         HumanModel {
             inner: Arc::new(Inner {
                 host,
-                meter,
                 directory,
                 file,
                 state: Mutex::new(State::default()),
@@ -157,7 +150,7 @@ impl HumanModel {
         let fetching = pinned_file::Fetching {
             client: &client,
             usage: download::Usage {
-                meter: &*self.inner.meter,
+                meter: &Unmetered,
                 kind: UsageKind::Analysis,
             },
             token,

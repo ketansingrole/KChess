@@ -33,6 +33,7 @@ async fn the_core_refuses_another_file_and_says_nothing_of_people_without_the_mo
         .expect("answers");
     assert_eq!(people, Value::Null);
 
+    let counted = core.call("usage", vec![]).await.expect("usage");
     core.call("humanModelInstall", vec![])
         .await
         .expect_err("not the pinned file");
@@ -42,6 +43,8 @@ async fn the_core_refuses_another_file_and_says_nothing_of_people_without_the_mo
         .map(|request| request.path().to_string())
         .collect();
     assert_eq!(asked, ["/human-model"]);
+    let usage = core.call("usage", vec![]).await.expect("usage");
+    assert_eq!(usage, counted, "only Lichess and Chess.com are counted");
     core.call("humanModelCancel", vec![])
         .await
         .expect("nothing to cancel");

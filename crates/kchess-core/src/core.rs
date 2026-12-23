@@ -250,14 +250,12 @@ fn tablebases(
 
 fn human_model(
     host: &Arc<dyn Host>,
-    usage: &Arc<UsageBatch>,
     config: &Config,
     downloads: &crate::downloads::Downloads,
     search: &Search,
 ) -> crate::human_model::HumanModel {
     let model = crate::human_model::HumanModel::new(
         Arc::clone(host),
-        usage.clone(),
         crate::human_model::folder(&config.data_dir),
         crate::human_model::ModelFile::shipped(downloads.human_model.clone()),
     );
@@ -344,7 +342,7 @@ impl Core {
         );
         let downloads = crate::downloads::Downloads::new(test.lichess_origin.as_deref());
         let tablebases = tablebases(&host, &usage, &config, &downloads, &reviews)?;
-        let human_model = human_model(&host, &usage, &config, &downloads, &search);
+        let human_model = human_model(&host, &config, &downloads, &search);
         reviews.use_jobs(jobs.clone());
         let services = Services::new(
             Arc::clone(&host),

@@ -243,7 +243,6 @@ const HUMAN_MODEL: &[u8] = include_bytes!("../../src/human_model/tiny.onnx");
 
 #[tokio::test]
 async fn a_player_of_a_rating_is_played_by_the_model_once_it_is_installed() {
-    use kchess_core_base::meter::Unmetered;
     use kchess_core_engine::human_model::{HumanModel, ModelFile};
     use kchess_testkit::loopback::{Reply, serve};
     use sha2::{Digest as _, Sha256};
@@ -254,7 +253,6 @@ async fn a_player_of_a_rating_is_played_by_the_model_once_it_is_installed() {
     let folder = tempfile::tempdir().unwrap();
     let model = HumanModel::new(
         host,
-        Arc::new(Unmetered),
         folder.path().to_path_buf(),
         ModelFile {
             url: format!("{}/maia", served.base),
