@@ -2415,6 +2415,14 @@
       "events": [],
       "replaySafe": true
     },
+    "voiceSpeak": {
+      "authority": "core",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true,
+      "note": "the system's voice records the words; Linux without espeak-ng speaks them at once"
+    },
     "voiceStart": {
       "authority": "engine",
       "effect": "command",

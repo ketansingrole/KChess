@@ -5068,6 +5068,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-util",
+ "windows 0.62.2",
  "zip",
 ]
 
@@ -5791,6 +5792,7 @@ dependencies = [
  "rodio",
  "rust-embed",
  "serde_json",
+ "shakmaty",
  "windows 0.62.2",
  "windows-registry 0.100.0",
 ]

@@ -45,3 +45,18 @@ audio-several-moves-match-say-its-number = تطابق عدة نقلات: انط�
 audio-played = لُعبت { $san }
 audio-cancel-move = إلغاء النقلة
 audio-move-cancelled = أُلغيت النقلة
+
+## Moves spoken aloud
+
+audio-castles-kingside = يبيّت قصيرًا
+audio-castles-queenside = يبيّت طويلًا
+audio-spoken-check = كش
+audio-spoken-checkmate = كش مات
+audio-spoken-draw = تعادل
+audio-spoken-you-won = لقد فزت
+audio-spoken-you-lost = لقد خسرت
+audio-spoken-white-won = فاز الأبيض
+audio-spoken-black-won = فاز الأسود
+audio-piece-takes = { $mover } يأخذ { $square }
+audio-piece-dropped-on = { $piece } يوضع على { $square }
+audio-promotes-to = ترقية إلى { $piece }

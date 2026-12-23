@@ -214,7 +214,7 @@ impl AnalysisPage {
         }
         self.path = next;
         if shown_end && !self.quiet_moves {
-            self.move_sound(cx);
+            self.move_sound(crate::sound::By::Opponent, cx);
         }
         self.changed(cx);
     }

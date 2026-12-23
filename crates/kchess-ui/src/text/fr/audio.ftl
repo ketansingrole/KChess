@@ -62,3 +62,18 @@ audio-several-moves-match-say-its-number = Plusieurs coups correspondent : dite
 audio-played = { $san } joué
 audio-cancel-move = Annuler le coup
 audio-move-cancelled = Coup annulé
+
+## Moves spoken aloud
+
+audio-castles-kingside = petit roque
+audio-castles-queenside = grand roque
+audio-spoken-check = échec
+audio-spoken-checkmate = échec et mat
+audio-spoken-draw = Partie nulle
+audio-spoken-you-won = Vous avez gagné
+audio-spoken-you-lost = Vous avez perdu
+audio-spoken-white-won = Victoire des Blancs
+audio-spoken-black-won = Victoire des Noirs
+audio-piece-takes = { $mover } prend en { $square }
+audio-piece-dropped-on = { $piece } posé en { $square }
+audio-promotes-to = promotion en { $piece }

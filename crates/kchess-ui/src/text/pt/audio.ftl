@@ -50,3 +50,18 @@ audio-several-moves-match-say-its-number = Vários lances correspondem: diga o n
 audio-played = Jogado { $san }
 audio-cancel-move = Cancelar lance
 audio-move-cancelled = Lance cancelado
+
+## Moves spoken aloud
+
+audio-castles-kingside = roque pequeno
+audio-castles-queenside = roque grande
+audio-spoken-check = xeque
+audio-spoken-checkmate = xeque-mate
+audio-spoken-draw = Empate
+audio-spoken-you-won = Você venceu
+audio-spoken-you-lost = Você perdeu
+audio-spoken-white-won = Brancas venceram
+audio-spoken-black-won = Pretas venceram
+audio-piece-takes = { $mover } captura em { $square }
+audio-piece-dropped-on = { $piece } colocado em { $square }
+audio-promotes-to = promove a { $piece }

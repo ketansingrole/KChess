@@ -23,7 +23,7 @@ pub struct Capture {
 }
 
 impl Capture {
-    fn running() -> (Capture, Stopped) {
+    pub(super) fn running() -> (Capture, Stopped) {
         let (running, stopped) = std::sync::mpsc::channel();
         let capture = Capture {
             _running: running,
@@ -303,6 +303,16 @@ fn parse_wav(bytes: &[u8]) -> Result<(Vec<f32>, u32), String> {
         at = body + len + (len & 1);
     }
     Err(invalid())
+}
+
+pub(crate) fn wav_of(base64: &str) -> Option<(Vec<f32>, u32)> {
+    use base64::Engine as _;
+    let wav = base64::engine::general_purpose::STANDARD
+        .decode(base64)
+        .ok()?;
+    parse_wav(&wav)
+        .ok()
+        .filter(|(samples, _)| !samples.is_empty())
 }
 
 pub(crate) fn pcm_base64(audio: &[f32]) -> String {

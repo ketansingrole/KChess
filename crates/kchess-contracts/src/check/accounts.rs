@@ -170,7 +170,7 @@ fn settings_messages(keys: &[&str]) -> Msg {
         ["pieceSet"] => crate::said::CHECK_INVALID_PIECE_SET,
         ["pieceAnimation"] => crate::said::CHECK_INVALID_PIECE_ANIMATION,
         ["coordinates"] => crate::said::CHECK_INVALID_COORDINATES_MODE,
-        ["soundEnabled"] => crate::said::CHECK_INVALID_SOUND_SETTING,
+        ["soundEnabled" | "speakResults"] => crate::said::CHECK_INVALID_SOUND_SETTING,
         ["soundVolume"] => crate::said::CHECK_INVALID_SOUND_VOLUME,
         ["enginePath"] => crate::said::CHECK_INVALID_ENGINE_PATH,
         ["premove" | "premoveQueue"] => crate::said::CHECK_INVALID_PREMOVE_SETTING,
@@ -353,6 +353,12 @@ struct SentSettings {
     reduce_motion: bool,
     #[serde(default)]
     confirm_every_move: bool,
+    #[serde(default = "silent")]
+    speak_moves: String,
+    #[serde(default = "normal_rate")]
+    speech_rate: String,
+    #[serde(default = "on")]
+    speak_results: bool,
     #[serde(default = "on")]
     notify_following: bool,
 }
@@ -367,6 +373,14 @@ fn platform_close() -> String {
 
 fn standard_sounds() -> String {
     crate::types::SoundTheme::Standard.as_str().into()
+}
+
+fn silent() -> String {
+    crate::types::SpeakMoves::Off.as_str().into()
+}
+
+fn normal_rate() -> String {
+    crate::types::SpeechRate::Normal.as_str().into()
 }
 
 fn theme_setting(id: &str, msg: crate::said::Said) -> Result<(), Refusal> {
@@ -504,6 +518,9 @@ impl TryFrom<Value> for Settings {
                 premove_queue: s.premove_queue,
                 reduce_motion: s.reduce_motion,
                 confirm_every_move: s.confirm_every_move,
+                speak_moves: chosen(s.speak_moves)?,
+                speech_rate: chosen(s.speech_rate)?,
+                speak_results: s.speak_results,
                 notify_following: s.notify_following,
             },
         }))

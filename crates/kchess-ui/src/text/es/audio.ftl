@@ -62,3 +62,18 @@ audio-several-moves-match-say-its-number = Coinciden varias jugadas: di su núme
 audio-played = Jugado { $san }
 audio-cancel-move = Cancelar jugada
 audio-move-cancelled = Jugada cancelada
+
+## Moves spoken aloud
+
+audio-castles-kingside = enroque corto
+audio-castles-queenside = enroque largo
+audio-spoken-check = jaque
+audio-spoken-checkmate = jaque mate
+audio-spoken-draw = Tablas
+audio-spoken-you-won = Has ganado
+audio-spoken-you-lost = Has perdido
+audio-spoken-white-won = Ganan blancas
+audio-spoken-black-won = Ganan negras
+audio-piece-takes = { $mover } captura en { $square }
+audio-piece-dropped-on = { $piece } colocado en { $square }
+audio-promotes-to = corona { $piece }

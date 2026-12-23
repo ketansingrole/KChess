@@ -62,3 +62,18 @@ audio-several-moves-match-say-its-number = कई चालें मेल ख�
 audio-played = { $san } चली
 audio-cancel-move = चाल रद्द करें
 audio-move-cancelled = चाल रद्द हुई
+
+## Moves spoken aloud
+
+audio-castles-kingside = छोटी कैसलिंग
+audio-castles-queenside = बड़ी कैसलिंग
+audio-spoken-check = शह
+audio-spoken-checkmate = शह और मात
+audio-spoken-draw = ड्रॉ
+audio-spoken-you-won = आप जीते
+audio-spoken-you-lost = आप हारे
+audio-spoken-white-won = सफ़ेद जीता
+audio-spoken-black-won = काला जीता
+audio-piece-takes = { $mover } ने { $square } पर मारा
+audio-piece-dropped-on = { $piece } { $square } पर रखा
+audio-promotes-to = { $piece } में प्रमोशन

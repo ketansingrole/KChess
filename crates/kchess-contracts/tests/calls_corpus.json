@@ -974,7 +974,10 @@
       "highlightMoves": true,
       "premoveQueue": false,
       "reduceMotion": false,
-      "confirmEveryMove": false
+      "confirmEveryMove": false,
+      "speakMoves": "off",
+      "speechRate": "normal",
+      "speakResults": true
     }
   },
   {
@@ -4107,7 +4110,10 @@
         "highlightMoves": true,
         "premoveQueue": false,
         "reduceMotion": false,
-        "confirmEveryMove": false
+        "confirmEveryMove": false,
+        "speakMoves": "off",
+        "speechRate": "normal",
+        "speakResults": true
       }
     ],
     "answer": {
@@ -4171,7 +4177,10 @@
       "highlightMoves": true,
       "premoveQueue": false,
       "reduceMotion": false,
-      "confirmEveryMove": false
+      "confirmEveryMove": false,
+      "speakMoves": "off",
+      "speechRate": "normal",
+      "speakResults": true
     }
   },
   {
@@ -4554,7 +4563,10 @@
       "highlightMoves": true,
       "premoveQueue": false,
       "reduceMotion": false,
-      "confirmEveryMove": false
+      "confirmEveryMove": false,
+      "speakMoves": "off",
+      "speechRate": "normal",
+      "speakResults": true
     }
   },
   {
@@ -5282,6 +5294,18 @@
       "installed": false,
       "bytes": 0,
       "busy": false
+    }
+  },
+  {
+    "method": "voiceSpeak",
+    "args": [
+      "knight F 3",
+      "en",
+      "normal",
+      true
+    ],
+    "answer": {
+      "outcome": "spoken"
     }
   },
   {

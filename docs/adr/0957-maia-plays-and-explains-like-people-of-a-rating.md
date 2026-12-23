@@ -1,4 +1,4 @@
-# 0951. Maia plays like people of a rating, and says how many of them find a move
+# 0957. Maia plays like people of a rating, and says how many of them find a move
 
 Status: Accepted, 2026-12-23. Changes who chooses the moves after the opening in 0458.
 

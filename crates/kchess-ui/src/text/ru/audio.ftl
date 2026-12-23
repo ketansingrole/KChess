@@ -62,3 +62,18 @@ audio-several-moves-match-say-its-number = Подходит несколько �
 audio-played = Сыграно { $san }
 audio-cancel-move = Отменить ход
 audio-move-cancelled = Ход отменён
+
+## Moves spoken aloud
+
+audio-castles-kingside = короткая рокировка
+audio-castles-queenside = длинная рокировка
+audio-spoken-check = шах
+audio-spoken-checkmate = мат
+audio-spoken-draw = Ничья
+audio-spoken-you-won = Вы выиграли
+audio-spoken-you-lost = Вы проиграли
+audio-spoken-white-won = Победа белых
+audio-spoken-black-won = Победа чёрных
+audio-piece-takes = { $mover } бьёт { $square }
+audio-piece-dropped-on = { $piece } ставится на { $square }
+audio-promotes-to = превращение: { $piece }

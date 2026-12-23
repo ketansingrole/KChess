@@ -801,9 +801,10 @@ the old one's status `Superseded by NNNN`.
 | [0948](0948-similar-games-and-playing-style.md) | Similar games are ranked by men and pawns, and a playing style is measured against others' games |
 | [0949](0949-deep-analysis-and-training-questions-live-in-the-game.md) | Deep analysis and training questions are written into the game itself |
 | [0950](0950-a-pdf-draws-its-text-as-outlines.md) | A game's PDF draws its text as outlines and holds only what KChess wrote |
-| [0951](0951-maia-plays-and-explains-like-people-of-a-rating.md) | Maia plays like people of a rating, and says how many of them find a move |
+| [0951](0951-moves-are-spoken-by-the-systems-voice.md) | Moves are spoken by the system's voice, played by KChess, with the microphone deaf meanwhile |
 | [0952](0952-fsrs-schedules-lines-runs-and-puzzles.md) | FSRS schedules repertoire lines, endgame runs and puzzles |
 | [0953](0953-skewers-and-discovered-attacks-are-detected.md) | Skewers and discovered attacks are detected, named and counted |
 | [0954](0954-games-are-sorted-by-how-exciting-they-are.md) | Games are sorted by how exciting they are, without an engine |
 | [0955](0955-five-more-languages-ship-as-machine-drafts.md) | Spanish, French, Portuguese, Russian and Hindi ship as machine drafts |
 | [0956](0956-linux-packages-start-on-glibc-2-34.md) | The Linux packages start on glibc 2.34, so on RHEL 9 and its rebuilds |
+| [0957](0957-maia-plays-and-explains-like-people-of-a-rating.md) | Maia plays like people of a rating, and says how many of them find a move |

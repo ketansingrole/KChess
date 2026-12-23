@@ -360,7 +360,7 @@ impl GuessMoves {
         let Some(san) = self.game.as_ref().and_then(|game| game.sans.get(self.ply)) else {
             return;
         };
-        crate::sound::move_sound(&san.clone(), cx);
+        crate::sound::move_sound(&san.clone(), crate::sound::By::Opponent, cx);
         self.ply += 1;
         self.advance(cx);
     }

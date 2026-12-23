@@ -16,6 +16,8 @@ to read English read Spanish, French, Portuguese, Russian or Hindi.
 - **The layout audit runs in each**, as in German and Arabic.
 - **No English fragments inside a sentence.** "your" and "their" are chosen by the message, not
   passed to it.
+- **Spoken moves (0951) use them too**, Portuguese with a Brazilian voice where the system lets
+  KChess name one.
 - **Settings offers the languages in a menu**, since nine choices no longer fit in one row.
 
 ## Consequences
