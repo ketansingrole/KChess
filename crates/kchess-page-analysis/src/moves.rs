@@ -16,6 +16,9 @@ impl AnalysisPage {
         if let Some(kept) = self.practice_attempt(uci, cx) {
             return kept;
         }
+        if let Some(kept) = self.quiz_attempt(uci, cx) {
+            return kept;
+        }
         self.play_move(uci, cx)
     }
 
@@ -263,6 +266,15 @@ impl AnalysisPage {
                 .map(|(from, to)| Arrow::brush("red", from, to))
                 .into_iter()
                 .collect();
+            state.hint = hint;
+            self.board
+                .update(cx, |board, cx| board.set_state(state, cx));
+            cx.notify();
+            return;
+        }
+        if let Some(hint) = self.quiz_hint() {
+            state.arrows = Vec::new();
+            state.drawn = Some(Vec::new());
             state.hint = hint;
             self.board
                 .update(cx, |board, cx| board.set_state(state, cx));

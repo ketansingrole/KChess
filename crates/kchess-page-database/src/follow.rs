@@ -1,4 +1,4 @@
-use super::search::{sort_key, sort_of, speed_of, structure_of};
+use super::search::{sort_key, sort_of, speed_of, structure_of, theme_of};
 use super::{DatabasePage, store};
 use crate::game_db::{GameDbEvent, GameDbHandle};
 use crate::live_game::Refused;
@@ -25,6 +25,15 @@ impl DatabasePage {
             &self.structure_select,
             cx,
         );
+        subscriptions.push(cx.subscribe(
+            &self.theme_select,
+            |this, _, event: &SelectEvent<Vec<Choice>>, cx| {
+                if let SelectEvent::Confirm(Some(value)) = event {
+                    this.theme = theme_of(value);
+                    this.reload(cx);
+                }
+            },
+        ));
         subscriptions.extend(Self::subscribe_order(
             &self.sort_select,
             &self.size_select,
@@ -40,6 +49,9 @@ impl DatabasePage {
                 &self.max_moves_input,
                 &self.material_input,
                 &self.pieces_input,
+                &self.manoeuvre_input,
+                &self.annotator_input,
+                &self.comment_input,
             ],
             cx,
         ));
@@ -122,7 +134,7 @@ impl DatabasePage {
     }
 
     fn subscribe_inputs(
-        inputs: [&Entity<InputState>; 8],
+        inputs: [&Entity<InputState>; 11],
         cx: &mut Context<Self>,
     ) -> Vec<Subscription> {
         inputs

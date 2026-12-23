@@ -237,3 +237,23 @@ fn drawings_belong_to_the_move_they_are_drawn_on(cx: &mut gpui_kit::TestAppConte
     board.act(|page, cx| page.go_to(&path(&["e2e4"]), cx));
     assert_eq!(shown(&mut board), [(Square::D5, Square::D5, "red")]);
 }
+
+#[gpui_kit::test]
+fn a_symbol_is_written_beside_the_mark_on_a_move(cx: &mut gpui_kit::TestAppContext) {
+    let mut board = open(cx);
+    board.load(GAME);
+    let knight = path(&["e2e4", "e7e5", "g1f3"]);
+    board.click(format!("tree-{knight}"));
+    board.click("tool-notes");
+    board.click("glyph-1");
+    board.click("more-symbols");
+    board.click_label("±  White is better");
+    assert!(board.pgn().contains("Nf3 $1 $16"), "{}", board.pgn());
+    assert!(board.shows(format!("symbol-16-{knight}")));
+    board.click("more-symbols");
+    board.click_label("⩲  White is slightly better");
+    assert!(board.pgn().contains("Nf3 $1 $14"), "{}", board.pgn());
+    board.click("more-symbols");
+    board.click_label("⩲  White is slightly better");
+    assert!(!board.pgn().contains("$14"), "taken off: {}", board.pgn());
+}

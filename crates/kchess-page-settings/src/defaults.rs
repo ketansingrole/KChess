@@ -82,6 +82,11 @@ const OTHERS: [(SettingKey, kchess_ui::text::Message, Section); 16] = [
         Section::Engine,
     ),
     (
+        SettingKey::SecondEnginePath,
+        text::analysis::SECOND_ENGINE,
+        Section::Engine,
+    ),
+    (
         SettingKey::CloseAction,
         text::settings::WHEN_YOU_CLOSE_THE_WINDOW,
         Section::Notifications,
@@ -93,7 +98,7 @@ const OTHERS: [(SettingKey, kchess_ui::text::Message, Section); 16] = [
     ),
 ];
 
-const KEPT: [SettingKey; 1] = [SettingKey::EnginePath];
+const KEPT: [SettingKey; 2] = [SettingKey::EnginePath, SettingKey::SecondEnginePath];
 
 static DEFAULTS: LazyLock<SettingsFields> =
     LazyLock::new(|| kchess_contracts::defaults::default_settings().into_inner());

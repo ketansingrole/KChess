@@ -35,6 +35,7 @@ fn answer(board: &mut Board, lines: Vec<EngineLine>, done: bool, error: Option<&
         reason: done.then_some(AnalysisReason::Completed),
         engine: "stockfish".into(),
         error: error.map(kchess_contracts::said::Said::data),
+        beside: false,
     };
     board.core_event(CoreEvent::Analysis(update));
 }
@@ -262,4 +263,45 @@ fn the_engine_settings_change_the_search(cx: &mut gpui_kit::TestAppContext) {
         board.read_with(|_, cx| crate::prefs::get(cx).analysis_arrows),
         Some(false)
     );
+}
+
+#[gpui_kit::test]
+fn a_second_engine_is_shown_beside_the_first(cx: &mut gpui_kit::TestAppContext) {
+    let mut board = open(cx);
+    assert!(!board.shows("second-engine-status"));
+    board.in_window(|_, cx| {
+        crate::settings::change(cx, |settings| {
+            settings.core.second_engine_path = "/engines/Berserk 13".into();
+        })
+    });
+    board.settle();
+    let asked = board.script.calls::<calls::StartAnalysis>();
+    assert_eq!(asked.last().expect("a search")[0]["beside"], true);
+    answer(&mut board, vec![line(1, 30., &["e2e4"])], false, None);
+    let (client, _) = board.read(|page| page.engine_search());
+    let (fen, context) = board.read(|page| page.engine_target());
+    board.core_event(CoreEvent::Analysis(AnalysisUpdate {
+        id: 100,
+        fen,
+        depth: 18.,
+        nps: None,
+        lines: vec![line(1, -40., &["d2d4", "d7d5"])],
+        done: false,
+        context,
+        client_id: client.map(|client| client as i64),
+        reason: None,
+        engine: "berserk".into(),
+        error: None,
+        beside: true,
+    }));
+    assert!(board.shows_label("Berserk 13"), "{:?}", board.labels());
+    assert_eq!(board.label("second-engine-score").as_deref(), Some("−0.4"));
+    board.click("second-pv-0-0");
+    assert_eq!(board.san(), "d4", "its move is played");
+
+    board.click("engine-settings-button");
+    board.click("second-engine-choice");
+    board.click_label("Off");
+    let asked = board.script.calls::<calls::StartAnalysis>();
+    assert_ne!(asked.last().expect("a search")[0]["beside"], true);
 }

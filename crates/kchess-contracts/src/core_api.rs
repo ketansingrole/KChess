@@ -857,6 +857,19 @@ core_api! {
             fen: Fen
         ) -> crate::types::GameDbOpeningReport;
         #[assist(Lookups)]
+        GameDbOpeningTrends = "gameDbOpeningTrends" fn game_db_opening_trends(
+            fen: Fen
+        ) -> crate::types::GameDbOpeningTrends;
+        #[assist(Lookups)]
+        GameDbSimilar = "gameDbSimilar" fn game_db_similar(
+            fen: Fen
+        ) -> Vec<crate::types::GameDbSimilarGame>;
+        #[assist(Lookups)]
+        GameDbStyle = "gameDbStyle" fn game_db_style(
+            database: DatabaseId,
+            name: PlayerName
+        ) -> crate::types::GameDbStyle;
+        #[assist(Lookups)]
         GameDbPlayer = "gameDbPlayer" fn game_db_player(
             database: DatabaseId,
             name: PlayerName

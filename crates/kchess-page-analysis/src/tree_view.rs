@@ -7,7 +7,8 @@ use kchess_ui::theme::font;
 #[derive(Clone)]
 pub(super) struct MoveMenu {
     commented: bool,
-    nag: Option<i64>,
+    nags: Vec<u32>,
+    white_moved: bool,
     mainline: bool,
     fen: String,
 }
@@ -29,26 +30,30 @@ pub(super) fn move_menu(
             page.update(cx, |page, cx| run(page, window, cx)).ok();
         }
     };
-    let (at, current) = (path.to_string(), state.nag);
+    let at = path.to_string();
+    let nags = state.nags.clone();
+    let white_moved = state.white_moved;
     let annotate = {
         let (page, at) = (page.clone(), at.clone());
         move |menu: PopupMenu, _: &mut Window, _: &mut Context<PopupMenu>| {
-            notes::move_glyphs().fold(menu, |menu, (nag, glyph, label)| {
+            let judged = notes::move_glyphs().fold(menu, |menu, (nag, glyph, label)| {
                 let (page, at) = (page.clone(), at.clone());
+                let on = nags.iter().any(|known| i64::from(*known) == nag);
                 menu.item(
                     PopupMenuItem::new(format!("{glyph}  {label}"))
-                        .checked(current == Some(nag))
+                        .checked(on)
                         .on_click(move |_, _, cx| {
                             page.update(cx, |page, cx| page.toggle_glyph(&at, nag, cx))
                                 .ok();
                         }),
                 )
-            })
+            });
+            notes::symbol_items(judged, &page, &at, &nags, white_moved)
         }
     };
     let (promote_at, delete_at, line_at, fen) =
         (at.clone(), at.clone(), at.clone(), state.fen.clone());
-    let up_at = at.clone();
+    let (up_at, ask_at) = (at.clone(), at.clone());
     menu.item(
         PopupMenuItem::new(if state.commented {
             text::analysis::EDIT_COMMENT
@@ -66,6 +71,13 @@ pub(super) fn move_menu(
         window,
         cx,
         annotate,
+    )
+    .item(
+        PopupMenuItem::new(text::analysis::ASK_ABOUT_THIS_MOVE)
+            .icon(icon("circle-help"))
+            .on_click(act(Box::new(move |page, window, cx| {
+                page.open_question(&ask_at, window, cx)
+            }))),
     )
     .separator()
     .item(
@@ -135,19 +147,20 @@ impl TreeView<'_> {
         let (page, target) = (self.page.clone(), path.to_string());
         let glyph = move_glyph(node);
         let annotated = glyph.is_some();
+        let symbols =
+            kchess_domain::trainer::symbols::symbols_in(node.nags.as_deref().unwrap_or_default());
+        let asks = kchess_domain::trainer::questions::question_in(
+            node.comments.as_deref().unwrap_or_default(),
+        )
+        .is_some();
         let menu_state = MoveMenu {
             commented: node
                 .comments
                 .iter()
                 .flatten()
                 .any(|comment| !comment_text(comment).is_empty()),
-            nag: node
-                .nags
-                .iter()
-                .flatten()
-                .copied()
-                .find(|nag| (1..=6).contains(nag))
-                .map(i64::from),
+            nags: node.nags.clone().unwrap_or_default(),
+            white_moved: node.ply % 2 == 1,
             mainline: self.mainline.contains(path),
             fen: node.fen.clone(),
         };
@@ -207,6 +220,33 @@ impl TreeView<'_> {
                         }),
                 )
             })
+            .children(symbols.into_iter().map(|symbol| {
+                let label = SharedString::from(text::said(&symbol.label));
+                div()
+                    .id(SharedString::from(format!("symbol-{}-{path}", symbol.nag)))
+                    .test_support()
+                    .aria_label(label.clone())
+                    .margin_start(space::XXS)
+                    .tooltip(move |window, cx| {
+                        gpui_kit::component::tooltip::Tooltip::new(label.clone()).build(window, cx)
+                    })
+                    .child(symbol.sign)
+            }))
+            .children(asks.then(|| {
+                div()
+                    .id(SharedString::from(format!("question-{path}")))
+                    .test_support()
+                    .aria_label(text::analysis::A_QUESTION_IS_ASKED_HERE)
+                    .margin_start(space::XXS)
+                    .text_color(palette.info)
+                    .tooltip(|window, cx| {
+                        gpui_kit::component::tooltip::Tooltip::new(
+                            text::analysis::A_QUESTION_IS_ASKED_HERE.as_str(),
+                        )
+                        .build(window, cx)
+                    })
+                    .child(icon("circle-help").size(kchess_ui::theme::icon_size::TINY))
+            }))
             .children(novelty.map(|said| {
                 div()
                     .id(SharedString::from(format!("novelty-{path}")))

@@ -219,6 +219,8 @@ fn chosen<T: serde::de::DeserializeOwned>(text: String) -> Result<T, Refusal> {
 #[serde(rename_all = "camelCase")]
 struct SentCoreSettings {
     engine_path: String,
+    #[serde(default)]
+    second_engine_path: String,
     engine_levels: Vec<String>,
     review_auto: String,
     review_on_battery: bool,
@@ -230,12 +232,9 @@ struct SentCoreSettings {
 }
 
 fn core_settings(sent: SentCoreSettings) -> Result<CoreSettingsFields, Refusal> {
-    max_chars(
-        &sent.engine_path,
-        4096,
-        Some(crate::said::CHECK_INVALID_ENGINE_PATH),
-        "",
-    )?;
+    for path in [&sent.engine_path, &sent.second_engine_path] {
+        max_chars(path, 4096, Some(crate::said::CHECK_INVALID_ENGINE_PATH), "")?;
+    }
     for level in &sent.engine_levels {
         one_of(
             level,
@@ -265,6 +264,7 @@ fn core_settings(sent: SentCoreSettings) -> Result<CoreSettingsFields, Refusal> 
     within(sent.correspondence_poll, 0, 120, poll, "")?;
     Ok(CoreSettingsFields {
         engine_path: sent.engine_path,
+        second_engine_path: sent.second_engine_path,
         voice_history: sent.voice_history,
         engine_levels,
         review_auto: chosen(sent.review_auto)?,
@@ -300,6 +300,8 @@ struct SentSettings {
     #[serde(default = "standard_sounds")]
     sound_theme: String,
     engine_path: String,
+    #[serde(default)]
+    second_engine_path: String,
     premove: bool,
     promotion: String,
     show_legal_moves: bool,
@@ -437,6 +439,7 @@ impl TryFrom<Value> for Settings {
         let promotion = Some(crate::said::CHECK_INVALID_PROMOTION_SETTING);
         let core = SentCoreSettings {
             engine_path: s.engine_path,
+            second_engine_path: s.second_engine_path,
             engine_levels: s.engine_levels,
             review_auto: s.review_auto,
             review_on_battery: s.review_on_battery,

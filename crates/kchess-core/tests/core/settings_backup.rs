@@ -89,6 +89,24 @@ async fn choosing_the_engine_keeps_a_desktop_change_saved_in_between() {
         refused.said,
         kchess_contracts::said::CHOOSE_THE_STOCKFISH_EXECUTABLE_WITH_THE_FILE
     );
+    let mut second = core.call("desktopSettings", vec![]).await.expect("reads");
+    second["secondEnginePath"] = json!(untrusted.to_string_lossy());
+    let refused = core
+        .call("saveDesktopSettings", vec![second.clone()])
+        .await
+        .expect_err("an untrusted second engine");
+    assert_eq!(
+        refused.said,
+        kchess_contracts::said::CHOOSE_THE_STOCKFISH_EXECUTABLE_WITH_THE_FILE
+    );
+    core.call("trustEnginePath", vec![second["secondEnginePath"].clone()])
+        .await
+        .expect("trusts");
+    let kept = core
+        .call("saveDesktopSettings", vec![second.clone()])
+        .await
+        .expect("a chosen second engine");
+    assert_eq!(kept["secondEnginePath"], second["secondEnginePath"]);
     core.close().await;
 }
 

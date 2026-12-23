@@ -167,6 +167,17 @@ pub fn open_database_game(
     window: &mut Window,
     cx: &mut App,
 ) {
+    open_database_game_at(0, database, game, (white, black), window, cx);
+}
+
+pub fn open_database_game_at(
+    ply: usize,
+    database: String,
+    game: u64,
+    (white, black): (String, String),
+    window: &mut Window,
+    cx: &mut App,
+) {
     use kchess_contracts::calls;
     use kchess_contracts::check::{DatabaseId, GameDbGameId};
 
@@ -198,6 +209,7 @@ pub fn open_database_game(
                 Open::Pgn {
                     pgn,
                     opening: Opening {
+                        ply,
                         origin: Some(origin),
                         ..Opening::default()
                     },

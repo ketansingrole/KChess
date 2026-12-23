@@ -65,10 +65,10 @@ impl Drop for Place {
     }
 }
 
-pub(crate) async fn configured(
+pub(crate) async fn configured<T>(
     token: &CancellationToken,
-    configured: impl Future<Output = Result<String>>,
-) -> Result<String> {
+    configured: impl Future<Output = Result<T>>,
+) -> Result<T> {
     tokio::select! {
         biased;
         _ = token.cancelled() => Err(signal_aborted()),

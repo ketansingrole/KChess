@@ -27,8 +27,9 @@ use kchess_ui_data::game_db_list;
 impl DatabasePage {
     fn render_toolbar(&self, cx: &mut Context<Self>, palette: &Palette) -> impl IntoElement {
         use kchess_ui::text::database::{
-            CLEAR_FILTERS, EVENT, FROM_YEAR, MATERIAL, MAX_MOVES, MIN_MOVES, MORE_FILTERS, ORDER,
-            PAWN_STRUCTURE, PIECES, PLAYER, PLAYERS_SIDE, RATING, TIME_CONTROL, TO_YEAR,
+            ANNOTATOR, CLEAR_FILTERS, COMMENT_TEXT, EVENT, FROM_YEAR, MANOEUVRE, MATERIAL,
+            MAX_MOVES, MIN_MOVES, MORE_FILTERS, ORDER, PAWN_STRUCTURE, PIECES, PLAYER,
+            PLAYERS_SIDE, RATING, THEME, TIME_CONTROL, TO_YEAR,
         };
         let player = typed(self.player_input.read(cx).value().as_ref()).is_some();
         let chosen = match self.result {
@@ -121,7 +122,11 @@ impl DatabasePage {
                     .child(select(&self.speed_select, 150., TIME_CONTROL))
                     .child(field(&self.material_input, 180., MATERIAL))
                     .child(select(&self.structure_select, 170., PAWN_STRUCTURE))
-                    .child(field(&self.pieces_input, 180., PIECES)),
+                    .child(field(&self.pieces_input, 180., PIECES))
+                    .child(select(&self.theme_select, 220., THEME))
+                    .child(field(&self.manoeuvre_input, 220., MANOEUVRE))
+                    .child(field(&self.annotator_input, 160., ANNOTATOR))
+                    .child(field(&self.comment_input, 200., COMMENT_TEXT)),
             )
         })
     }

@@ -18,6 +18,7 @@ use kchess_ui::theme::font;
 use crate::DatabasePage;
 use crate::core::AppCore;
 use crate::loading::Loading;
+use crate::style::StyleReport;
 use crate::theme::{Palette, radii};
 use crate::widgets::{self, KeyboardFocus as _, Pressable as _};
 
@@ -74,6 +75,7 @@ pub(crate) struct PlayerReport {
     report: Option<GameDbPlayerReport>,
     loading: Loading,
     chart: Entity<LineChart>,
+    style: Entity<StyleReport>,
 }
 
 impl PlayerReport {
@@ -84,6 +86,7 @@ impl PlayerReport {
         cx: &mut Context<Self>,
     ) -> Self {
         let chart = cx.new(|_| LineChart::new(px(140.), |rating| format!("{}", rating.round())));
+        let style = cx.new(|cx| StyleReport::new(page.clone(), database.clone(), name.clone(), cx));
         let mut this = PlayerReport {
             page,
             database: database.clone(),
@@ -91,6 +94,7 @@ impl PlayerReport {
             report: None,
             loading: Loading::default(),
             chart,
+            style,
         };
         let request = cx.global::<AppCore>().lookup(calls::build(|| {
             Ok(calls::GameDbPlayer {
@@ -371,5 +375,6 @@ impl Render for PlayerReport {
             .when(!report.best.is_empty(), |body| {
                 body.child(self.best(&report, cx, &palette))
             })
+            .child(self.style.clone())
     }
 }

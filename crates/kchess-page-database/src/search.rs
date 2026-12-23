@@ -5,8 +5,10 @@ use gpui_kit::component::input::InputState;
 use gpui_kit::*;
 use kchess_contracts::calls;
 use kchess_contracts::types::{
-    GameDbQuery, GameDbQueryFields, GameDbResult, GameDbSide, GameDbSort, GameDbStructure, Speed,
+    GameDbQuery, GameDbQueryFields, GameDbResult, GameDbSide, GameDbSort, GameDbStructure,
+    GameDbTheme, Speed,
 };
+use kchess_domain::gamedb::manoeuvre::Manoeuvre;
 use kchess_domain::gamedb::patterns::{Material, Placement};
 
 pub(super) fn choices(items: &[(&str, kchess_ui::text::Message)]) -> Vec<Choice> {
@@ -55,6 +57,12 @@ pub(super) fn structure_of(key: &str) -> Option<GameDbStructure> {
     })
 }
 
+pub(super) fn theme_of(key: &str) -> Option<GameDbTheme> {
+    super::THEMES
+        .into_iter()
+        .find(|theme| theme.as_str() == key)
+}
+
 fn moves(text: &str) -> Option<u32> {
     text.trim()
         .parse::<u32>()
@@ -68,6 +76,10 @@ fn material(text: &str) -> Option<String> {
 
 fn pieces(text: &str) -> Option<String> {
     Placement::parse(text).map(|_| text.trim().to_string())
+}
+
+fn manoeuvre(text: &str) -> Option<String> {
+    Manoeuvre::parse(text).map(|_| text.trim().to_string())
 }
 
 fn year(text: &str) -> Option<i32> {
@@ -99,6 +111,9 @@ struct TypedFilters {
     max_moves: String,
     material: String,
     pieces: String,
+    manoeuvre: String,
+    annotator: String,
+    comment: String,
 }
 
 impl TypedFilters {
@@ -114,6 +129,9 @@ impl TypedFilters {
             max_moves: typed(&self.max_moves).and_then(|text| moves(&text)),
             material: typed(&self.material).and_then(|text| material(&text)),
             pieces: typed(&self.pieces).and_then(|text| pieces(&text)),
+            manoeuvre: typed(&self.manoeuvre).and_then(|text| manoeuvre(&text)),
+            annotator: typed(&self.annotator),
+            comment: typed(&self.comment),
             ..query
         }
     }
@@ -131,6 +149,9 @@ impl TypedFilters {
             &self.max_moves,
             &self.material,
             &self.pieces,
+            &self.manoeuvre,
+            &self.annotator,
+            &self.comment,
         ]
         .iter()
         .any(|text| typed(text).is_some())
@@ -149,6 +170,9 @@ impl DatabasePage {
             max_moves: read(&self.max_moves_input),
             material: read(&self.material_input),
             pieces: read(&self.pieces_input),
+            manoeuvre: read(&self.manoeuvre_input),
+            annotator: read(&self.annotator_input),
+            comment: read(&self.comment_input),
         }
     }
 
@@ -162,6 +186,9 @@ impl DatabasePage {
             ("maxMoves", &self.max_moves_input),
             ("material", &self.material_input),
             ("pieces", &self.pieces_input),
+            ("manoeuvre", &self.manoeuvre_input),
+            ("annotator", &self.annotator_input),
+            ("comment", &self.comment_input),
         ]
         .map(|(key, input)| (key, typed(&input.read(cx).value())));
         let chosen = [
@@ -169,6 +196,7 @@ impl DatabasePage {
             ("rating", &self.rating_select, "0"),
             ("speed", &self.speed_select, "any"),
             ("structure", &self.structure_select, "any"),
+            ("theme", &self.theme_select, "any"),
         ]
         .map(|(key, select, unset)| {
             let value = select
@@ -199,6 +227,9 @@ impl DatabasePage {
             ("maxMoves", &self.max_moves_input),
             ("material", &self.material_input),
             ("pieces", &self.pieces_input),
+            ("manoeuvre", &self.manoeuvre_input),
+            ("annotator", &self.annotator_input),
+            ("comment", &self.comment_input),
         ] {
             if let Some(text) = kept.get(key) {
                 input.update(cx, |input, cx| input.set_value(text.clone(), window, cx));
@@ -209,6 +240,7 @@ impl DatabasePage {
             ("rating", &self.rating_select),
             ("speed", &self.speed_select),
             ("structure", &self.structure_select),
+            ("theme", &self.theme_select),
         ] {
             if let Some(value) = kept.get(key) {
                 select.update(cx, |state, cx| {
@@ -225,6 +257,7 @@ impl DatabasePage {
         self.min_elo = value("rating").parse::<u32>().ok().filter(|elo| *elo > 0);
         self.speed = speed_of(value("speed"));
         self.structure = structure_of(value("structure"));
+        self.theme = theme_of(value("theme"));
         self.more = self.more_filtered(cx);
     }
 
@@ -237,6 +270,7 @@ impl DatabasePage {
             position: self.position.clone(),
             speed: self.speed,
             structure: self.structure,
+            theme: self.theme,
             sort: Some(self.sort),
             offset,
             limit,
@@ -254,7 +288,10 @@ impl DatabasePage {
     }
 
     pub(super) fn more_filtered(&self, cx: &App) -> bool {
-        self.typed_filters(cx).more() || self.speed.is_some() || self.structure.is_some()
+        self.typed_filters(cx).more()
+            || self.speed.is_some()
+            || self.structure.is_some()
+            || self.theme.is_some()
     }
 
     pub(super) fn reload(&mut self, cx: &mut Context<Self>) {
@@ -357,6 +394,9 @@ impl DatabasePage {
             &self.max_moves_input,
             &self.material_input,
             &self.pieces_input,
+            &self.manoeuvre_input,
+            &self.annotator_input,
+            &self.comment_input,
         ] {
             input.update(cx, |input, cx| input.set_value("", window, cx));
         }
@@ -365,6 +405,7 @@ impl DatabasePage {
             (&self.rating_select, "0"),
             (&self.speed_select, "any"),
             (&self.structure_select, "any"),
+            (&self.theme_select, "any"),
         ] {
             select.update(cx, |state, cx| {
                 state.set_selected_value(&SharedString::new_static(value), window, cx)
@@ -374,6 +415,7 @@ impl DatabasePage {
         self.min_elo = None;
         self.speed = None;
         self.structure = None;
+        self.theme = None;
         self.result = None;
         self.position = None;
         self.reload(cx);

@@ -31,6 +31,7 @@ mod draw;
 mod follow;
 mod games;
 mod search;
+mod style;
 mod tidy;
 
 use gpui_kit::base::TestSupportExt as _;
@@ -41,7 +42,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use kchess_contracts::types::{
     DatabasePreferences, GameDbQueryFields, GameDbResult, GameDbRow, GameDbSide, GameDbSort,
-    GameDbStructure, Speed,
+    GameDbStructure, GameDbTheme, Speed,
 };
 use kchess_ui_nav::link::Link;
 use kchess_ui_nav::page::{ActionInfo, Page, PageAction, PageView};
@@ -99,6 +100,19 @@ const STRUCTURES: [(&str, kchess_ui::text::Message); 6] = [
     ("maroczyBind", text::database::MAROCZY_BIND),
     ("stonewall", text::database::STONEWALL),
 ];
+const THEMES: [GameDbTheme; 11] = [
+    GameDbTheme::SpaceAdvantage,
+    GameDbTheme::StrongSquare,
+    GameDbTheme::PassedPawn,
+    GameDbTheme::BishopPair,
+    GameDbTheme::OpenFile,
+    GameDbTheme::RookOnSeventh,
+    GameDbTheme::KingAttack,
+    GameDbTheme::ExchangeDown,
+    GameDbTheme::OppositeCastling,
+    GameDbTheme::OppositeBishops,
+    GameDbTheme::QueenlessMiddlegame,
+];
 const MOST_MOVES: u32 = 600;
 const MASTERS_LABEL: kchess_ui::text::Message = text::database::BROADCAST_GAMES_770_MB;
 const MASTERS_BYTES: u64 = 770 * 1024 * 1024;
@@ -134,8 +148,13 @@ pub struct DatabasePage {
     material_input: Entity<InputState>,
     pieces_input: Entity<InputState>,
     structure_select: Entity<SelectState<Vec<Choice>>>,
+    theme_select: Entity<SelectState<Vec<Choice>>>,
+    manoeuvre_input: Entity<InputState>,
+    annotator_input: Entity<InputState>,
+    comment_input: Entity<InputState>,
     speed: Option<Speed>,
     structure: Option<GameDbStructure>,
+    theme: Option<GameDbTheme>,
     sort_select: Entity<SelectState<Vec<Choice>>>,
     size_select: Entity<SelectState<Vec<Choice>>>,
     side: GameDbSide,
@@ -182,11 +201,23 @@ impl DatabasePage {
             cx.new(|cx| kchess_ui::relabel::select(|_| choices(&SPEEDS), None, window, cx));
         let structure_select =
             cx.new(|cx| kchess_ui::relabel::select(|_| choices(&STRUCTURES), None, window, cx));
+        let themes = |_: &App| -> Vec<Choice> {
+            std::iter::once(Choice::new("any", text::database::ANY_THEME.text()))
+                .chain(THEMES.into_iter().map(|theme| {
+                    Choice::new(
+                        theme.as_str(),
+                        kchess_ui_data::game_db_list::theme_name(theme).text(),
+                    )
+                }))
+                .collect()
+        };
+        let theme_select = cx.new(|cx| kchess_ui::relabel::select(themes, None, window, cx));
         for (select, value) in [
             (&side_select, "either".to_string()),
             (&rating_select, "0".to_string()),
             (&speed_select, "any".to_string()),
             (&structure_select, "any".to_string()),
+            (&theme_select, "any".to_string()),
             (&sort_select, sort_key(sort).to_string()),
             (&size_select, page_size.to_string()),
         ] {
@@ -207,6 +238,9 @@ impl DatabasePage {
         let max_moves_input = field(text::database::MAX_MOVES, window, cx);
         let material_input = field(text::database::MATERIAL_E_G_R_VS_B, window, cx);
         let pieces_input = field(text::database::PIECES_E_G_ND5_VS_E6, window, cx);
+        let manoeuvre_input = field(text::database::MANOEUVRE_E_G_NF3_D2_F1, window, cx);
+        let annotator_input = field(text::database::ANNOTATOR, window, cx);
+        let comment_input = field(text::database::COMMENT_TEXT, window, cx);
         let mut page = DatabasePage {
             focus: cx.focus_handle(),
             database: kept.database,
@@ -228,8 +262,13 @@ impl DatabasePage {
             material_input,
             pieces_input,
             structure_select,
+            theme_select,
+            manoeuvre_input,
+            annotator_input,
+            comment_input,
             speed: None,
             structure: None,
+            theme: None,
             sort_select,
             size_select,
             side: GameDbSide::Either,

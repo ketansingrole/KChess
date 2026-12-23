@@ -9,7 +9,9 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use kchess_contracts::calls;
 use kchess_contracts::check::{DatabaseId, GameDbGameId, PgnSavePath};
-use kchess_contracts::types::{DatabaseSource, GameDbQueryFields, GameDbRow, GameDbStructure};
+use kchess_contracts::types::{
+    DatabaseSource, GameDbQueryFields, GameDbRow, GameDbStructure, GameDbTheme,
+};
 use kchess_ui::icon;
 use kchess_ui::notice::Notice;
 use kchess_ui::notice::PushNotice as _;
@@ -49,6 +51,24 @@ impl DatabasePage {
             state.set_selected_value(&SharedString::new_static(structure.as_str()), window, cx)
         });
         self.structure = Some(structure);
+        self.more = true;
+        self.reload(cx);
+    }
+
+    pub(crate) fn show_theme(
+        &mut self,
+        database: String,
+        player: String,
+        theme: GameDbTheme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.clear_filters(window, cx);
+        self.show_database(database, player, window, cx);
+        self.theme_select.update(cx, |state, cx| {
+            state.set_selected_value(&SharedString::new_static(theme.as_str()), window, cx)
+        });
+        self.theme = Some(theme);
         self.more = true;
         self.reload(cx);
     }

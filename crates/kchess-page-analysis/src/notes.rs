@@ -1,7 +1,9 @@
 use crate::prefs::ViewPreference;
 use gpui_kit::base::TestSupportExt as _;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Textarea, TextareaState};
-use gpui_kit::component::v_flex;
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
+use gpui_kit::component::{Selectable as _, Sizable as _, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use kchess_domain::training::clock::format_clock;
@@ -15,6 +17,7 @@ use kchess_ui::theme::icon_size;
 use super::AnalysisPage;
 use crate::board::Drawn;
 use kchess_domain::trainer::analysis_tree;
+use kchess_domain::trainer::symbols;
 use kchess_ui::icon;
 
 use crate::game::tree::{comment_text, move_number};
@@ -29,6 +32,30 @@ pub(crate) fn move_glyphs() -> impl Iterator<Item = (i64, &'static str, SharedSt
             glyph.glyph,
             SharedString::from(text::said(&glyph.label)),
         )
+    })
+}
+
+pub(crate) fn symbol_items(
+    menu: PopupMenu,
+    page: &WeakEntity<AnalysisPage>,
+    path: &str,
+    nags: &[u32],
+    white_moved: bool,
+) -> PopupMenu {
+    let (positions, remarks): (Vec<_>, Vec<_>) =
+        symbols::symbols(white_moved).partition(symbols::Symbol::is_position);
+    [positions, remarks].into_iter().fold(menu, |menu, group| {
+        group.into_iter().fold(menu.separator(), |menu, symbol| {
+            let (page, path) = (page.clone(), path.to_string());
+            menu.item(
+                PopupMenuItem::new(format!("{}  {}", symbol.sign, text::said(&symbol.label)))
+                    .checked(symbols::has_symbol(nags, symbol.nag))
+                    .on_click(move |_, _, cx| {
+                        page.update(cx, |page, cx| page.toggle_symbol(&path, symbol.nag, cx))
+                            .ok();
+                    }),
+            )
+        })
     })
 }
 
@@ -129,6 +156,13 @@ impl AnalysisPage {
         self.changed(cx);
     }
 
+    pub(super) fn toggle_symbol(&mut self, path: &str, nag: u32, cx: &mut Context<Self>) {
+        let node = self.root.node_at_mut(path);
+        let nags = symbols::toggled(node.nags.as_deref().unwrap_or_default(), nag);
+        node.nags = (!nags.is_empty()).then_some(nags);
+        self.changed(cx);
+    }
+
     pub(super) fn glyph_of(&self, path: &str) -> Option<i64> {
         self.root
             .node_at(path)
@@ -161,6 +195,7 @@ impl AnalysisPage {
                 .children(move_glyphs().map(|(nag, glyph, label)| {
                     self.glyph_button((nag, glyph, label), current == Some(nag), palette, cx)
                 }))
+                .child(self.symbols_button(cx))
         });
         let head = h_flex()
             .gap(space::S)
@@ -200,6 +235,24 @@ impl AnalysisPage {
             .child(head)
             .child(body)
             .into_any_element()
+    }
+
+    fn symbols_button(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let node = self.node();
+        let (page, path) = (cx.entity().downgrade(), self.path.clone());
+        let nags = node.nags.clone().unwrap_or_default();
+        let white_moved = node.ply % 2 == 1;
+        Button::new("more-symbols")
+            .ghost()
+            .small()
+            .size(kchess_ui::widgets::ICON_TARGET)
+            .icon(icon("ellipsis"))
+            .selected(!symbols::symbols_in(&nags).is_empty())
+            .accessibility_label(text::analysis::MORE_SYMBOLS)
+            .tooltip(text::analysis::MORE_SYMBOLS)
+            .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
+                symbol_items(menu, &page, &path, &nags, white_moved)
+            })
     }
 
     fn glyph_button(

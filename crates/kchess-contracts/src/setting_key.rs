@@ -72,6 +72,7 @@ macro_rules! setting_keys {
 
 setting_keys! {
     EnginePath = "enginePath" => core.engine_path,
+    SecondEnginePath = "secondEnginePath" => core.second_engine_path,
     VoiceHistory = "voiceHistory" => core.voice_history,
     EngineLevels = "engineLevels" => core.engine_levels,
     ReviewAuto = "reviewAuto" => core.review_auto,

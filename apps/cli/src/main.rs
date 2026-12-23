@@ -774,6 +774,7 @@ fn three_lines(fen: String) -> AnalysisRequestFields {
         client_id: None,
         variant: None,
         lichess_engine: None,
+        beside: None,
     }
 }
 

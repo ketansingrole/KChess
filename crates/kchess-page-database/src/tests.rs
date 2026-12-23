@@ -29,7 +29,8 @@ use gpui_kit::component::WindowExt as _;
 use kchess_contracts::calls;
 use kchess_contracts::types::{
     DatabaseInfo, DatabaseSource, GameDbImported, GameDbPage, GameDbQueryFields, GameDbRow,
-    GameDbStatus, GameResult, GameSite, PlayerGames, PlayerGamesFields, ProfileArea, Speed,
+    GameDbStatus, GameDbStyle, GameDbTheme, GameDbTrait, GameResult, GameSite, PlayerGames,
+    PlayerGamesFields, ProfileArea, Speed,
 };
 use kchess_ui_board::testing::{PageWindow, RecordingBoard, Started};
 
@@ -1400,4 +1401,60 @@ fn the_filters_are_kept(cx: &mut gpui_kit::TestAppContext) {
         (Some("Carlsen"), Some(GameDbSide::White), Some(2200))
     );
     assert_eq!(page.typed(|page| page.player_input.clone()), "Carlsen");
+}
+
+#[gpui_kit::test]
+fn games_are_searched_by_theme_manoeuvre_and_remarks(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, vec![tata()]);
+    page.click("database-more");
+    choose(&mut page, "Theme", 1);
+    assert_eq!(page.searched().theme, Some(GameDbTheme::SpaceAdvantage));
+    page.click_label("Manoeuvre");
+    page.type_text("Nf3");
+    page.settle_typing();
+    assert_eq!(page.searched().manoeuvre, None, "half typed");
+    page.type_text("-d2-f1");
+    page.click_label("Annotator");
+    page.type_text("Anand");
+    page.click_label("Words in a comment");
+    page.type_text("weak square");
+    page.settle_typing();
+    let asked = page.searched();
+    assert_eq!(asked.manoeuvre.as_deref(), Some("Nf3-d2-f1"));
+    assert_eq!(asked.annotator.as_deref(), Some("Anand"));
+    assert_eq!(asked.comment.as_deref(), Some("weak square"));
+    page.click("database-clear");
+    let asked = page.searched();
+    assert_eq!((asked.theme, asked.manoeuvre), (None, None));
+    assert_eq!((asked.annotator, asked.comment), (None, None));
+}
+
+#[gpui_kit::test]
+fn a_player_s_style_leads_to_the_games_behind_it(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, vec![tata()]);
+    page.script
+        .answer::<calls::GameDbPlayer>(carlsen())
+        .answer::<calls::GameDbStyle>(GameDbStyle {
+            games: 40,
+            compared: 1000,
+            traits: vec![GameDbTrait {
+                theme: GameDbTheme::BishopPair,
+                record: record(20, 12, 6, 2),
+                usual_share: 0.3,
+                over_usual: 0.07,
+            }],
+        });
+    page.click(("database-game-actions", 1usize));
+    page.click_label("About Carlsen, Magnus");
+    let label = page.label(("style-theme", 0usize)).unwrap_or_default();
+    assert!(
+        label.contains("20 games") && label.contains("75%"),
+        "{label}"
+    );
+    page.click(("style-theme", 0usize));
+    page.after_animations();
+    let asked = page.searched();
+    assert_eq!(asked.theme, Some(GameDbTheme::BishopPair));
+    assert_eq!(asked.player.as_deref(), Some("Carlsen, Magnus"));
+    assert!(!page.dialog_open());
 }
