@@ -13,7 +13,7 @@ kchess-domain.workspace = true
 kchess-readers.workspace = true
 kchess-core-store.workspace = true
 kchess-host.workspace = true
-rusqlite = { version = "0.43", features = ["bundled", "hooks"] }
+rusqlite = { version = "0.44", features = ["bundled", "hooks"] }
 # `gzip`: API answers (JSON, NDJSON, PGN) arrive compressed; byte-exact downloads and live
 # streams opt out (`no_gzip`, `policy::is_live_stream`).
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "stream", "json", "form", "http2", "gzip"] }
