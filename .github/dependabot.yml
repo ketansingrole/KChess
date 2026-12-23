@@ -35,6 +35,8 @@ updates:
       - { dependency-name: aes, update-types: [version-update:semver-major, version-update:semver-minor] }
       - { dependency-name: aho-corasick, update-types: [version-update:semver-major, version-update:semver-minor] }
       - { dependency-name: arrayvec, update-types: [version-update:semver-major, version-update:semver-minor] }
+      - { dependency-name: bit-set, update-types: [version-update:semver-major, version-update:semver-minor] }
+      - { dependency-name: bit-vec, update-types: [version-update:semver-major, version-update:semver-minor] }
       - { dependency-name: bitflags, update-types: [version-update:semver-major, version-update:semver-minor] }
       - { dependency-name: block-buffer, update-types: [version-update:semver-major, version-update:semver-minor] }
       - { dependency-name: byteorder, update-types: [version-update:semver-major, version-update:semver-minor] }

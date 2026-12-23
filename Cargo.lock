@@ -5189,6 +5189,8 @@ dependencies = [
  "aes",
  "aho-corasick",
  "arrayvec",
+ "bit-set",
+ "bit-vec",
  "bitflags 2.13.2",
  "block-buffer",
  "byteorder",
