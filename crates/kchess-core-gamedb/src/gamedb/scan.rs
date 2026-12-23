@@ -175,15 +175,7 @@ impl Wanted {
                 .is_none_or(|players| players.had(game, color))
         };
         if let Some(theme) = self.theme
-            && !Color::ALL.into_iter().any(|color| {
-                had(color)
-                    && patterns::reaches(
-                        &start,
-                        moves,
-                        |_| true,
-                        |board| theme.held_by(board, color),
-                    ) == Some(true)
-            })
+            && theme.held_in(&start, moves, had) != Some(true)
         {
             return false;
         }

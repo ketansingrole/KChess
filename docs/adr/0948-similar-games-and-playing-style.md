@@ -12,8 +12,10 @@ every game replayed, and both need a measure that means something to the reader.
   (`Likeness`), the board turned for the other colour as well. A game is listed at its closest
   position, from `LEAST_SIMILAR` percent, best first, then by rating, twenty at most. A game that
   reached the position itself is left out, since the explorer already lists it, and so is a second
-  copy of a game from another database. A game is no longer read once too few men are left to
-  come closer.
+  copy of a game from another database. A game is no longer read once too few men are left, or
+  its pawns are too far on, to come closer than the twenty nearest games found so far (`Best`).
+  `Best` counts games as the list does, by players and length within one database, so versions of
+  one game never hide another.
 - **Style.** A theme's share is the part of the player's games in which they, not their opponent,
   had it. Players choose stronger or weaker opponents, so a raw score says little: `over_usual`
   is the player's score with the theme less their own average, less the same difference for the

@@ -124,11 +124,12 @@ impl DeepSearch {
                 continue;
             };
             self.added += usize::from(!known);
-            let node = root.node_at_mut(&path);
-            let written = node.comments.take().unwrap_or_default().join(" ");
-            node.comments = Some(vec![with_eval(&written, candidate.score, candidate.depth)]);
-            self.scored
-                .insert(path.clone(), (candidate.score, candidate.depth));
+            if let Some(score) = once_played(candidate.score, white) {
+                let node = root.node_at_mut(&path);
+                let written = node.comments.take().unwrap_or_default().join(" ");
+                node.comments = Some(vec![with_eval(&written, score, candidate.depth)]);
+                self.scored.insert(path.clone(), (score, candidate.depth));
+            }
             if step.ply + 1 < self.reach.plies {
                 self.waiting.push_back(Step {
                     path,
@@ -148,28 +149,43 @@ impl DeepSearch {
             let written = node.comments.clone().unwrap_or_default().join(" ");
             let said = super::analysis_tree::comment_text(&written);
             if node.children.is_empty() && said.is_empty() {
-                let verdict = format!(
-                    "{}/{}",
-                    format_eval(Some(score)),
-                    js::number_to_string(depth)
-                );
+                let eval = format_eval(Some(score));
+                let verdict = match score.mate {
+                    Some(_) => eval,
+                    None => format!("{eval}/{}", js::number_to_string(depth)),
+                };
                 node.comments = Some(vec![with_comment_text(&written, &verdict)]);
             }
         }
     }
 }
 
+fn once_played(score: Score, by_white: bool) -> Option<Score> {
+    let Some(mate) = score.mate else {
+        return Some(score);
+    };
+    let left = match (mate > 0., by_white) {
+        (true, true) => mate - 1.,
+        (false, false) => mate + 1.,
+        _ => mate,
+    };
+    (left != 0.).then_some(Score {
+        mate: Some(left),
+        ..score
+    })
+}
+
 fn with_eval(comment: &str, score: Score, depth: f64) -> String {
     let (text, commands) = comment_parts(comment);
-    let value = match score.mate {
+    let eval = match score.mate {
         Some(mate) => format!("#{}", js::number_to_string(mate)),
         None => {
             let pawns = score.cp.unwrap_or(0.) / 100.;
             let sign = if pawns < 0. { "-" } else { "" };
-            format!("{sign}{}", to_fixed(pawns.abs(), 2))
+            let depth = js::number_to_string(depth);
+            format!("{sign}{},{depth}", to_fixed(pawns.abs(), 2))
         }
     };
-    let depth = js::number_to_string(depth);
     std::iter::once(text.trim_matches(js::is_space).to_string())
         .chain(
             commands
@@ -177,7 +193,7 @@ fn with_eval(comment: &str, score: Score, depth: f64) -> String {
                 .filter(|command| !command.starts_with("[%eval"))
                 .map(ToString::to_string),
         )
-        .chain([format!("[%eval {value},{depth}]")])
+        .chain([format!("[%eval {eval}]")])
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
         .join(" ")
@@ -260,6 +276,43 @@ mod tests {
             );
             assert_eq!(deep.left(), 1, "{worse:?}");
         }
+    }
+
+    #[test]
+    fn a_mate_is_counted_from_the_position_after_the_move() {
+        let mate = |uci: &str, moves: f64| Candidate {
+            uci: uci.into(),
+            score: Score {
+                cp: None,
+                mate: Some(moves),
+            },
+            depth: 245.,
+        };
+        let opera =
+            "[SetUp \"1\"]\n[FEN \"4kb1r/p2n1ppp/4q3/4p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 0 16\"]\n\n*";
+        for (plies, line) in [
+            (3, "16. Qb8+ { [%eval #1] } Nxb8 { [%eval #1] } 17. Rd8# *"),
+            (2, "16. Qb8+ { [%eval #1] } Nxb8 { #1 [%eval #1] } *"),
+        ] {
+            let mut root = TreeNode::from_pgn(opera).expect("a position");
+            let mut deep = DeepSearch::new("", Reach { width: 1, plies });
+            for found in [mate("b3b8", 2.), mate("d7b8", 1.), mate("d1d8", 1.)] {
+                deep.answered(&mut root, &[found]);
+            }
+            deep.finish(&mut root);
+            assert_eq!(
+                root.to_pgn().split("\n\n").nth(1).map(str::trim),
+                Some(line)
+            );
+        }
+        assert_eq!(
+            once_played(mate("", -3.).score, false).and_then(|score| score.mate),
+            Some(-2.)
+        );
+        assert_eq!(
+            once_played(mate("", -3.).score, true).and_then(|score| score.mate),
+            Some(-3.)
+        );
     }
 
     #[test]

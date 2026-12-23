@@ -1,5 +1,6 @@
-use std::collections::HashSet;
-use std::sync::atomic::AtomicBool;
+use std::collections::{BTreeMap, HashSet};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 use rusqlite::{Connection, OptionalExtension as _};
 use shakmaty::Position as _;
@@ -8,6 +9,7 @@ use shakmaty::fen::Fen;
 use super::scan::{self, Seen};
 use super::search;
 use crate::store::sql::Sql as _;
+use crate::tasks::lock;
 use kchess_contracts::error::{CoreError, Result};
 use kchess_contracts::types::{GameDbFoundGame, GameDbQueryFields, GameDbSimilarGame};
 use kchess_domain::gamedb::similar::{LEAST_SIMILAR, Likeness};
@@ -20,12 +22,47 @@ struct Nearest {
     ply: u32,
 }
 
-fn nearest(likeness: &Likeness, game: &Seen) -> Option<Nearest> {
+type ListedOnce = (i64, i64, usize);
+
+#[derive(Default)]
+struct Best {
+    games: Mutex<BTreeMap<u8, HashSet<ListedOnce>>>,
+    least: AtomicU8,
+}
+
+impl Best {
+    fn least_worth_reading(&self) -> u8 {
+        self.least.load(Ordering::Relaxed).max(LEAST_SIMILAR)
+    }
+
+    fn next_database(&mut self) {
+        self.games = Mutex::default();
+    }
+
+    fn found(&self, percent: u8, game: &Seen) {
+        if percent <= self.least.load(Ordering::Relaxed) {
+            return;
+        }
+        let mut games = lock(&self.games);
+        let listed_once = (game.white, game.black, game.moves.len());
+        games.entry(percent).or_default().insert(listed_once);
+        let mut better: HashSet<&ListedOnce> = HashSet::new();
+        let least = games.iter().rev().find_map(|(percent, games)| {
+            better.extend(games);
+            (better.len() >= FOUND).then_some(*percent)
+        });
+        if let Some(least) = least {
+            self.least.fetch_max(least, Ordering::Relaxed);
+            games.retain(|percent, _| *percent > least);
+        }
+    }
+}
+
+fn nearest(likeness: &Likeness, best: &Best, game: &Seen) -> Option<Nearest> {
     let start = gamedb::start_of(game.fen)?;
     let mut nearest: Option<Nearest> = None;
     let mut reached_itself = false;
-    let mut ply = 0;
-    let mut over = LEAST_SIMILAR - 1;
+    let mut over = best.least_worth_reading() - 1;
     let mut look = |board: &shakmaty::Board, ply: u32| {
         if likeness.is_the_position(board) {
             reached_itself = true;
@@ -35,18 +72,20 @@ fn nearest(likeness: &Likeness, game: &Seen) -> Option<Nearest> {
             over = percent;
             nearest = Some(Nearest { percent, ply });
         }
-        !reached_itself && likeness.still_possible(board)
+        !reached_itself && likeness.still_possible(over, board)
     };
-    if !look(start.board(), 0) {
-        return None;
+    let mut pos = start;
+    let mut on = look(pos.board(), 0);
+    for (ply, &byte) in (1..).zip(game.moves) {
+        if !on {
+            break;
+        }
+        pos.play_unchecked(gamedb::coded_move(&pos, byte)?);
+        on = look(pos.board(), ply);
     }
-    let read = gamedb::walk_line(&start, game.moves, |pos, m| {
-        ply += 1;
-        let mut after = pos.clone();
-        after.play_unchecked(*m);
-        look(after.board(), ply)
-    });
-    nearest.filter(|_| read && !reached_itself)
+    let nearest = nearest.filter(|_| !reached_itself)?;
+    best.found(nearest.percent, game);
+    Some(nearest)
 }
 
 fn position_at(fen: Option<&str>, moves: &[u8], ply: u32) -> Option<String> {
@@ -69,10 +108,12 @@ pub(crate) fn find(
         ));
     };
     let likeness = Likeness::to(wanted.board());
+    let mut best = Best::default();
     let mut near = Vec::new();
     for (index, (_, db)) in databases.iter().enumerate() {
+        best.next_database();
         let games = scan::candidates(db, &GameDbQueryFields::default())?;
-        let found = scan::scanned(db, &games, stop, |game| nearest(&likeness, game))?;
+        let found = scan::scanned(db, &games, stop, |game| nearest(&likeness, &best, game))?;
         near.extend(found.into_iter().map(|(game, at)| (index, game, at)));
     }
     near.sort_by_key(|(index, game, at)| {
@@ -178,5 +219,39 @@ mod tests {
         assert!(near.percent >= 80, "{near:?}");
         assert!(rules::standard_from_fen(&near.fen).is_some());
         assert!(games.similar("nonsense".into()).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn versions_of_one_game_do_not_crowd_out_the_games_after_them() {
+        let game = |white: &str, king: &str, moves: &str| {
+            format!(
+                "[White \"{white}\"]\n[Black \"Other\"]\n[Date \"2024.01.20\"]\n[Result \"1-0\"]\n\
+                 [SetUp \"1\"]\n[FEN \"{king}/1P6/8/8/8/8/r7/2R5 w - - 0 1\"]\n\n{moves} 1-0\n\n"
+            )
+        };
+        let (mut versions, mut others) = (String::new(), String::new());
+        for rook in ["Rd1", "Rf1", "Rg1", "Rh1"] {
+            for reply in ["Ra3", "Ra4", "Ra5", "Ra6", "Ra7", "Rb2"] {
+                versions += &game("Versions", "2K1k3", &format!("1. {rook} {reply}"));
+            }
+        }
+        for white in ["One", "Two", "Three"] {
+            others += &game(white, "2K2k2", "1. Rd1");
+        }
+        let (profile, files) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (games, _) = service(profile.path());
+        for (name, pgn) in [("a.pgn", versions), ("b.pgn", others)] {
+            imported(&games, source(files.path(), name, pgn.as_bytes())).await;
+        }
+        let found = games
+            .similar("1K1k4/1P6/8/8/8/8/r7/2R5 w - - 0 1".into())
+            .await
+            .unwrap();
+        let whites: Vec<&str> = found
+            .iter()
+            .map(|near| near.found.game.white.as_str())
+            .collect();
+        assert_eq!(whites.len(), 4, "{whites:?}");
+        assert_eq!(whites[0], "Versions");
     }
 }
