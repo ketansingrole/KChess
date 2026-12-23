@@ -34,6 +34,20 @@ unless it asks for a transparent or blurred background when it opens
 A window opened opaque and made transparent later stays opaque on X11. CI reads the window back
 from Xvfb and fails if it shows one colour (`.github/workflows/ci.yml`).
 
+## What the patch does: an X11 window that rests while nothing changes
+
+The published X11 backend asks each visible window for a frame at the display's rate for as long as
+it is open, though nearly every one is refused because nothing changed: 67 wake-ups a second with
+KChess idle. Wayland and macOS ask only when a frame is wanted.
+
+The patch (`FrameClock` in `src/linux/x11/window.rs`) uses the same signals, `frame_waker` and
+`schedule_frame`. The refresh loop keeps the display's rate while frames are wanted and for
+`FRAMES_LINGER` after, then ticks once a `RESTING_INTERVAL`. A frame wanted meanwhile starts the
+loop again at once, through a ping, since the client may be borrowed where the frame is asked for.
+The loop never stops altogether: each tick also reads X events that a reply or the Vulkan driver
+moved into xcb's queue, which do not wake the event loop. A frame after a rest comes sooner than
+before, as it no longer waits for the next tick.
+
 `rg "KChess patch" vendor/gpui_platform_linux` lists the changed lines. When GPUI is updated, take the
 new release's crate and apply them again, unless its Linux backend has learned `set_min_size`,
-or opens opaque windows on an opaque visual.
+rests while nothing changes, or opens opaque windows on an opaque visual.

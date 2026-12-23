@@ -2,7 +2,7 @@ use std::path::Path;
 
 use rusqlite::{Connection, OpenFlags, OptionalExtension as _};
 
-use super::deep;
+use super::{deep, lone};
 use crate::store::sql::{self, Sql as _};
 use kchess_contracts::error::{CoreError, Result};
 use kchess_contracts::types::{DatabaseInfo, DatabaseSource, PlayerGames};
@@ -111,6 +111,7 @@ const MIGRATIONS: &[&str] = &[
     "CREATE TABLE deep (bucket INTEGER PRIMARY KEY, entries BLOB NOT NULL);
      ALTER TABLE meta ADD COLUMN deep_built INTEGER NOT NULL DEFAULT 0;",
     "ALTER TABLE meta ADD COLUMN player TEXT;",
+    "CREATE TABLE lone_games (bucket INTEGER PRIMARY KEY, entries BLOB NOT NULL);",
 ];
 
 pub(crate) const INDEXES: &str = "
@@ -156,7 +157,7 @@ pub fn upgrade(path: &Path) -> Result<()> {
         path,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )?;
-    if sql::schema_version(&db)? < MIGRATIONS.len() || !deep::built(&db)? {
+    if sql::schema_version(&db)? < MIGRATIONS.len() || !deep::built(&db)? || !lone::packed(&db)? {
         drop(db);
         open_write(path)?;
     }
@@ -171,6 +172,7 @@ pub(crate) fn open_write(path: &Path) -> Result<Connection> {
     db.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;")
         .sql()?;
     migrate(&db)?;
+    lone::pack(&db)?;
     deep::ensure(&db, path)?;
     Ok(db)
 }
@@ -325,6 +327,7 @@ mod tests {
         0x2f920fa97018cfae,
         0x9777480882d2892a,
         0xe4516956e687eeec,
+        0x7af18f39b1d49efd,
     ];
 
     #[test]
