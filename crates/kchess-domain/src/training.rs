@@ -3,6 +3,7 @@ pub mod clock;
 pub mod data;
 pub mod endgames;
 pub mod engine_levels;
+pub mod fsrs;
 pub mod guess;
 pub mod lessons;
 pub mod openings;

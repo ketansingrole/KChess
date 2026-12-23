@@ -35,6 +35,8 @@ updates:
       - { dependency-name: aes, update-types: [version-update:semver-major, version-update:semver-minor] }
       - { dependency-name: aho-corasick, update-types: [version-update:semver-major, version-update:semver-minor] }
       - { dependency-name: arrayvec, update-types: [version-update:semver-major, version-update:semver-minor] }
+      - { dependency-name: bit-set, update-types: [version-update:semver-major, version-update:semver-minor] }
+      - { dependency-name: bit-vec, update-types: [version-update:semver-major, version-update:semver-minor] }
       - { dependency-name: bitflags, update-types: [version-update:semver-major, version-update:semver-minor] }
       - { dependency-name: block-buffer, update-types: [version-update:semver-major, version-update:semver-minor] }
       - { dependency-name: byteorder, update-types: [version-update:semver-major, version-update:semver-minor] }
@@ -63,10 +65,13 @@ updates:
       - { dependency-name: litemap, update-types: [version-update:semver-major, version-update:semver-minor] }
       - { dependency-name: log, update-types: [version-update:semver-major, version-update:semver-minor] }
       - { dependency-name: mio, update-types: [version-update:semver-major, version-update:semver-minor] }
+      - { dependency-name: num-complex, update-types: [version-update:semver-major, version-update:semver-minor] }
+      - { dependency-name: num-integer, update-types: [version-update:semver-major, version-update:semver-minor] }
       - { dependency-name: num-rational, update-types: [version-update:semver-major, version-update:semver-minor] }
       - { dependency-name: num-traits, update-types: [version-update:semver-major, version-update:semver-minor] }
       - { dependency-name: once_cell, update-types: [version-update:semver-major, version-update:semver-minor] }
       - { dependency-name: potential_utf, update-types: [version-update:semver-major, version-update:semver-minor] }
+      - { dependency-name: rand, update-types: [version-update:semver-major, version-update:semver-minor] }
       - { dependency-name: regex-automata, update-types: [version-update:semver-major, version-update:semver-minor] }
       - { dependency-name: rustls-webpki, update-types: [version-update:semver-major, version-update:semver-minor] }
       - { dependency-name: serde_core, update-types: [version-update:semver-major, version-update:semver-minor] }

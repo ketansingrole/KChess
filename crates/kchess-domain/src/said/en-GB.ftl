@@ -366,8 +366,18 @@ core-coach-fork = { $verb ->
         [missed] Missed { $san }, forking { $targets }.
        *[allows] Allows { $san }, forking { $targets }.
     }
+core-coach-skewer = { $verb ->
+        [missed] Missed { $san }, a skewer that wins { $won } behind { $front }.
+       *[allows] Allows { $san }, a skewer that wins { $won } behind { $front }.
+    }
+core-coach-discovery = { $verb ->
+        [missed] Missed { $san }, uncovering an attack on { $target }.
+       *[allows] Allows { $san }, uncovering an attack on { $target }.
+    }
 core-coach-look-for-a-fork = Look for a fork.
 core-coach-look-for-a-pin = Look for a pin.
+core-coach-look-for-a-skewer = Look for a skewer.
+core-coach-look-for-a-discovered-attack = Look for a discovered attack.
 core-coach-look-for-the-most-forcing-move = Look for the most forcing move.
 core-coach-loses-material = Loses { $points ->
             [one] { $points } point
@@ -821,6 +831,10 @@ core-piece-white-rook = White rook
 core-pieces-left-hanging = Pieces left hanging
 core-pins-allowed = Pins allowed
 core-pins-missed = Pins missed
+core-skewers-allowed = Skewers allowed
+core-skewers-missed = Skewers missed
+core-discovered-attacks-allowed = Discovered attacks allowed
+core-discovered-attacks-missed = Discovered attacks missed
 core-port-is-busy-close-what-uses-it = Port { $first_port } is busy. Close what uses it and retry.
 core-position-lookup-could-not-be-saved = Position lookup could not be saved.
 core-position-lookup-failed-check-your-connection-and = Position lookup failed. Check your connection and retry.
@@ -1055,6 +1069,12 @@ core-the-study-library-is-full-export-and = The study library is full. Export an
 core-the-tablebases = the tablebases
 core-the-tablebases-are-already-downloading = The tablebases are already downloading.
 core-the-tablebases-are-still-downloading = The tablebases are still downloading.
+core-the-human-play-model = the Maia model
+core-hugging-face = Hugging Face
+core-could-not-save-the-human-play-model = Could not save the Maia model.
+core-could-not-delete-the-human-play-model = Could not delete the Maia model.
+core-the-human-play-model-did-not-download-correctly = The Maia model did not download correctly. Try again.
+core-the-human-play-model-is-already-downloading = The Maia model is already downloading.
 core-the-token-could-not-be-written = The token could not be written: { $reason }
 core-the-tournament-report-is-too-large = The tournament report is too large.
 core-the-voice-model = the voice model

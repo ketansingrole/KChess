@@ -20,6 +20,11 @@ fn voice_of(language: SpeechLanguage) -> &'static str {
     match language {
         SpeechLanguage::German => "Anna",
         SpeechLanguage::Arabic => "Majed",
+        SpeechLanguage::Spanish => "Paulina",
+        SpeechLanguage::French => "Thomas",
+        SpeechLanguage::Portuguese => "Luciana",
+        SpeechLanguage::Russian => "Milena",
+        SpeechLanguage::Hindi => "Lekha",
         SpeechLanguage::English => "Samantha",
     }
 }

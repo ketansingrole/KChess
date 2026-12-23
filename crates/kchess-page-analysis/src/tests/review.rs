@@ -219,3 +219,71 @@ fn practice_is_skipped_and_stopped(cx: &mut gpui_kit::TestAppContext) {
     board.click("stop-practice");
     assert!(board.read(|page| page.practice.is_none()));
 }
+
+fn chance(uci: &str, san: &str, share: f64) -> kchess_contracts::types::HumanChance {
+    kchess_contracts::types::HumanChance {
+        uci: uci.into(),
+        san: san.into(),
+        share,
+    }
+}
+
+fn reviewed_with_people(
+    cx: &mut gpui_kit::TestAppContext,
+    pgn: &str,
+    chances: Option<Vec<kchess_contracts::types::HumanChance>>,
+) -> Board {
+    let mut review = review_of(key());
+    if let Some(eval) = review.evals[2].as_mut() {
+        eval.best = Some("f1c4".into());
+    }
+    let mut board = open_board(cx, Default::default(), move |script| {
+        script
+            .answer::<calls::ReviewGet>(Some(review))
+            .answer::<calls::HumanChances>(chances);
+    });
+    board.load(pgn);
+    show_review(&mut board);
+    board.click("count-blunder-White");
+    board
+}
+
+const RATED: &str = "[WhiteElo \"1480\"]\n[BlackElo \"1500\"]\n\n1. e4 e5 2. Nf3 Nc6 *";
+
+#[gpui_kit::test]
+fn a_mistake_says_how_many_players_of_that_rating_find_the_move(cx: &mut gpui_kit::TestAppContext) {
+    let board = &mut reviewed_with_people(
+        cx,
+        RATED,
+        Some(vec![
+            chance("g1f3", "Nf3", 0.714),
+            chance("f1c4", "Bc4", 0.002),
+        ]),
+    );
+    assert_eq!(
+        board.label("review-people").as_deref(),
+        Some("Players rated 1480: <1% find Bc4, 71% play Nf3")
+    );
+    let asked = board.script.calls::<calls::HumanChances>();
+    assert_eq!(asked.len(), 1, "asked once for the move: {asked:?}");
+    assert_eq!(asked[0][1], serde_json::json!(1480));
+    board.pause(Some(kchess_ui_board::live_game::Pause::LiveGame));
+    assert!(!board.shows("review-people"), "no help during a live game");
+}
+
+#[gpui_kit::test]
+fn a_mistake_says_nothing_of_people_without_the_model_or_a_rating(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let board = &mut reviewed_with_people(cx, RATED, None);
+    assert_eq!(board.san(), "Nf3");
+    assert_eq!(board.script.count::<calls::HumanChances>(), 1);
+    assert!(!board.shows("review-people"));
+}
+
+#[gpui_kit::test]
+fn an_unrated_game_asks_nothing_of_people(cx: &mut gpui_kit::TestAppContext) {
+    let board = &mut reviewed_with_people(cx, PLAYED, Some(vec![]));
+    assert_eq!(board.san(), "Nf3");
+    assert_eq!(board.script.count::<calls::HumanChances>(), 0);
+}

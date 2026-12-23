@@ -715,15 +715,15 @@ pub(crate) fn games_at(
             games
         }
     };
-    let mut order: Vec<&Reached> = games.iter().collect();
-    let sort = search::Order::of(query.sort);
-    order.sort_unstable_by(|a, b| sort.compare((a.date, a.rating, a.id), (b.date, b.rating, b.id)));
+    let order = search::Order::of(query.sort)
+        .answerable(db)?
+        .sorted(db, &games)?;
     let start = (query.offset as usize).min(order.len());
     let end = start.saturating_add(query.limit as usize).min(order.len());
     let mut select = db.prepare_cached(&search::one_game()).sql()?;
     let mut rows = Vec::with_capacity(end - start);
     for game in &order[start..end] {
-        rows.extend(select.query_row([game.id], search::row).optional().sql()?);
+        rows.extend(select.query_row([game], search::row).optional().sql()?);
     }
     Ok(GameDbPage {
         games: rows,

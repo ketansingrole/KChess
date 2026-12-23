@@ -64,6 +64,7 @@ labels! {
     NEWEST_FIRST = "database-newest-first";
     OLDEST_FIRST = "database-oldest-first";
     BEST_RATED_FIRST = "database-best-rated-first";
+    MOST_EXCITING_FIRST = "database-most-exciting-first";
     ALL_2 = "database-all-2";
     WHITE_WON = "database-white-won";
     DRAWS = "database-draws";

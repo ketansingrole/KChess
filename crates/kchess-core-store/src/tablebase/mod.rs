@@ -8,16 +8,15 @@ use kchess_contracts::types::{
     LookupMove, PositionLookup, PositionLookupKind, SavedLookup, TablebaseCategory, TablebasePhase,
     TablebaseProgress, TablebaseStatus, UsageKind,
 };
-use sha2::{Digest as _, Sha256};
 use shakmaty::fen::Fen;
 use shakmaty::san::SanPlus;
 use shakmaty::{CastlingMode, Chess, Position as _};
 use shakmaty_syzygy::{AmbiguousWdl, SyzygyError, Tablebase};
-use tokio::io::AsyncWriteExt as _;
 use tokio_util::sync::CancellationToken;
 
 use crate::download;
 use crate::host::{Host, Level};
+use crate::pinned_file::{self, PinnedFile};
 use crate::tasks::lock;
 use kchess_contracts::error::{CoreError, Result};
 use kchess_core_base::meter::Meter;
@@ -35,8 +34,6 @@ const RUNNING: kchess_contracts::said::Said =
 const DOWNLOADING: kchess_contracts::said::Said =
     kchess_contracts::said::THE_TABLEBASES_ARE_STILL_DOWNLOADING;
 const CLOSING: kchess_contracts::said::Said = kchess_contracts::said::KCHESS_IS_CLOSING;
-const MISMATCH: kchess_contracts::said::Said =
-    kchess_contracts::said::A_TABLEBASE_FILE_DID_NOT_DOWNLOAD_CORRECTLY;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TableFile {
@@ -334,64 +331,22 @@ impl Tablebases {
         token: &CancellationToken,
         tell: &(impl Fn(u64) + Sync),
     ) -> Result<()> {
-        let path = self.inner.directory.join(&file.name);
-        let part = self.inner.directory.join(format!("{}.part", file.name));
-        let outcome = self.write(client, &file, &part, token, tell).await;
-        outcome?;
-        tokio::fs::rename(&part, &path).await.map_err(|cause| {
-            CoreError::caused_by(
-                kchess_contracts::said::COULD_NOT_KEEP_A_TABLEBASE_FILE,
-                cause,
-            )
-        })
-    }
-
-    async fn write(
-        &self,
-        client: &crate::net::Http,
-        file: &TableFile,
-        part: &Path,
-        token: &CancellationToken,
-        tell: &(impl Fn(u64) + Sync),
-    ) -> Result<()> {
-        let url = file.url(&self.inner.base);
-        let usage = download::Usage {
-            meter: &*self.inner.meter,
-            kind: UsageKind::Analysis,
+        let fetching = pinned_file::Fetching {
+            client,
+            usage: download::Usage {
+                meter: &*self.inner.meter,
+                kind: UsageKind::Analysis,
+            },
+            token,
+            words: &WORDS,
         };
-        let limits = download::Limits {
-            max_bytes: file.bytes,
-            deadline: None,
+        let pinned = PinnedFile {
+            name: &file.name,
+            url: &file.url(&self.inner.base),
+            bytes: file.bytes,
+            sha256: &file.sha256,
         };
-        let mut body =
-            download::open(client, || client.get(&url), limits, token, usage, &WORDING).await?;
-        let mut out = tokio::fs::File::create(part).await.map_err(|cause| {
-            CoreError::caused_by(
-                kchess_contracts::said::COULD_NOT_SAVE_A_TABLEBASE_FILE,
-                cause,
-            )
-        })?;
-        let mut hash = Sha256::new();
-        while let Some(chunk) = body.next().await? {
-            hash.update(&chunk);
-            out.write_all(&chunk).await.map_err(|cause| {
-                CoreError::caused_by(
-                    kchess_contracts::said::COULD_NOT_SAVE_A_TABLEBASE_FILE,
-                    cause,
-                )
-            })?;
-            tell(chunk.len() as u64);
-        }
-        out.flush().await.map_err(|cause| {
-            CoreError::caused_by(
-                kchess_contracts::said::COULD_NOT_SAVE_A_TABLEBASE_FILE,
-                cause,
-            )
-        })?;
-        if body.received() != file.bytes || kchess_delta::hex(&hash.finalize()) != file.sha256 {
-            return Err(CoreError::new(MISMATCH));
-        }
-        Ok(())
+        pinned_file::fetch(fetching, &pinned, &self.inner.directory, tell).await
     }
 
     pub fn tables(&self) -> Option<Arc<Tablebase<Chess>>> {
@@ -446,9 +401,14 @@ impl Tablebases {
     }
 }
 
-static WORDING: download::Wording = download::Wording {
-    what: kchess_contracts::said::THE_TABLEBASES,
-    from: kchess_contracts::said::LICHESS,
+static WORDS: pinned_file::Words = pinned_file::Words {
+    download: download::Wording {
+        what: kchess_contracts::said::THE_TABLEBASES,
+        from: kchess_contracts::said::LICHESS,
+    },
+    not_saved: kchess_contracts::said::COULD_NOT_SAVE_A_TABLEBASE_FILE,
+    not_kept: kchess_contracts::said::COULD_NOT_KEEP_A_TABLEBASE_FILE,
+    mismatch: kchess_contracts::said::A_TABLEBASE_FILE_DID_NOT_DOWNLOAD_CORRECTLY,
 };
 
 fn category(wdl: AmbiguousWdl) -> TablebaseCategory {

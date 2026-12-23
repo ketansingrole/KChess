@@ -211,13 +211,13 @@ mod tests {
         assert_eq!(due(&[(Outcome::Missed, t)]), Some((t + DAY, 0, 1)));
         assert_eq!(due(&[(Outcome::Revealed, t)]), Some((t + DAY, 0, 1)));
         let solved_next_day = [(Outcome::Partial, t), (Outcome::Solved, t + DAY)];
-        assert_eq!(due(&solved_next_day), Some((t + 2.0 * DAY, 1, 1)));
+        assert_eq!(due(&solved_next_day), Some((t + 3.0 * DAY, 1, 1)));
         let twice = [
             (Outcome::Partial, t),
             (Outcome::Solved, t + DAY),
-            (Outcome::Hinted, t + 2.0 * DAY),
+            (Outcome::Hinted, t + 3.0 * DAY),
         ];
-        assert_eq!(due(&twice), Some((t + 8.0 * DAY, 2, 1)));
+        assert_eq!(due(&twice), Some((t + 9.0 * DAY, 2, 1)));
         let again = [
             (Outcome::Missed, t),
             (Outcome::Solved, t + DAY),

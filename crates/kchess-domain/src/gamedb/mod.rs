@@ -7,6 +7,7 @@ use crate::position;
 use crate::result::GameResult;
 use crate::rules;
 
+pub mod interest;
 pub mod manoeuvre;
 pub mod names;
 mod notes;

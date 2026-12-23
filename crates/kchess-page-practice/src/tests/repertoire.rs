@@ -249,7 +249,7 @@ fn due_italian() -> Library {
     let roots = kchess_domain::training::repertoire_lines::study_roots(&[chapter]);
     let leaves = kchess_domain::training::repertoire_lines::leaves(&roots[0]);
     let line = kchess_domain::training::repertoire_lines::line_id(&roots[0], &leaves[0]);
-    let card = json!({ "interval": 1, "ease": 2.5, "due": 0, "reps": 1, "lapses": 0 });
+    let card = json!({ "memory": { "stability": 1., "difficulty": 6. }, "reviewed": 0, "due": 0, "reps": 1, "lapses": 0 });
     library.repertoire_schedule =
         serde_json::from_value(json!({ "s1:white": { line: card } })).expect("a schedule");
     library

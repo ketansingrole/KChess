@@ -123,7 +123,7 @@ fn a_missed_endgame_is_offered_when_it_falls_due(cx: &mut gpui_kit::TestAppConte
     let card = |variant: &str, due: f64| {
         serde_json::from_value::<kchess_contracts::types::RunCard>(json!({
             "kind": RunKind::Endgame, "variant": variant,
-            "card": { "interval": 1., "ease": 2.5, "due": due, "reps": 1, "lapses": 1 },
+            "card": { "memory": { "stability": 1., "difficulty": 6. }, "reviewed": 0., "due": due, "reps": 1, "lapses": 1 },
         }))
         .expect("a card")
     };

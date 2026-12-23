@@ -159,6 +159,7 @@ analysis-practice-mistakes = Fehler üben
 analysis-explain = Erklären
 analysis-waiting-for-another-review-to-finish = Warte, bis eine andere Auswertung fertig ist…
 analysis-from-lichess = Von Lichess
+analysis-humans-find-and-play = Spieler mit { $rating }: { $found } finden { $best }, { $chosen } spielen { $played }
 analysis-partly-reviewed = Teilweise ausgewertet
 analysis-game-review = Partieauswertung
 analysis-stop = Stopp

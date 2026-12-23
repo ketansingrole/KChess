@@ -1,0 +1,121 @@
+# Русский (ru). Машинный черновик, ожидает проверки носителями языка.
+# Russian, machine-drafted: a draft awaiting native review.
+
+## Gallery
+
+ui-games = Партии
+ui-tournaments = Турниры
+ui-studies = Студии
+ui-all = Все
+ui-rated = Рейтинговые
+ui-casual = Без рейтинга
+ui-correspondence = По переписке
+ui-text = Текст
+ui-heading-and-hint = Заголовок и подсказка
+ui-recent-games = Недавние партии
+ui-your-last-20-games-on-this = Ваши последние 20 партий на этом компьютере.
+ui-section-title-with-a-count = Заголовок раздела со счётчиком
+ui-dotted-details = Сведения через точку
+ui-blitz = Блиц
+ui-badges = Значки
+ui-every-look = Все виды
+ui-won = Победа
+ui-lost = Поражение
+ui-low-time = Мало времени
+ui-new = Новое
+ui-live = Эфир
+ui-draft = Черновик
+ui-with-an-icon = Со значком
+ui-arena = Арена
+ui-buttons = Кнопки
+ui-show-all = Показать все
+ui-pills = Плашки
+ui-tabs = Вкладки
+ui-a-settings-choices = Варианты настройки
+ui-compact-with-a-count-and-a = Компактно, со счётчиком и недоступным вариантом
+ui-in-a-header = В заголовке
+ui-wrapping = С переносом
+ui-status = Состояние
+ui-banners-in-every-tone = Баннеры всех тонов
+ui-white-to-move = Ход белых
+ui-checkmate-8-rating = Мат · +8 рейтинга
+ui-on-time = Вовремя
+ui-loading-and-a-failure-to-retry = Загрузка и ошибка с повтором
+ui-loading-games = Загрузка партий…
+ui-the-games-could-not-be-loaded = Не удалось загрузить партии.
+ui-a-card-loading-its-rows = Карточка загружает строки
+ui-a-page-loading-its-cards = Страница загружает карточки
+ui-loading-insights = Загрузка статистики…
+ui-surfaces = Поверхности
+ui-card-and-side-panel = Карточка и боковая панель
+ui-a-card = Карточка
+ui-a-side-panel = Боковая панель
+ui-its-parts-stack = Её части идут друг под другом.
+ui-empty-state = Пустое состояние
+ui-no-studies-yet = Студий пока нет
+ui-import-a-pgn-to-start-one = Импортируйте PGN, чтобы создать первую.
+ui-results = Результаты
+ui-a-result-row = Строка результата
+ui-as-white = Белыми
+ui-try-again-in-a-failed-loads = «Повторить»: вместо неудачной загрузки, рядом с другими действиями, в строке
+ui-text-buttons-show-all-show-more = Текстовые кнопки: «Показать все», «Показать ещё», «Свернуть»
+ui-show-more = Показать ещё
+ui-show-less = Свернуть
+ui-spinners-beside-a-caption-beside-text = Индикаторы у подписи, у текста и для страницы
+ui-tokens = Токены
+ui-type-scale-theme-font = Шкала шрифтов (theme::font)
+ui-caption = Подпись
+ui-small = Мелкий
+ui-body = Основной
+ui-large = Крупный
+ui-title = Название
+ui-heading = Заголовок
+ui-display = Акцидентный
+ui-hero = Главный
+ui-knight-to-f3 = Конь на f3
+ui-text-roles-theme-font-textrole = Роли текста (theme::font::TextRole)
+ui-label-a-rows-or-a-cards = Метка: название строки или карточки
+ui-title-a-cards-heading = Название: заголовок карточки
+ui-heading-a-pages-heading = Заголовок: заголовок страницы
+ui-spacing-space = Отступы (space)
+ui-corner-radii-and-elevation = Скругления и тени
+ui-box = Блок
+ui-raised = Приподнятый
+ui-overlay = Наложение
+ui-icon-sizes-theme-icon-size = Размеры значков (theme::icon_size)
+ui-colour-roles-palette = Роли цветов (Palette)
+ui-inputs = Поля ввода
+ui-search-field = Поле поиска
+ui-search-games = Поиск партий
+ui-secret-field = Скрытое поле
+ui-entry-code = Код входа
+ui-dialogs = Диалоги
+ui-a-dialogs-footer-what-went-wrong = Низ диалога: что не так, затем кнопки в порядке платформы
+ui-rename-database = Переименовать базу
+ui-a-databases-name-is-how-quick = По названию Quick Pick находит базу.
+ui-that-name-is-taken = Такое название занято.
+ui-cancel = Отмена
+ui-rename = Переименовать
+
+## Keys
+
+ui-ctrl = Ctrl
+ui-alt = Alt
+ui-shift = Shift
+ui-win = Win
+ui-super = Super
+ui-minus = Минус
+ui-plus = Плюс
+ui-esc = Esc
+ui-enter = Enter
+ui-space = Пробел
+ui-delete = Delete
+ui-home = Home
+ui-end = End
+ui-page-up = Page Up
+ui-page-down = Page Down
+ui-tab = Tab
+
+## Panel
+
+ui-try-again = Повторить

@@ -2,7 +2,7 @@ use std::path::Path;
 
 use rusqlite::{Connection, OpenFlags, OptionalExtension as _};
 
-use super::deep;
+use super::{deep, interest};
 use crate::store::sql::{self, Sql as _};
 use kchess_contracts::error::{CoreError, Result};
 use kchess_contracts::types::{DatabaseInfo, DatabaseSource, PlayerGames};
@@ -111,6 +111,10 @@ const MIGRATIONS: &[&str] = &[
     "CREATE TABLE deep (bucket INTEGER PRIMARY KEY, entries BLOB NOT NULL);
      ALTER TABLE meta ADD COLUMN deep_built INTEGER NOT NULL DEFAULT 0;",
     "ALTER TABLE meta ADD COLUMN player TEXT;",
+    "CREATE TABLE interest (game INTEGER PRIMARY KEY, score INTEGER NOT NULL);
+     CREATE TRIGGER interest_of_a_deleted_game AFTER DELETE ON games
+       BEGIN DELETE FROM interest WHERE game = old.id; END;
+     ALTER TABLE meta ADD COLUMN interest_built INTEGER NOT NULL DEFAULT 0;",
 ];
 
 pub(crate) const INDEXES: &str = "
@@ -121,7 +125,8 @@ pub(crate) const INDEXES: &str = "
   CREATE INDEX IF NOT EXISTS games_rating ON games (rating);
   CREATE INDEX IF NOT EXISTS games_low_elo ON games (low_elo);
   CREATE INDEX IF NOT EXISTS games_eco ON games (eco);
-  CREATE INDEX IF NOT EXISTS games_import ON games (import_id);";
+  CREATE INDEX IF NOT EXISTS games_import ON games (import_id);
+  CREATE INDEX IF NOT EXISTS interest_score ON interest (score, game);";
 
 pub(crate) fn migrate(db: &Connection) -> Result<()> {
     sql::migrate(db, MIGRATIONS, &NEWER)
@@ -156,7 +161,8 @@ pub fn upgrade(path: &Path) -> Result<()> {
         path,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )?;
-    if sql::schema_version(&db)? < MIGRATIONS.len() || !deep::built(&db)? {
+    if sql::schema_version(&db)? < MIGRATIONS.len() || !deep::built(&db)? || !interest::built(&db)?
+    {
         drop(db);
         open_write(path)?;
     }
@@ -172,6 +178,7 @@ pub(crate) fn open_write(path: &Path) -> Result<Connection> {
         .sql()?;
     migrate(&db)?;
     deep::ensure(&db, path)?;
+    interest::ensure(&db)?;
     Ok(db)
 }
 
@@ -195,12 +202,33 @@ pub(crate) fn create(
     migrate(&db)?;
     db.execute(
         "INSERT INTO meta (id, name, source, created_at, updated_at, index_depth, attribution,
-            deep_built)
-         VALUES (1, ?1, ?2, ?3, ?3, ?4, ?5, 1)",
+            deep_built, interest_built)
+         VALUES (1, ?1, ?2, ?3, ?3, ?4, ?5, 1, 1)",
         rusqlite::params![name, source_text(source), now, INDEX_DEPTH, attribution],
     )
     .sql()?;
     Ok(db)
+}
+
+pub(crate) fn done(db: &Connection, step: &str) -> Result<bool> {
+    let has_column: bool = db
+        .query_row(
+            "SELECT EXISTS (SELECT 1 FROM pragma_table_info('meta') WHERE name = ?1)",
+            [step],
+            |row| row.get(0),
+        )
+        .sql()?;
+    if !has_column {
+        return Ok(false);
+    }
+    db.query_row(
+        &format!("SELECT {step} FROM meta WHERE id = 1"),
+        [],
+        |row| row.get::<_, Option<bool>>(0),
+    )
+    .optional()
+    .sql()
+    .map(|built| built.flatten().unwrap_or(false))
 }
 
 pub(crate) fn finish(db: &Connection) -> Result<()> {
@@ -325,6 +353,7 @@ mod tests {
         0x2f920fa97018cfae,
         0x9777480882d2892a,
         0xe4516956e687eeec,
+        0x381148de648548da,
     ];
 
     #[test]

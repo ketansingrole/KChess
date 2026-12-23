@@ -43,7 +43,9 @@ pub fn policy(kind: JobKind) -> Policy {
         JobKind::TablebaseDownload | JobKind::PuzzleDbDownload => {
             policy(Resource::Network, Restart::FromCheckpoint, true)
         }
-        JobKind::GameDownload => policy(Resource::Network, Restart::FromStart, true),
+        JobKind::HumanModelDownload | JobKind::GameDownload => {
+            policy(Resource::Network, Restart::FromStart, true)
+        }
         JobKind::VoiceModel => policy(Resource::Network, Restart::FromCheckpoint, false),
         JobKind::GameImport => policy(Resource::Disk, Restart::FromStart, true),
         JobKind::Review => policy(Resource::Cpu, Restart::FromStart, true),

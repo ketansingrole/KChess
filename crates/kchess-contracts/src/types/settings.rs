@@ -37,6 +37,11 @@ wire_enum!(#[doc = "The language KChess speaks."] SpeechLanguage, SPEECH_LANGUAG
     English = "en",
     German = "de",
     Arabic = "ar",
+    Spanish = "es",
+    French = "fr",
+    Portuguese = "pt",
+    Russian = "ru",
+    Hindi = "hi",
 });
 
 wire_enum!(#[doc = "How long a piece takes to slide to its square."] PieceAnimation, PIECE_ANIMATIONS {

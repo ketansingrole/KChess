@@ -69,10 +69,11 @@ const RATINGS: [(&str, kchess_ui::text::Message); 6] = [
     ("2600", text::database::BOTH_2600),
     ("2700", text::database::BOTH_2700),
 ];
-const SORTS: [(&str, kchess_ui::text::Message); 3] = [
+const SORTS: [(&str, kchess_ui::text::Message); 4] = [
     ("newest", text::database::NEWEST_FIRST),
     ("oldest", text::database::OLDEST_FIRST),
     ("rating", text::database::BEST_RATED_FIRST),
+    ("interest", text::database::MOST_EXCITING_FIRST),
 ];
 const RESULTS: [kchess_ui::text::Message; 4] = [
     text::database::ALL_2,

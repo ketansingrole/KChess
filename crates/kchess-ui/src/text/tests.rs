@@ -220,9 +220,9 @@ fn messages_in(source: &'static str) -> Vec<(&'static str, BTreeSet<&'static str
 }
 
 #[test]
-fn every_message_has_a_german_and_an_arabic_draft_with_the_same_variables() {
+fn every_message_has_a_draft_in_every_language_with_the_same_variables() {
     let mut wrong = Vec::new();
-    for language in [Language::German, Language::Arabic] {
+    for language in Language::TRANSLATED {
         for area in AREAS {
             let english = messages_in(area.catalog);
             let source = area.translation(language).unwrap_or_default();
@@ -260,7 +260,7 @@ fn every_message_has_a_german_and_an_arabic_draft_with_the_same_variables() {
 
 #[test]
 fn every_draft_says_it_awaits_native_review() {
-    for language in [Language::German, Language::Arabic] {
+    for language in Language::TRANSLATED {
         for area in AREAS {
             let source = area.translation(language).unwrap_or_default();
             assert!(
@@ -288,5 +288,6 @@ fn a_language_is_read_from_a_locale_tag() {
     assert_eq!(Language::of_tag("de-AT"), Some(Language::German));
     assert_eq!(Language::of_tag("ar_EG.UTF-8"), Some(Language::Arabic));
     assert_eq!(Language::of_tag("en-US"), Some(Language::English));
-    assert_eq!(Language::of_tag("fr-FR"), None);
+    assert_eq!(Language::of_tag("pt-BR"), Some(Language::Portuguese));
+    assert_eq!(Language::of_tag("nl-NL"), None);
 }

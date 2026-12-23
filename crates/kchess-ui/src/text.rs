@@ -42,22 +42,35 @@ macro_rules! areas {
                 labels: LABELS,
                 messages: MESSAGES,
                 catalog: include_str!("text/en-GB.ftl"),
-                german: include_str!("text/de.ftl"),
-                arabic: include_str!("text/ar.ftl"),
+                translations: [include_str!("text/de.ftl"), include_str!("text/ar.ftl"), include_str!("text/es.ftl"), include_str!("text/fr.ftl"), include_str!("text/pt.ftl"), include_str!("text/ru.ftl"), include_str!("text/hi.ftl")],
             },
             Area {
                 labels: &[],
                 messages: kchess_contracts::said::MESSAGES,
                 catalog: kchess_contracts::said::ENGLISH,
-                german: kchess_contracts::said::GERMAN,
-                arabic: kchess_contracts::said::ARABIC,
+                translations: [
+                    kchess_contracts::said::GERMAN,
+                    kchess_contracts::said::ARABIC,
+                    kchess_contracts::said::SPANISH,
+                    kchess_contracts::said::FRENCH,
+                    kchess_contracts::said::PORTUGUESE,
+                    kchess_contracts::said::RUSSIAN,
+                    kchess_contracts::said::HINDI,
+                ],
             },
             $(Area {
                 labels: $area::LABELS,
                 messages: $area::MESSAGES,
                 catalog: include_str!(concat!("text/en-GB/", stringify!($area), ".ftl")),
-                german: include_str!(concat!("text/de/", stringify!($area), ".ftl")),
-                arabic: include_str!(concat!("text/ar/", stringify!($area), ".ftl")),
+                translations: [
+                    include_str!(concat!("text/de/", stringify!($area), ".ftl")),
+                    include_str!(concat!("text/ar/", stringify!($area), ".ftl")),
+                    include_str!(concat!("text/es/", stringify!($area), ".ftl")),
+                    include_str!(concat!("text/fr/", stringify!($area), ".ftl")),
+                    include_str!(concat!("text/pt/", stringify!($area), ".ftl")),
+                    include_str!(concat!("text/ru/", stringify!($area), ".ftl")),
+                    include_str!(concat!("text/hi/", stringify!($area), ".ftl")),
+                ],
             }),*
         ];
     };
@@ -201,17 +214,15 @@ pub struct Area {
     pub labels: &'static [Message],
     pub messages: &'static [(&'static str, &'static [&'static str])],
     pub catalog: &'static str,
-    pub german: &'static str,
-    pub arabic: &'static str,
+    pub translations: [&'static str; Language::TRANSLATED.len()],
 }
 
 impl Area {
     pub fn translation(&self, language: Language) -> Option<&'static str> {
-        match language {
-            Language::German => Some(self.german),
-            Language::Arabic => Some(self.arabic),
-            Language::English | Language::Pseudo | Language::PseudoRightToLeft => None,
-        }
+        let at = Language::TRANSLATED
+            .iter()
+            .position(|translated| *translated == language)?;
+        self.translations.get(at).copied()
     }
 }
 pub const CATALOG_LANGUAGE: &str = "en-GB";
@@ -227,6 +238,11 @@ pub enum Language {
     PseudoRightToLeft,
     German,
     Arabic,
+    Spanish,
+    French,
+    Portuguese,
+    Russian,
+    Hindi,
 }
 
 impl Language {
@@ -237,6 +253,11 @@ impl Language {
             Language::PseudoRightToLeft => 2,
             Language::German => 3,
             Language::Arabic => 4,
+            Language::Spanish => 5,
+            Language::French => 6,
+            Language::Portuguese => 7,
+            Language::Russian => 8,
+            Language::Hindi => 9,
         }
     }
 
@@ -246,6 +267,11 @@ impl Language {
             2 => Language::PseudoRightToLeft,
             3 => Language::German,
             4 => Language::Arabic,
+            5 => Language::Spanish,
+            6 => Language::French,
+            7 => Language::Portuguese,
+            8 => Language::Russian,
+            9 => Language::Hindi,
             _ => Language::English,
         }
     }
@@ -254,13 +280,37 @@ impl Language {
         matches!(self, Language::PseudoRightToLeft | Language::Arabic)
     }
 
-    pub const CHOOSABLE: [Language; 3] = [Language::English, Language::German, Language::Arabic];
+    pub const TRANSLATED: [Language; 7] = [
+        Language::German,
+        Language::Arabic,
+        Language::Spanish,
+        Language::French,
+        Language::Portuguese,
+        Language::Russian,
+        Language::Hindi,
+    ];
+
+    pub const CHOOSABLE: [Language; 8] = [
+        Language::English,
+        Language::German,
+        Language::Arabic,
+        Language::Spanish,
+        Language::French,
+        Language::Portuguese,
+        Language::Russian,
+        Language::Hindi,
+    ];
 
     pub const fn tag(self) -> &'static str {
         match self {
             Language::English | Language::Pseudo | Language::PseudoRightToLeft => CATALOG_LANGUAGE,
             Language::German => "de",
             Language::Arabic => "ar",
+            Language::Spanish => "es",
+            Language::French => "fr",
+            Language::Portuguese => "pt",
+            Language::Russian => "ru",
+            Language::Hindi => "hi",
         }
     }
 
@@ -269,6 +319,11 @@ impl Language {
             Language::English | Language::Pseudo | Language::PseudoRightToLeft => "English (UK)",
             Language::German => "Deutsch",
             Language::Arabic => "العربية",
+            Language::Spanish => "Español",
+            Language::French => "Français",
+            Language::Portuguese => "Português (Brasil)",
+            Language::Russian => "Русский",
+            Language::Hindi => "हिन्दी",
         })
     }
 
@@ -278,6 +333,11 @@ impl Language {
             "en" => Some(Language::English),
             "de" => Some(Language::German),
             "ar" => Some(Language::Arabic),
+            "es" => Some(Language::Spanish),
+            "fr" => Some(Language::French),
+            "pt" => Some(Language::Portuguese),
+            "ru" => Some(Language::Russian),
+            "hi" => Some(Language::Hindi),
             _ => None,
         }
     }
@@ -375,7 +435,7 @@ pub fn bundle(language: Language) -> Option<FluentBundle<FluentResource>> {
     match language {
         Language::Pseudo => bundle.set_transform(Some(pseudo_text)),
         Language::PseudoRightToLeft => bundle.set_transform(Some(pseudo_right_to_left_text)),
-        Language::English | Language::German | Language::Arabic => {}
+        _ => {}
     }
     for area in AREAS {
         let resource = FluentResource::try_new(area.catalog.to_string()).ok()?;
@@ -421,11 +481,11 @@ pub fn format(id: &str, args: Option<&FluentArgs>) -> String {
     });
     let written = written.unwrap_or_else(|| id.to_string());
     match language {
-        Language::English | Language::German | Language::Arabic => written,
         Language::Pseudo => format!("[{written}]"),
         Language::PseudoRightToLeft => {
             format!("{RIGHT_TO_LEFT_MARK}[{written}]{RIGHT_TO_LEFT_MARK}")
         }
+        _ => written,
     }
 }
 

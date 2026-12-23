@@ -1269,7 +1269,12 @@ fn a_position_past_the_tree_is_found_in_every_game_that_reached_it() {
                             &wins,
                         ),
                     ] {
-                        for sort in [GameDbSort::Newest, GameDbSort::Oldest, GameDbSort::Rating] {
+                        for sort in [
+                            GameDbSort::Newest,
+                            GameDbSort::Oldest,
+                            GameDbSort::Rating,
+                            GameDbSort::Interest,
+                        ] {
                             let mut pages = Vec::new();
                             loop {
                                 let page = explore::games_at(
@@ -1327,6 +1332,11 @@ fn a_position_past_the_tree_is_found_in_every_game_that_reached_it() {
                                         .all(|pair| pair[0].white_elo >= pair[1].white_elo),
                                     "best rated first: {fen}"
                                 ),
+                                GameDbSort::Interest => {
+                                    let scores: Vec<i64> =
+                                        ids.iter().map(|id| interest_of(&db, *id)).collect();
+                                    assert!(scores.is_sorted_by(|a, b| a >= b), "{scores:?}");
+                                }
                             }
                         }
                     }
@@ -1350,6 +1360,19 @@ fn a_position_past_the_tree_is_found_in_every_game_that_reached_it() {
                 .map(|row| row.unwrap())
                 .collect()
         };
+        let scores = || -> Vec<(i64, i64)> {
+            let db = schema::open_read(&path).unwrap();
+            let mut select = db
+                .prepare("SELECT game, score FROM interest ORDER BY game")
+                .unwrap();
+            select
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+                .unwrap()
+                .map(|row| row.unwrap())
+                .collect()
+        };
+        let scored = scores();
+        assert!(!scored.is_empty());
         let imported = buckets();
         assert!(!imported.is_empty());
         {
@@ -1358,8 +1381,14 @@ fn a_position_past_the_tree_is_found_in_every_game_that_reached_it() {
                 .unwrap();
         }
         assert_eq!(answers(), indexed, "replaying every game answers alike");
+        {
+            let db = rusqlite::Connection::open(&path).unwrap();
+            db.execute_batch("DELETE FROM interest; UPDATE meta SET interest_built = 0;")
+                .unwrap();
+        }
         schema::upgrade(&path).unwrap();
         assert_eq!(buckets(), imported, "built as the import built it");
+        assert_eq!(scores(), scored, "scored as the import scored them");
         assert_eq!(answers(), indexed);
     });
 }
@@ -1858,4 +1887,13 @@ async fn a_rebuild_waits_for_the_import_running() {
     assert!(ended < rebuilt, "{events:?}");
     assert_eq!(own.own().await.unwrap().games, 1);
     own.games.close().await;
+}
+
+fn interest_of(db: &rusqlite::Connection, game: u64) -> i64 {
+    db.query_row(
+        "SELECT score FROM interest WHERE game = ?1",
+        [game as i64],
+        |row| row.get(0),
+    )
+    .unwrap()
 }

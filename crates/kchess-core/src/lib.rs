@@ -28,7 +28,7 @@ pub use kchess_core_base::{
 };
 
 pub(crate) use kchess_core_chesscom::chesscom;
-pub(crate) use kchess_core_engine::engine;
+pub(crate) use kchess_core_engine::{engine, human_model};
 pub(crate) use kchess_core_gamedb::gamedb;
 pub(crate) use kchess_core_lichess::lichess;
 pub(crate) use kchess_core_store::{store, tablebase, usage};

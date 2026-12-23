@@ -3,13 +3,14 @@ use std::sync::Arc;
 
 use kchess_contracts::Variant;
 use kchess_contracts::check::{
-    AnalysisClient, Fen, GameIds, LichessEngineId, LichessEngineName, Moves, Rating, ReviewKey,
-    Username,
+    AnalysisClient, Fen, GameIds, LichessEngineId, LichessEngineName, Moves, Position, Rating,
+    ReviewKey, Username,
 };
 use kchess_contracts::core_api::{Assist, EngineApi};
 use kchess_contracts::types::{
-    AnalysisRequest, BestLine, BestMoveOptions, EngineInstalled, EngineLevel, EngineStatus, Keyed,
-    LichessEngine, Reply, ReviewRequest, ReviewStatus, ReviewSummary, StoredReview,
+    AnalysisRequest, BestLine, BestMoveOptions, EngineInstalled, EngineLevel, EngineStatus,
+    HumanChance, HumanModelStatus, JobKind, Keyed, LichessEngine, Reply, ReviewRequest,
+    ReviewStatus, ReviewSummary, StoredReview,
 };
 
 use crate::core::{Core, LocationOverride, Mutation};
@@ -120,6 +121,43 @@ impl EngineApi for Core {
                 configured,
             )
             .await
+    }
+
+    async fn human_model_status(&self) -> Result<HumanModelStatus> {
+        Ok(self.human_model.status().await)
+    }
+
+    async fn human_model_install(&self) -> Result<HumanModelStatus> {
+        let run = crate::background::Run {
+            kind: JobKind::HumanModelDownload,
+            stop: || self.human_model.cancel(),
+            stopped: |status: &HumanModelStatus| !status.installed,
+        };
+        self.run_job(run, || self.human_model.install()).await
+    }
+
+    async fn human_model_cancel(&self) -> Result<()> {
+        self.jobs.cancel_kind(JobKind::HumanModelDownload);
+        self.human_model.cancel();
+        Ok(())
+    }
+
+    async fn human_model_delete(&self) -> Result<HumanModelStatus> {
+        self.human_model.delete().await
+    }
+
+    async fn human_chances(
+        &self,
+        fen: Position,
+        rating: Rating,
+    ) -> Result<Option<Vec<HumanChance>>> {
+        self.assistance_allowed(Assist::Analysis)?;
+        let Some(pos) = kchess_domain::games::human_model::position(Some(fen.as_str()), &[]) else {
+            return Ok(None);
+        };
+        let rating = u32::try_from(rating.get())
+            .map_err(|_| CoreError::new(kchess_contracts::said::INVALID_RATING))?;
+        Ok(self.human_model.chances(pos, rating).await)
     }
 
     async fn start_analysis(&self, request: AnalysisRequest) -> Result<u64> {

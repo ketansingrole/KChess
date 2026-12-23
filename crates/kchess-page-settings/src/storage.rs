@@ -27,6 +27,7 @@ pub(crate) struct Measured {
     pub speech: u64,
     pub engine: u64,
     pub tablebases: u64,
+    pub human_model: u64,
     pub leftovers: u64,
 }
 
@@ -39,6 +40,7 @@ impl Measured {
             self.speech,
             self.engine,
             self.tablebases,
+            self.human_model,
             self.leftovers,
         ]
         .into_iter()
@@ -76,6 +78,7 @@ pub(crate) enum Kind {
     Puzzles,
     Databases,
     Tablebases,
+    HumanModel,
     Speech,
     Other,
 }
@@ -90,6 +93,7 @@ impl Kind {
             Kind::Puzzles => text::PAGE_PUZZLES,
             Kind::Databases => text::settings::GAME_DATABASES,
             Kind::Tablebases => text::settings::ENDGAME_TABLEBASES,
+            Kind::HumanModel => text::settings::HUMAN_PLAY,
             Kind::Speech => text::settings::VOICE_INPUT,
             Kind::Other => text::settings::LOGS_AND_OTHER_FILES,
         }
@@ -103,7 +107,7 @@ impl Kind {
             Kind::Engine => 4,
             Kind::Puzzles => 5,
             Kind::Databases => 6,
-            Kind::Tablebases => 7,
+            Kind::Tablebases | Kind::HumanModel => 7,
             Kind::Speech => 8,
             Kind::Other => return palette.toned,
         };
@@ -226,6 +230,7 @@ impl SettingsPage {
             speech,
             engine,
             tablebases: self.tablebase_bytes(cx),
+            human_model: self.human_model_bytes(cx),
             leftovers: self.leftover_bytes.unwrap_or(0),
         }
     }
@@ -374,6 +379,12 @@ impl SettingsPage {
             kept.push((measured.tablebases, (Kind::Tablebases, tablebases)));
         } else {
             offered.push(tablebases);
+        }
+        let human_model = self.human_model_row(cx);
+        if measured.human_model > 0 {
+            kept.push((measured.human_model, (Kind::HumanModel, human_model)));
+        } else {
+            offered.push(human_model);
         }
         if measured.own > 0 {
             kept.push((

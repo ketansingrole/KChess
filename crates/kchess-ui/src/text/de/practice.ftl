@@ -242,8 +242,14 @@ practice-line-restarted = Linie neu gestartet
 practice-next-line-due = Nächste Linie fällig { $now }
 practice-1-line-due = 1 Linie fällig
 practice-lines-due = { $due } Linien fällig
-practice-none-of-games-as = Keine Partien von { $whose } als { $side }
-practice-too-few-of-games-as = Zu wenige Partien von { $whose } als { $side }
+practice-none-of-games-as = { $whose ->
+        [your] Keine deiner Partien mit { $side }
+       *[other] Keine Partien von { $whose } mit { $side }
+    }
+practice-too-few-of-games-as = { $whose ->
+        [your] Zu wenige deiner Partien mit { $side }
+       *[other] Zu wenige Partien von { $whose } mit { $side }
+    }
 practice-could-not-make-the-repertoire = Das Repertoire konnte nicht erstellt werden
 practice-as-2 = { $name } als { $side }
 practice-your-games-as = Deine Partien als { $side }

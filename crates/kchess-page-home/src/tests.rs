@@ -344,8 +344,11 @@ fn todays_practice_opens_what_is_due(cx: &mut gpui_kit::TestAppContext) {
 
 fn due_card() -> kchess_domain::training::repetition::Card {
     kchess_domain::training::repetition::Card {
-        interval: 0.,
-        ease: 2.5,
+        memory: kchess_domain::training::fsrs::Memory {
+            stability: 0.2,
+            difficulty: 6.,
+        },
+        reviewed: 0.,
         due: 1.,
         reps: 0,
         lapses: 1,

@@ -58,6 +58,7 @@ crate they depend on directly is named here.
 | [`objc2-app-kit`](https://github.com/madsmtm/objc2) | MIT | The Dock icon and the menu bar icon on macOS |
 | [`ksni`](https://github.com/iovxw/ksni) | Unlicense | The system tray icon and its menu on Linux |
 | [`nix`](https://github.com/nix-rust/nix) | MIT | The benchmark's CPU time and peak memory on macOS |
+| [`tract-onnx`](https://github.com/sonos/tract) | MIT OR Apache-2.0 | Running the downloaded Maia human play model |
 | [`libloading`](https://github.com/nagisa/rust_libloading) | ISC | Loading libvosk into the speech recognition helper |
 | [`windows-sys`](https://github.com/microsoft/windows-rs), `windows` | MIT OR Apache-2.0 | Windows' reduce-motion setting, keeping the core service's pipe to your own account, and the system tray icon and login shortcut |
 | [`windows-registry`](https://github.com/microsoft/windows-rs) | MIT OR Apache-2.0 | Reading whether Windows allows microphone access |
@@ -153,6 +154,16 @@ The optionally downloaded `vosk-model-small-en-us-0.15` model is from
 Its official ZIP archive's SHA-256 is pinned in `crates/kchess-core-voice/src/voice/mod.rs`.
 The app verifies this digest on download and unpacks the unchanged model files into the
 app's data folder, recording each file's SHA-256; the cached files are verified before reuse.
+
+## Human-like play
+
+The optionally downloaded Maia-3 model (`maia3-5m`) is by the
+[Computational Social Science Lab](https://github.com/CSSLab/maia3) of the University of Toronto
+and is AGPL-3.0, in the ONNX form published by
+[bqrio on Hugging Face](https://huggingface.co/bqrio/maia3-onnx). KChess does not ship it: it is
+downloaded unchanged when you ask for it, checked against the size and SHA-256 pinned in
+`crates/kchess-upstream/src/human_model.rs`, and run by
+[tract](https://github.com/sonos/tract) (MIT OR Apache-2.0).
 
 ## Not affiliated
 

@@ -477,7 +477,7 @@ mod tests {
             cards,
             [
                 ("sooner".into(), (t + 60_000 + DAY) as f64, 1600, 0),
-                ("later".into(), (t + 2 * DAY) as f64, 1510, 1),
+                ("later".into(), (t + 3 * DAY) as f64, 1510, 1),
             ]
         );
     }

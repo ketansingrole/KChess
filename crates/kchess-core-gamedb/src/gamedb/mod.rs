@@ -7,6 +7,7 @@ pub(crate) mod event;
 pub(crate) mod explore;
 pub(crate) mod import;
 pub(crate) mod insights;
+pub(crate) mod interest;
 pub(crate) mod lichess;
 pub(crate) mod master;
 pub(crate) mod names;
@@ -17,10 +18,11 @@ pub mod player;
 mod reading;
 mod references;
 pub(crate) mod repertoire;
+#[doc(hidden)]
+mod replayed;
 pub(crate) mod report;
 mod runs;
 pub(crate) mod scan;
-#[doc(hidden)]
 pub mod schema;
 pub(crate) mod search;
 pub(crate) mod similar;

@@ -118,7 +118,7 @@ mod tests {
         );
         let arabic = callback_page(false, &look(), "ar-EG");
         assert!(arabic.contains(r#"<html lang="ar" dir="rtl">"#), "{arabic}");
-        let english = callback_page(true, &look(), "fr-FR, ja");
+        let english = callback_page(true, &look(), "nl-NL, ja");
         assert!(
             english.contains("<h1>Signed in to Lichess</h1>"),
             "{english}"

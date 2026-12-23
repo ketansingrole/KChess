@@ -15,6 +15,7 @@ fn arch() -> Result<&'static str> {
     }
 }
 
+const OWN_CPP_LIBRARY: &str = "-static-libstdc++";
 const MACOS_FLAG: &str = "-mmacosx-version-min=";
 
 fn target_macos(makefile: &str, minimum: &str) -> Result<String> {
@@ -36,7 +37,8 @@ fn target_macos(makefile: &str, minimum: &str) -> Result<String> {
 }
 
 fn stamp_of(commit: &str) -> String {
-    format!("{commit} macOS {}", crate::package::MACOS_MINIMUM)
+    let minimum = crate::package::MACOS_MINIMUM;
+    format!("{commit} macOS {minimum} Linux {OWN_CPP_LIBRARY}")
 }
 
 pub fn build() -> Result<PathBuf> {
@@ -111,6 +113,9 @@ fn build_with(source: &Source<impl Fn(&str, &Path) -> Result>) -> Result<PathBuf
     } else {
         let mut make = Command::new("make");
         make.args(arguments.split(' ')).arg(&src);
+        if cfg!(target_os = "linux") {
+            make.env("LDFLAGS", OWN_CPP_LIBRARY);
+        }
         run_with(&mut make)?;
     }
     let built = src.join(kchess_delta::installed::program("stockfish"));

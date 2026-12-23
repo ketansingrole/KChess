@@ -242,8 +242,14 @@ practice-line-restarted = أُعيد بدء الخط
 practice-next-line-due = الخط المستحق التالي { $now }
 practice-1-line-due = خط واحد مستحق
 practice-lines-due = { $due } خطوط مستحقة
-practice-none-of-games-as = لا مباريات لـ{ $whose } بـ{ $side }
-practice-too-few-of-games-as = مباريات قليلة جداً لـ{ $whose } بـ{ $side }
+practice-none-of-games-as = { $whose ->
+        [your] لا مباريات لك بـ{ $side }
+       *[other] لا مباريات لـ{ $whose } بـ{ $side }
+    }
+practice-too-few-of-games-as = { $whose ->
+        [your] مبارياتك بـ{ $side } قليلة جداً
+       *[other] مباريات قليلة جداً لـ{ $whose } بـ{ $side }
+    }
 practice-could-not-make-the-repertoire = تعذّر إنشاء الذخيرة
 practice-as-2 = { $name } بـ{ $side }
 practice-your-games-as = مبارياتك بـ{ $side }

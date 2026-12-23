@@ -1,6 +1,7 @@
 # 0944. Linux packages build on Ubuntu 22.04, and the Snap packs from the same executables on 24.04
 
 Status: Accepted, 2026-12-16. Changes where 0646's Snap gets its executables.
+0956 lowers the glibc the AppImage needs to 2.34.
 
 ## Context
 A Linux program needs at least the glibc of the system it was linked on. The packages were built

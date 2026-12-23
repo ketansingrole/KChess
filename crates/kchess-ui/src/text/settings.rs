@@ -220,6 +220,10 @@ labels! {
     STOCKFISH = "settings-stockfish";
     GAME_DATABASES = "settings-game-databases";
     ENDGAME_TABLEBASES = "settings-endgame-tablebases";
+    HUMAN_PLAY = "settings-human-play";
+    DELETE_HUMAN_PLAY = "settings-delete-human-play";
+    DELETE_HUMAN_PLAY_ASK = "settings-delete-human-play-ask";
+    DELETE_HUMAN_PLAY_CONSEQUENCE = "settings-delete-human-play-consequence";
     LOGS_AND_OTHER_FILES = "settings-logs-and-other-files";
     CLEAN_UP = "settings-clean-up";
     CLEAN_UP_FILES_FROM_EARLIER_VERSIONS = "settings-clean-up-files-from-earlier-versions";
@@ -356,6 +360,8 @@ labels! {
 }
 
 messages! {
+    fn human_play_detail(size: impl Argument) = "settings-human-play-detail";
+    fn human_play_downloading(size: impl Argument) = "settings-human-play-downloading";
     fn will_be_signed_out_and_its(username: impl Argument) = "settings-will-be-signed-out-and-its";
     fn and_its_synced_games_will_be(username: impl Argument) = "settings-and-its-synced-games-will-be";
     fn use_s_lichess_settings(username: impl Argument) = "settings-use-s-lichess-settings";

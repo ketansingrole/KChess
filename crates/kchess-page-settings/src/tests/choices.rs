@@ -316,3 +316,44 @@ fn the_updaters_switches_change_their_settings(cx: &mut gpui_kit::TestAppContext
     assert_eq!(after.update_auto_check, !before.update_auto_check);
     assert_ne!(after, before);
 }
+
+#[gpui_kit::test]
+fn the_language_picker_sets_the_language_and_follows_another_windows_choice(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    use gpui_kit::component::IndexPath;
+    use gpui_kit::component::select::SelectEvent;
+    use kchess_ui::text::Language;
+    use kchess_ui_app::interface_language;
+
+    let mut settings = open(cx);
+    settings.show(Section::Appearance);
+    let picker = settings
+        .app
+        .cx()
+        .update(|cx| settings.page.read(cx).language.clone());
+    let shown = |settings: &mut Settings| {
+        settings
+            .app
+            .cx()
+            .update(|cx| picker.read(cx).selected_index(cx).map(|index| index.row))
+    };
+    assert_eq!(shown(&mut settings), Some(0), "the system's");
+    settings.app.with_window(|window, cx| {
+        picker.update(cx, |state, cx| {
+            state.set_selected_index(Some(IndexPath::new(4)), window, cx);
+            cx.emit(SelectEvent::Confirm(None));
+        })
+    });
+    settings.app.cx().run_until_parked();
+    let chosen = settings
+        .app
+        .cx()
+        .update(|cx| interface_language::chosen(cx));
+    assert_eq!(chosen, Some(Language::Spanish));
+    settings
+        .app
+        .with_window(|_, cx| interface_language::choose(Some(Language::Hindi), cx));
+    settings.app.cx().run_until_parked();
+    assert_eq!(shown(&mut settings), Some(8));
+}

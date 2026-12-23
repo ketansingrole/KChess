@@ -178,6 +178,11 @@ pub fn text_language() -> Locale {
     match crate::text::language() {
         crate::text::Language::German => locale!("de"),
         crate::text::Language::Arabic => locale!("ar-u-nu-latn"),
+        crate::text::Language::Spanish => locale!("es"),
+        crate::text::Language::French => locale!("fr"),
+        crate::text::Language::Portuguese => locale!("pt"),
+        crate::text::Language::Russian => locale!("ru"),
+        crate::text::Language::Hindi => locale!("hi-u-nu-latn"),
         crate::text::Language::English
         | crate::text::Language::Pseudo
         | crate::text::Language::PseudoRightToLeft => TEXT_LANGUAGE,
