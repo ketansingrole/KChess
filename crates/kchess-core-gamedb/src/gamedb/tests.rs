@@ -1377,13 +1377,15 @@ fn a_position_past_the_tree_is_found_in_every_game_that_reached_it() {
         assert!(!imported.is_empty());
         {
             let db = rusqlite::Connection::open(&path).unwrap();
-            db.execute_batch(
-                "DELETE FROM deep; DELETE FROM interest;
-                 UPDATE meta SET deep_built = 0, interest_built = 0;",
-            )
-            .unwrap();
+            db.execute_batch("DELETE FROM deep; UPDATE meta SET deep_built = 0;")
+                .unwrap();
         }
         assert_eq!(answers(), indexed, "replaying every game answers alike");
+        {
+            let db = rusqlite::Connection::open(&path).unwrap();
+            db.execute_batch("DELETE FROM interest; UPDATE meta SET interest_built = 0;")
+                .unwrap();
+        }
         schema::upgrade(&path).unwrap();
         assert_eq!(buckets(), imported, "built as the import built it");
         assert_eq!(scores(), scored, "scored as the import scored them");
