@@ -1,14 +1,10 @@
 use serde_json::Value;
 
-pub use crate::api::{Assist, BoxFuture, Method, Param};
+pub use crate::api::{Assist, BoxFuture, Method, Param, method};
 use crate::api::{answer, core_api, count_error};
 use crate::check::*;
 use crate::error::CoreError;
 use crate::types::*;
-
-pub fn method(name: &str) -> Option<&'static Method> {
-    METHODS.iter().find(|method| method.name == name)
-}
 
 core_api! {
     trait StudiesApi {

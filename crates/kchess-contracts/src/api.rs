@@ -5,7 +5,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-use crate::core_api::CoreApi;
+use crate::core_api::{CoreApi, METHODS};
 use crate::error::{CoreError, ErrorKind};
 use crate::types::{Assistance, ProfileArea};
 
@@ -102,6 +102,10 @@ pub struct Method {
     pub writes: &'static [ProfileArea],
     pub reads: &'static [ProfileArea],
     pub answer: &'static str,
+}
+
+pub fn method(name: &str) -> Option<&'static Method> {
+    METHODS.iter().find(|method| method.name == name)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
