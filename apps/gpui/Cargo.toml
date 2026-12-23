@@ -202,7 +202,7 @@ kchess-standin.workspace = true
 kchess-testkit.workspace = true
 # A profile document the core cannot read, written beside the running core (`src/e2e`); the
 # core's own version, already in Cargo.lock.
-rusqlite = { version = "0.43", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 
 # Real text shaping for the offscreen screenshots (`src/e2e/screens.rs`), without the Mac platform
 # that only the main thread may create; already in Cargo.lock under gpui-kit.
