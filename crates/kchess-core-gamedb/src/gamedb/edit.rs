@@ -5,8 +5,9 @@ use std::sync::atomic::AtomicBool;
 use rusqlite::{Connection, params};
 
 use super::deep::{self, DeepBuilder};
-use super::import::{self, Count, Indexed, Watch};
-use super::tree::TreeBuilder;
+use super::import::{self, Count, Watch};
+use super::prepare::Passed;
+use super::tree::{Stats, TreeBuilder};
 use super::{explore, schema, search};
 use crate::store::sql::{Sql as _, transaction};
 use kchess_contracts::error::{CoreError, Result};
@@ -181,7 +182,7 @@ fn remove_within(
                (SELECT event FROM games WHERE event IS NOT NULL);
              DELETE FROM event_words WHERE id NOT IN (SELECT id FROM events);
              DELETE FROM tree;
-             DELETE FROM lone;
+             DELETE FROM lone_games;
              DELETE FROM deep;",
     )
     .sql()?;
@@ -214,15 +215,12 @@ fn reindex(
             let moves: Vec<u8> = row.get(5).sql()?;
             let rating: Option<i64> = row.get(2).sql()?;
             let date: i64 = row.get(3).sql()?;
-            let game = Indexed {
-                id: row.get(0).sql()?,
-                outcome: GameResult::from_score(row.get(1).sql()?),
-                rating: rating.and_then(|rating| u16::try_from(rating).ok()),
-                date: u32::try_from(date).unwrap_or(0),
-                fen: fen.as_deref(),
-                moves: &moves,
-            };
-            import::index_moves(&mut tree, &mut deep, &game, depth)?;
+            let id: i64 = row.get(0).sql()?;
+            let outcome = GameResult::from_score(row.get(1).sql()?);
+            let rating = rating.and_then(|rating| u16::try_from(rating).ok());
+            let stats = Stats::of(id, outcome, rating, u32::try_from(date).unwrap_or(0));
+            Passed::of(outcome, fen.as_deref(), &moves, depth)
+                .index(&mut tree, &mut deep, id, &stats)?;
             count.games += 1;
             if count.games.is_multiple_of(5_000) {
                 if watch.cancelled() {
