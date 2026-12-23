@@ -2,7 +2,9 @@ use kchess_contracts::calls;
 use kchess_contracts::types::GameDbNovelty;
 use kchess_contracts::types::{
     DatabaseInfo, DatabaseSource, GameDbFoundGame, GameDbOpeningLine, GameDbOpeningReport,
-    GameDbRow, GameDbSaved, GameDbStatus, GameResult, NoveltyMove, ProfileArea,
+    GameDbOpeningTrends, GameDbPlan, GameDbRatingBand, GameDbRow, GameDbSaved, GameDbSimilarGame,
+    GameDbStatus, GameDbTally, GameDbTheme, GameDbThemeCount, GameDbYear, GameResult, NoveltyMove,
+    ProfileArea,
 };
 use std::time::Duration;
 
@@ -247,4 +249,85 @@ fn without_databases_there_is_no_opening_report(cx: &mut gpui_kit::TestAppContex
     assert!(board.shows_label("Copy FEN"), "the menu is open");
     assert!(!board.shows_label("Opening report"));
     assert!(!board.shows_label("Games with this position"));
+}
+
+fn year(year: i32, white: u64) -> GameDbYear {
+    GameDbYear {
+        year,
+        tally: GameDbTally {
+            white,
+            draws: 1,
+            black: 0,
+        },
+    }
+}
+
+fn trends() -> GameDbOpeningTrends {
+    GameDbOpeningTrends {
+        years: vec![year(2019, 4), year(2022, 6)],
+        ratings: vec![GameDbRatingBand {
+            from: Some(2600),
+            to: None,
+            tally: GameDbTally {
+                white: 5,
+                draws: 4,
+                black: 3,
+            },
+        }],
+        first: report().best,
+        followed: 12,
+        plans: vec![GameDbPlan {
+            side: shakmaty::Color::White,
+            san: "Nf3".into(),
+            games: 9,
+        }],
+        themes: vec![GameDbThemeCount {
+            theme: GameDbTheme::KingAttack,
+            games: 3,
+        }],
+    }
+}
+
+#[gpui_kit::test]
+fn the_opening_report_follows_the_opening_through_the_years(cx: &mut gpui_kit::TestAppContext) {
+    let mut board = with_databases(cx, |core| {
+        core.answer::<calls::GameDbOpeningReport>(report())
+            .answer::<calls::GameDbOpeningTrends>(trends())
+            .answer::<calls::GameDbGame>("1. e4 c5 2. Nf3 d6 1-0".into());
+    });
+    board.more("Opening report");
+    assert_eq!(
+        board.label(("opening-rating", 0usize)).as_deref(),
+        Some("2,600 and over: 12 games")
+    );
+    let plan = board.label(("opening-white-plan", 0usize));
+    assert_eq!(plan.as_deref(), Some("Nf3, in 75% of the games"));
+    assert!(
+        board.shows(("opening-theme", 0usize)),
+        "{:?}",
+        board.labels()
+    );
+    board.click(("opening-first", 0usize));
+    board.after_animations();
+    assert!(board.pgn().contains("d6"), "{}", board.pgn());
+}
+
+#[gpui_kit::test]
+fn similar_games_open_where_they_come_closest(cx: &mut gpui_kit::TestAppContext) {
+    let similar = GameDbSimilarGame {
+        found: report().best.remove(0),
+        percent: 84,
+        ply: 3,
+        fen: super::AFTER_E4.into(),
+    };
+    let mut board = with_databases(cx, |core| {
+        core.answer::<calls::GameDbSimilar>(vec![similar])
+            .answer::<calls::GameDbGame>("1. e4 c5 2. Nf3 d6 1-0".into());
+    });
+    board.more("Similar games");
+    let label = board.label(("similar-game", 0usize)).unwrap_or_default();
+    assert!(label.starts_with("84%"), "{label}");
+    board.click(("similar-game", 0usize));
+    board.after_animations();
+    assert_eq!(board.san(), "Nf3", "three half-moves in");
 }

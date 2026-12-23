@@ -5742,6 +5742,7 @@ name = "kchess-ui-board"
 version = "2026.12.2"
 dependencies = [
  "dirs 7.0.0",
+ "flate2",
  "futures",
  "gpui-kit",
  "image",

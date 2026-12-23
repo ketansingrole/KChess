@@ -11,11 +11,11 @@ use super::EngineContext;
 use super::job::{self, Line, Place};
 use super::scheduler::Priority;
 use super::slot::EngineSlot;
-use super::uci::truncate_for_log;
+use super::uci::{UciController, truncate_for_log};
 use crate::external_engine::{Analysed, AnalysedPv, ExternalEngineHost, Work};
 use crate::tasks::{aborted as signal_aborted, lock};
 use kchess_contracts::check::check;
-use kchess_contracts::error::{CoreError, Result};
+use kchess_contracts::error::{CoreError, ErrorKind, Result};
 use kchess_contracts::types::AnalysisRequest;
 #[doc(hidden)]
 pub use kchess_contracts::types::{AnalysisReason as Reason, AnalysisUpdate, EngineLine};
@@ -60,6 +60,22 @@ struct Shared {
     ctx: EngineContext,
     state: Mutex<State>,
     engine: Arc<EngineSlot>,
+    second: Arc<EngineSlot>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Configured {
+    pub first: String,
+    pub second: String,
+}
+
+impl From<&str> for Configured {
+    fn from(first: &str) -> Configured {
+        Configured {
+            first: first.to_string(),
+            second: String::new(),
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -108,10 +124,15 @@ impl Analysis {
     }
 
     #[doc(hidden)]
-    pub fn start_analysis(&self, raw: Value, configured: &str, send: AnalysisSink) -> Result<u64> {
+    pub fn start_analysis(
+        &self,
+        raw: Value,
+        configured: impl Into<Configured>,
+        send: AnalysisSink,
+    ) -> Result<u64> {
         let request = check::<AnalysisRequest>(raw).map_err(CoreError::new)?;
         let (engine, pending) = self.admit(request)?;
-        Ok(engine.start_pending(pending, configured.to_string(), send, None))
+        Ok(engine.start_pending(pending, configured.into(), send, None))
     }
 
     fn admit(&self, request: AnalysisRequest) -> Result<(AnalysisEngine, PendingAnalysis)> {
@@ -125,7 +146,7 @@ impl Analysis {
     pub async fn start_analysis_with_settings(
         &self,
         request: AnalysisRequest,
-        configured: impl Future<Output = Result<String>>,
+        configured: impl Future<Output = Result<Configured>>,
         send: AnalysisSink,
         remote: Option<Remote>,
     ) -> Result<u64> {
@@ -165,6 +186,7 @@ impl Analysis {
 
 struct Session {
     id: u64,
+    beside: bool,
     fen: String,
     context: String,
     client_id: Option<i64>,
@@ -200,6 +222,7 @@ impl Session {
             reason,
             engine: progress.engine.clone(),
             error,
+            beside: self.beside,
         }
     }
 
@@ -275,6 +298,7 @@ impl Drop for Finish {
         {
             state.current = None;
             self.shared.engine.release();
+            self.shared.second.release();
         }
     }
 }
@@ -284,6 +308,7 @@ impl AnalysisEngine {
         AnalysisEngine {
             shared: Arc::new(Shared {
                 engine: EngineSlot::new(ctx.clone(), IDLE),
+                second: EngineSlot::new(ctx.clone(), IDLE),
                 ctx,
                 state: Mutex::new(State::default()),
             }),
@@ -293,7 +318,7 @@ impl AnalysisEngine {
     async fn start_reserved(
         &self,
         mut pending: PendingAnalysis,
-        configured: impl Future<Output = Result<String>>,
+        configured: impl Future<Output = Result<Configured>>,
         send: AnalysisSink,
         remote: Option<Remote>,
     ) -> Result<u64> {
@@ -323,6 +348,7 @@ impl AnalysisEngine {
                 token: token.clone(),
             });
             self.shared.engine.keep();
+            self.shared.second.keep();
             (id, token, state.line.join())
         };
         Ok(PendingAnalysis {
@@ -340,7 +366,7 @@ impl AnalysisEngine {
     fn start_pending(
         &self,
         pending: PendingAnalysis,
-        configured: String,
+        configured: Configured,
         send: AnalysisSink,
         remote: Option<Remote>,
     ) -> u64 {
@@ -362,55 +388,45 @@ impl AnalysisEngine {
                 .unwrap_or_else(|| request.fen.clone());
             let moves = request.moves.clone().unwrap_or_default();
             let context = kchess_domain::records::context::analysis_context(&root, &moves);
-            let session = Arc::new(Session {
-                id,
-                fen: request.fen.clone(),
-                context,
-                client_id: request.client_id.map(|id| id as i64),
-                sink: send,
-                progress: Mutex::new(Progress::default()),
-            });
-            let outcome = match &remote {
-                Some(remote) => {
-                    analyse_remote(&session, &request, &root, &moves, remote, &token).await
-                }
-                None => {
-                    analyse(
-                        &shared,
-                        &session,
-                        &request,
-                        &root,
-                        &moves,
-                        &configured,
-                        &token,
-                    )
-                    .await
-                }
+            let session = |beside: bool| {
+                Arc::new(Session {
+                    id,
+                    beside,
+                    fen: request.fen.clone(),
+                    context: context.clone(),
+                    client_id: request.client_id.map(|id| id as i64),
+                    sink: Arc::clone(&send),
+                    progress: Mutex::new(Progress::default()),
+                })
             };
-            if let Err(cause) = outcome {
-                let context = format!(
-                    "fen={} client={}",
-                    truncate_for_log(&request.fen, 60),
-                    truncate_for_log(
-                        &request
-                            .client_id
-                            .map_or("none".to_string(), |id| id.to_string()),
-                        40
-                    ),
-                );
-                let labels = ("Analysis interrupted", "Analysis failed");
-                if job::interrupted(
-                    &*shared.ctx.host,
-                    "analysis",
-                    labels,
-                    &context,
-                    &cause,
-                    &token,
-                ) {
-                    session.emit(Some(Reason::Interrupted), None);
-                } else {
-                    session.emit(Some(Reason::Failed), Some(cause.said));
+            let first = session(false);
+            let second = asks_for_second(&request, &configured).then(|| session(true));
+            let asked = Asked {
+                shared: &shared,
+                request: &request,
+                root: &root,
+                moves: &moves,
+                token: &token,
+            };
+            match (&remote, &second) {
+                (Some(remote), None) => {
+                    asked.told(&first, asked.remotely(&first, remote).await);
                 }
+                (Some(remote), Some(second)) => {
+                    let beside = async {
+                        let target = asked.open_second(second, &configured.second).await;
+                        asked.told(second, asked.lone_search(target, second).await);
+                    };
+                    let remotely = async {
+                        asked.told(&first, asked.remotely(&first, remote).await);
+                    };
+                    tokio::join!(remotely, beside);
+                }
+                (None, None) => {
+                    let target = asked.open(&shared.engine, &first, &configured.first).await;
+                    asked.told(&first, asked.lone_search(target, &first).await);
+                }
+                (None, Some(second)) => asked.together((&first, second), &configured).await,
             }
         });
         id
@@ -442,6 +458,7 @@ impl AnalysisEngine {
         }
         if kill {
             self.shared.engine.close();
+            self.shared.second.close();
         }
     }
 
@@ -451,72 +468,212 @@ impl AnalysisEngine {
     }
 }
 
-async fn analyse(
-    shared: &Arc<Shared>,
-    session: &Arc<Session>,
+fn asks_for_second(request: &AnalysisRequest, configured: &Configured) -> bool {
+    request.beside == Some(true)
+        && !configured.second.is_empty()
+        && request.variant.and_then(Variant::fairy_name).is_none()
+}
+
+fn report(
+    shared: &Shared,
     request: &AnalysisRequest,
-    root: &str,
-    moves: &[String],
-    configured: &str,
+    session: &Session,
+    cause: CoreError,
     token: &CancellationToken,
-) -> Result<()> {
-    if token.is_cancelled() {
-        return Err(signal_aborted());
+) {
+    let context = format!(
+        "fen={} client={} beside={}",
+        truncate_for_log(&request.fen, 60),
+        truncate_for_log(
+            &request
+                .client_id
+                .map_or("none".to_string(), |id| id.to_string()),
+            40
+        ),
+        session.beside,
+    );
+    let labels = ("Analysis interrupted", "Analysis failed");
+    if job::interrupted(
+        &*shared.ctx.host,
+        "analysis",
+        labels,
+        &context,
+        &cause,
+        token,
+    ) {
+        session.emit(Some(Reason::Interrupted), None);
+    } else {
+        session.emit(Some(Reason::Failed), Some(cause.said));
     }
-    let fairy = request.variant.and_then(Variant::fairy_name);
-    let located = shared.engine.locate(configured, fairy.is_some()).await;
-    if token.is_cancelled() {
-        return Err(signal_aborted());
+}
+
+fn shared_threads(budget: usize) -> (usize, usize) {
+    let second = (budget / 2).max(1);
+    (budget.saturating_sub(second).max(1), second)
+}
+
+struct Asked<'a> {
+    shared: &'a Shared,
+    request: &'a AnalysisRequest,
+    root: &'a str,
+    moves: &'a [String],
+    token: &'a CancellationToken,
+}
+
+impl Asked<'_> {
+    fn told<T>(&self, session: &Session, outcome: Result<T>) -> Option<T> {
+        outcome
+            .map_err(|cause| report(self.shared, self.request, session, cause, self.token))
+            .ok()
     }
-    let located = located?;
-    lock(&session.progress).engine = located.key.clone();
-    let target = shared.engine.open(&located, || token.is_cancelled())?.uci;
-    let white_to_move = kchess_domain::rules::fen_turn(&request.fen).is_white();
-    shared
-        .ctx
-        .lease(Priority::Analysis, token, async {
-            target.ready().await?;
-            if token.is_cancelled() {
-                return Err(signal_aborted());
+
+    fn still_wanted(&self) -> Result<()> {
+        if self.token.is_cancelled() {
+            return Err(signal_aborted());
+        }
+        Ok(())
+    }
+
+    fn fairy(&self) -> Option<&'static str> {
+        self.request.variant.and_then(Variant::fairy_name)
+    }
+
+    async fn open(
+        &self,
+        slot: &Arc<EngineSlot>,
+        session: &Session,
+        configured: &str,
+    ) -> Result<Arc<UciController>> {
+        self.still_wanted()?;
+        let located = slot.locate(configured, self.fairy().is_some()).await;
+        self.still_wanted()?;
+        let located = located?;
+        lock(&session.progress).engine = located.key.clone();
+        Ok(slot.open(&located, || self.token.is_cancelled())?.uci)
+    }
+
+    async fn open_second(&self, session: &Session, configured: &str) -> Result<Arc<UciController>> {
+        let ctx = &self.shared.ctx;
+        let status = super::status::engine_status(&*ctx.host, &ctx.locations, configured).await;
+        if status.path != configured || !status.ready {
+            return Err(CoreError::new(
+                kchess_contracts::said::THE_SECOND_ENGINE_COULD_NOT_BE_FOUND,
+            )
+            .with_kind(ErrorKind::NoEngine));
+        }
+        self.open(&self.shared.second, session, configured).await
+    }
+
+    async fn lone_search(
+        &self,
+        target: Result<Arc<UciController>>,
+        session: &Arc<Session>,
+    ) -> Result<()> {
+        let target = target?;
+        self.shared
+            .ctx
+            .lease(Priority::Analysis, self.token, async {
+                let threads = self.shared.ctx.scheduler.search_threads();
+                self.search(&target, session, threads).await
+            })
+            .await
+    }
+
+    async fn together(
+        &self,
+        (first, second): (&Arc<Session>, &Arc<Session>),
+        configured: &Configured,
+    ) {
+        let (one, other) = tokio::join!(
+            self.open(&self.shared.engine, first, &configured.first),
+            self.open_second(second, &configured.second),
+        );
+        match (self.told(first, one), self.told(second, other)) {
+            (Some(one), Some(other)) => {
+                let searched = self
+                    .shared
+                    .ctx
+                    .lease(Priority::Analysis, self.token, async {
+                        let budget = self.shared.ctx.scheduler.search_threads();
+                        let (threads, beside) = shared_threads(budget);
+                        tokio::join!(
+                            async { self.told(first, self.search(&one, first, threads).await) },
+                            async { self.told(second, self.search(&other, second, beside).await) },
+                        );
+                        Ok(())
+                    })
+                    .await;
+                if let Err(cause) = searched {
+                    self.told(first, Err::<(), _>(cause.clone()));
+                    self.told(second, Err::<(), _>(cause));
+                }
             }
-            let threads = shared.ctx.scheduler.search_threads().to_string();
-            let lines = request.lines.to_string();
-            let options = [
-                ("Threads", threads.as_str()),
-                ("Hash", "128"),
-                ("MultiPV", lines.as_str()),
-                job::rules_option(fairy),
-            ];
-            target.ensure_options(&options).await?;
-            if token.is_cancelled() {
-                return Err(signal_aborted());
+            (Some(one), None) => {
+                self.told(first, self.lone_search(Ok(one), first).await);
             }
-            target.write(&job::position_command(Some(root), moves))?;
-            let (command, timeout) = if request.infinite == Some(true) {
-                ("go infinite".to_string(), None)
-            } else {
-                (
-                    format!("go depth {DEPTH_LIMIT} movetime {TIME_LIMIT_MS}"),
-                    Some(Duration::from_millis(TIME_LIMIT_MS + 10_000)),
-                )
-            };
-            let listener = Arc::clone(session);
-            let listener_token = token.clone();
-            let wanted = request.lines;
-            target
-                .search(
-                    &command,
-                    move |line: &str| {
-                        listener.on_info(line, white_to_move, wanted, &listener_token);
-                    },
-                    timeout,
-                    Some(token),
-                )
-                .await?;
-            session.emit(Some(Reason::Completed), None);
-            Ok(())
-        })
+            (None, Some(other)) => {
+                self.told(second, self.lone_search(Ok(other), second).await);
+            }
+            (None, None) => {}
+        }
+    }
+
+    async fn search(
+        &self,
+        target: &UciController,
+        session: &Arc<Session>,
+        threads: usize,
+    ) -> Result<()> {
+        target.ready().await?;
+        self.still_wanted()?;
+        let threads = threads.to_string();
+        let lines = self.request.lines.to_string();
+        let options = [
+            ("Threads", threads.as_str()),
+            ("Hash", "128"),
+            ("MultiPV", lines.as_str()),
+            job::rules_option(self.fairy()),
+        ];
+        target.ensure_options(&options).await?;
+        self.still_wanted()?;
+        target.write(&job::position_command(Some(self.root), self.moves))?;
+        let (command, timeout) = if self.request.infinite == Some(true) {
+            ("go infinite".to_string(), None)
+        } else {
+            (
+                format!("go depth {DEPTH_LIMIT} movetime {TIME_LIMIT_MS}"),
+                Some(Duration::from_millis(TIME_LIMIT_MS + 10_000)),
+            )
+        };
+        let listener = Arc::clone(session);
+        let listener_token = self.token.clone();
+        let wanted = self.request.lines;
+        let white_to_move = kchess_domain::rules::fen_turn(&self.request.fen).is_white();
+        target
+            .search(
+                &command,
+                move |line: &str| {
+                    listener.on_info(line, white_to_move, wanted, &listener_token);
+                },
+                timeout,
+                Some(self.token),
+            )
+            .await?;
+        session.emit(Some(Reason::Completed), None);
+        Ok(())
+    }
+
+    async fn remotely(&self, session: &Arc<Session>, remote: &Remote) -> Result<()> {
+        analyse_remote(
+            session,
+            self.request,
+            self.root,
+            self.moves,
+            remote,
+            self.token,
+        )
         .await
+    }
 }
 
 async fn analyse_remote(
@@ -596,6 +753,16 @@ fn info_line(report: &Analysed, index: usize, pv: &AnalysedPv, white_to_move: bo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn two_engines_never_take_more_threads_than_the_budget_holds() {
+        for budget in 2..=4 {
+            let (first, second) = shared_threads(budget);
+            assert_eq!(first + second, budget);
+            assert!(first >= second);
+        }
+        assert_eq!(shared_threads(1), (1, 1));
+    }
 
     #[test]
     fn a_registered_engines_report_reads_as_lines() {

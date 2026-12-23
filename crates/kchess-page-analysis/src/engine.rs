@@ -30,6 +30,10 @@ impl AnalysisPage {
     pub(super) fn hides_engine(&self) -> bool {
         self.computer.is_some()
             || self
+                .quiz
+                .as_ref()
+                .is_some_and(questions::Quiz::hides_answer)
+            || self
                 .practice
                 .as_ref()
                 .is_some_and(practice::Practice::hides_engine)
@@ -115,6 +119,7 @@ impl AnalysisPage {
         self.cloud_task = None;
         self.cloud.stop();
         self.stop_computer_practice(cx);
+        self.follow_deep_analysis(cx);
         self.search.stop(true, cx);
     }
 
@@ -125,19 +130,31 @@ impl AnalysisPage {
     }
 
     pub(super) fn analyse(&mut self, cx: &mut Context<Self>) {
+        if self.deep.is_some() {
+            self.follow_deep_analysis(cx);
+            return;
+        }
         if !self.attached {
             return;
         }
         self.follow_lichess_engine(cx);
         let position = self.position();
         let over = game_over(position.as_ref()).is_some();
+        let second = self.second_engine(cx);
+        self.engine
+            .choose_second(second.as_deref().unwrap_or_default());
         let wanted = Wanted {
+            beside: second.is_some(),
             engine_on: Self::engine_on(cx),
             lines: prefs_lines(cx),
             infinite: crate::prefs::get(cx).analysis_infinite.unwrap_or(false),
             allowed: Self::assistance_allowed(cx)
                 && self.reviewing(cx).is_none()
-                && self.computer.is_none(),
+                && self.computer.is_none()
+                && !self
+                    .quiz
+                    .as_ref()
+                    .is_some_and(questions::Quiz::hides_answer),
             legal_moves: position
                 .filter(|_| !over)
                 .map_or(0, |position| position.legal_moves().len()),
@@ -159,6 +176,10 @@ impl AnalysisPage {
     }
 
     pub(super) fn receive(&mut self, update: AnalysisUpdate, cx: &mut Context<Self>) {
+        if self.deep.is_some() {
+            self.deep_reported(&update, cx);
+            return;
+        }
         if !self.search.receive(&update) {
             return;
         }
@@ -396,6 +417,7 @@ impl AnalysisPage {
                     let page = cx.entity().downgrade();
                     crate::engine_view::engine_lines(
                         crate::engine_view::EngineLines {
+                            beside: false,
                             fen: &self.engine_fen(),
                             variant: self.root.variant(),
                             orientation: self.orientation,
@@ -419,12 +441,16 @@ impl AnalysisPage {
         } else {
             None
         };
+        let second = (allowed && engine_on && over.is_none())
+            .then(|| self.render_second_engine(cx, palette))
+            .flatten();
         v_flex()
             .flex_none()
             .gap(space::S)
             .child(head)
             .children(cloud_line)
             .children(body)
+            .children(second)
     }
 }
 
@@ -509,6 +535,13 @@ fn engine_settings(
         .children(engine_choice(page, cx).map(|choice| {
             crate::widgets::setting_row(described(text::analysis::ENGINE.as_str(), None), choice)
         }))
+        .child(crate::widgets::setting_row(
+            described(
+                text::analysis::SECOND_ENGINE.as_str(),
+                Some(text::analysis::A_SECOND_ENGINE_ON_THE_SAME_POSITION.as_str()),
+            ),
+            second_engine::choice(page, cx),
+        ))
         .child(crate::widgets::setting_row(
             described(
                 text::analysis::INFINITE_ANALYSIS.as_str(),
@@ -636,7 +669,11 @@ fn cloud_status(depth: u64, knodes: u64) -> String {
     text::analysis::lichess_cloud_depth_m_nodes(depth, &((knodes as f64 / 1000.).round()))
 }
 
-fn search_status(threat: bool, update: Option<&AnalysisUpdate>, infinite: bool) -> String {
+pub(super) fn search_status(
+    threat: bool,
+    update: Option<&AnalysisUpdate>,
+    infinite: bool,
+) -> String {
     let threat = if threat {
         text::analysis::THREAT
     } else {

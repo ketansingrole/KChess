@@ -54,11 +54,16 @@ impl Evaluations {
         }
     }
 
-    pub(crate) fn settled(&self, context: &str, engine: Option<&str>, lines: usize) -> bool {
+    pub(crate) fn finished(&self, context: &str, lines: usize) -> bool {
         self.get(context).is_some_and(|known| {
-            known.reason == Some(AnalysisReason::Completed)
-                && Some(known.engine.as_str()) == engine
-                && known.lines.len() >= lines
+            known.reason == Some(AnalysisReason::Completed) && known.lines.len() >= lines
         })
+    }
+
+    pub(crate) fn settled(&self, context: &str, engine: Option<&str>, lines: usize) -> bool {
+        self.finished(context, lines)
+            && self
+                .get(context)
+                .is_some_and(|known| Some(known.engine.as_str()) == engine)
     }
 }

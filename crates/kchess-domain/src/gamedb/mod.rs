@@ -7,10 +7,14 @@ use crate::position;
 use crate::result::GameResult;
 use crate::rules;
 
+pub mod manoeuvre;
 pub mod names;
 mod notes;
 pub mod patterns;
+pub mod remarks;
+pub mod similar;
 pub mod standings;
+pub mod themes;
 
 const EXTRA_NOTES: u8 = 1;
 const EXTRA_TEXT: u8 = 2;

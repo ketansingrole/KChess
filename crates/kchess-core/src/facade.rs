@@ -3,7 +3,9 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use kchess_contracts::core_api::{Assist, CoreApi};
-use kchess_contracts::types::{AppData, Assistance, ProfileArea, ProfileChange, Settings};
+use kchess_contracts::types::{
+    AppData, Assistance, CoreSettingsFields, ProfileArea, ProfileChange, Settings,
+};
 use std::sync::Arc;
 
 use crate::core::Core;
@@ -231,11 +233,15 @@ impl Core {
 
     pub(crate) async fn persist_settings(&self, settings: Settings) -> Result<Settings> {
         let previous = self.get_settings().await?;
-        let path = settings.core.engine_path.as_str();
-        if !path.is_empty()
-            && previous.core.engine_path != path
-            && !self.search.is_trusted_engine_path(&PathBuf::from(path))
-        {
+        let engines =
+            |core: &CoreSettingsFields| [core.engine_path.clone(), core.second_engine_path.clone()];
+        let known = engines(&previous.core);
+        let untrusted = engines(&settings.core).iter().any(|path| {
+            !path.is_empty()
+                && !known.contains(path)
+                && !self.search.is_trusted_engine_path(&PathBuf::from(path))
+        });
+        if untrusted {
             return Err(CoreError::new(
                 kchess_contracts::said::CHOOSE_THE_STOCKFISH_EXECUTABLE_WITH_THE_FILE,
             ));
@@ -247,6 +253,8 @@ impl Core {
         if previous.core.engine_path != saved.core.engine_path {
             crate::engine::stop_engines(&self.search, &self.analysis, &self.reviews, true);
             self.provider.restart_engine();
+        } else if previous.core.second_engine_path != saved.core.second_engine_path {
+            self.analysis.stop_analysis(true);
         }
         self.host.emit(CoreEvent::SettingsSaved(saved.core()));
         self.reviews.reviews_changed();

@@ -61,6 +61,9 @@ labels! {
     LICHESS_NEEDS_A_NEW_PERMISSION_TO = "studies-lichess-needs-a-new-permission-to";
     RECONNECT = "studies-reconnect";
     CLOSE = "studies-close";
+    SAVE_PDF = "studies-save-pdf";
+    PDF_SAVED = "studies-pdf-saved";
+    COULD_NOT_SAVE_THE_PDF = "studies-could-not-save-the-pdf";
 }
 
 messages! {

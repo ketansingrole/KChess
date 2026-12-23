@@ -146,6 +146,30 @@ impl GameDbApi for Core {
         self.gamedb.opening_report(fen.into_string()).await
     }
 
+    async fn game_db_opening_trends(
+        &self,
+        fen: Fen,
+    ) -> Result<kchess_contracts::types::GameDbOpeningTrends> {
+        self.gamedb.opening_trends(fen.into_string()).await
+    }
+
+    async fn game_db_similar(
+        &self,
+        fen: Fen,
+    ) -> Result<Vec<kchess_contracts::types::GameDbSimilarGame>> {
+        self.gamedb.similar(fen.into_string()).await
+    }
+
+    async fn game_db_style(
+        &self,
+        database: DatabaseId,
+        name: PlayerName,
+    ) -> Result<kchess_contracts::types::GameDbStyle> {
+        self.gamedb
+            .style(database.into_string(), name.into_string())
+            .await
+    }
+
     async fn game_db_event(
         &self,
         database: DatabaseId,

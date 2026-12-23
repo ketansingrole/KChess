@@ -92,6 +92,8 @@ pub struct AnalysisRequestFields {
     pub variant: Option<Variant>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lichess_engine: Option<LichessEngineChoice>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beside: Option<bool>,
 }
 
 #[derive(Serialize, Debug, Clone, PartialEq, Eq, schemars::JsonSchema)]
@@ -147,4 +149,6 @@ pub struct AnalysisUpdate {
     pub engine: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<crate::said::Said>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub beside: bool,
 }

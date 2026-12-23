@@ -4,10 +4,14 @@ use std::sync::atomic::AtomicBool;
 
 use super::{
     GameDbService, StopOnDrop, endgames, insights, novelty, open_references, open_stoppable,
-    opening, own, repertoire,
+    opening, own, repertoire, similar, style, trends,
 };
 use kchess_contracts::error::{CoreError, Result};
-use kchess_contracts::types::{GameDbNovelty, GameDbOpeningReport};
+use kchess_contracts::types::{
+    GameDbNovelty, GameDbOpeningReport, GameDbOpeningTrends, GameDbSimilarGame, GameDbStyle,
+};
+
+type References = [(String, rusqlite::Connection)];
 
 impl GameDbService {
     fn reference_files(&self) -> Vec<(String, PathBuf)> {
@@ -36,6 +40,52 @@ impl GameDbService {
         .and_then(|result| result);
         drop(stop);
         self.inner.logged("opening report", result)
+    }
+
+    async fn over_references<T: Send + 'static>(
+        &self,
+        what: &'static str,
+        work: impl FnOnce(&References, &Arc<AtomicBool>) -> Result<T> + Send + 'static,
+    ) -> Result<T> {
+        let files = self.reference_files();
+        let stop = StopOnDrop(Arc::new(AtomicBool::new(false)));
+        let stopped = Arc::clone(&stop.0);
+        let result =
+            tokio::task::spawn_blocking(move || work(&open_references(files, &stopped), &stopped))
+                .await
+                .map_err(|_| {
+                    CoreError::new(kchess_contracts::said::THE_DATABASES_COULD_NOT_BE_READ_TRY)
+                })
+                .and_then(|found| found);
+        drop(stop);
+        self.inner.logged(what, result)
+    }
+
+    pub async fn opening_trends(&self, fen: String) -> Result<GameDbOpeningTrends> {
+        self.over_references("opening trends", move |databases, stop| {
+            trends::trends(databases, &fen, stop)
+        })
+        .await
+    }
+
+    pub async fn similar(&self, fen: String) -> Result<Vec<GameDbSimilarGame>> {
+        self.over_references("similar games", move |databases, stop| {
+            similar::find(databases, &fen, stop)
+        })
+        .await
+    }
+
+    pub async fn style(&self, database: String, name: String) -> Result<GameDbStyle> {
+        if self.inner.info(&database).await?.is_none() {
+            return Err(CoreError::new(
+                kchess_contracts::said::THAT_DATABASE_IS_GONE,
+            ));
+        }
+        let file = self.inner.file(&database);
+        self.over_references("player style", move |databases, stop| {
+            style::style(&open_stoppable(&file, stop)?, databases, &name, stop)
+        })
+        .await
     }
 
     pub async fn novelty(&self, line: novelty::Line) -> Result<GameDbNovelty> {

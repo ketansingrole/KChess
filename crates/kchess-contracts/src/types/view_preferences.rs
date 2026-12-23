@@ -123,6 +123,7 @@ view_preferences! {
     analysis_tool AnalysisTool: AnalysisTool = "kchess:analysis-tool";
     analysis_lichess_engine AnalysisLichessEngine: LichessEngineChoice =
         "kchess:analysis-lichess-engine";
+    analysis_beside AnalysisBeside: bool = "kchess:analysis-beside";
     board_size BoardSize: f32 = "kchess:board-size";
 
     database Database: DatabasePreferences = "kchess:database";

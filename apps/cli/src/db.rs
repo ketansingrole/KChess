@@ -27,7 +27,7 @@ pub enum Db {
     Player(PlayerGamesFields),
     Lichess(LichessGamesFields),
     LichessMonths,
-    Games(GameDbQueryFields),
+    Games(Box<GameDbQueryFields>),
     Game {
         database: String,
         game: u64,
@@ -250,7 +250,7 @@ fn parse_games(database: String, rest: &[String]) -> Result<Db, String> {
             other => return Err(format!("db games does not take {other}.")),
         }
     }
-    Ok(Db::Games(query))
+    Ok(Db::Games(Box::new(query)))
 }
 
 const DEFAULT_MIN_RATING: u32 = 2400;
@@ -350,7 +350,7 @@ pub async fn run(core: &CoreClient, events: &mut ClientEvents, db: Db) -> Result
             core.request(calls::ResumeOnline {}).await?;
             let games = core.request(calls::build(|| {
                 Ok(calls::GameDbGames {
-                    query: GameDbQuery::new(query)?,
+                    query: GameDbQuery::new(*query)?,
                 })
             }));
             print_json(&games.await?);

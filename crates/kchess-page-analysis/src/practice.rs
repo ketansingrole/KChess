@@ -70,6 +70,7 @@ impl Practice {
 
 impl AnalysisPage {
     pub(crate) fn start_practice(&mut self, key: &str, cx: &mut Context<Self>) {
+        self.stop_quiz(cx);
         self.stop_computer_practice(cx);
         let prefix = format!("{key}:");
         let mut positions: Vec<(usize, Drill)> = self
@@ -504,7 +505,7 @@ impl AnalysisPage {
     }
 }
 
-fn status_line(text: AnyElement, color: Hsla) -> Div {
+pub(super) fn status_line(text: AnyElement, color: Hsla) -> Div {
     div().text_label().text_color(color).child(text)
 }
 

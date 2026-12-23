@@ -303,6 +303,7 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     r#"ALTER TABLE runs ADD COLUMN saveKey TEXT;
   CREATE UNIQUE INDEX idx_runs_save_key ON runs (saveKey) WHERE saveKey IS NOT NULL;"#,
     "ALTER TABLE settings ADD COLUMN soundTheme TEXT NOT NULL DEFAULT 'standard';",
+    "ALTER TABLE settings ADD COLUMN secondEnginePath TEXT NOT NULL DEFAULT '';",
 ];
 
 pub fn migrate(db: &Connection) -> Result<()> {
@@ -370,6 +371,7 @@ mod tests {
         0x6d5e4f15577060d1,
         0x68e96fa0cb6f5aef,
         0xc13050d33e04cf75,
+        0x0bf0843eaffda2e5,
     ];
 
     #[test]

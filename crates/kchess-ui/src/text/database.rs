@@ -138,6 +138,29 @@ labels! {
     CARLSBAD = "database-carlsbad";
     MAROCZY_BIND = "database-maroczy-bind";
     STONEWALL = "database-stonewall";
+    THEME = "database-theme";
+    ANY_THEME = "database-any-theme";
+    SPACE_ADVANTAGE = "database-space-advantage";
+    STRONG_SQUARE = "database-strong-square";
+    PASSED_PAWN = "database-passed-pawn";
+    BISHOP_PAIR = "database-bishop-pair";
+    OPEN_FILE = "database-open-file";
+    ROOK_ON_THE_SEVENTH = "database-rook-on-the-seventh";
+    ATTACK_ON_THE_KING = "database-attack-on-the-king";
+    EXCHANGE_DOWN = "database-exchange-down";
+    OPPOSITE_CASTLING = "database-opposite-castling";
+    OPPOSITE_COLOURED_BISHOPS = "database-opposite-coloured-bishops";
+    QUEENLESS_MIDDLEGAME = "database-queenless-middlegame";
+    MANOEUVRE = "database-manoeuvre";
+    MANOEUVRE_E_G_NF3_D2_F1 = "database-manoeuvre-e-g-nf3-d2-f1";
+    ANNOTATOR = "database-annotator";
+    COMMENT_TEXT = "database-comment-text";
+    PLAYING_STYLE = "database-playing-style";
+    STYLE_GAMES = "database-style-games";
+    STYLE_SHARE = "database-style-share";
+    STYLE_USUAL = "database-style-usual";
+    STYLE_SCORE = "database-style-score";
+    STYLE_OVER_USUAL = "database-style-over-usual";
 }
 
 messages! {
@@ -176,4 +199,5 @@ messages! {
     fn duplicates_count(count: Count) = "database-duplicates-count";
     fn against_in_round(player: impl Argument, other: impl Argument, round: impl Argument, points: impl Argument) = "database-against-in-round";
     fn against(player: impl Argument, other: impl Argument, points: impl Argument) = "database-against";
+    fn show_their_games_with(theme: impl Argument, games: impl Argument, score: impl Argument) = "database-show-their-games-with";
 }

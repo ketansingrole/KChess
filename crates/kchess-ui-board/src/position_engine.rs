@@ -53,6 +53,21 @@ pub(crate) fn start_error(cause: CoreError) -> Option<kchess_contracts::said::Sa
 }
 
 #[derive(Default)]
+pub struct Beside {
+    pub update: Option<AnalysisUpdate>,
+    pub error: Option<kchess_contracts::said::Said>,
+    pub busy: bool,
+}
+
+impl Beside {
+    fn receive(&mut self, update: &AnalysisUpdate) {
+        self.error.clone_from(&update.error);
+        self.update = self.error.is_none().then(|| update.clone());
+        self.busy = !update.done;
+    }
+}
+
+#[derive(Default)]
 pub struct PositionEngine {
     wanted: Option<AnalysisRequestFields>,
     context: String,
@@ -62,6 +77,7 @@ pub struct PositionEngine {
     pub update: Option<AnalysisUpdate>,
     pub error: Option<kchess_contracts::said::Said>,
     pub busy: bool,
+    pub beside: Beside,
     _start: Option<Task<()>>,
 }
 
@@ -115,6 +131,7 @@ impl PositionEngine {
                     return;
                 }
                 engine.busy = false;
+                engine.beside.busy = false;
                 cx.notify();
                 let Some(error) = start_error(cause) else {
                     return;
@@ -145,6 +162,10 @@ impl PositionEngine {
         self.update = None;
         self.error = None;
         self.busy = request.is_some();
+        self.beside = Beside {
+            busy: request.is_some_and(|request| request.beside == Some(true)),
+            ..Beside::default()
+        };
         id
     }
 
@@ -165,6 +186,10 @@ impl PositionEngine {
             return false;
         }
         self.latest_id = update.id;
+        if update.beside {
+            self.beside.receive(update);
+            return true;
+        }
         self.error.clone_from(&update.error);
         self.update = self.error.is_none().then(|| update.clone());
         self.busy = !update.done;
@@ -261,6 +286,7 @@ mod tests {
             client_id: None,
             variant: None,
             lichess_engine: None,
+            beside: None,
         }
     }
 
@@ -283,6 +309,7 @@ mod tests {
             reason: None,
             engine: "Stockfish".into(),
             error: None,
+            beside: false,
         }
     }
 
@@ -315,6 +342,31 @@ mod tests {
             ..update(&engine, client, &through_e4, 1, false)
         };
         assert!(!engine.receive(&other_line));
+    }
+
+    #[test]
+    fn the_second_engines_report_never_replaces_the_firsts() {
+        let mut engine = PositionEngine::default();
+        let wanted = AnalysisRequestFields {
+            beside: Some(true),
+            ..request(START, &[])
+        };
+        let client = engine.forget(Some(&wanted));
+        assert!(engine.beside.busy);
+        let first = update(&engine, client, &wanted, 1, false);
+        let second = AnalysisUpdate {
+            engine: "lc0".into(),
+            beside: true,
+            done: true,
+            ..first.clone()
+        };
+        assert!(engine.receive(&first));
+        assert!(engine.receive(&second));
+        assert_eq!(engine.update, Some(first));
+        assert_eq!(engine.beside.update, Some(second));
+        assert!(engine.busy && !engine.beside.busy);
+        engine.forget(None);
+        assert_eq!(engine.beside.update, None);
     }
 
     #[test]

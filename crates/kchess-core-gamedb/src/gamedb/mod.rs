@@ -23,9 +23,12 @@ pub(crate) mod scan;
 #[doc(hidden)]
 pub mod schema;
 pub(crate) mod search;
+pub(crate) mod similar;
+pub(crate) mod style;
 pub(crate) mod tcec;
 pub(crate) mod tournament;
 pub(crate) mod tree;
+pub(crate) mod trends;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

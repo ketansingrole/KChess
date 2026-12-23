@@ -14,7 +14,7 @@ pub const MOVE_GLYPHS: [Glyph; 6] = [
     Glyph::new(6.0, "?!", crate::said::DUBIOUS_MOVE),
 ];
 
-fn comment_parts(comment: &str) -> (String, Vec<&str>) {
+pub(crate) fn comment_parts(comment: &str) -> (String, Vec<&str>) {
     let mut text = String::new();
     let mut commands = Vec::new();
     let mut rest = comment;
@@ -197,7 +197,7 @@ pub fn move_number(ply: f64, always: bool) -> String {
     }
 }
 
-fn to_fixed(x: f64, digits: usize) -> String {
+pub(crate) fn to_fixed(x: f64, digits: usize) -> String {
     if !x.is_finite() || x >= 1e21 {
         return js::number_to_string(x);
     }

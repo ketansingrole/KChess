@@ -1,9 +1,11 @@
+use kchess_domain::gamedb::manoeuvre::Manoeuvre;
+use kchess_domain::gamedb::patterns::{Material, Placement};
 use serde::{Deserialize, Serialize};
 
 use super::*;
 use crate::types::{
     GameDbQuery, GameDbQueryFields, GameDbResult, GameDbSide, GameDbSort, GameDbStructure,
-    GameSite, LichessGames, LichessGamesFields, PlayerGames, PlayerGamesFields, Speed,
+    GameDbTheme, GameSite, LichessGames, LichessGamesFields, PlayerGames, PlayerGamesFields, Speed,
 };
 
 const DATABASE: crate::said::Said = crate::said::CHECK_INVALID_DATABASE;
@@ -11,6 +13,7 @@ const QUERY: crate::said::Said = crate::said::CHECK_INVALID_GAME_SEARCH;
 const POSITION: crate::said::Said = crate::said::CHECK_INVALID_POSITION;
 const MATERIAL: crate::said::Said = crate::said::CHECK_WRITE_THE_MATERIAL_AS_EACH_SIDES_PIECES_LIKE;
 const PIECES: crate::said::Said = crate::said::CHECK_WRITE_THE_PIECES_AS_EACH_SIDES_LIKE_ND5;
+const MANOEUVRE: crate::said::Said = crate::said::CHECK_WRITE_THE_MANOEUVRE_LIKE_NF3_D2_F1;
 
 #[derive(Serialize, Debug, Clone, PartialEq, Eq, Hash, schemars::JsonSchema)]
 #[serde(transparent)]
@@ -396,6 +399,10 @@ struct SentQuery {
     material: Option<String>,
     structure: Option<GameDbStructure>,
     pieces: Option<String>,
+    theme: Option<GameDbTheme>,
+    manoeuvre: Option<String>,
+    annotator: Option<String>,
+    comment: Option<String>,
     sort: Option<GameDbSort>,
     offset: u64,
     limit: u64,
@@ -410,6 +417,18 @@ fn search_text(text: Option<String>) -> Result<Option<String>, Refusal> {
     Ok((!text.is_empty()).then(|| text.to_string()))
 }
 
+fn pattern_text(
+    text: Option<String>,
+    reads: impl Fn(&str) -> bool,
+    unreadable: crate::said::Said,
+) -> Result<Option<String>, Refusal> {
+    let text = search_text(text)?;
+    if let Some(text) = &text {
+        ensure(reads(text), Some(unreadable), "", String::new)?;
+    }
+    Ok(text)
+}
+
 impl TryFrom<Value> for GameDbQuery {
     type Error = Refusal;
 
@@ -422,6 +441,7 @@ impl TryFrom<Value> for GameDbQuery {
             ["minMoves" | "maxMoves"] => Some(crate::said::CHECK_INVALID_NUMBER_OF_MOVES),
             ["material"] => Some(MATERIAL),
             ["pieces"] => Some(PIECES),
+            ["manoeuvre"] => Some(MANOEUVRE),
             _ => Some(QUERY),
         })?;
         ensure(
@@ -461,24 +481,21 @@ impl TryFrom<Value> for GameDbQuery {
                 "",
             )?;
         }
-        let material = search_text(sent.material)?;
-        if let Some(material) = &material {
-            ensure(
-                kchess_domain::gamedb::patterns::Material::parse(material).is_some(),
-                Some(MATERIAL),
-                "",
-                String::new,
-            )?;
-        }
-        let pieces = search_text(sent.pieces)?;
-        if let Some(pieces) = &pieces {
-            ensure(
-                kchess_domain::gamedb::patterns::Placement::parse(pieces).is_some(),
-                Some(PIECES),
-                "",
-                String::new,
-            )?;
-        }
+        let material = pattern_text(
+            sent.material,
+            |text| Material::parse(text).is_some(),
+            MATERIAL,
+        )?;
+        let pieces = pattern_text(sent.pieces, |text| Placement::parse(text).is_some(), PIECES)?;
+        let manoeuvre = pattern_text(
+            sent.manoeuvre,
+            |text| Manoeuvre::parse(text).is_some(),
+            MANOEUVRE,
+        )?;
+        let remark = |text: Option<String>| -> Result<Option<String>, Refusal> {
+            Ok(search_text(text)?
+                .filter(|text| kchess_domain::gamedb::remarks::Remark::parse(text).is_some()))
+        };
         within(sent.offset, 0, 10_000_000, Some(QUERY), "")?;
         within(sent.limit, 1, 200, Some(QUERY), "")?;
         let year = |year: Option<i64>| year.and_then(|year| i32::try_from(year).ok());
@@ -500,6 +517,10 @@ impl TryFrom<Value> for GameDbQuery {
             material,
             structure: sent.structure,
             pieces,
+            theme: sent.theme,
+            manoeuvre,
+            annotator: remark(sent.annotator)?,
+            comment: remark(sent.comment)?,
             sort: sent.sort,
             offset: u32::try_from(sent.offset).unwrap_or(u32::MAX),
             limit: u32::try_from(sent.limit).unwrap_or(1),
@@ -556,5 +577,16 @@ mod tests {
         for bad in [json!(""), json!("../x"), json!("A"), json!(3)] {
             assert_eq!(check::<DatabaseId>(bad).unwrap_err(), DATABASE);
         }
+    }
+
+    #[test]
+    fn a_manoeuvre_is_checked_and_an_empty_remark_asks_nothing() {
+        let sent = |key: &str, value: &str| {
+            check::<GameDbQuery>(json!({"database": "a", "offset": 0, "limit": 1, key: value}))
+        };
+        assert_eq!(sent("manoeuvre", "Nf3").unwrap_err(), MANOEUVRE);
+        let kept = sent("manoeuvre", " Nf3-d2 ").unwrap().into_inner();
+        assert_eq!(kept.manoeuvre.as_deref(), Some("Nf3-d2"));
+        assert_eq!(sent("comment", "?!").unwrap().into_inner().comment, None);
     }
 }
