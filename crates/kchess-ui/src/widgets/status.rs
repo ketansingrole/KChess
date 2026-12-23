@@ -60,7 +60,7 @@ impl Busy {
         gpui_kit::component::spinner::Spinner::new()
             .icon(icon("loader-circle"))
             .with_size(self.size)
-            .ease(|delta| delta)
+            .ease(gpui::Easing::Linear)
             .when_some(self.color, |spinner, color| spinner.color(color))
     }
 }

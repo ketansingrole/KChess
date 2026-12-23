@@ -22,5 +22,5 @@ Unfinished games are found by search but never counted in the tree or by positio
 the position index to keep every structure a game has seen.
 
 ## Where
-- `crates/kchess-core-gamedb/src/gamedb/import.rs`: `index_moves`
+- `crates/kchess-core-gamedb/src/gamedb/prepare.rs`: `Passed`
 - `crates/kchess-domain/src/gamedb/mod.rs`: `structure_key`

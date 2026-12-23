@@ -1,7 +1,41 @@
 use super::Stored;
 use crate::pgn::{Game, PgnNode};
 
-const FORMAT: u8 = super::EXTRA_NOTES;
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Format {
+    Whole,
+    Short,
+}
+
+impl Format {
+    fn read(input: &mut In) -> Option<Format> {
+        match input.byte()? {
+            super::EXTRA_NOTES => Some(Format::Whole),
+            super::EXTRA_SHORT_NOTES => Some(Format::Short),
+            _ => None,
+        }
+    }
+
+    fn header_name(self, input: &mut In) -> Option<(String, bool)> {
+        let written = input.uint()?;
+        let (at, short_column) = match self {
+            Format::Whole => (written, false),
+            Format::Short => (written >> 1, written & 1 == 1),
+        };
+        let name = match at {
+            0 => input.text()?,
+            at => NAMES.get(usize::try_from(at - 1).ok()?)?.to_string(),
+        };
+        Some((name, short_column))
+    }
+
+    fn noted_moves(self, input: &mut In, moves: usize) -> Option<usize> {
+        match self {
+            Format::Whole => Some(moves),
+            Format::Short => input.count().filter(|noted| *noted <= moves),
+        }
+    }
+}
 
 const NAMES: [&str; 37] = [
     "Event",
@@ -381,6 +415,7 @@ pub(super) fn column(stored: &Stored, name: &str) -> Option<String> {
         "BlackElo" => stored.black_elo?.to_string(),
         "ECO" => stored.eco.clone()?,
         "Opening" => stored.opening.clone()?,
+        "UTCDate" => stored.date.clone()?,
         _ => return None,
     })
 }
@@ -396,15 +431,13 @@ fn shared_start(a: &str, b: &str) -> usize {
 fn put_headers(game: &Game, stored: &Stored, out: &mut Out) {
     out.uint(game.headers.len() as u64);
     for (index, (name, value)) in game.headers.iter().enumerate() {
-        match NAMES.iter().position(|known| known == name) {
-            Some(at) => out.uint(at as u64 + 1),
-            None => {
-                out.uint(0);
-                out.text(name);
-            }
+        let known = NAMES.iter().position(|known| known == name);
+        let in_column = column(stored, name).as_deref() == Some(value.as_str());
+        out.uint(known.map_or(0, |at| at as u64 + 1) << 1 | u64::from(in_column));
+        if known.is_none() {
+            out.text(name);
         }
-        if column(stored, name).as_deref() == Some(value.as_str()) {
-            out.uint(0);
+        if in_column {
             continue;
         }
         let earlier = game.headers.iter().take(index).enumerate();
@@ -425,15 +458,12 @@ fn put_headers(game: &Game, stored: &Stored, out: &mut Out) {
     }
 }
 
-fn take_headers(stored: &Stored, input: &mut In) -> Option<Vec<(String, String)>> {
+fn take_headers(format: Format, stored: &Stored, input: &mut In) -> Option<Vec<(String, String)>> {
     let count = input.count()?;
     let mut headers: Vec<(String, String)> = Vec::with_capacity(count);
     for _ in 0..count {
-        let name = match input.uint()? {
-            0 => input.text()?,
-            at => NAMES.get(usize::try_from(at - 1).ok()?)?.to_string(),
-        };
-        let value = match input.uint()? {
+        let (name, in_column) = format.header_name(input)?;
+        let value = match if in_column { 0 } else { input.uint()? } {
             0 => column(stored, &name)?,
             1 => input.text()?,
             at => {
@@ -449,17 +479,12 @@ fn take_headers(stored: &Stored, input: &mut In) -> Option<Vec<(String, String)>
 
 pub(super) fn header(notes: &[u8], name: &str, stored: Option<&Stored>) -> Option<String> {
     let mut input = In(notes);
-    if input.byte()? != FORMAT {
-        return None;
-    }
+    let format = Format::read(&mut input)?;
     let count = input.count()?;
     let mut values: Vec<Option<String>> = Vec::with_capacity(count);
     for _ in 0..count {
-        let header = match input.uint()? {
-            0 => input.text()?,
-            at => NAMES.get(usize::try_from(at - 1).ok()?)?.to_string(),
-        };
-        let value = match input.uint()? {
+        let (header, in_column) = format.header_name(&mut input)?;
+        let value = match if in_column { 0 } else { input.uint()? } {
             0 => stored.and_then(|stored| column(stored, &header)),
             1 => Some(input.text()?),
             at => {
@@ -490,10 +515,12 @@ pub(super) fn pack(game: &Game, stored: &Stored, sans: &[String]) -> Option<Vec<
     if game.nodes.len() != line.len() + 1 || line.len() != sans.len() {
         return None;
     }
-    let mut out = Out(vec![FORMAT]);
+    let mut out = Out(vec![super::EXTRA_SHORT_NOTES]);
     put_headers(game, stored, &mut out);
     let mut comments = Comments::default();
     put_option_list(&mut comments, &game.comments, 0, &mut out)?;
+    let mut moves = Out(Vec::new());
+    let (mut noted, mut noted_bytes) = (0, 0);
     for (index, &id) in line.iter().enumerate() {
         let node = game.node(id);
         let side = side(index);
@@ -523,9 +550,15 @@ pub(super) fn pack(game: &Game, stored: &Stored, sans: &[String]) -> Option<Vec<
                 comments.put_list(list, side, &mut values)?;
             }
         }
-        out.byte(shape);
-        out.0.append(&mut values.0);
+        moves.byte(shape);
+        moves.0.append(&mut values.0);
+        if shape != 0 {
+            (noted, noted_bytes) = (index + 1, moves.0.len());
+        }
     }
+    moves.0.truncate(noted_bytes);
+    out.uint(noted as u64);
+    out.0.append(&mut moves.0);
     let packed = out.0;
     let back = unpack(&packed, stored, sans)?;
     writes_same_pgn(game, &back).then_some(packed)
@@ -549,21 +582,20 @@ fn put_option_list(
 
 pub(super) fn unpack(notes: &[u8], stored: &Stored, sans: &[String]) -> Option<Game> {
     let mut input = In(notes);
-    if input.byte()? != FORMAT {
-        return None;
-    }
+    let format = Format::read(&mut input)?;
     let mut game = Game::empty();
-    game.headers = take_headers(stored, &mut input)?;
+    game.headers = take_headers(format, stored, &mut input)?;
     let mut comments = Comments::default();
     game.comments = match input.byte()? {
         0 => None,
         1 => Some(comments.take_list(0, &mut input)?),
         _ => return None,
     };
+    let noted = format.noted_moves(&mut input, sans.len())?;
     let mut parent = 0;
     for (index, san) in sans.iter().enumerate() {
         let side = side(index);
-        let shape = input.byte()?;
+        let shape = if index < noted { input.byte()? } else { 0 };
         let starting = if shape & 8 != 0 {
             Some(comments.take_list(side, &mut input)?)
         } else {
