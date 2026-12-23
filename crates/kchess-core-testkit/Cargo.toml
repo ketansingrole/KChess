@@ -31,7 +31,7 @@ kchess-contracts = { workspace = true, optional = true }
 kchess-core-store = { workspace = true, optional = true }
 kchess-core-lichess = { workspace = true, optional = true }
 kchess-core-engine = { workspace = true, optional = true }
-rusqlite = { version = "0.43", features = ["bundled", "hooks"], optional = true }
+rusqlite = { version = "0.44", features = ["bundled", "hooks"], optional = true }
 tempfile = { version = "3", optional = true }
 futures-util = { version = "0.3", optional = true }
 tokio-util = { version = "0.7", features = ["rt"], optional = true }
