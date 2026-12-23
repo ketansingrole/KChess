@@ -23,7 +23,7 @@ pub struct Capture {
 }
 
 impl Capture {
-    fn running() -> (Capture, Stopped) {
+    pub(super) fn running() -> (Capture, Stopped) {
         let (running, stopped) = std::sync::mpsc::channel();
         let capture = Capture {
             _running: running,
@@ -260,7 +260,7 @@ pub(crate) fn read_wav(path: &std::path::Path) -> Result<(Vec<f32>, u32), String
     parse_wav(&bytes)
 }
 
-fn parse_wav(bytes: &[u8]) -> Result<(Vec<f32>, u32), String> {
+pub(crate) fn parse_wav(bytes: &[u8]) -> Result<(Vec<f32>, u32), String> {
     let invalid = || text::audio::NOT_A_16_BIT_PCM_WAV.to_string();
     if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
         return Err(invalid());

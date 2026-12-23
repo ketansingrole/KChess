@@ -160,6 +160,25 @@ fn a_clicked_move_is_played_and_the_engine_replies(cx: &mut gpui_kit::TestAppCon
 }
 
 #[gpui_kit::test]
+fn the_computers_moves_and_the_result_are_spoken(cx: &mut gpui_kit::TestAppContext) {
+    use kchess_ui_board::speech::Spoken;
+    let mut computer = open(cx);
+    computer.app.with_window(|_, cx| {
+        kchess_ui_app::settings::change(cx, |settings| {
+            settings.frontend.speak_moves = kchess_contracts::types::SpeakMoves::Opponent;
+        });
+        cx.set_global(Spoken::default());
+    });
+    computer.play("e2e4");
+    computer.click("resign");
+    computer.click("ok");
+    let spoken = computer
+        .app
+        .with_window(|_, cx| cx.global::<Spoken>().0.clone());
+    assert_eq!(spoken, ["E 5", "You lost"]);
+}
+
+#[gpui_kit::test]
 fn resigning_asks_first_then_ends_the_game(cx: &mut gpui_kit::TestAppContext) {
     let mut computer = open(cx);
     computer.play("e2e4");

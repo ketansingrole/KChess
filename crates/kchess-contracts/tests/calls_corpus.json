@@ -974,7 +974,10 @@
       "highlightMoves": true,
       "premoveQueue": false,
       "reduceMotion": false,
-      "confirmEveryMove": false
+      "confirmEveryMove": false,
+      "speakMoves": "off",
+      "speechRate": "normal",
+      "speakResults": true
     }
   },
   {
@@ -4053,7 +4056,10 @@
         "highlightMoves": true,
         "premoveQueue": false,
         "reduceMotion": false,
-        "confirmEveryMove": false
+        "confirmEveryMove": false,
+        "speakMoves": "off",
+        "speechRate": "normal",
+        "speakResults": true
       }
     ],
     "answer": {
@@ -4117,7 +4123,10 @@
       "highlightMoves": true,
       "premoveQueue": false,
       "reduceMotion": false,
-      "confirmEveryMove": false
+      "confirmEveryMove": false,
+      "speakMoves": "off",
+      "speechRate": "normal",
+      "speakResults": true
     }
   },
   {
@@ -4500,7 +4509,10 @@
       "highlightMoves": true,
       "premoveQueue": false,
       "reduceMotion": false,
-      "confirmEveryMove": false
+      "confirmEveryMove": false,
+      "speakMoves": "off",
+      "speechRate": "normal",
+      "speakResults": true
     }
   },
   {

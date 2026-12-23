@@ -8,6 +8,7 @@
 
 use kchess_hack as _;
 
+pub mod aloud;
 pub mod between;
 pub mod calendar;
 pub mod chesscom;

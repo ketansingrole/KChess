@@ -66,6 +66,39 @@ fn every_sound_theme_is_named_in_the_picker() {
     assert_eq!(named, kchess_contracts::types::SoundTheme::ALL);
 }
 
+#[test]
+fn every_speech_choice_is_named_in_its_picker() {
+    use kchess_contracts::types::{SpeakMoves, SpeechRate};
+    let moves: Vec<_> = crate::speech::WHOSE_MOVES
+        .iter()
+        .map(|(of, _)| *of)
+        .collect();
+    assert_eq!(moves, SpeakMoves::ALL);
+    let speeds: Vec<_> = crate::speech::SPEEDS.iter().map(|(of, _)| *of).collect();
+    assert_eq!(speeds, SpeechRate::ALL);
+}
+
+#[gpui_kit::test]
+fn speech_settings_follow_what_is_stored(cx: &mut gpui_kit::TestAppContext) {
+    use kchess_contracts::types::{SpeakMoves, SpeechRate};
+    let mut settings = open(cx);
+    settings.show(Section::Sound);
+    assert!(!settings.shows("reset-speakMoves"), "off to begin with");
+    settings.change(|s| {
+        s.frontend.speak_moves = SpeakMoves::All;
+        s.frontend.speech_rate = SpeechRate::Fast;
+    });
+    assert!(settings.shows("reset-speakMoves"));
+    assert!(settings.shows("reset-speechRate"));
+    let page = settings.page.clone();
+    let rows = settings.app.cx().update(|cx| {
+        let speech = page.read(cx).speech.clone();
+        [speech.moves, speech.speed]
+            .map(|picker| picker.read(cx).selected_index(cx).map(|index| index.row))
+    });
+    assert_eq!(rows, [Some(2), Some(2)]);
+}
+
 #[gpui_kit::test]
 fn computer_levels_keep_their_order_and_one_at_least(cx: &mut gpui_kit::TestAppContext) {
     let mut settings = open(cx);

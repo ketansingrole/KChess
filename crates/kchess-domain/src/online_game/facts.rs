@@ -200,8 +200,12 @@ impl GameFacts {
         if !before.moves.is_empty() && self.moves.len() > before.moves.len() {
             let replayed = Replayed::of(&self.setup, &self.moves);
             let san = replayed.played.last().cloned();
-            effects.push(Effect::Moved { san: san.clone() });
-            if crate::rules::fen_turn(&replayed.setup.fen) == self.color {
+            let opponent = crate::rules::fen_turn(&replayed.setup.fen) == self.color;
+            effects.push(Effect::Moved {
+                san: san.clone(),
+                opponent,
+            });
+            if opponent {
                 effects.push(Effect::Notify {
                     kind: NotificationKind::OpponentMove,
                     title: said::opponent_moved(&self.opponent),

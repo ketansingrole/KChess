@@ -59,3 +59,18 @@ audio-several-moves-match-say-its-number = Several moves match: say its number, 
 audio-played = Played { $san }
 audio-cancel-move = Cancel move
 audio-move-cancelled = Move cancelled
+
+## Moves spoken aloud
+
+audio-castles-kingside = castles kingside
+audio-castles-queenside = castles queenside
+audio-spoken-check = check
+audio-spoken-checkmate = checkmate
+audio-spoken-draw = Draw
+audio-spoken-you-won = You won
+audio-spoken-you-lost = You lost
+audio-spoken-white-won = White won
+audio-spoken-black-won = Black won
+audio-piece-takes = { $mover } takes { $square }
+audio-piece-dropped-on = { $piece } dropped on { $square }
+audio-promotes-to = promotes to { $piece }

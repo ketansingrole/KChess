@@ -1,6 +1,6 @@
 [package]
 name = "kchess-ui-audio"
-description = "KChess's sounds and voice over GPUI: move and game sounds, and moves said aloud through the microphone."
+description = "KChess's sounds and voice over GPUI: move and game sounds, and moves said aloud through the microphone and by the system's voice."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -16,6 +16,8 @@ kchess-ui-app.workspace = true
 kchess-contracts.workspace = true
 kchess-domain.workspace = true
 kchess-ui.workspace = true
+# The pieces and squares of a move said in words (`src/speech/words.rs`).
+shakmaty.workspace = true
 # Pinned with the app's (apps/gpui/Cargo.toml).
 gpui-kit = "=1.0.0"
 futures = "0.3"
@@ -42,8 +44,9 @@ block2 = "0.6"
 windows-registry = "0.100"
 # The "playing" state some Bluetooth speakers wait for before they play a sound
 # (`src/sound/playing.rs`): Windows' media controls and its list of what is playing. The crate is
-# already in Cargo.lock through GPUI; these features are this crate's alone.
-windows = { version = "0.62", features = ["Foundation", "Foundation_Collections", "Media", "Media_Control", "Media_Playback"] }
+# already in Cargo.lock through GPUI; these features are this crate's alone. Its speech synthesizer
+# says moves aloud (`src/speech/system/windows.rs`).
+windows = { version = "0.62", features = ["Foundation", "Foundation_Collections", "Media", "Media_Control", "Media_Playback", "Media_SpeechSynthesis", "Storage_Streams"] }
 
 [dev-dependencies]
 # Headless windows for the tests (`#[gpui_kit::test]`).

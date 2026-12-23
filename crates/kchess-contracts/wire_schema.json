@@ -16990,6 +16990,15 @@
         },
         "confirmEveryMove": {
           "type": "boolean"
+        },
+        "speakMoves": {
+          "$ref": "#/$defs/SpeakMoves"
+        },
+        "speechRate": {
+          "$ref": "#/$defs/SpeechRate"
+        },
+        "speakResults": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -17045,7 +17054,10 @@
         "highlightMoves",
         "premoveQueue",
         "reduceMotion",
-        "confirmEveryMove"
+        "confirmEveryMove",
+        "speakMoves",
+        "speechRate",
+        "speakResults"
       ]
     },
     "SettingsSection": {
@@ -17181,6 +17193,22 @@
       "required": [
         "database",
         "player"
+      ]
+    },
+    "SpeakMoves": {
+      "type": "string",
+      "enum": [
+        "off",
+        "opponent",
+        "all"
+      ]
+    },
+    "SpeechRate": {
+      "type": "string",
+      "enum": [
+        "slow",
+        "normal",
+        "fast"
       ]
     },
     "Speed": {

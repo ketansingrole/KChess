@@ -1,0 +1,317 @@
+mod system;
+mod words;
+
+use std::collections::VecDeque;
+use std::time::Duration;
+
+use gpui_kit::*;
+use kchess_contracts::Level;
+use kchess_contracts::types::{SpeakMoves, SpeechRate};
+use kchess_domain::color::Color;
+use kchess_domain::games::Outcome;
+use kchess_ui::text::{self, Language};
+
+pub use system::Failure;
+use system::Made;
+pub use words::{move_words, result_words};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum By {
+    Player,
+    Opponent,
+}
+
+const ROOM_ECHO: Duration = Duration::from_millis(250);
+
+const SAMPLE_MOVE: &str = "Nxf3+";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    Move,
+    Result,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Manner {
+    language: Language,
+    rate: SpeechRate,
+}
+
+type Synthesize = fn(&str, Manner) -> Result<Made, Failure>;
+
+pub struct Speech {
+    synthesize: Synthesize,
+    waiting: VecDeque<(Kind, String)>,
+    speaking: Option<Task<()>>,
+    failure: Option<Failure>,
+}
+
+struct SpeechHandle(Entity<Speech>);
+
+impl Global for SpeechHandle {}
+
+pub fn init(cx: &mut App) {
+    init_with(system::synthesize, cx);
+}
+
+fn init_with(synthesize: Synthesize, cx: &mut App) {
+    let speech = cx.new(|_| Speech {
+        synthesize,
+        waiting: VecDeque::new(),
+        speaking: None,
+        failure: None,
+    });
+    cx.set_global(SpeechHandle(speech));
+}
+
+pub fn handle(cx: &App) -> Option<Entity<Speech>> {
+    cx.try_global::<SpeechHandle>()
+        .map(|SpeechHandle(speech)| speech.clone())
+}
+
+pub fn failure(cx: &App) -> Option<Failure> {
+    handle(cx).and_then(|speech| speech.read(cx).failure)
+}
+
+#[cfg(any(test, feature = "test-support"))]
+#[derive(Default)]
+pub struct Spoken(pub Vec<String>);
+
+#[cfg(any(test, feature = "test-support"))]
+impl Global for Spoken {}
+
+pub fn say_move(san: &str, by: By, cx: &mut App) {
+    let spoken = match crate::settings::frontend(cx).speak_moves {
+        SpeakMoves::Off => false,
+        SpeakMoves::Opponent => by == By::Opponent,
+        SpeakMoves::All => true,
+    };
+    if spoken && let Some(words) = move_words(san) {
+        say(Kind::Move, words, cx);
+    }
+}
+
+pub fn say_result(outcome: Outcome, player: Option<Color>, cx: &mut App) {
+    let frontend = crate::settings::frontend(cx);
+    if frontend.speak_moves != SpeakMoves::Off && frontend.speak_results {
+        say(Kind::Result, result_words(outcome, player), cx);
+    }
+}
+
+pub fn say_sample(cx: &mut App) {
+    if let Some(words) = move_words(SAMPLE_MOVE) {
+        say(Kind::Move, words, cx);
+    }
+}
+
+pub fn hush(cx: &mut App) {
+    if let Some(speech) = handle(cx) {
+        speech.update(cx, |speech, cx| {
+            if speech.is_speaking() {
+                speech.stop();
+                cx.notify();
+            }
+        });
+    }
+}
+
+fn say(kind: Kind, words: String, cx: &mut App) {
+    #[cfg(any(test, feature = "test-support"))]
+    if cx.has_global::<Spoken>() {
+        cx.global_mut::<Spoken>().0.push(words.clone());
+    }
+    if let Some(speech) = handle(cx) {
+        speech.update(cx, |speech, cx| speech.say(kind, words, cx));
+    }
+}
+
+impl Speech {
+    pub fn is_speaking(&self) -> bool {
+        self.speaking.is_some()
+    }
+
+    fn stop(&mut self) {
+        self.waiting.clear();
+        if self.speaking.take().is_some() {
+            system::interrupt();
+        }
+    }
+
+    fn say(&mut self, kind: Kind, words: String, cx: &mut Context<Self>) {
+        match kind {
+            Kind::Move => {
+                self.waiting.retain(|(waiting, _)| *waiting == Kind::Result);
+                self.waiting.push_front((kind, words));
+                self.speaking = None;
+            }
+            Kind::Result => self.waiting.push_back((kind, words)),
+        }
+        if self.speaking.is_none() {
+            self.speaking = Some(cx.spawn(async move |this, cx| Self::speak(this, cx).await));
+        }
+        cx.notify();
+    }
+
+    async fn speak(this: WeakEntity<Self>, cx: &mut AsyncApp) {
+        loop {
+            let next = this.update(cx, |this, cx| {
+                let (_, words) = this.waiting.pop_front()?;
+                let manner = Manner {
+                    language: text::language(),
+                    rate: crate::settings::frontend(cx).speech_rate,
+                };
+                Some((words, manner, this.synthesize))
+            });
+            let Ok(Some((words, manner, synthesize))) = next else {
+                break;
+            };
+            let made = cx
+                .background_spawn(async move { synthesize(&words, manner) })
+                .await;
+            let playing = this.update(cx, |this, cx| this.made(made, cx));
+            if let Ok(Some(playing)) = playing {
+                playing.finished().await;
+            }
+        }
+        cx.background_executor().timer(ROOM_ECHO).await;
+        this.update(cx, |this, cx| {
+            this.speaking = None;
+            cx.notify();
+        })
+        .ok();
+    }
+
+    fn made(
+        &mut self,
+        made: Result<Made, Failure>,
+        cx: &mut Context<Self>,
+    ) -> Option<crate::sound::Playing> {
+        let failure = made.as_ref().err().copied();
+        if let Some(failure) = failure
+            && self.failure != Some(failure)
+        {
+            crate::log::write(
+                Level::Warn,
+                "speech",
+                &format!("a move could not be spoken: {failure:?}"),
+            );
+        }
+        if self.failure != failure {
+            self.failure = failure;
+            cx.notify();
+        }
+        match made {
+            Ok(Made::Audio { samples, rate }) => crate::sound::play_speech(samples, rate, cx),
+            Ok(Made::Spoken) | Err(_) => None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        By, Failure, Kind, Made, ROOM_ECHO, Spoken, failure, handle, init_with, say_move,
+        say_result, say_sample,
+    };
+    use gpui_kit::App;
+    use kchess_contracts::types::SpeakMoves;
+    use kchess_domain::games::Outcome;
+
+    fn choose(speak_moves: SpeakMoves, speak_results: bool, cx: &mut App) {
+        crate::settings::change(cx, move |settings| {
+            settings.frontend.speak_moves = speak_moves;
+            settings.frontend.speak_results = speak_results;
+        });
+        cx.set_global(Spoken::default());
+    }
+
+    fn start(cx: &mut App) {
+        kchess_ui_app::scripted::start(cx);
+        kchess_ui_app::settings::init_for_tests(cx);
+    }
+
+    fn said(cx: &App) -> Vec<String> {
+        cx.global::<Spoken>().0.clone()
+    }
+
+    #[gpui_kit::test]
+    fn only_the_chosen_side_is_spoken(cx: &mut gpui_kit::TestAppContext) {
+        cx.update(|cx| {
+            start(cx);
+            for (chosen, expected) in [
+                (SpeakMoves::Off, vec![]),
+                (SpeakMoves::Opponent, vec!["E 5"]),
+                (SpeakMoves::All, vec!["E 4", "E 5"]),
+            ] {
+                choose(chosen, true, cx);
+                say_move("e4", By::Player, cx);
+                say_move("e5", By::Opponent, cx);
+                assert_eq!(said(cx), expected, "{chosen:?}");
+            }
+        });
+    }
+
+    #[gpui_kit::test]
+    fn a_result_is_spoken_only_when_asked_for(cx: &mut gpui_kit::TestAppContext) {
+        cx.update(|cx| {
+            start(cx);
+            for (moves, results, count) in [
+                (SpeakMoves::Opponent, true, 1),
+                (SpeakMoves::Opponent, false, 0),
+                (SpeakMoves::Off, true, 0),
+            ] {
+                choose(moves, results, cx);
+                say_result(Outcome::Draw, None, cx);
+                assert_eq!(said(cx).len(), count, "{moves:?} {results}");
+            }
+        });
+    }
+
+    #[gpui_kit::test]
+    fn a_new_move_cuts_off_the_last_and_comes_before_the_result(cx: &mut gpui_kit::TestAppContext) {
+        let speech = cx.update(|cx| {
+            start(cx);
+            init_with(|_, _| Ok(Made::Spoken), cx);
+            handle(cx).expect("speech")
+        });
+        cx.update(|cx| {
+            speech.update(cx, |speech, cx| {
+                speech.say(Kind::Move, "first".into(), cx);
+                speech.say(Kind::Result, "result".into(), cx);
+                speech.say(Kind::Move, "mating move".into(), cx);
+                let waiting: Vec<&str> = speech
+                    .waiting
+                    .iter()
+                    .map(|(_, words)| words.as_str())
+                    .collect();
+                assert_eq!(waiting, ["mating move", "result"]);
+                assert!(speech.is_speaking());
+            });
+        });
+        cx.run_until_parked();
+        cx.executor().advance_clock(ROOM_ECHO * 2);
+        cx.run_until_parked();
+        cx.update(|cx| {
+            assert!(!speech.read(cx).is_speaking());
+            assert!(speech.read(cx).waiting.is_empty());
+        });
+    }
+
+    #[gpui_kit::test]
+    fn a_missing_voice_is_known_until_one_speaks(cx: &mut gpui_kit::TestAppContext) {
+        let speech = cx.update(|cx| {
+            start(cx);
+            init_with(|_, _| Err(Failure::NoVoice), cx);
+            say_sample(cx);
+            handle(cx).expect("speech")
+        });
+        cx.run_until_parked();
+        cx.update(|cx| {
+            assert_eq!(failure(cx), Some(Failure::NoVoice));
+            speech.update(cx, |speech, _| speech.synthesize = |_, _| Ok(Made::Spoken));
+            say_sample(cx);
+        });
+        cx.run_until_parked();
+        cx.update(|cx| assert_eq!(failure(cx), None));
+    }
+}

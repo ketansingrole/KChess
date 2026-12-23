@@ -125,9 +125,11 @@ impl SettingsPage {
             .card(palette)
     }
 
-    pub(super) fn sound(&self, settings: &SettingsFields, palette: &Palette) -> Div {
+    pub(super) fn sound(&self, settings: &SettingsFields, palette: &Palette, cx: &App) -> Div {
         let frontend = &settings.frontend;
-        self.rows()
+        let speaks = frontend.speak_moves != kchess_contracts::types::SpeakMoves::Off;
+        let rows = self
+            .rows()
             .switch("sound", settings, true, palette)
             .row(
                 text::settings::SOUND_THEME,
@@ -149,7 +151,7 @@ impl SettingsPage {
                 Some(format!("{}%", (frontend.sound_volume * 100.).round()).into()),
                 widgets::setting_field(
                     Slider::new(&self.volume)
-                        .disabled(!frontend.sound_enabled)
+                        .disabled(!frontend.sound_enabled && !speaks)
                         .accessibility_label(text::settings::VOLUME),
                 ),
                 Some(defaults::Reset::new(
@@ -158,7 +160,10 @@ impl SettingsPage {
                     |d| format!("{}%", (d.frontend.sound_volume * 100.).round()).into(),
                 )),
                 palette,
-            )
+            );
+        self.speech
+            .rows(rows, settings, palette, cx)
+            .switch("speak-results", settings, speaks, palette)
             .card(palette)
     }
 
