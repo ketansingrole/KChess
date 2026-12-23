@@ -23,6 +23,7 @@ pub enum By {
 
 const ROOM_ECHO: Duration = Duration::from_millis(250);
 
+// gpui-lints: allow(literal_text) notation, read into words before it is said
 const SAMPLE_MOVE: &str = "Nxf3+";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

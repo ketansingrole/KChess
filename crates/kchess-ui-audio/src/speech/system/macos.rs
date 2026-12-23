@@ -20,8 +20,11 @@ pub(super) fn synthesize(words: &str, manner: Manner) -> Result<Made, Failure> {
 
 fn voice_of(language: Language) -> &'static str {
     match language {
+        // gpui-lints: allow(literal_text) the name macOS gives a voice
         Language::German => "Anna",
+        // gpui-lints: allow(literal_text) the name macOS gives a voice
         Language::Arabic => "Majed",
+        // gpui-lints: allow(literal_text) the name macOS gives a voice
         Language::English | Language::Pseudo | Language::PseudoRightToLeft => "Samantha",
     }
 }
