@@ -71,6 +71,11 @@ removed game's counts cannot replace when that game was the one kept.
   and moves, and the first of each is kept; `gameDbMergeNames` needs `into` to be in the
   database.
 
+- **Trends, similar games and style.** `gameDbOpeningTrends` and `gameDbSimilar` read every
+  database but Your games, as `gameDbOpeningReport` does; `gameDbStyle` reads one database's
+  games of a player and compares them with the games of those same reference databases
+  ([0948](0948-similar-games-and-playing-style.md)).
+
 The reports across databases compare the board with the other databases' games only, since Your
 games follows the games the person plays; a copy of a database's games as Your games adds nothing
 to `gameDbOpeningReport` (test `the_opening_report_leaves_out_your_games`).

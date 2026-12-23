@@ -226,6 +226,7 @@ impl Tally for HashMap<u16, Stats> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Reached {
     pub id: i64,
+    pub result: Option<i64>,
     pub rating: Option<i64>,
     pub date: i64,
 }
@@ -234,6 +235,7 @@ impl Tally for Vec<Reached> {
     fn reached(&mut self, game: &Game, _: &[u16]) {
         self.push(Reached {
             id: game.id,
+            result: game.result,
             rating: game.rating,
             date: game.date,
         });
@@ -628,7 +630,11 @@ pub(crate) fn moves_from(
     found(db, None, pos, stop)
 }
 
-fn reached(db: &Connection, query: &GameDbQueryFields, stop: &AtomicBool) -> Result<Vec<Reached>> {
+pub(crate) fn reached(
+    db: &Connection,
+    query: &GameDbQueryFields,
+    stop: &AtomicBool,
+) -> Result<Vec<Reached>> {
     let games = if query.position.is_some() {
         reached_at(db, query, stop)?
     } else {

@@ -1,7 +1,7 @@
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use kchess_contracts::types::GameDbRow;
+use kchess_contracts::types::{GameDbRow, GameDbTheme};
 use kchess_ui::direction::LogicalEdges as _;
 use kchess_ui::direction::h_flex;
 use kchess_ui::space;
@@ -12,6 +12,22 @@ use crate::theme::{Palette, radii};
 use crate::widgets::{KeyboardFocus as _, Pressable as _};
 
 const END_SLOT_WIDTH: f32 = 24.;
+
+pub const fn theme_name(theme: GameDbTheme) -> text::Message {
+    match theme {
+        GameDbTheme::SpaceAdvantage => text::database::SPACE_ADVANTAGE,
+        GameDbTheme::StrongSquare => text::database::STRONG_SQUARE,
+        GameDbTheme::PassedPawn => text::database::PASSED_PAWN,
+        GameDbTheme::BishopPair => text::database::BISHOP_PAIR,
+        GameDbTheme::OpenFile => text::database::OPEN_FILE,
+        GameDbTheme::RookOnSeventh => text::database::ROOK_ON_THE_SEVENTH,
+        GameDbTheme::KingAttack => text::database::ATTACK_ON_THE_KING,
+        GameDbTheme::ExchangeDown => text::database::EXCHANGE_DOWN,
+        GameDbTheme::OppositeCastling => text::database::OPPOSITE_CASTLING,
+        GameDbTheme::OppositeBishops => text::database::OPPOSITE_COLOURED_BISHOPS,
+        GameDbTheme::QueenlessMiddlegame => text::database::QUEENLESS_MIDDLEGAME,
+    }
+}
 
 fn column(width: f32) -> Div {
     div().w(px(width)).flex_none().truncate()

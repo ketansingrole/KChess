@@ -123,7 +123,7 @@ fn replace(board: &mut Board, open: Open) {
     }
 }
 
-fn notifications(board: &mut Board) -> usize {
+pub(super) fn notifications(board: &mut Board) -> usize {
     use gpui_kit::component::WindowExt as _;
     board.drawn(|window, cx| window.notifications(cx).len())
 }

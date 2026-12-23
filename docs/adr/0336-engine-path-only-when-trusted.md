@@ -11,7 +11,8 @@ A client holding the profile's `core.token` is this user and is trusted like the
 ## Decision
 `persist_settings` refuses a new, non-empty `engine_path` unless `is_trusted_engine_path` accepts
 it: a path the person chose in a file dialog (sent with `trustEnginePath`), or KChess's own
-downloaded engine. A path already saved stays accepted. The refusal asks the person to choose the
+downloaded engine. A path already saved stays accepted.
+The second engine's path (`second_engine_path`) is held to the same rule. The refusal asks the person to choose the
 executable with the file picker.
 
 ## Consequences
@@ -21,6 +22,7 @@ check guards against mistakes, not against a client with the token.
 ## Where
 - `crates/kchess-core/src/facade.rs`: `Core::persist_settings`
 - `crates/kchess-core-engine/src/engine/search.rs`: `is_trusted_engine_path`
+- `crates/kchess-page-analysis/src/second_engine.rs`: `choose`
 - `crates/kchess-page-settings/src/engine.rs`: `SettingsPage::choose_engine`
 - `crates/kchess-core-engine/src/engine/status.rs`: `EngineTrust` (the managed engine, or a path
   the person picked in the native file dialog this session, or one already saved)

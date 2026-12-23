@@ -77,6 +77,7 @@ impl AnalysisPage {
     }
 
     pub(crate) fn start_computer_practice(&mut self, cx: &mut Context<Self>) {
+        self.stop_quiz(cx);
         self.stop_computer_practice(cx);
         self.stop_practice(cx);
         let setup = Setup {

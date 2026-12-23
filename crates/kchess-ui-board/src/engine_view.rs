@@ -153,6 +153,7 @@ pub fn eval_bar(
 }
 
 pub struct EngineLines<'a> {
+    pub beside: bool,
     pub fen: &'a str,
     pub variant: kchess_domain::variant::Variant,
     pub orientation: Color,
@@ -168,6 +169,7 @@ pub fn engine_lines(
     figurine: crate::notation::Figurine,
 ) -> AnyElement {
     let EngineLines {
+        beside,
         fen,
         variant,
         lines,
@@ -176,6 +178,7 @@ pub fn engine_lines(
         orientation,
     } = shown;
     LinesView {
+        beside,
         fen: fen.to_string(),
         variant,
         orientation,
@@ -226,6 +229,7 @@ impl LinePreview {
 
 #[derive(IntoElement)]
 struct LinesView {
+    beside: bool,
     fen: String,
     variant: kchess_domain::variant::Variant,
     orientation: Color,
@@ -285,7 +289,14 @@ impl LinesView {
             })
             .child(
                 div()
-                    .id(("pv-eval", index))
+                    .id((
+                        if self.beside {
+                            "second-pv-eval"
+                        } else {
+                            "pv-eval"
+                        },
+                        index,
+                    ))
                     .test_support()
                     .role(Role::Button)
                     .keyboard_focus(palette.primary)
@@ -342,7 +353,10 @@ impl LinesView {
         let reached = pv[..(at + 1).min(pv.len())].to_vec();
         let preview = preview.clone();
         div()
-            .id(SharedString::from(format!("pv-{index}-{at}")))
+            .id(SharedString::from(format!(
+                "{}-{index}-{at}",
+                if self.beside { "second-pv" } else { "pv" }
+            )))
             .test_support()
             .role(Role::Button)
             .keyboard_focus(palette.primary)

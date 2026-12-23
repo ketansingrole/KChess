@@ -168,6 +168,7 @@ mod tests {
             reason: None,
             engine: "stockfish".into(),
             error: None,
+            beside: false,
         })
     }
 

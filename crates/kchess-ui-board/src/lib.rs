@@ -20,6 +20,7 @@ pub mod engine_view;
 pub mod export;
 pub mod game;
 pub mod game_image;
+pub mod game_pdf;
 pub mod game_rows;
 pub mod live_game;
 pub mod notation;

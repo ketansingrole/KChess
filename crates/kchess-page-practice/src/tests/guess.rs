@@ -119,6 +119,7 @@ impl Practice {
             reason: None,
             engine: "stockfish".into(),
             error: None,
+            beside: false,
         };
         self.in_window(move |_, cx| {
             let events = cx.global::<AppCore>().events.clone();

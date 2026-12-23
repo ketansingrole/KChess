@@ -29,6 +29,7 @@ use kchess_ui_data::game_db;
 use kchess_ui_nav::{part, play_layout};
 
 mod computer_practice;
+mod deep_analysis;
 mod document;
 mod edits;
 mod engine;
@@ -43,8 +44,11 @@ mod opening_report;
 mod page;
 mod position;
 mod practice;
+mod questions;
 mod review;
+mod second_engine;
 mod session;
+mod similar_games;
 mod study;
 mod study_bar;
 mod tree_view;
@@ -248,6 +252,9 @@ pub struct AnalysisPage {
     explainer: Entity<crate::ai::Explainer>,
     practice: Option<practice::Practice>,
     computer: Option<computer_practice::ComputerPractice>,
+    quiz: Option<questions::Quiz>,
+    deep: Option<deep_analysis::Deep>,
+    deep_engine: crate::position_engine::PositionEngine,
     paused_for_review: bool,
     assisted: bool,
     notes: notes::Notes,
@@ -345,6 +352,7 @@ impl AnalysisPage {
                 prefs.analysis_arrows,
                 prefs.analysis_tool,
                 prefs.analysis_lichess_engine.clone(),
+                prefs.analysis_beside,
             )
         });
     }
@@ -404,6 +412,9 @@ impl AnalysisPage {
             explainer: cx.new(|_| crate::ai::Explainer::default()),
             practice: None,
             computer: None,
+            quiz: None,
+            deep: None,
+            deep_engine: Default::default(),
             paused_for_review: false,
             assisted: Self::assistance_allowed(cx),
             notes: notes::Notes {

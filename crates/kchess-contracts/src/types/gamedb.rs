@@ -147,6 +147,85 @@ pub struct GameDbOpeningReport {
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
+pub struct GameDbTally {
+    pub white: u64,
+    pub draws: u64,
+    pub black: u64,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct GameDbYear {
+    pub year: i32,
+    pub tally: GameDbTally,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct GameDbRatingBand {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<u32>,
+    pub tally: GameDbTally,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct GameDbPlan {
+    #[serde(with = "kchess_domain::color::by_name")]
+    #[schemars(with = "kchess_domain::color::ColorName")]
+    pub side: Color,
+    pub san: String,
+    pub games: u64,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct GameDbThemeCount {
+    pub theme: GameDbTheme,
+    pub games: u64,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct GameDbOpeningTrends {
+    pub years: Vec<GameDbYear>,
+    pub ratings: Vec<GameDbRatingBand>,
+    pub first: Vec<GameDbFoundGame>,
+    pub followed: u64,
+    pub plans: Vec<GameDbPlan>,
+    pub themes: Vec<GameDbThemeCount>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct GameDbSimilarGame {
+    pub found: GameDbFoundGame,
+    pub percent: u8,
+    pub ply: u32,
+    pub fen: String,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct GameDbTrait {
+    pub theme: GameDbTheme,
+    pub record: GameDbRecord,
+    pub usual_share: f64,
+    pub over_usual: f64,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct GameDbStyle {
+    pub games: u64,
+    pub compared: u64,
+    pub traits: Vec<GameDbTrait>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct GameDbRecord {
     pub games: u64,
     pub wins: u64,
@@ -421,6 +500,58 @@ impl From<kchess_domain::gamedb::patterns::Structure> for GameDbStructure {
     }
 }
 
+union!(#[doc = "What a deep search looks for in a game's play, for either colour."] GameDbTheme {
+    SpaceAdvantage = "spaceAdvantage",
+    StrongSquare = "strongSquare",
+    PassedPawn = "passedPawn",
+    BishopPair = "bishopPair",
+    OpenFile = "openFile",
+    RookOnSeventh = "rookOnSeventh",
+    KingAttack = "kingAttack",
+    ExchangeDown = "exchangeDown",
+    OppositeCastling = "oppositeCastling",
+    OppositeBishops = "oppositeBishops",
+    QueenlessMiddlegame = "queenlessMiddlegame",
+});
+
+impl From<GameDbTheme> for kchess_domain::gamedb::themes::Theme {
+    fn from(theme: GameDbTheme) -> Self {
+        use kchess_domain::gamedb::themes::Theme;
+        match theme {
+            GameDbTheme::SpaceAdvantage => Theme::SpaceAdvantage,
+            GameDbTheme::StrongSquare => Theme::StrongSquare,
+            GameDbTheme::PassedPawn => Theme::PassedPawn,
+            GameDbTheme::BishopPair => Theme::BishopPair,
+            GameDbTheme::OpenFile => Theme::OpenFile,
+            GameDbTheme::RookOnSeventh => Theme::RookOnSeventh,
+            GameDbTheme::KingAttack => Theme::KingAttack,
+            GameDbTheme::ExchangeDown => Theme::ExchangeDown,
+            GameDbTheme::OppositeCastling => Theme::OppositeCastling,
+            GameDbTheme::OppositeBishops => Theme::OppositeBishops,
+            GameDbTheme::QueenlessMiddlegame => Theme::QueenlessMiddlegame,
+        }
+    }
+}
+
+impl From<kchess_domain::gamedb::themes::Theme> for GameDbTheme {
+    fn from(theme: kchess_domain::gamedb::themes::Theme) -> Self {
+        use kchess_domain::gamedb::themes::Theme;
+        match theme {
+            Theme::SpaceAdvantage => GameDbTheme::SpaceAdvantage,
+            Theme::StrongSquare => GameDbTheme::StrongSquare,
+            Theme::PassedPawn => GameDbTheme::PassedPawn,
+            Theme::BishopPair => GameDbTheme::BishopPair,
+            Theme::OpenFile => GameDbTheme::OpenFile,
+            Theme::RookOnSeventh => GameDbTheme::RookOnSeventh,
+            Theme::KingAttack => GameDbTheme::KingAttack,
+            Theme::ExchangeDown => GameDbTheme::ExchangeDown,
+            Theme::OppositeCastling => GameDbTheme::OppositeCastling,
+            Theme::OppositeBishops => GameDbTheme::OppositeBishops,
+            Theme::QueenlessMiddlegame => GameDbTheme::QueenlessMiddlegame,
+        }
+    }
+}
+
 #[derive(Serialize, Debug, Clone, PartialEq, Default, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 #[schemars(rename = "GameDbQuery")]
@@ -458,6 +589,14 @@ pub struct GameDbQueryFields {
     pub structure: Option<GameDbStructure>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pieces: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme: Option<GameDbTheme>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manoeuvre: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub annotator: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comment: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sort: Option<GameDbSort>,
     pub offset: u32,

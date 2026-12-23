@@ -1,4 +1,5 @@
 use super::*;
+use kchess_ui_board::game_pdf::{Chapter, Document};
 
 impl StudiesPage {
     pub(super) fn run(
@@ -81,31 +82,79 @@ impl StudiesPage {
         window.push_notice(text::studies::PGN_COPIED, cx);
     }
 
-    pub(super) fn save_pgn(study: &Study, window: &mut Window, cx: &mut App) {
-        let name: String = study
-            .name
-            .chars()
-            .filter(|c| c.is_alphanumeric() || " _.()+-".contains(*c))
-            .take(80)
-            .collect();
-        let name = if name.trim().is_empty() {
-            "study".to_string()
-        } else {
-            name.trim().to_string()
+    fn file_name(study: &Study, extension: &str) -> String {
+        let name = crate::export::file_name(&study.name);
+        let name = match name.trim() {
+            "" => "study",
+            name => name,
         };
-        let saved = crate::export::save_text(&format!("{name}.pgn"), document_pgn(study), cx);
+        format!("{name}.{extension}")
+    }
+
+    pub(super) fn save_pgn(study: &Study, window: &mut Window, cx: &mut App) {
+        let pgn = document_pgn(study).into_bytes();
+        Self::save(
+            Self::file_name(study, "pgn"),
+            Task::ready(Ok(pgn)),
+            text::studies::PGN_SAVED,
+            text::studies::COULD_NOT_SAVE_THE_PGN,
+            window,
+            cx,
+        );
+    }
+
+    pub(super) fn save_pdf(study: &Study, window: &mut Window, cx: &mut App) {
+        let document = Document {
+            title: study.name.clone(),
+            on_the_first_page: true,
+            chapters: study
+                .chapters
+                .iter()
+                .map(|chapter| Chapter {
+                    name: Some(chapter.name.clone()),
+                    pgn: chapter.pgn.clone(),
+                })
+                .collect(),
+            orientation: shakmaty::Color::White,
+        };
+        let made = cx.background_spawn(async move { document.pdf() });
+        Self::save(
+            Self::file_name(study, "pdf"),
+            made,
+            text::studies::PDF_SAVED,
+            text::studies::COULD_NOT_SAVE_THE_PDF,
+            window,
+            cx,
+        );
+    }
+
+    fn save(
+        name: String,
+        made: Task<Result<Vec<u8>, String>>,
+        saved_as: text::Message,
+        could_not: text::Message,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
         window
             .spawn(cx, async move |cx| {
-                let Some(saved) = saved.await else {
+                let saved = match made.await {
+                    Ok(data) => {
+                        let saving = cx.update(|_, cx| crate::export::save_bytes(&name, data, cx));
+                        match saving {
+                            Ok(saving) => saving.await,
+                            Err(_) => None,
+                        }
+                    }
+                    Err(cause) => Some(Err(cause)),
+                };
+                let Some(saved) = saved else {
                     return;
                 };
                 cx.update(|window, cx| match saved {
-                    Ok(path) => window.push_notice(
-                        crate::export::saved_notice(text::studies::PGN_SAVED, path),
-                        cx,
-                    ),
+                    Ok(path) => window.push_notice(crate::export::saved_notice(saved_as, path), cx),
                     Err(cause) => kchess_ui_app::notifications::error(
-                        Some(text::studies::COULD_NOT_SAVE_THE_PGN.as_str()),
+                        Some(could_not.as_str()),
                         cause,
                         window,
                         cx,
@@ -256,6 +305,7 @@ impl StudiesPage {
             .icon(icon("ellipsis-vertical"))
             .accessibility_label(text::studies::actions_for(&name))
             .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
+                let print = study.clone();
                 let (open, drill, rename, duplicate, copy, save, upload, remove) = (
                     id.clone(),
                     id.clone(),
@@ -306,6 +356,11 @@ impl StudiesPage {
                         PopupMenuItem::new(text::studies::SAVE_PGN)
                             .icon(icon("download"))
                             .on_click(move |_, window, cx| Self::save_pgn(&save, window, cx)),
+                    )
+                    .item(
+                        PopupMenuItem::new(text::studies::SAVE_PDF)
+                            .icon(icon("book-open"))
+                            .on_click(move |_, window, cx| Self::save_pdf(&print, window, cx)),
                     );
                 let menu = if can_copy {
                     menu.item(

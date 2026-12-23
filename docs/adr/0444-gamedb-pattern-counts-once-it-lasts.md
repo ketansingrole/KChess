@@ -18,6 +18,10 @@ otherwise carries the last answer forward. Player insights (`structures_held`) c
 structures by the same rule, for each colour on its own, so a side can have several and both
 sides the same one.
 
+Themes (`Theme`) follow the same rule for each colour on its own. A manoeuvre (`Manoeuvre`) is a
+route one piece took from square to square, so it is found on the move that completes it and
+nothing has to last. When a search also names a player, the theme or manoeuvre must be theirs.
+
 Pieces on given squares have no narrower `changes` predicate: any move can bring a piece to its
 square or take it away, so a deep search asks the test after every move (`Wanted::keeps`).
 
@@ -29,5 +33,7 @@ every insights report finds. A pattern reached and given back within four plies 
 ## Where
 - `crates/kchess-domain/src/gamedb/patterns.rs`: `HOLD`, `reaches`, `structures_held`,
   `changes_material`, `changes_pawns`
+- `crates/kchess-domain/src/gamedb/themes.rs`: `Theme`, `Held`
+- `crates/kchess-domain/src/gamedb/manoeuvre.rs`: `Manoeuvre`
 - `crates/kchess-core-store/src/store/insights.rs`: `structures_held`
 - `crates/kchess-core-gamedb/src/gamedb/scan.rs`: `Wanted::keeps`

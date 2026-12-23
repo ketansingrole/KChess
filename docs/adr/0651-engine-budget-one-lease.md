@@ -18,6 +18,9 @@ same machine and share one engine budget of threads, which yields on battery pow
   `search_cancelled()`.
 - **Threads.** The budget is one short of the logical CPUs, within 1..=4 (`default_budget`).
   On battery power a search gets at most two threads (`Scheduler::search_threads`); the battery reading never makes a lease wait (ADR 0484).
+- **Two engines on one position** search under one analysis lease and share its threads: the second
+  engine gets half, at least one, and the first the rest (`shared_threads`). When only one of them
+  opens, it gets them all, and the other's failure is reported at once.
 - **Granting.** `Shared::pump` never holds the lock while it sends a lease. A waiter that left
   before its grant arrived gets nothing: its slot is freed (`State::end_active`) and the next
   waiter is tried.
@@ -30,6 +33,7 @@ threads or the two on battery changes every search's speed and the machine's loa
 
 ## Where
 - `crates/kchess-core-engine/src/engine/scheduler.rs`: `Scheduler`, `Priority`, `Lease`, `Queued`, `Shared::pump`, `State::end_active`, `default_budget`, `Scheduler::acquire`, `Scheduler::with_lease`, `Scheduler::search_threads`
+- `crates/kchess-core-engine/src/engine/analysis.rs`: `shared_threads`
 - `crates/kchess-core-engine/src/engine/mod.rs`: `EngineContext::lease` (every engine service
   takes the budget through it: it waits at its `priority`, then runs `work` under
   `Scheduler::with_lease`, and a higher priority cancels its `token`, which stops the search)

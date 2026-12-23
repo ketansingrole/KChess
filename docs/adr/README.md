@@ -798,3 +798,6 @@ the old one's status `Superseded by NNNN`.
 | [0945](0945-the-app-opens-files-sockets-and-programs-only-where-listed.md) | The app opens files, sockets and programs only in the files a rule lists |
 | [0946](0946-a-source-file-ships-at-most-1000-lines.md) | A source file ships at most 1,000 lines outside its tests |
 | [0947](0947-a-shared-decision-number-is-linked.md) | A mention of a decision number that several records share links the record it means |
+| [0948](0948-similar-games-and-playing-style.md) | Similar games are ranked by men and pawns, and a playing style is measured against others' games |
+| [0949](0949-deep-analysis-and-training-questions-live-in-the-game.md) | Deep analysis and training questions are written into the game itself |
+| [0950](0950-a-pdf-draws-its-text-as-outlines.md) | A game's PDF draws its text as outlines and holds only what KChess wrote |

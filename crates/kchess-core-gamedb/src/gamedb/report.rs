@@ -47,7 +47,7 @@ pub(super) fn first_moves(fen: Option<&str>, moves: &[u8]) -> Vec<String> {
         .collect()
 }
 
-fn count(record: &mut GameDbRecord, outcome: GameResult, white: bool) {
+pub(super) fn count(record: &mut GameDbRecord, outcome: GameResult, white: bool) {
     record.games += 1;
     match (outcome, white) {
         (GameResult::Draw, _) => record.draws += 1,

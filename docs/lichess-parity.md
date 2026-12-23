@@ -134,8 +134,9 @@ can add them as a friend, challenge them or watch their current game.
   opens in the board editor, facing as the picture did, with any square it is unsure of ringed to
   check. It is read on this computer by comparing each square with the bundled piece sets
   (`crates/kchess-recognise`); nothing is uploaded. Lichess has no such import.
-- **Export**: animated GIF of the main line, PNG of the position, or PGN. The images are drawn
-  locally with your board theme and piece set; no image service is involved.
+- **Export**: animated GIF of the main line, PNG of the position, PDF of the game or study with its
+  notes and diagrams, or PGN. The images are drawn locally with your board theme and piece set; no
+  image service is involved.
 
 ### Puzzles
 

@@ -254,6 +254,7 @@ impl WatchPage {
                 client_id: None,
                 variant: None,
                 lichess_engine: None,
+                beside: None,
             };
             return (Some(request), None);
         }
@@ -284,6 +285,7 @@ impl WatchPage {
             client_id: None,
             variant: None,
             lichess_engine: None,
+            beside: None,
         };
         let previewing = (game.id.clone(), context_of(game));
         (Some(request), Some(previewing))
@@ -548,6 +550,7 @@ impl WatchPage {
                 };
                 panel.child(crate::engine_view::engine_lines(
                     crate::engine_view::EngineLines {
+                        beside: false,
                         fen: &fen,
                         variant: kchess_domain::variant::Variant::Standard,
                         orientation: broadcasts.orientation,
