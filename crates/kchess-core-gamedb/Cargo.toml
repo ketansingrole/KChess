@@ -16,7 +16,7 @@ kchess-host.workspace = true
 # A game database's positions (`gamedb::explore`).
 shakmaty.workspace = true
 shakmaty-syzygy = "0.28"
-rusqlite = { version = "0.43", features = ["bundled", "hooks"] }
+rusqlite = { version = "0.44", features = ["bundled", "hooks"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "stream", "json", "form", "http2", "gzip"] }
 bytes = "1"
 ruzstd = "0.9"
@@ -27,7 +27,7 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 tempfile = "3"
 # Imports of a `.7z` of PGN files (`gamedb::import`): pure Rust (Apache-2.0), with LZMA, LZMA2,
 # PPMd and BZip2 and no encryption, so a password-protected archive is refused.
-sevenz-rust2 = { version = "0.27", default-features = false, features = ["ppmd", "bzip2"] }
+sevenz-rust2 = { version = "0.28", default-features = false, features = ["ppmd", "bzip2"] }
 # `.pgn.bz2` imports (FICS's games): the Rust port of libbzip2, as the app's update patches use.
 bzip2 = "0.6"
 serde.workspace = true
