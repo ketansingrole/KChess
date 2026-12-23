@@ -2032,6 +2032,20 @@
         "$ref": "#/$defs/GameDbOpeningReport"
       }
     },
+    "gameDbOpeningTrends": {
+      "params": [
+        {
+          "name": "fen",
+          "optional": false,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "answer": {
+        "$ref": "#/$defs/GameDbOpeningTrends"
+      }
+    },
     "gameDbPlayer": {
       "params": [
         {
@@ -2244,10 +2258,48 @@
         "$ref": "#/$defs/GameDbImported"
       }
     },
+    "gameDbSimilar": {
+      "params": [
+        {
+          "name": "fen",
+          "optional": false,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "answer": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/GameDbSimilarGame"
+        }
+      }
+    },
     "gameDbStatus": {
       "params": [],
       "answer": {
         "$ref": "#/$defs/GameDbStatus"
+      }
+    },
+    "gameDbStyle": {
+      "params": [
+        {
+          "name": "database",
+          "optional": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "name",
+          "optional": false,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "answer": {
+        "$ref": "#/$defs/GameDbStyle"
       }
     },
     "gameDbTcecInstall": {
@@ -6548,6 +6600,12 @@
               "type": "null"
             }
           ]
+        },
+        "beside": {
+          "type": [
+            "boolean",
+            "null"
+          ]
         }
       },
       "required": [
@@ -6654,6 +6712,9 @@
               "type": "null"
             }
           ]
+        },
+        "beside": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -8411,6 +8472,9 @@
         "enginePath": {
           "type": "string"
         },
+        "secondEnginePath": {
+          "type": "string"
+        },
         "voiceHistory": {
           "type": "boolean"
         },
@@ -8442,6 +8506,7 @@
       },
       "required": [
         "enginePath",
+        "secondEnginePath",
         "voiceHistory",
         "engineLevels",
         "reviewAuto",
@@ -9775,6 +9840,54 @@
         "best"
       ]
     },
+    "GameDbOpeningTrends": {
+      "type": "object",
+      "properties": {
+        "years": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GameDbYear"
+          }
+        },
+        "ratings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GameDbRatingBand"
+          }
+        },
+        "first": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GameDbFoundGame"
+          }
+        },
+        "followed": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "plans": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GameDbPlan"
+          }
+        },
+        "themes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GameDbThemeCount"
+          }
+        }
+      },
+      "required": [
+        "years",
+        "ratings",
+        "first",
+        "followed",
+        "plans",
+        "themes"
+      ]
+    },
     "GameDbPage": {
       "type": "object",
       "properties": {
@@ -9810,6 +9923,27 @@
         "done",
         "cancelled",
         "failed"
+      ]
+    },
+    "GameDbPlan": {
+      "type": "object",
+      "properties": {
+        "side": {
+          "$ref": "#/$defs/ColorName"
+        },
+        "san": {
+          "type": "string"
+        },
+        "games": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "side",
+        "san",
+        "games"
       ]
     },
     "GameDbPlayerReport": {
@@ -10042,6 +10176,34 @@
             "null"
           ]
         },
+        "theme": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GameDbTheme"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "manoeuvre": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "annotator": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "comment": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "sort": {
           "anyOf": [
             {
@@ -10092,6 +10254,33 @@
         "year",
         "month",
         "rating"
+      ]
+    },
+    "GameDbRatingBand": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "to": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "tally": {
+          "$ref": "#/$defs/GameDbTally"
+        }
+      },
+      "required": [
+        "tally"
       ]
     },
     "GameDbRecord": {
@@ -10447,6 +10636,34 @@
         "openings"
       ]
     },
+    "GameDbSimilarGame": {
+      "type": "object",
+      "properties": {
+        "found": {
+          "$ref": "#/$defs/GameDbFoundGame"
+        },
+        "percent": {
+          "type": "integer",
+          "format": "uint8",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "ply": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "fen": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "found",
+        "percent",
+        "ply",
+        "fen"
+      ]
+    },
     "GameDbSort": {
       "type": "string",
       "enum": [
@@ -10483,6 +10700,115 @@
         "stonewall"
       ]
     },
+    "GameDbStyle": {
+      "type": "object",
+      "properties": {
+        "games": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "compared": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "traits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GameDbTrait"
+          }
+        }
+      },
+      "required": [
+        "games",
+        "compared",
+        "traits"
+      ]
+    },
+    "GameDbTally": {
+      "type": "object",
+      "properties": {
+        "white": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "draws": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "black": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "white",
+        "draws",
+        "black"
+      ]
+    },
+    "GameDbTheme": {
+      "type": "string",
+      "enum": [
+        "spaceAdvantage",
+        "strongSquare",
+        "passedPawn",
+        "bishopPair",
+        "openFile",
+        "rookOnSeventh",
+        "kingAttack",
+        "exchangeDown",
+        "oppositeCastling",
+        "oppositeBishops",
+        "queenlessMiddlegame"
+      ]
+    },
+    "GameDbThemeCount": {
+      "type": "object",
+      "properties": {
+        "theme": {
+          "$ref": "#/$defs/GameDbTheme"
+        },
+        "games": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "theme",
+        "games"
+      ]
+    },
+    "GameDbTrait": {
+      "type": "object",
+      "properties": {
+        "theme": {
+          "$ref": "#/$defs/GameDbTheme"
+        },
+        "record": {
+          "$ref": "#/$defs/GameDbRecord"
+        },
+        "usualShare": {
+          "type": "number",
+          "format": "double"
+        },
+        "overUsual": {
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "theme",
+        "record",
+        "usualShare",
+        "overUsual"
+      ]
+    },
     "GameDbVerdict": {
       "type": "string",
       "enum": [
@@ -10490,6 +10816,22 @@
         "unplayed",
         "rare",
         "weaker"
+      ]
+    },
+    "GameDbYear": {
+      "type": "object",
+      "properties": {
+        "year": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "tally": {
+          "$ref": "#/$defs/GameDbTally"
+        }
+      },
+      "required": [
+        "year",
+        "tally"
       ]
     },
     "GameEnd": {
@@ -16486,6 +16828,9 @@
         "enginePath": {
           "type": "string"
         },
+        "secondEnginePath": {
+          "type": "string"
+        },
         "voiceHistory": {
           "type": "boolean"
         },
@@ -16650,6 +16995,7 @@
       },
       "required": [
         "enginePath",
+        "secondEnginePath",
         "voiceHistory",
         "engineLevels",
         "reviewAuto",
@@ -20008,6 +20354,25 @@
           "properties": {
             "key": {
               "type": "string",
+              "const": "kchess:analysis-beside"
+            },
+            "value": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "key",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string",
               "const": "kchess:board-size"
             },
             "value": {
@@ -21247,6 +21612,12 @@
             {
               "type": "null"
             }
+          ]
+        },
+        "kchess:analysis-beside": {
+          "type": [
+            "boolean",
+            "null"
           ]
         },
         "kchess:board-size": {
@@ -24666,6 +25037,12 @@
               {
                 "type": "null"
               }
+            ]
+          },
+          "kchess:analysis-beside": {
+            "type": [
+              "boolean",
+              "null"
             ]
           },
           "kchess:board-size": {

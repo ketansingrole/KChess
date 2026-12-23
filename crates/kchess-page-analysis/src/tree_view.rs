@@ -135,6 +135,35 @@ pub(super) struct TreeView<'a> {
     pub(super) figurine: crate::notation::Figurine,
 }
 
+fn written_symbol(path: &str, symbol: kchess_domain::trainer::symbols::Symbol) -> impl IntoElement {
+    let label = SharedString::from(text::said(&symbol.label));
+    div()
+        .id(SharedString::from(format!("symbol-{}-{path}", symbol.nag)))
+        .test_support()
+        .aria_label(label.clone())
+        .margin_start(space::XXS)
+        .tooltip(move |window, cx| {
+            gpui_kit::component::tooltip::Tooltip::new(label.clone()).build(window, cx)
+        })
+        .child(symbol.sign)
+}
+
+fn question_mark(path: &str, palette: &Palette) -> impl IntoElement {
+    div()
+        .id(SharedString::from(format!("question-{path}")))
+        .test_support()
+        .aria_label(text::analysis::A_QUESTION_IS_ASKED_HERE)
+        .margin_start(space::XXS)
+        .text_color(palette.info)
+        .tooltip(|window, cx| {
+            gpui_kit::component::tooltip::Tooltip::new(
+                text::analysis::A_QUESTION_IS_ASKED_HERE.as_str(),
+            )
+            .build(window, cx)
+        })
+        .child(icon("circle-help").size(kchess_ui::theme::icon_size::TINY))
+}
+
 impl TreeView<'_> {
     fn dress(
         &self,
@@ -220,33 +249,12 @@ impl TreeView<'_> {
                         }),
                 )
             })
-            .children(symbols.into_iter().map(|symbol| {
-                let label = SharedString::from(text::said(&symbol.label));
-                div()
-                    .id(SharedString::from(format!("symbol-{}-{path}", symbol.nag)))
-                    .test_support()
-                    .aria_label(label.clone())
-                    .margin_start(space::XXS)
-                    .tooltip(move |window, cx| {
-                        gpui_kit::component::tooltip::Tooltip::new(label.clone()).build(window, cx)
-                    })
-                    .child(symbol.sign)
-            }))
-            .children(asks.then(|| {
-                div()
-                    .id(SharedString::from(format!("question-{path}")))
-                    .test_support()
-                    .aria_label(text::analysis::A_QUESTION_IS_ASKED_HERE)
-                    .margin_start(space::XXS)
-                    .text_color(palette.info)
-                    .tooltip(|window, cx| {
-                        gpui_kit::component::tooltip::Tooltip::new(
-                            text::analysis::A_QUESTION_IS_ASKED_HERE.as_str(),
-                        )
-                        .build(window, cx)
-                    })
-                    .child(icon("circle-help").size(kchess_ui::theme::icon_size::TINY))
-            }))
+            .children(
+                symbols
+                    .into_iter()
+                    .map(|symbol| written_symbol(path, symbol)),
+            )
+            .children(asks.then(|| question_mark(path, palette)))
             .children(novelty.map(|said| {
                 div()
                     .id(SharedString::from(format!("novelty-{path}")))

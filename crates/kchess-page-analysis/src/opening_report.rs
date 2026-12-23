@@ -242,6 +242,78 @@ impl OpeningReport {
             }))
     }
 
+    fn plans_section(trends: &GameDbOpeningTrends, palette: &Palette) -> Option<AnyElement> {
+        if trends.plans.is_empty() {
+            return None;
+        }
+        let side = |white: bool| {
+            trends
+                .plans
+                .iter()
+                .filter(move |plan| plan.side.is_white() == white)
+                .map(|plan: &GameDbPlan| (plan.san.clone(), plan.games))
+        };
+        Some(
+            v_flex()
+                .gap(space::S)
+                .child(widgets::heading(
+                    text::analysis::WHERE_THE_PIECES_GO,
+                    palette,
+                ))
+                .child(
+                    h_flex()
+                        .flex_wrap()
+                        .items_start()
+                        .gap(space::XXL)
+                        .child(Self::shares(
+                            "opening-white-plan",
+                            text::SIDE_WHITE,
+                            side(true),
+                            trends.followed,
+                            palette,
+                        ))
+                        .child(Self::shares(
+                            "opening-black-plan",
+                            text::SIDE_BLACK,
+                            side(false),
+                            trends.followed,
+                            palette,
+                        )),
+                )
+                .into_any_element(),
+        )
+    }
+
+    fn themes_section(trends: &GameDbOpeningTrends, palette: &Palette) -> Option<AnyElement> {
+        if trends.themes.is_empty() {
+            return None;
+        }
+        let themes = trends.themes.iter().map(|found| {
+            (
+                kchess_ui_data::game_db_list::theme_name(found.theme)
+                    .text()
+                    .to_string(),
+                found.games,
+            )
+        });
+        Some(
+            v_flex()
+                .gap(space::S)
+                .child(widgets::heading(
+                    text::analysis::WHAT_THE_GAMES_BECOME,
+                    palette,
+                ))
+                .child(Self::shares(
+                    "opening-theme",
+                    SharedString::default(),
+                    themes,
+                    trends.followed,
+                    palette,
+                ))
+                .into_any_element(),
+        )
+    }
+
     fn trend_sections(&self, palette: &Palette) -> Vec<AnyElement> {
         let Some(trends) = &self.trends else {
             return match self.following.error() {
@@ -281,70 +353,8 @@ impl OpeningReport {
                     .into_any_element(),
             );
         }
-        if !trends.plans.is_empty() {
-            let side = |white: bool| {
-                trends
-                    .plans
-                    .iter()
-                    .filter(move |plan| plan.side.is_white() == white)
-                    .map(|plan: &GameDbPlan| (plan.san.clone(), plan.games))
-            };
-            sections.push(
-                v_flex()
-                    .gap(space::S)
-                    .child(widgets::heading(
-                        text::analysis::WHERE_THE_PIECES_GO,
-                        palette,
-                    ))
-                    .child(
-                        h_flex()
-                            .flex_wrap()
-                            .items_start()
-                            .gap(space::XXL)
-                            .child(Self::shares(
-                                "opening-white-plan",
-                                text::SIDE_WHITE,
-                                side(true),
-                                trends.followed,
-                                palette,
-                            ))
-                            .child(Self::shares(
-                                "opening-black-plan",
-                                text::SIDE_BLACK,
-                                side(false),
-                                trends.followed,
-                                palette,
-                            )),
-                    )
-                    .into_any_element(),
-            );
-        }
-        if !trends.themes.is_empty() {
-            let themes = trends.themes.iter().map(|found| {
-                (
-                    kchess_ui_data::game_db_list::theme_name(found.theme)
-                        .text()
-                        .to_string(),
-                    found.games,
-                )
-            });
-            sections.push(
-                v_flex()
-                    .gap(space::S)
-                    .child(widgets::heading(
-                        text::analysis::WHAT_THE_GAMES_BECOME,
-                        palette,
-                    ))
-                    .child(Self::shares(
-                        "opening-theme",
-                        SharedString::default(),
-                        themes,
-                        trends.followed,
-                        palette,
-                    ))
-                    .into_any_element(),
-            );
-        }
+        sections.extend(Self::plans_section(trends, palette));
+        sections.extend(Self::themes_section(trends, palette));
         if !trends.first.is_empty() {
             let first = trends.first.iter().enumerate().map(|(index, found)| {
                 game_row(("opening-first", index), found, 0, palette).test_support()

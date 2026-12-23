@@ -175,6 +175,24 @@ pub struct DatabasePage {
     _subscriptions: Vec<Subscription>,
 }
 
+fn size_choices(_: &App) -> Vec<Choice> {
+    PAGE_SIZES
+        .iter()
+        .map(|size| Choice::new(size.to_string(), text::database::per_page(size)))
+        .collect()
+}
+
+fn theme_choices(_: &App) -> Vec<Choice> {
+    std::iter::once(Choice::new("any", text::database::ANY_THEME.text()))
+        .chain(THEMES.into_iter().map(|theme| {
+            Choice::new(
+                theme.as_str(),
+                kchess_ui_data::game_db_list::theme_name(theme).text(),
+            )
+        }))
+        .collect()
+}
+
 impl DatabasePage {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let kept = stored(cx);
@@ -190,28 +208,12 @@ impl DatabasePage {
             cx.new(|cx| kchess_ui::relabel::select(|_| choices(&RATINGS), None, window, cx));
         let sort_select =
             cx.new(|cx| kchess_ui::relabel::select(|_| choices(&SORTS), None, window, cx));
-        let sizes = |_: &App| -> Vec<Choice> {
-            PAGE_SIZES
-                .iter()
-                .map(|size| Choice::new(size.to_string(), text::database::per_page(size)))
-                .collect()
-        };
-        let size_select = cx.new(|cx| kchess_ui::relabel::select(sizes, None, window, cx));
+        let size_select = cx.new(|cx| kchess_ui::relabel::select(size_choices, None, window, cx));
         let speed_select =
             cx.new(|cx| kchess_ui::relabel::select(|_| choices(&SPEEDS), None, window, cx));
         let structure_select =
             cx.new(|cx| kchess_ui::relabel::select(|_| choices(&STRUCTURES), None, window, cx));
-        let themes = |_: &App| -> Vec<Choice> {
-            std::iter::once(Choice::new("any", text::database::ANY_THEME.text()))
-                .chain(THEMES.into_iter().map(|theme| {
-                    Choice::new(
-                        theme.as_str(),
-                        kchess_ui_data::game_db_list::theme_name(theme).text(),
-                    )
-                }))
-                .collect()
-        };
-        let theme_select = cx.new(|cx| kchess_ui::relabel::select(themes, None, window, cx));
+        let theme_select = cx.new(|cx| kchess_ui::relabel::select(theme_choices, None, window, cx));
         for (select, value) in [
             (&side_select, "either".to_string()),
             (&rating_select, "0".to_string()),

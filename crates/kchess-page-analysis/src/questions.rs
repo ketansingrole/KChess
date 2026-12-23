@@ -273,6 +273,36 @@ impl AnalysisPage {
             .into_any_element()
     }
 
+    fn quiz_buttons(more_hints: bool, cx: &Context<Self>) -> AnyElement {
+        h_flex()
+            .flex_wrap()
+            .gap(space::S)
+            .when(more_hints, |row| {
+                row.child(
+                    Button::new("quiz-hint")
+                        .outline()
+                        .small()
+                        .label(text::analysis::HINT)
+                        .on_click(cx.listener(|this, _, _, cx| this.quiz_help(cx))),
+                )
+            })
+            .child(
+                Button::new("quiz-solution")
+                    .outline()
+                    .small()
+                    .label(text::analysis::SHOW_SOLUTION)
+                    .on_click(cx.listener(|this, _, _, cx| this.quiz_reveal(cx))),
+            )
+            .child(
+                Button::new("quiz-skip")
+                    .ghost()
+                    .small()
+                    .label(text::analysis::SKIP)
+                    .on_click(cx.listener(|this, _, _, cx| this.quiz_next(cx))),
+            )
+            .into_any_element()
+    }
+
     fn quiz_ongoing(
         &self,
         quiz: &Quiz,
@@ -368,35 +398,7 @@ impl AnalysisPage {
             );
             return lines;
         }
-        lines.push(
-            h_flex()
-                .flex_wrap()
-                .gap(space::S)
-                .when(quiz.hints <= question.hints.len(), |row| {
-                    row.child(
-                        Button::new("quiz-hint")
-                            .outline()
-                            .small()
-                            .label(text::analysis::HINT)
-                            .on_click(cx.listener(|this, _, _, cx| this.quiz_help(cx))),
-                    )
-                })
-                .child(
-                    Button::new("quiz-solution")
-                        .outline()
-                        .small()
-                        .label(text::analysis::SHOW_SOLUTION)
-                        .on_click(cx.listener(|this, _, _, cx| this.quiz_reveal(cx))),
-                )
-                .child(
-                    Button::new("quiz-skip")
-                        .ghost()
-                        .small()
-                        .label(text::analysis::SKIP)
-                        .on_click(cx.listener(|this, _, _, cx| this.quiz_next(cx))),
-                )
-                .into_any_element(),
-        );
+        lines.push(Self::quiz_buttons(quiz.hints <= question.hints.len(), cx));
         lines
     }
 

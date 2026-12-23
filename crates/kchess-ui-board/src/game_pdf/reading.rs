@@ -249,10 +249,10 @@ fn heading(root: &TreeNode, chapter: Option<&str>) -> Vec<Vec<Word>> {
             .filter(|value| !value.is_empty() && !value.starts_with('?'))
     };
     let site = [
-        known("Event"),
+        known(tag::EVENT),
         known(tag::DATE),
-        known("Opening"),
-        known("Annotator"),
+        known(tag::OPENING),
+        known(tag::ANNOTATOR),
     ]
     .into_iter()
     .flatten()

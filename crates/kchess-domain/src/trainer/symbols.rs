@@ -81,8 +81,8 @@ pub fn symbols(white_moved: bool) -> impl Iterator<Item = Symbol> {
 pub fn symbols_in(nags: &[u32]) -> Vec<Symbol> {
     SYMBOLS
         .iter()
-        .cloned()
         .filter(|symbol| nags.iter().any(|nag| symbol.stands_for(*nag)))
+        .cloned()
         .collect()
 }
 

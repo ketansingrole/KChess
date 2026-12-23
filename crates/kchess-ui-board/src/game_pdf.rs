@@ -1,12 +1,11 @@
 use std::collections::HashMap;
-use std::fmt::Write as _;
 
 use kchess_domain::trainer::analysis_tree::Shape;
 use kchess_ui::text;
 use shakmaty::{Color, File as BoardFile, Piece, Rank, Role, Square};
 
 use self::drawing::{Style, Words};
-use self::file::{File, Form};
+use self::file::{File, Form, draw};
 use self::reading::{Block, Diagram, Game, Word};
 use crate::board::looks;
 use crate::game::tree::TreeNode;
@@ -31,14 +30,14 @@ const AROUND_BOARD: f32 = 9.;
 const COORDINATE: f32 = 9.;
 const TEXT_AFTER_HEADING: f32 = 48.;
 const PRINTED_PIECES: &str = "cburnett";
-const DARK_SQUARE: &str = "0.80 0.80 0.80 rg\n";
-const BLACK: &str = "0 0 0 rg 0 0 0 RG\n";
+const DARK_SQUARE: [f32; 3] = [0.8; 3];
+const BLACK: [f32; 3] = [0.; 3];
 
-const BRUSHES: [(char, &str); 4] = [
-    ('G', "0.10 0.45 0.15"),
-    ('R', "0.65 0.10 0.10"),
-    ('B', "0.10 0.25 0.60"),
-    ('Y', "0.75 0.50 0.00"),
+const BRUSHES: [(char, [f32; 3]); 4] = [
+    ('G', [0.10, 0.45, 0.15]),
+    ('R', [0.65, 0.10, 0.10]),
+    ('B', [0.10, 0.25, 0.60]),
+    ('Y', [0.75, 0.50, 0.]),
 ];
 
 pub struct Chapter {
@@ -288,12 +287,13 @@ impl Layout {
             };
             (left + column as f32 * SQUARE, top + row as f32 * SQUARE)
         };
-        let mut content = String::from(DARK_SQUARE);
+        let mut content = String::new();
+        draw(&mut content, &DARK_SQUARE, "rg");
         for square in Square::ALL.into_iter().filter(|square| square.is_dark()) {
             let (x, y) = place(square);
-            let _ = writeln!(content, "{x:.2} {y:.2} {SQUARE} {SQUARE} re");
+            draw(&mut content, &[x, y, SQUARE, SQUARE], "re");
         }
-        content.push_str("f\n");
+        draw(&mut content, &[], "f");
         for (square, piece) in setup.board {
             if let Some((form, wide)) = self.pieces.get(&piece) {
                 let (x, y) = place(square);
@@ -303,19 +303,19 @@ impl Layout {
         for shape in &diagram.shapes {
             shape_on(shape, place, &mut content);
         }
-        content.push_str(BLACK);
-        let _ = writeln!(content, "0.8 w {left:.2} {top:.2} {BOARD} {BOARD} re S");
+        draw(&mut content, &BLACK, "rg");
+        draw(&mut content, &BLACK, "RG");
+        draw(&mut content, &[0.8], "w");
+        draw(&mut content, &[left, top, BOARD, BOARD], "re");
+        draw(&mut content, &[], "S");
         let turn = if setup.turn == diagram.orientation {
             top + BOARD - 7.
         } else {
             top
         };
         let filled = if setup.turn.is_white() { "S" } else { "B" };
-        let _ = writeln!(
-            content,
-            "{:.2} {turn:.2} 7 7 re {filled}",
-            left + BOARD + 5.
-        );
+        draw(&mut content, &[left + BOARD + 5., turn, 7., 7.], "re");
+        draw(&mut content, &[], filled);
         for (index, file) in BoardFile::ALL.into_iter().enumerate() {
             let name = file.char().to_string();
             let (x, _) = place(Square::from_coords(file, Rank::First));
@@ -368,18 +368,14 @@ fn shape_on(shape: &Shape, place: impl Fn(Square) -> (f32, f32), content: &mut S
     let color = BRUSHES
         .iter()
         .find(|(brush, _)| *brush == shape.brush)
-        .map_or("0 0 0", |(_, color)| color);
-    let _ = writeln!(content, "{color} RG {color} rg 1.6 w");
+        .map_or(BLACK, |(_, color)| *color);
+    draw(content, &color, "RG");
+    draw(content, &color, "rg");
+    draw(content, &[1.6], "w");
     let (x, y) = place(from);
     if from == to {
-        let _ = writeln!(
-            content,
-            "{:.2} {:.2} {:.2} {:.2} re S",
-            x + 1.5,
-            y + 1.5,
-            SQUARE - 3.,
-            SQUARE - 3.
-        );
+        draw(content, &[x + 1.5, y + 1.5, SQUARE - 3., SQUARE - 3.], "re");
+        draw(content, &[], "S");
         return;
     }
     let middle = SQUARE / 2.;
@@ -388,15 +384,14 @@ fn shape_on(shape: &Shape, place: impl Fn(Square) -> (f32, f32), content: &mut S
     let long = (end_x - x).hypot(end_y - y);
     let (along, across) = ((end_x - x) / long, (end_y - y) / long);
     let (neck_x, neck_y) = (end_x - along * 6., end_y - across * 6.);
-    let _ = writeln!(content, "{x:.2} {y:.2} m {neck_x:.2} {neck_y:.2} l S");
-    let _ = writeln!(
-        content,
-        "{end_x:.2} {end_y:.2} m {:.2} {:.2} l {:.2} {:.2} l f",
-        neck_x - across * 3.5,
-        neck_y + along * 3.5,
-        neck_x + across * 3.5,
-        neck_y - along * 3.5
-    );
+    draw(content, &[x, y], "m");
+    draw(content, &[neck_x, neck_y], "l");
+    draw(content, &[], "S");
+    let (wide, tall) = (across * 3.5, along * 3.5);
+    draw(content, &[end_x, end_y], "m");
+    draw(content, &[neck_x - wide, neck_y + tall], "l");
+    draw(content, &[neck_x + wide, neck_y - tall], "l");
+    draw(content, &[], "f");
 }
 
 #[cfg(test)]

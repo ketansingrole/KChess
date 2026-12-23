@@ -9,6 +9,7 @@ const PAGES: usize = 2;
 const RESOURCES: usize = 3;
 const INFO: usize = 4;
 const RESERVED: usize = 4;
+const BYTE_ORDER_MARK: u16 = 0xFEFF;
 
 pub(super) struct File {
     width: f32,
@@ -27,21 +28,25 @@ fn compressed(content: &str) -> std::io::Result<Vec<u8>> {
     encoder.finish()
 }
 
+pub(super) fn draw(content: &mut String, numbers: &[f32], operator: &str) {
+    for number in numbers {
+        let _ = write!(content, "{number:.4} ");
+    }
+    let _ = writeln!(content, "{operator}");
+}
+
 fn stream(entries: &str, content: &str) -> std::io::Result<Vec<u8>> {
     let data = compressed(content)?;
-    let mut object = format!(
-        "<<{entries}/Filter/FlateDecode/Length {}>>\nstream\n",
-        data.len()
-    )
-    .into_bytes();
+    let mut object = format!("<<{entries}/Filter/FlateDecode/Length {}>>", data.len()).into_bytes();
+    object.extend(b"\nstream\n");
     object.extend(data);
     object.extend(b"\nendstream");
     Ok(object)
 }
 
 fn written_text(text: &str) -> String {
-    let mut hex = String::from("<FEFF");
-    for unit in text.encode_utf16() {
+    let mut hex = String::from("<");
+    for unit in std::iter::once(BYTE_ORDER_MARK).chain(text.encode_utf16()) {
         let _ = write!(hex, "{unit:04X}");
     }
     hex.push('>');
@@ -66,17 +71,17 @@ impl File {
 
     pub(super) fn form(&mut self, bounds: [f32; 4], content: &str) -> std::io::Result<Form> {
         let [left, top, right, bottom] = bounds;
-        let entries = format!(
-            "/Type/XObject/Subtype/Form/BBox[{left:.2} {top:.2} {right:.2} {bottom:.2}]\
-             /Resources<<>>"
-        );
+        let edges = format!("[{left:.2} {top:.2} {right:.2} {bottom:.2}]");
+        let entries = format!("/Type/XObject/Subtype/Form/BBox{edges}/Resources<<>>");
         let object = self.add(stream(&entries, content)?);
         self.forms.push(object);
         Ok(Form(self.forms.len() - 1))
     }
 
     pub(super) fn page(&mut self, content: &str) -> std::io::Result<()> {
-        let turned = format!("1 0 0 -1 0 {:.2} cm\n{content}", self.height);
+        let mut turned = String::new();
+        draw(&mut turned, &[1., 0., 0., -1., 0., self.height], "cm");
+        turned.push_str(content);
         let content = self.add(stream("", &turned)?);
         let page = format!(
             "<</Type/Page/Parent {PAGES} 0 R/MediaBox[0 0 {:.2} {:.2}]\
@@ -111,33 +116,37 @@ impl File {
         let objects = head.into_iter().map(String::into_bytes).chain(self.objects);
         for (index, object) in objects.enumerate() {
             places.push(file.len());
-            file.extend(format!("{} 0 obj\n", index + 1).into_bytes());
+            file.extend((index + 1).to_string().into_bytes());
+            file.extend(b" 0 obj\n");
             file.extend(object);
             file.extend(b"\nendobj\n");
         }
         let table = file.len();
         let count = places.len() + 1;
-        file.extend(format!("xref\n0 {count}\n0000000000 65535 f \n").into_bytes());
+        file.extend(b"xref\n0 ");
+        file.extend(count.to_string().into_bytes());
+        file.extend(b"\n0000000000 65535 f \n");
         for place in places {
             file.extend(format!("{place:010} 00000 n \n").into_bytes());
         }
-        file.extend(
-            format!(
-                "trailer\n<</Size {count}/Root {CATALOG} 0 R/Info {INFO} 0 R>>\n\
-                 startxref\n{table}\n%%EOF\n"
-            )
-            .into_bytes(),
-        );
+        file.extend(b"trailer\n");
+        file.extend(format!("<</Size {count}/Root {CATALOG} 0 R/Info {INFO} 0 R>>").into_bytes());
+        file.extend(b"\nstartxref\n");
+        file.extend(table.to_string().into_bytes());
+        file.extend(b"\n%%EOF\n");
         file
     }
 }
 
 impl Form {
     pub(super) fn at(self, x: f32, y: f32, scale: f32) -> String {
-        format!(
-            "q {scale:.4} 0 0 {scale:.4} {x:.2} {y:.2} cm /F{} Do Q\n",
-            self.0
-        )
+        let mut content = String::new();
+        draw(&mut content, &[], "q");
+        draw(&mut content, &[scale, 0., 0., scale, x, y], "cm");
+        // gpui-lints: allow(literal_text) the PDF operator that draws a form
+        let _ = writeln!(content, "/F{} Do", self.0);
+        draw(&mut content, &[], "Q");
+        content
     }
 }
 

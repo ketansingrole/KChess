@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use futures::StreamExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::{Disableable as _, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -422,6 +422,37 @@ fn cancelling(row: Div, id: &'static str, progress: String, cancel: WeakEntity<E
     )
 }
 
+fn files_to_save(menu: PopupMenu, target: &WeakEntity<Exporter>, game: &PlayedGame) -> PopupMenu {
+    let item = |label: text::Message, glyph, kind: Kind| {
+        let (target, game) = (target.clone(), game.clone());
+        PopupMenuItem::new(label)
+            .icon(glyph)
+            .on_click(move |_, window, cx| {
+                target
+                    .update(cx, |exporter, cx| {
+                        exporter.save(kind, game.clone(), window, cx)
+                    })
+                    .ok();
+            })
+    };
+    menu.item(item(
+        text::board::ANIMATED_GIF_OF_THE_GAME,
+        icon("film"),
+        Kind::Gif,
+    ))
+    .item(item(
+        text::board::PNG_OF_THIS_POSITION,
+        icon("image"),
+        Kind::Png,
+    ))
+    .item(item(text::board::PGN_FILE, icon("file-text"), Kind::Pgn))
+    .item(item(
+        text::board::PDF_WITH_DIAGRAMS,
+        icon("book-open"),
+        Kind::Pdf,
+    ))
+}
+
 pub fn export_menu(
     id: &'static str,
     exporter: &Entity<Exporter>,
@@ -458,78 +489,55 @@ pub fn export_menu(
                 .loading(busy || uploading)
                 .disabled(disabled)
                 .dropdown_menu_with_anchor(anchor, move |menu, _, _| {
-                    let item = |label: text::Message, glyph, kind: Kind| {
-                        let (target, game) = (target.clone(), game.clone());
-                        PopupMenuItem::new(label)
-                            .icon(glyph)
-                            .on_click(move |_, window, cx| {
-                                target
-                                    .update(cx, |exporter, cx| {
-                                        exporter.save(kind, game.clone(), window, cx)
-                                    })
-                                    .ok();
-                            })
-                    };
                     let (upload_target, upload_game) = (target.clone(), game.clone());
                     let (pgn_game, fen_game) = (game.clone(), game.clone());
                     let (broadcaster, push_game) = (broadcaster.clone(), game.clone());
-                    menu.item(item(
-                        text::board::ANIMATED_GIF_OF_THE_GAME,
-                        icon("film"),
-                        Kind::Gif,
-                    ))
-                    .item(item(
-                        text::board::PNG_OF_THIS_POSITION,
-                        icon("image"),
-                        Kind::Png,
-                    ))
-                    .item(item(text::board::PGN_FILE, icon("file-text"), Kind::Pgn))
-                    .item(item(
-                        text::board::PDF_WITH_DIAGRAMS,
-                        icon("book-open"),
-                        Kind::Pdf,
-                    ))
-                    .when(copy, |menu| {
-                        menu.separator()
-                            .item(
-                                PopupMenuItem::new(text::board::COPY_PGN)
-                                    .icon(icon("copy"))
-                                    .on_click(move |_, window, cx| copy_pgn(&pgn_game, window, cx)),
-                            )
-                            .item(
-                                PopupMenuItem::new(text::board::COPY_FEN)
-                                    .icon(icon("copy"))
-                                    .on_click(move |_, window, cx| copy_fen(&fen_game, window, cx)),
-                            )
-                    })
-                    .separator()
-                    .item(
-                        PopupMenuItem::new(text::board::LICHESS_LINK)
-                            .icon(icon("link"))
-                            .disabled(!can_upload)
-                            .on_click(move |_, window, cx| {
-                                upload_target
-                                    .update(cx, |exporter, cx| {
-                                        exporter.upload(upload_game.clone(), window, cx)
-                                    })
-                                    .ok();
-                            }),
-                    )
-                    .when_some(broadcaster, |menu, account| {
-                        menu.item(
-                            PopupMenuItem::new(text::board::SEND_TO_A_BROADCAST)
-                                .icon(icon("radio"))
+                    files_to_save(menu, &target, &game)
+                        .when(copy, |menu| {
+                            menu.separator()
+                                .item(
+                                    PopupMenuItem::new(text::board::COPY_PGN)
+                                        .icon(icon("copy"))
+                                        .on_click(move |_, window, cx| {
+                                            copy_pgn(&pgn_game, window, cx)
+                                        }),
+                                )
+                                .item(
+                                    PopupMenuItem::new(text::board::COPY_FEN)
+                                        .icon(icon("copy"))
+                                        .on_click(move |_, window, cx| {
+                                            copy_fen(&fen_game, window, cx)
+                                        }),
+                                )
+                        })
+                        .separator()
+                        .item(
+                            PopupMenuItem::new(text::board::LICHESS_LINK)
+                                .icon(icon("link"))
+                                .disabled(!can_upload)
                                 .on_click(move |_, window, cx| {
-                                    crate::broadcast_push::open(
-                                        account.clone(),
-                                        None,
-                                        game_pgn(&push_game),
-                                        window,
-                                        cx,
-                                    )
+                                    upload_target
+                                        .update(cx, |exporter, cx| {
+                                            exporter.upload(upload_game.clone(), window, cx)
+                                        })
+                                        .ok();
                                 }),
                         )
-                    })
+                        .when_some(broadcaster, |menu, account| {
+                            menu.item(
+                                PopupMenuItem::new(text::board::SEND_TO_A_BROADCAST)
+                                    .icon(icon("radio"))
+                                    .on_click(move |_, window, cx| {
+                                        crate::broadcast_push::open(
+                                            account.clone(),
+                                            None,
+                                            game_pgn(&push_game),
+                                            window,
+                                            cx,
+                                        )
+                                    }),
+                            )
+                        })
                 }),
         )
 }

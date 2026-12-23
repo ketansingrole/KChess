@@ -188,6 +188,7 @@ fn choose(page: WeakEntity<AnalysisPage>, window: &mut Window, cx: &mut App) {
         multiple: false,
         prompt: Some(text::analysis::SECOND_ENGINE.into()),
     });
+    // gpui-lints: allow(unguarded_answer) one file picker is open at a time, and each writes the file just chosen
     window
         .spawn(cx, async move |cx| {
             let Ok(Ok(Some(paths))) = chosen.await else {
@@ -196,22 +197,22 @@ fn choose(page: WeakEntity<AnalysisPage>, window: &mut Window, cx: &mut App) {
             let Some(path) = paths.first().map(|path| path.to_string_lossy().to_string()) else {
                 return;
             };
-            let trusted = cx.update(|_, cx| {
+            let Ok(trusted) = cx.update(|_, cx| {
                 cx.global::<AppCore>()
                     .request(calls::TrustEnginePath { path: path.clone() })
-            });
-            if let Ok(trusted) = trusted {
-                trusted.await.log_err();
-            }
-            let saved = cx.update(|_, cx| {
+            }) else {
+                return;
+            };
+            trusted.await.log_err();
+            let Ok(saved) = cx.update(|_, cx| {
                 crate::settings::change(cx, move |settings| {
                     settings.core.second_engine_path = path;
                 });
                 crate::settings::flush(cx)
-            });
-            if let Ok(saved) = saved {
-                let _ = saved.await;
-            }
+            }) else {
+                return;
+            };
+            saved.await.warn_on_err();
             cx.update(|_, cx| switch(true, &page, cx)).ok();
         })
         .detach();

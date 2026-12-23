@@ -1,3 +1,5 @@
+use kchess_domain::gamedb::manoeuvre::Manoeuvre;
+use kchess_domain::gamedb::patterns::{Material, Placement};
 use serde::{Deserialize, Serialize};
 
 use super::*;
@@ -415,6 +417,18 @@ fn search_text(text: Option<String>) -> Result<Option<String>, Refusal> {
     Ok((!text.is_empty()).then(|| text.to_string()))
 }
 
+fn pattern_text(
+    text: Option<String>,
+    reads: impl Fn(&str) -> bool,
+    unreadable: crate::said::Said,
+) -> Result<Option<String>, Refusal> {
+    let text = search_text(text)?;
+    if let Some(text) = &text {
+        ensure(reads(text), Some(unreadable), "", String::new)?;
+    }
+    Ok(text)
+}
+
 impl TryFrom<Value> for GameDbQuery {
     type Error = Refusal;
 
@@ -467,33 +481,17 @@ impl TryFrom<Value> for GameDbQuery {
                 "",
             )?;
         }
-        let material = search_text(sent.material)?;
-        if let Some(material) = &material {
-            ensure(
-                kchess_domain::gamedb::patterns::Material::parse(material).is_some(),
-                Some(MATERIAL),
-                "",
-                String::new,
-            )?;
-        }
-        let pieces = search_text(sent.pieces)?;
-        if let Some(pieces) = &pieces {
-            ensure(
-                kchess_domain::gamedb::patterns::Placement::parse(pieces).is_some(),
-                Some(PIECES),
-                "",
-                String::new,
-            )?;
-        }
-        let manoeuvre = search_text(sent.manoeuvre)?;
-        if let Some(manoeuvre) = &manoeuvre {
-            ensure(
-                kchess_domain::gamedb::manoeuvre::Manoeuvre::parse(manoeuvre).is_some(),
-                Some(MANOEUVRE),
-                "",
-                String::new,
-            )?;
-        }
+        let material = pattern_text(
+            sent.material,
+            |text| Material::parse(text).is_some(),
+            MATERIAL,
+        )?;
+        let pieces = pattern_text(sent.pieces, |text| Placement::parse(text).is_some(), PIECES)?;
+        let manoeuvre = pattern_text(
+            sent.manoeuvre,
+            |text| Manoeuvre::parse(text).is_some(),
+            MANOEUVRE,
+        )?;
         let remark = |text: Option<String>| -> Result<Option<String>, Refusal> {
             Ok(search_text(text)?
                 .filter(|text| kchess_domain::gamedb::remarks::Remark::parse(text).is_some()))

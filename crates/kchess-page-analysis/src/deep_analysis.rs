@@ -28,7 +28,7 @@ const WIDTHS: [usize; 4] = [1, 2, 3, 4];
 const LENGTHS: [usize; 5] = [2, 4, 6, 8, 12];
 const USUAL: (usize, usize, usize) = (1, 1, 2);
 const TRY_AGAIN_AFTER: Duration = Duration::from_secs(3);
-const ONE_UNDO_STEP: &str = "deep analysis";
+const ONE_UNDO_STEP: &str = "deep-analysis";
 
 pub(super) struct Deep {
     search: DeepSearch,
