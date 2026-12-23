@@ -91,7 +91,7 @@ pub fn encode_line(start: &VariantPosition, moves: &[Move]) -> Option<Vec<u8>> {
     let mut pos = start.clone();
     let mut code = Vec::with_capacity(moves.len());
     for m in moves {
-        let index = ordered_moves(&pos).iter().position(|legal| legal == m)?;
+        let index = numbered::number_of(&pos, m)?;
         code.push(u8::try_from(index).ok()?);
         pos.play_unchecked(*m);
     }
@@ -252,7 +252,7 @@ pub fn store(game: &Game) -> Result<Stored, Unusable> {
     }
     let code = encode_line(&start, &moves).ok_or(Unusable::Move)?;
     let fen = known(game, "FEN");
-    let date = known(game, "Date");
+    let date = known(game, "Date").or_else(|| known(game, "UTCDate"));
     let (year, month) = date.as_deref().map_or((None, None), date_parts);
     let mut stored = Stored {
         event: known(game, "Event"),
@@ -492,6 +492,22 @@ mod tests {
             stored_header(&stored, "TimeControl").as_deref(),
             Some("180+2")
         );
+    }
+
+    #[test]
+    fn a_game_dated_only_by_its_utc_date_has_that_date() {
+        for day in ["", "[Date \"????.??.??\"]\n"] {
+            let text = format!(
+                "[Event \"Rated Blitz game\"]\n{day}[White \"A\"]\n[Black \"B\"]\n[Result \"1-0\"]\n\
+                 [UTCDate \"2014.06.30\"]\n[UTCTime \"22:00:11\"]\n\n1. e4 1-0\n"
+            );
+            let original = game(&text);
+            let stored = store(&original).unwrap();
+            assert_eq!(stored.date.as_deref(), Some("2014.06.30"));
+            assert_eq!((stored.year, stored.month), (Some(2014), Some(6)));
+            assert_eq!(stored.extra.as_deref().unwrap().first(), Some(&EXTRA_NOTES));
+            assert_eq!(pgn_of(&stored).unwrap(), pgn::make_pgn(&original));
+        }
     }
 
     #[test]
