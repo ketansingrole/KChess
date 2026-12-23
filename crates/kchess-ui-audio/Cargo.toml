@@ -46,7 +46,7 @@ windows-registry = "0.100"
 # (`src/sound/playing.rs`): Windows' media controls and its list of what is playing. The crate is
 # already in Cargo.lock through GPUI; these features are this crate's alone. Its speech synthesizer
 # says moves aloud (`src/speech/system/windows.rs`).
-windows = { version = "0.62", features = ["Foundation", "Foundation_Collections", "Media", "Media_Control", "Media_Playback", "Media_SpeechSynthesis", "Storage_Streams"] }
+windows = { version = "0.62", features = ["Foundation", "Foundation_Collections", "Media", "Media_Control", "Media_Core", "Media_Playback", "Media_SpeechSynthesis", "Storage_Streams"] }
 
 [dev-dependencies]
 # Headless windows for the tests (`#[gpui_kit::test]`).
