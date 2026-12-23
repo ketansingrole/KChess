@@ -30,6 +30,8 @@ than building them once afterwards.
   (`extra`, packed by `notes::pack`) is kept only when the columns cannot write it again. `tree` is the opening tree: one row a
   position and the move played from it, up to `meta.index_depth` plies (`INDEX_DEPTH` by
   default), with the best-rated and the latest game through it.
+- **Dates.** A game without a known `Date` takes its `UTCDate`, the only date in Lichess's older
+  monthly files. The header itself stays as the file wrote it.
 - **Indexes after the games.** A new database's indexes on `games` (`INDEXES`) are built once its
   games are in (`finish`), not kept up to date row by row. Finding duplicates
   (`edit::duplicates`) compares a game only with the earlier games of the same White on the same

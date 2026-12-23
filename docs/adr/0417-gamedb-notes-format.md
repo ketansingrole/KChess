@@ -10,13 +10,16 @@ wrote it, so every later release must read the notes an earlier one packed. A da
 hold any bytes.
 
 ## Decision
-- The notes start with their format byte (`EXTRA_NOTES`). Numbers are LEB128, signed ones
+- The notes start with their format byte: `EXTRA_SHORT_NOTES` is written, and the first
+  release's `EXTRA_NOTES` still read (`Format`). Numbers are LEB128, signed ones
   zigzag-encoded first; text is a length and UTF-8.
-- Headers: their number, then each one's name (0 and its text, or 1 + its index in `NAMES`) and
-  value (0 when it is the column's, 1 and its text, or 2 + an earlier header's index, the bytes
+- Headers: their number, then each one's name (0, or 1 + its index in `NAMES`), doubled, plus 1
+  when the value is the column's; the name's text when it is not in `NAMES`; and any other value
+  (1 and its text, or 2 + an earlier header's index, the bytes
   shared with that header's value and the text after them). A shared start is stored only when it
   is at least `SHORTEST_SHARED_START` bytes, and ends on a character boundary.
-- Then the game's comments before its first move, then for each main-line move a shape byte:
+- Then the game's comments before its first move, how many main-line moves there are up to the
+  last with a note, and for each of those a shape byte:
   bits 0–1 its comments (0 none, 1 one comment whose shape is bits 4–7, 2 a list), bit 2 NAGs
   (their number, then each), bit 3 comments before the move (a list). A list is its length, then
   each comment as a shape byte and its values.
@@ -26,6 +29,9 @@ hold any bytes.
   side's last clock, times four, plus its decimals, followed by the decimals' value when there
   are any. An eval or clock is held as a number only when it is written back to the same text
   ("-0.0" and "+1" stay text). A move's eval and clock take about four bytes.
+- `EXTRA_NOTES` wrote the column's value as a second byte, 0, and a shape byte for every move, noted
+  or not: a Lichess game without evals spent 80 of its 184 bytes on them.
+- `UTCDate` is read from the date column when it is the same.
 - `NAMES` and `SHAPES` only grow: a new header name or comment shape is added at the end, never in
   the middle, since their indexes are stored.
 - `pack` unpacks its result and compares it with the game (`writes_same_pgn`); a game it cannot
@@ -39,6 +45,6 @@ wrong; such a change needs a new format byte. The read-back check costs an unpac
 at import, and keeps any game the format gets wrong out of it.
 
 ## Where
-- `crates/kchess-domain/src/gamedb/notes.rs`: `NAMES`, `Shape`, `SHAPES`, `SHORTEST_SHARED_START`,
+- `crates/kchess-domain/src/gamedb/notes.rs`: `Format`, `NAMES`, `Shape`, `SHAPES`, `SHORTEST_SHARED_START`,
   `Out`, `In::count`, `Eval`, `Clock`, `Comments`, `put_headers`, `take_headers`, `pack`,
   `unpack`, `writes_same_pgn`

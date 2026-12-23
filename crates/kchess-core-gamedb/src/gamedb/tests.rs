@@ -9,6 +9,7 @@ use kchess_domain::rules;
 use kchess_testkit::random;
 use shakmaty::variant::Variant;
 use shakmaty::{Color, Position as _};
+use std::collections::HashSet;
 
 pub(super) fn service(profile: &Path) -> (GameDbService, Arc<TestHost>) {
     let host = TestHost::new();
@@ -761,6 +762,22 @@ async fn a_database_is_renamed_and_deleted() {
     );
 }
 
+pub(super) fn random_line(rng: &mut random::Rng, plies: usize, choices: usize) -> String {
+    let mut pos = rules::default_position(Variant::Chess);
+    let mut sans = Vec::new();
+    for _ in 0..rng.below(plies) {
+        let mut legal = pos.legal_moves();
+        legal.truncate(choices);
+        let Some(m) = rng.pick(&legal).copied() else {
+            break;
+        };
+        sans.push(rules::san_and_play(&mut pos, m));
+    }
+    kchess_domain::pgn::pgn_from_san(&sans)
+        .trim_end()
+        .to_string()
+}
+
 #[test]
 fn the_tree_matches_a_replay_of_random_games() {
     random::check(5, |rng| {
@@ -791,17 +808,15 @@ fn the_tree_matches_a_replay_of_random_games() {
         let id = write_database(profile.path(), "R", &pgn).unwrap();
         let db =
             schema::open_read(&profile.path().join("databases").join(format!("{id}.kdb"))).unwrap();
-        let rows: HashMap<(u64, u16), u64> = db
-            .prepare("SELECT key, mv, draws FROM tree UNION ALL SELECT key, mv, 1 FROM lone")
-            .unwrap()
-            .query_map([], |row| {
-                Ok((
-                    (row.get::<_, i64>(0)? as u64, row.get(1)?),
-                    row.get::<_, i64>(2)? as u64,
-                ))
+        let keys: HashSet<u64> = expected.keys().map(|(key, _)| *key).collect();
+        let rows: HashMap<(u64, u16), u64> = keys
+            .into_iter()
+            .flat_map(|key| {
+                let moves = tree::moves(&db, key).unwrap();
+                moves
+                    .into_iter()
+                    .map(move |m| ((key, m.mv), u64::from(m.stats.draws)))
             })
-            .unwrap()
-            .map(|r| r.unwrap())
             .collect();
         assert_eq!(rows, expected);
     });
