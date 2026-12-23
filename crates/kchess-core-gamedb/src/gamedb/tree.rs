@@ -210,6 +210,7 @@ impl TreeBuilder {
         adding: bool,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<u64> {
+        debug_assert!(!db.is_autocommit(), "a tree written row by row");
         let mut written = 0u64;
         self.merged(|key, mv, s| {
             if written.is_multiple_of(65_536) && cancelled() {
@@ -444,12 +445,12 @@ mod tests {
             for (key, mv, stats) in first {
                 builder.add(*key, *mv, stats).unwrap();
             }
-            builder.write(&db, false, &|| false).unwrap();
+            crate::store::sql::transaction(&db, || builder.write(&db, false, &|| false)).unwrap();
             let mut builder = TreeBuilder::new(dir.path(), 1 + rng.below(30)).unwrap();
             for (key, mv, stats) in second {
                 builder.add(*key, *mv, stats).unwrap();
             }
-            builder.write(&db, true, &|| false).unwrap();
+            crate::store::sql::transaction(&db, || builder.write(&db, true, &|| false)).unwrap();
             let rows = all(&db);
             assert_eq!(rows.len(), expected.len());
             for (at, stats) in &expected {

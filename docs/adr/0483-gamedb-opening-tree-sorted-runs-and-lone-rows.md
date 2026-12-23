@@ -34,7 +34,9 @@ empty row's 0, so a row that started empty would never take an unrated game as i
   every other move as a full `tree` row (`insert`). A `lone` row is read back from its game's row
   in `games` (`game_stats`, `lone_stats`), so a game that counts in no result must never be added.
   Adding an import to an existing database sums into the `tree` rows already there; a `lone` row
-  a second game plays becomes a `tree` row. The caller holds the transaction.
+  a second game plays becomes a `tree` row. The caller holds the transaction, in a new file too
+  (`finish_import`): without one every row is its own, which took half of a new database's import.
+  A debug build refuses to write either index outside one.
 
 ## Consequences
 Memory stays at one map of `capacity` rows whatever the import's size, at the cost of writing and
