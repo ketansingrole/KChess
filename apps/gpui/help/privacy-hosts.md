@@ -10,6 +10,7 @@ KChess connects to these addresses only when you use what needs them. Each one s
 - **api.github.com**, Stockfish, run by The Stockfish developers: A request for the latest Stockfish release, asked of GitHub's API, when you install or update Stockfish.
 - **alphacephei.com**, Vosk English speech model, run by Alpha Cephei, Vosk's authors: A request for the speech model when you turn voice input on. Your voice never leaves this computer.
 - **tablebase.lichess.ovh**, Syzygy endgame tables, run by Lichess: Requests for the endgame table files you download.
+- **huggingface.co**, Maia-3 human play model, run by bqrio's conversion of the University of Toronto CSSLab's model: A request for the Maia model when you download it. Your games never leave this computer.
 - **api.chess.com**, Chess.com games, run by Chess.com: The Chess.com usernames you add, to download their public games.
 - **explorer.lichess.org**, Lichess opening explorer, run by Lichess: Each position you look up in the opening explorer, with your Lichess sign-in.
 - **tablebase.lichess.org**, Lichess tablebase lookup, run by Lichess: Each endgame position you look up.

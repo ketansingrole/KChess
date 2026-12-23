@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use rusqlite::{Connection, OptionalExtension as _, params};
 
 use super::deep::{self, DeepBuilder};
+use super::interest;
 use super::schema;
 use super::tree::{Stats, TreeBuilder};
 use crate::store::sql::{Sql as _, batched, transaction};
@@ -508,7 +509,15 @@ fn insert_game(
         stored.extra,
     ])
     .sql()?;
-    Ok(db.last_insert_rowid())
+    let id = db.last_insert_rowid();
+    let score = interest::score(
+        stored.fen.as_deref(),
+        &stored.moves,
+        stored.outcome,
+        rating(stored),
+    );
+    interest::keep(db, id, score)?;
+    Ok(id)
 }
 
 fn index_game(

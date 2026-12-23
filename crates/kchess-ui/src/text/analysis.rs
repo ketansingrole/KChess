@@ -241,6 +241,7 @@ labels! {
 }
 
 messages! {
+    fn humans_find_and_play(rating: impl Argument, found: impl Argument, best: impl Argument, chosen: impl Argument, played: impl Argument) = "analysis-humans-find-and-play";
     fn best_was(best: impl Argument) = "analysis-best-was";
     fn copied(what: impl Argument) = "analysis-copied";
     fn lichess_cloud_at_depth(best: impl Argument, depth: impl Argument) = "analysis-lichess-cloud-at-depth";

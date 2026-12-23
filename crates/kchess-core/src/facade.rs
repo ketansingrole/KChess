@@ -308,6 +308,7 @@ impl Core {
         self.voice.stop().await;
         self.voice_model.shutdown().await;
         self.tablebases.shutdown().await;
+        self.human_model.shutdown().await;
         self.usage.flush().await;
         self.capabilities.close();
         self.battery.close();

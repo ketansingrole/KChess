@@ -71,6 +71,13 @@ pub const SYZYGY: Source = Source {
     sends: "Requests for the endgame table files you download.",
 };
 
+pub const HUMAN_MODEL: Source = Source {
+    name: "Maia-3 human play model",
+    owner: "bqrio's conversion of the University of Toronto CSSLab's model (Hugging Face bqrio/maia3-onnx; GitHub CSSLab/maia3)",
+    url: "https://huggingface.co/bqrio/maia3-onnx/resolve/923df9a2e9396b54a09b168bb858ebbd5e5b76bc/maia3-5m.fp32.onnx",
+    sends: "A request for the Maia model when you download it. Your games never leave this computer.",
+};
+
 pub const CHESSCOM: Source = Source {
     name: "Chess.com games",
     owner: "Chess.com (its published-data API, chess.com/news/view/published-data-api)",
@@ -87,6 +94,7 @@ pub const DOWNLOADS: &[Source] = &[
     STOCKFISH,
     VOSK_MODEL,
     SYZYGY,
+    HUMAN_MODEL,
     CHESSCOM,
 ];
 

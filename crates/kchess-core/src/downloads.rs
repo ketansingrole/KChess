@@ -6,6 +6,7 @@ pub(crate) struct Downloads {
     pub tcec_latest: String,
     pub tcec_files: String,
     pub tablebases: String,
+    pub human_model: String,
 }
 
 impl Downloads {
@@ -18,6 +19,7 @@ impl Downloads {
                 tcec_latest: crate::sources::TCEC.url.into(),
                 tcec_files: crate::sources::TCEC_DOWNLOADS.into(),
                 tablebases: crate::sources::SYZYGY.url.into(),
+                human_model: crate::sources::HUMAN_MODEL.url.into(),
             },
             Some(origin) => Downloads {
                 puzzles: format!("{origin}/database/lichess_db_puzzle.csv.zst"),
@@ -26,6 +28,7 @@ impl Downloads {
                 tcec_latest: format!("{origin}/tcec/latest"),
                 tcec_files: format!("{origin}/tcec/download/"),
                 tablebases: format!("{origin}/tablebase/tables/standard"),
+                human_model: format!("{origin}/human-model"),
             },
         }
     }

@@ -98,6 +98,7 @@ impl AnalysisPage {
                     this.assisted = assisted;
                     this.follow_review(cx);
                     this.find_novelty(cx);
+                    this.ask_what_people_play(cx);
                     this.redraw(cx);
                 }
             }),
@@ -107,6 +108,7 @@ impl AnalysisPage {
             cx.observe(&cx.global::<ReviewHandle>().0.clone(), |this, _, cx| {
                 this.follow_review(cx);
                 this.check_practice(cx);
+                this.ask_what_people_play(cx);
                 let reviewing = this.reviewing(cx).is_some();
                 if reviewing != this.paused_for_review {
                     this.paused_for_review = reviewing;

@@ -177,7 +177,7 @@ async fn a_download_whose_source_changed_is_refused_and_keeps_what_was_there() {
         .install(|_| {})
         .await
         .expect_err("a changed file is refused");
-    assert_eq!(refused.said, MISMATCH);
+    assert_eq!(refused.said, WORDS.mismatch);
     assert!(!dir.path().join(missing).exists());
     for (name, bytes) in kept {
         assert_eq!(

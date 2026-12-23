@@ -202,6 +202,21 @@ core_api! {
             rating: Rating;
             options: Option<BestMoveOptions>
         ) -> String;
+        #[reads(HumanModel)]
+        HumanModelStatus = "humanModelStatus" fn human_model_status(
+        ) -> crate::types::HumanModelStatus;
+        #[writes(HumanModel)]
+        HumanModelInstall = "humanModelInstall" fn human_model_install(
+        ) -> crate::types::HumanModelStatus;
+        HumanModelCancel = "humanModelCancel" fn human_model_cancel() -> ();
+        #[writes(HumanModel)]
+        HumanModelDelete = "humanModelDelete" fn human_model_delete(
+        ) -> crate::types::HumanModelStatus;
+        #[assist(Analysis)]
+        HumanChances = "humanChances" fn human_chances(
+            fen: Position,
+            rating: Rating
+        ) -> Option<Vec<crate::types::HumanChance>>;
         #[assist(Analysis)]
         StartAnalysis = "startAnalysis" fn start_analysis(
             request: AnalysisRequest

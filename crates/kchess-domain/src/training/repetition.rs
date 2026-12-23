@@ -4,12 +4,13 @@ use serde_json::{Value, json};
 use crate::decode::{Loose, Object, object};
 use crate::js;
 use crate::keyed::Keyed;
+use crate::training::fsrs::{Grade, Memory};
 
 pub const DAY_MS: f64 = 86_400_000.0;
-pub(crate) const START_EASE: f64 = 2.5;
-pub(crate) const MIN_EASE: f64 = 1.3;
+const SM2_EASES: std::ops::RangeInclusive<f64> = 1.3..=2.5;
+const SM2_VERSION: u64 = 1;
 pub(crate) const MAX_INTERVAL_DAYS: f64 = 365.0;
-pub const SCHEDULE_VERSION: u64 = 1;
+pub const SCHEDULE_VERSION: u64 = 2;
 pub(crate) const MAX_KEYS: usize = 200;
 pub(crate) const MAX_LINES: usize = 2000;
 pub(crate) const MAX_KEY_CHARS: usize = 200;
@@ -22,8 +23,8 @@ pub type RepertoireMisses = Keyed<Keyed<serde_json::Number>>;
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Card {
-    pub interval: f64,
-    pub ease: f64,
+    pub memory: Memory,
+    pub reviewed: f64,
     pub due: f64,
     pub reps: u32,
     pub lapses: u32,
@@ -35,58 +36,91 @@ impl Card {
     }
 
     pub(crate) fn review(previous: Option<&Card>, correct: bool, now: f64) -> Card {
-        let card = previous.copied().unwrap_or(Card {
-            interval: 0.0,
-            ease: START_EASE,
-            due: now,
-            reps: 0,
-            lapses: 0,
-        });
+        let grade = if correct { Grade::Good } else { Grade::Again };
+        if let Some(card) = previous
+            && correct
+            && !card.is_due(now)
+        {
+            return *card;
+        }
+        let memory = previous.map_or_else(
+            || Memory::first(grade),
+            |card| {
+                let days = (now - card.reviewed) / DAY_MS;
+                card.memory.reviewed(grade, days)
+            },
+        );
+        let (reps, lapses) = previous.map_or((0, 0), |card| (card.reps, card.lapses));
         if !correct {
             return Card {
-                interval: 0.0,
-                ease: (card.ease - 0.2).max(MIN_EASE),
+                memory,
+                reviewed: now,
                 due: now,
                 reps: 0,
-                lapses: card.lapses.saturating_add(1),
+                lapses: lapses.saturating_add(1),
             };
         }
-        if previous.is_some() && !card.is_due(now) {
-            return card;
-        }
-        let reps = card.reps.saturating_add(1);
-        let interval = match reps {
-            1 => 1.0,
-            2 => 6.0,
-            _ => (card.interval.max(1.0) * card.ease).round(),
-        }
-        .min(MAX_INTERVAL_DAYS);
+        let days = memory.days_until_due().round().clamp(1., MAX_INTERVAL_DAYS);
         Card {
-            interval,
-            ease: (card.ease + 0.1).min(START_EASE),
-            due: now + interval * DAY_MS,
-            reps,
-            lapses: card.lapses,
+            memory,
+            reviewed: now,
+            due: now + days * DAY_MS,
+            reps: reps.saturating_add(1),
+            lapses,
         }
     }
 
-    fn decode(raw: StoredCard) -> Option<Card> {
+    fn decode(raw: StoredCard, version: u64) -> Option<Card> {
         let whole = |n: Loose<f64>| {
             n.0.filter(|n| *n >= 0.0 && n.fract() == 0.0)
                 .map(|n| n.min(f64::from(u32::MAX)) as u32)
         };
-        let card = Card {
-            interval: raw
+        let due = raw.due.0.filter(|n| *n >= 0.0)?;
+        let (memory, reviewed) = if version == SM2_VERSION {
+            let interval = raw
                 .interval
                 .0
-                .filter(|n| (0.0..=MAX_INTERVAL_DAYS).contains(n))?,
-            ease: raw.ease.0.filter(|n| (MIN_EASE..=START_EASE).contains(n))?,
-            due: raw.due.0.filter(|n| *n >= 0.0)?,
+                .filter(|n| (0.0..=MAX_INTERVAL_DAYS).contains(n))?;
+            let ease = raw.ease.0.filter(|n| SM2_EASES.contains(n))?;
+            let memory = if interval == 0. {
+                Memory::first(Grade::Again)
+            } else {
+                Memory::from_sm2(ease, interval)
+            };
+            (memory, (due - interval * DAY_MS).max(0.))
+        } else {
+            let Object(Some(memory)) = raw.memory else {
+                return None;
+            };
+            let memory = Memory {
+                stability: memory.stability.0?,
+                difficulty: memory.difficulty.0?,
+            };
+            (
+                Some(memory).filter(|memory| memory.is_valid())?,
+                raw.reviewed.0.filter(|n| *n >= 0.0)?,
+            )
+        };
+        Some(Card {
+            memory,
+            reviewed,
+            due,
             reps: whole(raw.reps)?,
             lapses: whole(raw.lapses)?,
-        };
-        Some(card)
+        })
     }
+}
+
+#[derive(Deserialize)]
+struct StoredMemory {
+    #[serde(default)]
+    stability: Loose<f64>,
+    #[serde(default)]
+    difficulty: Loose<f64>,
+}
+
+fn no_memory() -> Object<StoredMemory> {
+    Object(None)
 }
 
 #[derive(Deserialize)]
@@ -95,6 +129,10 @@ struct StoredCard {
     interval: Loose<f64>,
     #[serde(default)]
     ease: Loose<f64>,
+    #[serde(default = "no_memory")]
+    memory: Object<StoredMemory>,
+    #[serde(default)]
+    reviewed: Loose<f64>,
     #[serde(default)]
     due: Loose<f64>,
     #[serde(default)]
@@ -158,9 +196,9 @@ pub fn decode_schedule(raw: &Value) -> RepertoireSchedule {
     let Some(stored) = object::<StoredSchedule>(raw) else {
         return result;
     };
-    if stored.version.0 != Some(SCHEDULE_VERSION) {
+    let Some(version @ SM2_VERSION..=SCHEDULE_VERSION) = stored.version.0 else {
         return result;
-    }
+    };
     let Some(keys) = stored.lines.0 else {
         return result;
     };
@@ -176,7 +214,7 @@ pub fn decode_schedule(raw: &Value) -> RepertoireSchedule {
             .into_iter()
             .take(MAX_LINES)
             .filter(|(line, _)| valid_line(line))
-            .filter_map(|(line, Object(card))| Some((line, Card::decode(card?)?)))
+            .filter_map(|(line, Object(card))| Some((line, Card::decode(card?, version)?)))
             .collect();
         result.insert(key, Keyed(cards));
     }
@@ -284,10 +322,10 @@ mod tests {
     fn an_old_or_damaged_document_is_no_schedule() {
         assert!(decode_schedule(&Value::Null).is_empty());
         assert!(decode_schedule(&json!({ "white": {} })).is_empty());
-        assert!(decode_schedule(&json!({ "version": 2, "lines": {} })).is_empty());
+        assert!(decode_schedule(&json!({ "version": 3, "lines": {} })).is_empty());
         let card = json!(Card::review(None, true, NOW));
-        let raw = json!({ "version": 1, "lines": {
-            "study:white": { "e2e4": card, "bad": card, "d2d4": { "ease": 9 } },
+        let raw = json!({ "version": SCHEDULE_VERSION, "lines": {
+            "study:white": { "e2e4": card, "bad": card, "d2d4": { "memory": { "stability": 9 } } },
             "": { "e2e4": card },
             "list": [],
         }});
@@ -342,7 +380,7 @@ mod tests {
         assert!(record(&mut schedule, &too_long, "e2e4", true, NOW).is_err());
 
         let card = json!(Card::review(None, true, NOW));
-        let raw = json!({ "version": 1, "lines": {
+        let raw = json!({ "version": SCHEDULE_VERSION, "lines": {
             (longest.clone()): { "e2e4": card },
             (too_long): { "e2e4": card },
         }});
@@ -360,7 +398,7 @@ mod tests {
             card[field] = value;
             card
         };
-        let raw = json!({ "version": 1, "lines": { "k": {
+        let raw = json!({ "version": SCHEDULE_VERSION, "lines": { "k": {
             "e2e4": card,
             "d2d4": with("reps", json!(1.5)),
             "c2c4": with("reps", json!(-1)),
@@ -371,6 +409,55 @@ mod tests {
             json!(decode_schedule(&raw)),
             json!({ "k": { "e2e4": card } })
         );
+    }
+
+    #[test]
+    fn a_right_answer_waits_longer_each_time_and_an_early_one_changes_nothing() {
+        let days = |card: &Card| (card.due - card.reviewed) / DAY_MS;
+        let first = Card::review(None, true, NOW);
+        assert_eq!(days(&first), 2.);
+        assert_eq!(Card::review(Some(&first), true, NOW + DAY_MS), first);
+        let second = Card::review(Some(&first), true, first.due);
+        let third = Card::review(Some(&second), true, second.due);
+        assert_eq!((days(&second), days(&third)), (11., 46.));
+        let mut known = third;
+        for _ in 0..5 {
+            known = Card::review(Some(&known), true, known.due);
+        }
+        assert_eq!(days(&known), MAX_INTERVAL_DAYS);
+
+        let missed = Card::review(Some(&third), false, third.due);
+        assert_eq!((missed.due, missed.reps, missed.lapses), (third.due, 0, 1));
+        let again = Card::review(Some(&missed), true, missed.due);
+        assert!(days(&again) < days(&second), "{again:?}");
+        assert!(
+            Card::review(Some(&missed), false, missed.due)
+                .memory
+                .stability
+                < missed.memory.stability
+        );
+    }
+
+    #[test]
+    fn a_schedule_from_before_fsrs_keeps_when_each_line_is_due() {
+        let raw = json!({ "version": 1, "lines": { "k": {
+            "e2e4": { "interval": 30, "ease": 2.5, "due": NOW, "reps": 4, "lapses": 0 },
+            "d2d4": { "interval": 0, "ease": 1.3, "due": NOW, "reps": 0, "lapses": 6 },
+            "c2c4": { "interval": 30, "ease": 9, "due": NOW, "reps": 4, "lapses": 0 },
+        }}});
+        let read = decode_schedule(&raw);
+        let table = read.get("k").expect("the repertoire");
+        assert_eq!(table.len(), 2);
+        let learned = table.get("e2e4").expect("learned");
+        assert_eq!((learned.due, learned.reps), (NOW, 4));
+        assert_eq!(learned.memory.stability, 30.);
+        assert_eq!(learned.reviewed, NOW - 30. * DAY_MS);
+        let lapsed = table.get("d2d4").expect("lapsed");
+        assert_eq!((lapsed.due, lapsed.lapses), (NOW, 6));
+        let next = |card: &Card| Card::review(Some(card), true, NOW).due;
+        assert!(next(learned) > NOW + 60. * DAY_MS);
+        assert_eq!(next(lapsed), NOW + DAY_MS);
+        assert_eq!(decode_schedule(&encode_schedule(&read)), read);
     }
 
     mod by_value {
@@ -387,19 +474,28 @@ mod tests {
                     .filter(|n| *n >= 0.0 && n.fract() == 0.0)
                     .map(|n| n.min(f64::from(u32::MAX)) as u32)
             };
+            let memory = raw.get("memory")?.as_object()?;
+            let part = |name: &str| memory.get(name).and_then(Value::as_f64);
             let card = Card {
-                interval: field("interval").filter(|n| (0.0..=MAX_INTERVAL_DAYS).contains(n))?,
-                ease: field("ease").filter(|n| (MIN_EASE..=START_EASE).contains(n))?,
+                memory: Memory {
+                    stability: part("stability")?,
+                    difficulty: part("difficulty")?,
+                },
+                reviewed: field("reviewed").filter(|n| *n >= 0.0)?,
                 due: field("due").filter(|n| *n >= 0.0)?,
                 reps: whole("reps")?,
                 lapses: whole("lapses")?,
             };
+            if !card.memory.is_valid() {
+                return None;
+            }
             Some(card)
         }
 
         pub(super) fn decode_schedule(raw: &Value) -> RepertoireSchedule {
             let mut result = Keyed::default();
-            if raw.get("version").and_then(Value::as_u64) != Some(SCHEDULE_VERSION) {
+            let version = raw.get("version").and_then(Value::as_u64);
+            if version != Some(SM2_VERSION) && version != Some(SCHEDULE_VERSION) {
                 return result;
             }
             let Some(keys) = raw.get("lines").and_then(Value::as_object) else {
@@ -415,7 +511,7 @@ mod tests {
                 let cards = table
                     .iter()
                     .take(MAX_LINES)
-                    .filter(|(line, _)| valid_line(line))
+                    .filter(|(line, _)| version == Some(SCHEDULE_VERSION) && valid_line(line))
                     .filter_map(|(line, card)| Some((line.clone(), card_of(card)?)))
                     .collect();
                 result.insert(key.clone(), Keyed(cards));
@@ -426,9 +522,10 @@ mod tests {
 
     #[test]
     fn schedules_read_as_before() {
-        let card = json!({ "interval": 6, "ease": 2.36, "due": 1_700_000_000_000_u64,
+        let card = json!({ "memory": { "stability": 6.5, "difficulty": 4 },
+            "reviewed": 1_699_000_000_000_u64, "due": 1_700_000_000_000_u64,
             "reps": 2, "lapses": 1 });
-        let recorded = json!({ "version": 1, "lines": {
+        let recorded = json!({ "version": SCHEDULE_VERSION, "lines": {
             "study1:white": { "e2e4 e7e5": card.clone(), "d2d4": card.clone() },
             "study2:black": { "0123abcd:e2e4": card.clone() },
             "": { "e2e4": card.clone() },

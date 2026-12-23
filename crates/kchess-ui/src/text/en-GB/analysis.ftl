@@ -210,6 +210,7 @@ analysis-practice-mistakes = Practice mistakes
 analysis-explain = Explain
 analysis-waiting-for-another-review-to-finish = Waiting for another review to finish…
 analysis-from-lichess = From Lichess
+analysis-humans-find-and-play = Players rated { $rating }: { $found } find { $best }, { $chosen } play { $played }
 analysis-partly-reviewed = Partly reviewed
 analysis-game-review = Game review
 analysis-stop = Stop

@@ -182,6 +182,7 @@ pub(super) fn one_game() -> String {
 enum OrderKey {
     Date,
     Rating,
+    Interest,
 }
 
 #[derive(Clone, Copy)]
@@ -196,33 +197,71 @@ impl Order {
             GameDbSort::Newest => (OrderKey::Date, true),
             GameDbSort::Oldest => (OrderKey::Date, false),
             GameDbSort::Rating => (OrderKey::Rating, true),
+            GameDbSort::Interest => (OrderKey::Interest, true),
         };
         Order { key, descending }
+    }
+
+    pub(crate) fn answerable(self, db: &Connection) -> Result<Order> {
+        let unscored = matches!(self.key, OrderKey::Interest) && !super::interest::built(db)?;
+        Ok(if unscored {
+            Order {
+                key: OrderKey::Rating,
+                ..self
+            }
+        } else {
+            self
+        })
+    }
+
+    fn joins(self) -> &'static str {
+        match self.key {
+            OrderKey::Interest => "JOIN interest i ON i.game = g.id",
+            OrderKey::Date | OrderKey::Rating => "",
+        }
     }
 
     fn sql(self) -> String {
         let column = match self.key {
             OrderKey::Date => "g.date_key",
             OrderKey::Rating => "g.rating",
+            OrderKey::Interest => "i.score",
         };
         let direction = if self.descending { "DESC" } else { "ASC" };
         format!("{column} {direction}, g.id {direction}")
     }
 
-    pub(crate) fn compare(
+    pub(crate) fn sorted(
         self,
-        (date, rating, id): (i64, Option<i64>, i64),
-        (other_date, other_rating, other_id): (i64, Option<i64>, i64),
-    ) -> std::cmp::Ordering {
-        let ascending = match self.key {
-            OrderKey::Date => (Some(date), id).cmp(&(Some(other_date), other_id)),
-            OrderKey::Rating => (rating, id).cmp(&(other_rating, other_id)),
+        db: &Connection,
+        games: &[super::explore::Reached],
+    ) -> Result<Vec<i64>> {
+        let mut interest = match self.key {
+            OrderKey::Interest => Some(
+                db.prepare_cached("SELECT score FROM interest WHERE game = ?1")
+                    .sql()?,
+            ),
+            OrderKey::Date | OrderKey::Rating => None,
         };
+        let mut order: Vec<(Option<i64>, i64)> = games
+            .iter()
+            .map(|game| {
+                let value = match (self.key, &mut interest) {
+                    (OrderKey::Interest, Some(select)) => select
+                        .query_row([game.id], |row| row.get(0))
+                        .optional()
+                        .sql()?,
+                    (OrderKey::Rating, _) => game.rating,
+                    _ => Some(game.date),
+                };
+                Ok((value, game.id))
+            })
+            .collect::<Result<_>>()?;
+        order.sort_unstable();
         if self.descending {
-            ascending.reverse()
-        } else {
-            ascending
+            order.reverse();
         }
+        Ok(order.into_iter().map(|(_, id)| id).collect())
     }
 }
 
@@ -236,13 +275,14 @@ pub(crate) fn games(db: &Connection, query: &GameDbQueryFields) -> Result<GameDb
         )
         .sql()?;
     let total = u64::try_from(total).unwrap_or(0);
-    let order = Order::of(query.sort).sql();
+    let order = Order::of(query.sort).answerable(db)?;
+    let (ranked, order) = (order.joins(), order.sql());
     args.push(SqlValue::Integer(i64::from(query.limit)));
     args.push(SqlValue::Integer(i64::from(query.offset)));
     let (limit, offset) = (args.len() - 1, args.len());
     let mut select = db
         .prepare(&format!(
-            "SELECT {COLUMNS} FROM games g {JOINS} WHERE {clauses}
+            "SELECT {COLUMNS} FROM games g {JOINS} {ranked} WHERE {clauses}
              ORDER BY {order} LIMIT ?{limit} OFFSET ?{offset}"
         ))
         .sql()?;

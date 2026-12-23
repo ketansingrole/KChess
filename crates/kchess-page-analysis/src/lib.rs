@@ -34,6 +34,7 @@ mod document;
 mod edits;
 mod engine;
 mod follow;
+mod human;
 mod import;
 mod input;
 mod load;
@@ -278,6 +279,7 @@ pub struct AnalysisPage {
     cloud: CloudLookup,
     cloud_task: Option<Task<()>>,
     novelty: novelty::Novelty,
+    human_play: human::HumanPlay,
     saver: SessionSaver<AnalysisPage>,
     wheel: crate::game::view::Wheel,
     focus: FocusHandle,
@@ -442,6 +444,7 @@ impl AnalysisPage {
             cloud: CloudLookup::default(),
             cloud_task: None,
             novelty: Default::default(),
+            human_play: Default::default(),
             saver: SessionSaver::start(SessionKind::Analysis, &[], window, cx),
             wheel: Default::default(),
             focus: cx.focus_handle(),

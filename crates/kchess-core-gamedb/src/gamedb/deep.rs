@@ -213,22 +213,7 @@ pub fn games(db: &Connection, key: u32) -> Result<Vec<i64>> {
 }
 
 pub(crate) fn built(db: &Connection) -> Result<bool> {
-    let has_column: bool = db
-        .query_row(
-            "SELECT EXISTS (SELECT 1 FROM pragma_table_info('meta') WHERE name = 'deep_built')",
-            [],
-            |row| row.get(0),
-        )
-        .sql()?;
-    if !has_column {
-        return Ok(false);
-    }
-    db.query_row("SELECT deep_built FROM meta WHERE id = 1", [], |row| {
-        row.get::<_, Option<bool>>(0)
-    })
-    .optional()
-    .sql()
-    .map(|built| built.flatten().unwrap_or(false))
+    super::schema::done(db, "deep_built")
 }
 
 pub(crate) fn ensure(db: &Connection, path: &std::path::Path) -> Result<()> {
@@ -245,67 +230,22 @@ pub(crate) fn ensure(db: &Connection, path: &std::path::Path) -> Result<()> {
     let depth = usize::try_from(depth).unwrap_or(0);
     let parent = path.parent().unwrap_or_else(|| std::path::Path::new("."));
     let mut builder = DeepBuilder::new(parent, BUILD_CAPACITY)?;
-    let workers = kchess_host::env::cores();
-    type Read = Vec<(i64, Option<String>, Vec<u8>)>;
-    let (send, games) = std::sync::mpsc::sync_channel::<Read>(workers * 2);
-    let games = std::sync::Mutex::new(games);
-    let (answer, answers) = std::sync::mpsc::channel::<Vec<(u32, i64)>>();
-    std::thread::scope(|scope| -> Result<()> {
-        let (send, answer) = (send, answer);
-        for _ in 0..workers {
-            let (games, answer) = (&games, answer.clone());
-            scope.spawn(move || {
-                loop {
-                    let next = crate::tasks::lock(games).recv();
-                    let Ok(read) = next else {
-                        break;
-                    };
-                    let mut found = Vec::new();
-                    for (id, fen, code) in read {
-                        if let Some(start) = gamedb::start_of(fen.as_deref()) {
-                            structures(&start, &code, depth, |key| found.push((key, id)));
-                        }
-                    }
-                    if answer.send(found).is_err() {
-                        break;
-                    }
-                }
-            });
-        }
-        drop(answer);
-        let mut select = db
-            .prepare("SELECT id, fen, moves FROM games WHERE result IS NOT NULL")
-            .sql()?;
-        let mut rows = select.query([]).sql()?;
-        let mut read: Read = Vec::with_capacity(1024);
-        let take = |builder: &mut DeepBuilder| -> Result<()> {
-            for found in answers.try_iter() {
-                for (key, id) in found {
-                    builder.add(key, id)?;
-                }
+    super::replayed::each(
+        db,
+        "g.result IS NOT NULL",
+        |game| {
+            let mut found = Vec::new();
+            if let Some(start) = gamedb::start_of(game.fen.as_deref()) {
+                structures(&start, &game.moves, depth, |key| found.push((key, game.id)));
             }
-            Ok(())
-        };
-        while let Some(row) = rows.next().sql()? {
-            read.push((row.get(0).sql()?, row.get(1).sql()?, row.get(2).sql()?));
-            if read.len() == 1024 {
-                if send.send(std::mem::take(&mut read)).is_err() {
-                    break;
-                }
-                take(&mut builder)?;
-            }
-        }
-        if !read.is_empty() {
-            send.send(read).ok();
-        }
-        drop(send);
-        for found in answers.iter() {
-            for (key, id) in found {
-                builder.add(key, id)?;
-            }
-        }
-        Ok(())
-    })?;
+            found
+        },
+        |found| {
+            found
+                .into_iter()
+                .try_for_each(|(key, id)| builder.add(key, id))
+        },
+    )?;
     crate::store::sql::transaction(db, || {
         builder.write(db, &|| false)?;
         db.execute("UPDATE meta SET deep_built = 1 WHERE id = 1", [])

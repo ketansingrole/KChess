@@ -452,6 +452,7 @@ union!(#[doc = "The order a search lists games in."] GameDbSort {
     Newest = "newest",
     Oldest = "oldest",
     Rating = "rating",
+    Interest = "interest",
 });
 
 union!(#[doc = "A pawn structure a deep search looks for, of either colour."] GameDbStructure {

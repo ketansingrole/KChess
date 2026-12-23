@@ -29,6 +29,21 @@ pub use words::*;
 pub const ENGLISH: &str = include_str!("said/en-GB.ftl");
 pub const GERMAN: &str = include_str!("said/de.ftl");
 pub const ARABIC: &str = include_str!("said/ar.ftl");
+pub const SPANISH: &str = include_str!("said/es.ftl");
+pub const FRENCH: &str = include_str!("said/fr.ftl");
+pub const PORTUGUESE: &str = include_str!("said/pt.ftl");
+pub const RUSSIAN: &str = include_str!("said/ru.ftl");
+pub const HINDI: &str = include_str!("said/hi.ftl");
+
+const TRANSLATIONS: [(&str, &str); 7] = [
+    ("de", GERMAN),
+    ("ar", ARABIC),
+    ("es", SPANISH),
+    ("fr", FRENCH),
+    ("pt", PORTUGUESE),
+    ("ru", RUSSIAN),
+    ("hi", HINDI),
+];
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Said {
@@ -138,15 +153,13 @@ pub fn some_or_text<'de, D: serde::Deserializer<'de>>(read: D) -> Result<Option<
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Written {
     English,
-    German,
-    Arabic,
+    Translated(usize),
 }
 
 pub fn chosen_language(accept_language: &str) -> &'static str {
     match Written::chosen(accept_language) {
         Written::English => "en-GB",
-        Written::German => "de",
-        Written::Arabic => "ar",
+        Written::Translated(at) => TRANSLATIONS[at].0,
     }
 }
 
@@ -156,23 +169,26 @@ impl Written {
             .split(',')
             .filter_map(|range| range.split(';').next())
             .map(|tag| tag.trim().to_ascii_lowercase())
-            .find_map(|tag| match tag.split('-').next() {
-                Some("en") => Some(Written::English),
-                Some("de") => Some(Written::German),
-                Some("ar") => Some(Written::Arabic),
-                _ => None,
+            .find_map(|tag| match tag.split('-').next()? {
+                "en" => Some(Written::English),
+                language => TRANSLATIONS
+                    .iter()
+                    .position(|(translated, _)| *translated == language)
+                    .map(Written::Translated),
             })
             .unwrap_or(Written::English)
     }
 
     fn bundle(self) -> &'static FluentBundle<FluentResource> {
         static ENGLISH_BUNDLE: OnceLock<FluentBundle<FluentResource>> = OnceLock::new();
-        static GERMAN_BUNDLE: OnceLock<FluentBundle<FluentResource>> = OnceLock::new();
-        static ARABIC_BUNDLE: OnceLock<FluentBundle<FluentResource>> = OnceLock::new();
+        static TRANSLATED: [OnceLock<FluentBundle<FluentResource>>; TRANSLATIONS.len()] =
+            [const { OnceLock::new() }; TRANSLATIONS.len()];
         match self {
             Written::English => ENGLISH_BUNDLE.get_or_init(|| bundle("en-GB", None)),
-            Written::German => GERMAN_BUNDLE.get_or_init(|| bundle("de", Some(GERMAN))),
-            Written::Arabic => ARABIC_BUNDLE.get_or_init(|| bundle("ar", Some(ARABIC))),
+            Written::Translated(at) => TRANSLATED[at].get_or_init(|| {
+                let (tag, translation) = TRANSLATIONS[at];
+                bundle(tag, Some(translation))
+            }),
         }
     }
 }

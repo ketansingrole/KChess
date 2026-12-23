@@ -52,7 +52,10 @@ insights-opening = Eröffnung
 insights-middlegame = Mittelspiel
 insights-endgame = Endspiel
 insights-a-move = { $seconds } pro Zug
-insights-of-time = {" "}· { $round } % der Zeit von { $whose }
+insights-of-time = { $whose ->
+        [their] {" "}· { $round } % ihrer Zeit
+       *[your] {" "}· { $round } % deiner Zeit
+    }
 insights-time-use = Zeitverbrauch
 insights-their-pawn-structures = Ihre Bauernstrukturen
 insights-opponents-pawn-structures = Bauernstrukturen der Gegner

@@ -1,4 +1,5 @@
 use kchess_contracts::types::{ReviewCurrent, ReviewSource, StoredReview};
+use kchess_domain::coach::ReviewMoment;
 use kchess_domain::review::{Classification, GameAnalysis, PhaseAccuracy};
 use kchess_ui::space;
 use kchess_ui::text;
@@ -173,7 +174,7 @@ impl AnalysisPage {
             .on_click(cx.listener(|this, _, _, cx| this.practice_mistakes(cx)))
     }
 
-    fn render_moment(&self, cx: &App, palette: &Palette) -> Option<AnyElement> {
+    pub(crate) fn shown_moment(&self, cx: &App) -> Option<(ReviewMoment, Color)> {
         if self.practice.is_some() {
             return None;
         }
@@ -183,6 +184,17 @@ impl AnalysisPage {
         let analysed = self.game_analysis(cx)?;
         analysed.0.moves.get(index)?.judgment?;
         let moment = kchess_domain::coach::review_moment(&review, index)?;
+        let mover = if moment.request.fen.contains(" w ") {
+            Color::White
+        } else {
+            Color::Black
+        };
+        Some((moment, mover))
+    }
+
+    fn render_moment(&self, cx: &App, palette: &Palette) -> Option<AnyElement> {
+        let (moment, _) = self.shown_moment(cx)?;
+        let people = self.what_people_play(&moment, cx);
         let (reason, moment) = (moment.reason, moment.request);
         let request = kchess_contracts::types::AiRequestFields {
             kind: kchess_contracts::types::AiKind::Move,
@@ -200,6 +212,14 @@ impl AnalysisPage {
                 .children(
                     reason.map(|reason| div().text_size(font::BODY).child(text::said(&reason))),
                 )
+                .children(people.map(|people| {
+                    div()
+                        .id("review-people")
+                        .role(Role::Label)
+                        .aria_label(people.clone())
+                        .test_support()
+                        .child(review_note(people, false, palette))
+                }))
                 .children(crate::ai::explain_block(
                     "review",
                     text::analysis::EXPLAIN.as_str(),

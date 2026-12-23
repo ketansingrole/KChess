@@ -77,6 +77,7 @@ database-both-2700 = كلاهما 2700+
 database-newest-first = الأحدث أولاً
 database-oldest-first = الأقدم أولاً
 database-best-rated-first = الأعلى تصنيفاً أولاً
+database-most-exciting-first = الأكثر إثارة أولاً
 database-all-2 = الكل
 database-white-won = فاز الأبيض
 database-draws = تعادلات

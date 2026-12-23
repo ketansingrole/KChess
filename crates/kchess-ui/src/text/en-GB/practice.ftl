@@ -295,8 +295,14 @@ practice-lines-due = { $due } lines due
 
 ## Make
 
-practice-none-of-games-as = None of { $whose } games as { $side }
-practice-too-few-of-games-as = Too few of { $whose } games as { $side }
+practice-none-of-games-as = { $whose ->
+        [your] None of your games as { $side }
+       *[other] None of { $whose }'s games as { $side }
+    }
+practice-too-few-of-games-as = { $whose ->
+        [your] Too few of your games as { $side }
+       *[other] Too few of { $whose }'s games as { $side }
+    }
 practice-could-not-make-the-repertoire = Could not make the repertoire
 practice-as-2 = { $name } as { $side }
 practice-your-games-as = Your games as { $side }

@@ -12,6 +12,7 @@ use kchess_hack as _;
 use kchess_core_base::test_host;
 pub(crate) use kchess_core_base::{connection, download, host, ids, net, tasks, time};
 
+pub mod pinned_file;
 pub mod store;
 pub mod tablebase;
 pub mod usage;

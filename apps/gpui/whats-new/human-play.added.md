@@ -1,0 +1,1 @@
+Download the Maia model in Settings › Storage and the computer plays much more like real people of the rating you choose. Game reviews then also say how many players at your rating find each move you missed.

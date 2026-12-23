@@ -188,19 +188,64 @@ fn the_pages_hold_their_place_when_they_read_right_to_left(cx: &mut gpui_kit::Te
 
 #[gpui_kit::test]
 fn the_pages_hold_their_place_in_german(cx: &mut gpui_kit::TestAppContext) {
-    use kchess_ui::text::Language;
-    let german = written_only_in(Language::German);
-    let findings = every_page_in(Language::German, cx, |label| german.contains(label));
+    holds_its_place_in(kchess_ui::text::Language::German, cx);
+}
+
+fn holds_its_place_in(language: kchess_ui::text::Language, cx: &mut gpui_kit::TestAppContext) {
+    let written = written_only_in(language);
+    let findings = every_page_in(language, cx, |label| written.contains(label));
     assert_no_findings(&findings);
 }
 
 #[gpui_kit::test]
+fn the_pages_hold_their_place_in_spanish(cx: &mut gpui_kit::TestAppContext) {
+    holds_its_place_in(kchess_ui::text::Language::Spanish, cx);
+}
+
+#[gpui_kit::test]
+fn the_pages_hold_their_place_in_french(cx: &mut gpui_kit::TestAppContext) {
+    holds_its_place_in(kchess_ui::text::Language::French, cx);
+}
+
+#[gpui_kit::test]
+fn the_pages_hold_their_place_in_portuguese(cx: &mut gpui_kit::TestAppContext) {
+    holds_its_place_in(kchess_ui::text::Language::Portuguese, cx);
+}
+
+#[gpui_kit::test]
 fn the_pages_hold_their_place_in_arabic(cx: &mut gpui_kit::TestAppContext) {
-    use kchess_ui::text::Language;
-    let findings = every_page_in(Language::Arabic, cx, |label| {
-        label
-            .chars()
-            .any(|letter| ('\u{0600}'..='\u{06FF}').contains(&letter))
+    holds_its_place_in_letters(
+        kchess_ui::text::Language::Arabic,
+        '\u{0600}'..='\u{06FF}',
+        cx,
+    );
+}
+
+#[gpui_kit::test]
+fn the_pages_hold_their_place_in_russian(cx: &mut gpui_kit::TestAppContext) {
+    holds_its_place_in_letters(
+        kchess_ui::text::Language::Russian,
+        '\u{0400}'..='\u{04FF}',
+        cx,
+    );
+}
+
+#[gpui_kit::test]
+fn the_pages_hold_their_place_in_hindi(cx: &mut gpui_kit::TestAppContext) {
+    holds_its_place_in_letters(
+        kchess_ui::text::Language::Hindi,
+        '\u{0900}'..='\u{097F}',
+        cx,
+    );
+}
+
+fn holds_its_place_in_letters(
+    language: kchess_ui::text::Language,
+    letters: std::ops::RangeInclusive<char>,
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let findings = every_page_in(language, cx, |label| {
+        label.chars().any(|letter| letters.contains(&letter))
     });
     assert_no_findings(&findings);
 }

@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::future::Future;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use futures_util::future::{BoxFuture, ready};
@@ -14,12 +14,14 @@ use super::slot::EngineSlot;
 use super::status::{EngineTrust, computer_playing};
 use super::uci::{UciController, truncate_for_log};
 use super::{EngineContext, random_unit};
+use crate::human_model::HumanModel;
 use crate::tasks::{aborted as signal_aborted, lock};
 use crate::time::now_ms;
 use kchess_contracts::check::{Moves, check};
 use kchess_contracts::error::{CoreError, Result};
 use kchess_contracts::types::{BestMoveOptions, BestMoveOptionsFields};
 use kchess_domain::games::human::{self, Candidate};
+use kchess_domain::games::human_model;
 use kchess_domain::js::number_to_string as js_number;
 use kchess_domain::misc::constants::EngineLevel;
 use kchess_domain::training::engine_levels::{self, EngineLevelInfo};
@@ -80,6 +82,7 @@ struct Shared {
     ctx: EngineContext,
     random: RandomSource,
     trust: EngineTrust,
+    human_model: OnceLock<HumanModel>,
     state: Mutex<State>,
     warm: Arc<EngineSlot>,
 }
@@ -126,9 +129,14 @@ impl Search {
                 ctx,
                 random,
                 trust: EngineTrust::default(),
+                human_model: OnceLock::new(),
                 state: Mutex::new(State::default()),
             }),
         }
+    }
+
+    pub fn use_human_model(&self, model: HumanModel) {
+        let _ = self.shared.human_model.set(model);
     }
 
     pub fn engine_threads(&self) -> usize {
@@ -382,6 +390,12 @@ async fn attempt(
 ) -> Result<Found> {
     let wanted = || job::still_wanted(token, epoch, lock(&shared.state).generation);
     wanted()?;
+    if let Some(uci) = modelled_move(shared, request, token).await {
+        wanted()?;
+        "maia".clone_into(key);
+        return Ok(Found { uci, score: None });
+    }
+    wanted()?;
     let located = shared
         .warm
         .locate(&request.configured, request.fairy_variant.is_some())
@@ -426,6 +440,30 @@ fn search_options<'a>(
         options.insert(0, ("UCI_Variant", variant));
     }
     options
+}
+
+async fn modelled_move(
+    shared: &Arc<Shared>,
+    request: &Request,
+    token: &CancellationToken,
+) -> Option<String> {
+    let Strength::Human(rating) = request.strength else {
+        return None;
+    };
+    if request.chess960 || request.fairy_variant.is_some() {
+        return None;
+    }
+    let model = shared.human_model.get()?;
+    let pos = human_model::position(request.fen.as_deref(), &request.moves)?;
+    let thinking = request.movetime.unwrap_or(human::movetime(rating) as f64);
+    let thought = tokio::time::sleep(Duration::from_millis(thinking.max(0.) as u64));
+    let chances = model.chances(pos, rating).await?;
+    let chosen = human_model::choose(&chances, (shared.random)())?.to_string();
+    tokio::select! {
+        () = thought => {}
+        () = token.cancelled() => {}
+    }
+    Some(chosen)
 }
 
 async fn human_search(

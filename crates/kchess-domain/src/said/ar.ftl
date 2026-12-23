@@ -374,8 +374,18 @@ core-coach-fork = { $verb ->
         [missed] فاتتك { $san } التي تشوّك { $targets }.
        *[allows] تسمح بـ{ $san } التي تشوّك { $targets }.
     }
+core-coach-skewer = { $verb ->
+        [missed] فاتتك { $san }، سيخ يكسب { $won } خلف { $front }.
+       *[allows] تسمح بـ{ $san }، سيخ يكسب { $won } خلف { $front }.
+    }
+core-coach-discovery = { $verb ->
+        [missed] فاتتك { $san } التي تكشف هجوماً على { $target }.
+       *[allows] تسمح بـ{ $san } التي تكشف هجوماً على { $target }.
+    }
 core-coach-look-for-a-fork = ابحث عن شوكة.
 core-coach-look-for-a-pin = ابحث عن تثبيت.
+core-coach-look-for-a-skewer = ابحث عن سيخ.
+core-coach-look-for-a-discovered-attack = ابحث عن هجوم مكشوف.
 core-coach-look-for-the-most-forcing-move = ابحث عن النقلة الأكثر إجبارًا.
 core-coach-loses-material = تخسر { $points ->
             [one] نقطة مادية واحدة
@@ -835,6 +845,10 @@ core-piece-white-rook = رخ أبيض
 core-pieces-left-hanging = قطع تُركت معلّقة
 core-pins-allowed = تثبيتات مسموح بها
 core-pins-missed = تثبيتات فائتة
+core-skewers-allowed = أسياخ مسموح بها
+core-skewers-missed = أسياخ فائتة
+core-discovered-attacks-allowed = هجمات مكشوفة مسموح بها
+core-discovered-attacks-missed = هجمات مكشوفة فائتة
 core-port-is-busy-close-what-uses-it = المنفذ { $first_port } مشغول. أغلق ما يستخدمه وأعد المحاولة.
 core-position-lookup-could-not-be-saved = تعذّر حفظ استعلام الوضعية.
 core-position-lookup-failed-check-your-connection-and = فشل استعلام الوضعية. تحقق من اتصالك وأعد المحاولة.
@@ -1069,6 +1083,12 @@ core-the-study-library-is-full-export-and = مكتبة الدراسات ممتل
 core-the-tablebases = قواعد بيانات النهايات
 core-the-tablebases-are-already-downloading = يجري تنزيل قواعد بيانات النهايات بالفعل.
 core-the-tablebases-are-still-downloading = لا يزال تنزيل قواعد بيانات النهايات جارياً.
+core-the-human-play-model = نموذج Maia
+core-hugging-face = Hugging Face
+core-could-not-save-the-human-play-model = تعذّر حفظ نموذج Maia.
+core-could-not-delete-the-human-play-model = تعذّر حذف نموذج Maia.
+core-the-human-play-model-did-not-download-correctly = لم يُنزَّل نموذج Maia بشكل صحيح. حاول مرة أخرى.
+core-the-human-play-model-is-already-downloading = يجري تنزيل نموذج Maia بالفعل.
 core-the-token-could-not-be-written = تعذّرت كتابة الرمز: { $reason }
 core-the-tournament-report-is-too-large = تقرير البطولة كبير جداً.
 core-the-voice-model = نموذج الصوت

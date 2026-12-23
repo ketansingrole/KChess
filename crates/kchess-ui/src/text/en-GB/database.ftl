@@ -88,6 +88,7 @@ database-both-2700 = Both 2700+
 database-newest-first = Newest first
 database-oldest-first = Oldest first
 database-best-rated-first = Best rated first
+database-most-exciting-first = Most exciting first
 database-all-2 = All
 database-white-won = White won
 database-draws = Draws

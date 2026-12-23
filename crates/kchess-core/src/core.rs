@@ -69,6 +69,7 @@ pub struct Core {
     pub(crate) voice_owner: Arc<AsyncMutex<Option<u64>>>,
     pub(crate) voice_model: crate::voice::VoiceModelCache,
     pub(crate) tablebases: crate::tablebase::Tablebases,
+    pub(crate) human_model: crate::human_model::HumanModel,
     pub(crate) usage: Arc<UsageBatch>,
     pub(crate) downloads: crate::downloads::Downloads,
     installs: Mutex<HashMap<u64, CancellationToken>>,
@@ -215,6 +216,11 @@ fn chesscom(
     )
 }
 
+fn ai(host: &Arc<dyn Host>, origin: Option<String>) -> Result<Arc<crate::ai::Ai>> {
+    let route = crate::net::Route::from(host.as_ref());
+    crate::ai::Ai::with_route(origin, CancellationToken::new(), route).map(Arc::new)
+}
+
 fn publish_jobs(jobs: &crate::jobs::Jobs, host: &Arc<dyn Host>) {
     let host = Arc::downgrade(host);
     jobs.publish_to(move |revised| {
@@ -229,14 +235,34 @@ fn tablebases(
     usage: &Arc<UsageBatch>,
     config: &Config,
     downloads: &crate::downloads::Downloads,
+    reviews: &Reviews,
 ) -> Result<crate::tablebase::Tablebases> {
-    Ok(crate::tablebase::Tablebases::new(
+    let tablebases = crate::tablebase::Tablebases::new(
         Arc::clone(host),
         usage.clone(),
         crate::tablebase::folder(&config.data_dir),
         downloads.tablebases.clone(),
         crate::tablebase::parse_files(crate::tablebase::FILES)?,
-    ))
+    );
+    reviews.use_tablebases(tablebases.clone());
+    Ok(tablebases)
+}
+
+fn human_model(
+    host: &Arc<dyn Host>,
+    usage: &Arc<UsageBatch>,
+    config: &Config,
+    downloads: &crate::downloads::Downloads,
+    search: &Search,
+) -> crate::human_model::HumanModel {
+    let model = crate::human_model::HumanModel::new(
+        Arc::clone(host),
+        usage.clone(),
+        crate::human_model::folder(&config.data_dir),
+        crate::human_model::ModelFile::shipped(downloads.human_model.clone()),
+    );
+    search.use_human_model(model.clone());
+    model
 }
 
 fn voice_services(
@@ -317,8 +343,8 @@ impl Core {
             config.data_dir.clone(),
         );
         let downloads = crate::downloads::Downloads::new(test.lichess_origin.as_deref());
-        let tablebases = tablebases(&host, &usage, &config, &downloads)?;
-        reviews.use_tablebases(tablebases.clone());
+        let tablebases = tablebases(&host, &usage, &config, &downloads, &reviews)?;
+        let human_model = human_model(&host, &usage, &config, &downloads, &search);
         reviews.use_jobs(jobs.clone());
         let services = Services::new(
             Arc::clone(&host),
@@ -335,7 +361,7 @@ impl Core {
         let (voice, voice_model) =
             voice_services(&host, &usage, &config, test.voice_model.as_ref());
         let chesscom = chesscom(&database, &host, test.chesscom_origin)?;
-        let route = crate::net::Route::from(host.as_ref());
+        let ai = ai(&host, test.openai_origin)?;
         Ok(Core {
             data_dir: config.data_dir.clone(),
             connections,
@@ -348,6 +374,7 @@ impl Core {
             voice_owner: Arc::new(AsyncMutex::new(None)),
             voice_model,
             tablebases,
+            human_model,
             jobs,
             admission: crate::admission::Admission::new(crate::admission::Budgets::for_cores(
                 kchess_host::env::cores(),
@@ -366,11 +393,7 @@ impl Core {
             engine_folder,
             provider,
             provider_edits: Arc::new(AsyncMutex::new(())),
-            ai: Arc::new(crate::ai::Ai::with_route(
-                test.openai_origin,
-                CancellationToken::new(),
-                route,
-            )?),
+            ai,
             chesscom,
             services,
             usage,

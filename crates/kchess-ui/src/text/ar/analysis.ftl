@@ -159,6 +159,7 @@ analysis-practice-mistakes = التمرّن على الأخطاء
 analysis-explain = اشرح
 analysis-waiting-for-another-review-to-finish = في انتظار انتهاء مراجعة أخرى…
 analysis-from-lichess = من Lichess
+analysis-humans-find-and-play = لاعبو { $rating }: { $found } يجدون { $best }، و{ $chosen } يلعبون { $played }
 analysis-partly-reviewed = مراجعة جزئياً
 analysis-game-review = مراجعة المباراة
 analysis-stop = إيقاف

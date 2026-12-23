@@ -579,3 +579,23 @@ fn storage_adds_up_what_kchess_keeps(cx: &mut gpui_kit::TestAppContext) {
         "the profile's other files are not more than what has a row"
     );
 }
+
+#[gpui_kit::test]
+fn the_human_play_model_is_downloaded_and_deleted_from_storage(cx: &mut gpui_kit::TestAppContext) {
+    let mut settings = open_with(cx, |script| {
+        script
+            .answer::<calls::HumanModelInstall>(super::human_model(true))
+            .answer::<calls::HumanModelDelete>(super::human_model(false));
+    });
+    settings.show(Section::Storage);
+    assert_eq!(
+        settings.label("storage-human-model").as_deref(),
+        Some("Human-like play (Maia), Moves people of a rating play · 20.0 MB")
+    );
+    settings.click("storage-human-model-download");
+    assert!(!settings.shows("storage-human-model-download"));
+    settings.click("storage-human-model-delete");
+    settings.click_label("Delete");
+    assert!(settings.shows("storage-human-model-download"));
+    assert!(!settings.shows("storage-human-model-error"));
+}

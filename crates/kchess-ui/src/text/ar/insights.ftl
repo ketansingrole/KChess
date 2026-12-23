@@ -52,7 +52,10 @@ insights-opening = الافتتاح
 insights-middlegame = وسط اللعب
 insights-endgame = النهاية
 insights-a-move = { $seconds } للنقلة
-insights-of-time = {" "}· { $round }٪ من وقت { $whose }
+insights-of-time = { $whose ->
+        [their] {" "}· { $round }٪ من وقته
+       *[your] {" "}· { $round }٪ من وقتك
+    }
 insights-time-use = استخدام الوقت
 insights-their-pawn-structures = بنى بيادقهم
 insights-opponents-pawn-structures = بنى بيادق الخصوم

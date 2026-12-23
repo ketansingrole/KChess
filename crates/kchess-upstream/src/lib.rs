@@ -3,6 +3,7 @@
 
 use kchess_hack as _;
 
+pub mod human_model;
 pub mod sources;
 pub mod stockfish;
 pub mod tablebases;

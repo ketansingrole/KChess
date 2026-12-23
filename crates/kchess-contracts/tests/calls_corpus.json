@@ -2365,6 +2365,57 @@
     "answer": []
   },
   {
+    "method": "humanChances",
+    "args": [
+      "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+      1500
+    ],
+    "answer": [
+      {
+        "uci": "e2e4",
+        "san": "e4",
+        "share": 0.625
+      },
+      {
+        "uci": "d2d4",
+        "san": "d4",
+        "share": 0.375
+      }
+    ]
+  },
+  {
+    "method": "humanModelCancel",
+    "args": [],
+    "answer": null
+  },
+  {
+    "method": "humanModelDelete",
+    "args": [],
+    "answer": {
+      "installed": false,
+      "bytes": 20968519,
+      "busy": false
+    }
+  },
+  {
+    "method": "humanModelInstall",
+    "args": [],
+    "answer": {
+      "installed": false,
+      "bytes": 20968519,
+      "busy": false
+    }
+  },
+  {
+    "method": "humanModelStatus",
+    "args": [],
+    "answer": {
+      "installed": false,
+      "bytes": 20968519,
+      "busy": false
+    }
+  },
+  {
     "method": "humanMove",
     "args": [
       [
@@ -3906,9 +3957,12 @@
     "answer": {
       "study:white": {
         "e2e4 e7e5": {
-          "interval": 1.0,
-          "ease": 2.5,
-          "due": 1796307688260.0,
+          "memory": {
+            "stability": 2.3065,
+            "difficulty": 2.118103970459015
+          },
+          "reviewed": 1796221288260.0,
+          "due": 1796394088260.0,
           "reps": 1,
           "lapses": 0
         }

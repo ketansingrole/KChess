@@ -60,7 +60,10 @@ insights-opening = Opening
 insights-middlegame = Middlegame
 insights-endgame = Endgame
 insights-a-move = { $seconds } a move
-insights-of-time = {" "}· { $round }% of { $whose } time
+insights-of-time = { $whose ->
+        [their] {" "}· { $round }% of their time
+       *[your] {" "}· { $round }% of your time
+    }
 insights-time-use = Time use
 insights-their-pawn-structures = Their pawn structures
 insights-opponents-pawn-structures = Opponents' pawn structures

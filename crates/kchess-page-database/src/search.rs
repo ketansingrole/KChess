@@ -22,6 +22,7 @@ pub(super) fn sort_of(key: &str) -> GameDbSort {
     match key {
         "oldest" => GameDbSort::Oldest,
         "rating" => GameDbSort::Rating,
+        "interest" => GameDbSort::Interest,
         _ => GameDbSort::Newest,
     }
 }
@@ -30,6 +31,7 @@ pub(super) fn sort_key(sort: GameDbSort) -> &'static str {
     match sort {
         GameDbSort::Oldest => "oldest",
         GameDbSort::Rating => "rating",
+        GameDbSort::Interest => "interest",
         GameDbSort::Newest => "newest",
     }
 }

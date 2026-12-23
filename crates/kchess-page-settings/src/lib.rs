@@ -27,6 +27,8 @@ mod data;
 pub mod defaults;
 mod engine;
 pub mod host;
+mod human_model;
+mod language;
 mod lichess_engines;
 mod lichess_prefs;
 mod rows;
@@ -226,7 +228,7 @@ fn other_keywords(section: Section) -> &'static str {
         }
         Section::Online => "",
         Section::Storage => {
-            "Offline downloads Data disk space free Downloads Game databases Puzzles voice speech model Stockfish engine endgame tablebases syzygy Accounts downloaded Export diagnostics Clear local scores Reset counters"
+            "Offline downloads Data disk space free Downloads Game databases Puzzles voice speech model Stockfish engine endgame tablebases syzygy maia human play model Accounts downloaded Export diagnostics Clear local scores Reset counters"
         }
         Section::Updates => {
             "version about upgrade Check for updates What's new release notes Website Source code GitHub Report a problem issues bug"
@@ -320,6 +322,8 @@ pub struct SettingsPage {
     voice_model_error: Option<kchess_contracts::said::Said>,
     voice_downloading: bool,
     following_speech: bool,
+    human_model: human_model::HumanModel,
+    language: language::LanguagePicker,
     tablebases_downloading: bool,
     tablebases: Entity<kchess_ui_app::live::Live<kchess_contracts::calls::TablebaseStatus>>,
     downloads: Entity<kchess_ui_data::downloads::Downloads>,
@@ -678,6 +682,8 @@ impl SettingsPage {
             voice_model_error: None,
             voice_downloading: false,
             following_speech: false,
+            human_model: human_model::HumanModel::new(cx),
+            language: language::picker(window, cx),
             tablebases_downloading: false,
             tablebases,
             downloads: kchess_ui_data::downloads::handle(cx),
@@ -768,6 +774,7 @@ impl SettingsPage {
             self.refresh_voice_model(cx);
             self.tablebase_error = None;
             self.refresh_tablebases(cx);
+            self.refresh_human_model(cx);
             self.refresh_free_space(cx);
             let db = cx.global::<crate::puzzle_db::PuzzleDbHandle>().0.clone();
             db.update(cx, |db, cx| db.refresh(cx));
