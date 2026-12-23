@@ -2,8 +2,9 @@ use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::io::{Read, Write};
 
-use rusqlite::{Connection, OptionalExtension as _, params};
+use rusqlite::Connection;
 
+use super::lone;
 use crate::store::sql::Sql as _;
 use kchess_contracts::error::{CoreError, Result};
 use kchess_domain::result::GameResult;
@@ -210,6 +211,8 @@ impl TreeBuilder {
         adding: bool,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<u64> {
+        debug_assert!(!db.is_autocommit(), "a tree written row by row");
+        let mut lone = lone::Writer::new(db)?;
         let mut written = 0u64;
         self.merged(|key, mv, s| {
             if written.is_multiple_of(65_536) && cancelled() {
@@ -217,18 +220,7 @@ impl TreeBuilder {
             }
             written += 1;
             if !adding {
-                return insert(db, key, mv, s);
-            }
-            let earlier: Option<i64> = db
-                .prepare_cached("DELETE FROM lone WHERE key = ?1 AND mv = ?2 RETURNING game")
-                .sql()?
-                .query_row(params![key as i64, mv], |row| row.get(0))
-                .optional()
-                .sql()?;
-            if let Some(game) = earlier {
-                let mut sum = game_stats(db, game)?;
-                sum.add(s);
-                return insert(db, key, mv, &sum);
+                return insert(db, &mut lone, key, mv, s);
             }
             let added = db
                 .prepare_cached(
@@ -244,11 +236,17 @@ impl TreeBuilder {
                 .sql()?
                 .execute(row(key, mv, s))
                 .sql()?;
-            if added == 0 {
-                insert(db, key, mv, s)?;
+            if added > 0 {
+                return Ok(());
             }
-            Ok(())
+            let mut sum = *s;
+            if let Some(game) = lone.earlier(key, mv)? {
+                sum = game_stats(db, game)?;
+                sum.add(s);
+            }
+            insert(db, &mut lone, key, mv, &sum)
         })?;
+        lone.finish()?;
         Ok(written)
     }
 }
@@ -269,18 +267,22 @@ fn row(key: u64, mv: u16, s: &Stats) -> impl rusqlite::Params {
     )
 }
 
-fn insert(db: &Connection, key: u64, mv: u16, s: &Stats) -> Result<()> {
-    if s.games() == 1 {
-        db.prepare_cached("INSERT INTO lone VALUES (?1, ?2, ?3)")
-            .sql()?
-            .execute(params![key as i64, mv, s.best_game])
-            .sql()?;
-    } else {
-        db.prepare_cached("INSERT INTO tree VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)")
-            .sql()?
-            .execute(row(key, mv, s))
-            .sql()?;
+fn insert(
+    db: &Connection,
+    lone: &mut lone::Writer<'_>,
+    key: u64,
+    mv: u16,
+    s: &Stats,
+) -> Result<()> {
+    if s.games() == 1
+        && let Ok(game) = u32::try_from(s.best_game)
+    {
+        return lone.add(key, game);
     }
+    db.prepare_cached("INSERT INTO tree VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)")
+        .sql()?
+        .execute(row(key, mv, s))
+        .sql()?;
     Ok(())
 }
 
@@ -356,23 +358,15 @@ pub(crate) fn moves(db: &Connection, key: u64) -> Result<Vec<TreeMove>> {
         .sql()?
         .collect::<rusqlite::Result<Vec<_>>>()
         .sql()?;
-    let mut lone = db
-        .prepare_cached(
-            "SELECT l.mv, l.game, g.result, g.rating, g.date_key
-             FROM lone l JOIN games g ON g.id = l.game WHERE l.key = ?1",
-        )
-        .sql()?;
-    let lone = lone
-        .query_map([key as i64], |row| {
-            Ok(TreeMove {
-                mv: row.get(0)?,
-                stats: lone_stats(row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?),
-            })
-        })
-        .sql()?
-        .collect::<rusqlite::Result<Vec<_>>>()
-        .sql()?;
-    moves.extend(lone);
+    let in_the_tree: Vec<u16> = moves.iter().map(|m| m.mv).collect();
+    for (mv, game) in lone::moves(db, key)? {
+        if !in_the_tree.contains(&mv) {
+            moves.push(TreeMove {
+                mv,
+                stats: game_stats(db, game)?,
+            });
+        }
+    }
     moves.sort_by_key(|m| (Reverse(m.stats.games()), m.mv));
     Ok(moves)
 }
@@ -381,29 +375,46 @@ pub(crate) fn moves(db: &Connection, key: u64) -> Result<Vec<TreeMove>> {
 mod tests {
     use super::*;
     use crate::gamedb::schema;
+    use crate::gamedb::tests::random_line;
     use kchess_contracts::types::DatabaseSource;
+    use kchess_domain::gamedb;
     use kchess_testkit::random;
+    use rusqlite::params;
 
     fn database(dir: &std::path::Path) -> Connection {
         schema::create(&dir.join("t.kdb"), "T", DatabaseSource::Imported, None, 0).unwrap()
     }
 
-    fn all(db: &Connection) -> HashMap<(u64, u16), Stats> {
-        let mut rows = HashMap::new();
-        let mut query = db
-            .prepare("SELECT key FROM tree UNION SELECT key FROM lone")
-            .unwrap();
-        let keys: Vec<i64> = query
-            .query_map([], |row| row.get(0))
-            .unwrap()
-            .map(|k| k.unwrap())
-            .collect();
-        for key in keys {
-            for m in moves(db, key as u64).unwrap() {
-                rows.insert((key as u64, m.mv), m.stats);
-            }
-        }
-        rows
+    fn kept_game(db: &Connection, id: i64, rng: &mut random::Rng) -> (Vec<u8>, Stats) {
+        let line = random_line(rng, 9, 3);
+        let result = *rng.pick(&["1-0", "1/2-1/2", "0-1"]).unwrap();
+        let elo = 1500 + rng.below(1300);
+        let rating = if rng.chance(70) {
+            format!("[WhiteElo \"{elo}\"]\n")
+        } else {
+            String::new()
+        };
+        let text = format!(
+            "[White \"A\"]\n[Black \"B\"]\n[Result \"{result}\"]\n{rating}\n{line} {result}\n"
+        );
+        let game = kchess_domain::pgn::parse_pgn(&text).remove(0);
+        let stored = gamedb::store(&game).unwrap();
+        let rating = stored.white_elo;
+        let date = 20000101 + rng.below(9000) as u32;
+        db.execute(
+            "INSERT INTO games (id, import_id, white, black, date_key, rating, result, plies,
+               moves) VALUES (?1, 1, 1, 1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                id,
+                date,
+                rating,
+                stored.outcome.score(),
+                stored.plies as i64,
+                stored.moves
+            ],
+        )
+        .unwrap();
+        (stored.moves, Stats::of(id, stored.outcome, rating, date))
     }
 
     #[test]
@@ -411,27 +422,20 @@ mod tests {
         random::check(20, |rng| {
             let dir = tempfile::tempdir().unwrap();
             let db = database(dir.path());
-            let entries: Vec<(u64, u16, Stats)> = (0..400)
-                .map(|game| {
-                    let outcome = *rng
-                        .pick(&[
-                            GameResult::WhiteWins,
-                            GameResult::Draw,
-                            GameResult::BlackWins,
-                        ])
-                        .unwrap();
-                    let rating = rng.chance(70).then(|| 1500 + rng.below(1300) as u16);
-                    let date = 20000101 + rng.below(9000) as u32;
-                    db.execute(
-                        "INSERT INTO games (id, import_id, white, black, date_key, rating, result,
-                           plies, moves) VALUES (?1, 1, 1, 1, ?2, ?3, ?4, 0, x'')",
-                        params![game, date, rating, outcome.score()],
-                    )
-                    .unwrap();
-                    let stats = Stats::of(game, outcome, rating, date);
-                    (rng.below(40) as u64, rng.below(5) as u16, stats)
-                })
-                .collect();
+            let start = gamedb::start_of(None).unwrap();
+            let mut entries: Vec<(u64, u16, Stats)> = Vec::new();
+            let half = 60;
+            let mut second = 0;
+            for id in 1..=2 * half {
+                let (code, stats) = kept_game(&db, id, rng);
+                if id == half + 1 {
+                    second = entries.len();
+                }
+                gamedb::walk_line(&start, &code, |pos, m| {
+                    entries.push((gamedb::position_key(pos), gamedb::pack_move(m), stats));
+                    true
+                });
+            }
             let mut expected: HashMap<(u64, u16), Stats> = HashMap::new();
             for (key, mv, stats) in &entries {
                 expected
@@ -439,41 +443,24 @@ mod tests {
                     .and_modify(|row| row.add(stats))
                     .or_insert(*stats);
             }
-            let (first, second) = entries.split_at(150);
-            let mut builder = TreeBuilder::new(dir.path(), 1 + rng.below(30)).unwrap();
-            for (key, mv, stats) in first {
-                builder.add(*key, *mv, stats).unwrap();
+            assert!(expected.values().any(|stats| stats.games() == 1));
+            assert!(expected.values().any(|stats| stats.games() > 1));
+            let (first, second) = entries.split_at(second);
+            for (part, adding) in [(first, false), (second, true)] {
+                let mut builder = TreeBuilder::new(dir.path(), 1 + rng.below(30)).unwrap();
+                for (key, mv, stats) in part {
+                    builder.add(*key, *mv, stats).unwrap();
+                }
+                let write = || builder.write(&db, adding, &|| false);
+                crate::store::sql::transaction(&db, write).unwrap();
             }
-            builder.write(&db, false, &|| false).unwrap();
-            let mut builder = TreeBuilder::new(dir.path(), 1 + rng.below(30)).unwrap();
-            for (key, mv, stats) in second {
-                builder.add(*key, *mv, stats).unwrap();
+            let mut rows = HashMap::new();
+            for (key, _) in expected.keys() {
+                for m in moves(&db, *key).unwrap() {
+                    rows.insert((*key, m.mv), m.stats);
+                }
             }
-            builder.write(&db, true, &|| false).unwrap();
-            let rows = all(&db);
-            assert_eq!(rows.len(), expected.len());
-            for (at, stats) in &expected {
-                let row = rows[at];
-                assert_eq!(
-                    (row.white, row.draws, row.black, row.elo_sum, row.elo_n),
-                    (
-                        stats.white,
-                        stats.draws,
-                        stats.black,
-                        stats.elo_sum,
-                        stats.elo_n
-                    )
-                );
-                assert_eq!(
-                    (row.best_game, row.best_elo, row.last_game, row.last_date),
-                    (
-                        stats.best_game,
-                        stats.best_elo,
-                        stats.last_game,
-                        stats.last_date
-                    )
-                );
-            }
+            assert_eq!(rows, expected);
         });
     }
 }

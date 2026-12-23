@@ -19,6 +19,7 @@ pub mod themes;
 
 const EXTRA_NOTES: u8 = 1;
 const EXTRA_TEXT: u8 = 2;
+const EXTRA_SHORT_NOTES: u8 = 3;
 
 pub(crate) const KEPT_HEADERS: [&str; 11] = [
     "Event", "Site", "Date", "Round", "White", "Black", "Result", "WhiteElo", "BlackElo", "ECO",
@@ -91,7 +92,7 @@ pub fn encode_line(start: &VariantPosition, moves: &[Move]) -> Option<Vec<u8>> {
     let mut pos = start.clone();
     let mut code = Vec::with_capacity(moves.len());
     for m in moves {
-        let index = ordered_moves(&pos).iter().position(|legal| legal == m)?;
+        let index = numbered::number_of(&pos, m)?;
         code.push(u8::try_from(index).ok()?);
         pos.play_unchecked(*m);
     }
@@ -252,7 +253,7 @@ pub fn store(game: &Game) -> Result<Stored, Unusable> {
     }
     let code = encode_line(&start, &moves).ok_or(Unusable::Move)?;
     let fen = known(game, "FEN");
-    let date = known(game, "Date");
+    let date = known(game, "Date").or_else(|| known(game, "UTCDate"));
     let (year, month) = date.as_deref().map_or((None, None), date_parts);
     let mut stored = Stored {
         event: known(game, "Event"),
@@ -331,7 +332,7 @@ pub fn stored_header(stored: &Stored, name: &str) -> Option<String> {
 
 fn header_in(extra: Option<&[u8]>, name: &str, stored: Option<&Stored>) -> Option<String> {
     match extra?.split_first()? {
-        (&EXTRA_NOTES, _) => notes::header(extra?, name, stored),
+        (&(EXTRA_NOTES | EXTRA_SHORT_NOTES), _) => notes::header(extra?, name, stored),
         (&EXTRA_TEXT, text) => {
             let text = std::str::from_utf8(text).ok()?;
             let start = format!("[{name} \"");
@@ -370,8 +371,7 @@ fn written(stored: &Stored) -> Option<Game> {
     let start = start_of(stored.fen.as_deref())?;
     let sans = sans_of(&start, &decode_line(&start, &stored.moves)?);
     let game = match extra {
-        Some(notes) if notes.first() == Some(&EXTRA_NOTES) => notes::unpack(notes, stored, &sans)?,
-        Some(_) => return None,
+        Some(notes) => notes::unpack(notes, stored, &sans)?,
         None => {
             let mut game = Game::empty();
             for name in KEPT_HEADERS {
@@ -456,7 +456,10 @@ mod tests {
     #[test]
     fn a_header_the_columns_do_not_hold_is_read_from_notes_or_text() {
         let packed = store(&game(BROADCAST)).unwrap();
-        assert_eq!(packed.extra.as_deref().unwrap().first(), Some(&EXTRA_NOTES));
+        assert_eq!(
+            packed.extra.as_deref().unwrap().first(),
+            Some(&EXTRA_SHORT_NOTES)
+        );
         assert_eq!(
             header_of(packed.extra.as_deref(), "TimeControl").as_deref(),
             Some("90+30")
@@ -479,7 +482,10 @@ mod tests {
             [Black \"B\"]\n[Result \"1-0\"]\n[UTCDate \"2026.11.01\"]\n[UTCTime \"10:00:00\"]\n\
             [TimeControl \"180+2\"]\n\n1. e4 { [%clk 0:03:00] } 1-0\n";
         let stored = store(&game(text)).unwrap();
-        assert_eq!(stored.extra.as_deref().unwrap().first(), Some(&EXTRA_NOTES));
+        assert_eq!(
+            stored.extra.as_deref().unwrap().first(),
+            Some(&EXTRA_SHORT_NOTES)
+        );
         let extra = stored.extra.as_deref();
         assert_eq!(header_of(extra, "TimeControl").as_deref(), Some("180+2"));
         assert_eq!(header_of(extra, "UTCTime").as_deref(), Some("10:00:00"));
@@ -492,6 +498,25 @@ mod tests {
             stored_header(&stored, "TimeControl").as_deref(),
             Some("180+2")
         );
+    }
+
+    #[test]
+    fn a_game_dated_only_by_its_utc_date_has_that_date() {
+        for day in ["", "[Date \"????.??.??\"]\n"] {
+            let text = format!(
+                "[Event \"Rated Blitz game\"]\n{day}[White \"A\"]\n[Black \"B\"]\n[Result \"1-0\"]\n\
+                 [UTCDate \"2014.06.30\"]\n[UTCTime \"22:00:11\"]\n\n1. e4 1-0\n"
+            );
+            let original = game(&text);
+            let stored = store(&original).unwrap();
+            assert_eq!(stored.date.as_deref(), Some("2014.06.30"));
+            assert_eq!((stored.year, stored.month), (Some(2014), Some(6)));
+            assert_eq!(
+                stored.extra.as_deref().unwrap().first(),
+                Some(&EXTRA_SHORT_NOTES)
+            );
+            assert_eq!(pgn_of(&stored).unwrap(), pgn::make_pgn(&original));
+        }
     }
 
     #[test]
@@ -523,12 +548,53 @@ mod tests {
         4... Bb7?! $13 { [%eval -0.0] [%clk 1:31:21] } 5. Nge2 { [%clk 1:32:35] [%eval 0.25] } \
         { A comment of its own } 5... e6 { [%clk 1:30:30] } 1/2-1/2\n";
 
+    const BROADCAST_AS_FIRST_PACKED: &str = "0116010002000300040005000600070008000c0102434d0e01073433313238333009000f0108\
+        313235323836313710010539302b3330110101311201085374616e646172640a000b0013040a0014\
+        010830303a33343a343015012132303236204e5a20536f7574682049736c616e64204368616d7069\
+        6f6e7368697016035000170359000011a40290d502118404d8d30211b402a0011184040f119c0285\
+        d602031129c001020302b4030019496e61636375726163792e205165352077617320626573742e03\
+        98d9020502060d1b5b256576616c202d302e305d205b25636c6b20313a33313a32315d020204d801\
+        940300144120636f6d6d656e74206f6620697473206f776e31d701";
+
+    #[test]
+    fn notes_an_earlier_release_packed_read_back_exactly() {
+        let original = game(BROADCAST);
+        let mut stored = store(&original).unwrap();
+        let earlier: Vec<u8> = (0..BROADCAST_AS_FIRST_PACKED.len())
+            .step_by(2)
+            .map(|at| u8::from_str_radix(&BROADCAST_AS_FIRST_PACKED[at..at + 2], 16).unwrap())
+            .collect();
+        assert_eq!(earlier.first(), Some(&EXTRA_NOTES));
+        assert!(stored.extra.as_deref().unwrap().len() < earlier.len());
+        stored.extra = Some(earlier);
+        assert_eq!(pgn_of(&stored).unwrap(), pgn::make_pgn(&original));
+        assert_eq!(
+            stored_header(&stored, "TimeControl").as_deref(),
+            Some("90+30")
+        );
+    }
+
+    #[test]
+    fn moves_without_notes_take_no_room() {
+        let headers = "[Event \"Rated Blitz game\"]\n[White \"A\"]\n[Black \"B\"]\n\
+            [Result \"1-0\"]\n[UTCDate \"2014.06.30\"]\n[TimeControl \"180+0\"]\n\n";
+        let short = store(&game(&format!(
+            "{headers}1. e4 {{ [%clk 0:03:00] }} e5 1-0\n"
+        )))
+        .unwrap();
+        let text =
+            format!("{headers}1. e4 {{ [%clk 0:03:00] }} e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 1-0\n");
+        let long = store(&game(&text)).unwrap();
+        assert_eq!(long.extra, short.extra);
+        assert_eq!(pgn_of(&long).unwrap(), pgn::make_pgn(&game(&text)));
+    }
+
     #[test]
     fn a_broadcast_game_is_kept_in_its_notes_exactly() {
         let original = game(BROADCAST);
         let stored = store(&original).unwrap();
         let extra = stored.extra.as_deref().unwrap();
-        assert_eq!(extra.first(), Some(&EXTRA_NOTES));
+        assert_eq!(extra.first(), Some(&EXTRA_SHORT_NOTES));
         let text = pgn::make_pgn(&original);
         assert_eq!(pgn_of(&stored).unwrap(), text);
         assert!(
@@ -544,7 +610,10 @@ mod tests {
         let text = "[SetUp \"1\"]\n[FEN \"4k3/8/8/8/8/8/4P3/4K3 b - - 0 7\"]\n\n\
             { Black to move } 7... Kd7 { [%clk 0:01:00] } 8. e4 $1 *\n";
         let stored = store(&game(text)).unwrap();
-        assert_eq!(stored.extra.as_deref().unwrap().first(), Some(&EXTRA_NOTES));
+        assert_eq!(
+            stored.extra.as_deref().unwrap().first(),
+            Some(&EXTRA_SHORT_NOTES)
+        );
         assert_eq!(pgn_of(&stored).unwrap(), pgn::make_pgn(&game(text)));
     }
 
@@ -554,7 +623,7 @@ mod tests {
         let extra = stored.extra.as_mut().unwrap();
         extra.truncate(extra.len() / 2);
         assert_eq!(pgn_of(&stored), None);
-        stored.extra = Some(vec![EXTRA_NOTES, 200, 200, 200]);
+        stored.extra = Some(vec![EXTRA_SHORT_NOTES, 200, 200, 200]);
         assert_eq!(pgn_of(&stored), None);
         stored.extra = Some(vec![9]);
         assert_eq!(pgn_of(&stored), None);
