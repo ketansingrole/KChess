@@ -136,12 +136,10 @@ impl OnlineState {
             self.move_ack = None;
         }
         if before == Phase::Playing && self.phase == Phase::Finished {
-            let sound = (self.game().result)
-                .and_then(GameResult::outcome)
-                .map_or(crate::sound::Sound::GenericNotify, |outcome| {
-                    crate::sound::Sound::ending(outcome, Some(self.color()))
-                });
-            crate::sound::play(sound, cx);
+            match self.game().result.and_then(GameResult::outcome) {
+                Some(outcome) => crate::sound::end_sound(outcome, Some(self.color()), cx),
+                None => crate::sound::play(crate::sound::Sound::GenericNotify, cx),
+            }
         }
     }
 
@@ -150,9 +148,14 @@ impl OnlineState {
             Effect::Notify { kind, title, body } => {
                 crate::host::desktop(*kind, &text::said(title), &text::said(body), cx);
             }
-            Effect::Moved { san } => crate::sound::move_sound_in(
+            Effect::Moved { san, opponent } => crate::sound::move_sound_in(
                 san.as_deref().unwrap_or_default(),
                 self.setup().variant,
+                if *opponent {
+                    crate::sound::By::Opponent
+                } else {
+                    crate::sound::By::Player
+                },
                 cx,
             ),
             Effect::ResetView => {

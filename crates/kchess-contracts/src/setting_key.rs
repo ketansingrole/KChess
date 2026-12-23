@@ -25,6 +25,8 @@ impl AsSwitch for PieceAnimation {}
 impl AsSwitch for PromotionMode {}
 impl AsSwitch for ReviewAuto {}
 impl AsSwitch for crate::types::SoundTheme {}
+impl AsSwitch for crate::types::SpeakMoves {}
+impl AsSwitch for crate::types::SpeechRate {}
 
 macro_rules! setting_keys {
     ($($variant:ident = $stored:literal => $part:ident . $field:ident,)+) => {
@@ -125,6 +127,9 @@ setting_keys! {
     PremoveQueue = "premoveQueue" => frontend.premove_queue,
     ReduceMotion = "reduceMotion" => frontend.reduce_motion,
     ConfirmEveryMove = "confirmEveryMove" => frontend.confirm_every_move,
+    SpeakMoves = "speakMoves" => frontend.speak_moves,
+    SpeechRate = "speechRate" => frontend.speech_rate,
+    SpeakResults = "speakResults" => frontend.speak_results,
 }
 
 pub fn changed(

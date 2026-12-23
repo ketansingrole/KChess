@@ -31,6 +31,7 @@ mod lichess_engines;
 mod lichess_prefs;
 mod rows;
 mod sections;
+mod speech;
 mod speech_model;
 mod storage;
 mod tablebases;
@@ -290,6 +291,7 @@ pub struct SettingsPage {
     reveals: u64,
     volume: Entity<SliderState>,
     sound_theme: Entity<SelectState<Vec<SharedString>>>,
+    speech: speech::Pickers,
     poll: Entity<SelectState<Vec<SharedString>>>,
     zoom: Entity<SelectState<Vec<SharedString>>>,
     zoom_shown: Option<(crate::interface_zoom::Setting, u16, u16)>,
@@ -443,6 +445,7 @@ impl SettingsPage {
                 state.set_selected_index(sound_theme_row(sound_theme), window, cx);
             }
         });
+        self.speech.clone().follow(handle, window, cx);
         self.poll.update(cx, |state, cx| {
             if state.selected_index(cx) != poll_row(poll) {
                 state.set_selected_index(poll_row(poll), window, cx);
@@ -608,6 +611,7 @@ impl SettingsPage {
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> SettingsPage {
         let handle = cx.global::<SettingsHandle>().0.clone();
         let (volume, sound_theme, poll) = Self::setting_pickers(&handle, window, cx);
+        let speech = speech::Pickers::new(&handle, window, cx);
         let zoom = cx.new(|cx| SelectState::new(Vec::<SharedString>::new(), None, window, cx));
         let ai_model = cx.new(|cx| SelectState::new(Vec::<SharedString>::new(), None, window, cx));
         let ai_effort = cx.new(|cx| {
@@ -637,6 +641,7 @@ impl SettingsPage {
             cx.subscribe_in(&sound_theme, window, Self::sound_theme_chosen),
             cx.subscribe_in(&poll, window, Self::poll_chosen),
         ]);
+        subscriptions.extend(Self::follow_spoken_moves(&speech, cx));
         subscriptions.extend(Self::follow_app(&handle, window, cx));
         subscriptions.extend(Self::follow_pickers(window, cx));
         let ladder = level_ladder();
@@ -648,6 +653,7 @@ impl SettingsPage {
             reveals: 0,
             volume,
             sound_theme,
+            speech,
             poll,
             zoom,
             zoom_shown: None,
@@ -896,7 +902,7 @@ impl Render for SettingsPage {
             Section::Online => self.online(&settings, &palette),
             Section::Analysis => self.analysis(&settings, &palette),
             Section::Ai => self.ai_section(cx, &palette),
-            Section::Sound => self.sound(&settings, &palette),
+            Section::Sound => self.sound(&settings, &palette, cx),
             Section::Notifications => v_flex()
                 .gap(space::L)
                 .child(self.notifications(&settings, &palette, cx))

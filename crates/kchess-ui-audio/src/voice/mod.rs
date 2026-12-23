@@ -105,6 +105,7 @@ pub struct Voice {
     active: bool,
     push_to_talk: bool,
     held: bool,
+    muted: bool,
     epoch: u64,
     ready: bool,
     capture: Option<capture::Capture>,
@@ -312,6 +313,8 @@ impl Voice {
         }
         self.held = held;
         if held {
+            self.muted = false;
+            cx.defer(crate::speech::hush);
             self.reset(cx);
         } else {
             if let Some(requests) = &self.requests {
@@ -328,7 +331,22 @@ impl Voice {
     }
 
     fn listening(&self) -> bool {
+        self.wanted() && !self.muted
+    }
+
+    fn wanted(&self) -> bool {
         self.active && (!self.push_to_talk || self.held)
+    }
+
+    fn mute(&mut self, muted: bool, cx: &mut Context<Self>) {
+        if self.muted == muted {
+            return;
+        }
+        self.muted = muted;
+        if self.wanted() {
+            self.partial.clear();
+            self.reset(cx);
+        }
     }
 
     fn open(&mut self, cx: &mut Context<Self>) {
@@ -624,6 +642,7 @@ pub fn init(cx: &mut App) {
         active: false,
         push_to_talk: false,
         held: false,
+        muted: false,
         epoch: 0,
         ready: false,
         capture: None,
@@ -643,6 +662,14 @@ pub fn init(cx: &mut App) {
         }
     })
     .detach();
+    if let Some(speech) = crate::speech::handle(cx) {
+        let voice = voice.downgrade();
+        cx.observe(&speech, move |speech, cx| {
+            let speaking = speech.read(cx).is_speaking();
+            voice.update(cx, |voice, cx| voice.mute(speaking, cx)).ok();
+        })
+        .detach();
+    }
     cx.set_global(VoiceHandle(voice));
     cx.set_global(crate::SpaceTalks(|cx| handle(cx).read(cx).can_talk()));
 }
@@ -860,6 +887,39 @@ mod tests {
             })
         });
         assert_eq!(after, before);
+    }
+
+    #[gpui_kit::test]
+    fn the_microphone_is_deaf_while_kchess_speaks(cx: &mut gpui_kit::TestAppContext) {
+        let _core = started(cx);
+        cx.update(|cx| {
+            handle(cx).update(cx, |voice, cx| {
+                (voice.owner, voice.active, voice.ready) = (Some(1), true, true);
+                voice.capture = Some(super::capture::Capture::running().0);
+                voice.reset(cx);
+                let before = voice.epoch;
+                assert!(voice.listening());
+
+                voice.mute(true, cx);
+                assert!(!voice.listening());
+                assert_eq!(voice.state, super::State::Paused);
+                assert!(voice.epoch > before, "what was half heard is dropped");
+
+                voice.mute(false, cx);
+                assert!(voice.listening());
+                assert_eq!(voice.state, super::State::Listening);
+
+                voice.push_to_talk = true;
+                voice.mute(true, cx);
+                voice.talk(true, cx);
+                assert!(voice.listening(), "holding to talk speaks over KChess");
+                voice.talk(false, cx);
+                let finishing = voice.epoch;
+                voice.mute(true, cx);
+                voice.mute(false, cx);
+                assert_eq!(voice.epoch, finishing, "the last words are still awaited");
+            });
+        });
     }
 
     #[test]
