@@ -231,3 +231,32 @@ puzzles-replay-failed = { $count ->
    *[other] { $count } चूकी पहेलियाँ
 } दोहराएँ
 puzzles-puzzles-racing-now = { $puzzles } · अभी रेस जारी
+
+## Sets
+
+puzzles-sets = सेट
+puzzles-puzzle-sets = पहेली सेट
+puzzles-new-set = नया सेट
+puzzles-set-theme = थीम
+puzzles-set-rating = रेटिंग
+puzzles-number-of-puzzles = पहेलियों की संख्या
+puzzles-make-set = सेट बनाएँ
+puzzles-the-same-puzzles-every-round = हर दौर में वही पहेलियाँ: हर बार ज़्यादा और तेज़ हल करने की कोशिश करें।
+puzzles-delete-set = सेट हटाएँ
+puzzles-delete-this-puzzle-set = यह पहेली सेट हटाएँ?
+puzzles-its-puzzles-and-rounds = इसकी पहेलियाँ और दौर हटा दिए जाएँगे।
+puzzles-start-round = दौर { $round } शुरू करें
+puzzles-continue-round = दौर { $round } जारी रखें
+puzzles-done-of = { $total } में से { $done }
+puzzles-round = दौर { $round }
+puzzles-below-rating = { $rating } से कम
+puzzles-rating-and-up = { $rating } और ऊपर
+puzzles-any-rating = कोई भी रेटिंग
+puzzles-round-complete = दौर पूरा हुआ
+puzzles-stop-for-now = अभी रोकें
+puzzles-time-a-puzzle = हर पहेली पर { $time }
+puzzles-faster-than-round = दौर { $round } से { $time } तेज़
+puzzles-more-solved = { $count ->
+    [one] { $count } ज़्यादा हल हुई
+   *[other] { $count } ज़्यादा हल हुईं
+}

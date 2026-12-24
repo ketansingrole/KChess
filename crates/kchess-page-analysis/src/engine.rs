@@ -89,6 +89,7 @@ impl AnalysisPage {
             return;
         }
         self.attached = true;
+        cx.notify();
         let status = cx
             .global::<AppCore>()
             .request(calls::EngineStatus { variant: None });
@@ -121,6 +122,7 @@ impl AnalysisPage {
         self.stop_computer_practice(cx);
         self.follow_deep_analysis(cx);
         self.search.stop(true, cx);
+        cx.notify();
     }
 
     pub(super) fn engine_changed(&mut self, cx: &mut Context<Self>) {

@@ -12,7 +12,6 @@
 use kchess_contracts::said::Said;
 use kchess_contracts::types::AnalysisTool as Tool;
 use kchess_hack as _;
-use kchess_ui::relabel::Placeholder as _;
 use kchess_ui::space;
 use kchess_ui::text;
 use kchess_ui::theme::font;
@@ -43,6 +42,7 @@ mod notes;
 mod novelty;
 mod opening_report;
 mod page;
+mod panel_window;
 mod position;
 mod practice;
 mod questions;
@@ -60,7 +60,6 @@ pub use study_bar::save_game;
 
 use crate::game::surface::TakesKeys as _;
 use crate::game::tree::TreePgn as _;
-use engine::prefs_lines;
 use kchess_contracts::calls;
 use kchess_contracts::types::AnalysisUpdate;
 use kchess_ui_nav::page::PageKey;
@@ -264,6 +263,8 @@ pub struct AnalysisPage {
     explorer: Entity<PositionExplorer>,
     explorer_open: bool,
     panel: Entity<Part<AnalysisPage>>,
+    panel_place: panel_window::Place,
+    panel_state: Vec<Subscription>,
     exporter: Entity<Exporter>,
     board: Entity<ChessBoard>,
     layout: PlayLayout,
@@ -372,26 +373,14 @@ impl AnalysisPage {
             ))
         });
         let (move_box, typed) = crate::game::surface::MoveBox::new(Self::typed_move, window, cx);
-        let lines = prefs_lines(cx);
-        let lines_choice = cx.new(|cx| lines_select(lines, window, cx));
         let import = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .rows(8)
                 .placeholder("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1")
         });
-        let notes_field = cx.new(|cx| {
-            TextareaState::new(window, cx)
-                .rows(2)
-                .placeholder_in_language(text::analysis::WHATS_THE_IDEA_HERE, window, cx)
-        });
-        let explorer =
-            cx.new(|cx| PositionExplorer::new(kchess_ui_explorer::Layout::List, window, cx));
-        let subscriptions = Self::subscribe(
-            (&explorer, &notes_field, &board, &lines_choice),
-            typed,
-            window,
-            cx,
-        );
+        let fields = panel_window::Fields::new(window, cx);
+        let panel_state = Self::subscribe_fields(&fields, window, cx);
+        let subscriptions = Self::subscribe(&board, typed, cx);
         Self::observe_prefs(cx);
         let edits = edits::Edits::new(&root, &path);
         let mut page = AnalysisPage {
@@ -420,20 +409,22 @@ impl AnalysisPage {
             paused_for_review: false,
             assisted: Self::assistance_allowed(cx),
             notes: notes::Notes {
-                field: notes_field,
+                field: fields.notes,
                 editing: false,
                 filled_for: None,
             },
             moves_scroll: ScrollHandle::new(),
             reveal_move: std::rc::Rc::new(std::cell::Cell::new(true)),
-            explorer,
+            explorer: fields.explorer,
             explorer_open: false,
             panel: Part::panel(|this, window, cx| this.render_panel(window, cx), cx),
+            panel_place: panel_window::Place::new(window),
+            panel_state,
             exporter: cx.new(|_| Exporter::default()),
             board,
             layout: PlayLayout::new(cx),
             move_box,
-            lines_choice,
+            lines_choice: fields.lines,
             import,
             import_error: None,
             importing: None,
@@ -457,6 +448,7 @@ impl AnalysisPage {
         page.redraw(cx);
         page.read_mistakes(cx);
         Self::persist_on_quit(cx);
+        Self::close_panel_window_on_release(cx);
         page
     }
 

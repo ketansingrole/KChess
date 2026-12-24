@@ -3869,6 +3869,81 @@
         }
       }
     },
+    "puzzleSetAnswer": {
+      "params": [
+        {
+          "name": "answer",
+          "optional": false,
+          "schema": {
+            "$ref": "#/$defs/PuzzleSetAnswer"
+          }
+        }
+      ],
+      "answer": {
+        "$ref": "#/$defs/PuzzleSet"
+      }
+    },
+    "puzzleSetDelete": {
+      "params": [
+        {
+          "name": "id",
+          "optional": false,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "answer": {
+        "type": "null"
+      }
+    },
+    "puzzleSetMake": {
+      "params": [
+        {
+          "name": "id",
+          "optional": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "query",
+          "optional": false,
+          "schema": {
+            "$ref": "#/$defs/LocalPuzzleQuery"
+          }
+        }
+      ],
+      "answer": {
+        "$ref": "#/$defs/PuzzleSet"
+      }
+    },
+    "puzzleSetPuzzles": {
+      "params": [
+        {
+          "name": "id",
+          "optional": false,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "answer": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Puzzle"
+        }
+      }
+    },
+    "puzzleSets": {
+      "params": [],
+      "answer": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/PuzzleSet"
+        }
+      }
+    },
     "puzzleSolve": {
       "params": [
         {
@@ -15858,6 +15933,117 @@
         }
       }
     },
+    "PuzzleSet": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "theme": {
+          "type": "string"
+        },
+        "minRating": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "maxRating": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "puzzles": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "createdAt": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "rounds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PuzzleSetRound"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "theme",
+        "puzzles",
+        "createdAt",
+        "rounds"
+      ]
+    },
+    "PuzzleSetAnswer": {
+      "type": "object",
+      "properties": {
+        "set": {
+          "type": "string"
+        },
+        "round": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "place": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "solved": {
+          "type": "boolean"
+        },
+        "ms": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "set",
+        "round",
+        "place",
+        "solved",
+        "ms"
+      ]
+    },
+    "PuzzleSetRound": {
+      "type": "object",
+      "properties": {
+        "answered": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "solved": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "ms": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "lastAt": {
+          "type": "integer",
+          "format": "int64"
+        }
+      },
+      "required": [
+        "answered",
+        "solved",
+        "ms",
+        "lastAt"
+      ]
+    },
     "PuzzleSolveRequest": {
       "type": "object",
       "properties": {
@@ -15982,6 +16168,7 @@
       "enum": [
         "train",
         "daily",
+        "sets",
         "rush",
         "stats",
         "history"
@@ -20620,6 +20807,29 @@
           "properties": {
             "key": {
               "type": "string",
+              "const": "kchess:analysis-panel-window"
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/WindowState"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "key",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string",
               "const": "kchess:board-size"
             },
             "value": {
@@ -21601,6 +21811,27 @@
             "key",
             "value"
           ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string",
+              "const": "kchess:repertoire-rating"
+            },
+            "value": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "key",
+            "value"
+          ]
         }
       ]
     },
@@ -21865,6 +22096,16 @@
           "type": [
             "boolean",
             "null"
+          ]
+        },
+        "kchess:analysis-panel-window": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WindowState"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "kchess:board-size": {
@@ -22255,6 +22496,14 @@
               "type": "null"
             }
           ]
+        },
+        "kchess:repertoire-rating": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
         },
         "anyKept": {
           "type": "boolean"
@@ -25292,6 +25541,16 @@
               "null"
             ]
           },
+          "kchess:analysis-panel-window": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/WindowState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "kchess:board-size": {
             "type": [
               "number",
@@ -25680,6 +25939,14 @@
                 "type": "null"
               }
             ]
+          },
+          "kchess:repertoire-rating": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint32",
+            "minimum": 0
           },
           "anyKept": {
             "type": "boolean"

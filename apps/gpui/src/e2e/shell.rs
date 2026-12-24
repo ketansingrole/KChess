@@ -78,12 +78,12 @@ fn help_opens_at_an_article_quick_pick_finds(cx: &mut gpui_kit::TestAppContext) 
     let mut app = Harness::start(cx);
     app.press("secondary-k");
     app.type_text("?storm");
-    super::palette::wait_for_first(&mut app, "Puzzles: Train, Storm, Streak and Rush");
+    super::palette::wait_for_first(&mut app, "Puzzles: Train, Sets, Storm, Streak and Rush");
     app.press("enter");
     app.wait_for("the puzzles article", |window, _| {
         use gpui_kit::test::TestWindowExt as _;
         window.try_find("help-article").is_some_and(|article| {
-            article.label() == Some("Puzzles: Train, Storm, Streak and Rush")
+            article.label() == Some("Puzzles: Train, Sets, Storm, Streak and Rush")
         })
     });
     let first = app.find(("help-topic", 0usize)).bounds().left();
@@ -415,7 +415,7 @@ fn help_opens_at_the_shown_pages_article(cx: &mut gpui_kit::TestAppContext) {
     app.wait_for("the puzzles article", |window, _| {
         use gpui_kit::test::TestWindowExt as _;
         window.try_find("help-article").is_some_and(|article| {
-            article.label() == Some("Puzzles: Train, Storm, Streak and Rush")
+            article.label() == Some("Puzzles: Train, Sets, Storm, Streak and Rush")
         })
     });
 }

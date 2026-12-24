@@ -132,6 +132,62 @@ async fn a_run_retried_after_reopening_the_profile_keeps_one_score() {
     second.close().await;
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_puzzle_set_outlives_the_database_and_reads_back_after_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let rows: Vec<_> = (0..12)
+        .map(|index| kchess_core::puzzles::queries::DbPuzzle {
+            id: format!("set{index:02}"),
+            fen: START.into(),
+            moves: "e2e4 e7e5 g1f3".into(),
+            rating: 1500.,
+            plays: Some(10.),
+            themes: "fork".into(),
+            openings: String::new(),
+            game_id: String::new(),
+        })
+        .collect();
+    kchess_core::puzzles::write_database(dir.path(), &rows).unwrap();
+    let first = open(&dir, "http://127.0.0.1:9");
+    let query = json!({ "theme": "fork", "count": 10 });
+    let made = first
+        .call("puzzleSetMake", vec![json!("set-1"), query.clone()])
+        .await
+        .unwrap();
+    assert_eq!(made["puzzles"], 10);
+    let puzzles = first
+        .call("puzzleSetPuzzles", vec![json!("set-1")])
+        .await
+        .unwrap();
+    let answer = json!({ "set": "set-1", "round": 1, "place": 0, "solved": true, "ms": 900 });
+    for _ in 0..2 {
+        let set = first
+            .call("puzzleSetAnswer", vec![answer.clone()])
+            .await
+            .unwrap();
+        assert_eq!(set["rounds"][0]["answered"], 1, "sent again, counted once");
+    }
+    first.call("puzzleDbDelete", vec![]).await.unwrap();
+    assert!(
+        first
+            .call("puzzleSetMake", vec![json!("set-2"), query])
+            .await
+            .is_err()
+    );
+    first.close().await;
+    drop(first);
+    let second = open(&dir, "http://127.0.0.1:9");
+    let sets = second.call("puzzleSets", vec![]).await.unwrap();
+    assert_eq!(sets.as_array().map(Vec::len), Some(1));
+    assert_eq!(sets[0]["rounds"][0]["ms"], 900);
+    let kept = second
+        .call("puzzleSetPuzzles", vec![json!("set-1")])
+        .await
+        .unwrap();
+    assert_eq!(kept, puzzles);
+    second.close().await;
+}
+
 fn files(dir: &std::path::Path) -> std::collections::BTreeMap<std::path::PathBuf, Vec<u8>> {
     let mut found = std::collections::BTreeMap::new();
     for entry in std::fs::read_dir(dir).unwrap() {

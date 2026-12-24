@@ -124,6 +124,7 @@ view_preferences! {
     analysis_lichess_engine AnalysisLichessEngine: LichessEngineChoice =
         "kchess:analysis-lichess-engine";
     analysis_beside AnalysisBeside: bool = "kchess:analysis-beside";
+    analysis_panel_window AnalysisPanelWindow: WindowState = "kchess:analysis-panel-window";
     board_size BoardSize: f32 = "kchess:board-size";
 
     database Database: DatabasePreferences = "kchess:database";
@@ -178,6 +179,7 @@ view_preferences! {
     repertoire_opening RepertoireOpening: OpeningChoice = "kchess:repertoire-opening";
     repertoire_color RepertoireColor: ColorName = "kchess:repertoire-color";
     repertoire_chapter RepertoireChapter: RepertoireChapter = "kchess:repertoire-chapter";
+    repertoire_rating RepertoireRating: u32 = "kchess:repertoire-rating";
 }
 
 impl<'de> Deserialize<'de> for ViewPreferences {
@@ -233,6 +235,7 @@ union!(SettingsSection {
 union!(PuzzlesTab {
     Train = "train",
     Daily = "daily",
+    Sets = "sets",
     Rush = "rush",
     Stats = "stats",
     History = "history",

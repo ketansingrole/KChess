@@ -19,7 +19,11 @@ pub(crate) fn init(cx: &mut App) {
     cx.on_action(|_: &ReportProblem, cx| {
         cx.defer(|cx| {
             if let Some(window) = cx.active_window() {
-                window.update(cx, |_, window, cx| open(window, cx)).ok();
+                window
+                    .update(cx, |_, window, cx| {
+                        kchess_ui_app::main_window::in_main(window, cx, open)
+                    })
+                    .ok();
             }
         })
     });

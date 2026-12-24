@@ -274,6 +274,16 @@ practice-kchess-answers-with-moves-from-your = KChess आपकी स्टड�
 practice-how-replies-are-chosen = जवाब कैसे चुने जाते हैं
 practice-against-your-games = आपके गेम से मिलान
 practice-against-databases = डेटाबेस से मिलान
+practice-against-players-at-your-rating = अपनी रेटिंग के खिलाड़ियों से मिलान
+practice-check-against-players-at-your-rating = अपनी रेटिंग के खिलाड़ियों से जाँचें
+practice-players-rating = रेटिंग
+practice-share-play-it-here = { $share } यहाँ इसे खेलते हैं
+practice-comes-up-in = { $share } गेम में आती है
+practice-positions-looked-up = { $count ->
+    [one] { $count } स्थिति देखी गई
+   *[other] { $count } स्थितियाँ देखी गईं
+}
+practice-looking-up-what-players-rated = { $rating } रेटिंग वाले खिलाड़ी क्या खेलते हैं, देखा जा रहा है…
 practice-against = { $name } से मिलान
 
 ## Drill

@@ -18,7 +18,7 @@ use kchess_ui_app::log::ResultExt as _;
 use kchess_contracts::calls;
 use kchess_contracts::types::{AiKind, AiRequestFields, PuzzleOpening};
 use kchess_ui::{chart, dates, theme};
-use kchess_ui_app::prefs::{ViewPreference, ViewPreferences};
+use kchess_ui_app::prefs::ViewPreference;
 use kchess_ui_app::{accounts, core, loading, log, network, prefs, quit, settings, timer};
 use kchess_ui_board::{ai, board, game, puzzle_board, sound, widgets};
 use kchess_ui_data::{puzzle_db, rating_history};
@@ -58,7 +58,9 @@ mod panel;
 mod race;
 mod rush;
 pub(crate) use rush::RushAction;
+mod sets;
 mod stats;
+mod tab;
 mod themes;
 mod train;
 mod train_view;
@@ -69,56 +71,9 @@ use train::{Settle, train_theme};
 
 use crate::widgets::Pressable as _;
 use crate::widgets::{Choice, Pill, Tone};
-use kchess_ui_nav::page::{PageTab, TabInfo};
+use kchess_ui_nav::page::PageTab;
 
 pub use kchess_contracts::types::PuzzlesTab as Tab;
-
-impl PageTab<PuzzlesPage> for Tab {
-    const ALL: &'static [Tab] = Tab::ALL;
-    const KEPT: fn(&ViewPreferences) -> Option<Tab> = |prefs| prefs.puzzle_tab;
-    const KEEP: fn(Option<Tab>) -> ViewPreference = ViewPreference::PuzzleTab;
-
-    fn info(self) -> TabInfo {
-        let (label, title, icon, keywords) = match self {
-            Tab::Train => (
-                text::NAV_TRAIN,
-                text::puzzles::PUZZLE_TRAINING,
-                "puzzle",
-                "tactics solve themes motifs mate patterns",
-            ),
-            Tab::Daily => (
-                text::puzzles::DAILY,
-                text::puzzles::DAILY_PUZZLE,
-                "calendar-days",
-                "today",
-            ),
-            Tab::Rush => (
-                text::puzzles::STORM_STREAK_RUSH,
-                text::puzzles::PUZZLE_STORM_STREAK_AND_RUSH,
-                "zap",
-                "timed race survival",
-            ),
-            Tab::Stats => (
-                text::puzzles::LICHESS_STATS,
-                text::puzzles::PUZZLE_STATS,
-                "chart-column",
-                "rating progress",
-            ),
-            Tab::History => (
-                text::puzzles::PAST_PUZZLES,
-                text::puzzles::PAST_PUZZLES,
-                "history",
-                "solved attempts puzzle history",
-            ),
-        };
-        TabInfo {
-            label: label.as_str(),
-            title,
-            icon,
-            keywords,
-        }
-    }
-}
 
 const AUTO_NEXT_DELAY: Duration = Duration::from_millis(800);
 
@@ -207,6 +162,7 @@ pub struct PuzzlesPage {
     history: Option<Entity<history::PuzzleHistory>>,
     stats: Option<Entity<stats::PuzzleStats>>,
     rush: Option<Entity<rush::PuzzleRush>>,
+    sets: Option<Entity<sets::PuzzleSets>>,
     shown_tab: Option<Tab>,
     progress: PuzzleProgress,
     progress_reads: crate::loading::Epoch,
@@ -445,6 +401,7 @@ impl PuzzlesPage {
             history: None,
             stats: None,
             rush: None,
+            sets: None,
             shown_tab: None,
             progress: PuzzleProgress::default(),
             progress_reads: crate::loading::Epoch::default(),
@@ -550,6 +507,17 @@ impl PuzzlesPage {
         rush
     }
 
+    fn sets_view(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<sets::PuzzleSets> {
+        let themes = self.theme_list.clone();
+        self.sets
+            .get_or_insert_with(|| cx.new(|cx| sets::PuzzleSets::new(themes, window, cx)))
+            .clone()
+    }
+
     fn show_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.make_tab_view(window, cx);
         let tab = Tab::stored(cx);
@@ -567,7 +535,16 @@ impl PuzzlesPage {
                 let (account, accounts) = (self.account(cx), self.accounts(cx));
                 stats.update(cx, |stats, cx| stats.shown(account, accounts, window, cx));
             }
+            Tab::Sets => {
+                let sets = self.sets_view(window, cx);
+                sets.update(cx, |sets, cx| sets.shown(cx));
+            }
             Tab::Train | Tab::Daily => {}
+        }
+        if self.shown_tab == Some(Tab::Sets)
+            && let Some(sets) = &self.sets
+        {
+            sets.update(cx, |sets, cx| sets.leave(cx));
         }
         if self.shown_tab == Some(Tab::Rush)
             && let Some(rush) = &self.rush
@@ -591,6 +568,9 @@ impl PuzzlesPage {
             }
             Tab::Rush => {
                 self.rush_view(window, cx);
+            }
+            Tab::Sets => {
+                self.sets_view(window, cx);
             }
             Tab::Train => {}
         }
@@ -647,6 +627,10 @@ impl PuzzlesPage {
                 .as_ref()
                 .and_then(|daily| daily.read(cx).shown_board())
                 .map(|board| (board, false)),
+            Tab::Sets => self
+                .sets
+                .as_ref()
+                .and_then(|sets| sets.read(cx).shown_board()),
             Tab::Rush | Tab::Stats | Tab::History => None,
         }
     }
@@ -680,7 +664,10 @@ impl PuzzlesPage {
             Action::Hint => board.update(cx, |board, cx| board.hint(cx)),
             Action::Solution => board.update(cx, |board, cx| board.show_solution(cx)),
             Action::Flip => board.update(cx, |board, cx| board.flip(cx)),
-            Action::Next => self.next(cx),
+            Action::Next => match (Tab::stored(cx), &self.sets) {
+                (Tab::Sets, Some(sets)) => sets.update(cx, |sets, cx| sets.next(cx)),
+                _ => self.next(cx),
+            },
             Action::Analyse | Action::CopyFen | Action::Rush(_) => {}
         }
     }
@@ -790,6 +777,7 @@ impl Render for PuzzlesPage {
             Tab::History => Some(self.history.clone().map(AnyView::from)),
             Tab::Stats => Some(self.stats.clone().map(AnyView::from)),
             Tab::Rush => Some(self.rush.clone().map(AnyView::from)),
+            Tab::Sets => Some(self.sets.clone().map(AnyView::from)),
             Tab::Train => None,
         };
         let body = match made {
@@ -903,6 +891,17 @@ impl PageView for PuzzlesPage {
 
     fn shown(this: &Entity<Self>, _again: bool, window: &mut Window, cx: &mut App) {
         this.update(cx, |puzzles, cx| puzzles.shown(window, cx));
+    }
+
+    fn hidden(this: &Entity<Self>, _window: &mut Window, cx: &mut App) {
+        this.update(cx, |puzzles, cx| {
+            if puzzles.shown_tab == Some(Tab::Sets)
+                && let Some(sets) = &puzzles.sets
+            {
+                sets.update(cx, |sets, cx| sets.leave(cx));
+                puzzles.shown_tab = None;
+            }
+        });
     }
 
     fn location(&self, cx: &App) -> Option<SharedString> {

@@ -159,7 +159,7 @@ impl Render for StartupScreen {
             .size_full()
             .bg(theme.background)
             .text_color(theme.foreground)
-            .child(crate::launch::title_bar(cx))
+            .child(kchess_ui_nav::shell::title_bar(cx))
             .child(content)
     }
 }

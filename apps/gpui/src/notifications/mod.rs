@@ -583,7 +583,7 @@ fn in_app(link: &NotificationLink, title: &str, body: &str, cx: &mut App) {
     let NotificationLink::Watch { game } = link else {
         return crate::online::notice(cx, text);
     };
-    let Some(window) = cx.active_window().or_else(|| cx.windows().first().copied()) else {
+    let Some(window) = kchess_ui_app::main_window::active_or_main(cx) else {
         return;
     };
     let game = game.clone();

@@ -125,6 +125,7 @@ said! {
     const CHECK_INVALID_PUZZLE_REQUEST = "check-invalid-puzzle-request";
     const CHECK_INVALID_PUZZLE_RESULT = "check-invalid-puzzle-result";
     const CHECK_INVALID_PUZZLE_SETTING = "check-invalid-puzzle-setting";
+    const CHECK_INVALID_PUZZLE_SET = "check-invalid-puzzle-set";
     const CHECK_INVALID_PUZZLE_THEME = "check-invalid-puzzle-theme";
     const CHECK_INVALID_RATED_OPTION = "check-invalid-rated-option";
     const CHECK_INVALID_RATING = "check-invalid-rating";
@@ -794,6 +795,8 @@ said! {
     const THE_PROFILES_SIZE_COULD_NOT_BE_READ = "core-the-profiles-size-could-not-be-read";
     const THE_PUZZLE_DATABASE = "core-the-puzzle-database";
     const THE_PUZZLE_DATABASE_IS_ALREADY_DOWNLOADING = "core-the-puzzle-database-is-already-downloading";
+    const NO_DOWNLOADED_PUZZLES_MATCH = "core-no-downloaded-puzzles-match";
+    const THAT_PUZZLE_SET_IS_GONE = "core-that-puzzle-set-is-gone";
     const THE_PUZZLE_DATABASE_ISNT_DOWNLOADED_YET_DOWNLOAD = "core-the-puzzle-database-isnt-downloaded-yet-download";
     const THE_READ_STOPPED = "core-the-read-stopped";
     const THE_REPERTOIRE_CHECK_STOPPED = "core-the-repertoire-check-stopped";

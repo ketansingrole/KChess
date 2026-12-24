@@ -272,7 +272,7 @@ impl Repertoire {
                     .disabled(!self.has_misses(cx))
                     .on_click(cx.listener(|this, _, window, cx| this.clear_misses(window, cx))),
             )
-            .when(!drills_opening && (databases || yours), |actions| {
+            .when(!drills_opening, |actions| {
                 let page = cx.entity().downgrade();
                 let players = players.clone();
                 actions.child(
@@ -446,6 +446,16 @@ fn check_items(
                     }),
             )
         });
+    let page_for_ratings = page.clone();
+    let menu = menu.item(
+        PopupMenuItem::new(text::practice::AGAINST_PLAYERS_AT_YOUR_RATING)
+            .icon(icon("chart-column"))
+            .on_click(move |_, window, cx| {
+                page_for_ratings
+                    .update(cx, |this, cx| this.check_against_a_rating(window, cx))
+                    .ok();
+            }),
+    );
     players.iter().fold(menu, |menu, (database, name)| {
         let (page, database, name) = (page.clone(), database.clone(), name.clone());
         menu.item(
