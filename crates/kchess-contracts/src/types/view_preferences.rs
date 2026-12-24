@@ -179,6 +179,7 @@ view_preferences! {
     repertoire_opening RepertoireOpening: OpeningChoice = "kchess:repertoire-opening";
     repertoire_color RepertoireColor: ColorName = "kchess:repertoire-color";
     repertoire_chapter RepertoireChapter: RepertoireChapter = "kchess:repertoire-chapter";
+    repertoire_rating RepertoireRating: u32 = "kchess:repertoire-rating";
 }
 
 impl<'de> Deserialize<'de> for ViewPreferences {

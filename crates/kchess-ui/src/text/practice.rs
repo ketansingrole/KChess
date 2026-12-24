@@ -184,6 +184,9 @@ labels! {
     HOW_REPLIES_ARE_CHOSEN = "practice-how-replies-are-chosen";
     AGAINST_YOUR_GAMES = "practice-against-your-games";
     AGAINST_DATABASES = "practice-against-databases";
+    AGAINST_PLAYERS_AT_YOUR_RATING = "practice-against-players-at-your-rating";
+    CHECK_AGAINST_PLAYERS_AT_YOUR_RATING = "practice-check-against-players-at-your-rating";
+    PLAYERS_RATING = "practice-players-rating";
     DUE_LINES_REVIEWED = "practice-due-lines-reviewed";
     LINE_DUE_FOR_REVIEW = "practice-line-due-for-review";
     NEW_LINE = "practice-new-line";
@@ -325,6 +328,10 @@ messages! {
     fn due_again(due: Count) = "practice-due-again";
     fn moves_checked(count: Count) = "practice-moves-checked";
     fn to_look_at(count: Count) = "practice-to-look-at";
+    fn share_play_it_here(share: impl Argument) = "practice-share-play-it-here";
+    fn comes_up_in(share: impl Argument) = "practice-comes-up-in";
+    fn positions_looked_up(count: Count) = "practice-positions-looked-up";
+    fn looking_up_what_players_rated(rating: impl Argument) = "practice-looking-up-what-players-rated";
     fn left_it(count: Count) = "practice-left-it";
     fn moves_without_an_answer(count: Count) = "practice-moves-without-an-answer";
     fn game_positions(date: impl Argument, positions: Count) = "practice-game-positions";
