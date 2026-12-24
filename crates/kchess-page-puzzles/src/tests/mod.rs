@@ -12,6 +12,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 mod choices;
 mod rush;
+mod sets;
 mod train;
 
 use gpui_kit::Pixels;

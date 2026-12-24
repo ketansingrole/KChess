@@ -228,3 +228,32 @@ puzzles-replay-failed = Replay { $count ->
    *[other] { $count } failed puzzles
 }
 puzzles-puzzles-racing-now = { $puzzles } · racing now
+
+## Sets
+
+puzzles-sets = Sets
+puzzles-puzzle-sets = Puzzle sets
+puzzles-new-set = New set
+puzzles-set-theme = Theme
+puzzles-set-rating = Rating
+puzzles-number-of-puzzles = Number of puzzles
+puzzles-make-set = Make set
+puzzles-the-same-puzzles-every-round = The same puzzles every round: try to solve more of them, faster each time.
+puzzles-delete-set = Delete set
+puzzles-delete-this-puzzle-set = Delete this puzzle set?
+puzzles-its-puzzles-and-rounds = Its puzzles and rounds are deleted.
+puzzles-start-round = Start round { $round }
+puzzles-continue-round = Continue round { $round }
+puzzles-done-of = { $done } of { $total }
+puzzles-round = Round { $round }
+puzzles-below-rating = Below { $rating }
+puzzles-rating-and-up = { $rating } and up
+puzzles-any-rating = Any rating
+puzzles-round-complete = Round complete
+puzzles-stop-for-now = Stop for now
+puzzles-time-a-puzzle = { $time } a puzzle
+puzzles-faster-than-round = Faster than round { $round } by { $time }
+puzzles-more-solved = { $count ->
+    [one] { $count } more solved
+   *[other] { $count } more solved
+}

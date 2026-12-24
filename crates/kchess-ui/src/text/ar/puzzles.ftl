@@ -204,3 +204,36 @@ puzzles-replay-failed = إعادة { $count ->
    *[other] { $count } لغزاً فاشلاً
 }
 puzzles-puzzles-racing-now = { $puzzles } · السباق جارٍ
+
+## Sets
+
+puzzles-sets = مجموعات
+puzzles-puzzle-sets = مجموعات الألغاز
+puzzles-new-set = مجموعة جديدة
+puzzles-set-theme = الموضوع
+puzzles-set-rating = التصنيف
+puzzles-number-of-puzzles = عدد الألغاز
+puzzles-make-set = إنشاء المجموعة
+puzzles-the-same-puzzles-every-round = الألغاز نفسها في كل جولة: حاول أن تحل عددًا أكبر وأسرع في كل مرة.
+puzzles-delete-set = حذف المجموعة
+puzzles-delete-this-puzzle-set = حذف مجموعة الألغاز هذه؟
+puzzles-its-puzzles-and-rounds = ستُحذف ألغازها وجولاتها.
+puzzles-start-round = بدء الجولة { $round }
+puzzles-continue-round = متابعة الجولة { $round }
+puzzles-done-of = { $done } من { $total }
+puzzles-round = الجولة { $round }
+puzzles-below-rating = أقل من { $rating }
+puzzles-rating-and-up = { $rating } فأكثر
+puzzles-any-rating = أي تصنيف
+puzzles-round-complete = اكتملت الجولة
+puzzles-stop-for-now = التوقف الآن
+puzzles-time-a-puzzle = { $time } لكل لغز
+puzzles-faster-than-round = أسرع من الجولة { $round } بمقدار { $time }
+puzzles-more-solved = { $count ->
+    [zero] لا زيادة في الحلول
+    [one] حل واحد إضافي
+    [two] حلّان إضافيان
+    [few] { $count } حلول إضافية
+    [many] { $count } حلًا إضافيًا
+   *[other] { $count } حل إضافي
+}

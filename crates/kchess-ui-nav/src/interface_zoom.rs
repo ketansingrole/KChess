@@ -92,11 +92,12 @@ pub fn largest_fitting(width: f32, height: f32) -> u16 {
 }
 
 pub fn smallest_window(percent: u16) -> (f32, f32) {
+    at_percent(SMALLEST_WINDOW_AT_100, percent)
+}
+
+fn at_percent((width, height): (f32, f32), percent: u16) -> (f32, f32) {
     let factor = f32::from(percent) / 100.;
-    (
-        (SMALLEST_WINDOW_AT_100.0 * factor).round(),
-        (SMALLEST_WINDOW_AT_100.1 * factor).round(),
-    )
+    ((width * factor).round(), (height * factor).round())
 }
 
 #[doc(hidden)]
@@ -154,10 +155,21 @@ pub fn percent(window: &Window, cx: &App) -> u16 {
 }
 
 pub fn apply(window: &mut Window, cx: &App) {
+    apply_over(SMALLEST_WINDOW_AT_100, window, cx);
+}
+
+pub fn keep_up(smallest_at_100: (f32, f32), window: &mut Window, cx: &App) {
+    let wanted = f32::from(percent(window, cx)) / 100.;
+    if (wanted - window.zoom()).abs() > f32::EPSILON {
+        apply_over(smallest_at_100, window, cx);
+    }
+}
+
+pub fn apply_over(smallest_at_100: (f32, f32), window: &mut Window, cx: &App) {
     let percent = percent(window, cx);
     let factor = f32::from(percent) / 100.;
     window.set_zoom(factor);
-    hold_smallest_window(percent, window);
+    hold_smallest_window(at_percent(smallest_at_100, percent), window);
     #[cfg(target_os = "macos")]
     window.set_traffic_light_centre(traffic_lights(factor));
 }
@@ -167,8 +179,7 @@ fn traffic_lights(factor: f32) -> Point<Pixels> {
     point(px(TRAFFIC_LIGHT_X), TOPBAR_HEIGHT * factor / 2.)
 }
 
-fn hold_smallest_window(percent: u16, window: &mut Window) {
-    let (width, height) = smallest_window(percent);
+fn hold_smallest_window((width, height): (f32, f32), window: &mut Window) {
     let smallest = size(px(width), px(height));
     window.set_min_size(Some(smallest));
     let viewport = window.viewport_size();
@@ -186,7 +197,9 @@ fn hold_smallest_window(percent: u16, window: &mut Window) {
 
 pub fn choose(chosen: Setting, window: &mut Window, cx: &mut App) {
     kchess_ui_app::prefs::set(cx, chosen.preference());
-    apply(window, cx);
+    if !kchess_ui_app::main_window::beside_main(window.window_handle(), cx) {
+        apply(window, cx);
+    }
 }
 
 pub fn step_window(direction: i8, window: &mut Window, cx: &mut App) {

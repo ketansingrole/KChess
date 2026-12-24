@@ -242,6 +242,16 @@ practice-kchess-answers-with-moves-from-your = O KChess responde com lances do s
 practice-how-replies-are-chosen = Como as respostas são escolhidas
 practice-against-your-games = Contra suas partidas
 practice-against-databases = Contra bancos
+practice-against-players-at-your-rating = Contra jogadores do seu nível
+practice-check-against-players-at-your-rating = Conferir com jogadores do seu nível
+practice-players-rating = Rating
+practice-share-play-it-here = { $share } jogam isso aqui
+practice-comes-up-in = Aparece em { $share } das partidas
+practice-positions-looked-up = { $count ->
+    [one] { $count } posição consultada
+   *[other] { $count } posições consultadas
+}
+practice-looking-up-what-players-rated = Consultando o que jogam os jogadores de { $rating }…
 practice-against = Contra { $name }
 
 practice-only-the-named-line = Só a linha nomeada: { $message }

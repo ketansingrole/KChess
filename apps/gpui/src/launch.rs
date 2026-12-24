@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-use gpui_kit::component::{ActiveTheme as _, TitleBar, WindowControlLabels, v_flex};
+use gpui_kit::component::{ActiveTheme as _, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use kchess_contracts::Level;
@@ -12,7 +12,7 @@ use kchess_contracts::types::Appearance;
 use kchess_ui::direction::h_flex;
 use kchess_ui::space;
 use kchess_ui::theme::{DEFAULT_THEME, Palette, ThemeChoice};
-use kchess_ui_nav::shell::TOPBAR_HEIGHT;
+use kchess_ui_nav::shell::{TOPBAR_HEIGHT, title_bar};
 
 use crate::window_state::WindowState;
 
@@ -232,6 +232,7 @@ pub(crate) fn present<V: Render>(
     });
     crate::when_open(opening, cx, move |opened, cx| match opened {
         Ok((window, content)) => {
+            kchess_ui_app::main_window::set(window, cx);
             cx.default_global::<Launch>().window = Some((window, content.downgrade()));
             then(window, cx);
         }
@@ -330,19 +331,6 @@ fn keep(window: Option<WindowState>, cx: &mut App) {
         }
     })
     .detach();
-}
-
-pub(crate) fn title_bar(cx: &App) -> TitleBar {
-    TitleBar::new()
-        .h(TOPBAR_HEIGHT)
-        .bg(cx.theme().background)
-        .border_color(cx.theme().border)
-        .window_control_labels(WindowControlLabels {
-            minimize: text::app::MINIMIZE.text(),
-            maximize: text::app::MAXIMIZE.text(),
-            restore: text::app::RESTORE.text(),
-            close: text::app::CLOSE.text(),
-        })
 }
 
 struct Skeleton;

@@ -1,4 +1,5 @@
 use super::engine::prefs_lines;
+use super::panel_window::Fields;
 use super::{AnalysisPage, LinesChoice};
 use crate::board::{BoardEvent, ChessBoard};
 use crate::core::{AppCore, ClientEvent, CoreEvent};
@@ -8,11 +9,11 @@ use crate::quit::BoxedSave;
 use crate::reviews::ReviewHandle;
 use crate::settings::{SettingsChanged, SettingsHandle};
 use crate::studies::StudyHandle;
-use gpui_kit::component::input::{InputEvent, TextareaState};
+use gpui_kit::component::input::InputEvent;
 use gpui_kit::component::select::SelectEvent;
 use gpui_kit::*;
 use kchess_ui::text;
-use kchess_ui_explorer::{ExplorerEvent, PositionExplorer};
+use kchess_ui_explorer::ExplorerEvent;
 
 impl AnalysisPage {
     pub(super) fn persist_on_quit(cx: &mut Context<Self>) {
@@ -27,31 +28,44 @@ impl AnalysisPage {
         });
     }
 
-    pub(super) fn subscribe(
-        (explorer, notes_field, board, lines_choice): (
-            &Entity<PositionExplorer>,
-            &Entity<TextareaState>,
-            &Entity<ChessBoard>,
-            &Entity<LinesChoice>,
-        ),
-        typed: Subscription,
+    pub(super) fn subscribe_fields(
+        fields: &Fields,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<Subscription> {
-        let mut subscriptions = vec![
-            cx.subscribe(explorer, |this, _, event: &ExplorerEvent, cx| {
+        vec![
+            cx.subscribe(&fields.explorer, |this, _, event: &ExplorerEvent, cx| {
                 let ExplorerEvent::Play(uci) = event;
                 this.play(uci, cx);
             }),
-            cx.subscribe(notes_field, |this, _, event: &InputEvent, cx| match event {
-                InputEvent::Change => this.write_comment(cx),
-                InputEvent::Focus => this.notes.editing = true,
-                InputEvent::Blur => {
-                    this.notes.editing = false;
-                    cx.notify();
-                }
-                _ => {}
-            }),
+            cx.subscribe(
+                &fields.notes,
+                |this, _, event: &InputEvent, cx| match event {
+                    InputEvent::Change => this.write_comment(cx),
+                    InputEvent::Focus => this.notes.editing = true,
+                    InputEvent::Blur => {
+                        this.notes.editing = false;
+                        cx.notify();
+                    }
+                    _ => {}
+                },
+            ),
+            cx.subscribe_in(
+                &fields.lines,
+                window,
+                |this, state, _: &SelectEvent<Vec<SharedString>>, window, cx| {
+                    this.lines_chosen(state, window, cx)
+                },
+            ),
+        ]
+    }
+
+    pub(super) fn subscribe(
+        board: &Entity<ChessBoard>,
+        typed: Subscription,
+        cx: &mut Context<Self>,
+    ) -> Vec<Subscription> {
+        let mut subscriptions = vec![
             cx.subscribe(board, |this, _, event: &BoardEvent, cx| match event {
                 BoardEvent::Move(uci) => {
                     this.play(uci, cx);
@@ -65,13 +79,6 @@ impl AnalysisPage {
             ),
             cx.observe(&crate::voice::handle(cx), |_, _, cx| cx.notify()),
             typed,
-            cx.subscribe_in(
-                lines_choice,
-                window,
-                |this, state, _: &SelectEvent<Vec<SharedString>>, window, cx| {
-                    this.lines_chosen(state, window, cx)
-                },
-            ),
         ];
         subscriptions.extend(Self::follow_app(cx));
         subscriptions

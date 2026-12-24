@@ -143,6 +143,15 @@ pub fn rating_series<'a>(games: impl IntoIterator<Item = RatedGame<'a>>) -> Vec<
         .collect()
 }
 
+pub fn latest_game_rating(series: &[RatingSeries]) -> Option<i64> {
+    series
+        .iter()
+        .filter(|series| matches!(series.key().as_str(), "blitz" | "rapid" | "classical"))
+        .filter_map(|series| series.points.iter().max())
+        .max()
+        .map(|[.., rating]| *rating)
+}
+
 pub fn merge_rating_series(
     official: &[RatingSeries],
     from_games: &[RatingSeries],
@@ -206,6 +215,22 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn the_latest_rating_is_of_games_played_at_a_steady_pace() {
+        let series = |name: &str, points: Vec<[i64; 4]>| RatingSeries {
+            name: name.into(),
+            points,
+        };
+        let played = [
+            series("Blitz", vec![[2026, 0, 1, 1500], [2026, 3, 1, 1550]]),
+            series("Rapid", vec![[2026, 2, 1, 1700]]),
+            series("Bullet", vec![[2026, 5, 1, 1200]]),
+            series("Puzzles", vec![[2026, 6, 1, 2300]]),
+        ];
+        assert_eq!(latest_game_rating(&played), Some(1550));
+        assert_eq!(latest_game_rating(&played[2..]), None);
     }
 
     #[test]
