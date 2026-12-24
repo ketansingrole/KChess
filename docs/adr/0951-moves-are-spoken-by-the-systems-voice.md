@@ -14,7 +14,7 @@ KChess would say, so a spoken "knight F 3" could be played as the player's own m
   runs every other, and answers `voiceSpeak` with the recording. The app's sound thread plays it, so the volume setting applies, a word can be cut off, and KChess knows when
   it ends. Linux without `espeak-ng` falls back to `spd-say`, which plays its own sound at the
   system's volume. It waits for ever when the service has no sound device, so every speech program is
-  stopped after ten seconds. Holding the key to talk cannot cut `spd-say` off.
+  stopped in the end: after ten seconds on Linux, 46 on a Mac. Holding the key to talk cannot cut `spd-say` off.
 - **The microphone is deaf while KChess speaks**, and for a quarter of a second after, for the
   room's echo. What was half heard before is dropped. Holding the key to talk silences KChess
   instead.
@@ -31,15 +31,21 @@ KChess would say, so a spoken "knight F 3" could be played as the player's own m
 Every move sound says who made the move (`By`). A new way to play a move goes through
 `sound::move_sound`, and a new ending through `sound::end_sound`, to be spoken.
 
-`say` is slow on a loaded Mac: 2 to 3 seconds for a move with a CI runner to itself, 4 to 9 with
-its processors taken, always ending with a whole recording. The test that hears the system's voice
-therefore runs alone (`.config/nextest.toml`), under the same ten seconds a player gets.
+`say` is slow on a loaded Mac: 2 to 3 seconds for a move with a CI runner to itself, 4 to 9 with its
+processors taken, always ending with a whole recording. Its first use is slower still, while the Mac
+loads the voice: 6 to 8 seconds on an idle runner, and 9, 17 and 23 on three busy ones (2026-12-24).
+A limit of ten seconds stopped it there, so the first move went unsaid. A Mac's limit is therefore
+46 seconds, twice the slowest measured: a new move already drops the one still being made, so the
+wait holds nothing up. A program stopped is told from one that failed, since only `say` refusing a
+voice means that the voice is not installed. The test that hears the system's voice runs alone
+(`.config/nextest.toml`).
 
 ## Where
 - `crates/kchess-domain/src/aloud.rs`: `said_move`
 - `crates/kchess-ui-audio/src/speech.rs`: `Speech`, `By`, `ROOM_ECHO`
 - `crates/kchess-core-voice/src/voice/speech.rs`: `speak`
-- `crates/kchess-core-voice/src/voice/speech/program.rs`: `LONGEST`
+- `crates/kchess-core-voice/src/voice/speech/program.rs`: `Ran`
+- `crates/kchess-core-voice/src/voice/speech/macos.rs`, `crates/kchess-core-voice/src/voice/speech/linux.rs`: `LONGEST`
 - `crates/kchess-ui-audio/src/sound/speaking.rs`: `Speaking`, `Playing`
 - `crates/kchess-ui-audio/src/voice/mod.rs`: `Voice::mute`
 - `crates/kchess-page-settings/src/speech.rs`
