@@ -5,14 +5,20 @@ use kchess_contracts::voice::Speech;
 use tokio::process::Command;
 
 use super::Manner;
-use super::program::record;
+use super::program::{Ran, record};
 
 pub(super) async fn speak(words: &str, manner: Manner) -> Speech {
     let voice = (!manner.systems_language).then(|| voice_of(manner.language));
     match record(|recording| say(words, manner.rate, voice, recording)).await {
         Ok(speech) => speech,
-        Err(_) if voice.is_some() => Speech::NoVoice,
-        Err(_) => Speech::Failed,
+        Err(ran) => unspoken(ran, voice),
+    }
+}
+
+fn unspoken(ran: Ran, voice: Option<&str>) -> Speech {
+    match ran {
+        Ran::Badly if voice.is_some() => Speech::NoVoice,
+        _ => Speech::Failed,
     }
 }
 
@@ -45,4 +51,16 @@ fn say(words: &str, rate: SpeechRate, voice: Option<&str>, recording: &Path) -> 
         .arg(recording)
         .arg(words);
     command
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_refused_voice_is_a_missing_one() {
+        assert_eq!(unspoken(Ran::Badly, Some("Anna")), Speech::NoVoice);
+        assert_eq!(unspoken(Ran::Stopped, Some("Anna")), Speech::Failed);
+        assert_eq!(unspoken(Ran::Badly, None), Speech::Failed);
+    }
 }

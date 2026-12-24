@@ -32,8 +32,13 @@ Every move sound says who made the move (`By`). A new way to play a move goes th
 `sound::move_sound`, and a new ending through `sound::end_sound`, to be spoken.
 
 `say` is slow on a loaded Mac: 2 to 3 seconds for a move with a CI runner to itself, 4 to 9 with
-its processors taken, always ending with a whole recording. The test that hears the system's voice
-therefore runs alone (`.config/nextest.toml`), under the same ten seconds a player gets.
+its processors taken, always ending with a whole recording. Its first use is slower still, while the
+Mac loads the voice: 6 to 8 seconds on an idle runner, and 9, 17 and 23 on three busy ones
+(2026-12-24). A limit of ten seconds stopped it there, so the first move went unsaid. A voice program
+is therefore stopped only after 46 seconds, twice the slowest measured, when it hangs: a new move
+already drops the one still being made, so the wait holds nothing up. One that is stopped is told
+from one that fails, since only `say` refusing a voice means that the voice is not installed. The
+test that hears the system's voice runs alone (`.config/nextest.toml`).
 
 ## Where
 - `crates/kchess-domain/src/aloud.rs`: `said_move`
@@ -44,3 +49,5 @@ therefore runs alone (`.config/nextest.toml`), under the same ten seconds a play
 - `crates/kchess-ui-audio/src/voice/mod.rs`: `Voice::mute`
 - `crates/kchess-page-settings/src/speech.rs`
 - `.config/nextest.toml`: `the_systems_voice_speaks_and_slower_takes_longer`
+- `crates/kchess-core-voice/src/voice/speech/program.rs`: `LONGEST`, `Ran`
+- `crates/kchess-core-voice/src/voice/speech/macos.rs`: `unspoken`

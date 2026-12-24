@@ -16,7 +16,7 @@ pub(super) async fn speak(words: &str, manner: Manner) -> Speech {
     match run(&mut speech_service(words, manner)).await {
         Ran::Well => Speech::Spoken,
         Ran::Missing => Speech::NoVoice,
-        Ran::Badly => Speech::Failed,
+        Ran::Badly | Ran::Stopped => Speech::Failed,
     }
 }
 

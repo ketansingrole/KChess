@@ -5,7 +5,8 @@ use std::time::Duration;
 use kchess_contracts::voice::Speech;
 use tokio::process::Command;
 
-const LONGEST: Duration = Duration::from_secs(10);
+const SLOWEST_FIRST_USE_MEASURED: Duration = Duration::from_secs(23);
+const LONGEST: Duration = SLOWEST_FIRST_USE_MEASURED.saturating_mul(2);
 const WAV_HEADER_BYTES: usize = 44;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -13,6 +14,7 @@ pub(super) enum Ran {
     Well,
     Badly,
     Missing,
+    Stopped,
 }
 
 pub(super) async fn run(command: &mut Command) -> Ran {
@@ -32,7 +34,8 @@ async fn run_for(command: &mut Command, longest: Duration) -> Ran {
     };
     match tokio::time::timeout(longest, child.wait()).await {
         Ok(Ok(status)) if status.success() => Ran::Well,
-        _ => Ran::Badly,
+        Ok(_) => Ran::Badly,
+        Err(_) => Ran::Stopped,
     }
 }
 
@@ -58,7 +61,15 @@ mod tests {
         let mut hanging = Command::new("sleep");
         let ran = run_for(hanging.arg("30"), Duration::from_millis(50));
         let ended = tokio::time::timeout(Duration::from_secs(20), ran).await;
-        assert_eq!(ended, Ok(Ran::Badly));
+        assert_eq!(ended, Ok(Ran::Stopped));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_voice_still_loading_on_its_first_use_is_waited_for() {
+        let begun = tokio::time::Instant::now();
+        let ran = run(Command::new("sleep").arg("30")).await;
+        assert_eq!(ran, Ran::Stopped);
+        assert!(begun.elapsed() > SLOWEST_FIRST_USE_MEASURED);
     }
 
     #[tokio::test]
