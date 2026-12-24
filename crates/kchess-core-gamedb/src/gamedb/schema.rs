@@ -2,7 +2,7 @@ use std::path::Path;
 
 use rusqlite::{Connection, OpenFlags, OptionalExtension as _};
 
-use super::{deep, interest};
+use super::{deep, interest, lone};
 use crate::store::sql::{self, Sql as _};
 use kchess_contracts::error::{CoreError, Result};
 use kchess_contracts::types::{DatabaseInfo, DatabaseSource, PlayerGames};
@@ -115,6 +115,7 @@ const MIGRATIONS: &[&str] = &[
      CREATE TRIGGER interest_of_a_deleted_game AFTER DELETE ON games
        BEGIN DELETE FROM interest WHERE game = old.id; END;
      ALTER TABLE meta ADD COLUMN interest_built INTEGER NOT NULL DEFAULT 0;",
+    "CREATE TABLE lone_games (bucket INTEGER PRIMARY KEY, entries BLOB NOT NULL);",
 ];
 
 pub(crate) const INDEXES: &str = "
@@ -161,7 +162,10 @@ pub fn upgrade(path: &Path) -> Result<()> {
         path,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )?;
-    if sql::schema_version(&db)? < MIGRATIONS.len() || !deep::built(&db)? || !interest::built(&db)?
+    if sql::schema_version(&db)? < MIGRATIONS.len()
+        || !deep::built(&db)?
+        || !lone::packed(&db)?
+        || !interest::built(&db)?
     {
         drop(db);
         open_write(path)?;
@@ -177,6 +181,7 @@ pub(crate) fn open_write(path: &Path) -> Result<Connection> {
     db.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;")
         .sql()?;
     migrate(&db)?;
+    lone::pack(&db)?;
     deep::ensure(&db, path)?;
     interest::ensure(&db)?;
     Ok(db)
@@ -354,6 +359,7 @@ mod tests {
         0x9777480882d2892a,
         0xe4516956e687eeec,
         0x381148de648548da,
+        0x7af18f39b1d49efd,
     ];
 
     #[test]

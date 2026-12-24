@@ -31,6 +31,10 @@ KChess would say, so a spoken "knight F 3" could be played as the player's own m
 Every move sound says who made the move (`By`). A new way to play a move goes through
 `sound::move_sound`, and a new ending through `sound::end_sound`, to be spoken.
 
+`say` is slow on a loaded Mac: 2 to 3 seconds for a move with a CI runner to itself, 4 to 9 with
+its processors taken, always ending with a whole recording. The test that hears the system's voice
+therefore runs alone (`.config/nextest.toml`), under the same ten seconds a player gets.
+
 ## Where
 - `crates/kchess-domain/src/aloud.rs`: `said_move`
 - `crates/kchess-ui-audio/src/speech.rs`: `Speech`, `By`, `ROOM_ECHO`
@@ -39,3 +43,4 @@ Every move sound says who made the move (`By`). A new way to play a move goes th
 - `crates/kchess-ui-audio/src/sound/speaking.rs`: `Speaking`, `Playing`
 - `crates/kchess-ui-audio/src/voice/mod.rs`: `Voice::mute`
 - `crates/kchess-page-settings/src/speech.rs`
+- `.config/nextest.toml`: `the_systems_voice_speaks_and_slower_takes_longer`

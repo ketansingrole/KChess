@@ -1,9 +1,12 @@
 use crate::{Icon, IconName, Sizable, Size};
 use gpui::{
-    Animation, AnimationExt as _, App, Hsla, IntoElement, ParentElement, RenderOnce, Styled as _,
-    Transformation, Window, div, ease_in_out, percentage, prelude::FluentBuilder as _,
+    App, Easing, Hsla, IntoElement, ParentElement, RenderOnce, Styled as _, TimedTransformation,
+    Transformation, Window, div, prelude::FluentBuilder as _,
 };
 use std::time::Duration;
+
+/// KChess patch: as smooth as a small icon needs, on a display of any rate.
+const MAX_FPS: f32 = 20.;
 
 /// A cycling loading spinner.
 #[derive(IntoElement)]
@@ -11,7 +14,7 @@ pub struct Spinner {
     size: Size,
     icon: Icon,
     speed: Duration,
-    easing: Box<dyn Fn(f32) -> f32>,
+    easing: Easing,
     color: Option<Hsla>,
 }
 
@@ -21,7 +24,7 @@ impl Spinner {
         Self {
             size: Size::Medium,
             speed: Duration::from_secs_f64(0.8),
-            easing: Box::new(ease_in_out),
+            easing: Easing::EaseInOut,
             icon: Icon::new(IconName::Loader),
             color: None,
         }
@@ -44,8 +47,8 @@ impl Spinner {
     }
 
     /// Set the easing function.
-    pub fn ease(mut self, easing: impl Fn(f32) -> f32 + 'static) -> Self {
-        self.easing = Box::new(easing);
+    pub fn ease(mut self, easing: Easing) -> Self {
+        self.easing = easing;
         self
     }
 }
@@ -64,14 +67,12 @@ impl RenderOnce for Spinner {
                 self.icon
                     .with_size(self.size)
                     .when_some(self.color, |this, color| this.text_color(color))
-                    .with_animation(
-                        "circle",
-                        Animation::new(self.speed).repeat().with_easing(self.easing),
-                        |this, delta| {
-                            // Easing may overshoot `0..=1`; `percentage`
-                            // accepts a fraction of one turn only.
-                            this.transform(Transformation::rotate(percentage(delta.clamp(0., 1.))))
-                        },
+                    // KChess patch: turned by the window as it presents, where an animation drew
+                    // the view around the spinner again for every frame.
+                    .timed_transform(
+                        TimedTransformation::rotation(self.speed, Transformation::default())
+                            .with_easing(self.easing)
+                            .with_max_fps(MAX_FPS),
                     ),
             )
             .into_element()
@@ -103,37 +104,5 @@ mod tests {
                 .unwrap(),
             0
         );
-    }
-
-    /// A back easing leaves `0..=1` near its end. A rotation is periodic, but
-    /// `percentage` only accepts a fraction of one turn, so an overshooting
-    /// easing must stay inside that range instead of tripping its assertion.
-    #[gpui::test]
-    fn an_overshooting_easing_stays_within_one_turn(cx: &mut TestAppContext) {
-        use gpui::Context;
-
-        fn ease_out_back(t: f32) -> f32 {
-            const C1: f32 = 1.70158;
-            const C3: f32 = C1 + 1.;
-            1. + C3 * (t - 1.).powi(3) + C1 * (t - 1.).powi(2)
-        }
-
-        struct OvershootHost;
-
-        impl Render for OvershootHost {
-            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-                Spinner::new().ease(ease_out_back)
-            }
-        }
-
-        let (_, cx) = cx.add_window_view(|_, _| OvershootHost);
-        cx.update(|window, cx| {
-            window.draw(cx).clear(cx);
-        });
-        // Halfway through the 0.8 s cycle the back curve is past 1.
-        cx.executor().advance_clock(Duration::from_millis(400));
-        cx.update(|window, cx| {
-            window.draw(cx).clear(cx);
-        });
     }
 }
