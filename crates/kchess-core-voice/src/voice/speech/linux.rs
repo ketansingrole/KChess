@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::time::Duration;
 
 use kchess_contracts::types::{SpeechLanguage, SpeechRate};
 use kchess_contracts::voice::Speech;
@@ -7,13 +8,15 @@ use tokio::process::Command;
 use super::Manner;
 use super::program::{Ran, record, run};
 
+const LONGEST: Duration = Duration::from_secs(10);
+
 pub(super) async fn speak(words: &str, manner: Manner) -> Speech {
-    match record(|recording| espeak(words, manner, recording)).await {
+    match record(|recording| espeak(words, manner, recording), LONGEST).await {
         Ok(speech) => return speech,
         Err(Ran::Missing) => {}
         Err(_) => return Speech::Failed,
     }
-    match run(&mut speech_service(words, manner)).await {
+    match run(&mut speech_service(words, manner), LONGEST).await {
         Ran::Well => Speech::Spoken,
         Ran::Missing => Speech::NoVoice,
         Ran::Badly | Ran::Stopped => Speech::Failed,

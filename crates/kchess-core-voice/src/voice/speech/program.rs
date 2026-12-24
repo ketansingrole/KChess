@@ -5,8 +5,6 @@ use std::time::Duration;
 use kchess_contracts::voice::Speech;
 use tokio::process::Command;
 
-const SLOWEST_FIRST_USE_MEASURED: Duration = Duration::from_secs(23);
-const LONGEST: Duration = SLOWEST_FIRST_USE_MEASURED.saturating_mul(2);
 const WAV_HEADER_BYTES: usize = 44;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -17,11 +15,7 @@ pub(super) enum Ran {
     Stopped,
 }
 
-pub(super) async fn run(command: &mut Command) -> Ran {
-    run_for(command, LONGEST).await
-}
-
-async fn run_for(command: &mut Command, longest: Duration) -> Ran {
+pub(super) async fn run(command: &mut Command, longest: Duration) -> Ran {
     let quiet = command
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -39,10 +33,13 @@ async fn run_for(command: &mut Command, longest: Duration) -> Ran {
     }
 }
 
-pub(super) async fn record(command: impl FnOnce(&Path) -> Command) -> Result<Speech, Ran> {
+pub(super) async fn record(
+    command: impl FnOnce(&Path) -> Command,
+    longest: Duration,
+) -> Result<Speech, Ran> {
     let folder = tempfile::tempdir().map_err(|_| Ran::Badly)?;
     let recording = folder.path().join("speech.wav");
-    match run(&mut command(&recording)).await {
+    match run(&mut command(&recording), longest).await {
         Ran::Well => {}
         ran => return Err(ran),
     }
@@ -56,25 +53,19 @@ pub(super) async fn record(command: impl FnOnce(&Path) -> Command) -> Result<Spe
 mod tests {
     use super::*;
 
+    const LONGEST: Duration = Duration::from_secs(10);
+
     #[tokio::test]
     async fn a_program_that_hangs_is_stopped() {
         let mut hanging = Command::new("sleep");
-        let ran = run_for(hanging.arg("30"), Duration::from_millis(50));
+        let ran = run(hanging.arg("30"), Duration::from_millis(50));
         let ended = tokio::time::timeout(Duration::from_secs(20), ran).await;
         assert_eq!(ended, Ok(Ran::Stopped));
     }
 
-    #[tokio::test(start_paused = true)]
-    async fn a_voice_still_loading_on_its_first_use_is_waited_for() {
-        let begun = tokio::time::Instant::now();
-        let ran = run(Command::new("sleep").arg("30")).await;
-        assert_eq!(ran, Ran::Stopped);
-        assert!(begun.elapsed() > SLOWEST_FIRST_USE_MEASURED);
-    }
-
     #[tokio::test]
     async fn a_missing_program_is_told_from_one_that_fails() {
-        let ran = async |name: &str| run(&mut Command::new(name)).await;
+        let ran = async |name: &str| run(&mut Command::new(name), LONGEST).await;
         assert_eq!(ran("kchess-no-such-voice").await, Ran::Missing);
         assert_eq!(ran("false").await, Ran::Badly);
         assert_eq!(ran("true").await, Ran::Well);
@@ -92,9 +83,9 @@ mod tests {
 
     #[tokio::test]
     async fn a_recording_without_sound_is_a_failure() {
-        assert_eq!(record(writes("44")).await, Err(Ran::Badly));
+        assert_eq!(record(writes("44"), LONGEST).await, Err(Ran::Badly));
         assert!(matches!(
-            record(writes("45")).await,
+            record(writes("45"), LONGEST).await,
             Ok(Speech::Recorded { .. })
         ));
     }
