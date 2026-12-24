@@ -259,7 +259,7 @@ impl RatingCheck {
         let rating = self.rating.filter(|_| !self.finished)?;
         Some(
             widgets::loading(
-                text::practice::looking_up_what_players_rated(&rating.to_string()),
+                text::practice::looking_up_what_players_rated(rating.to_string()),
                 palette,
             )
             .into_any_element(),
@@ -270,8 +270,8 @@ impl RatingCheck {
         let step = self.steps[hole.place].clone();
         let uci = hole.reply.uci.clone();
         let reason = [
-            text::practice::comes_up_in(&percent(hole.reached)),
-            text::practice::share_play_it_here(&percent(hole.share)),
+            text::practice::comes_up_in(percent(hole.reached)),
+            text::practice::share_play_it_here(percent(hole.share)),
         ]
         .join(" · ");
         let row = line_row(

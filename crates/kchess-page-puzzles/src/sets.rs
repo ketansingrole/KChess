@@ -44,8 +44,8 @@ const LONGEST: Duration = Duration::from_secs(10 * 60);
 fn rating_label(range: (Option<u32>, Option<u32>)) -> String {
     match range {
         (None, None) => text::puzzles::ANY_RATING.to_string(),
-        (None, Some(max)) => text::puzzles::below_rating(&(max + 1).to_string()),
-        (Some(min), None) => text::puzzles::rating_and_up(&min.to_string()),
+        (None, Some(max)) => text::puzzles::below_rating((max + 1).to_string()),
+        (Some(min), None) => text::puzzles::rating_and_up(min.to_string()),
         (Some(min), Some(max)) => format!("{min}–{max}"),
     }
 }
@@ -646,7 +646,7 @@ impl PuzzleSets {
         let panel = if self.finished(playing) {
             self.with_result(panel, playing, cx, palette)
         } else {
-            let place = text::puzzles::done_of(&round.answered.to_string(), &total.to_string());
+            let place = text::puzzles::done_of(round.answered.to_string(), total.to_string());
             let next: Option<super::panel::NextPuzzle> =
                 (!matches!(playing.answer, Answer::Awaited)).then(|| {
                     let page = cx.entity().downgrade();
@@ -660,7 +660,7 @@ impl PuzzleSets {
                         .justify_between()
                         .text_size(font::BODY)
                         .text_color(palette.text_muted)
-                        .child(text::puzzles::round(&playing.round.to_string()))
+                        .child(text::puzzles::round(playing.round.to_string()))
                         .child(
                             div()
                                 .id("sets-place")
@@ -744,7 +744,7 @@ impl PuzzleSets {
                         Button::new("sets-again")
                             .primary()
                             .icon(icon("repeat"))
-                            .label(text::puzzles::start_round(&(playing.round + 1).to_string()))
+                            .label(text::puzzles::start_round((playing.round + 1).to_string()))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.play(again.clone(), cx);
                             })),
@@ -768,8 +768,8 @@ fn compared(set: &PuzzleSet, round: u32) -> Option<String> {
             .then(|| text::puzzles::more_solved(text::Count::from(now.solved - before.solved))),
         (faster >= 1000).then(|| {
             text::puzzles::faster_than_round(
-                &(round - 1).to_string(),
-                &format_run_clock(faster as f64),
+                (round - 1).to_string(),
+                format_run_clock(faster as f64),
             )
         }),
     ]
@@ -783,12 +783,12 @@ fn round_summary(round: &PuzzleSetRound, puzzles: u32) -> String {
     let each = round.ms as f64 / f64::from(round.answered.max(1));
     [
         (round.answered < puzzles)
-            .then(|| text::puzzles::done_of(&round.answered.to_string(), &puzzles.to_string())),
+            .then(|| text::puzzles::done_of(round.answered.to_string(), puzzles.to_string())),
         Some(widgets::format_percent(
             f64::from(round.solved) * 100. / f64::from(round.answered.max(1)),
         )),
         Some(format_run_clock(round.ms as f64)),
-        Some(text::puzzles::time_a_puzzle(&format_run_clock(each))),
+        Some(text::puzzles::time_a_puzzle(format_run_clock(each))),
     ]
     .into_iter()
     .flatten()
@@ -808,7 +808,7 @@ fn rounds_table(set: &PuzzleSet, palette: &Palette) -> Option<Div> {
                 .when(index > 0, |row| {
                     row.border_t_1().border_color(palette.border)
                 })
-                .child(text::puzzles::round(&(index + 1).to_string()))
+                .child(text::puzzles::round((index + 1).to_string()))
                 .child(
                     div()
                         .text_color(palette.text_muted)

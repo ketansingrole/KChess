@@ -274,6 +274,24 @@ fn bind_keys(cx: &mut App) {
     ]);
 }
 
+fn close_active_window(cx: &mut App) {
+    let Some(window) = cx.active_window() else {
+        return;
+    };
+    if kchess_ui_app::main_window::beside_main(window, cx) {
+        window
+            .update(cx, |_, window, _| window.remove_window())
+            .ok();
+        return;
+    }
+    let closed_settings = window
+        .update(cx, |_, window, cx| crate::shell::close_settings(window, cx))
+        .unwrap_or(false);
+    if !closed_settings {
+        close_window(window, cx);
+    }
+}
+
 fn handle_actions(cx: &mut App) {
     cx.on_action(|_: &ShowShortcuts, cx| on_main_window(cx, crate::shortcuts::open));
     cx.on_action(|_: &ShowWhatsNew, cx| on_main_window(cx, crate::whats_new::open));
@@ -354,25 +372,7 @@ fn handle_actions(cx: &mut App) {
         cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
         cx.on_action(|_: &ShowAll, cx| cx.unhide_other_apps());
     }
-    cx.on_action(|_: &CloseWindow, cx| {
-        cx.defer(|cx| {
-            let Some(window) = cx.active_window() else {
-                return;
-            };
-            if kchess_ui_app::main_window::beside_main(window, cx) {
-                window
-                    .update(cx, |_, window, _| window.remove_window())
-                    .ok();
-                return;
-            }
-            let closed_settings = window
-                .update(cx, |_, window, cx| crate::shell::close_settings(window, cx))
-                .unwrap_or(false);
-            if !closed_settings {
-                close_window(window, cx);
-            }
-        })
-    });
+    cx.on_action(|_: &CloseWindow, cx| cx.defer(close_active_window));
     cx.on_action(|_: &Minimize, cx| on_window(cx, |window, _| window.minimize_window()));
     cx.on_action(|_: &Zoom, cx| on_window(cx, |window, _| window.zoom_window()));
     cx.on_action(|_: &ToggleFullScreen, cx| on_window(cx, |window, _| window.toggle_fullscreen()));

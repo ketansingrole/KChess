@@ -118,18 +118,13 @@ impl Render for LocalPage {
             }));
         let board_column = surface::wheel(board_column, cx);
 
-        let panel = self.board_panel(board_size, frontend.zen_mode, window, cx);
+        let panel = self
+            .board_panel(board_size, frontend.zen_mode, window, cx)
+            .into_any_element();
         let tabs = mode_tabs(Mode::Board, &palette, cx).into_any_element();
         let page = self
             .layout
-            .render_under(
-                "local-page",
-                tabs,
-                board_column,
-                Some(panel.into_any_element()),
-                window,
-                cx,
-            )
+            .render_under("local-page", tabs, board_column, Some(panel), window, cx)
             .on_action(
                 cx.listener(|this, _: &Undo, window, cx| this.act(Action::TakeBack, window, cx)),
             )
