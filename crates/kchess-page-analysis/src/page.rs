@@ -45,10 +45,16 @@ impl PageAction for Action {
                 "import",
                 "paste pgn fen link",
             ),
-            Action::MovePanel(out) => ActionInfo::new(
+            Action::MovePanel(true) => ActionInfo::new(
                 "analysis:move-panel",
-                panel_window::label(out),
-                panel_window::glyph(out),
+                panel_window::label(true),
+                "panel-right",
+                "detach second screen monitor",
+            ),
+            Action::MovePanel(false) => ActionInfo::new(
+                "analysis:move-panel",
+                panel_window::label(false),
+                "external-link",
                 "detach second screen monitor",
             ),
             Action::Study(action, cloud) => study_info(action, cloud),
