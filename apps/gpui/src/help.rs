@@ -235,7 +235,9 @@ pub(crate) fn init(cx: &mut App) {
                         let shown = crate::shell::current_page(cx)
                             .and_then(article_for)
                             .map(|article| article.key);
-                        open(shown, window, cx)
+                        kchess_ui_app::main_window::in_main(window, cx, move |window, cx| {
+                            open(shown, window, cx)
+                        })
                     })
                     .ok();
             }

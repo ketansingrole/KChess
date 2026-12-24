@@ -271,6 +271,16 @@ practice-kchess-answers-with-moves-from-your = KChess answers with moves from yo
 practice-how-replies-are-chosen = How replies are chosen
 practice-against-your-games = Against your games
 practice-against-databases = Against databases
+practice-against-players-at-your-rating = Against players at your rating
+practice-check-against-players-at-your-rating = Check against players at your rating
+practice-players-rating = Rating
+practice-share-play-it-here = { $share } play it here
+practice-comes-up-in = Comes up in { $share } of games
+practice-positions-looked-up = { $count ->
+    [one] { $count } position looked up
+   *[other] { $count } positions looked up
+}
+practice-looking-up-what-players-rated = Looking up what players rated { $rating } play…
 practice-against = Against { $name }
 
 ## Drill

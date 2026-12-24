@@ -333,7 +333,7 @@ pub(crate) fn in_window(cx: &mut App, work: impl FnOnce(&mut Window, &mut App) +
             })
             .ok();
     };
-    if let Some(window) = cx.windows().into_iter().next() {
+    if let Some(window) = kchess_ui_app::main_window::get(cx) {
         run(window, cx);
     } else if cx.has_global::<crate::startup::Started>() {
         crate::open_main_window_then(cx, run);
@@ -341,6 +341,7 @@ pub(crate) fn in_window(cx: &mut App, work: impl FnOnce(&mut Window, &mut App) +
 }
 
 pub(crate) fn window_closed(cx: &mut App) {
+    kchess_ui_app::main_window::close_the_rest(cx);
     if !cx.windows().is_empty() {
         return;
     }

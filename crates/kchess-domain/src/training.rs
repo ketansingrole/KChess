@@ -9,6 +9,7 @@ pub mod lessons;
 pub mod openings;
 pub mod puzzle;
 pub mod repertoire_check;
+pub mod repertoire_holes;
 pub mod repertoire_lines;
 pub mod repetition;
 pub mod rush;

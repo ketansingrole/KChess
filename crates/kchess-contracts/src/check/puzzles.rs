@@ -9,9 +9,10 @@ use crate::types::{
     LocalLadderQuery, LocalLadderQueryFields, LocalPuzzleQuery, LocalPuzzleQueryFields,
     PUZZLE_DIFFICULTIES, PUZZLE_TRAIN_MODES, Puzzle, PuzzleAttemptInput, PuzzleAttemptInputFields,
     PuzzleProgressQuery, PuzzleProgressQueryFields, PuzzleRequest, PuzzleRequestFields,
-    PuzzleSolveRequest, PuzzleSolveRequestFields, PuzzleWrongMove, RUN_KINDS, RunDetailValue,
-    RunInput, RunInputFields, VOICE_OUTCOMES, VOICE_SOURCES, VoiceAttemptInput,
-    VoiceAttemptInputFields, VoiceUpdate, VoiceUpdateFields, VoiceWord,
+    PuzzleSetAnswer, PuzzleSetAnswerFields, PuzzleSolveRequest, PuzzleSolveRequestFields,
+    PuzzleWrongMove, RUN_KINDS, RunDetailValue, RunInput, RunInputFields, VOICE_OUTCOMES,
+    VOICE_SOURCES, VoiceAttemptInput, VoiceAttemptInputFields, VoiceUpdate, VoiceUpdateFields,
+    VoiceWord,
 };
 
 const ATTEMPT: crate::said::Said = crate::said::CHECK_INVALID_PUZZLE_ATTEMPT;
@@ -512,6 +513,52 @@ impl TryFrom<Value> for RunInput {
     }
 }
 
+#[derive(Serialize, Debug, Clone, PartialEq, Eq, Hash, schemars::JsonSchema)]
+#[serde(transparent)]
+pub struct PuzzleSetId(String);
+
+impl TryFrom<Value> for PuzzleSetId {
+    type Error = Refusal;
+
+    fn try_from(value: Value) -> Result<Self, Refusal> {
+        const MSG: crate::said::Said = crate::said::CHECK_INVALID_PUZZLE_SET;
+        let text: String = decode(value, |_| Some(MSG))?;
+        save_key(Some(&text), Some(MSG))?;
+        Ok(PuzzleSetId(text))
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(expecting = "an object")]
+struct SentSetAnswer {
+    set: String,
+    round: u64,
+    place: u64,
+    solved: bool,
+    ms: u64,
+}
+
+impl TryFrom<Value> for PuzzleSetAnswer {
+    type Error = Refusal;
+
+    fn try_from(value: Value) -> Result<Self, Refusal> {
+        let msg = || Some(crate::said::CHECK_INVALID_PUZZLE_RESULT);
+        let sent: SentSetAnswer =
+            decode(value, |_| Some(crate::said::CHECK_INVALID_PUZZLE_RESULT))?;
+        save_key(Some(&sent.set), Some(crate::said::CHECK_INVALID_PUZZLE_SET))?;
+        within(sent.round, 1, 1000, msg(), "")?;
+        within(sent.place, 0, 299, msg(), "")?;
+        within(sent.ms, 0, 3_600_000, msg(), "")?;
+        Ok(PuzzleSetAnswer(PuzzleSetAnswerFields {
+            set: sent.set,
+            round: narrow(sent.round),
+            place: narrow(sent.place),
+            solved: sent.solved,
+            ms: narrow(sent.ms),
+        }))
+    }
+}
+
 #[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq, Hash, schemars::JsonSchema)]
 #[serde(transparent)]
 pub struct VoiceId(i64);
@@ -658,6 +705,8 @@ parsed!(
     LocalLadderQuery,
     PuzzleAttemptInput,
     PuzzleProgressQuery,
+    PuzzleSetId,
+    PuzzleSetAnswer,
     RunInput,
     VoiceId,
     VoiceLimit,
@@ -665,7 +714,7 @@ parsed!(
     VoiceUpdate
 );
 
-text!(PuzzleId, PuzzleAngle, RacerId);
+text!(PuzzleId, PuzzleAngle, RacerId, PuzzleSetId);
 
 number!(Days: u32, ActivityMax: u32, VoiceId: i64, VoiceLimit: u32);
 
@@ -676,6 +725,7 @@ value!(
     LocalLadderQuery: LocalLadderQueryFields,
     PuzzleAttemptInput: PuzzleAttemptInputFields,
     PuzzleProgressQuery: PuzzleProgressQueryFields,
+    PuzzleSetAnswer: PuzzleSetAnswerFields,
     RunInput: RunInputFields,
     VoiceAttemptInput: VoiceAttemptInputFields,
     VoiceUpdate: VoiceUpdateFields

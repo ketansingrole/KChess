@@ -233,3 +233,34 @@ puzzles-replay-failed = Повторить { $count ->
    *[other] { $count } нерешённой задачи
 }
 puzzles-puzzles-racing-now = { $puzzles } · идёт гонка
+
+## Sets
+
+puzzles-sets = Наборы
+puzzles-puzzle-sets = Наборы задач
+puzzles-new-set = Новый набор
+puzzles-set-theme = Тема
+puzzles-set-rating = Рейтинг
+puzzles-number-of-puzzles = Количество задач
+puzzles-make-set = Создать набор
+puzzles-the-same-puzzles-every-round = В каждом круге одни и те же задачи: решайте всё больше и всё быстрее.
+puzzles-delete-set = Удалить набор
+puzzles-delete-this-puzzle-set = Удалить этот набор задач?
+puzzles-its-puzzles-and-rounds = Его задачи и круги будут удалены.
+puzzles-start-round = Начать круг { $round }
+puzzles-continue-round = Продолжить круг { $round }
+puzzles-done-of = { $done } из { $total }
+puzzles-round = Круг { $round }
+puzzles-below-rating = Ниже { $rating }
+puzzles-rating-and-up = От { $rating }
+puzzles-any-rating = Любой рейтинг
+puzzles-round-complete = Круг пройден
+puzzles-stop-for-now = Прерваться
+puzzles-time-a-puzzle = { $time } на задачу
+puzzles-faster-than-round = На { $time } быстрее круга { $round }
+puzzles-more-solved = { $count ->
+    [one] Решено на { $count } больше
+    [few] Решено на { $count } больше
+    [many] Решено на { $count } больше
+   *[other] Решено на { $count } больше
+}

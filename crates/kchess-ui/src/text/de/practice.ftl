@@ -227,6 +227,16 @@ practice-kchess-answers-with-moves-from-your = KChess antwortet mit Zügen aus d
 practice-how-replies-are-chosen = Wie Antworten gewählt werden
 practice-against-your-games = Gegen deine Partien
 practice-against-databases = Gegen Datenbanken
+practice-against-players-at-your-rating = Gegen Spieler deiner Stärke
+practice-check-against-players-at-your-rating = Mit Spielern deiner Stärke abgleichen
+practice-players-rating = Wertung
+practice-share-play-it-here = { $share } spielen es hier
+practice-comes-up-in = Kommt in { $share } der Partien vor
+practice-positions-looked-up = { $count ->
+    [one] { $count } Stellung nachgeschlagen
+   *[other] { $count } Stellungen nachgeschlagen
+}
+practice-looking-up-what-players-rated = Was Spieler mit Wertung { $rating } ziehen, wird nachgeschlagen…
 practice-against = Gegen { $name }
 practice-only-the-named-line = Nur die benannte Linie: { $message }
 practice-some-popular-replies-are-missing = Einige beliebte Antworten fehlen: { $message }

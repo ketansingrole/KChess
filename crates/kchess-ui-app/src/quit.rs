@@ -118,9 +118,7 @@ pub fn prepare_quit(
                 &format!("Saving before quitting failed: {cause}"),
             );
             let answer = cx.update(|cx| {
-                let window = cx
-                    .active_window()
-                    .or_else(|| cx.windows().first().copied())?;
+                let window = crate::main_window::active_or_main(cx)?;
                 window
                     .update(cx, |_, window, cx| {
                         window.prompt(
