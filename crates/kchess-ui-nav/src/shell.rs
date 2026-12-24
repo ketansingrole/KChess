@@ -1,6 +1,9 @@
 use std::rc::Rc;
 
+use gpui_kit::component::{ActiveTheme as _, TitleBar, WindowControlLabels};
 use gpui_kit::*;
+use kchess_ui::text;
+use kchess_ui_app::main_window::{beside_main, in_main};
 
 use crate::link::Link;
 use crate::page::{Page, PageView};
@@ -8,6 +11,19 @@ use crate::sections::Section;
 use crate::swipe::Direction;
 
 pub const TOPBAR_HEIGHT: Pixels = px(52.);
+
+pub fn title_bar(cx: &App) -> TitleBar {
+    TitleBar::new()
+        .h(TOPBAR_HEIGHT)
+        .bg(cx.theme().background)
+        .border_color(cx.theme().border)
+        .window_control_labels(WindowControlLabels {
+            minimize: text::app::MINIMIZE.text(),
+            maximize: text::app::MAXIMIZE.text(),
+            restore: text::app::RESTORE.text(),
+            close: text::app::CLOSE.text(),
+        })
+}
 
 pub trait Shell {
     fn open(&self, page: Page, window: &mut Window, cx: &mut App);
@@ -40,23 +56,32 @@ fn shell(cx: &App) -> Option<Rc<dyn Shell>> {
 }
 
 pub fn open(page: Page, window: &mut Window, cx: &mut App) {
-    if let Some(shell) = shell(cx) {
-        shell.open(page, window, cx);
+    if beside_main(window.window_handle(), cx) && current_page(cx) == Some(page) {
+        return;
     }
+    in_main(window, cx, move |window, cx| {
+        if let Some(shell) = shell(cx) {
+            shell.open(page, window, cx);
+        }
+    });
 }
 
 pub fn open_settings(section: Section, window: &mut Window, cx: &mut App) {
-    open(Page::Settings, window, cx);
-    if let Some(shell) = shell(cx) {
-        shell.choose_section(section, None, cx);
-    }
+    in_main(window, cx, move |window, cx| {
+        open(Page::Settings, window, cx);
+        if let Some(shell) = shell(cx) {
+            shell.choose_section(section, None, cx);
+        }
+    });
 }
 
 pub fn open_settings_at(section: Section, row: &'static str, window: &mut Window, cx: &mut App) {
-    open(Page::Settings, window, cx);
-    if let Some(shell) = shell(cx) {
-        shell.choose_section(section, Some(row), cx);
-    }
+    in_main(window, cx, move |window, cx| {
+        open(Page::Settings, window, cx);
+        if let Some(shell) = shell(cx) {
+            shell.choose_section(section, Some(row), cx);
+        }
+    });
 }
 
 pub fn current_page(cx: &App) -> Option<Page> {
@@ -64,20 +89,24 @@ pub fn current_page(cx: &App) -> Option<Page> {
 }
 
 pub fn go(direction: Direction, window: &mut Window, cx: &mut App) {
-    if let Some(shell) = shell(cx) {
-        shell.go(direction, window, cx);
-    }
+    in_main(window, cx, move |window, cx| {
+        if let Some(shell) = shell(cx) {
+            shell.go(direction, window, cx);
+        }
+    });
 }
 
 pub fn show<V: PageView>(
     window: &mut Window,
     cx: &mut App,
-    act: impl FnOnce(&mut V, &mut Window, &mut Context<V>),
+    act: impl FnOnce(&mut V, &mut Window, &mut Context<V>) + 'static,
 ) {
-    open(V::PAGE, window, cx);
-    if let Some(page) = view::<V>(cx) {
-        page.update(cx, |page, cx| act(page, window, cx));
-    }
+    in_main(window, cx, move |window, cx| {
+        open(V::PAGE, window, cx);
+        if let Some(page) = view::<V>(cx) {
+            page.update(cx, |page, cx| act(page, window, cx));
+        }
+    });
 }
 
 pub fn view<V: PageView>(cx: &App) -> Option<Entity<V>> {

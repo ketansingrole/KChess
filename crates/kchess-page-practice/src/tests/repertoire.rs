@@ -461,3 +461,54 @@ fn a_repertoire_is_checked_against_databases_and_games(cx: &mut gpui_kit::TestAp
     let asked = page.script.calls::<calls::GameDbRepertoirePlayer>();
     assert_eq!(asked[0][2], "hikaru");
 }
+
+#[gpui_kit::test]
+fn a_repertoire_is_checked_against_players_at_a_rating(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open_with(cx, Tab::Openings, &italian(), repertoire_core);
+    page.in_window(|window, cx| {
+        kchess_ui_nav::link::follow(Link::TrainStudy("s1".into()), window, cx);
+        crate::prefs::set(
+            cx,
+            crate::prefs::ViewPreference::RepertoireChapter(Some(
+                serde_json::from_value(json!("c1")).expect("a chapter"),
+            )),
+        );
+    });
+    page.script.on::<calls::PositionLookup>(|call| {
+        let first = call.fen.as_str().starts_with("rnbqkbnr/pppppppp/8/8/4P3/");
+        let moves = if first {
+            json!([
+                { "uci": "c7c5", "san": "c5", "white": 30, "draws": 0, "black": 30 },
+                { "uci": "e7e5", "san": "e5", "white": 20, "draws": 0, "black": 20 },
+            ])
+        } else {
+            json!([])
+        };
+        Ok(serde_json::from_value(json!({
+            "kind": "opening", "fetchedAt": 1, "fen": call.fen.as_str(), "moves": moves, "cached": false, "stale": false,
+        }))
+        .expect("a lookup"))
+    });
+    let ratings = |page: &Practice| -> Vec<serde_json::Value> {
+        page.script
+            .calls::<calls::PositionLookup>()
+            .into_iter()
+            .map(|args| args[2]["ratings"][0].clone())
+            .collect()
+    };
+
+    page.click("repertoire-check");
+    page.click_label("Against players at your rating");
+    page.settle();
+    assert!(ratings(&page).iter().all(|rating| rating == 1600));
+    let summary = page.label("repertoire-rating-summary").expect("checked");
+    assert!(summary.ends_with("1 move without an answer"), "{summary}");
+    assert!(page.shows(("repertoire-rating-move", 0usize)));
+    assert!(!page.shows(("repertoire-rating-move", 1usize)));
+
+    let before = ratings(&page).len();
+    page.click("repertoire-rating-2000");
+    page.settle();
+    assert!(ratings(&page)[before..].iter().all(|rating| rating == 2000));
+    assert!(ratings(&page).len() > before);
+}

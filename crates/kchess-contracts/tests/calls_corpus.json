@@ -3648,6 +3648,67 @@
     "answer": []
   },
   {
+    "method": "puzzleSetAnswer",
+    "args": [
+      {
+        "set": "set-1",
+        "round": 1,
+        "place": 0,
+        "solved": true,
+        "ms": 1200
+      }
+    ],
+    "answer": {
+      "id": "set-1",
+      "theme": "mix",
+      "puzzles": 10,
+      "createdAt": 1,
+      "rounds": [
+        {
+          "answered": 1,
+          "solved": 1,
+          "ms": 1200,
+          "lastAt": 2
+        }
+      ]
+    }
+  },
+  {
+    "method": "puzzleSetDelete",
+    "args": [
+      "set-1"
+    ],
+    "answer": null
+  },
+  {
+    "method": "puzzleSetMake",
+    "args": [
+      "set-1",
+      {
+        "count": 10
+      }
+    ],
+    "answer": {
+      "id": "set-1",
+      "theme": "mix",
+      "puzzles": 10,
+      "createdAt": 1,
+      "rounds": []
+    }
+  },
+  {
+    "method": "puzzleSetPuzzles",
+    "args": [
+      "set-1"
+    ],
+    "answer": []
+  },
+  {
+    "method": "puzzleSets",
+    "args": [],
+    "answer": []
+  },
+  {
     "method": "puzzleSolve",
     "args": [
       {

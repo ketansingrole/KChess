@@ -311,6 +311,29 @@ impl PlayLayout {
         window: &Window,
         cx: &App,
     ) -> Pixels {
+        self.board_size_with_panel(px(344.), extra_width, extra_height, around, window, cx)
+    }
+
+    pub fn board_size_alone(
+        &self,
+        extra_width: Pixels,
+        extra_height: Pixels,
+        around: Pixels,
+        window: &Window,
+        cx: &App,
+    ) -> Pixels {
+        self.board_size_with_panel(px(0.), extra_width, extra_height, around, window, cx)
+    }
+
+    fn board_size_with_panel(
+        &self,
+        panel: Pixels,
+        extra_width: Pixels,
+        extra_height: Pixels,
+        around: Pixels,
+        window: &Window,
+        cx: &App,
+    ) -> Pixels {
         let page = self.area(window);
         let page_width = self.width(window);
         let width = page_width - extra_width;
@@ -335,7 +358,7 @@ impl PlayLayout {
         self.stacked.set(None);
         let chrome = PAGE_TOP + PAGE_BOTTOM + around;
         let by_height = height - chrome;
-        let by_width = width - side_padding(window) * 2. - px(344.);
+        let by_width = width - side_padding(window) * 2. - panel;
         let fit = by_height.min(by_width).max(px(260.)).min(px(1200.));
         whole_squares(board_size::fitted(fit, window, cx), window.scale_factor())
     }
@@ -375,21 +398,26 @@ impl PlayLayout {
         board + widgets::PLAYER_LINE * 2. + widgets::STACK_GAP * 2.
     }
 
-    fn row(&self, board_column: impl IntoElement, panel: impl IntoElement, window: &Window) -> Div {
+    fn row(
+        &self,
+        board_column: impl IntoElement,
+        panel: Option<AnyElement>,
+        window: &Window,
+    ) -> Div {
         match self.stacked.get() {
             Some(column) => v_flex()
                 .items_center()
                 .gap(LAYOUT_GAP)
                 .px(side_padding(window))
                 .child(board_column)
-                .child(div().w(column).max_w_full().child(panel)),
+                .children(panel.map(|panel| div().w(column).max_w_full().child(panel))),
             None => h_flex()
                 .items_start()
                 .justify_center()
                 .gap(LAYOUT_GAP)
                 .px(side_padding(window))
                 .child(board_column)
-                .child(panel),
+                .children(panel),
         }
     }
 
@@ -398,7 +426,7 @@ impl PlayLayout {
         id: &'static str,
         header: impl IntoElement,
         board_column: impl IntoElement,
-        panel: impl IntoElement,
+        panel: Option<AnyElement>,
         window: &Window,
         cx: &mut Context<V>,
     ) -> Stateful<Div> {
@@ -427,7 +455,7 @@ impl PlayLayout {
             .overflow_y_scroll()
             .child(self.area.probe(cx))
             .child(
-                self.row(board_column, panel, window)
+                self.row(board_column, Some(panel.into_any_element()), window)
                     .pt(PAGE_TOP)
                     .pb(PAGE_BOTTOM),
             )

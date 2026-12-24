@@ -92,7 +92,7 @@ fn log(message: &str) {
 pub fn notice(cx: &mut App, text: impl Into<gpui_kit::SharedString>) {
     let text = text.into();
     cx.defer(move |cx| {
-        if let Some(window) = cx.active_window().or_else(|| cx.windows().first().copied()) {
+        if let Some(window) = kchess_ui_app::main_window::active_or_main(cx) {
             window
                 .update(cx, |_, window, cx| window.push_notice(text, cx))
                 .ok();
@@ -176,7 +176,7 @@ impl OnlineState {
         }
         self.lost = Some(game);
         cx.defer(|cx| {
-            if let Some(window) = cx.active_window().or_else(|| cx.windows().first().copied()) {
+            if let Some(window) = kchess_ui_app::main_window::active_or_main(cx) {
                 window
                     .update(cx, |_, window, cx| crate::game::connection_lost(window, cx))
                     .ok();

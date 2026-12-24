@@ -274,6 +274,16 @@ practice-kchess-answers-with-moves-from-your = KChess répond avec les coups de 
 practice-how-replies-are-chosen = Choix des réponses
 practice-against-your-games = Contre vos parties
 practice-against-databases = Contre les bases
+practice-against-players-at-your-rating = Contre des joueurs de votre niveau
+practice-check-against-players-at-your-rating = Comparer aux joueurs de votre niveau
+practice-players-rating = Classement
+practice-share-play-it-here = { $share } le jouent ici
+practice-comes-up-in = Arrive dans { $share } des parties
+practice-positions-looked-up = { $count ->
+    [one] { $count } position consultée
+   *[other] { $count } positions consultées
+}
+practice-looking-up-what-players-rated = Recherche de ce que jouent les joueurs classés { $rating }…
 practice-against = Contre { $name }
 
 ## Drill

@@ -27,7 +27,8 @@ use draw::{color_pills, comment_note, feedback_banner, help_popover, panel_head}
 use kchess_ui_board::game::OpeningChoice;
 use kchess_ui_nav::play_layout::{PANEL_MAX, PANEL_MIN, PlayLayout, tab_bar_height};
 
-pub(crate) mod check;
+pub(crate) mod at_a_rating;
+mod check;
 mod choices;
 mod draw;
 mod drill;

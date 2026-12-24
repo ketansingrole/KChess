@@ -202,3 +202,32 @@ puzzles-replay-failed = { $count ->
    *[other] { $count } verpasste Aufgaben
 } wiederholen
 puzzles-puzzles-racing-now = { $puzzles } · Rennen läuft
+
+## Sets
+
+puzzles-sets = Sets
+puzzles-puzzle-sets = Aufgabensets
+puzzles-new-set = Neues Set
+puzzles-set-theme = Thema
+puzzles-set-rating = Wertung
+puzzles-number-of-puzzles = Anzahl der Aufgaben
+puzzles-make-set = Set erstellen
+puzzles-the-same-puzzles-every-round = In jeder Runde dieselben Aufgaben: Löse jedes Mal mehr davon und schneller.
+puzzles-delete-set = Set löschen
+puzzles-delete-this-puzzle-set = Dieses Aufgabenset löschen?
+puzzles-its-puzzles-and-rounds = Seine Aufgaben und Runden werden gelöscht.
+puzzles-start-round = Runde { $round } starten
+puzzles-continue-round = Runde { $round } fortsetzen
+puzzles-done-of = { $done } von { $total }
+puzzles-round = Runde { $round }
+puzzles-below-rating = Unter { $rating }
+puzzles-rating-and-up = Ab { $rating }
+puzzles-any-rating = Jede Wertung
+puzzles-round-complete = Runde geschafft
+puzzles-stop-for-now = Vorerst aufhören
+puzzles-time-a-puzzle = { $time } pro Aufgabe
+puzzles-faster-than-round = { $time } schneller als Runde { $round }
+puzzles-more-solved = { $count ->
+    [one] { $count } mehr gelöst
+   *[other] { $count } mehr gelöst
+}

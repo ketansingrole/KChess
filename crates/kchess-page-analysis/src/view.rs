@@ -128,6 +128,7 @@ impl AnalysisPage {
             assisted,
             standard,
             practisable,
+            panel_out: self.panel_place.is_out(),
         }
     }
 
@@ -234,6 +235,17 @@ impl AnalysisPage {
     }
 }
 
+fn put_back_button(cx: &Context<AnalysisPage>) -> impl IntoElement + use<> {
+    Button::new("analysis-panel-back")
+        .ghost()
+        .small()
+        .size(kchess_ui::widgets::ICON_TARGET)
+        .icon(icon(panel_window::glyph(true)))
+        .tooltip(panel_window::label(true))
+        .accessibility_label(panel_window::label(true))
+        .on_click(cx.listener(|this, _, _, cx| this.move_panel(cx)))
+}
+
 fn hidden_note(note: &'static str, palette: &Palette) -> AnyElement {
     div()
         .flex_1()
@@ -259,6 +271,7 @@ struct MenuState {
     assisted: bool,
     standard: bool,
     practisable: bool,
+    panel_out: bool,
 }
 
 fn edit_items(menu: PopupMenu, page: &WeakEntity<AnalysisPage>, state: MenuState) -> PopupMenu {
@@ -407,6 +420,11 @@ fn leave_items(menu: PopupMenu, page: &WeakEntity<AnalysisPage>, state: MenuStat
                 })),
         )
         .separator()
+        .item(
+            PopupMenuItem::new(panel_window::label(state.panel_out))
+                .icon(icon(panel_window::glyph(state.panel_out)))
+                .on_click(page_action(page, |page, _, cx| page.move_panel(cx))),
+        )
         .item(
             PopupMenuItem::new(text::analysis::NEW_ANALYSIS)
                 .icon(icon("rotate-ccw"))
@@ -571,7 +589,10 @@ impl AnalysisPage {
         let palette = *cx.global::<Palette>();
         let tool = crate::shown_tool(cx);
         let pause = Self::pause(cx);
-        let board_size = self.board_size(window, cx);
+        let height = (!self.panel_place.is_out()).then(|| {
+            self.layout
+                .fixed(self.panel_height(self.board_size(window, cx)))
+        });
         let hidden = self
             .quiz
             .as_ref()
@@ -591,10 +612,11 @@ impl AnalysisPage {
             .id("analysis-panel")
             .overflow_y_scroll()
             .takes_keys(&self.focus)
-            .h(self.layout.fixed(self.panel_height(board_size)))
             .flex_1()
-            .min_w(PANEL_MIN)
-            .max_w(PANEL_MAX)
+            .map(|panel| match height {
+                Some(height) => panel.h(height).min_w(PANEL_MIN).max_w(PANEL_MAX),
+                None => panel.size_full().min_h_0().border_0().rounded_none(),
+            })
             .gap(space::M)
             .when(self.computer.is_some(), |panel| {
                 panel.child(self.render_computer_practice(cx, &palette))
@@ -630,13 +652,15 @@ impl AnalysisPage {
     }
 
     fn board_size(&self, window: &Window, cx: &App) -> Pixels {
-        self.layout.board_size_around(
-            EVAL_BAR + EVAL_GAP,
-            STUDY_BAR,
-            MATERIAL_ROW + widgets::STACK_GAP * 2. + px(36.),
-            window,
-            cx,
-        )
+        let (beside, above) = (EVAL_BAR + EVAL_GAP, STUDY_BAR);
+        let around = MATERIAL_ROW + widgets::STACK_GAP * 2. + px(36.);
+        if self.panel_place.is_out() {
+            self.layout
+                .board_size_alone(beside, above, around, window, cx)
+        } else {
+            self.layout
+                .board_size_around(beside, above, around, window, cx)
+        }
     }
 }
 
@@ -679,7 +703,13 @@ impl AnalysisPage {
                     .h(px(36.))
                     .gap(space::M)
                     .children(material)
-                    .child(widgets::move_row(entry, voice)),
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(widgets::move_row(entry, voice)),
+                    )
+                    .children(self.panel_place.is_out().then(|| put_back_button(cx))),
             )
             .children(voice_line)
             .children(self.move_box.message(palette))
@@ -773,12 +803,14 @@ impl Render for AnalysisPage {
                     cx,
                 ),
             );
-        let panel = if self.layout.is_stacked() {
-            self.render_panel(window, cx)
+        let panel = if self.panel_place.is_out() {
+            None
+        } else if self.layout.is_stacked() {
+            Some(self.render_panel(window, cx))
         } else {
             let mut style = panel_style(self.panel_height(board_size), PANEL_MAX);
             style.margin.top = Some((MATERIAL_ROW + widgets::STACK_GAP).into());
-            self.panel.clone().cached(style).into_any_element()
+            Some(self.panel.clone().cached(style).into_any_element())
         };
         div()
             .size_full()

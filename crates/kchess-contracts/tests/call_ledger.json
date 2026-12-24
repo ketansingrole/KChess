@@ -1555,6 +1555,49 @@
       "events": [],
       "replaySafe": true
     },
+    "puzzleSetAnswer": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true,
+      "note": "only the answer to the set's current place is kept, so one sent again counts once"
+    },
+    "puzzleSetDelete": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true
+    },
+    "puzzleSetMake": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [
+        "profile:changed"
+      ],
+      "replaySafe": true,
+      "note": "a set made again under its id answers as it did"
+    },
+    "puzzleSetPuzzles": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
+    "puzzleSets": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
     "puzzleSolve": {
       "authority": "lichess",
       "effect": "command",
