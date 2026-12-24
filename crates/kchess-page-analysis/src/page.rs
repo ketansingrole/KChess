@@ -49,7 +49,7 @@ impl PageAction for Action {
                 "analysis:move-panel",
                 panel_window::label(out),
                 panel_window::glyph(out),
-                "detach pop out second screen monitor moves engine explorer",
+                "detach second screen monitor",
             ),
             Action::Study(action, cloud) => study_info(action, cloud),
         }

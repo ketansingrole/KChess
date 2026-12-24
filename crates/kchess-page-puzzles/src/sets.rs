@@ -821,12 +821,8 @@ fn rounds_table(set: &PuzzleSet, palette: &Palette) -> Option<Div> {
 impl Render for PuzzleSets {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = *cx.global::<Palette>();
-        match self.playing.take() {
-            Some(playing) => {
-                let shown = self.render_playing(&playing, window, cx, &palette);
-                self.playing = Some(playing);
-                shown
-            }
+        match &self.playing {
+            Some(playing) => self.render_playing(playing, window, cx, &palette),
             None => self.render_menu(window, cx, &palette),
         }
     }
