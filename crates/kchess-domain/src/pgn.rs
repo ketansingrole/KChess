@@ -484,6 +484,10 @@ impl<R: std::io::BufRead> PgnReader<R> {
         }
     }
 
+    pub fn bytes_read(&self) -> u64 {
+        self.bytes_read
+    }
+
     fn read_line(&mut self) -> std::io::Result<bool> {
         self.line.clear();
         let mut any = false;

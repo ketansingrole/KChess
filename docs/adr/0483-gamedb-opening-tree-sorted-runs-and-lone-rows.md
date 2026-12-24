@@ -30,21 +30,37 @@ empty row's 0, so a row that started empty would never take an unrated game as i
   (`Unordered`).
 - **Rows start as their first game.** A row starts as its first game's `Stats`, never as an empty
   row, so an unrated first game can still be the best game.
-- **`lone` and `tree` rows.** A move only one game played is written as that game's id in `lone`;
-  every other move as a full `tree` row (`insert`). A `lone` row is read back from its game's row
-  in `games` (`game_stats`, `lone_stats`), so a game that counts in no result must never be added.
-  Adding an import to an existing database sums into the `tree` rows already there; a `lone` row
-  a second game plays becomes a `tree` row. The caller holds the transaction.
+- **Lone games and `tree` rows.** A move only one game played is written as that game's id in
+  `lone_games`, under the high 32 bits of its position's key; every other move as a full `tree`
+  row (`insert`). `lone_games` holds one row a bucket, laid out as the position index is
+  (ADR 0482, `Buckets`): six bytes a position, where a row of its own took twenty-three, half the
+  file. The move and the rest of the key are not stored: a lookup replays the few games listed
+  (`lone::moves`), which settles both, and leaves out a move the `tree` has a row for. Its counts
+  come from the game's row in `games` (`game_stats`), so a game that counts in no result must
+  never be added.
+- **Adding to a database.** An import sums into the `tree` rows already there. A lone move a second
+  game plays becomes a `tree` row and its old entry stays, hidden by that row. Finding it replays
+  the earlier game, kept for the other positions the two share (`Writer::replayed`, at most
+  `REPLAYED_GAMES`).
+- **Older files packed once.** An earlier release wrote lone moves one row each in `lone`. The
+  first time such a file is opened, `lone::pack` moves them to `lone_games` and gives the room back
+  (`VACUUM`): two seconds for 200,000 games. Until then, and in a file that cannot be written,
+  `lone` is read as it is.
+- **One transaction.** The caller holds the transaction, in a new file too
+  (`finish_import`): without one every row is its own, which took half of a new database's import.
+  A debug build refuses to write either index outside one.
 
 ## Consequences
 Memory stays at one map of `capacity` rows whatever the import's size, at the cost of writing and
 reading every row once more through the run files. A change to what a game counts (`Stats::of`)
-must keep `lone_stats` reading a game back to the same `Stats`, or `lone` rows and the import
-disagree. The SQL that adds to an existing `tree` row must keep the same tie rules as
+must keep `game_stats` reading a game back to the same `Stats`, or lone moves and the import
+disagree. Adding games whose positions many earlier games share alone costs a replay of each. The SQL that adds to an existing `tree` row must keep the same tie rules as
 `Stats::add`: an equal rating keeps the earlier best game, an equal date takes the later one.
 `Unordered` must keep comparing equal, or the merge would order by counts and split one position.
 
 ## Where
-- `crates/kchess-core-gamedb/src/gamedb/tree.rs`: `Stats`, `Stats::add`, `TreeBuilder`, `TreeBuilder::new`, `TreeBuilder::add`, `TreeBuilder::sorted`, `TreeBuilder::spill`, `TreeBuilder::merged`, `TreeBuilder::write`, `insert`, `game_stats`, `lone_stats`, `Unordered`, `moves`
+- `crates/kchess-core-gamedb/src/gamedb/tree.rs`: `Stats`, `Stats::add`, `TreeBuilder`, `TreeBuilder::new`, `TreeBuilder::add`, `TreeBuilder::sorted`, `TreeBuilder::spill`, `TreeBuilder::merged`, `TreeBuilder::write`, `insert`, `game_stats`, `Unordered`, `moves`
+- `crates/kchess-core-gamedb/src/gamedb/lone.rs`: `moves`, `Writer`, `pack`, `REPLAYED_GAMES`
+- `crates/kchess-core-gamedb/src/gamedb/buckets.rs`: `Buckets`, `Table`
 - `crates/kchess-core-gamedb/src/gamedb/runs.rs`: `Runs`
 - `crates/kchess-core-gamedb/src/gamedb/schema.rs`: `MIGRATIONS`
