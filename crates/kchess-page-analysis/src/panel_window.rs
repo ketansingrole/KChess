@@ -114,32 +114,24 @@ impl AnalysisPage {
     fn take_panel_out(&mut self, cx: &mut Context<Self>) {
         self.panel_place.out = Some(Out::Opening);
         let page = cx.entity();
-        let options = options(cx);
-        let opening = gpui_kit::open_window(options, cx, move |window, cx| {
-            cx.new(|cx| PanelWindow::new(page, window, cx))
-        });
-        cx.spawn(async move |this, cx| {
-            if opening.await.warn_on_err().is_none() {
-                this.update(cx, |page, cx| {
-                    page.panel_place.out = None;
-                    cx.notify();
-                })
-                .ok();
-            }
-        })
-        .detach();
-    }
-
-    fn panel_put_back(&mut self, cx: &mut Context<Self>) {
-        self.panel_place.out = None;
-        cx.notify();
-        let page = cx.entity();
-        self.panel_place
-            .beside
-            .update(cx, |_, window, cx| {
-                page.update(cx, |page, cx| page.settle_panel_in(window, cx))
+        cx.defer(move |cx| {
+            let options = options(cx);
+            let shown = page.downgrade();
+            let opening = gpui_kit::open_window(options, cx, move |window, cx| {
+                cx.new(|cx| PanelWindow::new(page, window, cx))
+            });
+            cx.spawn(async move |cx| {
+                if opening.await.warn_on_err().is_none() {
+                    shown
+                        .update(cx, |page, cx| {
+                            page.panel_place.out = None;
+                            cx.notify();
+                        })
+                        .ok();
+                }
             })
-            .ok();
+            .detach();
+        });
     }
 
     fn settle_panel_in(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -153,6 +145,22 @@ impl AnalysisPage {
         self.sync_notes(window, cx);
         cx.notify();
     }
+}
+
+fn put_back(page: &WeakEntity<AnalysisPage>, cx: &mut App) {
+    let Some(page) = page.upgrade() else {
+        return;
+    };
+    let beside = page.update(cx, |page, cx| {
+        page.panel_place.out = None;
+        cx.notify();
+        page.panel_place.beside
+    });
+    beside
+        .update(cx, |_, window, cx| {
+            page.update(cx, |page, cx| page.settle_panel_in(window, cx))
+        })
+        .ok();
 }
 
 fn close(window: AnyWindowHandle, cx: &mut App) {
@@ -216,9 +224,7 @@ impl PanelWindow {
             }),
             cx.on_release(|this, cx| {
                 let page = this.page.clone();
-                cx.defer(move |cx| {
-                    page.update(cx, |page, cx| page.panel_put_back(cx)).ok();
-                });
+                cx.defer(move |cx| put_back(&page, cx));
             }),
         ];
         let (panel, focus) = page.update(cx, |page, cx| {

@@ -38,6 +38,9 @@ fn started(cx: &mut gpui_kit::TestAppContext) -> Page {
                 Ok(set)
             });
     });
+    page.in_window(|_, cx| {
+        kchess_ui_app::settings::change(cx, |settings| settings.frontend.puzzle_auto_next = true)
+    });
     page.click(("set-play", 0usize));
     assert_eq!(page.label("sets-place").as_deref(), Some("0 of 2"));
     page

@@ -394,6 +394,7 @@ mod tests {
         0xc13050d33e04cf75,
         0x0bf0843eaffda2e5,
         0x9fb4bd22db5d6670,
+        0x69ee9db7952f885,
     ];
 
     #[test]

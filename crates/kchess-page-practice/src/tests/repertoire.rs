@@ -485,7 +485,7 @@ fn a_repertoire_is_checked_against_players_at_a_rating(cx: &mut gpui_kit::TestAp
             json!([])
         };
         Ok(serde_json::from_value(json!({
-            "fen": call.fen.as_str(), "moves": moves, "cached": false, "stale": false,
+            "kind": "opening", "fetchedAt": 1, "fen": call.fen.as_str(), "moves": moves, "cached": false, "stale": false,
         }))
         .expect("a lookup"))
     });
