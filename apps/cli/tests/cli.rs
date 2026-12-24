@@ -230,6 +230,23 @@ fn a_mistyped_command_fails_and_names_the_one_meant() {
     );
 }
 
+fn without_slow_storage_warnings(printed: &str) -> String {
+    printed
+        .split_inclusive('\n')
+        .filter(|line| !line.contains("] Slow storage call: "))
+        .collect()
+}
+
+#[test]
+fn a_slow_disk_changes_nothing_else_a_command_prints() {
+    let printed = "[db] Slow storage call: caller=library.rs:224 durationMs=542\n\
+                   [db] Another warning.\nIllegal move or game unavailable.\n";
+    assert_eq!(
+        without_slow_storage_warnings(printed),
+        "[db] Another warning.\nIllegal move or game unavailable.\n"
+    );
+}
+
 #[test]
 fn a_shared_core_prints_what_an_embedded_one_does() {
     let programs = tempfile::tempdir().expect("programs");
@@ -265,7 +282,7 @@ fn a_shared_core_prints_what_an_embedded_one_does() {
         (
             output.status.code(),
             String::from_utf8_lossy(&output.stdout).into_owned(),
-            String::from_utf8_lossy(&output.stderr).into_owned(),
+            without_slow_storage_warnings(&String::from_utf8_lossy(&output.stderr)),
         )
     };
 
