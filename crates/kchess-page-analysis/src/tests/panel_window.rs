@@ -9,6 +9,7 @@ fn taken_out(
     app: &mut Started,
     page: &gpui_kit::Entity<AnalysisPage>,
 ) -> (AnyWindowHandle, AnyWindowHandle) {
+    let before = app.with_window(|_, cx| cx.windows());
     let main = app.with_window(|window, cx| {
         let main = window.window_handle();
         main_window::set(main, cx);
@@ -21,7 +22,12 @@ fn taken_out(
     });
     app.cx().run_until_parked();
     let panel = app
-        .with_window(|_, cx| page.read(cx).panel_place.window())
+        .with_window(|_, cx| {
+            assert!(page.read(cx).panel_place.is_out());
+            cx.windows()
+                .into_iter()
+                .find(|window| !before.contains(window))
+        })
         .expect("the panel's window");
     (main, panel)
 }

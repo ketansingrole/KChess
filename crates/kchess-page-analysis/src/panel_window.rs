@@ -59,14 +59,6 @@ impl Place {
     pub(super) fn is_out(&self) -> bool {
         matches!(self.out, Some(Out::Open(_)))
     }
-
-    #[cfg(test)]
-    pub(super) fn window(&self) -> Option<AnyWindowHandle> {
-        match self.out {
-            Some(Out::Open(window)) => Some(window),
-            _ => None,
-        }
-    }
 }
 
 pub(super) struct Fields {
