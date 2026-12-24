@@ -91,7 +91,7 @@ fn main() {
     }
     let app = gpui_kit::application().with_assets(assets::Assets);
     app.on_reopen(|cx| {
-        if cx.windows().is_empty() {
+        if kchess_ui_app::main_window::get(cx).is_none() {
             if cx.has_global::<startup::Started>() {
                 open_main_window(cx);
             } else {

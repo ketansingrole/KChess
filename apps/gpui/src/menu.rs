@@ -67,6 +67,12 @@ fn on_window(cx: &mut App, change: impl FnOnce(&mut Window, &mut App) + 'static)
     });
 }
 
+fn on_main_window(cx: &mut App, change: impl FnOnce(&mut Window, &mut App) + 'static) {
+    on_window(cx, |window, cx| {
+        kchess_ui_app::main_window::in_main(window, cx, change)
+    });
+}
+
 pub(crate) fn numbered_pages() -> impl Iterator<Item = (crate::pages::Page, Box<dyn Action>)> {
     use crate::pages::Page;
     let destinations: [(Page, Box<dyn Action>); 9] = [
@@ -85,12 +91,12 @@ pub(crate) fn numbered_pages() -> impl Iterator<Item = (crate::pages::Page, Box<
 
 fn go_to_page(index: usize, cx: &mut App) {
     if let Some((page, _)) = numbered_pages().nth(index) {
-        on_window(cx, move |window, cx| crate::shell::open(page, window, cx));
+        on_main_window(cx, move |window, cx| crate::shell::open(page, window, cx));
     }
 }
 
 fn open_menu(name: text::Message, cx: &mut App) {
-    on_window(cx, move |window, cx| {
+    on_main_window(cx, move |window, cx| {
         crate::primary_menu::show_named(name.as_str(), window, cx)
     });
 }
@@ -102,7 +108,7 @@ fn zoom(direction: i8, cx: &mut App) {
 }
 
 fn go(direction: crate::swipe::Direction, cx: &mut App) {
-    on_window(cx, move |window, cx| {
+    on_main_window(cx, move |window, cx| {
         crate::shell::go(direction, window, cx)
     });
 }
@@ -114,7 +120,7 @@ fn show_palette(prefix: &'static str, cx: &mut App) {
     else {
         return;
     };
-    on_window(cx, move |window, cx| {
+    on_main_window(cx, move |window, cx| {
         palette.update(cx, |palette, cx| palette.show(prefix, window, cx))
     });
 }
@@ -142,7 +148,7 @@ fn unless_leaving_a_game(leave: &'static str, cx: &mut App, then: impl FnOnce(&m
         return then(cx);
     }
     cx.defer(move |cx| {
-        let window = cx.active_window().or_else(|| cx.windows().first().copied());
+        let window = kchess_ui_app::main_window::active_or_main(cx);
         let answer = window.and_then(|window| {
             window
                 .update(cx, |_, window, cx| {
@@ -269,17 +275,17 @@ fn bind_keys(cx: &mut App) {
 }
 
 fn handle_actions(cx: &mut App) {
-    cx.on_action(|_: &ShowShortcuts, cx| on_window(cx, crate::shortcuts::open));
-    cx.on_action(|_: &ShowWhatsNew, cx| on_window(cx, crate::whats_new::open));
+    cx.on_action(|_: &ShowShortcuts, cx| on_main_window(cx, crate::shortcuts::open));
+    cx.on_action(|_: &ShowWhatsNew, cx| on_main_window(cx, crate::whats_new::open));
     cx.on_action(|_: &ShowAbout, cx| {
-        on_window(cx, |window, cx| {
+        on_main_window(cx, |window, cx| {
             crate::shell::open_settings(crate::pages::settings::Section::Updates, window, cx)
         })
     });
-    cx.on_action(|_: &ShowMenu, cx| on_window(cx, crate::primary_menu::toggle));
+    cx.on_action(|_: &ShowMenu, cx| on_main_window(cx, crate::primary_menu::toggle));
     cx.on_action(|go: &GoTo, cx| {
         let page = go.0;
-        on_window(cx, move |window, cx| crate::shell::open(page, window, cx));
+        on_main_window(cx, move |window, cx| crate::shell::open(page, window, cx));
     });
     cx.on_action(|_: &OpenFileMenu, cx| open_menu(text::app::FILE, cx));
     cx.on_action(|_: &OpenEditMenu, cx| open_menu(text::app::EDIT, cx));
@@ -287,7 +293,7 @@ fn handle_actions(cx: &mut App) {
     cx.on_action(|_: &OpenGoMenu, cx| open_menu(text::app::GO, cx));
     cx.on_action(|_: &OpenWindowMenu, cx| open_menu(text::app::WINDOW, cx));
     cx.on_action(|_: &OpenHelpMenu, cx| open_menu(text::app::HELP, cx));
-    cx.on_action(|_: &FocusPane, cx| on_window(cx, crate::shell::focus_other_pane));
+    cx.on_action(|_: &FocusPane, cx| on_main_window(cx, crate::shell::focus_other_pane));
     cx.on_action(|_: &ToggleSound, cx| {
         crate::settings::change(cx, |settings| {
             settings.frontend.sound_enabled = !settings.frontend.sound_enabled
@@ -296,9 +302,9 @@ fn handle_actions(cx: &mut App) {
     cx.on_action(|_: &Copy, cx| on_window(cx, crate::shell::copy_on_page));
     cx.on_action(|_: &Paste, cx| on_window(cx, crate::links::open_pasted));
     cx.on_action(|_: &New, cx| on_window(cx, crate::shell::new_on_page));
-    cx.on_action(|_: &ToggleSidebar, cx| on_window(cx, crate::shell::toggle_sidebar));
+    cx.on_action(|_: &ToggleSidebar, cx| on_main_window(cx, crate::shell::toggle_sidebar));
     cx.on_action(|_: &ShowNotifications, cx| {
-        on_window(cx, crate::notifications::centre::toggle_panel)
+        on_main_window(cx, crate::notifications::centre::toggle_panel)
     });
     cx.on_action(|_: &GoToPage1, cx| go_to_page(0, cx));
     cx.on_action(|_: &GoToPage2, cx| go_to_page(1, cx));
@@ -329,7 +335,7 @@ fn handle_actions(cx: &mut App) {
     });
     cx.on_action(|_: &Commands, cx| show_palette(">", cx));
     cx.on_action(|_: &OpenSettings, cx| {
-        on_window(cx, |window, cx| {
+        on_main_window(cx, |window, cx| {
             crate::shell::open(crate::pages::Page::Settings, window, cx)
         })
     });
@@ -353,6 +359,12 @@ fn handle_actions(cx: &mut App) {
             let Some(window) = cx.active_window() else {
                 return;
             };
+            if kchess_ui_app::main_window::beside_main(window, cx) {
+                window
+                    .update(cx, |_, window, _| window.remove_window())
+                    .ok();
+                return;
+            }
             let closed_settings = window
                 .update(cx, |_, window, cx| crate::shell::close_settings(window, cx))
                 .unwrap_or(false);

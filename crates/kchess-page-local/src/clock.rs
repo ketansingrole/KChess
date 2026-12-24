@@ -416,7 +416,14 @@ impl LocalPage {
         let panel = self.render_clock_panel(board_size, palette, cx);
         let tabs = mode_tabs(Mode::Clock, palette, cx).into_any_element();
         self.layout
-            .render_under("local-clock", tabs, faces, panel, window, cx)
+            .render_under(
+                "local-clock",
+                tabs,
+                faces,
+                Some(panel.into_any_element()),
+                window,
+                cx,
+            )
             .into_any_element()
     }
 }

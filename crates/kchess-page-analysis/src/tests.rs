@@ -1,5 +1,6 @@
 mod engine;
 mod links;
+mod panel_window;
 mod practice;
 mod review;
 use kchess_ui_board::analysis::Open;

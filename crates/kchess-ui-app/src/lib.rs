@@ -24,6 +24,7 @@ pub mod lichess_engines;
 pub mod live;
 pub mod loading;
 pub mod log;
+pub mod main_window;
 pub mod network;
 pub mod notifications;
 pub mod online_game;
