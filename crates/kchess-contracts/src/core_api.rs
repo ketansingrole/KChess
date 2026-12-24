@@ -672,6 +672,20 @@ core_api! {
             query: PuzzleProgressQuery
         ) -> crate::types::PuzzleProgress;
         PuzzleSchedule = "puzzleSchedule" fn puzzle_schedule() -> Vec<crate::types::PuzzleCard>;
+        #[reads(Puzzles)]
+        PuzzleSets = "puzzleSets" fn puzzle_sets() -> Vec<crate::types::PuzzleSet>;
+        #[writes(Puzzles)]
+        PuzzleSetMake = "puzzleSetMake" fn puzzle_set_make(
+            id: PuzzleSetId,
+            query: LocalPuzzleQuery
+        ) -> crate::types::PuzzleSet;
+        PuzzleSetPuzzles = "puzzleSetPuzzles" fn puzzle_set_puzzles(id: PuzzleSetId) -> Vec<Puzzle>;
+        #[writes(Puzzles)]
+        PuzzleSetAnswer = "puzzleSetAnswer" fn puzzle_set_answer(
+            answer: crate::types::PuzzleSetAnswer
+        ) -> crate::types::PuzzleSet;
+        #[writes(Puzzles)]
+        PuzzleSetDelete = "puzzleSetDelete" fn puzzle_set_delete(id: PuzzleSetId) -> ();
         #[writes(Puzzles)]
         SaveRun = "saveRun" fn save_run(run: RunInput) -> RunSaved;
         RunSummary = "runSummary" fn run_summary(kind: RunKind) -> crate::types::RunSummary;

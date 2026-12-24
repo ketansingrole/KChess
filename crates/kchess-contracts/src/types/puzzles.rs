@@ -254,6 +254,61 @@ pub struct LocalLadderQuery(pub(crate) LocalLadderQueryFields);
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
+pub struct PuzzleSet {
+    pub id: String,
+    pub theme: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_rating: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_rating: Option<u32>,
+    pub puzzles: u32,
+    pub created_at: i64,
+    pub rounds: Vec<PuzzleSetRound>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Default, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PuzzleSetRound {
+    pub answered: u32,
+    pub solved: u32,
+    pub ms: i64,
+    pub last_at: i64,
+}
+
+impl PuzzleSet {
+    pub fn round(&self) -> u32 {
+        match self.rounds.last() {
+            Some(last) if last.answered < self.puzzles => self.rounds.len() as u32,
+            _ => self.rounds.len() as u32 + 1,
+        }
+    }
+
+    pub fn place(&self) -> u32 {
+        self.rounds
+            .last()
+            .map(|last| last.answered)
+            .filter(|answered| *answered < self.puzzles)
+            .unwrap_or(0)
+    }
+}
+
+#[derive(Serialize, Debug, Clone, PartialEq, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(rename = "PuzzleSetAnswer")]
+pub struct PuzzleSetAnswerFields {
+    pub set: String,
+    pub round: u32,
+    pub place: u32,
+    pub solved: bool,
+    pub ms: u32,
+}
+
+#[derive(Serialize, Debug, Clone, PartialEq, schemars::JsonSchema)]
+#[serde(transparent)]
+pub struct PuzzleSetAnswer(pub(crate) PuzzleSetAnswerFields);
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct PuzzleReplay {
     pub days: u32,
     pub theme: String,

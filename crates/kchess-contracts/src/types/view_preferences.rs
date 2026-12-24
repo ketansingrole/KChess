@@ -235,6 +235,7 @@ union!(SettingsSection {
 union!(PuzzlesTab {
     Train = "train",
     Daily = "daily",
+    Sets = "sets",
     Rush = "rush",
     Stats = "stats",
     History = "history",

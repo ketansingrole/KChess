@@ -1,10 +1,14 @@
-# Puzzles: Train, Storm, Streak and Rush
+# Puzzles: Train, Sets, Storm, Streak and Rush
 
 Download the puzzle database once in **Settings › Storage** (about 300 MB). Then puzzles work offline.
 
 ## Train
 
 Pick themes and a difficulty and solve at your own pace. Solved and missed puzzles are kept under **Past puzzles**; missed ones come back.
+
+## Sets
+
+Choose a theme, a rating and a number of puzzles to make a set, then solve the same puzzles in round after round. Each round shows how many you solved and how long you took, next to the round before. You can stop at any puzzle and go on later.
 
 ## Storm
 

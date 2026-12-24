@@ -810,3 +810,4 @@ the old one's status `Superseded by NNNN`.
 | [0957](0957-maia-plays-and-explains-like-people-of-a-rating.md) | Maia plays like people of a rating, and says how many of them find a move |
 | [0958](0958-the-analysis-panel-can-have-its-own-window.md) | The analysis panel can have its own window, beside one main window |
 | [0959](0959-repertoire-holes-are-ranked-by-how-often-they-are-met.md) | Repertoire holes at a rating are looked up most likely first |
+| [0960](0960-puzzle-sets-keep-their-puzzles-and-their-rounds.md) | A puzzle set keeps its own puzzles, and its rounds stay out of puzzle progress |

@@ -1,18 +1,18 @@
 use kchess_contracts::check::{
-    ActivityMax, Days, PuzzleAngle, PuzzleId, RacerId, Username, VoiceId, VoiceLimit,
+    ActivityMax, Days, PuzzleAngle, PuzzleId, PuzzleSetId, RacerId, Username, VoiceId, VoiceLimit,
 };
 use kchess_contracts::core_api::PuzzlesApi;
 use kchess_contracts::types::{
     LocalLadderQuery, LocalPuzzleQuery, Puzzle, PuzzleActivityEntry, PuzzleAttemptInput,
     PuzzleCard, PuzzleDashboard, PuzzleDbStatus, PuzzleDraw, PuzzleProgress, PuzzleProgressQuery,
-    PuzzleRace, PuzzleReplay, PuzzleRequest, PuzzleSolveRequest, PuzzleSolveResult, Reply, RunCard,
-    RunInput, RunKind, RunSaved, RunSummary, StormDashboard, VoiceAttempt, VoiceAttemptInput,
-    VoiceUpdate,
+    PuzzleRace, PuzzleReplay, PuzzleRequest, PuzzleSet, PuzzleSetAnswer, PuzzleSolveRequest,
+    PuzzleSolveResult, Reply, RunCard, RunInput, RunKind, RunSaved, RunSummary, StormDashboard,
+    VoiceAttempt, VoiceAttemptInput, VoiceUpdate,
 };
 
 use crate::core::Core;
 use crate::lichess::puzzles as lichess;
-use crate::store::{runs, voice_log};
+use crate::store::{puzzle_sets, runs, voice_log};
 use kchess_contracts::error::Result;
 
 impl PuzzlesApi for Core {
@@ -114,6 +114,37 @@ impl PuzzlesApi for Core {
 
     async fn puzzle_schedule(&self) -> Result<Vec<PuzzleCard>> {
         self.puzzles.schedule().await
+    }
+
+    async fn puzzle_sets(&self) -> Result<Vec<PuzzleSet>> {
+        self.database
+            .read_async(|ctx| puzzle_sets::sets(ctx.db))
+            .await
+    }
+
+    async fn puzzle_set_make(&self, id: PuzzleSetId, query: LocalPuzzleQuery) -> Result<PuzzleSet> {
+        let puzzles = self.puzzles.query(query.clone()).await?;
+        self.database
+            .write_async(move |ctx| puzzle_sets::make(ctx.db, id.as_str(), &query, &puzzles))
+            .await
+    }
+
+    async fn puzzle_set_puzzles(&self, id: PuzzleSetId) -> Result<Vec<Puzzle>> {
+        self.database
+            .read_async(move |ctx| puzzle_sets::puzzles(ctx.db, id.as_str()))
+            .await
+    }
+
+    async fn puzzle_set_answer(&self, answer: PuzzleSetAnswer) -> Result<PuzzleSet> {
+        self.database
+            .write_async(move |ctx| puzzle_sets::answer(ctx.db, &answer))
+            .await
+    }
+
+    async fn puzzle_set_delete(&self, id: PuzzleSetId) -> Result<()> {
+        self.database
+            .write_async(move |ctx| puzzle_sets::delete(ctx.db, id.as_str()))
+            .await
     }
 
     async fn save_run(&self, run: RunInput) -> Result<RunSaved> {
