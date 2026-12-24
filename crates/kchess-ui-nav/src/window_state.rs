@@ -136,7 +136,7 @@ pub fn track<V: 'static>(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{Area, Sizes, WindowState, restored};
 
     const SIZES: Sizes = Sizes {
         first: (460., 820.),
