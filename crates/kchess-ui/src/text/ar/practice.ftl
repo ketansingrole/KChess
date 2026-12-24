@@ -227,6 +227,20 @@ practice-kchess-answers-with-moves-from-your = يرد KChess بنقلات من �
 practice-how-replies-are-chosen = كيف تُختار الردود
 practice-against-your-games = ضد مبارياتك
 practice-against-databases = ضد قواعد البيانات
+practice-against-players-at-your-rating = ضد لاعبين بمستواك
+practice-check-against-players-at-your-rating = المطابقة مع لاعبين بمستواك
+practice-players-rating = التصنيف
+practice-share-play-it-here = { $share } يلعبونها هنا
+practice-comes-up-in = ترد في { $share } من المباريات
+practice-positions-looked-up = { $count ->
+    [zero] لم يُبحث عن أي وضعية
+    [one] بُحث عن وضعية واحدة
+    [two] بُحث عن وضعيتين
+    [few] بُحث عن { $count } وضعيات
+    [many] بُحث عن { $count } وضعية
+   *[other] بُحث عن { $count } وضعية
+}
+practice-looking-up-what-players-rated = جارٍ البحث عمّا يلعبه أصحاب التصنيف { $rating }…
 practice-against = ضد { $name }
 practice-only-the-named-line = الخط المسمّى فقط: { $message }
 practice-some-popular-replies-are-missing = بعض الردود الشائعة مفقودة: { $message }

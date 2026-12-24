@@ -38,6 +38,43 @@ fn text_not_shown_for_a_while_is_not_shaped_again(cx: &mut TestAppContext) {
     .unwrap();
 }
 
+struct Waiting {
+    drawn: std::rc::Rc<std::cell::Cell<usize>>,
+}
+
+impl Render for Waiting {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        self.drawn.set(self.drawn.get() + 1);
+        kchess_ui::widgets::spinner(kchess_ui::widgets::SpinnerSize::BesideText)
+    }
+}
+
+#[gpui_kit::test]
+fn a_turning_spinner_does_not_draw_its_page_again(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        gpui_kit::component::init(cx);
+        cx.set_reduce_motion(false);
+    });
+    let drawn = std::rc::Rc::default();
+    let page = Waiting {
+        drawn: std::rc::Rc::clone(&drawn),
+    };
+    let window = cx.add_window(|_, _| page);
+    cx.run_until_parked();
+    let before = drawn.get();
+    for _ in 0..5 {
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(50));
+        let asked = window
+            .update(cx, |_, window, cx| window.simulate_next_frame(cx))
+            .unwrap();
+        assert_eq!(asked, 0, "the spinner asked for the page to be drawn");
+        cx.run_until_parked();
+    }
+    assert!(before > 0);
+    assert_eq!(drawn.get(), before);
+}
+
 #[test]
 fn an_icon_uses_the_drawing_made_for_its_size() {
     let fluent = [12, 16, 20, 24, 28, 32, 48];

@@ -39,7 +39,7 @@ background jobs (`kchess_ui_app::jobs`) and the live game.
 | openings | — | — | repertoire and misses | — | — |
 | players | — | — | player profiles and games | — | — |
 | practice | — | engine search (`Analysis`) | drills, mistakes, runs | the drill in play, timed and scored by `kchess_games::drill` (ADR 0933); results saved under a key (ADR 0925) | — |
-| puzzles | — | — | puzzles, progress, schedule | the attempt in play, a rush through its controller (ADR 0933); results saved under a key (ADR 0925) | — |
+| puzzles | — | — | puzzles, progress, schedule, sets and their rounds (ADR 0960) | the attempt in play, a rush through its controller (ADR 0933); results saved under a key (ADR 0925) | — |
 | settings | `Live` read of the tablebase status; tablebase and voice model progress | — | settings, engines, accounts, storage | changed settings until saved field by field | — |
 | studies | — | — | studies and chapters | a chapter edit, saved with the PGN it was based on (`studyCommand`) | — |
 | teams | — | — | teams and members | — | — |

@@ -1,6 +1,20 @@
 use super::{Argument, Count, Message, arguments, format};
 
 labels! {
+    SETS = "puzzles-sets";
+    PUZZLE_SETS = "puzzles-puzzle-sets";
+    NEW_SET = "puzzles-new-set";
+    SET_THEME = "puzzles-set-theme";
+    SET_RATING = "puzzles-set-rating";
+    NUMBER_OF_PUZZLES = "puzzles-number-of-puzzles";
+    MAKE_SET = "puzzles-make-set";
+    THE_SAME_PUZZLES_EVERY_ROUND = "puzzles-the-same-puzzles-every-round";
+    DELETE_SET = "puzzles-delete-set";
+    DELETE_THIS_PUZZLE_SET = "puzzles-delete-this-puzzle-set";
+    ITS_PUZZLES_AND_ROUNDS = "puzzles-its-puzzles-and-rounds";
+    ANY_RATING = "puzzles-any-rating";
+    ROUND_COMPLETE = "puzzles-round-complete";
+    STOP_FOR_NOW = "puzzles-stop-for-now";
     COULD_NOT_GET_THE_PUZZLE = "puzzles-could-not-get-the-puzzle";
     COULD_NOT_GET_THE_DAILY_PUZZLE = "puzzles-could-not-get-the-daily-puzzle";
     USE_DOWNLOADED_PUZZLES = "puzzles-use-downloaded-puzzles";
@@ -163,6 +177,15 @@ labels! {
 }
 
 messages! {
+    fn start_round(round: impl Argument) = "puzzles-start-round";
+    fn continue_round(round: impl Argument) = "puzzles-continue-round";
+    fn done_of(done: impl Argument, total: impl Argument) = "puzzles-done-of";
+    fn round(round: impl Argument) = "puzzles-round";
+    fn below_rating(rating: impl Argument) = "puzzles-below-rating";
+    fn rating_and_up(rating: impl Argument) = "puzzles-rating-and-up";
+    fn time_a_puzzle(time: impl Argument) = "puzzles-time-a-puzzle";
+    fn faster_than_round(round: impl Argument, time: impl Argument) = "puzzles-faster-than-round";
+    fn more_solved(count: Count) = "puzzles-more-solved";
     fn moves(found: impl Argument, total: impl Argument, new: impl Argument) = "puzzles-moves";
     fn wrong(wrong: impl Argument) = "puzzles-wrong";
     fn yesterday(time: impl Argument) = "puzzles-yesterday";

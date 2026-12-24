@@ -307,6 +307,24 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     "ALTER TABLE settings ADD COLUMN speakMoves TEXT NOT NULL DEFAULT 'off';
   ALTER TABLE settings ADD COLUMN speechRate TEXT NOT NULL DEFAULT 'normal';
   ALTER TABLE settings ADD COLUMN speakResults INTEGER NOT NULL DEFAULT 1;",
+    r#"CREATE TABLE puzzle_sets (
+    id TEXT PRIMARY KEY,
+    theme TEXT NOT NULL,
+    minRating INTEGER,
+    maxRating INTEGER,
+    puzzles TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    createdAt INTEGER NOT NULL
+  );
+  CREATE TABLE puzzle_set_answers (
+    setId TEXT NOT NULL REFERENCES puzzle_sets(id) ON DELETE CASCADE,
+    round INTEGER NOT NULL,
+    place INTEGER NOT NULL,
+    solved INTEGER NOT NULL,
+    ms INTEGER NOT NULL,
+    answeredAt INTEGER NOT NULL,
+    PRIMARY KEY (setId, round, place)
+  );"#,
 ];
 
 pub fn migrate(db: &Connection) -> Result<()> {
@@ -376,6 +394,7 @@ mod tests {
         0xc13050d33e04cf75,
         0x0bf0843eaffda2e5,
         0x9fb4bd22db5d6670,
+        0x69ee9db7952f885,
     ];
 
     #[test]

@@ -25,4 +25,13 @@ defaults to GPUI Kit's own), and `apps/gpui/src/launch.rs` passes KChess's text.
 That audit keeps it: the crate's own tests read files of GPUI Kit's repository and do not build
 here.
 
+## A spinner the window turns
+
+`Spinner` (`src/spinner.rs`) turned its icon with `with_animation`, which asks for a frame and
+draws the view around the spinner again, at the display's rate, for as long as it turns: a page
+whose engine was thinking drew itself again on every frame for a 12 px icon. The spinner now gives
+its icon a `TimedTransformation` (`Icon::timed_transform` in `src/icon.rs`), which GPUI plays as it
+presents, without drawing any view, at most `MAX_FPS` times a second. `Spinner::ease` takes an
+`Easing`, the easings such a transformation knows. `apps/gpui/src/gpui_patches.rs` checks it.
+
 Take these patches to a newer GPUI Kit until it does the same itself.

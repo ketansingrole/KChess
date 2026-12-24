@@ -446,9 +446,7 @@ impl Workspace {
                 crate::dock_icon::apply(cx);
             }),
             cx.observe_window_activation(window, |this, window, cx| {
-                cx.global::<crate::core::AppCore>()
-                    .bridge
-                    .focus(window.is_window_active());
+                kchess_ui_app::main_window::tell_core_of_focus(window, cx);
                 if window.is_window_active() {
                     crate::motion::refresh(cx);
                     kchess_ui::locale::refresh();
@@ -485,10 +483,7 @@ impl Workspace {
             ),
             crate::window_state::track(window, cx),
             cx.observe_window_bounds(window, |this, window, cx| {
-                let wanted = f32::from(crate::interface_zoom::percent(window, cx)) / 100.;
-                if (wanted - window.zoom()).abs() > f32::EPSILON {
-                    crate::interface_zoom::apply(window, cx);
-                }
+                Self::keep_up_with_zoom(window, cx);
                 this.fit_window(window, cx);
                 if this.full_screen != window.is_fullscreen() {
                     this.full_screen = window.is_fullscreen();
@@ -497,9 +492,14 @@ impl Workspace {
                 this.follow_in_menus(window, cx);
             }),
             cx.observe_global_in::<crate::prefs::Preferences>(window, |this, window, cx| {
+                Self::keep_up_with_zoom(window, cx);
                 this.fit_window(window, cx);
             }),
         ]
+    }
+
+    fn keep_up_with_zoom(window: &mut Window, cx: &App) {
+        crate::interface_zoom::keep_up(crate::interface_zoom::SMALLEST_WINDOW_AT_100, window, cx);
     }
 
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> Workspace {

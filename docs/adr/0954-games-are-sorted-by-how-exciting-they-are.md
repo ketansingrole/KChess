@@ -22,4 +22,4 @@ clears `meta.interest_built`.
 
 ## Where
 - `crates/kchess-domain/src/gamedb/interest.rs`
-- `crates/kchess-core-gamedb/src/gamedb/{interest,replayed,schema,search}.rs`
+- `crates/kchess-core-gamedb/src/gamedb/{interest,prepare,replayed,schema,search}.rs`

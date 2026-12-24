@@ -195,6 +195,11 @@ labels! {
     PLAY_STOCKFISH_FROM_HERE = "analysis-play-stockfish-from-here";
     PLAY_A_FRIEND_FROM_HERE = "analysis-play-a-friend-from-here";
     NEW_ANALYSIS = "analysis-new-analysis";
+    OPEN_THE_PANEL_IN_ITS_OWN = "analysis-open-the-panel-in-its-own";
+    SHOW_THE_PANEL_BESIDE_THE_BOARD = "analysis-show-the-panel-beside-the-board";
+    THE_BOARD_IS_NOT_SHOWN = "analysis-the-board-is-not-shown";
+    THE_PANEL_FOLLOWS_THE_BOARD = "analysis-the-panel-follows-the-board";
+    SHOW_THE_BOARD = "analysis-show-the-board";
     NOTHING_TO_REVIEW_YET = "analysis-nothing-to-review-yet";
     MAKE_SOME_MOVES_OR_IMPORT_A = "analysis-make-some-moves-or-import-a";
     HIDDEN_WHILE_YOU_PRACTISE = "analysis-hidden-while-you-practise";

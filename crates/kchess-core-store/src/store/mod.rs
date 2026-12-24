@@ -13,6 +13,7 @@ pub mod lookups;
 pub mod migrations;
 pub mod notifications;
 pub mod own_games;
+pub mod puzzle_sets;
 pub mod reviews;
 pub mod runs;
 pub mod sql;
@@ -327,7 +328,7 @@ pub(crate) fn shown_in(table: &str) -> Shown {
         "games" | "chesscom_archives" | "reviews" | "game_reviews" => LichessGames,
         "archived_games" => PlayedGames,
         "studies" | "study_chapters" => Studies,
-        "puzzles" | "puzzle_meta" | "runs" => Puzzles,
+        "puzzles" | "puzzle_meta" | "puzzle_sets" | "puzzle_set_answers" | "runs" => Puzzles,
         "settings" => DesktopSettings,
         "usage" => Usage,
         "voice_log" => VoiceHistory,
