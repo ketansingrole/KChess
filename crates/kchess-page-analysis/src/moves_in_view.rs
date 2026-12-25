@@ -31,13 +31,11 @@ struct View {
 #[derive(Default)]
 pub(super) struct MovesInView {
     pub(super) scroll: ScrollHandle,
-    pub(super) reveal_focused: Rc<Cell<bool>>,
     width: Cell<Pixels>,
     lead: Cell<Pixels>,
     measured_at: Cell<(Pixels, f32)>,
     measured: RefCell<HashMap<String, Vec<Option<Measured>>>>,
     top: RefCell<Option<TopRow>>,
-    focused: RefCell<Option<SharedString>>,
     focus: RefCell<HashMap<SharedString, FocusHandle>>,
     focus_before: RefCell<HashMap<SharedString, FocusHandle>>,
 }
@@ -65,10 +63,6 @@ impl MovesInView {
             .iter()
             .find(|(_, handle)| handle.is_focused(window))
             .map(|(id, _)| id.clone());
-        if *self.focused.borrow() != now {
-            self.reveal_focused.set(now.is_some());
-            self.focused.replace(now.clone());
-        }
         self.focus_before.replace(self.focus.take());
         now
     }

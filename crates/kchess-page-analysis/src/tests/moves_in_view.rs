@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use gpui_kit::test::TestQueryExt as _;
-use gpui_kit::{Bounds, InputEvent as _, Pixels, ScrollDelta, ScrollEvent, point, px, size};
+use gpui_kit::{Bounds, InputEvent as _, Pixels, Point, ScrollDelta, ScrollEvent, point, px, size};
 
 use super::{Board, open};
 use crate::game::tree::{TreeNode, child_path, path_of};
@@ -10,39 +10,40 @@ use crate::game::tree::{TreeNode, child_path, path_of};
 const COMMENT: &str = "White keeps the pressure on the queenside and prepares the break in the centre, \
     which Black can only meet by giving up the bishop pair or by waiting for the endgame.";
 
-fn shuffle(ply: usize, moves: [&str; 4], first: bool) -> String {
-    let san = moves[ply % 4];
-    match (ply % 2, first) {
+fn written(ply: usize, san: &str, numbered: bool) -> String {
+    match (ply % 2, numbered) {
         (0, _) => format!("{}. {san} ", ply / 2 + 1),
         (_, true) => format!("{}... {san} ", ply / 2 + 1),
         _ => format!("{san} "),
     }
 }
 
-fn game(plies: usize, variation: usize) -> String {
+fn variation(from: usize, plies: usize) -> String {
+    let mut line = "( ".to_string();
+    for step in 0..plies {
+        let ply = from + step;
+        let san = [["Nc3", "Nc6"], ["Nb1", "Nb8"]][step / 2 % 2][ply % 2];
+        line += &written(ply, san, step == 0);
+    }
+    line + ") "
+}
+
+fn game(plies: usize, variations: usize) -> String {
     let mut pgn = String::new();
     for ply in 0..plies {
-        pgn += &shuffle(ply, ["Nf3", "Nf6", "Ng1", "Ng8"], true);
+        pgn += &written(ply, ["Nf3", "Nf6", "Ng1", "Ng8"][ply % 4], true);
         if ply % 5 == 0 {
             write!(pgn, "{{ {} }} ", &COMMENT[..40 + ply * 7 % 120]).unwrap();
         }
-        if ply % 4 < 2 && variation > 0 {
-            pgn.push_str("( ");
-            for step in ply..ply + 1 + (variation + ply) % (variation * 2) {
-                pgn += &shuffle(step, ["Nc3", "Nc6", "Nb1", "Nb8"], step == ply);
-            }
-            pgn.push_str(") ");
+        if ply % 4 < 2 && variations > 0 {
+            pgn += &variation(ply, 1 + (variations + ply) % (variations * 2));
         }
     }
     pgn + "*"
 }
 
 fn one_long_variation(plies: usize) -> String {
-    let mut pgn = "1. Nf3 ( ".to_string();
-    for ply in 0..plies {
-        pgn += &shuffle(ply, ["Nc3", "Nc6", "Nb1", "Nb8"], ply == 0);
-    }
-    pgn + ") Nf6 *"
+    format!("1. Nf3 {}1... Nf6 *", variation(0, plies))
 }
 
 fn paths(node: &TreeNode, path: &str, all: &mut BTreeSet<String>) {
@@ -90,8 +91,29 @@ fn in_list(list: Bounds<Pixels>, chip: Bounds<Pixels>) -> bool {
     chip.top() >= list.top() - px(0.5) && chip.bottom() <= list.bottom() + px(0.5)
 }
 
+fn focused(board: &mut Board) -> Option<String> {
+    board.drawn(|window, _| {
+        window
+            .elements()
+            .into_iter()
+            .find(|element| element.try_focused() == Ok(Some(true)))
+            .and_then(|element| Some(element.path().last()?.to_string()))
+    })
+}
+
+fn resized(board: &mut Board, width: f32, height: f32) {
+    let window = board.0.window.into();
+    let size = size(px(width), px(height));
+    board.0.app.cx().simulate_window_resize(window, size);
+    settled(board);
+}
+
 fn wheel(board: &mut Board, by: Pixels) {
     let position = list(board).center();
+    wheel_at(board, position, by);
+}
+
+fn wheel_at(board: &mut Board, position: Point<Pixels>, by: Pixels) {
     board.in_window(|window, cx| {
         let event = ScrollEvent {
             position,
@@ -106,10 +128,14 @@ fn assert_shown_in_view(board: &mut Board, path: &str) {
     settled(board);
     let list = list(board);
     let made = made(board);
+    let moves = path.split(' ').count();
     let chip = made
         .get(path)
-        .unwrap_or_else(|| panic!("{path} is not made"));
-    assert!(in_list(list, *chip), "{path} at {chip:?} outside {list:?}");
+        .unwrap_or_else(|| panic!("move {moves} of its line is not made"));
+    assert!(
+        in_list(list, *chip),
+        "move {moves} of its line, at {chip:?}, is outside {list:?}"
+    );
 }
 
 #[gpui_kit::test]
@@ -139,7 +165,7 @@ fn one_long_variation_makes_only_its_moves_in_view(cx: &mut gpui_kit::TestAppCon
         .expect("a move");
     board.act(|page, cx| page.go_to(&deep, cx));
     assert_shown_in_view(&mut board, &deep);
-    board.press("left");
+    board.click("analysis-back");
     let before = board.read(|page| page.path.clone());
     assert!(before.len() < deep.len());
     assert_shown_in_view(&mut board, &before);
@@ -210,15 +236,6 @@ fn the_move_stepped_or_jumped_to_is_in_view(cx: &mut gpui_kit::TestAppContext) {
 #[gpui_kit::test]
 fn tab_walks_the_moves_past_the_ones_in_view(cx: &mut gpui_kit::TestAppContext) {
     let (mut board, _) = loaded(cx, &game(120, 0));
-    let focused = |board: &mut Board| {
-        board.drawn(|window, _| {
-            window
-                .elements()
-                .into_iter()
-                .find(|element| element.focused() == Some(true))
-                .and_then(|element| Some(element.path().last()?.to_string()))
-        })
-    };
     let first = format!("tree-{}", path_of(&["g1f3".to_string()]));
     for _ in 0..200 {
         if focused(&mut board).as_deref() == Some(first.as_str()) {
@@ -236,7 +253,6 @@ fn tab_walks_the_moves_past_the_ones_in_view(cx: &mut gpui_kit::TestAppContext) 
             }
             break;
         };
-        assert_shown_in_view(&mut board, path);
         walked.insert(path.to_string());
         board.press("tab");
     }
@@ -256,8 +272,50 @@ fn a_move_with_the_keys_keeps_them_when_scrolled_away(cx: &mut gpui_kit::TestApp
         wheel(&mut board, px(-300.));
     }
     settled(&mut board);
-    board.press("right");
-    assert_eq!(board.san(), "Nf3", "the arrows still step");
+    let (list, away) = (list(&mut board), made(&mut board)["g1f3"]);
+    assert!(!in_list(list, away), "{away:?} is still in {list:?}");
+    assert_eq!(focused(&mut board).as_deref(), Some("tree-g1f3"));
+    board.press("tab");
+    assert_eq!(focused(&mut board).as_deref(), Some("comment-g1f3"));
+}
+
+#[gpui_kit::test]
+fn a_long_game_leaves_the_step_buttons_in_the_window(cx: &mut gpui_kit::TestAppContext) {
+    let (mut board, _) = loaded(cx, &game(120, 12));
+    let (whole, button) = board.drawn(|window, _| {
+        let whole = Bounds::new(Default::default(), window.viewport_size());
+        let button = window
+            .elements()
+            .into_iter()
+            .find(|element| {
+                element
+                    .path()
+                    .last()
+                    .is_some_and(|id| id.to_string() == "analysis-forward")
+            })
+            .expect("the step button")
+            .bounds();
+        (whole, button)
+    });
+    assert!(in_list(whole, button), "{button:?} is outside {whole:?}");
+}
+
+#[gpui_kit::test]
+fn a_list_under_the_board_makes_only_the_moves_in_view(cx: &mut gpui_kit::TestAppContext) {
+    let (mut board, _) = loaded(cx, &game(400, 12));
+    resized(&mut board, 600., 900.);
+    assert!(board.read(|page| page.layout.is_stacked()));
+    for _ in 0..6 {
+        wheel_at(&mut board, point(px(300.), px(880.)), px(-900.));
+        settled(&mut board);
+        let made = made(&mut board);
+        assert!(made.len() < 500, "{} moves made", made.len());
+        for y in [500., 700.] {
+            let near = |chip: &Bounds<Pixels>| (chip.center().y - px(y)).abs() < px(150.);
+            let list = list(&mut board);
+            assert!(made.values().any(near), "no move near {y} of {list:?}");
+        }
+    }
 }
 
 #[gpui_kit::test]
@@ -267,7 +325,7 @@ fn a_narrower_window_keeps_the_moves_in_view_where_they_were(cx: &mut gpui_kit::
         wheel(&mut board, px(-200.));
     }
     settled(&mut board);
-    for width in [1000., 1300.] {
+    for (width, zoom) in [(1100., 1.), (1400., 1.), (1400., 1.5)] {
         let list_before = list(&mut board);
         let top = made(&mut board)
             .into_iter()
@@ -275,7 +333,8 @@ fn a_narrower_window_keeps_the_moves_in_view_where_they_were(cx: &mut gpui_kit::
             .min_by(|(_, one), (_, other)| one.top().as_f32().total_cmp(&other.top().as_f32()))
             .expect("a move in view")
             .0;
-        board.in_window(|window, _| window.resize(size(px(width), px(900.))));
+        resized(&mut board, width, 1000.);
+        board.in_window(|window, _| window.set_zoom(zoom));
         settled(&mut board);
         let list = list(&mut board);
         let made = made(&mut board);

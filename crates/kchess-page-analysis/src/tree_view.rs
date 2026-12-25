@@ -221,7 +221,6 @@ impl TreeView<'_> {
                         reveal.replace(false)
                     }))
             })
-            .children(self.reveal_focused(&id))
             .child(crate::notation::shown(&node.san, &self.figurine))
             .children(glyph.map(|(glyph, _)| {
                 div()
@@ -303,12 +302,6 @@ impl TreeView<'_> {
         format!("comment-{path}").into()
     }
 
-    fn reveal_focused(&self, id: &SharedString) -> Option<impl IntoElement + use<>> {
-        let due = self.in_view.reveal_focused.clone();
-        (self.focused.as_ref() == Some(id))
-            .then(|| widgets::reveal(self.in_view.scroll.clone(), move || due.replace(false)))
-    }
-
     fn focused_row(&self, rows: &Rows<'_>) -> Option<usize> {
         let id = self.focused.as_ref()?;
         match id.strip_prefix("comment-") {
@@ -358,8 +351,6 @@ impl TreeView<'_> {
             .role(Role::Button)
             .keyboard_focus(palette.primary)
             .track_focus(&self.in_view.focus_of(&id, cx))
-            .relative()
-            .children(self.reveal_focused(&id))
             .aria_label(text.clone())
             .text_size(font::BODY)
             .line_height(relative(1.5))
@@ -411,24 +402,26 @@ impl TreeView<'_> {
             .row_of(self.current, Of::Move)
             .filter(|_| self.reveal.get());
         let focused = self.focused_row(&rows);
-        let revealed = focused
-            .filter(|_| self.in_view.reveal_focused.get())
-            .or(shown);
-        let (heights, in_view) =
-            self.in_view
-                .place(&rows, revealed, window, |row, width, window| {
-                    let row = self.row(&rows, row, cx);
-                    let room = size(AvailableSpace::Definite(width), AvailableSpace::MinContent);
-                    widgets::sheet_text(div())
-                        .w(width)
-                        .child(row)
-                        .into_any_element()
-                        .layout_as_root(room, window, cx)
-                        .height
-                });
-        let kept = focused.filter(|row| !in_view.contains(row));
-        let before = kept.filter(|row| *row < in_view.start);
-        let after = kept.filter(|_| before.is_none());
+        let (heights, in_view) = self
+            .in_view
+            .place(&rows, shown, window, |row, width, window| {
+                let row = self.row(&rows, row, cx);
+                let room = size(AvailableSpace::Definite(width), AvailableSpace::MinContent);
+                widgets::sheet_text(div())
+                    .w(width)
+                    .child(row)
+                    .into_any_element()
+                    .layout_as_root(room, window, cx)
+                    .height
+            });
+        let beside = |row: usize| row.saturating_sub(1)..rows.len().min(row + 2);
+        let kept: Vec<usize> = focused
+            .into_iter()
+            .flat_map(beside)
+            .filter(|row| !in_view.contains(row))
+            .collect();
+        let (before, after): (Vec<usize>, Vec<usize>) =
+            kept.into_iter().partition(|row| *row < in_view.start);
         let mut drawn: Vec<AnyElement> = Vec::new();
         let mut left_out = Vec::new();
         let (mut next, mut y) = (0, Pixels::ZERO);

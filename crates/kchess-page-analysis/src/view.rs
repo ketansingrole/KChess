@@ -485,43 +485,47 @@ impl AnalysisPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let grows = self.layout.is_stacked() && !self.panel_place.is_out();
+        let moves = div()
+            .id("analysis-moves")
+            .overflow_y_scroll()
+            .track_scroll(&self.moves_in_view.scroll)
+            .border_1()
+            .border_color(palette.border)
+            .rounded(radii::BOX)
+            .bg(palette.bg)
+            .context_menu({
+                let page = cx.entity().downgrade();
+                move |menu, _, _| {
+                    let page = page.clone();
+                    menu.item(
+                        PopupMenuItem::new(text::analysis::COPY_PGN)
+                            .icon(icon("file-text"))
+                            .on_click(move |_, window, cx| {
+                                page.update(cx, |page, cx| {
+                                    let pgn = page.root.pgn_text();
+                                    page.copy(pgn, "PGN", window, cx)
+                                })
+                                .ok();
+                            }),
+                    )
+                }
+            })
+            .child(self.render_moves(window, cx, palette));
+        let moves = if grows {
+            moves.flex_1().min_h(px(240.)).into_any_element()
+        } else {
+            div()
+                .relative()
+                .flex_1()
+                .min_h(px(96.))
+                .child(moves.absolute().size_full())
+                .into_any_element()
+        };
         v_flex()
             .flex_1()
             .gap(space::S)
-            .child(
-                div()
-                    .id("analysis-moves")
-                    .flex_1()
-                    .min_h(if self.layout.is_stacked() {
-                        px(240.)
-                    } else {
-                        px(96.)
-                    })
-                    .overflow_y_scroll()
-                    .track_scroll(&self.moves_in_view.scroll)
-                    .border_1()
-                    .border_color(palette.border)
-                    .rounded(radii::BOX)
-                    .bg(palette.bg)
-                    .context_menu({
-                        let page = cx.entity().downgrade();
-                        move |menu, _, _| {
-                            let page = page.clone();
-                            menu.item(
-                                PopupMenuItem::new(text::analysis::COPY_PGN)
-                                    .icon(icon("file-text"))
-                                    .on_click(move |_, window, cx| {
-                                        page.update(cx, |page, cx| {
-                                            let pgn = page.root.pgn_text();
-                                            page.copy(pgn, "PGN", window, cx)
-                                        })
-                                        .ok();
-                                    }),
-                            )
-                        }
-                    })
-                    .child(self.render_moves(window, cx, palette)),
-            )
+            .child(moves)
             .child(self.render_notes(cx, palette))
             .into_any_element()
     }

@@ -26,8 +26,11 @@ grows with its moves, and it draws nothing past its edge for Tab to go on to.
   shrank, so the moves in view hold still (`MovesInView::hold_still`).
 - A shown move whose row is not made is first scrolled to by the rows' heights, in the same frame;
   `reveal` ([0407](0407-move-list-scrolls-the-shown-move-into-view.md)) then places it exactly.
-- A move given the keys by Tab is scrolled into view, so Tab walks on through the whole list, and
-  its row is made even while scrolled out of view, so the page keeps its arrow keys.
+- The row of the move that has the keys is made with the rows beside it even while scrolled out of
+  view, so Tab goes on from it through the whole list.
+- Beside the board, the list takes the height the panel has left and scrolls in it. Its moves used
+  to set the panel's height, so a long game pushed the step buttons and notes out of the window and
+  nothing could scroll the shown move into view. Under the board it still grows with its moves.
 
 ## Consequences
 A frame costs the moves in view, not the tree, but for one walk over its nodes. A screen reader
