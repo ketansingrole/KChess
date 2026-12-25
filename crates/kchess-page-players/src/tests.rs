@@ -487,6 +487,19 @@ fn all_categories_lists_every_top_ten(cx: &mut gpui_kit::TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn all_categories_stay_loaded_while_the_other_site_is_looked_at(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open(cx);
+    players.on_page(|page, _, cx| {
+        page.board_perf = kchess_contracts::types::LeaderboardCategory::Top;
+        page.load_board(cx);
+    });
+    players.click(("players-site", 1usize));
+    players.click(("players-site", 0usize));
+    assert!(players.shows("players-tops"));
+    assert_eq!(players.script.count::<calls::TopPlayers>(), 1);
+}
+
+#[gpui_kit::test]
 fn a_failed_leaderboard_can_be_tried_again(cx: &mut gpui_kit::TestAppContext) {
     let mut players = open_with(cx, false, |script, _| {
         script.fail::<calls::Leaderboard>("Lichess is down for maintenance.");

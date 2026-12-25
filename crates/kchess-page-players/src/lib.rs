@@ -382,6 +382,16 @@ impl PlayersPage {
         cx.notify();
     }
 
+    fn load_missing_board(&mut self, cx: &mut Context<Self>) {
+        if self.site == GameSite::Lichess
+            && self.board.is_none()
+            && self.tops.is_none()
+            && !self.board_loading.busy()
+        {
+            self.load_board(cx);
+        }
+    }
+
     fn show_category(&mut self, perf: Perf, window: &mut Window, cx: &mut Context<Self>) {
         let category = LeaderboardCategory::Perf(perf);
         let chosen = SharedString::from(category.as_str());
@@ -466,13 +476,7 @@ impl PlayersPage {
         self.names.clear();
         self.input
             .update(cx, |input, cx| input.set_value("", window, cx));
-        if self.site == GameSite::Lichess
-            && self.board.is_none()
-            && self.tops.is_none()
-            && !self.board_loading.busy()
-        {
-            self.load_board(cx);
-        }
+        self.load_missing_board(cx);
         cx.notify();
     }
 
