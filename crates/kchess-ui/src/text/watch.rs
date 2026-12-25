@@ -174,7 +174,7 @@ labels! {
 messages! {
     fn depth(depth: impl Argument, busy: impl Argument) = "watch-depth";
     fn in_min(minutes: impl Argument) = "watch-in-min";
-    fn in_hours(ceil: impl Argument) = "watch-in-hours";
+    fn in_hours(count: Count) = "watch-in-hours";
     fn remove_alert_for(tour_name: impl Argument) = "watch-remove-alert-for";
     fn stockfish_depth(depth: impl Argument) = "watch-stockfish-depth";
     fn connect_again_to_allow_running_broadcasts(account: impl Argument) = "watch-connect-again-to-allow-running-broadcasts";
