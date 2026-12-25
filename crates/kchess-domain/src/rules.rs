@@ -849,10 +849,6 @@ impl SanPattern {
     }
 }
 
-pub(crate) fn variant_of(pos: &VariantPosition) -> Variant {
-    pos.variant()
-}
-
 pub fn default_position(variant: Variant) -> VariantPosition {
     VariantPosition::new(variant)
 }

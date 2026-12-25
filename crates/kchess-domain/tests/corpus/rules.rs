@@ -1,6 +1,7 @@
 use serde_json::{Map, Value, json};
 use shakmaty::variant::VariantPosition;
 
+use kchess_domain::js;
 use kchess_domain::position::{self, DestMode};
 use kchess_domain::records::review::StoredReview;
 use kchess_domain::variant::Variant;
@@ -196,7 +197,7 @@ fn answer(method: &str, args: &[Value]) -> Result<Option<Value>, String> {
         ))?,
         "line" => {
             let (variant, fen) = setup(args, 0)?;
-            let moves = texts(args, 1, "moves")?;
+            let mut moves = texts(args, 1, "moves")?;
             let options = arg(args, 2);
             let flag = |key| {
                 options
@@ -204,11 +205,16 @@ fn answer(method: &str, args: &[Value]) -> Result<Option<Value>, String> {
                     .and_then(Value::as_bool)
                     .unwrap_or(false)
             };
+            if flag("trim") {
+                for text in &mut moves {
+                    *text = js::trim(text);
+                }
+            }
             match rules::setup_start(variant, fen) {
                 None => Value::Null,
                 Some(start) => {
                     let start_fen = rules::make_fen(&start);
-                    let (_, played) = position::line(start, &moves, flag("san"), flag("trim"));
+                    let (_, played) = position::line(start, &moves, flag("san"));
                     json!({ "start": start_fen, "moves": to_value(played)? })
                 }
             }

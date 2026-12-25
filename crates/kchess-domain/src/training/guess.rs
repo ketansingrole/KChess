@@ -129,10 +129,6 @@ pub struct Judged {
     pub flaw: Option<Flaw>,
 }
 
-pub fn same_move(a: &str, b: &str) -> bool {
-    a == b
-}
-
 pub(crate) fn loss(best: Eval, after: Eval) -> u32 {
     (best.centipawns() - after.centipawns())
         .max(0)
@@ -151,7 +147,7 @@ pub fn judge(guess: &str, played: &str, evals: Evals) -> Judged {
         .best
         .zip(evals.played)
         .and_then(|(best, after)| flaw(best, after));
-    if same_move(guess, played) {
+    if guess == played {
         let lost = evals
             .best
             .zip(evals.played)

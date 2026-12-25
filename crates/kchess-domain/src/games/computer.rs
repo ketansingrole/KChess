@@ -131,7 +131,6 @@ impl Runtime {
 pub struct Saved {
     pub moves: Option<Vec<String>>,
     pub ply: Option<usize>,
-    #[serde(default, deserialize_with = "known_level")]
     pub level: Option<EngineLevel>,
     #[serde(default, with = "crate::color::option_by_name")]
     #[schemars(with = "Option<crate::color::ColorName>")]
@@ -777,13 +776,6 @@ impl ComputerGame {
     }
 }
 
-fn known_level<'de, D: serde::Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Option<EngineLevel>, D::Error> {
-    let saved = Option::<String>::deserialize(deserializer)?;
-    Ok(saved.as_deref().and_then(EngineLevel::from_key))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -970,15 +962,6 @@ mod tests {
         let game = ComputerGame::resume(Some(serde_json::from_value(flagged).unwrap()), &host(0.))
             .unwrap();
         assert_eq!(json!(game.snapshot(0.))["flagged"], "white");
-    }
-
-    #[test]
-    fn a_session_saved_at_a_level_this_release_does_not_know_plays_at_club() {
-        let saved = json!({ "level": "from-a-later-release", "moves": ["e2e4"] });
-        let game =
-            ComputerGame::resume(Some(serde_json::from_value(saved).unwrap()), &host(0.)).unwrap();
-        assert_eq!(game.level(), EngineLevel::Club);
-        assert_eq!(json!(game.snapshot(0.))["level"], "club");
     }
 
     #[test]

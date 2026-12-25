@@ -23,7 +23,19 @@ pub fn replay_setup<S: AsRef<str>>(variant: Variant, fen: &str, moves: &[S]) -> 
 }
 
 pub(crate) fn replay_from<S: AsRef<str>>(mut pos: VariantPosition, moves: &[S]) -> Replay {
-    let played = play_line(&mut pos, moves, true);
+    let mut played = Vec::with_capacity(moves.len());
+    for uci in moves {
+        let text = uci.as_ref();
+        let Some(m) = rules::parse_uci(js::trim(text)).and_then(|u| rules::legal_move(&pos, u))
+        else {
+            break;
+        };
+        let san = rules::san_and_play(&mut pos, m);
+        played.push(ReplayedMove {
+            uci: text.to_string(),
+            san,
+        });
+    }
     Replay {
         fen: rules::make_fen(&pos),
         played,
@@ -47,27 +59,6 @@ pub(crate) fn replay_setup_turn<S: AsRef<str>>(
     let mut pos = rules::setup_start(variant, fen)?;
     let count = count_line(&mut pos, moves);
     Some((count, pos.turn()))
-}
-
-fn play_line<S: AsRef<str>>(
-    pos: &mut VariantPosition,
-    moves: &[S],
-    trim: bool,
-) -> Vec<ReplayedMove> {
-    let mut played = Vec::with_capacity(moves.len());
-    for uci in moves {
-        let text = uci.as_ref();
-        let parsed = if trim { js::trim(text) } else { text };
-        let Some(m) = rules::parse_uci(parsed).and_then(|u| rules::legal_move(pos, u)) else {
-            break;
-        };
-        let san = rules::san_and_play(pos, m);
-        played.push(ReplayedMove {
-            uci: text.to_string(),
-            san,
-        });
-    }
-    played
 }
 
 fn count_line<S: AsRef<str>>(pos: &mut VariantPosition, moves: &[S]) -> usize {

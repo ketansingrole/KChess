@@ -241,14 +241,9 @@ impl Practice {
                     self.after.insert(index, for_player);
                     self.rate_at(index);
                 }
-                let search = super::computer::SearchRequest {
-                    epoch: request.epoch,
-                    count,
-                    moves: request.moves.clone(),
-                    level: self.game.level(),
-                    options: request.options.clone(),
-                };
-                self.game.search_reply(&search, &line.uci, host)
+                let effects = self.game.reply(request.epoch, count, &line.uci, host);
+                self.game.search_end(request.epoch);
+                effects
             }
         }
     }
@@ -264,16 +259,10 @@ impl Practice {
                 vec![Effect::Failed]
             }
             Kind::Reply => {
-                let search = super::computer::SearchRequest {
-                    epoch: request.epoch,
-                    count: request.moves.len(),
-                    moves: request.moves.clone(),
-                    level: self.game.level(),
-                    options: request.options.clone(),
-                };
-                let effects = self.game.search_failed(&search);
-                self.failed |= effects.contains(&Effect::Failed);
-                effects
+                let effect = self.game.failure(request.epoch);
+                self.game.search_end(request.epoch);
+                self.failed |= effect == Effect::Failed;
+                vec![effect]
             }
         }
     }

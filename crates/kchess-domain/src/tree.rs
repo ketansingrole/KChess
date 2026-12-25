@@ -97,7 +97,7 @@ const MAX_NODES: usize = 10_000;
 const MAX_DEPTH: usize = 1024;
 
 fn root_position(start: &VariantPosition) -> VariantPosition {
-    if rules::variant_of(start) == shakmaty::variant::Variant::Chess {
+    if start.variant() == shakmaty::variant::Variant::Chess {
         rules::standard_from_fen(&rules::make_fen(start))
             .unwrap_or_else(|| rules::default_position(shakmaty::variant::Variant::Chess))
     } else {

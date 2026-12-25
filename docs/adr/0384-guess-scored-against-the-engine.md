@@ -25,17 +25,17 @@ shallower search can find a move better than its own best.
   negative when it is mated, and `Mate(0)` is that side already mated. The engine's lines are from
   White's side and `Eval::for_side` turns them to the guessing side's; every `Evals` field is from
   the guessing side's point of view.
-- `same_move` compares UCI strings both written by `position::canonical_uci` in the position they
-  are played from. Comparing the squares alone took a rook's move from e1 to h1 for castling short.
+- `judge` compares the guess and the move played as text, both written by
+  `position::canonical_uci` in the position they are played from. Comparing the squares alone took a rook's move from e1 to h1 for castling short.
 
 ## Consequences
-Callers of `judge` and `same_move` must pass canonical UCI and evaluations turned to the guessing
+Callers of `judge` must pass canonical UCI and evaluations turned to the guessing
 side. Lowering `WENT_WRONG` to an inaccuracy would let search noise take the move played's points
 away. A change to the curve or the flaw thresholds must keep them Lichess's, so a game's flaws read
 as Lichess marks them; the `a_rook_move_is_not_castling` test holds the canonical comparison.
 
 ## Where
 - `crates/kchess-domain/src/training/guess.rs`: `judge`, `loss`, `flaw`, `WENT_WRONG`, `FLAWS`,
-  `CLAMP_CP`, `MATE_CP`, `Eval`, `Eval::for_side`, `Eval::chances`, `Evals`, `same_move`
+  `CLAMP_CP`, `MATE_CP`, `Eval`, `Eval::for_side`, `Eval::chances`, `Evals`
 - `crates/kchess-domain/src/position.rs`: `canonical_uci`
 - `crates/kchess-page-practice/src/guess.rs`: `eval_of`

@@ -19,8 +19,8 @@ use crate::engine::status::{engine_identity, engine_status, variant_engine_statu
 use kchess_contracts::error::{CoreError, Result};
 
 impl Core {
-    async fn configured_engine(&self, gate: Assist) -> Result<String> {
-        Ok(self.configured_engines(gate).await?.first)
+    async fn configured_engine(&self) -> Result<String> {
+        Ok(self.configured_engines(Assist::Engine).await?.first)
     }
 
     async fn configured_engines(&self, gate: Assist) -> Result<Configured> {
@@ -81,7 +81,7 @@ impl EngineApi for Core {
         level: EngineLevel,
         options: Option<BestMoveOptions>,
     ) -> Result<String> {
-        let configured = self.configured_engine(Assist::Engine);
+        let configured = self.configured_engine();
         self.search
             .best_move_with_settings(
                 moves.into_vec(),
@@ -93,7 +93,7 @@ impl EngineApi for Core {
     }
 
     async fn best_line(&self, moves: Moves, options: Option<BestMoveOptions>) -> Result<BestLine> {
-        let configured = self.configured_engine(Assist::Engine);
+        let configured = self.configured_engine();
         let found = self
             .search
             .best_line_with_settings(moves.into_vec(), options.unwrap_or_default(), configured)
@@ -110,7 +110,7 @@ impl EngineApi for Core {
         rating: Rating,
         options: Option<BestMoveOptions>,
     ) -> Result<String> {
-        let configured = self.configured_engine(Assist::Engine);
+        let configured = self.configured_engine();
         let rating = u32::try_from(rating.get())
             .map_err(|_| CoreError::new(kchess_contracts::said::INVALID_RATING))?;
         self.search
