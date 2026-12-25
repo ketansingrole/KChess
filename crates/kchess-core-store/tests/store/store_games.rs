@@ -339,6 +339,29 @@ fn stable_tie_ordering_and_aggregates_match_the_daily_rating_fallback() {
 }
 
 #[test]
+fn a_synced_game_without_a_status_is_still_in_progress() {
+    let store = fresh();
+    save_page(
+        &store,
+        "Alice",
+        &[
+            library_game("NoStatus", &[("status", json!(""))]),
+            library_game("NewState", &[("status", json!("somethingNew"))]),
+        ],
+    );
+    assert_eq!(
+        store
+            .read(|c| games::pending_game_ids(c.db, "Alice"))
+            .expect("pendingGameIds"),
+        json!(["NoStatus"])
+    );
+    assert_eq!(
+        ids(&page(&store, json!({ "offset": 0, "limit": 20 }))),
+        ["NewState"]
+    );
+}
+
+#[test]
 fn pending_changes_are_saved_atomically_live_games_are_excluded_and_cleaned_up_with_accounts() {
     let store = fresh();
     save_page(
