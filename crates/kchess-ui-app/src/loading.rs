@@ -14,15 +14,6 @@ pub struct Epoch {
     work: Vec<Task<()>>,
 }
 
-impl std::fmt::Debug for Epoch {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct(text::services::EPOCH.as_str())
-            .field("turn", &self.turn)
-            .field("held", &self.work.len())
-            .finish()
-    }
-}
-
 impl Epoch {
     pub fn start(&mut self) -> Turn {
         self.invalidate();
@@ -65,17 +56,6 @@ pub struct Loading {
     busy: bool,
     error: Option<kchess_contracts::said::Said>,
     reconnect: bool,
-}
-
-impl std::fmt::Debug for Loading {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct(text::services::LOADING.as_str())
-            .field("epoch", &self.epoch)
-            .field("busy", &self.busy)
-            .field("error", &self.error)
-            .field("reconnect", &self.reconnect)
-            .finish_non_exhaustive()
-    }
 }
 
 impl Loading {

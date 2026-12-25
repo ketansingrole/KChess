@@ -178,10 +178,7 @@ fn switching_the_account_reads_the_open_team_again(cx: &mut gpui_kit::TestAppCon
         .script
         .answer::<calls::Team>(team(CLUB, "KChess Club", 25));
     let held = teams.script.hold::<calls::Team>();
-    teams.in_window(|_, cx| {
-        kchess_ui_app::accounts::handle(cx)
-            .update(cx, |accounts, cx| accounts.set_active("bob", cx))
-    });
+    teams.in_window(|_, cx| kchess_ui_app::accounts::set_active_account("bob", cx));
     assert!(
         !teams.shows("teams-leave"),
         "bob is not shown what alice may do"

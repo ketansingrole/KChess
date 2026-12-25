@@ -165,7 +165,6 @@ impl OnlinePage {
                 |_, _, event: &SelectEvent<Vec<Choice>>, cx| {
                     if let SelectEvent::Confirm(Some(account)) = event {
                         crate::state::set_active_account(account, cx);
-                        crate::accounts::handle(cx).update(cx, |_, cx| cx.notify());
                         crate::state::handle(cx).update(cx, |online, cx| online.stay_connected(cx));
                     }
                 },
