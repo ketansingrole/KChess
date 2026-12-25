@@ -472,7 +472,7 @@ async fn changes_of_a_pass_that_was_stopped_are_read_by_the_next() {
     own.play("won", true).await;
     let settled = {
         let games = Arc::clone(&own.games);
-        tokio::spawn(async move { games.settle_own().await })
+        crate::tasks::spawn(async move { games.settle_own().await })
     };
     held.subscribe()
         .wait_for(|held| held.pass_waits)
