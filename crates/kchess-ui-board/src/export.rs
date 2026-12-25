@@ -453,14 +453,43 @@ fn files_to_save(menu: PopupMenu, target: &WeakEntity<Exporter>, game: &PlayedGa
     ))
 }
 
+type WritePgn = std::rc::Rc<dyn Fn(&App) -> Option<String>>;
+
+pub struct Exported {
+    game: PlayedGame,
+    write_pgn: Option<WritePgn>,
+}
+
+impl Exported {
+    pub fn written_when_asked(
+        game: PlayedGame,
+        write_pgn: impl Fn(&App) -> Option<String> + 'static,
+    ) -> Exported {
+        Exported {
+            game,
+            write_pgn: Some(std::rc::Rc::new(write_pgn)),
+        }
+    }
+}
+
+impl From<PlayedGame> for Exported {
+    fn from(game: PlayedGame) -> Exported {
+        Exported {
+            game,
+            write_pgn: None,
+        }
+    }
+}
+
 pub fn export_menu(
     id: &'static str,
     exporter: &Entity<Exporter>,
-    game: PlayedGame,
+    exported: impl Into<Exported>,
     anchor: Anchor,
     copy: bool,
     cx: &App,
 ) -> impl IntoElement {
+    let Exported { game, write_pgn } = exported.into();
     let state = exporter.read(cx);
     let busy = state.busy;
     let progress = if state.progress.is_empty() {
@@ -488,7 +517,11 @@ pub fn export_menu(
                 .label(text::board::EXPORT)
                 .loading(busy || uploading)
                 .disabled(disabled)
-                .dropdown_menu_with_anchor(anchor, move |menu, _, _| {
+                .dropdown_menu_with_anchor(anchor, move |menu, _, cx| {
+                    let mut game = game.clone();
+                    if let Some(write_pgn) = &write_pgn {
+                        game.pgn = write_pgn(cx);
+                    }
                     let (upload_target, upload_game) = (target.clone(), game.clone());
                     let (pgn_game, fen_game) = (game.clone(), game.clone());
                     let (broadcaster, push_game) = (broadcaster.clone(), game.clone());

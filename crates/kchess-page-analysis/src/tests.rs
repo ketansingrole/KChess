@@ -145,6 +145,7 @@ mod deep_analysis;
 mod editing;
 mod import;
 mod lookups;
+mod moves_in_view;
 mod opens;
 mod questions;
 mod reconnect;

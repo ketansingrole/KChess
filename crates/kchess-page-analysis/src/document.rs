@@ -134,7 +134,7 @@ impl AnalysisPage {
                 .as_ref()
                 .and_then(|origin| origin.game_id.clone())
                 .filter(|id| !kchess_domain::chesscom::is_game_id(id)),
-            pgn: Some(self.root.pgn_text()),
+            pgn: None,
             shown: Some(moves_of(&self.path)),
         }
     }

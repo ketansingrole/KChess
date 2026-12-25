@@ -104,10 +104,12 @@ pub fn sheet_move(
         .py(space::XXS)
 }
 
+pub const SHEET_ROW: Pixels = px(26.);
+
 pub fn sheet_row(cells: Vec<AnyElement>, index: usize, palette: &Palette) -> Div {
     let white_alone = cells.len() == 2;
     h_flex()
-        .h(ROW)
+        .h(SHEET_ROW)
         .gap(space::XXS)
         .rounded(radii::SMALL)
         .when(index % 2 == 1, |row| {
@@ -333,8 +335,6 @@ impl RenderOnce for MovesList {
         )
     }
 }
-
-const ROW: Pixels = px(26.);
 
 pub enum TurnButton {
     Flip(ClickHandler),

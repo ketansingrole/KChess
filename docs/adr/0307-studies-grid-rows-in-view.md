@@ -30,5 +30,7 @@ width.
 
 ## Where
 - `crates/kchess-page-studies/src/lib.rs`: `StudiesPage`
-- `crates/kchess-page-studies/src/grid.rs`: `RowHeights`, `rows_in_view`, `view_span`,
-  `resolved_heights`, `estimated_row`, `StudiesPage::render_cards`
+- `crates/kchess-page-studies/src/grid.rs`: `RowHeights`, `resolved_heights`, `estimated_row`,
+  `StudiesPage::render_cards`
+- `crates/kchess-ui/src/widgets/in_view.rs`: `rows_in_view`, `view_span`, shared with the analysis
+  board's move list ([0961](0961-the-analysis-move-list-makes-only-the-moves-in-view.md))

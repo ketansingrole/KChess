@@ -34,7 +34,12 @@ impl AnalysisPage {
         )
     }
 
-    fn render_moves(&self, cx: &mut Context<Self>, palette: &Palette) -> AnyElement {
+    fn render_moves(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        palette: &Palette,
+    ) -> AnyElement {
         if self.root.children.is_empty() {
             return div()
                 .px(space::L)
@@ -55,7 +60,8 @@ impl AnalysisPage {
             novelty: self.novelty_mark(),
             mainline: self.mainline_paths(),
             reveal: self.reveal_move.clone(),
-            scroll: self.moves_scroll.clone(),
+            focused: self.moves_in_view.focused(window),
+            in_view: self.moves_in_view.clone(),
             figurine: crate::notation::figurine(cx),
         };
         v_flex()
@@ -79,7 +85,7 @@ impl AnalysisPage {
                         }),
                 )
             })
-            .child(view.sheet(&self.root))
+            .child(view.sheet(&self.root, window, cx))
             .into_any_element()
     }
 
@@ -205,7 +211,10 @@ impl AnalysisPage {
             .child(crate::export::export_menu(
                 "analysis-export",
                 &self.exporter,
-                self.game_export(),
+                crate::export::Exported::written_when_asked(self.game_export(), {
+                    let page = cx.entity().downgrade();
+                    move |cx| Some(page.upgrade()?.read(cx).root.pgn_text())
+                }),
                 Anchor::BottomRight,
                 false,
                 cx,
@@ -470,7 +479,12 @@ fn play_from(
 }
 
 impl AnalysisPage {
-    fn render_moves_tool(&self, palette: &Palette, cx: &mut Context<Self>) -> AnyElement {
+    fn render_moves_tool(
+        &self,
+        palette: &Palette,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         v_flex()
             .flex_1()
             .gap(space::S)
@@ -484,7 +498,7 @@ impl AnalysisPage {
                         px(96.)
                     })
                     .overflow_y_scroll()
-                    .track_scroll(&self.moves_scroll)
+                    .track_scroll(&self.moves_in_view.scroll)
                     .border_1()
                     .border_color(palette.border)
                     .rounded(radii::BOX)
@@ -506,7 +520,7 @@ impl AnalysisPage {
                             )
                         }
                     })
-                    .child(self.render_moves(cx, palette)),
+                    .child(self.render_moves(window, cx, palette)),
             )
             .child(self.render_notes(cx, palette))
             .into_any_element()
@@ -602,7 +616,7 @@ impl AnalysisPage {
                 text::analysis::SHOWN_ONCE_YOU_FIND_THE_MOVE.as_str(),
                 &palette,
             ),
-            Tool::Moves => self.render_moves_tool(&palette, cx),
+            Tool::Moves => self.render_moves_tool(&palette, window, cx),
             Tool::Review => self.render_review_tool(pause, &palette, cx),
             Tool::Explorer => self.render_explorer_tool(pause, &palette, cx),
         };

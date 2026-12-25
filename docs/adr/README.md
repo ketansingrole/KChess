@@ -811,3 +811,4 @@ the old one's status `Superseded by NNNN`.
 | [0958](0958-the-analysis-panel-can-have-its-own-window.md) | The analysis panel can have its own window, beside one main window |
 | [0959](0959-repertoire-holes-are-ranked-by-how-often-they-are-met.md) | Repertoire holes at a rating are looked up most likely first |
 | [0960](0960-puzzle-sets-keep-their-puzzles-and-their-rounds.md) | A puzzle set keeps its own puzzles, and its rounds stay out of puzzle progress |
+| [0961](0961-the-analysis-move-list-makes-only-the-moves-in-view.md) | The analysis board's move list makes only the moves in view |

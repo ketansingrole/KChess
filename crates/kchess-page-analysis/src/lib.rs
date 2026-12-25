@@ -37,7 +37,9 @@ mod human;
 mod import;
 mod input;
 mod load;
+mod move_rows;
 mod moves;
+mod moves_in_view;
 mod notes;
 mod novelty;
 mod opening_report;
@@ -160,8 +162,7 @@ use crate::game::STANDARD_FEN;
 use crate::game::session::{Resumes, SessionSaver};
 use crate::game::surface::Steps;
 use crate::game::tree::{
-    TreeNode, child_path, comment_text, format_eval, move_glyph, move_number, moves_of, path_of,
-    pv_san,
+    TreeNode, comment_text, format_eval, move_glyph, move_number, moves_of, path_of, pv_san,
 };
 use crate::game::view::Way;
 use crate::game_db::GameDbHandle;
@@ -258,7 +259,7 @@ pub struct AnalysisPage {
     paused_for_review: bool,
     assisted: bool,
     notes: notes::Notes,
-    moves_scroll: ScrollHandle,
+    moves_in_view: std::rc::Rc<moves_in_view::MovesInView>,
     reveal_move: std::rc::Rc<std::cell::Cell<bool>>,
     explorer: Entity<PositionExplorer>,
     explorer_open: bool,
@@ -413,7 +414,7 @@ impl AnalysisPage {
                 editing: false,
                 filled_for: None,
             },
-            moves_scroll: ScrollHandle::new(),
+            moves_in_view: Default::default(),
             reveal_move: std::rc::Rc::new(std::cell::Cell::new(true)),
             explorer: fields.explorer,
             explorer_open: false,

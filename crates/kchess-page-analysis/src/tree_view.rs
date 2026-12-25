@@ -1,3 +1,5 @@
+use super::move_rows::{Of, Piece, Row, Rows, Step};
+use super::moves_in_view::MovesInView;
 use super::*;
 use kchess_ui::direction::LogicalEdges as _;
 use kchess_ui::space;
@@ -131,7 +133,8 @@ pub(super) struct TreeView<'a> {
     pub(super) novelty: Option<(String, SharedString)>,
     pub(super) mainline: std::rc::Rc<std::collections::HashSet<String>>,
     pub(super) reveal: std::rc::Rc<std::cell::Cell<bool>>,
-    pub(super) scroll: ScrollHandle,
+    pub(super) focused: Option<SharedString>,
+    pub(super) in_view: std::rc::Rc<MovesInView>,
     pub(super) figurine: crate::notation::Figurine,
 }
 
@@ -171,8 +174,10 @@ impl TreeView<'_> {
         node: &TreeNode,
         path: &str,
         active: bool,
+        cx: &App,
     ) -> AnyElement {
         let palette = &self.palette;
+        let id = Self::id(path);
         let (page, target) = (self.page.clone(), path.to_string());
         let glyph = move_glyph(node);
         let annotated = glyph.is_some();
@@ -196,6 +201,7 @@ impl TreeView<'_> {
         let (menu_page, menu_path) = (page.clone(), path.to_string());
         let novelty = self.novelty_at(path);
         shell
+            .track_focus(&self.in_view.focus_of(&id, cx))
             .on_click({
                 let (page, target) = (page.clone(), target.clone());
                 move |_, _, cx| {
@@ -211,10 +217,11 @@ impl TreeView<'_> {
             .when(active, |chip| {
                 let reveal = self.reveal.clone();
                 chip.relative()
-                    .child(widgets::reveal(self.scroll.clone(), move || {
+                    .child(widgets::reveal(self.in_view.scroll.clone(), move || {
                         reveal.replace(false)
                     }))
             })
+            .children(self.reveal_focused(&id))
             .child(crate::notation::shown(&node.san, &self.figurine))
             .children(glyph.map(|(glyph, _)| {
                 div()
@@ -292,7 +299,25 @@ impl TreeView<'_> {
         format!("tree-{path}").into()
     }
 
-    fn sheet_move(&self, node: &TreeNode, path: &str) -> AnyElement {
+    fn comment_id(path: &str) -> SharedString {
+        format!("comment-{path}").into()
+    }
+
+    fn reveal_focused(&self, id: &SharedString) -> Option<impl IntoElement + use<>> {
+        let due = self.in_view.reveal_focused.clone();
+        (self.focused.as_ref() == Some(id))
+            .then(|| widgets::reveal(self.in_view.scroll.clone(), move || due.replace(false)))
+    }
+
+    fn focused_row(&self, rows: &Rows<'_>) -> Option<usize> {
+        let id = self.focused.as_ref()?;
+        match id.strip_prefix("comment-") {
+            Some(path) => rows.row_of(path, Of::Comment),
+            None => rows.row_of(id.strip_prefix("tree-")?, Of::Move),
+        }
+    }
+
+    fn sheet_move(&self, node: &TreeNode, path: &str, cx: &App) -> AnyElement {
         let active = path == self.current;
         let shell = widgets::sheet_move(
             Self::id(path),
@@ -300,10 +325,10 @@ impl TreeView<'_> {
             active,
             &self.palette,
         );
-        self.dress(shell, node, path, active)
+        self.dress(shell, node, path, active, cx)
     }
 
-    fn variation_move(&self, node: &TreeNode, path: &str, number: String) -> AnyElement {
+    fn variation_move(&self, node: &TreeNode, path: &str, number: String, cx: &App) -> AnyElement {
         let palette = &self.palette;
         let active = path == self.current;
         let shell = widgets::move_button(Self::id(path), self.label(node, path), active, palette)
@@ -320,17 +345,21 @@ impl TreeView<'_> {
                         .child(number),
                 )
             });
-        self.dress(shell, node, path, active)
+        self.dress(shell, node, path, active, cx)
     }
 
-    fn comment(&self, text: String, path: &str, block: bool) -> AnyElement {
+    fn comment(&self, text: String, path: &str, block: bool, cx: &App) -> AnyElement {
         let (page, target) = (self.page.clone(), path.to_string());
         let palette = &self.palette;
+        let id = Self::comment_id(path);
         div()
-            .id(SharedString::from(format!("comment-{path}")))
+            .id(id.clone())
             .test_support()
             .role(Role::Button)
             .keyboard_focus(palette.primary)
+            .track_focus(&self.in_view.focus_of(&id, cx))
+            .relative()
+            .children(self.reveal_focused(&id))
             .aria_label(text.clone())
             .text_size(font::BODY)
             .line_height(relative(1.5))
@@ -361,7 +390,7 @@ impl TreeView<'_> {
             .into_any_element()
     }
 
-    fn comment_of(node: &TreeNode) -> String {
+    pub(super) fn comment_of(node: &TreeNode) -> String {
         node.comments
             .iter()
             .flatten()
@@ -371,74 +400,132 @@ impl TreeView<'_> {
             .join(" ")
     }
 
-    pub(super) fn sheet(&self, root: &TreeNode) -> impl IntoElement + use<> {
-        let palette = &self.palette;
-        let mut out: Vec<AnyElement> = Vec::new();
-        let mut row: Vec<AnyElement> = Vec::new();
-        let mut rows_drawn = 0;
-        let mut end_row = |row: &mut Vec<AnyElement>, out: &mut Vec<AnyElement>| {
-            out.push(
-                widgets::sheet_row(std::mem::take(row), rows_drawn, palette).into_any_element(),
-            );
-            rows_drawn += 1;
-        };
-        let (mut parent, mut parent_path) = (root, String::new());
-        let mut node = root.children.first();
-        while let Some(current) = node {
-            let path = child_path(&parent_path, &current.uci);
-            let black = parent.ply % 2 == 1;
-            if !black || row.is_empty() {
-                if !row.is_empty() {
-                    end_row(&mut row, &mut out);
-                }
-                let number = parent.ply as usize / 2 + 1;
-                row.push(
-                    widgets::sheet_number(
-                        SharedString::from(format!("tree-number-{path}")),
-                        number,
-                        palette,
-                    )
-                    .into_any_element(),
-                );
-                if black {
-                    row.push(widgets::sheet_gap(palette).into_any_element());
-                }
+    pub(super) fn sheet(
+        &self,
+        root: &TreeNode,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> impl IntoElement + use<> {
+        let rows = Rows::of(root);
+        let shown = rows
+            .row_of(self.current, Of::Move)
+            .filter(|_| self.reveal.get());
+        let focused = self.focused_row(&rows);
+        let revealed = focused
+            .filter(|_| self.in_view.reveal_focused.get())
+            .or(shown);
+        let (heights, in_view) =
+            self.in_view
+                .place(&rows, revealed, window, |row, width, window| {
+                    let row = self.row(&rows, row, cx);
+                    let room = size(AvailableSpace::Definite(width), AvailableSpace::MinContent);
+                    widgets::sheet_text(div())
+                        .w(width)
+                        .child(row)
+                        .into_any_element()
+                        .layout_as_root(room, window, cx)
+                        .height
+                });
+        let kept = focused.filter(|row| !in_view.contains(row));
+        let before = kept.filter(|row| *row < in_view.start);
+        let after = kept.filter(|_| before.is_none());
+        let mut drawn: Vec<AnyElement> = Vec::new();
+        let mut left_out = Vec::new();
+        let (mut next, mut y) = (0, Pixels::ZERO);
+        for row in before
+            .into_iter()
+            .chain(in_view)
+            .chain(after)
+            .chain([rows.len()])
+        {
+            let gap = heights[next..row].iter().copied().sum::<Pixels>();
+            if gap > Pixels::ZERO {
+                left_out.push((y, y + gap));
+                drawn.push(div().h(gap).into_any_element());
             }
-            row.push(self.sheet_move(current, &path));
-            let comment = Self::comment_of(current);
-            let alternatives = &parent.children[1..];
-            if !comment.is_empty() || !alternatives.is_empty() {
-                if !black {
-                    row.push(widgets::sheet_gap(palette).into_any_element());
-                }
-                end_row(&mut row, &mut out);
-                out.push(self.interruption(parent, &parent_path, comment, &path, alternatives));
+            if let Some(height) = heights.get(row) {
+                drawn.push(self.probed_row(&rows, row, cx));
+                y += gap + *height;
             }
-            parent = current;
-            parent_path = path;
-            node = current.children.first();
+            next = row + 1;
         }
-        if !row.is_empty() {
-            end_row(&mut row, &mut out);
-        }
-        widgets::sheet_text(div().id("analysis-sheet").test_support().w_full()).children(out)
+        widgets::sheet_text(
+            div()
+                .id("analysis-sheet")
+                .test_support()
+                .relative()
+                .w_full(),
+        )
+        .child(self.in_view.sheet_probe(self.page.clone(), left_out))
+        .children(drawn)
     }
 
-    fn interruption(
+    fn probed_row(&self, rows: &Rows<'_>, row: usize, cx: &App) -> AnyElement {
+        let drawn = self.row(rows, row, cx);
+        match self.in_view.row_probe(self.page.clone(), rows, row) {
+            Some(probe) => div()
+                .relative()
+                .w_full()
+                .child(probe)
+                .child(drawn)
+                .into_any_element(),
+            None => drawn,
+        }
+    }
+
+    fn row(&self, rows: &Rows<'_>, row: usize, cx: &App) -> AnyElement {
+        match rows.row(row) {
+            Some(Row::Moves {
+                moves,
+                gap_after,
+                stripe,
+            }) => self.moves_row(rows, moves.clone(), *gap_after, *stripe, cx),
+            Some(Row::Interruption { at, piece, .. }) => self.interruption(rows, *at, piece, cx),
+            None => Empty.into_any_element(),
+        }
+    }
+
+    fn moves_row(
         &self,
-        parent: &TreeNode,
-        parent_path: &str,
-        comment: String,
-        path: &str,
-        alternatives: &[TreeNode],
+        rows: &Rows<'_>,
+        moves: std::ops::Range<usize>,
+        gap_after: bool,
+        stripe: usize,
+        cx: &App,
     ) -> AnyElement {
         let palette = &self.palette;
-        let lines: Vec<AnyElement> = alternatives
+        let ply = rows.parent(moves.start).map_or(0, |parent| parent.ply);
+        let mut cells = vec![
+            widgets::sheet_number(
+                SharedString::from(format!("tree-number-{}", rows.path(moves.start))),
+                ply as usize / 2 + 1,
+                palette,
+            )
+            .into_any_element(),
+        ];
+        let gap = || widgets::sheet_gap(palette).into_any_element();
+        cells.extend((ply % 2 == 1).then(gap));
+        cells.extend(
+            moves.filter_map(|at| Some(self.sheet_move(rows.node(at)?, rows.path(at), cx))),
+        );
+        cells.extend(gap_after.then(gap));
+        widgets::sheet_row(cells, stripe, palette).into_any_element()
+    }
+
+    fn interruption(&self, rows: &Rows<'_>, at: usize, piece: &Piece, cx: &App) -> AnyElement {
+        let palette = &self.palette;
+        let comment = rows
+            .node(at)
+            .filter(|_| piece.comment)
+            .map(|node| self.comment(Self::comment_of(node), rows.path(at), true, cx));
+        let lines: Vec<AnyElement> = piece
+            .cuts
             .iter()
-            .map(|alternative| {
-                let mut inline = vec![self.paren("(")];
-                self.line(parent, parent_path, alternative, &mut inline);
-                inline.push(self.paren(")"));
+            .map(|cut| {
+                let mut inline = Vec::new();
+                rows.steps_in(at, cut, |step, path| {
+                    inline.extend(self.step(step, path, cx));
+                });
                 h_flex().flex_wrap().children(inline).into_any_element()
             })
             .collect();
@@ -446,13 +533,15 @@ impl TreeView<'_> {
             .w_full()
             .gap(space::XS)
             .px(space::S)
-            .py(space::XS)
-            .border_b_1()
-            .border_color(palette.border)
             .bg(palette.elevated)
-            .when(!comment.is_empty(), |block| {
-                block.child(self.comment(comment, path, true))
+            .when(piece.first, |block| block.pt(space::XS))
+            .when(piece.last, |block| {
+                block
+                    .pb(space::XS)
+                    .border_b_1()
+                    .border_color(palette.border)
             })
+            .children(comment)
             .when(!lines.is_empty(), |block| {
                 block.child(
                     v_flex()
@@ -466,40 +555,20 @@ impl TreeView<'_> {
             .into_any_element()
     }
 
-    fn line(
-        &self,
-        parent: &TreeNode,
-        parent_path: &str,
-        first: &TreeNode,
-        out: &mut Vec<AnyElement>,
-    ) {
-        let mut parent = parent;
-        let mut parent_path = parent_path.to_string();
-        let mut node = Some(first);
-        let mut numbered = true;
-        while let Some(current) = node {
-            let path = child_path(&parent_path, &current.uci);
-            out.push(self.variation_move(current, &path, move_number(parent.ply, numbered)));
-            let comment = Self::comment_of(current);
-            if !comment.is_empty() {
-                out.push(self.comment(comment, &path, false));
+    fn step(&self, step: Step<'_>, path: &str, cx: &App) -> Option<AnyElement> {
+        Some(match step {
+            Step::Open => self.paren("("),
+            Step::Close => self.paren(")"),
+            Step::Move {
+                node,
+                ply,
+                numbered,
+                ..
+            } => self.variation_move(node, path, move_number(ply, numbered), cx),
+            Step::Comment(node) => {
+                let text = Some(Self::comment_of(node)).filter(|text| !text.is_empty())?;
+                self.comment(text, path, false, cx)
             }
-            numbered = false;
-            let is_main_node = parent
-                .children
-                .first()
-                .is_some_and(|main| std::ptr::eq(main, current));
-            if is_main_node && parent.children.len() > 1 {
-                for alternative in &parent.children[1..] {
-                    out.push(self.paren("("));
-                    self.line(parent, &parent_path, alternative, out);
-                    out.push(self.paren(")"));
-                }
-                numbered = true;
-            }
-            parent = current;
-            parent_path = path;
-            node = current.children.first();
-        }
+        })
     }
 }
