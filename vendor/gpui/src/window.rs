@@ -3780,7 +3780,9 @@ impl Window {
 
     /// Opens the native title bar context menu, useful when implementing client side decorations (Wayland and X11)
     pub fn show_window_menu(&self, position: Point<Pixels>) {
-        self.platform_window.show_window_menu(position)
+        // KChess patch: the platform opens it at a window point, not a zoomed pixel.
+        self.platform_window
+            .show_window_menu(zoomed_point(position, self.zoom))
     }
 
     /// Handle window movement for Linux and macOS.
@@ -3794,12 +3796,15 @@ impl Window {
     /// When using client side decorations, set this to the width of the invisible decorations (Wayland and X11)
     pub fn set_client_inset(&mut self, inset: Pixels) {
         self.client_inset = Some(inset);
-        self.platform_window.set_client_inset(inset);
+        // KChess patch: the platform measures the frame in window points, not zoomed pixels.
+        self.platform_window.set_client_inset(inset * self.zoom);
     }
 
     /// Sets the client-drawn corner radii so platform effects can match the window's shape.
     pub fn set_client_corner_radii(&mut self, radii: Corners<Pixels>) {
-        self.platform_window.set_client_corner_radii(radii);
+        // KChess patch: in window points too.
+        self.platform_window
+            .set_client_corner_radii(radii.map(|radius| *radius * self.zoom));
     }
 
     /// Returns the client_inset value by [`Self::set_client_inset`].
@@ -3866,6 +3871,15 @@ impl Window {
         self.platform_window
             .as_test()
             .map_or(0, |window| window.zoom_requests())
+    }
+
+    /// KChess patch: what the client-side frame asked of the test platform, in window points.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn frame_requests(&mut self) -> crate::TestFrameRequests {
+        self.platform_window
+            .as_test()
+            .map(|window| window.frame_requests())
+            .unwrap_or_default()
     }
 
     /// Updates the window's title at the platform level.

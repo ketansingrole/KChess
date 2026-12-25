@@ -25,6 +25,15 @@ defaults to GPUI Kit's own), and `apps/gpui/src/launch.rs` passes KChess's text.
 That audit keeps it: the crate's own tests read files of GPUI Kit's repository and do not build
 here.
 
+## The frame of a zoomed window
+
+KChess scales the whole window (`Window::set_zoom`, `vendor/gpui/KCHESS-PATCH.md`), so its layout
+and pointer are in zoomed pixels while `Window::window_bounds` stays in window points.
+`WindowBorder` (`src/window_border.rs`) and `PopupMenu`'s height (`src/menu/popup_menu.rs`) took
+the window's size from there, so at any size but 100% the right and bottom resize edges and the
+shadow of a client-decorated window (GNOME on Wayland) were in the wrong place. They now use
+`Window::viewport_size`. `apps/gpui/src/gpui_patches.rs` checks the edges.
+
 ## A spinner the window turns
 
 `Spinner` (`src/spinner.rs`) turned its icon with `with_animation`, which asks for a frame and
