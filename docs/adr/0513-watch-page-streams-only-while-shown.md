@@ -17,9 +17,9 @@ game depend on whether the player's own game is on.
   afresh and resumes the tab's feed (one at a time, ADR 0171).
 - `WatchPage::hidden` stops the clock tick, the watched game, the followed players' games and the
   boards, and lets the engine know.
-- On `ClientEvent::Reconnected`, `WatchPage::reconnected` retries the engine's search, follows the
-  players' games again on the Friends tab, starts the boards, and watches the target or opens the
-  resumable round again.
+- On `ClientEvent::Reconnected`, while the page is shown, `WatchPage::reconnected` retries the
+  engine's search, follows the players' games again on the Friends tab, starts the boards, and
+  watches the target or opens the resumable round again. A hidden page opens nothing.
 - `WatchPage::choose_tab` clears the page's error: a failure belongs to the tab it happened on.
 - A change to the player's own game redraws the page, since the lists offer games to watch only
   while none of the player's own is on.
