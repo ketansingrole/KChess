@@ -205,22 +205,24 @@ impl Render for BlankPromptWindow {
     }
 }
 
+fn prompt_then_quit(message: &str, window: &mut Window, cx: &mut App) {
+    let answer = window.prompt(
+        PromptLevel::Warning,
+        text::app::KCHESS_CANNOT_OPEN_THIS_PROFILE.as_str(),
+        Some(message),
+        &[text::app::QUIT.as_str()],
+        cx,
+    );
+    cx.spawn(async move |cx| {
+        let _ = answer.await;
+        cx.update(|cx| cx.quit());
+    })
+    .detach();
+}
+
 fn explain_and_quit(message: String, cx: &mut App) {
     if let Some(window) = launch::current(cx) {
-        let asked = window.update(cx, |_, window, cx| {
-            let answer = window.prompt(
-                PromptLevel::Warning,
-                text::app::KCHESS_CANNOT_OPEN_THIS_PROFILE.as_str(),
-                Some(&message),
-                &[text::app::QUIT.as_str()],
-                cx,
-            );
-            cx.spawn(async move |cx| {
-                let _ = answer.await;
-                cx.update(|cx| cx.quit());
-            })
-            .detach();
-        });
+        let asked = window.update(cx, |_, window, cx| prompt_then_quit(&message, window, cx));
         if asked.is_ok() {
             return;
         }
@@ -230,18 +232,7 @@ fn explain_and_quit(message: String, cx: &mut App) {
         ..WindowOptions::default()
     };
     let opened = gpui_kit::open_window(options, cx, move |window, cx| {
-        let answer = window.prompt(
-            PromptLevel::Warning,
-            text::app::KCHESS_CANNOT_OPEN_THIS_PROFILE.as_str(),
-            Some(&message),
-            &[text::app::QUIT.as_str()],
-            cx,
-        );
-        cx.spawn(async move |cx| {
-            let _ = answer.await;
-            cx.update(|cx| cx.quit());
-        })
-        .detach();
+        prompt_then_quit(&message, window, cx);
         cx.new(|_| BlankPromptWindow)
     });
     when_open(opened, cx, |opened, cx| {

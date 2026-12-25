@@ -65,7 +65,7 @@ pub fn pgn_orientation(pgn: &str) -> Option<shakmaty::Color> {
     }
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum BroadcastLink {
     Tour(String),
     Round { round: String, game: String },
