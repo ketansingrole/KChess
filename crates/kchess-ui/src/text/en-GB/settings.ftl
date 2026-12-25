@@ -258,7 +258,6 @@ settings-connect-again-to-allow-lichess-engines = Connect @{ $account } again to
 
 ## Speech model
 
-settings-could-not-check-the-voice-model = Could not check the voice model
 settings-delete-the-speech-model = Delete the speech model?
 settings-voice-input-stops-working-until-you = Voice input stops working until you download it again (about 50 MB).
 settings-voice-input = Voice input

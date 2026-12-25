@@ -261,7 +261,6 @@ settings-connect-again-to-allow-lichess-engines = Подключите @{ $accou
 
 ## Speech model
 
-settings-could-not-check-the-voice-model = Не удалось проверить модель голоса
 settings-delete-the-speech-model = Удалить модель речи?
 settings-voice-input-stops-working-until-you = Голосовой ввод не будет работать, пока вы не скачаете её снова (около 50 МБ).
 settings-voice-input = Голосовой ввод

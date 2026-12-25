@@ -235,7 +235,6 @@ settings-loading = يجري التحميل…
 settings-none-registered = لا شيء مسجّل
 settings-lichess-engines = محركات Lichess
 settings-connect-again-to-allow-lichess-engines = صِل @{ $account } مجدداً للسماح بمحركات Lichess
-settings-could-not-check-the-voice-model = تعذّر التحقق من نموذج الصوت
 settings-delete-the-speech-model = حذف نموذج الكلام؟
 settings-voice-input-stops-working-until-you = يتوقف الإدخال الصوتي حتى تنزّله مجدداً (نحو 50 ميغابايت).
 settings-voice-input = الإدخال الصوتي

@@ -261,7 +261,6 @@ settings-connect-again-to-allow-lichess-engines = Lichess इंजन की �
 
 ## Speech model
 
-settings-could-not-check-the-voice-model = आवाज़ मॉडल जाँचा नहीं जा सका
 settings-delete-the-speech-model = स्पीच मॉडल हटाएँ?
 settings-voice-input-stops-working-until-you = दोबारा डाउनलोड करने तक आवाज़ इनपुट काम नहीं करेगा (लगभग 50 MB)।
 settings-voice-input = आवाज़ इनपुट

@@ -235,7 +235,6 @@ settings-loading = Wird geladen…
 settings-none-registered = Keine registriert
 settings-lichess-engines = Lichess-Engines
 settings-connect-again-to-allow-lichess-engines = Verbinde @{ $account } erneut, um Lichess-Engines zu erlauben
-settings-could-not-check-the-voice-model = Das Sprachmodell konnte nicht geprüft werden
 settings-delete-the-speech-model = Das Sprachmodell löschen?
 settings-voice-input-stops-working-until-you = Die Spracheingabe funktioniert erst wieder, wenn du es erneut herunterlädst (etwa 50 MB).
 settings-voice-input = Spracheingabe

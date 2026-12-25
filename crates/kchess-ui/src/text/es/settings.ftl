@@ -261,7 +261,6 @@ settings-connect-again-to-allow-lichess-engines = Vuelve a conectar @{ $account 
 
 ## Speech model
 
-settings-could-not-check-the-voice-model = No se pudo comprobar el modelo de voz
 settings-delete-the-speech-model = ¿Eliminar el modelo de voz?
 settings-voice-input-stops-working-until-you = La entrada de voz no funcionará hasta que lo descargues otra vez (unos 50 MB).
 settings-voice-input = Entrada de voz

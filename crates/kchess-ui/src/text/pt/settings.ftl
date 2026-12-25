@@ -243,7 +243,6 @@ settings-none-registered = Nenhum registrado
 settings-lichess-engines = Motores do Lichess
 settings-connect-again-to-allow-lichess-engines = Conecte @{ $account } de novo para permitir motores do Lichess
 
-settings-could-not-check-the-voice-model = Não foi possível verificar o modelo de voz
 settings-delete-the-speech-model = Excluir o modelo de fala?
 settings-voice-input-stops-working-until-you = A entrada por voz para até você baixá-lo de novo (cerca de 50 MB).
 settings-voice-input = Entrada por voz

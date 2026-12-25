@@ -203,7 +203,6 @@ labels! {
     LOADING = "settings-loading";
     NONE_REGISTERED = "settings-none-registered";
     LICHESS_ENGINES = "settings-lichess-engines";
-    COULD_NOT_CHECK_THE_VOICE_MODEL = "settings-could-not-check-the-voice-model";
     DELETE_THE_SPEECH_MODEL = "settings-delete-the-speech-model";
     VOICE_INPUT_STOPS_WORKING_UNTIL_YOU = "settings-voice-input-stops-working-until-you";
     VOICE_INPUT = "settings-voice-input";
