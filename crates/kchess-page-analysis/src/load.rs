@@ -200,6 +200,14 @@ pub fn new_board(window: &mut Window, cx: &mut App) {
     });
 }
 
+fn import(text: String, window: &mut Window, cx: &mut App) {
+    kchess_ui_board::analysis::supersede_opens(cx);
+    when_read(window, cx, move |analysis, window, cx| {
+        kchess_ui_nav::shell::open(Page::Analysis, window, cx);
+        analysis.update(cx, |analysis, cx| analysis.import_text(text, window, cx));
+    });
+}
+
 pub(crate) fn practise_game(
     game: kchess_contracts::types::MistakeGame,
     items: Vec<kchess_contracts::types::Drill>,
@@ -555,10 +563,7 @@ impl AnalysisBoard for Board {
                 analysis.load(fen.as_deref(), cx);
                 true
             }),
-            Open::Import(text) => replace(window, cx, move |analysis, window, cx| {
-                analysis.import_text(text.clone(), window, cx);
-                true
-            }),
+            Open::Import(text) => import(text, window, cx),
             Open::Played { game, review } => replace(window, cx, move |analysis, _, cx| {
                 analysis.open_played(&game, review, cx)
             }),

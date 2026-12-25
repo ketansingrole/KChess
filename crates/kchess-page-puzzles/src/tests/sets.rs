@@ -129,3 +129,18 @@ fn a_set_is_made_from_what_was_chosen(cx: &mut gpui_kit::TestAppContext) {
     assert_eq!(made["count"], 200);
     assert!(page.shows("sets-panel"));
 }
+
+#[gpui_kit::test]
+fn a_set_that_did_not_open_is_opened_by_trying_again(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, Tab::Sets, |script| {
+        script
+            .answer::<calls::PuzzleDbStatus>(database(true))
+            .answer::<calls::PuzzleSets>(vec![one_round_done()])
+            .fail::<calls::PuzzleSetPuzzles>("the disk is busy");
+    });
+    page.click(("set-play", 0usize));
+    page.script
+        .answer::<calls::PuzzleSetPuzzles>(vec![mate_in_one("p0"), mate_in_one("p1")]);
+    page.click("sets-retry");
+    assert_eq!(page.label("sets-place").as_deref(), Some("0 of 2"));
+}

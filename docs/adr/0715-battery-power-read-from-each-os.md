@@ -24,7 +24,8 @@ Reading the OS is cheap but blocking.
 - Windows: on battery only when the status was read and `ACLineStatus` is 0; 255 (unknown) is
   plugged in.
 - Linux (`supplies_on_battery`): on battery when no charger is online and at least one battery is
-  discharging; a folder that cannot be read is plugged in.
+  discharging; a folder that cannot be read is plugged in. A supply whose `scope` is `Device`
+  powers a wireless mouse, keyboard or headset rather than the computer, and is left out.
 - Any other OS reads as plugged in.
 
 So any doubt reads as plugged in, and background work runs at full speed. The call reads the OS,

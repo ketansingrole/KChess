@@ -11,6 +11,7 @@ history-connect-again-to-see-your = Connect @{ $account } again to see your { $w
 history-loading = Loading…
 history-on = { $none } on @{ $account }
 history-games-you-mark-on-lichess-are = Games you mark on Lichess are listed here.
+history-games-you-import-on-lichess-are = Games you import on Lichess are listed here.
 
 ## Page
 

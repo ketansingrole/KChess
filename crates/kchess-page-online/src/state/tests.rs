@@ -496,7 +496,7 @@ mod scripted {
     ) {
         let (mut app, script, online) = open(cx);
         share(&mut app, &script, |game| game.seeking(1, Some(ME), 0.));
-        let shown = |online: &OnlineState| (online.phase(), online.sought());
+        let shown = |online: &OnlineState| (online.phase(), online.sought().is_some());
         assert_eq!(read(&mut app, &online, shown), (Phase::Seeking, false));
         act(&mut app, &online, |online, cx| online.start(None, cx));
         assert_eq!(

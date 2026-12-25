@@ -818,6 +818,7 @@ core-opponent = प्रतिद्वंद्वी
 core-opponent-disconnected = प्रतिद्वंद्वी डिस्कनेक्ट…
 core-opponent-moved = { $opponent } ने चाल चली
 core-opponent-offers-a-draw = { $opponent } ने ड्रॉ का प्रस्ताव रखा।
+core-opponent-ran-out-of-time = प्रतिद्वंद्वी का समय खत्म
 core-os-credential-encryption-is-unavailable = सिस्टम का क्रेडेंशियल एन्क्रिप्शन उपलब्ध नहीं।
 core-os-credential-storage-is-unavailable-unlock-the = सिस्टम का क्रेडेंशियल स्टोरेज उपलब्ध नहीं। सिस्टम कीचेन अनलॉक करके फिर कोशिश करें।
 core-piece-black-bishop = काला ऊँट

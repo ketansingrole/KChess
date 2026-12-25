@@ -104,7 +104,12 @@ impl AnalysisPage {
         );
     }
 
-    pub fn import_text(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn import_text(
+        &mut self,
+        text: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.open_import(window, cx);
         self.import
             .update(cx, |field, cx| field.set_value(text, window, cx));
@@ -132,30 +137,36 @@ impl AnalysisPage {
             _ => {}
         }
         self.importing = None;
-        if let Some(fen) =
-            kchess_domain::editor::EditorSetup::from_fen(&text).map(|setup| setup.fen())
-        {
-            if let Some(problem) = crate::game::position_problem(&fen) {
-                self.import_error = Some(problem);
-                window.refresh();
-                return;
-            }
-            self.load(Some(&fen), cx);
-        } else if !crate::game::pgn_analysable(&text) {
-            self.import_error = Some(UNPLAYABLE_VARIANT.into());
-            window.refresh();
-            return;
-        } else if !self.load_pgn(&text, cx) {
-            self.import_error = Some(text::analysis::USE_A_VALID_FEN_OR_ONE.into());
-            window.refresh();
-            return;
-        } else if self.root.children.is_empty() {
-            self.import_error = Some(text::analysis::NO_MOVES_COULD_BE_READ_FROM.into());
+        let position = kchess_domain::editor::EditorSetup::from_fen(&text).map(|setup| setup.fen());
+        let problem = match &position {
+            Some(fen) => crate::game::position_problem(fen),
+            None => game_problem(&text),
+        };
+        if problem.is_some() {
+            self.import_error = problem;
             window.refresh();
             return;
         }
+        self.import_over(window, cx, move |page, cx| match &position {
+            Some(fen) => {
+                page.load(Some(fen), cx);
+                true
+            }
+            None => page.load_pgn(&text, cx),
+        });
+    }
+
+    fn import_over(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        load: impl Fn(&mut Self, &mut Context<Self>) -> bool + 'static,
+    ) {
         self.import_error = None;
         window.close_dialog(cx);
+        window.defer(cx, move |window, cx| {
+            crate::replace(window, cx, move |page, _, cx| load(page, cx))
+        });
     }
 
     pub(super) fn import_game(
@@ -171,7 +182,7 @@ impl AnalysisPage {
         }));
         let pgn = async move {
             match export.await {
-                Ok(pgn) => Ok(Some(pgn)),
+                Ok(pgn) => Ok(pgn),
                 Err(cause) => Err(text::analysis::said::could_not_fetch_that_game_2("")
                     .with("cause", kchess_ui_app::loading::failed("analysis", &cause))),
             }
@@ -200,7 +211,7 @@ impl AnalysisPage {
         }));
         let pgn = async move {
             match fetch.await {
-                Ok(found) => Ok(Some(found.pgn)),
+                Ok(found) => Ok(found.pgn),
                 Err(cause) => Err(text::analysis::said::could_not_fetch_that_study_2("")
                     .with("cause", kchess_ui_app::loading::failed("analysis", &cause))),
             }
@@ -210,7 +221,7 @@ impl AnalysisPage {
 
     pub(super) fn import_fetched(
         &mut self,
-        pgn: impl std::future::Future<Output = Result<Option<String>, Said>> + 'static,
+        pgn: impl std::future::Future<Output = Result<String, Said>> + 'static,
         mut opening: Opening,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -228,36 +239,46 @@ impl AnalysisPage {
                     return;
                 }
                 this.importing = None;
-                let unplayable = matches!(&pgn, Ok(Some(pgn)) if !crate::game::pgn_analysable(pgn));
-                let opened = match pgn {
-                    Ok(Some(pgn)) => {
+                let opened = pgn.and_then(|pgn| {
+                    if !crate::game::pgn_analysable(&pgn) {
+                        Err(UNPLAYABLE_VARIANT.into())
+                    } else if TreeNode::from_pgn(&pgn).is_none() {
+                        Err(text::analysis::THAT_GAME_CANNOT_BE_OPENED_ON.into())
+                    } else {
+                        Ok(pgn)
+                    }
+                });
+                match opened {
+                    Ok(pgn) => {
                         opening.orientation = opening
                             .orientation
                             .or_else(|| crate::game::pgn_orientation(&pgn));
-                        this.open_pgn(&pgn, opening, cx)
+                        this.import_over(window, cx, move |page, cx| {
+                            page.open_pgn(&pgn, opening.clone(), cx)
+                        });
                     }
-                    Ok(None) => false,
-                    Err(message) => {
-                        this.import_error = Some(message);
+                    Err(problem) => {
+                        this.import_error = Some(problem);
                         window.refresh();
-                        return;
                     }
-                };
-                if opened {
-                    this.import_error = None;
-                    window.close_dialog(cx);
-                } else {
-                    this.import_error = Some(if unplayable {
-                        UNPLAYABLE_VARIANT.into()
-                    } else {
-                        text::analysis::THAT_GAME_CANNOT_BE_OPENED_ON.into()
-                    });
-                    window.refresh();
                 }
             })
             .ok();
         })
         .detach();
+    }
+}
+
+fn game_problem(text: &str) -> Option<Said> {
+    if !crate::game::pgn_analysable(text) {
+        return Some(UNPLAYABLE_VARIANT.into());
+    }
+    match TreeNode::from_pgn(text) {
+        None => Some(text::analysis::USE_A_VALID_FEN_OR_ONE.into()),
+        Some(tree) if tree.children.is_empty() && tree.fen == crate::game::STANDARD_FEN => {
+            Some(text::analysis::NO_MOVES_COULD_BE_READ_FROM.into())
+        }
+        Some(_) => None,
     }
 }
 

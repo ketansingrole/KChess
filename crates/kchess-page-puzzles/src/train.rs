@@ -375,7 +375,7 @@ impl PuzzlesPage {
                 state.set_selected_index(Some(IndexPath::default()), window, cx);
             }
         });
-        self.load_next(cx);
+        self.stop_replay(cx);
     }
 
     pub(crate) fn train_theme(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) {

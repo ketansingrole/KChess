@@ -7,10 +7,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use kchess_core_engine::engine::analysis::Analysis;
 use kchess_core_engine::engine::review::{
     Pause, ReviewEval, ReviewRequest, ReviewRequestFields, ReviewStore, Reviews, StoredReview,
 };
 use kchess_core_engine::engine::scheduler::Scheduler;
+use kchess_core_engine::engine::search::Search;
 use kchess_core_engine::engine::status::EngineLocations;
 use serde_json::json;
 use support::reviews::{GameRow, ReviewDb, ScriptedHost, settings};
@@ -358,6 +360,128 @@ async fn a_failed_review_closes_the_engine_left_open() {
         .expect("the request");
     wait_until(WAIT, "the failed review", || rig.host.last_status()?.failed).await;
     assert!(rig.recording.logged("Engine stopped"), "the engine closed");
+    rig.reviews.stop_reviews().await;
+}
+
+fn synced(rig: &Rig, id: &str, perf: &str, moves: &str) {
+    rig.store.add_game(GameRow {
+        id: id.into(),
+        account: "tester".into(),
+        moves: moves.into(),
+        pgn: None,
+        perf: perf.into(),
+        created_at: now_ms(),
+    });
+}
+
+async fn queue_at_rest(rig: &Rig) {
+    wait_until(WAIT, "the queue to rest", || {
+        let status = rig.reviews.review_status();
+        (status.current.is_none() && status.waiting == 0).then_some(())
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn games_an_engine_that_cannot_start_left_are_reviewed_by_the_next_one() {
+    let rig = rig("review", "broken-engine", false, "all", true);
+    synced(&rig, "Game0001", "blitz", "e4 e5");
+    synced(&rig, "Game0002", "blitz", "d4 d5");
+    synced(&rig, "Game0003", "atomic", "Nf3 Nf6");
+    let working = std::mem::replace(
+        &mut rig.host.settings.lock().expect("settings").engine_path,
+        "/no/such/engine".into(),
+    );
+    rig.reviews.reviews_changed();
+    wait_until(WAIT, "the failed review", || {
+        rig.recording.logged("Review failed").then_some(())
+    })
+    .await;
+    queue_at_rest(&rig).await;
+    assert_eq!(
+        rig.host.complete_updates().len(),
+        1,
+        "the other engine still reviewed the variant game"
+    );
+    rig.host.settings.lock().expect("settings").engine_path = working;
+    rig.reviews.restart_review_engine();
+    rig.reviews.retry_skipped_reviews();
+    wait_until(WAIT, "every game reviewed", || {
+        rig.reviews.reviews_changed();
+        (rig.host.complete_updates().len() == 3).then_some(())
+    })
+    .await;
+    rig.reviews.stop_reviews().await;
+}
+
+#[tokio::test]
+async fn a_live_game_that_stops_the_engines_leaves_skipped_games_skipped() {
+    let rig = rig("scoreless", "live-skipped", false, "all", true);
+    let searched = |moves: &str| {
+        received(&rig.log)
+            .iter()
+            .filter(|line| line.starts_with("position ") && line.ends_with(moves))
+            .count()
+    };
+    synced(&rig, "Game0001", "blitz", "e4 e5");
+    rig.reviews.reviews_changed();
+    wait_until(WAIT, "the automatic review", || {
+        (searched("e2e4 e7e5") > 0).then_some(())
+    })
+    .await;
+    queue_at_rest(&rig).await;
+    let before = searched("e2e4 e7e5");
+
+    let ctx = context(&rig.recording, scheduler(4, false), "review", &rig.log);
+    kchess_core_engine::engine::stop_engines(
+        &Search::new(ctx.clone()),
+        &Analysis::new(ctx),
+        &rig.reviews,
+        false,
+    );
+    synced(&rig, "Game0002", "blitz", "d4 d5");
+    wait_until(WAIT, "the next automatic review", || {
+        rig.reviews.reviews_changed();
+        (searched("d2d4 d7d5") > 0).then_some(())
+    })
+    .await;
+    queue_at_rest(&rig).await;
+    assert_eq!(searched("e2e4 e7e5"), before);
+    rig.reviews.stop_reviews().await;
+}
+
+#[tokio::test]
+async fn asking_for_a_skipped_game_puts_it_back_in_the_automatic_queue() {
+    let rig = rig("scoreless", "asked-skipped", false, "all", true);
+    synced(&rig, "Game0001", "blitz", "e4 e5");
+    let searches = || {
+        received(&rig.log)
+            .iter()
+            .filter(|line| line.starts_with("go "))
+            .count()
+    };
+    rig.reviews.reviews_changed();
+    wait_until(WAIT, "the automatic review", || {
+        (searches() > 0).then_some(())
+    })
+    .await;
+    queue_at_rest(&rig).await;
+    let before = searches();
+
+    *rig.host.busy.lock().expect("busy") = Some(Pause::Online);
+    rig.reviews
+        .request_review(asked(&["e2e4", "e7e5"], |asking| {
+            asking.game_id = Some("Game0001".into());
+        }))
+        .await
+        .expect("the request");
+    rig.reviews.cancel_review(&key_of(START, &["e2e4", "e7e5"]));
+    *rig.host.busy.lock().expect("busy") = None;
+    wait_until(WAIT, "the automatic review again", || {
+        rig.reviews.reviews_changed();
+        (searches() > before).then_some(())
+    })
+    .await;
     rig.reviews.stop_reviews().await;
 }
 

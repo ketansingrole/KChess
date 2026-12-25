@@ -42,18 +42,21 @@ fn own_games(
     moves: &[Move],
     line: &Line,
     game: Option<u64>,
-) -> Result<Vec<Vec<Move>>> {
+) -> Result<Vec<(VariantPosition, Vec<u8>)>> {
     let visible = search::visible(db)?;
     let mut rows: Vec<(Option<String>, Vec<u8>)> = Vec::new();
     if let Some(game) = game {
         rows.extend(
-            db.prepare_cached("SELECT fen, moves FROM games WHERE id = ?1 AND import_id <= ?2")
-                .sql()?
-                .query_row(params![game as i64, visible], |row| {
-                    Ok((row.get(0)?, row.get(1)?))
-                })
-                .optional()
-                .sql()?,
+            db.prepare_cached(
+                "SELECT fen, moves FROM games
+                 WHERE id = ?1 AND import_id <= ?2 AND result IS NOT NULL",
+            )
+            .sql()?
+            .query_row(params![game as i64, visible], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .optional()
+            .sql()?,
         );
     }
     if let (Some(white), Some(black), Some(code)) =
@@ -64,6 +67,7 @@ fn own_games(
                 "SELECT g.fen, g.moves FROM games g
                  JOIN players w ON w.id = g.white JOIN players b ON b.id = g.black
                  WHERE w.name = ?1 AND b.name = ?2 AND g.moves = ?3 AND g.import_id <= ?4
+                   AND g.result IS NOT NULL
                    AND (?5 IS NULL OR g.id != ?5)",
             )
             .sql()?;
@@ -81,9 +85,7 @@ fn own_games(
         .into_iter()
         .filter_map(|(fen, code)| {
             let from = gamedb::start_of(fen.as_deref())?;
-            (rules::make_fen(&from) == rules::make_fen(start))
-                .then(|| gamedb::decode_line(&from, &code))
-                .flatten()
+            (rules::make_fen(&from) == rules::make_fen(start)).then_some((from, code))
         })
         .collect())
 }
@@ -96,14 +98,16 @@ pub(crate) fn find(
     let Some((start, positions, moves)) = played(line) else {
         return Ok(GameDbNovelty::default());
     };
-    let mut own = Vec::new();
+    let mut own = HashMap::new();
     for (id, db) in databases {
         let game = line
             .from
             .as_ref()
             .filter(|(from, _)| from == id)
             .map(|(_, game)| *game);
-        own.extend(own_games(db, &start, &moves, line, game)?);
+        for (from, code) in own_games(db, &start, &moves, line, game)? {
+            count_visits(&mut own, &from, &code);
+        }
     }
     for (ply, (pos, played)) in positions.iter().zip(&moves).enumerate() {
         let mut counts: HashMap<u16, u64> = HashMap::new();
@@ -112,7 +116,10 @@ pub(crate) fn find(
                 *counts.entry(found.mv).or_default() += found.stats.games();
             }
         }
-        uncount_own_games(&mut counts, &own, &moves[..ply]);
+        let key = gamedb::position_key(pos);
+        for (mv, count) in &mut counts {
+            *count = count.saturating_sub(own.get(&(key, *mv)).copied().unwrap_or(0));
+        }
         let new = gamedb::pack_move(played);
         if counts.get(&new).copied().unwrap_or(0) > 0 {
             continue;
@@ -147,14 +154,11 @@ pub(crate) fn find(
     Ok(GameDbNovelty::default())
 }
 
-fn uncount_own_games(counts: &mut HashMap<u16, u64>, own: &[Vec<Move>], line_so_far: &[Move]) {
-    let ply = line_so_far.len();
-    for other in own {
-        if other.len() > ply && other[..ply] == *line_so_far {
-            let mv = gamedb::pack_move(&other[ply]);
-            if let Some(count) = counts.get_mut(&mv) {
-                *count = count.saturating_sub(1);
-            }
-        }
-    }
+fn count_visits(visits: &mut HashMap<(u64, u16), u64>, from: &VariantPosition, code: &[u8]) {
+    gamedb::walk_line(from, code, |pos, m| {
+        *visits
+            .entry((gamedb::position_key(pos), gamedb::pack_move(m)))
+            .or_default() += 1;
+        true
+    });
 }
