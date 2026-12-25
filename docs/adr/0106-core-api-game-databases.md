@@ -33,9 +33,13 @@ removed game's counts cannot replace when that game was the one kept.
   game goes or the index is built again. Counting again reads every game's opening once, however
   few rows it is for, so it costs more the more games are removed: of 100,000 games, one took
   0.1 s, 1,000 took 1 s and 10,000 took 3.4 s, against 4 s for building again; of 10,000 games the
-  two met near 2,000. A replacement adds the new game to the index as an import does and then
-  removes the old one, in one transaction (`edit::swap`). Adding games to a database is an import into it
-  (`import::Target::Existing`), not an edit. Once Cancel has come, every download ends
+  two met near 2,000. **It checks itself.** Each tree row must equal the games left plus the games
+  removed, in every count and in its best and latest game, and every lone and position entry of a
+  removed game must be there. When one is not, the index was wrong before the removal, and
+  `without` answers false so that the whole index is built again from the games. Damage that no
+  removed game touches is not seen. A replacement adds the new game to the index as an import does
+  and then removes the old one, in one transaction (`edit::swap`). Adding games to a database is an
+  import into it (`import::Target::Existing`), not an edit. Once Cancel has come, every download ends
   `cancelled`, whatever failure stopping it caused on the way (`GameDbService::download_run`).
 - **Your games** is refused as the target of `gameDbAddGames`, `gameDbRename` and deletion, and
   left out of the reports across databases (`gameDbOpeningReport`, `gameDbNovelty`,
