@@ -345,8 +345,9 @@ fn drills_from(
     Ok(found)
 }
 
-fn line_review_key(fen: &str, moves: &[String]) -> Option<String> {
-    let positions = kchess_domain::replay::replay_positions(fen, moves);
+fn game_review_key(game: &PlayedGame) -> Option<String> {
+    let (variant, moves) = (game.setup.variant, &game.moves);
+    let positions = kchess_domain::replay::replay_positions_in(variant, &game.setup.fen, moves);
     let start = positions.first()?;
     if positions.len() < 2 {
         return None;
@@ -354,7 +355,7 @@ fn line_review_key(fen: &str, moves: &[String]) -> Option<String> {
     Some(kchess_domain::records::review::review_key(
         &start.fen,
         &moves[..positions.len() - 1],
-        None,
+        Some(variant),
     ))
 }
 
@@ -370,7 +371,7 @@ fn played_games<'a>(
     if played.is_none() {
         let mut games = std::collections::HashMap::new();
         for game in super::library_import::read_games(host, db)? {
-            if let Some(key) = line_review_key(&game.setup.fen, &game.moves) {
+            if let Some(key) = game_review_key(&game) {
                 games.entry(key).or_insert(game);
             }
         }
@@ -1234,6 +1235,16 @@ mod tests {
         let answered =
             answer_mistake(&db, drill["id"].as_str().unwrap(), true, 2.0).expect("answer");
         assert_eq!(answered[0]["variant"], json!("crazyhouse"), "{answered}");
+        let played = kchess_domain::library::decode_archived_game(&json!({
+            "id": "here", "source": "computer", "startedAt": 5, "updatedAt": 6,
+            "white": "You", "black": "Stockfish", "result": "*", "reason": "", "finished": false,
+            "setup": { "variant": "crazyhouse", "fen": fen }, "moves": moves, "timeControl": "-",
+        }))
+        .expect("a played game");
+        write_game(&db, &played).expect("save");
+        let games = mistake_games(&QUIET, &db).expect("the drills' games");
+        assert_eq!(games[0].white.as_deref(), Some("You"));
+        assert_eq!(games[0].played_at, 5.0);
     }
 
     #[test]
