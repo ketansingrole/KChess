@@ -4,7 +4,7 @@ mod tests;
 use kchess_contracts::CoreEvent;
 use std::fs;
 use std::future::Future;
-use std::io::{self, BufReader};
+use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
@@ -22,6 +22,7 @@ use crate::host::{Host, Level};
 use crate::usage::{Meter, Unmetered};
 use kchess_contracts::error::{CoreError, Result};
 use kchess_contracts::types::EngineInstalled;
+use kchess_host::disk::IoResultExt as _;
 
 pub const RELEASE_URL: &str = crate::sources::STOCKFISH.url;
 const DOWNLOAD_BASE: &str = crate::sources::STOCKFISH_DOWNLOADS;
@@ -276,14 +277,14 @@ async fn delete(location: &ManagedLocation) -> Result<()> {
     let keep_alive = location.keep_alive.clone();
     tokio::task::spawn_blocking(move || {
         let _guards = (held, suspended, keep_alive);
-        match std::fs::remove_dir_all(&dir) {
-            Ok(()) => Ok(()),
-            Err(cause) if cause.kind() == io::ErrorKind::NotFound => Ok(()),
-            Err(cause) => Err(CoreError::caused_by(
-                kchess_contracts::said::COULD_NOT_DELETE_THE_STOCKFISH_FOLDER,
-                cause,
-            )),
-        }
+        std::fs::remove_dir_all(&dir)
+            .ok_if_missing()
+            .map_err(|cause| {
+                CoreError::caused_by(
+                    kchess_contracts::said::COULD_NOT_DELETE_THE_STOCKFISH_FOLDER,
+                    cause,
+                )
+            })
     })
     .await
     .map_err(|cause| {

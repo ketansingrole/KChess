@@ -1,15 +1,42 @@
+use std::io::Write as _;
 use std::path::Path;
 
-pub fn write_private(path: &Path, contents: &[u8]) -> std::io::Result<()> {
-    let dir = match path.parent() {
-        Some(dir) if !dir.as_os_str().is_empty() => dir,
-        _ => Path::new("."),
-    };
-    let mut file = tempfile::NamedTempFile::new_in(dir)?;
-    std::io::Write::write_all(&mut file, contents)?;
-    file.as_file().sync_all()?;
-    file.persist(path).map_err(|e| e.error)?;
+pub fn replace_file(
+    path: &Path,
+    write: impl FnOnce(&mut dyn std::io::Write) -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    let folder = path
+        .parent()
+        .filter(|folder| !folder.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let mut staged = tempfile::Builder::new()
+        .prefix(".kchess-")
+        .tempfile_in(folder)?;
+    {
+        let mut out = std::io::BufWriter::new(staged.as_file_mut());
+        write(&mut out)?;
+        out.flush()?;
+    }
+    staged.as_file().sync_all()?;
+    staged.persist(path).map_err(|failed| failed.error)?;
     Ok(())
+}
+
+pub fn write_private(path: &Path, contents: &[u8]) -> std::io::Result<()> {
+    replace_file(path, |out| out.write_all(contents))
+}
+
+pub trait IoResultExt {
+    fn ok_if_missing(self) -> std::io::Result<()>;
+}
+
+impl IoResultExt for std::io::Result<()> {
+    fn ok_if_missing(self) -> std::io::Result<()> {
+        match self {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            other => other,
+        }
+    }
 }
 
 pub fn folder_bytes(path: &Path) -> u64 {
@@ -40,4 +67,46 @@ pub fn folder_bytes(path: &Path) -> u64 {
         }
     }
     total
+}
+
+#[cfg(test)]
+mod tests {
+    use super::replace_file;
+
+    fn names(folder: &std::path::Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn a_write_that_fails_partway_keeps_the_file_it_was_replacing() {
+        let folder = tempfile::tempdir().unwrap();
+        let backup = folder.path().join("settings.json");
+        std::fs::write(&backup, "the old backup").unwrap();
+        let failed = replace_file(&backup, |out| {
+            out.write_all(b"the new")?;
+            Err(std::io::Error::new(
+                std::io::ErrorKind::StorageFull,
+                "the disk is full",
+            ))
+        })
+        .unwrap_err();
+        assert_eq!(failed.kind(), std::io::ErrorKind::StorageFull);
+        assert_eq!(std::fs::read_to_string(&backup).unwrap(), "the old backup");
+        assert_eq!(names(folder.path()), ["settings.json"]);
+    }
+
+    #[test]
+    fn a_write_that_finishes_replaces_the_file() {
+        let folder = tempfile::tempdir().unwrap();
+        let backup = folder.path().join("settings.json");
+        std::fs::write(&backup, "the old backup").unwrap();
+        replace_file(&backup, |out| out.write_all(b"the new backup")).unwrap();
+        assert_eq!(std::fs::read_to_string(&backup).unwrap(), "the new backup");
+        assert_eq!(names(folder.path()), ["settings.json"]);
+    }
 }
