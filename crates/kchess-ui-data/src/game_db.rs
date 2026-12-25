@@ -604,7 +604,7 @@ pub fn import_with_room(path: PathBuf, window: &mut Window, cx: &mut App) {
 }
 
 pub fn choose_and_import(window: &mut Window, cx: &mut App) {
-    let chosen = kchess_ui::file_prompt::choose_file(text::data::IMPORT, window, cx);
+    let chosen = kchess_ui_app::file_prompt::choose_file(text::data::IMPORT, window, cx);
     window
         .spawn(cx, async move |cx| {
             let Some(path) = chosen.await else {

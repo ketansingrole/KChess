@@ -2,8 +2,6 @@ use std::path::PathBuf;
 
 use gpui_kit::{App, PathPromptOptions, Result, SharedString, Task, Window};
 
-use crate::notice::{Notice, PushNotice as _};
-
 pub fn choose_file(
     prompt: impl Into<SharedString>,
     window: &mut Window,
@@ -30,7 +28,7 @@ fn chosen_or_why(
     match answer {
         Ok(paths) => paths?.into_iter().next(),
         Err(cause) => {
-            window.push_notice(Notice::error(cause.to_string()), cx);
+            crate::notifications::error(None, cause.to_string(), window, cx);
             None
         }
     }
@@ -55,13 +53,19 @@ mod tests {
 
     #[gpui_kit::test]
     fn a_file_picker_that_cannot_open_says_why(cx: &mut gpui_kit::TestAppContext) {
-        cx.update(gpui_kit::init);
+        let script = cx.update(|cx| {
+            gpui_kit::init(cx);
+            let script = crate::scripted::start(cx);
+            script.answer::<kchess_contracts::calls::RecordNotification>(Vec::new());
+            crate::notifications::init(cx);
+            script
+        });
         let window = cx
             .add_window(|window, cx| gpui_kit::component::Root::new(cx.new(|_| Blank), window, cx));
         cx.update_window(window.into(), |_, window, cx| {
             let missing = std::io::Error::other("no file chooser portal");
             assert_eq!(chosen_or_why(Err(missing.into()), window, cx), None);
-            assert!(crate::notice::spoken(cx).starts_with("no file chooser portal"));
+            assert!(kchess_ui::notice::spoken(cx).starts_with("no file chooser portal"));
             let chosen = Ok(Some(vec![PathBuf::from("a.json")]));
             assert_eq!(
                 chosen_or_why(chosen, window, cx),
@@ -69,5 +73,11 @@ mod tests {
             );
         })
         .unwrap();
+        cx.run_until_parked();
+        assert_eq!(
+            script.count::<kchess_contracts::calls::RecordNotification>(),
+            1,
+            "kept with the other errors"
+        );
     }
 }

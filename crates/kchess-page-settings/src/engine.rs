@@ -145,7 +145,7 @@ impl SettingsPage {
     }
 
     fn choose_engine(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let chosen = kchess_ui::file_prompt::choose_file(text::settings::CHOOSE, window, cx);
+        let chosen = kchess_ui_app::file_prompt::choose_file(text::settings::CHOOSE, window, cx);
         cx.spawn_in(window, async move |this, cx| {
             let Some(path) = chosen.await.map(|path| path.to_string_lossy().to_string()) else {
                 return;

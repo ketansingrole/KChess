@@ -549,7 +549,7 @@ pub fn choose_game_file<V: 'static>(
     cx: &mut Context<V>,
     read: impl FnOnce(&mut V, Option<String>, &mut Window, &mut Context<V>) + 'static,
 ) {
-    let chosen = kchess_ui::file_prompt::choose_file(text::DROP_TO_OPEN, window, cx);
+    let chosen = kchess_ui_app::file_prompt::choose_file(text::DROP_TO_OPEN, window, cx);
     cx.spawn_in(window, async move |this, cx| {
         let Some(path) = chosen.await else {
             return;

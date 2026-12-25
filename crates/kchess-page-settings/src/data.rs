@@ -376,7 +376,7 @@ impl SettingsPage {
     }
 
     fn restore_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let chosen = kchess_ui::file_prompt::choose_file(text::settings::RESTORE, window, cx);
+        let chosen = kchess_ui_app::file_prompt::choose_file(text::settings::RESTORE, window, cx);
         self.exports.backup_task = Some(cx.spawn_in(window, async move |this, cx| {
             let Some(path) = chosen.await.map(|path| path.to_string_lossy().into_owned()) else {
                 return;

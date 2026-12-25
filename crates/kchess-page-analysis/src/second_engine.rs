@@ -182,7 +182,7 @@ pub(super) fn choice(page: &WeakEntity<AnalysisPage>, cx: &App) -> AnyElement {
 }
 
 fn choose(page: WeakEntity<AnalysisPage>, window: &mut Window, cx: &mut App) {
-    let chosen = kchess_ui::file_prompt::choose_file(text::analysis::SECOND_ENGINE, window, cx);
+    let chosen = kchess_ui_app::file_prompt::choose_file(text::analysis::SECOND_ENGINE, window, cx);
     // gpui-lints: allow(unguarded_answer) one file picker is open at a time, and each writes the file just chosen
     window
         .spawn(cx, async move |cx| {

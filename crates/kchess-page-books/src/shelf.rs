@@ -56,7 +56,7 @@ fn title(path: &str) -> SharedString {
 
 impl BooksPage {
     fn choose_book(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let chosen = kchess_ui::file_prompt::choose_file(text::DROP_TO_OPEN, window, cx);
+        let chosen = kchess_ui_app::file_prompt::choose_file(text::DROP_TO_OPEN, window, cx);
         cx.spawn_in(window, async move |this, cx| {
             let Some(path) = chosen.await else {
                 return;
@@ -68,7 +68,7 @@ impl BooksPage {
     }
 
     fn locate(&mut self, path: String, window: &mut Window, cx: &mut Context<Self>) {
-        let chosen = kchess_ui::file_prompt::choose_file(text::DROP_TO_OPEN, window, cx);
+        let chosen = kchess_ui_app::file_prompt::choose_file(text::DROP_TO_OPEN, window, cx);
         cx.spawn_in(window, async move |this, cx| {
             let Some(found) = chosen.await else {
                 return;
