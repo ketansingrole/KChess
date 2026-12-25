@@ -24,7 +24,7 @@ use kchess_contracts::types::{
     TournamentSummary, TournamentSystem,
 };
 use kchess_ui_app::live::Live;
-use kchess_ui_app::loading::Epoch;
+use kchess_ui_app::loading::{Epoch, Turn};
 use kchess_ui_nav::link::{Link, follow};
 use kchess_ui_nav::page::PageView;
 use std::time::{Duration, Instant};
@@ -307,6 +307,33 @@ impl TournamentsPage {
     fn refresh(&mut self, cx: &mut Context<Self>) {
         let turn = self.loading.start();
         cx.notify();
+        if self.list.is_none() && Self::account(cx).is_some() {
+            self.read_public_list_first(turn, cx);
+        } else {
+            self.read_list(turn, cx);
+        }
+    }
+
+    fn read_public_list_first(&mut self, turn: Turn, cx: &mut Context<Self>) {
+        let call = cx
+            .global::<AppCore>()
+            .lookup(OptionalAccount::new("").map(|account| calls::Tournaments { account }));
+        let task = cx.spawn(async move |this, cx| {
+            let answer = call.await;
+            this.update(cx, |this, cx| {
+                if !this.loading.is_current(turn) {
+                    return;
+                }
+                this.show_list(answer);
+                this.read_list(turn, cx);
+                cx.notify();
+            })
+            .ok();
+        });
+        self.loading.hold(task);
+    }
+
+    fn read_list(&mut self, turn: Turn, cx: &mut Context<Self>) {
         let call = cx
             .global::<AppCore>()
             .lookup(Self::account_arg(cx).map(|account| calls::Tournaments { account }));
@@ -316,18 +343,23 @@ impl TournamentsPage {
                 if !this.loading.answered(turn) {
                     return;
                 }
-                match answer {
-                    Ok(list) => {
-                        this.list = Some(list);
-                        this.open_on_now();
-                    }
-                    Err(cause) => this.loading.failed("tournaments", &cause),
-                }
+                this.show_list(answer);
                 cx.notify();
             })
             .ok();
         });
         self.loading.hold(task);
+    }
+
+    fn show_list(&mut self, answer: Result<TournamentList, kchess_contracts::CoreError>) {
+        match answer {
+            Ok(list) => {
+                self.list = Some(list);
+                self.loading.clear_error();
+                self.open_on_now();
+            }
+            Err(cause) => self.loading.failed("tournaments", &cause),
+        }
     }
 
     fn reload_joined(&mut self, cx: &mut Context<Self>) {
