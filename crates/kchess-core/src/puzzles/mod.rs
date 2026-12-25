@@ -1,5 +1,5 @@
 pub(crate) mod attempts;
-pub mod queries;
+mod queries;
 
 use kchess_contracts::CoreEvent;
 use kchess_contracts::types::{PuzzleDbPhase as Phase, PuzzleDbProgress};
@@ -20,7 +20,7 @@ use kchess_contracts::types::{
     LocalLadderQuery, LocalPuzzleQuery, Puzzle, PuzzleAttemptInput, PuzzleCard, PuzzleDbStatus,
     PuzzleProgress, PuzzleProgressQuery, PuzzleProgressQueryFields,
 };
-use kchess_domain::puzzle::{Random, Sampler};
+use kchess_domain::puzzle::{DbPuzzle, Random, Sampler};
 
 const DOWNLOAD_SILENCE: std::time::Duration = std::time::Duration::from_secs(60);
 const MAX_DOWNLOAD: u64 = 2 * 1024 * 1024 * 1024;
@@ -76,7 +76,21 @@ pub(crate) struct PuzzleService {
     inner: Arc<Inner>,
 }
 
-pub fn write_database(data_dir: &Path, rows: &[queries::DbPuzzle]) -> Result<usize> {
+fn add_missing_column(db: &Connection, table: &str, column: &str, definition: &str) -> Result<()> {
+    let present = db
+        .prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = ?")
+        .and_then(|mut statement| statement.exists([table, column]))
+        .sql()?;
+    if present {
+        return Ok(());
+    }
+    db.execute_batch(&format!(
+        "ALTER TABLE {table} ADD COLUMN {column} {definition}"
+    ))
+    .sql()
+}
+
+pub fn write_database(data_dir: &Path, rows: &[DbPuzzle]) -> Result<usize> {
     let db = Connection::open(data_dir.join("puzzles.db")).map_err(|e| {
         CoreError::caused_by(
             kchess_contracts::said::COULD_NOT_OPEN_THE_PUZZLE_DATABASE,
@@ -377,7 +391,7 @@ impl PuzzleService {
         let (send, receive) = tokio::sync::mpsc::channel::<Vec<u8>>(16);
         let counted = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let count = Arc::clone(&counted);
-        let sampling = tokio::task::spawn_blocking(move || -> Result<Vec<queries::DbPuzzle>> {
+        let sampling = tokio::task::spawn_blocking(move || -> Result<Vec<DbPuzzle>> {
             let mut sampler = Sampler::new(Random::new(seed()));
             crate::zst::decode(crate::zst::ChannelReader::new(receive), |chunk| {
                 sampler.push(chunk).map_err(|e| {
@@ -393,21 +407,7 @@ impl PuzzleService {
                 )
             })?;
             sampler.finish().map_err(CoreError::new)?;
-            let rows = sampler
-                .kept()
-                .into_iter()
-                .map(|row| queries::DbPuzzle {
-                    id: row.id.clone(),
-                    fen: row.fen.clone(),
-                    moves: row.moves.clone(),
-                    rating: row.rating,
-                    plays: Some(row.plays),
-                    themes: row.themes.clone(),
-                    openings: row.openings.clone(),
-                    game_id: row.game_id.clone(),
-                })
-                .collect();
-            Ok(rows)
+            Ok(sampler.kept().into_iter().cloned().collect())
         });
         let fed: Result<()> = async {
             while let Some(chunk) = body.next().await? {
