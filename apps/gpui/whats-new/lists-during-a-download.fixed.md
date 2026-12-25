@@ -1,0 +1,1 @@
+A player’s recent games, a TV channel’s games, bookmarks, broadcasts and a tournament’s first results now open at once while your games sync or a player’s games download, instead of waiting for that to finish.

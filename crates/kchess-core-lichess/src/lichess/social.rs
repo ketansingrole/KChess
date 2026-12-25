@@ -538,7 +538,7 @@ impl Lichess {
                         ("moves", "false".to_string()),
                         ("opening", "true".to_string()),
                     ])
-                    .lane(Lane::Export)
+                    .lane(Lane::List)
                     .records("game", BOOKMARKS_MAX, |raw: GameJson| {
                         Some(normalize_game(&raw, account))
                     })

@@ -23,6 +23,7 @@ const DEFAULT_COOLDOWN: Duration = Duration::from_secs(60);
 const MAX_COOLDOWN: Duration = Duration::from_secs(300);
 const RESENDS: [Duration; 2] = [Duration::from_millis(200), Duration::from_secs(1)];
 const MIN_COOLDOWN: Duration = Duration::from_secs(1);
+const BROKEN_DOWNLOAD_STILL_COUNTED: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[doc(hidden)]
@@ -30,6 +31,7 @@ pub enum Lane {
     Interactive,
     Background,
     Export,
+    List,
     Feed,
     Live,
     Provide,
@@ -41,7 +43,10 @@ impl Lane {
     }
 
     pub(crate) fn streamed(self) -> bool {
-        matches!(self, Lane::Export | Lane::Feed | Lane::Live | Lane::Provide)
+        matches!(
+            self,
+            Lane::Export | Lane::List | Lane::Feed | Lane::Live | Lane::Provide
+        )
     }
 
     fn keeps_its_place_while_read(self) -> bool {
@@ -183,6 +188,17 @@ impl Hold {
     pub(crate) fn is_export(&self) -> bool {
         self.export.is_some()
     }
+
+    pub(crate) fn release(self, connection_broke: bool) {
+        let policy = self
+            .export
+            .as_ref()
+            .map(|hold| &hold.policy)
+            .or(self.place.as_ref().map(|slot| &slot.policy));
+        if connection_broke && let Some(policy) = policy {
+            policy.connection_broke();
+        }
+    }
 }
 
 impl std::fmt::Debug for Hold {
@@ -208,6 +224,7 @@ pub struct Policy {
     lanes: Mutex<Lanes>,
     cooldown_until: Mutex<Option<i64>>,
     interactive_cooldown_until: Mutex<Option<i64>>,
+    broken_download_counted_until: Mutex<Option<i64>>,
     lookups: bool,
     now: Clock,
     accounting: Mutex<Accounting>,
@@ -328,6 +345,7 @@ impl Policy {
             }),
             cooldown_until: Mutex::new(None),
             interactive_cooldown_until: Mutex::new(None),
+            broken_download_counted_until: Mutex::new(None),
             lookups,
             now: monotonic_clock(),
             accounting: Mutex::new(Accounting::default()),
@@ -412,11 +430,12 @@ impl Policy {
         if cancel.is_cancelled() {
             return Err(aborted());
         }
-        let hold = if lane == Lane::Export {
-            Some(self.acquire_bulk(cancel).await?)
-        } else {
-            None
+        let hold = match lane {
+            Lane::Export => Some(self.acquire_bulk(cancel).await?),
+            Lane::List => self.free_bulk(cancel).await?,
+            _ => None,
         };
+        let beside_an_export = lane == Lane::List && hold.is_none();
         let (response, place) = match self.admitted(request, lane, cancel).await {
             Ok(admitted) => admitted,
             Err(cause) => {
@@ -425,7 +444,7 @@ impl Policy {
             }
         };
         self.record(usage, 1, 0);
-        let place = place.filter(|_| lane.keeps_its_place_while_read());
+        let place = place.filter(|_| lane.keeps_its_place_while_read() || beside_an_export);
         if !response.status().is_success() {
             drop(hold);
             return Ok(Admitted {
@@ -523,6 +542,9 @@ impl Policy {
                     Ok(response) => return Ok(response),
                     Err(cause) => cause,
                 };
+                if lane.takes_a_place() {
+                    self.connection_broke();
+                }
                 let never_answered = cause.never_answered();
                 self.host.log(
                     Level::Warn,
@@ -545,7 +567,12 @@ impl Policy {
         };
         tokio::select! {
             () = cancel.cancelled() => Err(aborted()),
-            () = tokio::time::sleep(deadline) => Err(timed_out()),
+            () = tokio::time::sleep(deadline) => {
+                if lane.takes_a_place() {
+                    self.connection_broke();
+                }
+                Err(timed_out())
+            }
             answer = attempts => answer,
         }
     }
@@ -656,6 +683,28 @@ impl Policy {
             Ok(()) => Ok(self.hold()),
             Err(_) => Err(aborted()),
         }
+    }
+
+    async fn free_bulk(self: &Arc<Self>, cancel: &CancellationToken) -> Result<Option<BulkHold>> {
+        loop {
+            let left = self.broken_download_left();
+            match tokio::time::timeout(left, self.acquire_bulk(cancel)).await {
+                Ok(hold) => return hold.map(Some),
+                Err(_) if left.is_zero() => return Ok(None),
+                Err(_) => {}
+            }
+        }
+    }
+
+    fn broken_download_left(&self) -> Duration {
+        let until = *lock(&self.broken_download_counted_until);
+        let left = until.map_or(0, |until| (until - (self.now)()).max(0));
+        Duration::from_millis(left.unsigned_abs())
+    }
+
+    fn connection_broke(&self) {
+        let until = (self.now)().saturating_add(millis(BROKEN_DOWNLOAD_STILL_COUNTED));
+        *lock(&self.broken_download_counted_until) = Some(until);
     }
 
     fn hold(self: &Arc<Self>) -> BulkHold {

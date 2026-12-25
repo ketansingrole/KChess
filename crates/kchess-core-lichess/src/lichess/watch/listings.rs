@@ -387,7 +387,7 @@ pub async fn official_broadcasts(lichess: &Lichess) -> CoreResult<Vec<BroadcastS
         .client()
         .get("/api/broadcast", &lichess.anonymous(UsageKind::Watch))
         .query(&[("nb", OFFICIAL.to_string())])
-        .lane(Lane::Export)
+        .lane(Lane::List)
         .records("broadcast", OFFICIAL, |raw: Object<OfficialRaw>| {
             Some(official_entry(raw))
         })
@@ -704,7 +704,7 @@ pub async fn tv_channel_games(lichess: &Lichess, channel: &str) -> CoreResult<Ve
             ("clocks", "false".to_string()),
             ("opening", "false".to_string()),
         ])
-        .lane(Lane::Export)
+        .lane(Lane::List)
         .records("game", CHANNEL_GAMES, |raw: Value| {
             super::feed::live_game(&raw)
         })

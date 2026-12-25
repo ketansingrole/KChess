@@ -25,6 +25,7 @@ mod lichess_play;
 mod lichess_policy;
 mod lichess_puzzles;
 mod lichess_reviews;
+mod lichess_small_lists;
 mod lichess_social;
 mod lichess_studies;
 mod lichess_teams;
