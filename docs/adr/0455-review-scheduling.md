@@ -30,7 +30,8 @@ Lichess, which is cheaper to ask for than to compute.
   the host marks the games asked about as checked (`GameToReview::checked`), and a failed lookup
   marks them checked too so they are reviewed locally rather than waited on. Games the engine
   cannot review are skipped for the rest of the session (`State::skipped`), or until someone asks
-  for the game's review or the engine changes (`Reviews::restart_review_engine`).
+  for the game's review or the engine changes (`Reviews::retry_skipped_reviews`). A live game
+  stops the engines too, but skipped games stay skipped after it.
 - An engine that does not start says nothing about the game, so no game is skipped for it: the
   games it would review are left out for the rest of the pass (`State::not_starting`), and the next
   pass tries it once more.

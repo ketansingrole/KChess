@@ -202,8 +202,6 @@ impl Reviews {
                 running.cancelled.store(true, Ordering::SeqCst);
             });
             close_engine_locked(&self.shared, &state);
-            state.skipped.clear();
-            state.not_starting.clear();
             let asked = stopped.filter(|job| !job.background.load(Ordering::SeqCst));
             if let Some(job) = &asked {
                 state.cancelled = Some(job.key.clone());
@@ -213,6 +211,13 @@ impl Reviews {
         if stopped {
             send_status(&self.shared);
         }
+    }
+
+    #[doc(hidden)]
+    pub fn retry_skipped_reviews(&self) {
+        let mut state = lock(&self.shared.state);
+        state.skipped.clear();
+        state.not_starting.clear();
     }
 
     pub async fn stop_reviews(&self) {

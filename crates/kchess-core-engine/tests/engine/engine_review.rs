@@ -7,10 +7,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use kchess_core_engine::engine::analysis::Analysis;
 use kchess_core_engine::engine::review::{
     Pause, ReviewEval, ReviewRequest, ReviewRequestFields, ReviewStore, Reviews, StoredReview,
 };
 use kchess_core_engine::engine::scheduler::Scheduler;
+use kchess_core_engine::engine::search::Search;
 use kchess_core_engine::engine::status::EngineLocations;
 use serde_json::json;
 use support::reviews::{GameRow, ReviewDb, ScriptedHost, settings};
@@ -403,11 +405,48 @@ async fn games_an_engine_that_cannot_start_left_are_reviewed_by_the_next_one() {
     );
     rig.host.settings.lock().expect("settings").engine_path = working;
     rig.reviews.restart_review_engine();
+    rig.reviews.retry_skipped_reviews();
     wait_until(WAIT, "every game reviewed", || {
         rig.reviews.reviews_changed();
         (rig.host.complete_updates().len() == 3).then_some(())
     })
     .await;
+    rig.reviews.stop_reviews().await;
+}
+
+#[tokio::test]
+async fn a_live_game_that_stops_the_engines_leaves_skipped_games_skipped() {
+    let rig = rig("scoreless", "live-skipped", false, "all", true);
+    let searched = |moves: &str| {
+        received(&rig.log)
+            .iter()
+            .filter(|line| line.starts_with("position ") && line.ends_with(moves))
+            .count()
+    };
+    synced(&rig, "Game0001", "blitz", "e4 e5");
+    rig.reviews.reviews_changed();
+    wait_until(WAIT, "the automatic review", || {
+        (searched("e2e4 e7e5") > 0).then_some(())
+    })
+    .await;
+    queue_at_rest(&rig).await;
+    let before = searched("e2e4 e7e5");
+
+    let ctx = context(&rig.recording, scheduler(4, false), "review", &rig.log);
+    kchess_core_engine::engine::stop_engines(
+        &Search::new(ctx.clone()),
+        &Analysis::new(ctx),
+        &rig.reviews,
+        false,
+    );
+    synced(&rig, "Game0002", "blitz", "d4 d5");
+    wait_until(WAIT, "the next automatic review", || {
+        rig.reviews.reviews_changed();
+        (searched("d2d4 d7d5") > 0).then_some(())
+    })
+    .await;
+    queue_at_rest(&rig).await;
+    assert_eq!(searched("e2e4 e7e5"), before);
     rig.reviews.stop_reviews().await;
 }
 
