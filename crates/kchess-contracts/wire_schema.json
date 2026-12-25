@@ -2416,6 +2416,23 @@
         }
       }
     },
+    "gamesBySpeed": {
+      "params": [
+        {
+          "name": "account",
+          "optional": false,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "answer": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/SpeedRecord"
+        }
+      }
+    },
     "humanChances": {
       "params": [
         {

@@ -19,9 +19,10 @@ use kchess_contracts::error::{CoreError, Result};
 use kchess_contracts::said::{self, Said};
 use kchess_contracts::types::{
     AccuracyReport, BandRecord, Blunders, BlundersByTime, ByColor, ClockAt, EndgameGoal,
-    EndgameRecord, EndgameReport, EndingRecord, GameDbStructure, GameRecord, InsightsQueryFields,
-    InsightsReport, Judgment, MistakeRates, OpeningRecord, PhaseTime, SpeedRecord, StoredReview,
-    Streaks, StructureRecord, StructureReport, TacticRecord, TacticsReport, TimeUseReport,
+    EndgameRecord, EndgameReport, EndingRecord, GameDbStructure, GameRecord, InsightsFiltersFields,
+    InsightsQueryFields, InsightsReport, Judgment, MistakeRates, OpeningRecord, PhaseTime,
+    SpeedRecord, StoredReview, Streaks, StructureRecord, StructureReport, TacticRecord,
+    TacticsReport, TimeUseReport,
 };
 use kchess_domain::gamedb::patterns;
 use kchess_domain::js;
@@ -189,6 +190,33 @@ fn played_variants(db: &Connection, query: &InsightsQueryFields) -> Result<Vec<V
         .filter(|key| played.iter().any(|perf| perf == key))
         .filter_map(Variant::from_key)
         .collect())
+}
+
+pub fn games_by_speed(db: &Connection, account: &str) -> Result<Vec<SpeedRecord>> {
+    let every_game = InsightsFiltersFields::default().of(account);
+    let (clauses, params) = clauses(&every_game, "", 0.0)?;
+    let sql = format!(
+        "SELECT speed, COUNT(*) AS total, SUM(winner IS NOT NULL AND winner = color),
+           SUM(winner IS NOT NULL AND winner <> color), SUM(winner IS NULL)
+         FROM games WHERE {} GROUP BY speed ORDER BY total DESC, speed",
+        clauses.join(" AND ")
+    );
+    let mut statement = db.prepare(&sql).sql()?;
+    statement
+        .query_map(params_from_iter(params.iter()), |row| {
+            Ok(SpeedRecord {
+                speed: row.get::<_, String>(0)?.into(),
+                record: GameRecord {
+                    total: row.get(1)?,
+                    win: row.get(2)?,
+                    loss: row.get(3)?,
+                    draw: row.get(4)?,
+                },
+            })
+        })
+        .sql()?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .sql()
 }
 
 pub fn insights(
