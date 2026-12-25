@@ -659,28 +659,8 @@ fn move_box() {
             let field = window
                 .try_find_by_label("Enter a chess move in SAN or UCI")
                 .expect("the move box");
-            use gpui_kit::{InputEvent as _, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent};
             let position = field.bounds().center();
-            for event in [
-                MouseDownEvent {
-                    button: MouseButton::Left,
-                    position,
-                    modifiers: Modifiers::default(),
-                    click_count: 1,
-                    first_mouse: false,
-                }
-                .to_platform_input(),
-                MouseUpEvent {
-                    button: MouseButton::Left,
-                    position,
-                    modifiers: Modifiers::default(),
-                    click_count: 1,
-                }
-                .to_platform_input(),
-            ] {
-                window.dispatch_event(event, cx);
-                super::draw(window, cx);
-            }
+            super::press_at(window, position, gpui_kit::MouseButton::Left, cx);
             window.input("Ka8", cx);
             window.press("enter", cx);
         })
