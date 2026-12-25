@@ -10,7 +10,7 @@ impl Counts {
     pub fn score(&self, white_played: bool) -> Option<f64> {
         let decided = self.white + self.draws + self.black;
         let won = if white_played { self.white } else { self.black };
-        (decided > 0).then(|| (won as f64 + self.draws as f64 / 2.) / decided as f64)
+        (decided > 0).then_some((won as f64 + self.draws as f64 / 2.) / decided as f64)
     }
 }
 

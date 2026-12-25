@@ -222,11 +222,11 @@ mod tests {
             let _ = answer.await;
             Ok(())
         });
-        let mut waiting = Box::pin(wait_saved(save, std::future::ready(())));
+        let mut waiting = std::pin::pin!(wait_saved(save, std::future::ready(())));
         let Poll::Ready(Waited::Unanswered(save)) = waiting.as_mut().poll(&mut cx) else {
             panic!("an unanswered save must end the wait at the deadline");
         };
-        let mut retry = Box::pin(wait_saved(save, std::future::pending()));
+        let mut retry = std::pin::pin!(wait_saved(save, std::future::pending()));
         assert!(retry.as_mut().poll(&mut cx).is_pending());
         let _ = answered.send(());
         assert!(matches!(
@@ -245,7 +245,7 @@ mod tests {
         })];
         let closed = Rc::clone(&order);
         let installed = Rc::clone(&order);
-        let mut quitting = Box::pin(finish(
+        let mut quitting = std::pin::pin!(finish(
             pending,
             move || closed.borrow_mut().push("close"),
             vec![Box::new(move || installed.borrow_mut().push("install"))],
@@ -269,7 +269,7 @@ mod tests {
             ];
             let closed = Rc::clone(&order);
             let installed = Rc::clone(&order);
-            let mut quitting = Box::pin(finish(
+            let mut quitting = std::pin::pin!(finish(
                 pending,
                 move || closed.borrow_mut().push("close"),
                 vec![Box::new(move || installed.borrow_mut().push("install"))],

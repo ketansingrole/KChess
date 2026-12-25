@@ -111,7 +111,7 @@ pub(crate) fn running(cx: &App) -> Vec<Activity> {
                 id: "activity-review",
                 icon: "microscope",
                 label: review_label(current.done, current.total, status.waiting),
-                share: (current.total > 0).then(|| current.done as f32 / current.total as f32),
+                share: (current.total > 0).then_some(current.done as f32 / current.total as f32),
                 open: open_engine,
             });
         }
