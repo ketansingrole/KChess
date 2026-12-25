@@ -162,6 +162,20 @@ fn posix_names_are_read() {
     assert_eq!(read(""), None);
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn the_language_is_the_desktops_whatever_its_formats() {
+    let desktop = |name: &str| {
+        [("LANG", "en_US.UTF-8"), ("LC_TIME", "de_DE.UTF-8")]
+            .into_iter()
+            .find(|(variable, _)| *variable == name)
+            .map(|(_, value)| value.to_string())
+    };
+    let read = |names| from_variables(names, desktop).map(|locale| locale.to_string());
+    assert_eq!(read(FORMAT_VARIABLES).as_deref(), Some("de-DE"));
+    assert_eq!(read(LANGUAGE_VARIABLES).as_deref(), Some("en-US"));
+}
+
 #[test]
 fn apple_identifiers_keep_the_region_override() {
     let read = |name: &str| from_apple(name).map(|locale| locale.to_string());

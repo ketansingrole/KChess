@@ -426,7 +426,7 @@ pub fn system_language() -> Option<Language> {
     if let Some(chosen) = kchess_host::dev_override(LANGUAGE_VARIABLE) {
         return Language::of_tag(&chosen.to_string_lossy());
     }
-    Language::of_tag(crate::locale::system()?.id.language.as_str())
+    Language::of_tag(crate::locale::display_language()?.id.language.as_str())
 }
 
 fn pseudo_from_environment() -> Option<Language> {
