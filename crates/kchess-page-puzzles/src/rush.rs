@@ -740,7 +740,7 @@ impl PuzzleRush {
                 ),
             )
             .when(!db_ready, |card| {
-                card.child(crate::puzzle_db::card(false, cx, palette))
+                card.child(crate::puzzle_db::card(cx, palette))
             })
             .children(recent_table);
         let stacked = kchess_ui_nav::size_class::SizeClass::of_page(window).is_compact();

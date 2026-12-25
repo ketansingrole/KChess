@@ -33,8 +33,6 @@ labels! {
     FOR_OFFLINE_PUZZLES_STORM_STREAK_AND = "data-for-offline-puzzles-storm-streak-and";
     PUZZLE = "data-puzzle";
     ALL = "data-all";
-    RATING_HISTORY = "data-rating-history";
-    SPEED = "data-speed";
     PERIOD = "data-period";
     NO_RATING_POINTS = "data-no-rating-points";
     TRY_ANOTHER_MODE_OR_DATE_RANGE = "data-try-another-mode-or-date-range";

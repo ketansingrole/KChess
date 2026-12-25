@@ -709,10 +709,3 @@ pub fn centred_search(search: impl IntoElement) -> Div {
         )
         .child(div().flex_1().min_w_0())
 }
-
-#[cfg(test)]
-mod tests {
-    thread_local! {
-        static OPENED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
-    }
-}
