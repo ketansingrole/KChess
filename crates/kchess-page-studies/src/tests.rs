@@ -725,9 +725,9 @@ mod rules {
         let text = "[Event \"Club\"]\n[White \"A\"]\n[Black \"B\"]\n[ChapterName \"Main\"]\n\n1. e4 e5 *\n\n[Event \"Club\"]\n\n1. d4 *";
         let chapters = import_chapters(text).unwrap();
         assert_eq!(chapters.len(), 2);
-        assert_eq!(chapters[0].0, "Main");
-        assert_eq!(chapters[1].0, "Chapter 2");
-        assert_eq!(import_name(&chapters[0].1).as_deref(), Some("A – B"));
+        assert_eq!(chapters[0].name, "Main");
+        assert_eq!(chapters[1].name, "Chapter 2");
+        assert_eq!(import_name(&chapters[0].pgn).as_deref(), Some("A – B"));
         assert!(import_chapters("").is_err());
         assert!(import_chapters(&"[Event \"?\"]\n\n1. e4 *\n\n".repeat(65)).is_err());
         assert!(import_chapters("[Variant \"Atomic\"]\n\n1. e4 d5 2. exd5 *").is_ok());
