@@ -99,9 +99,6 @@ pub const ARENA_DURATIONS: &[f64] = &[
 ];
 pub const ARENA_WAIT_MINUTES: &[f64] = &[1.0, 2.0, 3.0, 5.0, 10.0, 15.0, 20.0, 30.0, 45.0, 60.0];
 pub const PERF_TYPES: &[&str] = &crate::perf::PERF_KEYS;
-pub const EXPLORER_RATINGS: [f64; 9] = [
-    400.0, 1000.0, 1200.0, 1400.0, 1600.0, 1800.0, 2000.0, 2200.0, 2500.0,
-];
 pub const TV_CHANNELS: [(&str, crate::said::Said); 16] = [
     ("best", crate::said::TV_BEST),
     ("bullet", crate::said::TV_BULLET),

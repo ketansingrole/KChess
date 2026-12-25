@@ -5,13 +5,12 @@ use super::model::{ClockConfig, FinishedGame, GamePhase, Offer, Run, Setup, Told
 use super::server::{GameFull, GameRef, GameState, OpponentGone, Player, ServerEvent};
 use crate::color::Color;
 use crate::js;
+use crate::misc::constants::CORRESPONDENCE_DAYS;
 use crate::named::Named;
 use crate::records::games::GameStatus;
 use crate::result::GameResult;
 use crate::said::{self, Said};
 use crate::variant::Variant;
-
-const LICHESS_DAYS_PER_MOVE: [f64; 7] = [1.0, 2.0, 3.0, 5.0, 7.0, 10.0, 14.0];
 
 fn moves_of(text: Option<&str>) -> Vec<String> {
     js::trim(text.unwrap_or_default())
@@ -181,7 +180,7 @@ impl Run<'_> {
                 days: self
                     .m
                     .online_days_per_turn
-                    .filter(|_| LICHESS_DAYS_PER_MOVE.contains(&days)),
+                    .filter(|_| CORRESPONDENCE_DAYS.contains(&days)),
             });
         }
     }

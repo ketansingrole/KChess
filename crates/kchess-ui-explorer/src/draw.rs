@@ -151,7 +151,7 @@ impl PositionExplorer {
                     h_flex()
                         .flex_wrap()
                         .gap(space::XS)
-                        .children(EXPLORER_RATINGS.map(|rating| {
+                        .children(EXPLORER_RATINGS.map(f64::from).map(|rating| {
                             toggle(
                                 SharedString::from(format!("rating-{rating}")),
                                 format!("{rating}"),
