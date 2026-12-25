@@ -8,8 +8,6 @@ pub(super) fn home() {
     let out = Path::new(&out).join("home");
     std::fs::create_dir_all(&out).expect("the screenshot folder");
     let only = kchess_host::env::var("KCHESS_HOME_STATES").unwrap_or_default();
-    let rail = kchess_host::env::var_os("KCHESS_HOME_RAIL").is_some();
-    let turn = kchess_host::env::var_os("KCHESS_HOME_TURN").is_some();
     for state in ["new", "finished", "played", "practice", "lichess"] {
         if !only.is_empty() && !only.split(',').any(|wanted| wanted == state) {
             continue;
@@ -32,37 +30,14 @@ pub(super) fn home() {
                 }
                 cx.update_window(window, |_, window, cx| {
                     crate::shell::open(Page::Dashboard, window, cx);
-                    if turn {
-                        crate::online::handle(cx).update(cx, |online, cx| {
-                            online.ongoing = vec![
-                                serde_json::from_value(serde_json::json!({
-                                    "gameId": "corr1",
-                                    "account": "",
-                                    "opponent": { "name": "" },
-                                    "color": "white",
-                                    "fen": "",
-                                    "variant": "standard",
-                                    "speed": "correspondence",
-                                    "rated": false,
-                                    "isMyTurn": true,
-                                }))
-                                .expect("a game in progress"),
-                            ];
-                            cx.notify();
-                        });
-                    }
-                    if rail {
-                        crate::shell::toggle_sidebar(window, cx);
-                    }
                 })
                 .expect("the window");
                 for _ in 0..6 {
                     settle(&mut cx, window);
                 }
-                let suffix = if rail { "-rail" } else { "" };
                 cx.capture_screenshot(window)
                     .expect("a screenshot")
-                    .save(out.join(format!("{state}-{name}-{width}{suffix}.png")))
+                    .save(out.join(format!("{state}-{name}-{width}.png")))
                     .expect("the screenshot saves");
                 let quit = cx.update(crate::quit::quit);
                 cx.foreground_executor().block_test(quit);

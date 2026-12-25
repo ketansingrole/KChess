@@ -78,11 +78,7 @@ fn open_from(tag: &str, action: Option<&str>, cx: &mut App) {
             crate::pages::watch::watch_game(&game, window, cx)
         });
     }
-    show_page(NotificationKind::from_key(tag).and_then(game_page), cx);
-}
-
-fn show_page(page: Option<Page>, cx: &mut App) {
-    crate::background::show_window(page, cx);
+    crate::background::show_window(NotificationKind::from_key(tag).and_then(game_page), cx);
 }
 
 const BROADCAST_TAG: &str = "broadcast:";
@@ -120,7 +116,7 @@ pub(crate) fn broadcast_round(
 
 fn open_broadcast_round(place: &str, cx: &mut App) {
     let Some((_, round)) = place.split_once('/') else {
-        return show_page(Some(Page::Watch), cx);
+        return crate::background::show_window(Some(Page::Watch), cx);
     };
     let round = round.to_string();
     in_window(cx, move |window, cx| {
@@ -189,10 +185,10 @@ pub(crate) fn answer_challenge(id: &str, action: Option<&str>, cx: &mut App) {
             });
         }
         (Some("accept"), Some(challenge)) => {
-            show_page(Some(Page::Online), cx);
+            crate::background::show_window(Some(Page::Online), cx);
             online.update(cx, |online, cx| online.accept(&challenge, cx).detach());
         }
-        _ => show_page(Some(Page::Online), cx),
+        _ => crate::background::show_window(Some(Page::Online), cx),
     }
 }
 
@@ -229,7 +225,7 @@ pub(crate) fn your_move(game: &kchess_contracts::types::OngoingGame, cx: &mut Ap
 }
 
 pub(crate) fn open_game(game: &str, cx: &mut App) {
-    show_page(Some(Page::Online), cx);
+    crate::background::show_window(Some(Page::Online), cx);
     if let Some((account, id)) = game.split_once('/') {
         let (account, id) = (account.to_string(), id.to_string());
         crate::online::handle(cx).update(cx, |online, cx| online.open(&account, &id, cx));
@@ -485,19 +481,6 @@ pub(crate) fn decide(
 }
 
 #[cfg(target_os = "macos")]
-fn sender() -> String {
-    static SENDER: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    SENDER
-        .get_or_init(|| {
-            objc2_foundation::NSBundle::mainBundle()
-                .bundleIdentifier()
-                .map(|id| id.to_string())
-                .unwrap_or_else(|| DEV_SENDER.to_string())
-        })
-        .clone()
-}
-
-#[cfg(target_os = "macos")]
 const DEV_SENDER: &str = "com.kchess.app.dev";
 
 pub(crate) fn still_running(title: &str, body: &str, cx: &mut App) -> bool {
@@ -608,7 +591,7 @@ fn post_library(title: &str, body: &str, sound: bool) {
         {
             static SENDER: std::sync::Once = std::sync::Once::new();
             SENDER.call_once(|| {
-                notify_rust::set_application(&sender()).warn_on_err();
+                notify_rust::set_application(DEV_SENDER).warn_on_err();
             });
         }
         let mut notification = notify_rust::Notification::new();

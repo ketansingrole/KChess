@@ -204,25 +204,22 @@ fn start_and_open_every_page_over_a_full_profile(cx: &mut TestAppContext) {
         let (started, times) = timed_start(next, profile, lichess);
         app = started;
         starts.push(times);
-        {
-            app.settle();
-            let before = resident_mib();
-            let all =
-                kchess_host::env::var("KCHESS_PERF_PREWARM").is_some_and(|mode| mode == "all");
-            app.cx
-                .update_window(app.window, |_, window, cx| {
-                    crate::shell::prewarm(window, cx);
-                    if all {
-                        for (page, _) in &pages {
-                            crate::shell::prepare(*page, window, cx);
-                        }
+        app.settle();
+        let before = resident_mib();
+        let all = kchess_host::env::var("KCHESS_PERF_PREWARM").is_some_and(|mode| mode == "all");
+        app.cx
+            .update_window(app.window, |_, window, cx| {
+                crate::shell::prewarm(window, cx);
+                if all {
+                    for (page, _) in &pages {
+                        crate::shell::prepare(*page, window, cx);
                     }
-                    draw(window, cx);
-                })
-                .expect("the window is open");
-            app.settle();
-            grown.push(resident_mib() - before);
-        }
+                }
+                draw(window, cx);
+            })
+            .expect("the window is open");
+        app.settle();
+        grown.push(resident_mib() - before);
         for (n, (page, _)) in pages.iter().enumerate() {
             first[n].push(open_once_settled(&mut app, *page));
         }
@@ -231,12 +228,7 @@ fn start_and_open_every_page_over_a_full_profile(cx: &mut TestAppContext) {
             scrolls[n].extend(six_wheel_steps(&mut app));
         }
     }
-    if !grown.is_empty() {
-        println!(
-            "made ahead: resident memory +{:.1} MiB",
-            median(grown.clone())
-        );
-    }
+    println!("made ahead: resident memory +{:.1} MiB", median(grown));
     let phase = |n: usize| median(starts.iter().map(|times| times[n]).collect());
     println!(
         "start: core {:.1} ms, models and window {:.1} ms, first frame {:.1} ms",

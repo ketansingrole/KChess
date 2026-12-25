@@ -161,14 +161,14 @@ kchess-page-history = { workspace = true, features = ["test-support"] }
 # The Insights page's report and filters, which the end-to-end tests read and set.
 kchess-page-insights = { workspace = true, features = ["test-support"] }
 kchess-page-analysis = { workspace = true, features = ["test-support"] }
-# The Books page's board and page read, and the books its end-to-end tests write.
+# The Books page's board, and the books its end-to-end tests write.
 kchess-page-books = { workspace = true, features = ["test-support"] }
 # The Play with computer page, built as the end-to-end tests drive it.
 kchess-page-computer = { workspace = true, features = ["test-support"] }
 kchess-page-database = { workspace = true, features = ["test-support"] }
 # The board editor's squares to check on a picture's position, which the end-to-end tests read.
 kchess-page-editor = { workspace = true, features = ["test-support"] }
-# The Following page's record against a player, which the end-to-end tests read.
+# The Following page, built as the end-to-end tests drive it.
 kchess-page-friends = { workspace = true, features = ["test-support"] }
 # The Home page's Lichess activity card, which the end-to-end tests read.
 kchess-page-home = { workspace = true, features = ["test-support"] }
