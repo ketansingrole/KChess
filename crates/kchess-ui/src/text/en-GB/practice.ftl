@@ -17,6 +17,8 @@ practice-kasparov-versus-the-world = Kasparov versus the World
 
 practice-say-one-square-such-as-e = Say one square, such as “E four” or “Echo four”
 practice-try-again = try again
+practice-right = correct
+practice-not-right = wrong
 practice-mode = Mode
 practice-board-from-the-side-of = Board from the side of
 practice-say-e-four-or-echo-four = Say “E four” or “Echo four”

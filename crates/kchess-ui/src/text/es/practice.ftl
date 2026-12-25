@@ -20,6 +20,8 @@ practice-kasparov-versus-the-world = Kaspárov contra el mundo
 
 practice-say-one-square-such-as-e = Di una casilla, como “E four” o “Echo four”
 practice-try-again = otra vez
+practice-right = correcto
+practice-not-right = incorrecto
 practice-mode = Modo
 practice-board-from-the-side-of = Tablero desde las
 practice-say-e-four-or-echo-four = Di “E four” o “Echo four”

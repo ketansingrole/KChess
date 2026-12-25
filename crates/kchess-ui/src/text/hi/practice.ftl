@@ -20,6 +20,8 @@ practice-kasparov-versus-the-world = कास्पारोव बनाम �
 
 practice-say-one-square-such-as-e = कोई एक खाना बोलें, जैसे “E four” या “Echo four”
 practice-try-again = फिर कोशिश करें
+practice-right = सही
+practice-not-right = गलत
 practice-mode = मोड
 practice-board-from-the-side-of = बोर्ड किसकी ओर से
 practice-say-e-four-or-echo-four = “E four” या “Echo four” कहें

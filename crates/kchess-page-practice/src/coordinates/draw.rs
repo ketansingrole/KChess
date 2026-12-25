@@ -141,7 +141,7 @@ impl Coordinates {
         drill = drill.child(run::hud(
             &self.run,
             f64::from(self.tally.score),
-            "correct",
+            text::practice::RIGHT.as_str(),
             palette,
         ));
         if self.mode == Mode::Name {
@@ -317,11 +317,7 @@ impl Coordinates {
             let best = self.run.best(&self.record_variant(cx));
             panel = panel.child(widgets::caption(
                 text::practice::best(
-                    match self.mode {
-                        Mode::Find => "find",
-                        Mode::Name if self.spoken() => "voice",
-                        Mode::Name => "name",
-                    },
+                    super::record_name(self.mode, self.spoken()),
                     run::length_label(length),
                     best.map_or_else(|| "—".to_string(), |best| best.to_string()),
                 ),

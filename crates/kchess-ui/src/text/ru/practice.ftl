@@ -20,6 +20,8 @@ practice-kasparov-versus-the-world = Каспаров против всего м
 
 practice-say-one-square-such-as-e = Назовите одно поле, например “E four” или “Echo four”
 practice-try-again = ещё раз
+practice-right = верно
+practice-not-right = неверно
 practice-mode = Режим
 practice-board-from-the-side-of = Доска со стороны
 practice-say-e-four-or-echo-four = Скажите “E four” или “Echo four”

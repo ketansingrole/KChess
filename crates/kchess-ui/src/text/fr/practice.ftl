@@ -20,6 +20,8 @@ practice-kasparov-versus-the-world = Kasparov contre le monde
 
 practice-say-one-square-such-as-e = Dites une case, comme « E four » ou « Echo four »
 practice-try-again = réessayez
+practice-right = juste
+practice-not-right = faux
 practice-mode = Mode
 practice-board-from-the-side-of = Échiquier vu par les
 practice-say-e-four-or-echo-four = Dites « E four » ou « Echo four »

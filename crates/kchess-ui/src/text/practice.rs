@@ -15,6 +15,8 @@ labels! {
     KASPAROV_VERSUS_THE_WORLD = "practice-kasparov-versus-the-world";
     SAY_ONE_SQUARE_SUCH_AS_E = "practice-say-one-square-such-as-e";
     TRY_AGAIN = "practice-try-again";
+    RIGHT = "practice-right";
+    NOT_RIGHT = "practice-not-right";
     MODE = "practice-mode";
     BOARD_FROM_THE_SIDE_OF = "practice-board-from-the-side-of";
     SAY_E_FOUR_OR_ECHO_FOUR = "practice-say-e-four-or-echo-four";

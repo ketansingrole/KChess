@@ -16,6 +16,8 @@ practice-kasparov-versus-the-world = Kasparov contra o Mundo
 
 practice-say-one-square-such-as-e = Diga uma casa, como “E four” ou “Echo four”
 practice-try-again = tente de novo
+practice-right = certo
+practice-not-right = errado
 practice-mode = Modo
 practice-board-from-the-side-of = Tabuleiro do lado das
 practice-say-e-four-or-echo-four = Diga “E four” ou “Echo four”
