@@ -1,7 +1,7 @@
 use serde::Serialize;
 
 use crate::js;
-use crate::review::js_exp;
+use crate::review;
 use crate::rules;
 use crate::variant::Variant;
 
@@ -272,8 +272,7 @@ pub fn winning_chances(line: Option<Score>) -> f64 {
             0.0
         };
     }
-    let cp = line.cp.unwrap_or(0.0).clamp(-1000.0, 1000.0);
-    2.0 / (1.0 + js_exp(-0.00368208 * cp)) - 1.0
+    review::winning_chances(line.cp, None)
 }
 
 #[derive(Clone, Debug, Default)]

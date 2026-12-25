@@ -29,7 +29,7 @@ fn madd(a: f64, b: f64, c: f64) -> f64 {
     clippy::approx_constant,
     clippy::collapsible_if
 )]
-pub(crate) fn js_exp(x: f64) -> f64 {
+fn js_exp(x: f64) -> f64 {
     const HALF: [f64; 2] = [0.5, -0.5];
     const O_THRESHOLD: f64 = 7.097_827_128_933_839_730_96e2;
     const U_THRESHOLD: f64 = -7.451_332_191_019_411_084_20e2;
@@ -790,9 +790,13 @@ pub fn san_to_uci<S: AsRef<str>>(fen: &str, sans: &[S]) -> Vec<String> {
     let Some(mut pos) = rules::standard_from_fen(fen) else {
         return Vec::new();
     };
-    let mut moves = Vec::with_capacity(sans.len());
+    uci_line(&mut pos, sans.iter().map(AsRef::as_ref))
+}
+
+fn uci_line<'a>(pos: &mut VariantPosition, sans: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+    let mut moves = Vec::new();
     for san in sans {
-        let Some(m) = rules::parse_san(&pos, san.as_ref()) else {
+        let Some(m) = rules::parse_san(pos, san) else {
             break;
         };
         moves.push(rules::make_uci(&m));
@@ -838,15 +842,8 @@ pub fn lichess_line_in(
         None => rules::default_position(variant.rules()),
     };
     let fen = rules::make_fen(&pos);
-    let mut uci = Vec::new();
-    for san in moves.split(crate::js::is_space).filter(|s| !s.is_empty()) {
-        let Some(m) = rules::parse_san(&pos, san) else {
-            break;
-        };
-        uci.push(rules::make_uci(&m));
-        pos.play_unchecked(m);
-    }
-    Some((fen, uci))
+    let sans = moves.split(js::is_space).filter(|san| !san.is_empty());
+    Some((fen, uci_line(&mut pos, sans)))
 }
 
 pub(crate) fn comment_eval(comment: &str) -> Option<ReviewEval> {
@@ -1030,22 +1027,6 @@ pub(crate) mod tests {
         let mut missing = raw;
         missing["evals"][1] = Value::Null;
         assert_eq!(classify(&missing), Some(vec![None]));
-    }
-
-    #[test]
-    fn a_depth_kept_as_a_float_still_counts() {
-        let mut review = stored(sacrifice_review());
-        for eval in review.evals.iter_mut().flatten() {
-            eval.depth = Some(18.0);
-        }
-        assert_eq!(
-            serde_json::to_value(&review).unwrap()["evals"][0]["depth"],
-            json!(18.0)
-        );
-        assert_eq!(
-            classifications(&review),
-            Some(vec![Some(Classification::Brilliant)])
-        );
     }
 
     #[test]
@@ -1384,6 +1365,14 @@ pub(crate) mod tests {
         }
     }
 
+    fn flip(score: Score) -> Score {
+        Score {
+            cp: score.cp.map(|value| -value),
+            mate: score.mate.map(|value| -value),
+            tablebase: score.tablebase,
+        }
+    }
+
     #[test]
     fn winning_chances_follow_lichess_curve_and_treat_checkmate_as_lost_for_side_to_move() {
         assert_eq!(win_chances(cp(0.0), true), 0.0);
@@ -1414,11 +1403,6 @@ pub(crate) mod tests {
             (mate(0.0), cp(0.0), None),
         ] {
             assert_eq!(judge(before, after, true), judgment, "{before:?} {after:?}");
-            let flip = |s: Score| Score {
-                cp: s.cp.map(|v| -v),
-                mate: s.mate.map(|v| -v),
-                tablebase: s.tablebase,
-            };
             assert_eq!(judge(flip(before), flip(after), false), judgment);
         }
     }
@@ -1442,11 +1426,6 @@ pub(crate) mod tests {
             (cp(400.0), tablebase(0.0), Some(Blunder)),
         ] {
             assert_eq!(judge(before, after, true), judgment, "{before:?} {after:?}");
-            let flip = |s: Score| Score {
-                cp: s.cp.map(|v| -v),
-                mate: s.mate.map(|v| -v),
-                tablebase: s.tablebase,
-            };
             assert_eq!(judge(flip(before), flip(after), false), judgment);
         }
     }

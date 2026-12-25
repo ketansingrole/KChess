@@ -20,9 +20,13 @@ impl Reach {
     }
 
     pub fn most_positions(self) -> usize {
+        self.positions_from(0)
+    }
+
+    fn positions_from(self, start: usize) -> usize {
         let mut at_ply = 1;
         let mut total = 0;
-        for ply in 0..self.plies {
+        for ply in start..self.plies {
             total += at_ply;
             at_ply *= self.moves_at(ply);
         }
@@ -78,16 +82,10 @@ impl DeepSearch {
     }
 
     pub fn left(&self) -> usize {
-        let from = |step: &Step| {
-            let mut at_ply = 1;
-            let mut total = 0;
-            for ply in step.ply..self.reach.plies {
-                total += at_ply;
-                at_ply *= self.reach.moves_at(ply);
-            }
-            total
-        };
-        self.waiting.iter().map(from).sum()
+        self.waiting
+            .iter()
+            .map(|step| self.reach.positions_from(step.ply))
+            .sum()
     }
 
     pub fn lines(&self) -> usize {

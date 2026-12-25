@@ -13,7 +13,7 @@ fn variant_end(pos: &VariantPosition) -> bool {
     }
 }
 
-fn moves(pos: &VariantPosition) -> shakmaty::MoveList {
+pub(crate) fn moves(pos: &VariantPosition) -> shakmaty::MoveList {
     if variant_end(pos) {
         shakmaty::MoveList::new()
     } else {
@@ -21,7 +21,7 @@ fn moves(pos: &VariantPosition) -> shakmaty::MoveList {
     }
 }
 
-fn outcome(pos: &VariantPosition, no_moves: bool) -> Option<Option<Color>> {
+pub(crate) fn outcome(pos: &VariantPosition, no_moves: bool) -> Option<Option<Color>> {
     let ended = variant_end(pos);
     if let VariantPosition::Antichess(_) = pos {
         if ended || no_moves {

@@ -53,4 +53,4 @@ written back unchanged so a later release's fields survive this one.
   `end_eval`
 - `crates/kchess-core-engine/src/engine/review/background.rs`: `synced_variant`
 - `crates/kchess-domain/src/records.rs`: `a_review_key_names_a_variant_only_when_its_rules_differ`
-- `crates/kchess-domain/src/replay.rs`: `ReplayedPosition`, `end_of`, `variant_end_of`
+- `crates/kchess-domain/src/replay.rs`: `ReplayedPosition`, `end_of`
