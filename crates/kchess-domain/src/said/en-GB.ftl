@@ -815,6 +815,7 @@ core-opponent = Opponent
 core-opponent-disconnected = Opponent disconnected…
 core-opponent-moved = { $opponent } moved
 core-opponent-offers-a-draw = { $opponent } offers a draw.
+core-opponent-ran-out-of-time = Opponent ran out of time
 core-os-credential-encryption-is-unavailable = OS credential encryption is unavailable.
 core-os-credential-storage-is-unavailable-unlock-the = OS credential storage is unavailable. Unlock the system keychain and retry.
 core-piece-black-bishop = Black bishop

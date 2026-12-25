@@ -692,7 +692,6 @@ impl Session<'_> {
             .as_ref()
             .is_some_and(|attempt| attempt.key == token.key);
         let current = token.generation == self.internal.load_gen
-            && token.version == self.internal.session_version
             && attempt_current
             && now.account == token.selection.account
             && now.mode == token.selection.mode
@@ -730,7 +729,9 @@ impl Session<'_> {
             _ => None,
         };
         if let Some(diff) = rating_diff {
-            self.state.session.rating_change += diff;
+            if token.version == self.internal.session_version {
+                self.state.session.rating_change += diff;
+            }
             if let Some(rating) = self.state.rating {
                 self.state.rating = Some(rating + diff);
             }
@@ -1188,6 +1189,26 @@ mod tests {
         session.state.phase = Phase::Exhausted;
         session.played(1, false, Some("e2e4"));
         assert_eq!(tries(&session), 1);
+    }
+
+    #[test]
+    fn a_result_that_answers_after_a_reset_is_shown_but_not_tallied() {
+        let rated = signed_in(PuzzleTrainMode::Rated);
+        let mut session = PuzzleSession::new();
+        session.show(puzzle("first"), &rated, "");
+        session.state.rating = Some(1500.0);
+        let sent = session.report_begin(true, None, &rated);
+        let call = sent.call.expect("a rated result is sent to Lichess");
+        session.reset_session();
+        let late = Ok(Answer::Solved {
+            rating_diff: Some(12.0),
+        });
+        session.report_settled(call.resume, late, &rated);
+        let state = session.state();
+        let report = state.last_report.as_ref().expect("the answer");
+        assert_eq!(report.rating_diff, Some(12.0));
+        assert_eq!(state.rating, Some(1512.0));
+        assert_eq!(state.session.rating_change, 0.0);
     }
 
     #[test]

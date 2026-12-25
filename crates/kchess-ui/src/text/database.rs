@@ -128,6 +128,7 @@ labels! {
     COULD_NOT_LOOK_FOR_DUPLICATES = "database-could-not-look-for-duplicates";
     REMOVE_2 = "database-remove-2";
     MERGE_PLAYER_NAMES_2 = "database-merge-player-names-2";
+    COULD_NOT_MERGE_THE_PLAYER_NAMES = "database-could-not-merge-the-player-names";
     FINDING_NAMES = "database-finding-names";
     NO_NAMES_TO_MERGE = "database-no-names-to-merge";
     EVERY_PLAYER_IN_THIS_DATABASE_IS = "database-every-player-in-this-database-is";

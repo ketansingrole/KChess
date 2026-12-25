@@ -8,8 +8,8 @@ use kchess_domain::variant::Variant;
 use super::pump::{host_log, host_of};
 use super::request::job_for;
 use super::{
-    GameToReview, Job, Pause, RECENT_MS, ReviewAuto, ReviewRequestFields, ReviewSettings, Shared,
-    StoredReview,
+    GameToReview, Job, Pause, RECENT_MS, ReviewAuto, ReviewRequestFields, ReviewSettings, Reviewer,
+    Shared, StoredReview,
 };
 use crate::host::Level;
 use crate::tasks::lock;
@@ -141,10 +141,16 @@ pub(super) async fn reviewable_games(
     } else {
         0
     };
-    let skipped = lock(&s.state).skipped.clone();
+    let (skipped, not_starting) = {
+        let state = lock(&s.state);
+        (state.skipped.clone(), state.not_starting.clone())
+    };
     let mut games = Vec::new();
     for game in s.storage.games_to_review(accounts, since).await? {
-        if !skipped.contains(&game.id) && synced_variant(&game.perf).is_some() {
+        if !skipped.contains(&game.id)
+            && synced_variant(&game.perf)
+                .is_some_and(|variant| !not_starting.contains(&Reviewer::of(variant)))
+        {
             games.push(game);
         }
     }

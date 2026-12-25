@@ -259,8 +259,6 @@ impl Coordinates {
         cx: &Context<Self>,
     ) -> E {
         let palette = *cx.global::<Palette>();
-        let variant = self.record_variant(cx);
-        let best = self.run.best(&variant);
         if self.run.stage() == Stage::Over {
             let is_best = self.run.is_best();
             let detail = if self.run_limited {
@@ -270,6 +268,7 @@ impl Coordinates {
             } else if is_best {
                 text::practice::NEW_PERSONAL_BEST.to_string()
             } else {
+                let best = self.run.best_of_saved();
                 text::practice::best_so_far(&best.unwrap_or(f64::from(self.tally.score)))
             };
             panel = panel.child(
@@ -315,6 +314,7 @@ impl Coordinates {
             }
         }
         if self.run.stage() != Stage::Over && length != 0 {
+            let best = self.run.best(&self.record_variant(cx));
             panel = panel.child(widgets::caption(
                 text::practice::best(
                     match self.mode {

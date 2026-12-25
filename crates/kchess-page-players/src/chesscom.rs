@@ -55,9 +55,7 @@ impl PlayersPage {
             input.set_placeholder(field_label(site), window, cx);
             input.set_value("", window, cx);
         });
-        if site == GameSite::Lichess && self.board.is_none() && !self.board_loading.busy() {
-            self.load_board(cx);
-        }
+        self.load_missing_board(cx);
         cx.notify();
     }
 
@@ -81,6 +79,8 @@ impl PlayersPage {
         };
         self.redo = None;
         let turn = self.profile_loading.start();
+        self.fide_loading.stop();
+        self.fide = None;
         self.names.clear();
         cx.notify();
         let player = cx

@@ -5,6 +5,7 @@ use crate::run::Drill as _;
 use crate::visualise::Expected;
 use kchess_contracts::calls;
 use kchess_contracts::types::RunKind;
+use kchess_contracts::types::RunSaved;
 use kchess_contracts::types::RunSummary;
 use kchess_domain::training::board_vision::knight_moves;
 use kchess_domain::training::board_vision::square_color;
@@ -125,6 +126,40 @@ fn coordinates_are_found_on_the_board(cx: &mut gpui_kit::TestAppContext) {
     assert_eq!(saved["detail"]["mistakes"], 1);
     assert_eq!(saved["detail"]["side"], "white");
     assert!(page.shows_label("Play again"));
+}
+
+#[gpui_kit::test]
+fn a_result_keeps_the_best_of_the_run_it_ended(cx: &mut gpui_kit::TestAppContext) {
+    for (tab, kind, variant, [start, end, length]) in [
+        (
+            Tab::Coordinates,
+            RunKind::Coordinates,
+            "find",
+            ["coordinates-start", "coordinates-end", "coordinates-length"],
+        ),
+        (
+            Tab::Knight,
+            RunKind::KnightPath,
+            "medium",
+            ["knight-start", "knight-end", "knight-length"],
+        ),
+    ] {
+        let best = super::summary(kind, variant, 20.);
+        let mut page = open(cx, tab, |script| {
+            script
+                .answer::<calls::RunSummary>(best.clone())
+                .answer::<calls::SaveRun>(RunSaved {
+                    summary: best,
+                    is_best: false,
+                });
+        });
+        page.click(start);
+        page.click(end);
+        let (_, detail) = page.result();
+        assert_eq!(detail, "Best so far: 20");
+        page.click((length, 2usize));
+        assert_eq!(page.result().1, detail);
+    }
 }
 
 impl Practice {

@@ -1,5 +1,13 @@
 use super::*;
 
+const ON: &str = "on";
+const OFF: &str = "off";
+
+fn chosen_on(select: &Entity<SelectState<Vec<Choice>>>, cx: &App) -> Option<bool> {
+    let chosen = select.read(cx).selected_value()?;
+    Some(chosen.as_ref() == ON)
+}
+
 pub(in crate::broadcasts) struct EventDialog {
     pub(super) page: WeakEntity<WatchPage>,
     pub(super) account: String,
@@ -11,8 +19,8 @@ pub(in crate::broadcasts) struct EventDialog {
     pub(super) website: Entity<InputState>,
     pub(super) description: Entity<TextareaState>,
     pub(super) visibility: Entity<SelectState<Vec<Choice>>>,
-    pub(super) show_scores: bool,
-    pub(super) show_rating_diffs: bool,
+    pub(super) show_scores: Entity<SelectState<Vec<Choice>>>,
+    pub(super) show_rating_diffs: Entity<SelectState<Vec<Choice>>>,
     pub(super) team_table: bool,
     pub(super) saving: Loading,
     pub(super) _subscriptions: Vec<Subscription>,
@@ -69,9 +77,23 @@ impl EventDialog {
             window,
             cx,
         );
+        let mut on_or_off = || {
+            choices(
+                vec![
+                    Choice::new(ON, text::settings::ON),
+                    Choice::new(OFF, text::settings::OFF),
+                ],
+                editing.is_none().then_some(ON),
+                window,
+                cx,
+            )
+        };
+        let (show_scores, show_rating_diffs) = (on_or_off(), on_or_off());
         let subscriptions = vec![
             cx.observe(&name, |_, _, cx| cx.notify()),
             cx.observe(&visibility, |_, _, cx| cx.notify()),
+            cx.observe(&show_scores, |_, _, cx| cx.notify()),
+            cx.observe(&show_rating_diffs, |_, _, cx| cx.notify()),
         ];
         EventDialog {
             page,
@@ -85,8 +107,8 @@ impl EventDialog {
             website,
             description,
             visibility,
-            show_scores: true,
-            show_rating_diffs: true,
+            show_scores,
+            show_rating_diffs,
             saving: Loading::default(),
             _subscriptions: subscriptions,
         }
@@ -117,8 +139,8 @@ impl EventDialog {
                 ..kept
             },
             description: (!description.is_empty()).then_some(description),
-            show_scores: self.show_scores,
-            show_rating_diffs: self.show_rating_diffs,
+            show_scores: chosen_on(&self.show_scores, cx)?,
+            show_rating_diffs: chosen_on(&self.show_rating_diffs, cx)?,
             team_table: self.team_table,
             visibility: self.visibility(cx)?,
         })
@@ -186,6 +208,12 @@ impl Render for EventDialog {
         let field = |label: &'static str, state: &Entity<InputState>| {
             widgets::field(label, Input::new(state).aria_label(label), None, &palette)
         };
+        let on_or_off = |label: &'static str, state: &Entity<SelectState<Vec<Choice>>>| {
+            let select = Select::new(state)
+                .accessibility_label(label)
+                .placeholder(text::settings::CHOOSE);
+            widgets::field(label, select, None, &palette)
+        };
         let pair = |a: Div, b: Div| h_flex().gap(space::L).child(a.flex_1()).child(b.flex_1());
         let editing = self.editing.is_some();
         v_flex()
@@ -213,20 +241,12 @@ impl Render for EventDialog {
                 None,
                 &palette,
             ))
-            .child(event_switch(
-                ("broadcast-scores", text::watch::SHOW_SCORES.as_str()),
-                self.show_scores,
-                |this, on| this.show_scores = on,
-                cx,
-            ))
-            .child(event_switch(
-                (
-                    "broadcast-rating-diffs",
+            .child(pair(
+                on_or_off(text::watch::SHOW_SCORES.as_str(), &self.show_scores),
+                on_or_off(
                     text::watch::SHOW_RATING_CHANGES.as_str(),
+                    &self.show_rating_diffs,
                 ),
-                self.show_rating_diffs,
-                |this, on| this.show_rating_diffs = on,
-                cx,
             ))
             .child(event_switch(
                 ("broadcast-team-table", text::watch::TEAM_STANDINGS.as_str()),

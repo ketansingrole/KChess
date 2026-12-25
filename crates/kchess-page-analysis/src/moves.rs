@@ -157,18 +157,19 @@ impl AnalysisPage {
         cx: &mut Context<Self>,
     ) -> bool {
         let fen = setup.fen.as_str();
-        if setup.variant.standard_rules() {
-            self.orientation = orientation;
+        let loaded = if setup.variant.standard_rules() {
             self.load(Some(fen), cx);
-            return true;
-        }
-        let pgn = format!(
-            "[Variant \"{}\"]\n[FEN \"{fen}\"]\n[SetUp \"1\"]\n\n*",
-            setup.variant.label()
-        );
-        let loaded = self.load_pgn(&pgn, cx);
+            true
+        } else {
+            let pgn = format!(
+                "[Variant \"{}\"]\n[FEN \"{fen}\"]\n[SetUp \"1\"]\n\n*",
+                setup.variant.label()
+            );
+            self.load_pgn(&pgn, cx)
+        };
         if loaded {
             self.orientation = orientation;
+            self.redraw(cx);
         }
         loaded
     }
@@ -186,6 +187,7 @@ impl AnalysisPage {
     }
 
     pub(super) fn take_board(&mut self, tree: TreeNode, cx: &mut Context<Self>) {
+        self.stop_computer_practice(cx);
         self.navigation += 1;
         self.saver.open();
         self.persist_study(cx);

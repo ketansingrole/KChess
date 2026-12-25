@@ -50,7 +50,8 @@ pub struct TeamsPage {
     found_page: usize,
     found: Option<TeamList>,
     found_loading: Loading,
-    mine: Option<(String, Vec<LichessTeam>)>,
+    loaded_for: Option<Option<String>>,
+    mine: Option<Vec<LichessTeam>>,
     mine_loading: Loading,
     updates: Option<TeamUpdatePage>,
     updates_page: usize,
@@ -168,11 +169,7 @@ impl TeamsPage {
                 },
             ),
             cx.observe(&accounts, |this, _, cx| {
-                let account = Self::account(cx);
-                let shown = this.mine.as_ref().map(|(name, _)| name.clone());
-                if account != shown && (this.mine.is_some() || this.mine_loading.busy()) {
-                    this.load_account(cx);
-                }
+                this.follow_account(cx);
                 cx.notify();
             }),
         ];
@@ -182,6 +179,7 @@ impl TeamsPage {
             found_page: 0,
             found: None,
             found_loading: Loading::default(),
+            loaded_for: None,
             mine: None,
             mine_loading: Loading::default(),
             updates: None,
@@ -208,8 +206,28 @@ impl TeamsPage {
         }
     }
 
+    fn follow_account(&mut self, cx: &mut Context<Self>) {
+        let account = Self::account(cx);
+        if self
+            .loaded_for
+            .as_ref()
+            .is_none_or(|loaded| *loaded == account)
+        {
+            return;
+        }
+        self.mine = None;
+        self.updates = None;
+        self.load_account(cx);
+        if let Some(id) = self.view.id.clone() {
+            self.view.reset(Some(id.clone()));
+            self.load_team(&id, cx);
+        }
+    }
+
     fn load_account(&mut self, cx: &mut Context<Self>) {
-        let Some(account) = Self::account(cx) else {
+        let account = Self::account(cx);
+        self.loaded_for = Some(account.clone());
+        let Some(account) = account else {
             self.mine_loading.stop();
             self.updates_loading.stop();
             self.mine = None;
@@ -218,7 +236,7 @@ impl TeamsPage {
         };
         let teams = cx.global::<AppCore>().lookup(calls::build(|| {
             Ok(calls::TeamsOf {
-                username: Username::new(account.clone())?,
+                username: Username::new(account)?,
             })
         }));
         self.mine_loading.load(
@@ -226,10 +244,7 @@ impl TeamsPage {
             "teams",
             |this: &mut Self| &mut this.mine_loading,
             teams,
-            move |this, answer, _| match answer {
-                Ok(teams) => this.mine = Some((account, teams)),
-                Err(_) => this.mine = None,
-            },
+            |this, answer, _| this.mine = answer.ok(),
         );
         self.load_updates(0, cx);
     }
@@ -318,10 +333,7 @@ impl TeamsPage {
         };
         Some(widgets::loaded_list(
             card,
-            (
-                self.mine.as_ref().map(|(_, teams)| teams),
-                self.mine_loading.error(),
-            ),
+            (self.mine.as_ref(), self.mine_loading.error()),
             (
                 "teams-mine-retry",
                 cx.listener(|this, _, _, cx| this.load_account(cx)),
