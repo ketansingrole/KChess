@@ -89,7 +89,6 @@ const FAKE_ENGINE: &str = "#!/bin/sh\nwhile read line; do\n  if [ \"$line\" = uc
 #[cfg(unix)]
 enum Member<'a> {
     File(&'a str, &'a [u8]),
-    #[cfg(unix)]
     Dir(&'a str),
 }
 
@@ -113,7 +112,6 @@ fn tar_gz(members: &[Member]) -> Vec<u8> {
                 header.set_cksum();
                 builder.append(&header, *data).unwrap();
             }
-            #[cfg(unix)]
             Member::Dir(name) => {
                 header.set_entry_type(tar::EntryType::Directory);
                 header.set_size(0);
@@ -162,21 +160,14 @@ impl Drop for Resume {
     }
 }
 
-#[derive(Clone, Copy)]
-enum HandoffMode {
-    Allow,
-}
-
 struct TestHandoff {
-    mode: HandoffMode,
     suspended: Arc<AtomicUsize>,
     resumed: Arc<AtomicUsize>,
 }
 
 impl TestHandoff {
-    fn new(mode: HandoffMode) -> Arc<TestHandoff> {
+    fn new() -> Arc<TestHandoff> {
         Arc::new(TestHandoff {
-            mode,
             suspended: Arc::new(AtomicUsize::new(0)),
             resumed: Arc::new(AtomicUsize::new(0)),
         })
@@ -186,12 +177,8 @@ impl TestHandoff {
 impl EngineHandoff for TestHandoff {
     fn suspend(&self) -> Pin<Box<dyn Future<Output = Result<EngineGuard>> + Send + '_>> {
         Box::pin(async move {
-            match self.mode {
-                HandoffMode::Allow => {
-                    self.suspended.fetch_add(1, Ordering::SeqCst);
-                    Ok(Box::new(Resume(Arc::clone(&self.resumed))) as EngineGuard)
-                }
-            }
+            self.suspended.fetch_add(1, Ordering::SeqCst);
+            Ok(Box::new(Resume(Arc::clone(&self.resumed))) as EngineGuard)
         })
     }
 }
@@ -203,7 +190,7 @@ async fn deletes_only_its_own_directory_under_engine_maintenance() {
     let engine = dir.path().join("current");
     std::fs::create_dir_all(&engine).unwrap();
     std::fs::write(engine.join(executable_name()), "binary").unwrap();
-    let handoff = TestHandoff::new(HandoffMode::Allow);
+    let handoff = TestHandoff::new();
     let mut location = ManagedLocation::new(engine.clone());
     location.handoff = Some(handoff.clone());
     delete_managed_engine(&host, &location).await.unwrap();
@@ -217,9 +204,9 @@ async fn a_folder_shared_by_two_cores_suspends_the_engines_of_both() {
     let host = TestHost::default();
     let dir = tempfile::tempdir().unwrap();
     let engine = dir.path().join("shared");
-    let ours = TestHandoff::new(HandoffMode::Allow);
-    let theirs = TestHandoff::new(HandoffMode::Allow);
-    let elsewhere = TestHandoff::new(HandoffMode::Allow);
+    let ours = TestHandoff::new();
+    let theirs = TestHandoff::new();
+    let elsewhere = TestHandoff::new();
     let theirs_owner: Arc<dyn EngineHandoff> = theirs.clone();
     let elsewhere_owner: Arc<dyn EngineHandoff> = elsewhere.clone();
     let ours_owner: Arc<dyn EngineHandoff> = ours.clone();
