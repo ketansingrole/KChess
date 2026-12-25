@@ -319,7 +319,7 @@ impl FriendsPage {
         }
         names.retain(|name| !self.profiles_answered.contains(&key(name)));
         if names.is_empty() {
-            return;
+            return self.show_storage(cx);
         }
         self.profiles_everyone = everyone;
         self.loading = true;

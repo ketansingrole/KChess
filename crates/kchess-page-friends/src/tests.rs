@@ -580,13 +580,19 @@ fn sizes_are_read_after_the_saved_profiles_and_only_while_shown(cx: &mut gpui_ki
     };
     sync(&mut friends);
     assert_eq!(friends.script.count::<calls::AccountsStorage>(), left);
+    friends.show();
+    friends.settle();
+    let returned = friends.script.count::<calls::AccountsStorage>();
+    assert!(returned > left, "read again though no profile is due");
+    leave(&mut friends);
+    friends.on_page(|page, _, _| page.profiles_asked = None);
     let profiles = friends.script.hold::<calls::CachedProfile>();
     friends.show();
-    assert_eq!(friends.script.count::<calls::AccountsStorage>(), left);
+    assert_eq!(friends.script.count::<calls::AccountsStorage>(), returned);
     profiles.release();
     friends.settle();
     let shown = friends.script.count::<calls::AccountsStorage>();
-    assert!(shown > left);
+    assert!(shown > returned);
     sync(&mut friends);
     assert!(friends.script.count::<calls::AccountsStorage>() > shown);
 }
