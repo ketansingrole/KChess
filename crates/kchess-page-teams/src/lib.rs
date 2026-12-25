@@ -459,7 +459,7 @@ impl Render for TeamsPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = *cx.global::<Palette>();
         let body = if self.view.id.is_some() {
-            self.team_view(window, cx, &palette)
+            self.team_view(cx, &palette)
         } else {
             let search = widgets::search_input(&self.search, text::teams::SEARCH_TEAMS);
             v_flex()
@@ -540,12 +540,6 @@ impl PageView for TeamsPage {
     fn search_fields(&self) -> Vec<Entity<InputState>> {
         vec![self.search.clone()]
     }
-}
-
-#[cfg(any(test, feature = "test-support"))]
-pub fn open_team(id: &str, window: &mut Window, cx: &mut App) {
-    let id = id.to_string();
-    kchess_ui_nav::shell::show::<TeamsPage>(window, cx, move |page, _, cx| page.show_team(&id, cx));
 }
 
 #[cfg(test)]

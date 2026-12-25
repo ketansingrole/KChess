@@ -147,8 +147,6 @@ impl TeamsPage {
             members,
             |this, answer, _| {
                 if let Ok(members) = answer {
-                    let pages = members.len().div_ceil(MEMBERS_PAGE).max(1);
-                    this.view.members_page = this.view.members_page.min(pages - 1);
                     this.view.members = Some(members);
                 }
             },
@@ -463,12 +461,7 @@ impl TeamsPage {
         });
     }
 
-    pub(super) fn team_view(
-        &mut self,
-        _window: &mut Window,
-        cx: &mut Context<Self>,
-        palette: &Palette,
-    ) -> AnyElement {
+    pub(super) fn team_view(&mut self, cx: &mut Context<Self>, palette: &Palette) -> AnyElement {
         let account = Self::account(cx);
         let reconnect = self.view.needs_reconnect().then(|| {
             crate::widgets::reconnect_banner(

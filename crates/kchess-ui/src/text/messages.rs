@@ -82,7 +82,6 @@ labels! {
     YOUR_GAMES = "your-games";
     RECENT_GAMES = "recent-games";
     NO_GAMES_YET = "no-games-yet";
-    NO_GAMES_YET_DETAIL = "no-games-yet-detail";
     START_HERE = "start-here";
     START_COMPUTER_DETAIL = "start-computer-detail";
     SOLVE_PUZZLES = "solve-puzzles";

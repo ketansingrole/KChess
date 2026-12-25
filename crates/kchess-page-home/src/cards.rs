@@ -257,26 +257,6 @@ pub(super) fn recent_card(games: Vec<PlayedGame>, palette: &Palette) -> Div {
         )
 }
 
-pub(super) fn no_recent_games(palette: &Palette) -> Div {
-    widgets::card(palette)
-        .flex_1()
-        .min_w_0()
-        .gap(space::XS)
-        .child(widgets::heading(text::RECENT_GAMES, palette))
-        .child(
-            v_flex()
-                .flex_1()
-                .justify_center()
-                .py(space::XXL)
-                .child(widgets::empty_state(
-                    icon("history"),
-                    text::NO_GAMES_YET,
-                    text::NO_GAMES_YET_DETAIL,
-                    palette,
-                )),
-        )
-}
-
 pub(super) fn start_card(cx: &App, palette: &Palette) -> Div {
     let row = |glyph: &'static str, title: SharedString, line: SharedString, action: AnyElement| {
         h_flex()

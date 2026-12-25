@@ -168,28 +168,14 @@ kchess-page-computer = { workspace = true, features = ["test-support"] }
 kchess-page-database = { workspace = true, features = ["test-support"] }
 # The board editor's squares to check on a picture's position, which the end-to-end tests read.
 kchess-page-editor = { workspace = true, features = ["test-support"] }
-# The Following page, built as the end-to-end tests drive it.
-kchess-page-friends = { workspace = true, features = ["test-support"] }
-# The Home page's Lichess activity card, which the end-to-end tests read.
-kchess-page-home = { workspace = true, features = ["test-support"] }
-# The Over the board page's turned faces and saved game, which the end-to-end tests read.
+# Whether the Over the board page has read its saved game, which the end-to-end tests read.
 kchess-page-local = { workspace = true, features = ["test-support"] }
-# The Play on Lichess page, built as the end-to-end tests drive it.
-kchess-page-online = { workspace = true, features = ["test-support"] }
-# The Openings page's description and popularity, which the end-to-end tests set.
-kchess-page-openings = { workspace = true, features = ["test-support"] }
 # The Players page's player open, Chess.com record and notes, which the end-to-end tests read.
 kchess-page-players = { workspace = true, features = ["test-support"] }
 # The Practice page's trainers, which the end-to-end tests read.
 kchess-page-practice = { workspace = true, features = ["test-support"] }
 # The Settings page, built as the end-to-end tests drive it.
 kchess-page-settings = { workspace = true, features = ["test-support"] }
-# The Studies page's grid and summaries, which the end-to-end tests read.
-kchess-page-studies = { workspace = true, features = ["test-support"] }
-# The Teams page's team opened by id, which the end-to-end tests drive.
-kchess-page-teams = { workspace = true, features = ["test-support"] }
-# The Tournaments page, built as the end-to-end tests drive it.
-kchess-page-tournaments = { workspace = true, features = ["test-support"] }
 # The Watch page's channels and broadcasts, which the end-to-end tests read.
 kchess-page-watch = { workspace = true, features = ["test-support"] }
 # Headless windows for the rendering regressions (`#[gpui_kit::test]`).

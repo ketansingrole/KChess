@@ -56,8 +56,6 @@ mod grid;
 mod import;
 mod lichess;
 
-#[doc(hidden)]
-pub use grid::estimated_row;
 use grid::*;
 use import::*;
 
@@ -163,8 +161,6 @@ pub struct StudiesPage {
     grid: Measured,
     row_heights: std::rc::Rc<std::cell::RefCell<RowHeights>>,
     summaries: std::cell::RefCell<HashMap<String, Kept>>,
-    #[cfg(any(test, feature = "test-support"))]
-    summaries_made: std::cell::Cell<usize>,
     area: Measured,
     focus: FocusHandle,
     _clock: Task<()>,
@@ -254,8 +250,6 @@ impl StudiesPage {
             grid: Measured::default(),
             row_heights: Default::default(),
             summaries: Default::default(),
-            #[cfg(any(test, feature = "test-support"))]
-            summaries_made: Default::default(),
             area: Measured::default(),
             focus: cx.focus_handle(),
             _clock: clock,
@@ -315,19 +309,12 @@ impl StudiesPage {
         kchess_ui_nav::link::follow(kchess_ui_nav::link::Link::TrainStudy(id), window, cx);
     }
 
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn summaries_made(&self) -> usize {
-        self.summaries_made.get()
-    }
-
     fn kept<T>(&self, study: &Study, read: impl FnOnce(&Kept) -> T) -> T {
         let mut summaries = self.summaries.borrow_mut();
         let current = summaries
             .get(&study.id)
             .is_some_and(|kept| kept.pgn == study.pgn && kept.name == study.name);
         if !current {
-            #[cfg(any(test, feature = "test-support"))]
-            self.summaries_made.set(self.summaries_made.get() + 1);
             let made = summarize_study(&study.pgn);
             let text = search_text(&study.name, made.as_ref());
             summaries.insert(
