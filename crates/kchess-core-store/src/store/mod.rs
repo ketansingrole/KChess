@@ -669,7 +669,7 @@ mod tests {
         let stored: Vec<(&str, bool)> = report
             .storage
             .iter()
-            .map(|(name, kept)| (name.as_ref(), kept.cache_bytes > 0))
+            .map(|(name, kept)| (name, kept.cache_bytes > 0))
             .collect();
         assert_eq!(stored.len(), 2, "{stored:?}");
         assert!(stored.contains(&("", true)), "{stored:?}");
