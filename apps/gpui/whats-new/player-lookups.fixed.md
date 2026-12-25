@@ -1,1 +1,1 @@
-On Players, looking up a Chess.com player now replaces the FIDE player shown, and a mistyped name no longer stops the shown player's games from loading. The leaderboard of all categories also stays loaded when you switch sites.
+On Players, looking up a Chess.com player now replaces the FIDE player shown, and a mistyped name no longer stops the shown player's games from loading. Opening the shown player again cancels a slower lookup, and all categories stay loaded when you switch sites.

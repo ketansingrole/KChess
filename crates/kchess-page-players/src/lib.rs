@@ -449,7 +449,9 @@ impl PlayersPage {
         self.choose_fide(false, window, cx);
         self.choose_site(GameSite::Lichess, window, cx);
         let shown = self.profile.as_ref().map(|p| p.username.as_str());
-        if shown.is_some_and(|shown| shown.eq_ignore_ascii_case(name)) {
+        if !self.profile_loading.busy()
+            && shown.is_some_and(|shown| shown.eq_ignore_ascii_case(name))
+        {
             return;
         }
         let name = name.to_string();

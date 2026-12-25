@@ -1026,3 +1026,29 @@ fn an_invalid_search_leaves_the_shown_player_loading(cx: &mut gpui_kit::TestAppC
         "the search for another had already let this player's cards go"
     );
 }
+
+#[gpui_kit::test]
+fn the_player_shown_wins_over_a_lookup_on_its_way(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open(cx);
+    players.show("First");
+    let hold = players.script.hold::<calls::Profile>();
+    players.show("Second");
+    players.show("First");
+    hold.release();
+    players.app.cx().run_until_parked();
+    assert_eq!(
+        players.read(|page| page.username()).as_deref(),
+        Some("First")
+    );
+    assert!(players.read(|page| page.games.is_some()));
+
+    let other = FIDE_ID + 1;
+    players.on_page(|page, window, cx| page.show_fide(FIDE_ID, window, cx));
+    let hold = players.script.hold::<calls::FidePlayer>();
+    players.on_page(|page, window, cx| page.show_fide(other, window, cx));
+    players.on_page(|page, window, cx| page.show_fide(FIDE_ID, window, cx));
+    hold.release();
+    players.app.cx().run_until_parked();
+    let asked = players.script.calls::<calls::FidePlayer>();
+    assert_eq!(asked.last().expect("a FIDE lookup")[0], FIDE_ID);
+}
