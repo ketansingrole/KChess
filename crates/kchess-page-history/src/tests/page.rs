@@ -328,6 +328,16 @@ impl History {
         self.read(|page| page.source)
     }
 
+    fn says(&mut self, text: &str) -> bool {
+        self.drawn(|window, _| {
+            use gpui_kit::test::TestQueryExt as _;
+            window
+                .elements()
+                .iter()
+                .any(|element| element.value() == Some(text))
+        })
+    }
+
     fn choose(&mut self, label: &str, down: usize) {
         self.click_label(label);
         for _ in 0..down {
@@ -1448,4 +1458,17 @@ fn show_all_games_leaves_the_period_too(cx: &mut gpui_kit::TestAppContext) {
     assert!(page.listed().is_empty());
     page.click("show-all");
     assert_eq!(page.listed().len(), 5);
+}
+
+#[gpui_kit::test]
+fn each_empty_account_list_says_what_it_holds(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, Vec::new(), vec![account("alice", true)], Vec::new());
+    page.script
+        .answer::<calls::BookmarkedGames>(Reply::Done(Vec::new()))
+        .answer::<calls::ImportedGames>(Reply::Done(Vec::new()));
+    page.click_label("Bookmarks");
+    assert!(page.says("Games you mark on Lichess are listed here."));
+    page.click_label("Imported");
+    assert!(!page.says("Games you mark on Lichess are listed here."));
+    assert!(page.says("Games you import on Lichess are listed here."));
 }
