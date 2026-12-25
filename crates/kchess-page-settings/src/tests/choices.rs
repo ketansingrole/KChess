@@ -371,3 +371,21 @@ fn every_sound_row_can_be_searched_for() {
         assert!(rows.contains(&row), "{row}");
     }
 }
+
+#[gpui_kit::test]
+fn the_automatic_size_is_named_in_the_new_language(cx: &mut gpui_kit::TestAppContext) {
+    let mut settings = open(cx);
+    let shown = |settings: &mut Settings| {
+        let page = settings.page.clone();
+        settings.drawn(move |_, cx| page.read(cx).zoom.read(cx).selected_value().cloned())
+    };
+    let english = shown(&mut settings).expect("the size shown");
+    assert!(english.starts_with("Auto ("), "{english}");
+    settings.drawn(|_, cx| {
+        text::use_language_on_this_thread(Some(text::Language::German));
+        kchess_ui::relabel::announce(cx);
+    });
+    let german = shown(&mut settings).expect("the size shown");
+    text::use_language_on_this_thread(None);
+    assert!(german.starts_with("Automatisch ("), "{german}");
+}
