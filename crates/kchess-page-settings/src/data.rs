@@ -17,8 +17,6 @@ use crate::theme::Palette;
 use crate::widgets::{self, Look, format_bytes, format_count};
 use kchess_ui::icon;
 
-const DELETE_ALL_DATA: kchess_ui::text::Message = text::settings::THIS_SIGNS_YOUR_ACCOUNTS_OUT_ON;
-
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct DataRow {
     pub label: String,
@@ -219,7 +217,7 @@ impl SettingsPage {
             window,
             cx,
             text::settings::DELETE_ALL_OF_KCHESSS_DATA,
-            DELETE_ALL_DATA,
+            text::settings::THIS_SIGNS_YOUR_ACCOUNTS_OUT_ON,
             text::settings::DELETE_ALL_DATA,
             Self::delete_all_data,
         );

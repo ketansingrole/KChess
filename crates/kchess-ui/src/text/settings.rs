@@ -3,8 +3,6 @@ use super::{Argument, Count, Message, arguments, format};
 labels! {
     DISCONNECT_YOUR_LICHESS_ACCOUNT = "settings-disconnect-your-lichess-account";
     DISCONNECT = "settings-disconnect";
-    STOP_TRACKING_THIS_ACCOUNT = "settings-stop-tracking-this-account";
-    STOP_TRACKING = "settings-stop-tracking";
     YOUR_SETTINGS_ALREADY_MATCH_LICHESS = "settings-your-settings-already-match-lichess";
     APPLY = "settings-apply";
     NOT_SYNCED_YET = "settings-not-synced-yet";
@@ -14,7 +12,6 @@ labels! {
     USE_LICHESS_SETTINGS = "settings-use-lichess-settings";
     SYNC = "settings-sync";
     CONNECTED = "settings-connected";
-    TRACKED = "settings-tracked";
     PLAYS_ONLINE = "settings-plays-online";
     RECONNECT_TO_ALLOW_NEWER_FEATURES = "settings-reconnect-to-allow-newer-features";
     CONNECT_MY_ACCOUNT = "settings-connect-my-account";
@@ -365,7 +362,6 @@ messages! {
     fn human_play_detail(size: impl Argument) = "settings-human-play-detail";
     fn human_play_downloading(size: impl Argument) = "settings-human-play-downloading";
     fn will_be_signed_out_and_its(username: impl Argument) = "settings-will-be-signed-out-and-its";
-    fn and_its_synced_games_will_be(username: impl Argument) = "settings-and-its-synced-games-will-be";
     fn use_s_lichess_settings(username: impl Argument) = "settings-use-s-lichess-settings";
     fn last_synced(f64: impl Argument) = "settings-last-synced";
     fn games_stored_downloaded(games: impl Argument, stored: impl Argument, username: impl Argument) = "settings-games-stored-downloaded";

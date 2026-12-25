@@ -124,7 +124,6 @@ pub(super) struct Rows {
     pub(super) narrow: bool,
     pub(super) reveal: Option<RowMark>,
     pub(super) rows: Vec<AnyElement>,
-    pub(super) shown: std::cell::OnceCell<defaults::Shown>,
 }
 
 impl Rows {
@@ -134,13 +133,6 @@ impl Rows {
             _ => row,
         };
         self.rows.push(row);
-    }
-
-    fn reset(&self, title: &str, reset: Option<defaults::Reset<'_>>) -> Option<AnyElement> {
-        let reset = reset?;
-        self.shown
-            .get_or_init(|| defaults::Shown::of(reset.settings))
-            .reset(title, reset)
     }
 
     pub(super) fn row(
@@ -169,7 +161,7 @@ impl Rows {
         reset: Option<defaults::Reset<'_>>,
         palette: &Palette,
     ) -> Rows {
-        let reset = self.reset(title, reset);
+        let reset = reset.and_then(|reset| reset.button(title));
         let row = if self.narrow {
             v_flex()
                 .gap(space::S)
@@ -208,10 +200,8 @@ impl Rows {
                     crate::settings::change(cx, move |settings| set(settings, checked));
                 }),
         );
-        let reset = self.reset(
-            toggle.title.as_str(),
-            defaults::Reset::toggle(toggle, settings),
-        );
+        let reset = defaults::Reset::toggle(toggle, settings)
+            .and_then(|reset| reset.button(toggle.title.as_str()));
         let row = widgets::resettable_row(
             widgets::setting_info(toggle.title, toggle.hint.map(SharedString::from), palette)
                 .min_w_0(),
@@ -231,7 +221,7 @@ impl Rows {
         reset: Option<defaults::Reset<'_>>,
         palette: &Palette,
     ) -> Rows {
-        let reset = self.reset(title, reset);
+        let reset = reset.and_then(|reset| reset.button(title));
         let row = v_flex()
             .gap(space::S)
             .child(

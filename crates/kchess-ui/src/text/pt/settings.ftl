@@ -4,9 +4,6 @@
 settings-disconnect-your-lichess-account = Desconectar sua conta Lichess?
 settings-disconnect = Desconectar
 settings-will-be-signed-out-and-its = @{ $username } sairá e as partidas sincronizadas serão removidas deste aparelho. Suas partidas no Lichess não mudam.
-settings-stop-tracking-this-account = Parar de acompanhar esta conta?
-settings-stop-tracking = Parar
-settings-and-its-synced-games-will-be = @{ $username } e suas partidas sincronizadas serão removidos deste aparelho.
 settings-your-settings-already-match-lichess = Seus ajustes já são iguais aos do Lichess
 settings-use-s-lichess-settings = Usar os ajustes do Lichess de @{ $username }?
 settings-apply = Aplicar
@@ -19,7 +16,6 @@ settings-use-lichess-settings = Usar ajustes do Lichess
 settings-sync = Sincronizar
 settings-games-stored-downloaded = { $games } partidas · { $stored } armazenados · { $username } baixados
 settings-connected = Conectada
-settings-tracked = Acompanhada
 settings-plays-online = Joga online
 settings-reconnect-to-allow-newer-features = Reconecte para liberar recursos novos
 settings-connect-my-account = Conectar minha conta

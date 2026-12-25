@@ -4,9 +4,6 @@
 settings-disconnect-your-lichess-account = فصل حسابك في Lichess؟
 settings-disconnect = فصل
 settings-will-be-signed-out-and-its = سيُسجَّل خروج @{ $username } وتُزال مبارياته المتزامنة من هذا الجهاز. لا تتأثر مبارياتك على Lichess.
-settings-stop-tracking-this-account = إيقاف تتبّع هذا الحساب؟
-settings-stop-tracking = إيقاف التتبّع
-settings-and-its-synced-games-will-be = سيُزال @{ $username } ومبارياته المتزامنة من هذا الجهاز.
 settings-your-settings-already-match-lichess = إعداداتك مطابقة لـLichess أصلاً
 settings-use-s-lichess-settings = استخدام إعدادات Lichess الخاصة بـ@{ $username }؟
 settings-apply = تطبيق
@@ -19,7 +16,6 @@ settings-use-lichess-settings = استخدام إعدادات Lichess
 settings-sync = مزامنة
 settings-games-stored-downloaded = { $games } مباراة · { $stored } مخزّنة · نُزّل { $username }
 settings-connected = متصل
-settings-tracked = متتبَّع
 settings-plays-online = يلعب عبر الإنترنت
 settings-reconnect-to-allow-newer-features = أعد الاتصال للسماح بالميزات الأحدث
 settings-connect-my-account = ربط حسابي

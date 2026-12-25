@@ -890,7 +890,6 @@ impl SettingsPage {
             narrow: self.narrow(),
             reveal: self.reveal.as_ref().map(Reveal::mark),
             rows: Vec::new(),
-            shown: std::cell::OnceCell::new(),
         }
     }
 }
