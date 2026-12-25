@@ -47,14 +47,17 @@ struct Archive {
 }
 
 impl Archive {
-    fn publish(&self, months: &[&str]) {
+    fn publish(&self, months: &[&str], wrong_digest: Option<&str>) {
         let mut files = self.files.lock().unwrap();
         let mut list = Vec::new();
         let mut sums = Vec::new();
         for month in months {
             let name = file_name(month);
             let body = month_file(month);
-            let digest = kchess_delta::hex(&Sha256::digest(&body));
+            let mut digest = kchess_delta::hex(&Sha256::digest(&body));
+            if wrong_digest == Some(*month) {
+                digest = "0".repeat(64);
+            }
             list.push(format!("https://database.lichess.org/standard/{name}"));
             sums.push(format!("{digest}  {name}"));
             files.insert(name, body);
@@ -130,7 +133,7 @@ async fn install(core: &Core, request: Value) -> kchess_contracts::error::Result
 async fn a_month_keeps_only_its_strong_games_and_the_next_call_brings_another_month() {
     let profile = tempfile::tempdir().expect("profile");
     let archive = Archive::default();
-    archive.publish(&["2026-09", "2026-10"]);
+    archive.publish(&["2026-09", "2026-10"], None);
     let fixture = archive.serve().await;
     let (core, host) = open(profile.path(), &fixture.base);
     let installed = install(&core, json!({ "minRating": 2400 }))
@@ -201,5 +204,47 @@ async fn a_month_keeps_only_its_strong_games_and_the_next_call_brings_another_mo
         .await
         .expect("searches");
     assert_eq!(page["total"], 4);
+    core.close().await;
+}
+
+#[tokio::test]
+async fn a_month_that_fails_its_checksum_adds_no_games_and_can_be_brought_again() {
+    let profile = tempfile::tempdir().expect("profile");
+    let archive = Archive::default();
+    let fixture = archive.serve().await;
+    let (core, host) = open(profile.path(), &fixture.base);
+    let request = || json!({ "minRating": 2400 });
+    let mut kept = 0;
+    for (months, broken) in [
+        (vec!["2026-09"], "2026-09"),
+        (vec!["2026-09", "2026-10"], "2026-10"),
+    ] {
+        archive.publish(&months, Some(broken));
+        let failed = install(&core, request())
+            .await
+            .expect_err("the digest does not match");
+        assert_eq!(
+            failed.message,
+            format!("The Lichess games of {broken} did not arrive intact. Try again.")
+        );
+        let last = host.named("gamedb:progress").pop().expect("reported");
+        assert_eq!(last["phase"], "failed");
+        assert_eq!(last["message"], json!(failed.said));
+        assert!(leftovers(profile.path()).is_empty());
+        let status = core.call("gameDbStatus", vec![]).await.expect("status");
+        let held = status["databases"]
+            .as_array()
+            .expect("the databases")
+            .iter()
+            .find(|database| database["id"] == "lichess-2400")
+            .map_or(0, |database| database["games"].as_u64().expect("a count"));
+        assert_eq!(held, kept);
+
+        archive.publish(&months, None);
+        let brought = install(&core, request()).await.expect("installs");
+        assert_eq!(brought["added"], 2);
+        kept += 2;
+        assert_eq!(brought["database"]["games"], kept);
+    }
     core.close().await;
 }
