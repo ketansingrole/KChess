@@ -102,7 +102,7 @@ fn open(config: &Config, host: &dyn Host) -> Result<Connection> {
     db.execute_batch("PRAGMA busy_timeout = 5000;").sql()?;
     queries::create_schema(&db)?;
     attempts::create_schema(&db)?;
-    restrict(&path, host);
+    crate::store::restrict_database(&path, host, "puzzles");
     let migrated = db
         .query_row("SELECT id FROM worker_meta WHERE id = 1", [], |_| Ok(()))
         .is_ok();
@@ -141,10 +141,6 @@ fn open(config: &Config, host: &dyn Host) -> Result<Connection> {
             .sql()?;
     }
     Ok(db)
-}
-
-fn restrict(path: &Path, host: &dyn Host) {
-    crate::store::restrict_database(path, host, "puzzles");
 }
 
 fn seed() -> u32 {

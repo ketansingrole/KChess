@@ -38,7 +38,7 @@ kchess-hack = { version = "0.1", path = "../kchess-hack" }
 [features]
 # Set by `cargo xtask package` through `kchess-core/packaged`: the development overrides are ignored.
 packaged = ["kchess-core-base/packaged", "kchess-core-store/packaged", "kchess-host/packaged"]
-# The hooks the core's tests drive it by (`own_hold`, `settle_own`); shipped builds leave them out.
+# The hook the core's tests drive it by (`settle_own`); shipped builds leave it out.
 test-support = []
 
 [dev-dependencies]

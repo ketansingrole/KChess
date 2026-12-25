@@ -23,8 +23,8 @@ answers, without wall-clock sleeps.
 - The journal is the record: replaying a seed must give the same journal, entry for entry.
 
 ## Consequences
-Concurrency inside the owner (ADR 0914) is tested by the owner's own tests; the simulator tests
-decisions and their order. A failure found by a seed is reproduced by running that seed again.
+The simulator tests decisions and their order, not concurrency. A failure found by a seed is
+reproduced by running that seed again.
 
 ## Where
 - `crates/kchess-games/src/sim.rs`

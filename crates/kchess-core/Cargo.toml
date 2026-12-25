@@ -8,11 +8,10 @@ publish.workspace = true
 
 [dependencies]
 # The errors and log levels the core shares with its frontends, and the method table the facade
-# is checked against (tests/facade_dispatch.rs).
+# is checked against (`tests/core/facade_dispatch.rs`).
 kchess-contracts.workspace = true
 # What every area stands on: tasks, clocks, network, downloads, host, secrets.
 kchess-core-base.workspace = true
-kchess-games.workspace = true
 # The services in crates of their own (`kchess-core-*`), named here under their old paths.
 kchess-core-store.workspace = true
 kchess-core-lichess.workspace = true
@@ -21,7 +20,7 @@ kchess-core-voice.workspace = true
 kchess-core-gamedb.workspace = true
 kchess-core-engine.workspace = true
 kchess-domain.workspace = true
-# A game database's positions (`gamedb::explore`), and random legal games for the compression
+# The tablebases' positions (`facade/games.rs`), and random legal games for the compression
 # benchmark (`examples/http_compression.rs`).
 shakmaty.workspace = true
 # Lowercase hex and the SHA-256 of a file (`hex`, `file_digest`).
@@ -33,17 +32,18 @@ kchess-host.workspace = true
 rusqlite = { version = "0.44", features = ["bundled", "hooks"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "io-util", "process", "net"] }
 # `gzip`: API answers (JSON, NDJSON, PGN) arrive compressed; byte-exact downloads and live
-# streams opt out (`no_gzip`, `policy::is_live_stream`).
+# streams opt out (`no_gzip`, `Lane::Live`).
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "stream", "json", "form", "http2", "gzip"] }
 futures-util = "0.3"
 # The chunks `download::Resumable` hands on, as reqwest reads them (already in Cargo.lock).
 bytes = "1"
 # Pure-Rust zstd decoder for the puzzle database (no C library to build).
 ruzstd = "0.9"
-# Random study and chapter ids (already in Cargo.lock through rustls and tempfile).
+# The secret an offered engine is registered with (already in Cargo.lock through rustls and
+# tempfile).
 getrandom = "0.4"
-# Engine download: SHA-256 digest check (`sha2`), archive extraction (`flate2` inflates gzip,
-# `zip` with deflate only, no symlinks), and a private staging directory (`tempfile`).
+# Digests (`sha2`), the compression benchmark's stand-in (`flate2`), and the archives and folders
+# the tests make (`zip` with deflate only, `tempfile`).
 sha2 = { version = "0.11", default-features = false }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
@@ -52,8 +52,7 @@ tempfile = "3"
 # (GPL-3.0-or-later, as KChess is; no memory map, so a table read is an ordinary file read).
 shakmaty-syzygy = "0.28"
 
-# Lichess OAuth PKCE: the S256 challenge is base64url(SHA-256(verifier)) (`base64` 0.23 is already
-# in Cargo.lock through reqwest; MIT/Apache-2.0, GPL-compatible).
+# The claims in an AI account's token (`ai.rs`).
 base64 = "0.23"
 
 # `CancellationToken`: cancels the engine controllers and scheduler. Already in

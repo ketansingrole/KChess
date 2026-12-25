@@ -1,7 +1,6 @@
 use kchess_contracts::types::AlertOwner;
 use kchess_contracts::{CoreEvent, HostReply};
 use serde_json::Value;
-use std::collections::HashMap;
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
@@ -18,10 +17,7 @@ use crate::connection::{APP, ClientInfo, Connections};
 use crate::engine::EngineContext;
 use crate::engine::analysis::Analysis;
 use crate::engine::bridge::{Battery, EngineOwners, ReviewBridge};
-use crate::engine::managed::{
-    EngineHandoff, FolderUse, ManagedLocation, Target, default_dir, delete_managed_engine,
-    install_managed_engine,
-};
+use crate::engine::managed::{EngineHandoff, FolderUse, ManagedLocation, Target, default_dir};
 use crate::engine::review::Reviews;
 use crate::engine::scheduler::Scheduler;
 use crate::engine::search::Search;
@@ -38,12 +34,6 @@ use crate::store::Database;
 use crate::usage::UsageBatch;
 use crate::voice::recognizer::VoiceRecognizer;
 use kchess_contracts::error::{CoreError, Result};
-
-#[derive(Clone, Copy)]
-pub(crate) enum Mutation {
-    Install,
-    Delete,
-}
 
 pub struct Core {
     pub(crate) host: Arc<dyn Host>,
@@ -72,7 +62,7 @@ pub struct Core {
     pub(crate) human_model: crate::human_model::HumanModel,
     pub(crate) usage: Arc<UsageBatch>,
     pub(crate) downloads: crate::downloads::Downloads,
-    installs: Mutex<HashMap<u64, CancellationToken>>,
+    pub(crate) installs: CancellationToken,
     pub(crate) jobs: crate::jobs::Jobs,
     pub(crate) admission: crate::admission::Admission,
     pub(crate) memberships: Arc<crate::facade::tournaments::MembershipChanges>,
@@ -85,7 +75,6 @@ pub struct Core {
     turns: AsyncMutex<()>,
     pub(crate) closing: OnceCell<()>,
     pub(crate) before_release: Mutex<Vec<Box<dyn FnOnce() + Send>>>,
-    pub(crate) requests: AtomicU64,
     pub(crate) claim: ProfileClaim,
     pub(crate) data_dir: PathBuf,
     pub(crate) connections: Arc<Connections>,
@@ -95,17 +84,6 @@ pub struct Core {
 }
 
 const NO_ALERT_OWNER: u64 = u64::MAX;
-
-fn json<T: serde::Serialize>(value: T) -> Result<Value> {
-    serde_json::to_value(value)
-        .map_err(|e| CoreError::caused_by(kchess_contracts::said::COULD_NOT_SEND_THE_ANSWER, e))
-}
-
-#[derive(Default)]
-pub(crate) struct LocationOverride {
-    dir: Option<PathBuf>,
-    release_url: Option<String>,
-}
 
 async fn caught_as<T>(
     connection: u64,
@@ -396,7 +374,7 @@ impl Core {
             services,
             usage,
             downloads,
-            installs: Mutex::new(HashMap::new()),
+            installs: CancellationToken::new(),
             memberships: Arc::default(),
             busy,
             closed,
@@ -407,7 +385,6 @@ impl Core {
             turns: AsyncMutex::new(()),
             closing: OnceCell::new(),
             before_release: Mutex::new(Vec::new()),
-            requests: AtomicU64::new(0),
             claim,
         })
     }
@@ -615,50 +592,18 @@ impl Core {
         Arc::new(move || busy.load(Ordering::SeqCst) || session.assistance_blocked())
     }
 
-    fn managed_dir(&self, overridden: &LocationOverride) -> PathBuf {
-        overridden
-            .dir
-            .clone()
-            .unwrap_or_else(|| self.ctx.locations.managed_dir.clone())
-    }
-
-    pub(crate) async fn managed_request(
-        &self,
-        id: u64,
-        mutation: Mutation,
-        overridden: &LocationOverride,
-    ) -> Result<Value> {
-        let cancel = CancellationToken::new();
-        crate::tasks::lock(&self.installs).insert(id, cancel.clone());
-        let _forget = crate::tasks::on_drop(|| {
-            crate::tasks::lock(&self.installs).remove(&id);
-        });
-        let mut location = ManagedLocation::new(self.managed_dir(overridden));
-        if let Some(url) = &overridden.release_url {
-            location.release_url = url.clone();
-        }
-        location.handoff = Some(Arc::clone(&self.engine_folder.owners));
-        location.cancel = cancel;
-        location.meter = self.usage.clone();
-        location.keep_alive = Some(self.tracker.token());
-        match mutation {
-            Mutation::Install => install_managed_engine(self.host.as_ref(), &location)
-                .await
-                .and_then(json),
-            Mutation::Delete => delete_managed_engine(self.host.as_ref(), &location)
-                .await
-                .map(|()| Value::Null),
+    pub(crate) fn managed_location(&self) -> ManagedLocation {
+        ManagedLocation {
+            handoff: Some(Arc::clone(&self.engine_folder.owners)),
+            cancel: self.installs.clone(),
+            meter: self.usage.clone(),
+            keep_alive: Some(self.tracker.token()),
+            ..ManagedLocation::new(self.ctx.locations.managed_dir.clone())
         }
     }
 
     pub fn capabilities(&self) -> Arc<Capabilities> {
         Arc::clone(&self.capabilities)
-    }
-
-    pub(crate) fn cancel_installs(&self) {
-        for cancel in crate::tasks::lock(&self.installs).values() {
-            cancel.cancel();
-        }
     }
 }
 

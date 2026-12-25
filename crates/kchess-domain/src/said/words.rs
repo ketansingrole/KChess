@@ -328,7 +328,6 @@ said! {
     const COULD_NOT_READ_THE_DOWNLOAD = "core-could-not-read-the-download";
     const COULD_NOT_READ_THE_ENGINE_EXECUTABLE = "core-could-not-read-the-engine-executable";
     const COULD_NOT_READ_THE_EXTRACTED_STOCKFISH_ARCHIVE = "core-could-not-read-the-extracted-stockfish-archive";
-    const COULD_NOT_READ_THE_INSTALLED_ENGINE = "core-could-not-read-the-installed-engine";
     const COULD_NOT_READ_THE_PUZZLE_DATABASE = "core-could-not-read-the-puzzle-database";
     const COULD_NOT_READ_THE_REVIEW = "core-could-not-read-the-review";
     const COULD_NOT_READ_THE_STOCKFISH_ARCHIVE = "core-could-not-read-the-stockfish-archive";
@@ -462,7 +461,6 @@ said! {
     const INVALID_KCHESS_CREDENTIAL_KEY = "core-invalid-kchess-credential-key";
     const INVALID_LICHESS_REQUEST = "core-invalid-lichess-request";
     const INVALID_LICHESS_URL = "core-invalid-lichess-url";
-    const INVALID_RATING = "core-invalid-rating";
     const INVALID_SIGN_IN_ADDRESS = "core-invalid-sign-in-address";
     const INVALID_STOCKFISH_DOWNLOAD_METADATA = "core-invalid-stockfish-download-metadata";
     const INVALID_STOCKFISH_RELEASE_METADATA = "core-invalid-stockfish-release-metadata";

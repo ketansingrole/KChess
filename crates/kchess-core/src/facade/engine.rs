@@ -13,10 +13,11 @@ use kchess_contracts::types::{
     ReviewStatus, ReviewSummary, StoredReview,
 };
 
-use crate::core::{Core, LocationOverride, Mutation};
+use crate::core::Core;
 use crate::engine::analysis::Configured;
+use crate::engine::managed::{delete_managed_engine, install_managed_engine};
 use crate::engine::status::{engine_identity, engine_status, variant_engine_status};
-use kchess_contracts::error::{CoreError, Result};
+use kchess_contracts::error::Result;
 
 impl Core {
     async fn configured_engine(&self) -> Result<String> {
@@ -50,23 +51,17 @@ impl EngineApi for Core {
     }
 
     async fn install_engine(&self) -> Result<EngineInstalled> {
-        let id = self.next_request();
-        let installed = self
-            .managed_request(id, Mutation::Install, &LocationOverride::default())
-            .await?;
-        serde_json::from_value(installed).map_err(|cause| {
-            CoreError::caused_by(
-                kchess_contracts::said::COULD_NOT_READ_THE_INSTALLED_ENGINE,
-                cause,
-            )
+        let installed =
+            install_managed_engine(self.host.as_ref(), &self.managed_location()).await?;
+        Ok(EngineInstalled {
+            path: installed.path.to_string_lossy().into_owned(),
+            version: installed.version,
+            updated: installed.updated,
         })
     }
 
     async fn delete_engine(&self) -> Result<()> {
-        let id = self.next_request();
-        self.managed_request(id, Mutation::Delete, &LocationOverride::default())
-            .await
-            .map(drop)
+        delete_managed_engine(self.host.as_ref(), &self.managed_location()).await
     }
 
     async fn stop_engine(&self) -> Result<()> {
@@ -111,12 +106,10 @@ impl EngineApi for Core {
         options: Option<BestMoveOptions>,
     ) -> Result<String> {
         let configured = self.configured_engine();
-        let rating = u32::try_from(rating.get())
-            .map_err(|_| CoreError::new(kchess_contracts::said::INVALID_RATING))?;
         self.search
             .human_move_with_settings(
                 moves.into_vec(),
-                rating,
+                rating.get() as u32,
                 options.unwrap_or_default(),
                 configured,
             )
@@ -155,9 +148,7 @@ impl EngineApi for Core {
         let Some(pos) = kchess_domain::games::human_model::position(Some(fen.as_str()), &[]) else {
             return Ok(None);
         };
-        let rating = u32::try_from(rating.get())
-            .map_err(|_| CoreError::new(kchess_contracts::said::INVALID_RATING))?;
-        Ok(self.human_model.chances(pos, rating).await)
+        Ok(self.human_model.chances(pos, rating.get() as u32).await)
     }
 
     async fn start_analysis(&self, request: AnalysisRequest) -> Result<u64> {

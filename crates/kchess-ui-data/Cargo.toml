@@ -8,8 +8,7 @@ publish.workspace = true
 
 [features]
 # What the app's end-to-end tests and the pages' set: the free space a test pins
-# (`room::PinnedFreeSpace`), a download shown busy (`puzzle_db::PuzzleDb::show_busy`), a FIDE card
-# opened (`player_search::open_fide_player`).
+# (`room::PinnedFreeSpace`), a FIDE card opened (`player_search::open_fide_player`).
 test-support = []
 
 [dependencies]
@@ -26,7 +25,7 @@ kchess-hack = { version = "0.1", path = "../kchess-hack" }
 [dev-dependencies]
 # Headless windows for the tests (`#[gpui_kit::test]`).
 gpui-kit = { version = "=1.0.0", features = ["test-support"] }
-# A real core and a scripted one for the tests (`src/test_app.rs`).
+# A real core and a scripted one for the tests (`kchess_ui_app::{tests, scripted}`).
 kchess-ui-app = { workspace = true, features = ["real-core"] }
 
 [lints]

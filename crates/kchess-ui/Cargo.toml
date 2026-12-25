@@ -27,7 +27,7 @@ icu_plurals = "2"
 icu_time = "2"
 fixed_decimal = "0.7"
 # The interface's words, as Fluent messages with CLDR plurals, from the catalog compiled in
-# (`src/text.rs`, docs/adr/0087-fluent-message-catalog-and-pseudo-locale.md).
+# (`src/text.rs`, docs/adr/0900-fluent-message-catalog-and-pseudo-locale.md).
 fluent-bundle = "0.16"
 fluent-syntax = "0.12"
 unic-langid = "0.9"

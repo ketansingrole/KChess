@@ -3,7 +3,7 @@
 Status: Accepted. 2026-12-13.
 
 ## Context
-ADR 0913 added `LocalController`, and ADRs 0914 and 0915 gave it an owner and a simulator, but
+ADR 0913 added `LocalController`, and ADR 0915 gave it a simulator, but
 no window used it. The plan's vertical slice asks for one real page driven by a controller,
 with the old adapter still selectable between sessions while the new path proves itself.
 
