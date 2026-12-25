@@ -295,7 +295,7 @@ impl TournamentsPage {
     fn refresh(&mut self, cx: &mut Context<Self>) {
         let turn = self.loading.start();
         cx.notify();
-        if self.list.is_none() && Self::account(cx).is_some() {
+        if self.list.is_none() && kchess_ui_app::accounts::active(cx).is_some() {
             self.read_public_list_first(turn, cx);
         } else {
             self.read_list(turn, cx);

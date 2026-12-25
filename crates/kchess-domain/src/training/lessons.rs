@@ -745,7 +745,7 @@ mod tests {
                 let mut pos = start;
                 for uci in moves {
                     match legal(&pos, uci) {
-                        Some(m) if uci_of(&m) == *uci => pos.play_unchecked(m),
+                        Some(m) if rules::make_uci(&m) == *uci => pos.play_unchecked(m),
                         _ => {
                             out.push(format!("{uci} is not a legal move in this line"));
                             break;

@@ -273,6 +273,10 @@ impl Friends {
         });
     }
 
+    fn online(&mut self, name: &str) -> bool {
+        self.read(|page| page.status.get(&key(name)).is_some_and(|seen| seen.online))
+    }
+
     fn names(&mut self, count: usize) -> Vec<String> {
         (0..count)
             .map(|row| self.label(("friend-name", row)).unwrap_or_default())
@@ -548,10 +552,7 @@ fn the_list_keeps_its_order_as_players_come_online(cx: &mut gpui_kit::TestAppCon
     assert_eq!(friends.names(2), ["@dana", "@erin"]);
     plays(&friends, ERIN);
     friends.wait(PRESENCE_EVERY);
-    assert!(friends.read(|page| {
-        let online = |name: &str| page.status.get(&key(name)).is_some_and(|seen| seen.online);
-        online(ERIN) && !online(DANA)
-    }));
+    assert!(friends.online(ERIN) && !friends.online(DANA));
     assert_eq!(friends.names(2), ["@dana", "@erin"]);
 }
 
@@ -605,13 +606,10 @@ fn a_player_who_comes_online_stays_online(cx: &mut gpui_kit::TestAppContext) {
     assert_eq!(hold.held(), 2);
     hold.release_one(1);
     friends.settle();
-    assert!(friends.read(|page| page.online(ERIN)));
+    assert!(friends.online(ERIN));
     hold.release();
     friends.settle();
-    assert!(
-        friends.read(|page| page.online(ERIN)),
-        "the earlier poll came last"
-    );
+    assert!(friends.online(ERIN), "the earlier poll came last");
 }
 
 #[gpui_kit::test]
@@ -637,8 +635,8 @@ fn an_earlier_record_does_not_cover_a_later_one(cx: &mut gpui_kit::TestAppContex
     hold.release();
     friends.settle();
     assert_eq!(
-        friends.read(|page| page.record(DANA)).as_deref(),
-        Some("2W 0L 0D")
+        friends.read(|page| page.versus.get(&key(DANA)).map(|record| record.win)),
+        Some(2)
     );
 }
 
@@ -648,7 +646,7 @@ fn the_spinner_shows_until_the_latest_profile_read_ends(cx: &mut gpui_kit::TestA
     assert!(!friends.read(|page| page.loading));
     let hold = friends.script.hold::<calls::Profiles>();
     for _ in 0..2 {
-        friends.on_page(|page, _, cx| page.load_profiles("a test", cx));
+        friends.on_page(|page, _, cx| page.load_profiles(cx));
         friends.settle();
     }
     assert_eq!(hold.held(), 2);

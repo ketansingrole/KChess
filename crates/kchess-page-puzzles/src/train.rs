@@ -68,7 +68,9 @@ impl PuzzlesPage {
     pub(super) fn load_next(&mut self, cx: &mut Context<Self>) {
         self.reviews.clear();
         self.reviewing = false;
-        let step = self.session.load_begin(&self.selection(cx), &dates::today_iso());
+        let step = self
+            .session
+            .load_begin(&self.selection(cx), &dates::today_iso());
         self.follow(step, Settle::Load, cx);
         self.sync_board(cx);
     }
