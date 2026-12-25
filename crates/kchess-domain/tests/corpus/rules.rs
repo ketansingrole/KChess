@@ -5,7 +5,7 @@ use kchess_domain::js;
 use kchess_domain::position::{self, DestMode};
 use kchess_domain::records::review::StoredReview;
 use kchess_domain::variant::Variant;
-use kchess_domain::{coach, pgn, records, replay, review, rules, tree};
+use kchess_domain::{pgn, records, replay, review, rules, tree};
 
 use super::{Out, arg};
 
@@ -103,23 +103,6 @@ fn answer(method: &str, args: &[Value]) -> Result<Option<Value>, String> {
             to_value(stored_review(args)?.and_then(|r| review::classifications(&r)))?
         }
         "reviewPhases" => to_value(stored_review(args)?.and_then(|r| review::phases(&r)))?,
-        "reviewMoment" => {
-            let moment = stored_review(args)?.and_then(|r| {
-                coach::review_moment(
-                    &r,
-                    arg(args, 1).and_then(Value::as_u64).unwrap_or(0) as usize,
-                )
-            });
-            let mut value = to_value(&moment)?;
-            if let Some(moment) = &moment {
-                value["reason"] = json!(moment.reason.as_ref().map(|reason| reason.english()));
-            }
-            value
-        }
-        "puzzleClue" => json!(
-            coach::puzzle_clue(text(args, 0, "fen")?, &texts(args, 1, "moves")?)
-                .map(|clue| clue.english())
-        ),
         "analyseReview" => to_value(stored_review(args)?.and_then(|r| review::analyse(&r).ok()))?,
         "studyDocumentPgn" => {
             let chapters = arg(args, 0)

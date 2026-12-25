@@ -5,43 +5,7 @@
 
 mod corpus;
 
-const RETIRED: &[&str] = &[
-    "EMPTY_BOARD",
-    "EMPTY_FEN",
-    "FILES",
-    "RANKS",
-    "START_SETUP",
-    "computerDispose",
-    "drawReason",
-    "encodeSession",
-    "gameResult",
-    "hasScore",
-    "isReconnect",
-    "isReviewablePerf",
-    "lessonProblems",
-    "materialBalance",
-    "mergeRatingHistories",
-    "nearestEngineLevel",
-    "oauthLook",
-    "onlineGameBegin",
-    "onlineGameSettle",
-    "onlineGameView",
-    "pgnFromMoves",
-    "playMove",
-    "puzzleFromDb",
-    "puzzleSessionSyncs",
-    "ratingHistoryFromGames",
-];
-
 const MOVED: &[(&str, &str)] = &[
-    (
-        "oauthLookDefault",
-        "kchess-core-lichess: lichess::oauth::page::tests",
-    ),
-    (
-        "oauthPage",
-        "kchess-core-lichess: lichess::oauth::page::tests",
-    ),
     (
         "validateOnlineEvent",
         "kchess-readers: tests/rules_corpus.rs",
@@ -73,7 +37,7 @@ fn check_the_corpus() {
     let mut superseded = 0;
     for case in &mut cases {
         let method = case.method();
-        if RETIRED.contains(&method) || MOVED.iter().any(|(moved, _)| *moved == method) {
+        if MOVED.iter().any(|(moved, _)| *moved == method) {
             continue;
         }
         let actual = rules_corpus::digest(&corpus::call(method, case.args()));

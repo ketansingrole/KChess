@@ -146,7 +146,6 @@ pub fn call(method: &str, args: &[Value]) -> Option<Out> {
             )
         ))),
         "isGameInProgress" => Ok(json!(games::is_game_in_progress(arg(args, 0)))),
-        "archivedPlayerSide" => Ok(json!(played(arg(args, 0)).player_side().map(color::name))),
         "archivedOutcome" => Ok(json!(played(arg(args, 0)).outcome())),
         "totalSeconds" => Ok(json!(time_control::total_seconds(minutes(), increment()))),
         "perfFor" => Ok(json!(time_control::perf_for(minutes(), increment()))),
