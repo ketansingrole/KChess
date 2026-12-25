@@ -1,6 +1,5 @@
 use super::{Repertoire, train_study};
 use crate::core::AppCore;
-use crate::game::tree::TreePgn as _;
 use crate::prefs::ViewPreference;
 use crate::studies::StudyHandle;
 use gpui_kit::*;
@@ -127,7 +126,7 @@ impl Repertoire {
         cx.notify();
         let saved = library.read(cx).command(StudyCommandFields::Save {
             name,
-            pgn: tree.pgn_text(),
+            pgn: tree.to_pgn(),
             id: None,
             chapter_id: None,
         });

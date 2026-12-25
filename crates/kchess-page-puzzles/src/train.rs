@@ -70,7 +70,7 @@ impl PuzzlesPage {
         self.reviewing = false;
         let step = self
             .session
-            .load_begin(&self.selection(cx), true, &local_day());
+            .load_begin(&self.selection(cx), true, &dates::today_iso());
         self.follow(step, Settle::Load, cx);
         self.sync_board(cx);
     }
@@ -283,7 +283,7 @@ impl PuzzlesPage {
     }
 
     pub(super) fn done(&mut self, cx: &mut Context<Self>) {
-        let step = self.session.end(&local_day());
+        let step = self.session.end(&dates::today_iso());
         self.follow(step, Settle::Load, cx);
         let solved = self.puzzle.read(cx).status() == PuzzleStatus::Solved;
         let auto_next = crate::settings::frontend(cx).puzzle_auto_next;
@@ -346,7 +346,7 @@ impl PuzzlesPage {
         self.reviewing = false;
         let step = self
             .session
-            .retry(puzzle, &self.selection(cx), &local_day());
+            .retry(puzzle, &self.selection(cx), &dates::today_iso());
         self.follow(step, Settle::Load, cx);
         self.sync_board(cx);
         cx.notify();
@@ -426,15 +426,15 @@ impl PuzzlesPage {
 
     pub(super) fn replay_mistakes(&mut self, days: u32, theme: &str, cx: &mut Context<Self>) {
         Tab::Train.store(cx);
-        let step = self
-            .session
-            .start_replay(days, theme, &self.selection(cx), true, &local_day());
+        let step =
+            self.session
+                .start_replay(days, theme, &self.selection(cx), true, &dates::today_iso());
         self.follow(step, Settle::Load, cx);
         self.sync_board(cx);
     }
 
     pub(super) fn stop_replay(&mut self, cx: &mut Context<Self>) {
-        let step = self.session.stop_replay(&local_day());
+        let step = self.session.stop_replay(&dates::today_iso());
         self.follow(step, Settle::Load, cx);
         self.load_next(cx);
     }
@@ -469,7 +469,7 @@ impl Settle {
         selection: &Selection,
     ) -> Step {
         match self {
-            Settle::Load => session.load_settled(resume, reply, selection, &local_day()),
+            Settle::Load => session.load_settled(resume, reply, selection, &dates::today_iso()),
             Settle::Report => session.report_settled(resume, reply, selection),
         }
     }

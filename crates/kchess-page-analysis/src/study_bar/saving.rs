@@ -207,23 +207,23 @@ impl StudyBar {
                     let (library, analysis) = (library.clone(), analysis.clone());
                     let (id, chapter) = (id.clone(), chapter.clone());
                     window.push_notice(
-                        crate::widgets::action_notification(
-                            Notice::new()
-                                .title(text::analysis::deleted(&name))
-                                .message(text::analysis::THE_BOARD_KEEPS_ITS_MOVES),
-                            "undo-delete-study",
-                            text::analysis::UNDO.as_str(),
-                            move |window, cx| {
-                                restore(
-                                    &library,
-                                    &analysis,
-                                    removed.clone(),
-                                    (id.clone(), chapter.clone(), navigation),
-                                    window,
-                                    cx,
-                                );
-                            },
-                        ),
+                        Notice::new()
+                            .title(text::analysis::deleted(&name))
+                            .message(text::analysis::THE_BOARD_KEEPS_ITS_MOVES)
+                            .action(
+                                "undo-delete-study",
+                                text::analysis::UNDO.as_str(),
+                                move |window, cx| {
+                                    restore(
+                                        &library,
+                                        &analysis,
+                                        removed.clone(),
+                                        (id.clone(), chapter.clone(), navigation),
+                                        window,
+                                        cx,
+                                    );
+                                },
+                            ),
                         cx,
                     );
                 })

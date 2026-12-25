@@ -44,7 +44,7 @@ use kchess_ui::direction::h_flex;
 use shakmaty::Color;
 
 use crate::core::AppCore;
-use crate::game::puzzle::{Phase, PuzzleSession, PuzzleStatus, Selection, Step, local_day};
+use crate::game::puzzle::{Phase, PuzzleSession, PuzzleStatus, Selection, Step};
 use crate::game::surface::TakesKeys as _;
 use crate::puzzle_board::{Feedback, PuzzleBoard, PuzzleBoardEvent};
 use crate::puzzle_db::PuzzleDbHandle;
@@ -226,7 +226,7 @@ impl PuzzlesPage {
         crate::quit::on_quit(cx, move |cx| {
             let page = weak.upgrade()?;
             page.update(cx, |page, cx| {
-                let record = page.session.invalidate(&local_day()).record?;
+                let record = page.session.invalidate(&dates::today_iso()).record?;
                 let save = cx.global::<AppCore>().request(calls::RecordPuzzleAttempt {
                     attempt: train::keyed(&record).ok()?,
                 });
@@ -427,7 +427,7 @@ impl PuzzlesPage {
         let progress = core.request(calls::build(|| {
             Ok(calls::PuzzleProgress {
                 query: PuzzleProgressQuery::new(PuzzleProgressQueryFields {
-                    today: local_day(),
+                    today: dates::today_iso(),
                     limit: 10,
                 })?,
             })

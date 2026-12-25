@@ -107,8 +107,7 @@ impl HistoryPage {
             return;
         };
         window.push_notice(
-            widgets::action_notification(
-                Notice::new().title(text::history::GAME_DELETED),
+            Notice::new().title(text::history::GAME_DELETED).action(
                 "undo-delete-game",
                 text::history::UNDO.as_str(),
                 move |_, cx| {
@@ -165,8 +164,7 @@ impl HistoryPage {
         let title =
             text::history::deleted(text::games_count(text::Count::of(removed.len() as f64)));
         window.push_notice(
-            widgets::action_notification(
-                Notice::new().title(title),
+            Notice::new().title(title).action(
                 "undo-delete-games",
                 text::history::UNDO.as_str(),
                 move |_, cx| {

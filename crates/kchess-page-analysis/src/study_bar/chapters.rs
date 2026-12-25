@@ -369,8 +369,7 @@ impl StudyBar {
         };
         let (library, analysis) = (library.clone(), analysis.clone());
         window.push_notice(
-            crate::widgets::action_notification(
-                note,
+            note.action(
                 "undo-delete-chapter",
                 text::analysis::UNDO.as_str(),
                 move |window, cx| {

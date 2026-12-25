@@ -571,12 +571,9 @@ fn in_app(link: &NotificationLink, title: &str, body: &str, cx: &mut App) {
     };
     let game = game.clone();
     let note = kchess_ui::notice::Notice::new().title(text);
-    let note = crate::widgets::action_notification(
-        note,
-        WATCH,
-        text::PAGE_WATCH.as_str(),
-        move |window, cx| crate::pages::watch::watch_game(&game, window, cx),
-    );
+    let note = note.action(WATCH, text::PAGE_WATCH.as_str(), move |window, cx| {
+        crate::pages::watch::watch_game(&game, window, cx)
+    });
     window
         .update(cx, |_, window, cx| window.push_notice(note, cx))
         .ok();

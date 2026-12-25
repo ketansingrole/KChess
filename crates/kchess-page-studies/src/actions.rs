@@ -56,8 +56,7 @@ impl StudiesPage {
                 };
                 let name = removed.name.clone();
                 window.push_notice(
-                    widgets::action_notification(
-                        Notice::new().title(text::studies::deleted(&name)),
+                    Notice::new().title(text::studies::deleted(&name)).action(
                         "undo-delete",
                         text::studies::UNDO.as_str(),
                         move |window, cx| {

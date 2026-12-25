@@ -4,15 +4,6 @@ use crate::space;
 use crate::theme::font;
 use crate::theme::icon_size;
 
-pub fn action_notification(
-    note: crate::notice::Notice,
-    id: &'static str,
-    label: &'static str,
-    run: impl Fn(&mut Window, &mut App) + 'static,
-) -> crate::notice::Notice {
-    note.action(id, label, run)
-}
-
 pub fn format_count(count: f64) -> String {
     crate::locale::count(count.max(0.).round() as u64)
 }

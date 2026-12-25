@@ -2,7 +2,7 @@ use super::search::{sort_key, sort_of, speed_of, structure_of, theme_of};
 use super::{DatabasePage, store};
 use crate::game_db::{GameDbEvent, GameDbHandle};
 use crate::live_game::Refused;
-use crate::widgets::{self, Choice};
+use crate::widgets::Choice;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::select::{SelectEvent, SelectState};
 use gpui_kit::*;
@@ -178,17 +178,20 @@ impl DatabasePage {
                 GameDbEvent::GamesDeleted { database, removed } if *removed > 0 => {
                     let database = database.clone();
                     window.push_notice(
-                        widgets::action_notification(
-                            Notice::new().title(text::database::deleted(text::games_count(
-                                text::Count::of(*removed as f64),
-                            ))),
-                            "undo-delete-games",
-                            text::database::UNDO.as_str(),
-                            move |_, cx| {
-                                let db = cx.global::<GameDbHandle>().0.clone();
-                                db.update(cx, |db, cx| db.restore_deleted(database.clone(), cx));
-                            },
-                        ),
+                        Notice::new()
+                            .title(text::database::deleted(text::games_count(text::Count::of(
+                                *removed as f64,
+                            ))))
+                            .action(
+                                "undo-delete-games",
+                                text::database::UNDO.as_str(),
+                                move |_, cx| {
+                                    let db = cx.global::<GameDbHandle>().0.clone();
+                                    db.update(cx, |db, cx| {
+                                        db.restore_deleted(database.clone(), cx)
+                                    });
+                                },
+                            ),
                         cx,
                     );
                 }

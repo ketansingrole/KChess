@@ -3,16 +3,6 @@ use kchess_domain::trainer::analysis_tree::{self, Score};
 
 pub use kchess_domain::tree::TreeNode;
 
-pub trait TreePgn {
-    fn pgn_text(&self) -> String;
-}
-
-impl TreePgn for TreeNode {
-    fn pgn_text(&self) -> String {
-        self.to_pgn()
-    }
-}
-
 pub use analysis_tree::{comment_text, moves_of, path_of};
 
 pub fn child_path(parent: &str, uci: &str) -> String {
@@ -103,7 +93,7 @@ mod tests {
             "[Event \"Club\"]\n[White \"A\"]\n\n1. e4 {Best by test} e5 (1... c5 2. Nf3) 2. Nf3 $1 Nc6 3. Bb5 1-0",
         )
         .unwrap();
-        let line = tree.line_to("e2e4 e7e5 g1f3").pgn_text();
+        let line = tree.line_to("e2e4 e7e5 g1f3").to_pgn();
         assert!(
             line.contains("1. e4 { Best by test } e5 2. Nf3 $1 *"),
             "{line}"
@@ -119,7 +109,7 @@ mod tests {
         let fen = "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1";
         let mut tree = TreeNode::new(Some(fen));
         let path = tree.add_move("", "e2e4").unwrap();
-        let line = tree.line_to(&path).pgn_text();
+        let line = tree.line_to(&path).to_pgn();
         assert!(line.contains(fen) && line.contains("1. e4"), "{line}");
     }
 
@@ -127,7 +117,7 @@ mod tests {
     fn pgn_round_trips_variations_and_comments() {
         let pgn = "[Event \"Test\"]\n\n1. e4 { best by test } e5 (1... c5 2. Nf3) 2. Nf3 *";
         let tree = TreeNode::from_pgn(pgn).unwrap();
-        let again = TreeNode::from_pgn(&tree.pgn_text()).unwrap();
+        let again = TreeNode::from_pgn(&tree.to_pgn()).unwrap();
         assert_eq!(again, tree);
         assert_eq!(
             tree.node_at("e2e4").comments.as_deref(),

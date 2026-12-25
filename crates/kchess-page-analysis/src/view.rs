@@ -493,7 +493,7 @@ impl AnalysisPage {
                                     .icon(icon("file-text"))
                                     .on_click(move |_, window, cx| {
                                         page.update(cx, |page, cx| {
-                                            let pgn = page.root.pgn_text();
+                                            let pgn = page.root.to_pgn();
                                             page.copy(pgn, "PGN", window, cx)
                                         })
                                         .ok();
