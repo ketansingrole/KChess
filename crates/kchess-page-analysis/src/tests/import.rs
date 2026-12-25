@@ -92,6 +92,8 @@ fn a_pasted_position_is_set_up(cx: &mut gpui_kit::TestAppContext) {
     board.load(GAME);
     import(&mut board, AFTER_E4);
     board.after_animations();
+    board.click("replace-analysis-discard");
+    board.after_animations();
     assert!(!board.dialog_open());
     assert_eq!(board.fen(), AFTER_E4);
     assert!(!board.pgn().contains("Nc6"), "the game before is gone");
@@ -203,4 +205,44 @@ fn a_chesscom_link_opens_the_synced_game(cx: &mut gpui_kit::TestAppContext) {
     assert_eq!(asked.len(), 1, "{asked:?}");
     assert!(board.shows_label("Add player"), "{:?}", board.labels());
     assert_eq!(board.san(), "", "nothing opened");
+}
+
+#[gpui_kit::test]
+fn an_import_asks_before_it_replaces_unsaved_moves(cx: &mut gpui_kit::TestAppContext) {
+    let mut board = open(cx);
+    board.script.answer::<calls::ExportGame>("1. c4 *".into());
+    for (text, imported) in [
+        (AFTER_E4, "[FEN "),
+        ("1. b3 *", "1. b3"),
+        ("https://lichess.org/abcdefgh", "1. c4"),
+    ] {
+        board.load("*");
+        board.drag_square("d2", "d4", true);
+        import(&mut board, text);
+        board.after_animations();
+        assert!(board.shows("replace-analysis-cancel"), "asked for {text}");
+        board.click("replace-analysis-cancel");
+        board.after_animations();
+        assert!(!board.dialog_open());
+        assert!(board.pgn().contains("1. d4"), "{}", board.pgn());
+
+        import(&mut board, text);
+        board.after_animations();
+        board.click("replace-analysis-discard");
+        board.after_animations();
+        assert!(!board.dialog_open());
+        assert!(board.pgn().contains(imported), "{}", board.pgn());
+    }
+}
+
+#[gpui_kit::test]
+fn a_game_without_moves_leaves_the_board_as_it_was(cx: &mut gpui_kit::TestAppContext) {
+    let mut board = open(cx);
+    board.load(GAME);
+    import(&mut board, "[White \"Ann\"]\n\n*");
+    assert_eq!(
+        board.label("import-error").as_deref(),
+        Some(kchess_ui::text::analysis::NO_MOVES_COULD_BE_READ_FROM.as_str())
+    );
+    assert!(board.pgn().contains("Nc6"), "{}", board.pgn());
 }
