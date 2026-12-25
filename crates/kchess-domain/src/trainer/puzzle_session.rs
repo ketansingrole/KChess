@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::puzzle_progress::{Outcome, Verdict, classify, moves};
+use super::puzzle_progress::{PuzzleAttemptOutcome, Verdict, classify, moves};
 use crate::color::Color;
 use crate::js;
 use crate::misc::constants::ErrorKind;
@@ -31,13 +31,13 @@ pub struct Tally {
 }
 
 impl Tally {
-    fn count(&mut self, outcome: Outcome, found: u32, tried: u32) {
+    fn count(&mut self, outcome: PuzzleAttemptOutcome, found: u32, tried: u32) {
         let slot = match outcome {
-            Outcome::Solved => &mut self.solved,
-            Outcome::Hinted => &mut self.hinted,
-            Outcome::Partial => &mut self.partial,
-            Outcome::Missed => &mut self.missed,
-            Outcome::Revealed => &mut self.revealed,
+            PuzzleAttemptOutcome::Solved => &mut self.solved,
+            PuzzleAttemptOutcome::Hinted => &mut self.hinted,
+            PuzzleAttemptOutcome::Partial => &mut self.partial,
+            PuzzleAttemptOutcome::Missed => &mut self.missed,
+            PuzzleAttemptOutcome::Revealed => &mut self.revealed,
         };
         *slot += 1.0;
         self.moves_found += f64::from(found);
