@@ -297,7 +297,7 @@ impl PlayersPage {
         let stats = cx.global::<AppCore>().lookup(calls::build(|| {
             Ok(calls::PlayerPerf {
                 username: Username::new(username)?,
-                perf: perf_type(&self.perf),
+                perf: Perf::from_key(&self.perf).unwrap_or(Perf::Speed(Speed::Blitz)),
             })
         }));
         self.stats_loading.load(

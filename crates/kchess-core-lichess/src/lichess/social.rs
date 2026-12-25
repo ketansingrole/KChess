@@ -10,13 +10,14 @@ use super::accounts::{
     GameJson, Lichess, Reply, no_such_user, normalize_game, path_segment, profile_key,
 };
 use super::client::Lane;
-use super::decode::{Entries, List, Loose, each, read};
+use super::decode::{List, Loose, each, read};
 use kchess_contracts::error::{CoreError, ErrorKind, Result as CoreResult};
 use kchess_contracts::types::{
-    ActivityDay, ActivityItem, ActivityKind, ImportedGame, LeaderboardEntry, LichessGame,
-    LichessRelation, LichessUser, PerfType, PlayerNote, PlayerSuggestion, RatingChange,
-    RelationAction, TimelineEntry, TopList, UploadedGame, UsageKind,
+    ActivityDay, ActivityItem, ActivityKind, ImportedGame, Keyed, LeaderboardEntry, LichessGame,
+    LichessRelation, LichessUser, PlayerNote, PlayerSuggestion, RatingChange, RelationAction,
+    TimelineEntry, TopList, UploadedGame, UsageKind,
 };
+use kchess_domain::perf::Perf;
 use kchess_domain::records::RATING_DISPLAY_NAMES;
 use kchess_domain::result::GameResult;
 
@@ -108,7 +109,7 @@ struct DayRaw {
     #[serde(default)]
     interval: Loose<IntervalRaw>,
     #[serde(default)]
-    games: Loose<Entries<Loose<ScoreRaw>>>,
+    games: Loose<Keyed<Loose<ScoreRaw>>>,
     #[serde(default)]
     puzzles: Loose<PuzzlesRaw>,
     #[serde(default)]
@@ -122,7 +123,7 @@ struct DayRaw {
     #[serde(default)]
     correspondence_moves: Loose<MovesRaw>,
     #[serde(default)]
-    correspondence_ends: Loose<Entries<Loose<EndedRaw>>>,
+    correspondence_ends: Loose<Keyed<Loose<EndedRaw>>>,
     #[serde(default)]
     follows: Loose<FollowsRaw>,
     #[serde(default)]
@@ -304,8 +305,8 @@ impl Lichess {
         Ok(users)
     }
 
-    pub async fn leaderboard(&self, perf: PerfType) -> CoreResult<Vec<LeaderboardEntry>> {
-        let perf = perf.as_str();
+    pub async fn leaderboard(&self, perf: Perf) -> CoreResult<Vec<LeaderboardEntry>> {
+        let perf = perf.key();
         if perf == "correspondence" {
             return Err(CoreError::new(
                 kchess_contracts::said::LICHESS_HAS_NO_CORRESPONDENCE_LEADERBOARD,
@@ -327,7 +328,7 @@ impl Lichess {
     }
 
     pub async fn top_players(&self) -> CoreResult<Vec<TopList>> {
-        let body: Loose<Entries<List<LeaderRaw>>> = self
+        let body: Loose<Keyed<List<LeaderRaw>>> = self
             .client()
             .get("/api/player", &self.anonymous(UsageKind::Profile))
             .read_json()
@@ -338,10 +339,7 @@ impl Lichess {
             .0
             .into_iter()
             .filter_map(|(key, users)| {
-                let perf = PerfType::ALL
-                    .iter()
-                    .copied()
-                    .find(|perf| perf.as_str() == key)?;
+                let perf = Perf::from_key(&key)?;
                 let users = LeaderboardRaw { users };
                 Some(TopList {
                     perf,

@@ -76,7 +76,7 @@ fn validator(method: &str) -> Option<fn(Option<Value>) -> Out> {
         "assertNewArena" => typed::<types::NewArena>,
         "assertOnlineOptions" => typed::<check::OnlineGameOptions>,
         "assertOptionalAccount" => typed::<check::OptionalAccount>,
-        "assertPerfType" => typed::<types::PerfType>,
+        "assertPerfType" => typed::<kchess_contracts::Perf>,
         "assertPuzzleAttempt" => typed::<types::PuzzleAttemptInput>,
         "assertPuzzleProgressQuery" => typed::<types::PuzzleProgressQuery>,
         "assertPuzzleRequest" => typed::<types::PuzzleRequest>,

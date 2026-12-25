@@ -20,8 +20,9 @@ use kchess_contracts::calls;
 use kchess_contracts::types::{
     Account, AppData, CachedProfile, ChesscomPlayer, Crosstable, FidePlayer, FideRatingHistory,
     FideRatingPoint, LeaderboardEntry, LichessRelation, LichessUser, MessageSent, PerfStats,
-    PerfType, PlayedTournament, PresenceReport, RatingSeries, Reply, TopList, UserPresence,
+    PlayedTournament, PresenceReport, RatingSeries, Reply, TopList, UserPresence,
 };
+use kchess_contracts::{Perf, Speed};
 use kchess_ui_app::scripted::Script;
 use kchess_ui_board::testing::{PageWindow, Started};
 use serde_json::json;
@@ -60,11 +61,11 @@ fn bullet_and_blitz_top_tens() -> Vec<TopList> {
     };
     vec![
         TopList {
-            perf: PerfType::Bullet,
+            perf: Perf::Speed(Speed::Bullet),
             players: ten("BulletKing", 3200.),
         },
         TopList {
-            perf: PerfType::Blitz,
+            perf: Perf::Speed(Speed::Blitz),
             players: ten("BlitzQueen", 3050.),
         },
     ]

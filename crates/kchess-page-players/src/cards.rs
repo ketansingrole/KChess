@@ -596,8 +596,8 @@ impl PlayersPage {
             .gap(space::L)
             .text_size(font::BODY)
             .children(tops.iter().enumerate().map(|(list, top)| {
-                let key = top.perf.as_str();
-                let perf = Perf::from_key(key);
+                let perf = top.perf;
+                let key = perf.key();
                 let label = kchess_domain::records::ratings::perf_label(key)
                     .unwrap_or(key)
                     .to_string();
@@ -608,9 +608,7 @@ impl PlayersPage {
                         widgets::text_button(("players-tops-category", list))
                             .label(label)
                             .on_click(cx.listener(move |this, _, window, cx| {
-                                if let Some(perf) = perf {
-                                    this.show_category(perf, window, cx)
-                                }
+                                this.show_category(perf, window, cx)
                             })),
                     )
                     .children(top.players.iter().enumerate().map(|(index, entry)| {

@@ -1,22 +1,5 @@
 use super::*;
 
-wire_enum!(#[doc = "Lichess rating category, including variants."] PerfType, PERF_TYPES refused crate::said::CHECK_INVALID_RATING_CATEGORY {
-    UltraBullet = "ultraBullet",
-    Bullet = "bullet",
-    Blitz = "blitz",
-    Rapid = "rapid",
-    Classical = "classical",
-    Correspondence = "correspondence",
-    Chess960 = "chess960",
-    KingOfTheHill = "kingOfTheHill",
-    ThreeCheck = "threeCheck",
-    Antichess = "antichess",
-    Atomic = "atomic",
-    Horde = "horde",
-    RacingKings = "racingKings",
-    Crazyhouse = "crazyhouse",
-});
-
 wire_enum!(#[doc = "What a connected account can do about a player on Lichess."] RelationAction, RELATION_ACTIONS refused crate::said::CHECK_INVALID_ACTION {
     Follow = "follow",
     Unfollow = "unfollow",
@@ -119,9 +102,8 @@ pub struct UserBio {
 pub struct PuzzleDashboard {
     #[serde(default)]
     pub global: PuzzleResults,
-    #[serde(default, with = "ordered_map")]
-    #[schemars(with = "Vec<(String, PuzzleTheme)>")]
-    pub themes: Vec<(String, PuzzleTheme)>,
+    #[serde(default)]
+    pub themes: Keyed<PuzzleTheme>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default, schemars::JsonSchema)]
@@ -180,43 +162,6 @@ pub struct StormDay {
     pub combo: i64,
 }
 
-pub mod ordered_map {
-    use serde::de::{DeserializeOwned, MapAccess, Visitor};
-    use serde::ser::SerializeMap;
-    use serde::{Deserializer, Serialize, Serializer};
-
-    pub(crate) fn serialize<S: Serializer, T: Serialize>(
-        entries: &[(String, T)],
-        serializer: S,
-    ) -> Result<S::Ok, S::Error> {
-        let mut map = serializer.serialize_map(Some(entries.len()))?;
-        for (key, value) in entries {
-            map.serialize_entry(key, value)?;
-        }
-        map.end()
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>, T: DeserializeOwned>(
-        deserializer: D,
-    ) -> Result<Vec<(String, T)>, D::Error> {
-        struct Entries<T>(std::marker::PhantomData<T>);
-        impl<'de, T: DeserializeOwned> Visitor<'de> for Entries<T> {
-            type Value = Vec<(String, T)>;
-            fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
-                formatter.write_str("an object")
-            }
-            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
-                let mut entries = Vec::new();
-                while let Some(entry) = map.next_entry()? {
-                    entries.push(entry);
-                }
-                Ok(entries)
-            }
-        }
-        deserializer.deserialize_map(Entries(std::marker::PhantomData))
-    }
-}
-
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PerfResult {
@@ -267,7 +212,7 @@ pub struct PerfStreak {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PerfStats {
-    pub perf: PerfType,
+    pub perf: Perf,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rating: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -329,7 +274,7 @@ pub struct LeaderboardEntry {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TopList {
-    pub perf: PerfType,
+    pub perf: Perf,
     pub players: Vec<LeaderboardEntry>,
 }
 
