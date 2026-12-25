@@ -544,6 +544,10 @@ impl Message {
         text
     }
 
+    pub fn heading(self) -> SharedString {
+        self.text().to_uppercase().into()
+    }
+
     pub fn as_str(self) -> &'static str {
         if self.verbatim {
             return self.id;

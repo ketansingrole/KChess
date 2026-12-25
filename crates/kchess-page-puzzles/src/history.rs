@@ -520,12 +520,12 @@ impl PuzzleHistory {
                 .text_size(font::CAPTION)
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(muted)
-                .child(div().w(px(96.)).child("RESULT"))
-                .child(div().w(px(120.)).child("MODE"))
-                .child(div().flex_1().child("THEMES"))
-                .child(div().w(px(130.)).child("MOVES"))
-                .child(div().w(px(56.)).child("RATING"))
-                .child(div().w(px(110.)).child("PLAYED"))
+                .child(div().w(px(96.)).child(text::history::RESULT.heading()))
+                .child(div().w(px(120.)).child(text::puzzles::MODE.heading()))
+                .child(div().flex_1().child(text::puzzles::THEMES.heading()))
+                .child(div().w(px(130.)).child(text::puzzles::MOVES_2.heading()))
+                .child(div().w(px(56.)).child(text::puzzles::RATING.heading()))
+                .child(div().w(px(110.)).child(text::puzzles::PLAYED.heading()))
                 .child(div().w(px(120.)))
         });
         let list = rows

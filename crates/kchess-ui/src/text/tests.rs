@@ -291,3 +291,11 @@ fn a_language_is_read_from_a_locale_tag() {
     assert_eq!(Language::of_tag("pt-BR"), Some(Language::Portuguese));
     assert_eq!(Language::of_tag("nl-NL"), None);
 }
+
+#[test]
+fn a_table_heading_is_the_translated_label_in_capitals() {
+    use_language_on_this_thread(Some(Language::German));
+    assert_eq!(history::RESULT.heading(), "ERGEBNIS");
+    assert_eq!(SIDE_WHITE.heading(), "WEISS");
+    use_language_on_this_thread(None);
+}
