@@ -817,15 +817,10 @@ pub fn save_synced_play_time(db: &Connection, username: &str, play_time: i64) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::store::test_connection as database;
     use kchess_contracts::types::{
         CoordinateMode, EngineLevel, PieceAnimation, PromotionMode, ReviewAuto,
     };
-
-    fn database() -> Connection {
-        let db = Connection::open_in_memory().unwrap();
-        crate::store::migrations::migrate(&db).unwrap();
-        db
-    }
 
     #[test]
     fn stored_speeds_and_perfs_read_back_unchanged() {
