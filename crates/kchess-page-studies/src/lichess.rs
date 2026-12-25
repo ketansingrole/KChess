@@ -1,7 +1,8 @@
 use kchess_contracts::calls;
 use kchess_contracts::check::{ChapterName, LichessId, PgnText, StudyId, Username};
 use kchess_contracts::types::{
-    ChapterInput, LichessStudy, RemoteStudy, Reply, Study, StudyCommandFields, StudyExport,
+    ChapterInput, LichessStudy, RemoteStudy, Reply, Study, StudyCommandFields, StudyCommandResult,
+    StudyExport,
 };
 use kchess_ui::space;
 use kchess_ui::text;
@@ -17,7 +18,7 @@ use kchess_ui::direction::h_flex;
 
 use super::{CARD_GAP, CARD_MIN, StudiesPage, summary};
 use crate::core::AppCore;
-use crate::studies::StudyHandle;
+use crate::studies::{StudyHandle, StudyLibrary};
 use crate::theme::Palette;
 use crate::widgets::time_ago;
 use crate::widgets::{self, Choice};
@@ -463,17 +464,20 @@ impl StudiesPage {
                             chapters: study.chapters,
                             modified: study.modified,
                         };
+                        let Ok(flushed) = cx.update(kchess_ui_board::analysis::save_study) else {
+                            return;
+                        };
+                        if let Some(flushed) = flushed {
+                            let _ = flushed.await;
+                        }
                         let Ok(answer) = cx.update(|_, cx| library.read(cx).command(command))
                         else {
                             return;
                         };
                         match answer.await {
                             Ok(result) => {
-                                cx.update(|_, cx| {
-                                    library.update(cx, |library, cx| {
-                                        library.apply(&result);
-                                        cx.notify();
-                                    })
+                                cx.update(|window, cx| {
+                                    apply_download(&library, &result, window, cx)
                                 })
                                 .ok();
                                 kept += 1;
@@ -792,6 +796,31 @@ fn studies_reconnect(account: &str) -> widgets::StatusBanner {
         text::studies::connect_again_to_let_kchess_read(account),
         false,
     )
+}
+
+fn apply_download(
+    library: &Entity<StudyLibrary>,
+    result: &StudyCommandResult,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let saved = result.id.as_deref().unwrap_or_default();
+    let chapters = |cx: &App| {
+        let study = library.read(cx).study(saved)?;
+        Some(study.chapters.clone())
+    };
+    let before = chapters(cx);
+    library.update(cx, |library, cx| {
+        library.apply(result);
+        cx.notify();
+    });
+    if before.is_some() && before != chapters(cx) {
+        kchess_ui_board::analysis::open(
+            kchess_ui_board::analysis::Open::StudyChanged(saved.to_string()),
+            window,
+            cx,
+        );
+    }
 }
 
 fn ask_study_permission(account: &str, window: &mut Window, cx: &mut App) {
