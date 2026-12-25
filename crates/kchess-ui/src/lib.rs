@@ -16,6 +16,7 @@ pub mod contrast;
 pub mod dates;
 pub mod dialog_size;
 pub mod direction;
+pub mod file_prompt;
 pub mod gallery;
 pub mod keys;
 pub mod locale;

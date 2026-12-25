@@ -56,17 +56,9 @@ fn title(path: &str) -> SharedString {
 
 impl BooksPage {
     fn choose_book(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let chosen = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: false,
-            prompt: Some(text::DROP_TO_OPEN.into()),
-        });
+        let chosen = kchess_ui::file_prompt::choose_file(text::DROP_TO_OPEN, window, cx);
         cx.spawn_in(window, async move |this, cx| {
-            let Ok(Ok(Some(paths))) = chosen.await else {
-                return;
-            };
-            let Some(path) = paths.into_iter().next() else {
+            let Some(path) = chosen.await else {
                 return;
             };
             this.update_in(cx, |this, window, cx| this.open_listed(path, window, cx))
@@ -76,17 +68,9 @@ impl BooksPage {
     }
 
     fn locate(&mut self, path: String, window: &mut Window, cx: &mut Context<Self>) {
-        let chosen = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: false,
-            prompt: Some(text::DROP_TO_OPEN.into()),
-        });
+        let chosen = kchess_ui::file_prompt::choose_file(text::DROP_TO_OPEN, window, cx);
         cx.spawn_in(window, async move |this, cx| {
-            let Ok(Ok(Some(paths))) = chosen.await else {
-                return;
-            };
-            let Some(found) = paths.into_iter().next() else {
+            let Some(found) = chosen.await else {
                 return;
             };
             this.update_in(cx, |this, window, cx| {
