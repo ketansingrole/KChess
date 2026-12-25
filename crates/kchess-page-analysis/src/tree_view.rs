@@ -38,7 +38,7 @@ pub(super) fn move_menu(
         move |menu: PopupMenu, _: &mut Window, _: &mut Context<PopupMenu>| {
             let judged = notes::move_glyphs().fold(menu, |menu, (nag, glyph, label)| {
                 let (page, at) = (page.clone(), at.clone());
-                let on = nags.iter().any(|known| i64::from(*known) == nag);
+                let on = nags.contains(&nag);
                 menu.item(
                     PopupMenuItem::new(format!("{glyph}  {label}"))
                         .checked(on)

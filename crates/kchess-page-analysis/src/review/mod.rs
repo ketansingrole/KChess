@@ -18,7 +18,7 @@ pub(super) use chart::eval_chart;
 use kchess_contracts::said::Said;
 pub use kchess_ui_board::analysis::{Opening, classification_look, glyph_look};
 
-fn tried_nag(judgment: Judgment) -> i64 {
+fn tried_nag(judgment: Judgment) -> u32 {
     match judgment {
         Judgment::Inaccuracy => 6,
         Judgment::Mistake => 2,
@@ -203,7 +203,7 @@ mod tests {
             (Judgment::Mistake, "?"),
             (Judgment::Blunder, "??"),
         ] {
-            let shown = move_glyph(&[tried_nag(judgment) as f64]).unwrap();
+            let shown = move_glyph(&[tried_nag(judgment)]).unwrap();
             assert_eq!(shown.glyph, glyph, "{judgment:?}");
         }
     }

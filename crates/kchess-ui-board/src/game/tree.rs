@@ -47,8 +47,7 @@ pub fn move_number(ply: u32, always: bool) -> String {
 }
 
 pub fn move_glyph(node: &TreeNode) -> Option<(String, String)> {
-    let nags: Vec<f64> = node.nags.as_ref()?.iter().map(|&nag| nag as f64).collect();
-    let glyph = analysis_tree::move_glyph(&nags)?;
+    let glyph = analysis_tree::move_glyph(node.nags.as_deref()?)?;
     Some((glyph.glyph.to_string(), kchess_ui::text::said(&glyph.label)))
 }
 
