@@ -186,10 +186,8 @@ impl StudiesPage {
         let Some(study) = library.read(cx).study(&id).cloned() else {
             return;
         };
-        if let Some(cloud) = study
-            .cloud
-            .as_ref()
-            .filter(|cloud| !copy && !cloud.account.eq_ignore_ascii_case(&account))
+        if let Some(cloud) = updated_study(&study, copy)
+            .filter(|cloud| !cloud.account.eq_ignore_ascii_case(&account))
         {
             let cloud_account = &cloud.account;
             window.push_notice(
@@ -386,6 +384,13 @@ impl StudiesPage {
     }
 }
 
+fn updated_study(study: &Study, copy: bool) -> Option<&kchess_contracts::types::StudyCloud> {
+    study
+        .cloud
+        .as_ref()
+        .filter(|cloud| !copy && !cloud.structure_changed)
+}
+
 pub(super) async fn push_to_lichess(
     core: &AppCore,
     study: &Study,
@@ -400,9 +405,8 @@ pub(super) async fn push_to_lichess(
     String,
 > {
     let pgn = document_pgn(study);
-    let linked = study.cloud.as_ref().filter(|cloud| {
-        !copy && !cloud.structure_changed && cloud.account.eq_ignore_ascii_case(account)
-    });
+    let linked =
+        updated_study(study, copy).filter(|cloud| cloud.account.eq_ignore_ascii_case(account));
     let reconnect = || text::studies::connect_again_to_allow_study_access(account);
     let (remote, synced) = if let Some(cloud) = linked {
         let remote = cloud.id.clone();

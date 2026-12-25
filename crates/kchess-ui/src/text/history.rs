@@ -8,6 +8,7 @@ labels! {
     NO_IMPORTED_GAMES = "history-no-imported-games";
     LOADING = "history-loading";
     GAMES_YOU_MARK_ON_LICHESS_ARE = "history-games-you-mark-on-lichess-are";
+    GAMES_YOU_IMPORT_ON_LICHESS_ARE = "history-games-you-import-on-lichess-are";
     ONLINE = "history-online";
     BOOKMARKS = "history-bookmarks";
     IMPORTED = "history-imported";

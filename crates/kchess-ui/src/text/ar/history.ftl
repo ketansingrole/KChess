@@ -12,6 +12,7 @@ history-connect-again-to-see-your = صِل @{ $account } مجدداً لترى {
 history-loading = يجري التحميل…
 history-on = { $none } على @{ $account }
 history-games-you-mark-on-lichess-are = تظهر هنا المباريات التي تعلّمها على Lichess.
+history-games-you-import-on-lichess-are = تظهر هنا المباريات التي تستوردها على Lichess.
 history-online = عبر الإنترنت
 history-bookmarks = الإشارات المرجعية
 history-imported = المستوردة

@@ -132,7 +132,7 @@ impl NamesDialog {
         dialog
     }
 
-    fn merge(&mut self, which: Vec<usize>, cx: &mut Context<Self>) {
+    fn merge(&mut self, which: Vec<usize>, window: &mut Window, cx: &mut Context<Self>) {
         if self.merging {
             return;
         }
@@ -150,7 +150,8 @@ impl NamesDialog {
         cx.notify();
         let core = cx.global::<AppCore>().clone();
         let database = self.database.clone();
-        cx.spawn(async move |this, cx| {
+        cx.spawn_in(window, async move |this, cx| {
+            let mut failed = None;
             for (kept, gone) in merges {
                 let merged = core
                     .request(calls::build(|| {
@@ -161,32 +162,35 @@ impl NamesDialog {
                         })
                     }))
                     .await;
-                let failed = this
-                    .update(cx, |this, cx| {
-                        let failed = match merged {
-                            Ok(_) => {
-                                this.groups
-                                    .retain(|group| group.names[group.keep].name != kept);
-                                false
-                            }
-                            Err(cause) => {
-                                this.error = Some(loading::failed("database", &cause));
-                                true
-                            }
-                        };
-                        cx.notify();
-                        failed
-                    })
-                    .unwrap_or(true);
-                if failed {
+                if let Err(cause) = merged {
+                    failed = Some(loading::failed("database", &cause));
                     break;
                 }
+                this.update(cx, |this, cx| {
+                    this.groups
+                        .retain(|group| group.names[group.keep].name != kept);
+                    cx.notify();
+                })
+                .ok();
             }
-            this.update(cx, |this, cx| {
-                this.merging = false;
+            cx.update(|window, cx| {
                 let db = cx.global::<GameDbHandle>().0.clone();
                 db.update(cx, |db, cx| db.refresh(cx));
-                cx.notify();
+                let shown = this.update(cx, |this, cx| {
+                    this.merging = false;
+                    this.error = failed.clone();
+                    cx.notify();
+                });
+                if shown.is_err()
+                    && let Some(failed) = failed
+                {
+                    kchess_ui_app::notifications::error(
+                        Some(text::database::COULD_NOT_MERGE_THE_PLAYER_NAMES.as_str()),
+                        text::said(&failed),
+                        window,
+                        cx,
+                    );
+                }
             })
             .ok();
         })
@@ -242,7 +246,9 @@ impl NamesDialog {
                     .label(text::database::MERGE)
                     .accessibility_label(text::database::merge_into(&kept))
                     .disabled(self.merging)
-                    .on_click(cx.listener(move |this, _, _, cx| this.merge(vec![index], cx))),
+                    .on_click(
+                        cx.listener(move |this, _, window, cx| this.merge(vec![index], window, cx)),
+                    ),
             )
     }
 }
@@ -312,9 +318,9 @@ impl Render for NamesDialog {
                         .label(text::database::MERGE_ALL)
                         .loading(self.merging)
                         .disabled(self.merging || all < 2)
-                        .on_click(
-                            cx.listener(move |this, _, _, cx| this.merge((0..all).collect(), cx)),
-                        )
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.merge((0..all).collect(), window, cx)
+                        }))
                         .into_any_element(),
                 ],
                 &palette,
