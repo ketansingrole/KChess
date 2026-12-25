@@ -257,9 +257,6 @@ fn event_team(rng: &mut Rng) -> Team {
         leaders: vec!["Carol".into()],
         members,
         requests: Vec::new(),
-        public_members: true,
-        arenas: Vec::new(),
-        swiss: Vec::new(),
         accepts_after: (!open).then(|| 10_000 + rng.below(120_000) as i64),
     }
 }
