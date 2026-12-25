@@ -270,7 +270,7 @@ impl WatchPage {
 
     pub(super) fn start_boards(&mut self, cx: &mut Context<Self>) {
         self.stop_boards(cx);
-        if self.games.picked.is_empty() || Self::playing_own_game(cx) {
+        if self.tab != Tab::Boards || self.games.picked.is_empty() || Self::playing_own_game(cx) {
             return;
         }
         self.games.boards_error = None;
@@ -417,8 +417,7 @@ impl WatchPage {
 
     pub(crate) fn watch_player(&mut self, name: &str, cx: &mut Context<Self>) {
         if !matches!(self.tab, Tab::Streamers | Tab::Simuls | Tab::Friends) {
-            self.tab = Tab::Friends;
-            crate::prefs::set(cx, ViewPreference::WatchTab(Some(Tab::Friends)));
+            self.turn_to(Tab::Friends, cx);
             self.refresh_presence(cx);
             self.follow_players_games(cx);
         }

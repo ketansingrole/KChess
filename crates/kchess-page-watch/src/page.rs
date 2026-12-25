@@ -234,9 +234,14 @@ impl WatchPage {
         self.choose_tab(tab, window, cx);
     }
 
-    fn turn_to(&mut self, tab: Tab, cx: &mut Context<Self>) {
+    pub(crate) fn turn_to(&mut self, tab: Tab, cx: &mut Context<Self>) {
         self.tab = tab;
         crate::prefs::set(cx, ViewPreference::WatchTab(Some(tab)));
+        if tab == Tab::Boards {
+            self.start_boards(cx);
+        } else {
+            self.stop_boards(cx);
+        }
         if tab == Tab::Broadcasts {
             self.broadcasts.want_listed_covers(cx);
         }
@@ -319,8 +324,7 @@ impl WatchPage {
 
     pub(crate) fn watch_game(&mut self, id: &str, cx: &mut Context<Self>) {
         if self.tab != Tab::Friends {
-            self.tab = Tab::Friends;
-            crate::prefs::set(cx, ViewPreference::WatchTab(Some(Tab::Friends)));
+            self.turn_to(Tab::Friends, cx);
             self.refresh_presence(cx);
             self.follow_players_games(cx);
         }
