@@ -1,1 +1,1 @@
-The Analysis board stays quick with long games and big trees of variations: stepping, adding moves and writing comments no longer slow down as the analysis grows.
+The Analysis board stays quick in a long or heavily annotated game, and keeps the move you are on and the step buttons in view.

@@ -42,4 +42,6 @@ finds a move by its id only while its row is made. A change to how a block is dr
 - `crates/kchess-page-analysis/src/move_rows.rs`: `Rows`, `Piece`, `steps`
 - `crates/kchess-page-analysis/src/moves_in_view.rs`: `MovesInView`
 - `crates/kchess-page-analysis/src/tree_view.rs`: `TreeView::sheet`
+- `crates/kchess-domain/src/trainer/questions.rs`: `has_questions`, asked on every redraw, writes no
+  paths
 - `crates/kchess-ui/src/widgets/in_view.rs`: `view_span`, `rows_in_view`
