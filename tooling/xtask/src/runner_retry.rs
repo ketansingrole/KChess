@@ -86,10 +86,10 @@ struct Run {
 }
 
 #[derive(Debug, PartialEq)]
-struct Job {
+pub(crate) struct Job {
     id: String,
-    name: String,
-    conclusion: String,
+    pub(crate) name: String,
+    pub(crate) conclusion: String,
     runner: String,
     steps: usize,
 }
@@ -151,7 +151,7 @@ fn retry(repo: &str, id: &str, attempt: &str, gh: Gh, clock: &Clock) -> Result<S
     }
 }
 
-fn attempt_jobs(repo: &str, id: &str, attempt: &str, gh: Gh) -> Result<Vec<Job>> {
+pub(crate) fn attempt_jobs(repo: &str, id: &str, attempt: &str, gh: Gh) -> Result<Vec<Job>> {
     Ok(parse_jobs(&gh(&[
         "api",
         "--paginate",
@@ -213,7 +213,7 @@ pub(crate) fn unfinished_run_will_run_again(
     Ok(unix_seconds(&began).is_some_and(|began| now + REPORT_ENDS_WITHIN - began < RUNNERS_FOR))
 }
 
-fn failed_for_more_than_a_runner(
+pub(crate) fn failed_for_more_than_a_runner(
     jobs: &[Job],
     annotated: &dyn Fn(&Job) -> Result<bool>,
 ) -> Result<Option<String>> {
