@@ -123,7 +123,7 @@ impl PlayersPage {
             .map(|rating| {
                 Choice::new(
                     rating.speed.as_str(),
-                    text::speed_text(rating.speed.label()),
+                    text::chesscom_speed_named(rating.speed).text(),
                 )
             })
             .collect();
@@ -166,7 +166,7 @@ impl PlayersPage {
                 if let Some(best) = rating.best {
                     value.push_str(&text::players::best(best));
                 }
-                (text::speed_named(rating.speed.label()), value)
+                (text::chesscom_speed_named(rating.speed), value)
             })
             .collect();
         widgets::card(palette)

@@ -230,6 +230,7 @@ speed-classical = Clásicas
 speed-correspondence = Correspondencia
 speed-puzzles = Problemas
 speed-ultrabullet = UltraBullet
+speed-daily-960 = Diarias 960
 variant-standard = Estándar
 variant-chess960 = Ajedrez960
 variant-king-of-the-hill = Rey de la colina

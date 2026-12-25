@@ -350,6 +350,24 @@ fn every_language_gives_the_english_words_that_voice_control_hears() {
 }
 
 #[test]
+fn the_daily_ratings_of_chesscom_are_translated() {
+    use kchess_contracts::types::ChesscomSpeed;
+    use_language_on_this_thread(Some(Language::English));
+    assert_eq!(chesscom_speed_named(ChesscomSpeed::Daily).text(), "Daily");
+    assert_eq!(
+        chesscom_speed_named(ChesscomSpeed::Daily960).text(),
+        "Daily 960"
+    );
+    use_language_on_this_thread(Some(Language::German));
+    assert_eq!(chesscom_speed_named(ChesscomSpeed::Daily).text(), "Täglich");
+    assert_eq!(
+        chesscom_speed_named(ChesscomSpeed::Daily960).text(),
+        "Täglich 960"
+    );
+    use_language_on_this_thread(None);
+}
+
+#[test]
 fn a_table_heading_is_the_translated_label_in_capitals() {
     use_language_on_this_thread(Some(Language::German));
     assert_eq!(history::RESULT.heading(), "ERGEBNIS");

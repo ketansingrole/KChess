@@ -138,6 +138,17 @@ pub fn speed_of(speed: kchess_domain::perf::Speed) -> Message {
     }
 }
 
+pub fn chesscom_speed_named(speed: kchess_contracts::types::ChesscomSpeed) -> Message {
+    use kchess_contracts::types::ChesscomSpeed;
+    match speed {
+        ChesscomSpeed::Bullet => SPEED_BULLET,
+        ChesscomSpeed::Blitz => SPEED_BLITZ,
+        ChesscomSpeed::Rapid => SPEED_RAPID,
+        ChesscomSpeed::Daily => database::DAILY,
+        ChesscomSpeed::Daily960 => SPEED_DAILY_960,
+    }
+}
+
 pub fn perf_named(perf: kchess_domain::perf::Perf) -> Message {
     use kchess_domain::perf::Perf;
     match perf {
