@@ -12,12 +12,14 @@ applied shows the wrong puzzle or counts a result twice.
 `PuzzleSession` is a state machine in `kchess-domain`. Each step returns a `Step` whose `Call`
 the host runs, and the host hands the settled reply back with the call's `Resume` token. The
 token carries the load generation, the session version, the attempt key and the selection; a
-reply counts only while all of them are still current. The host passes its calendar day so an
-attempt ending in the step is logged with it.
+reply counts only while the generation, attempt and selection are still current. A reset bumps
+the session version: the result of the puzzle still shown is then told under it and moves the
+rating, but stays out of the new tally. The host passes its calendar day so an attempt ending in
+the step is logged with it.
 
 ## Consequences
 Every frontend gets the same rules by holding the session. Anything that makes earlier replies
-obsolete must bump the load generation or the session version.
+obsolete must bump the load generation; what only empties the tally bumps the session version.
 
 ## Where
 - `crates/kchess-domain/src/trainer/puzzle_session.rs`: `PuzzleSession`, `Resume`, `Session::load_settled`, `Session::report_settled`
