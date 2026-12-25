@@ -391,3 +391,22 @@ fn pawn_structures_are_named_in_the_chosen_language(cx: &mut gpui_kit::TestAppCo
     use_language_on_this_thread(None);
     assert!(shown);
 }
+
+#[gpui_kit::test]
+fn a_tactic_missed_once_says_so_in_the_chosen_language(cx: &mut gpui_kit::TestAppContext) {
+    use kchess_ui::text::{Language, use_language_on_this_thread};
+    use_language_on_this_thread(Some(Language::German));
+    let (mut app, _script, window, _page, _shell) = open(cx, report());
+    let label = drawn(&mut app, window, |window, _| {
+        window
+            .try_find(("insights-tactic", 0usize))
+            .and_then(|row| row.label().map(str::to_string))
+    });
+    use_language_on_this_thread(None);
+    assert!(
+        label
+            .as_deref()
+            .is_some_and(|label| label.ends_with(": einmal")),
+        "{label:?}"
+    );
+}

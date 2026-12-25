@@ -70,7 +70,12 @@ insights-time-use = Расход времени
 insights-their-pawn-structures = Их пешечные структуры
 insights-opponents-pawn-structures = Пешечные структуры соперников
 insights-your-pawn-structures = Ваши пешечные структуры
-insights-times = Раз: { $moves }
+insights-times =
+    { $count ->
+        [1] один раз
+        [few] { $count } раза
+       *[other] { $count } раз
+    }
 insights-tactics-you-miss = Тактика, которую вы упускаете
 insights-get-the-tablebases = Скачать таблицы
 insights-endgames = Эндшпили

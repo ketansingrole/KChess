@@ -70,7 +70,11 @@ insights-time-use = समय का इस्तेमाल
 insights-their-pawn-structures = उनकी प्यादा संरचनाएँ
 insights-opponents-pawn-structures = प्रतिद्वंद्वियों की प्यादा संरचनाएँ
 insights-your-pawn-structures = आपकी प्यादा संरचनाएँ
-insights-times = { $moves } बार
+insights-times =
+    { $count ->
+        [1] एक बार
+       *[other] { $count } बार
+    }
 insights-tactics-you-miss = आपसे छूटने वाली टैक्टिक्स
 insights-get-the-tablebases = टेबलबेस लें
 insights-endgames = एंडगेम

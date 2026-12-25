@@ -70,7 +70,11 @@ insights-time-use = Gestion du temps
 insights-their-pawn-structures = Ses structures de pions
 insights-opponents-pawn-structures = Structures de pions adverses
 insights-your-pawn-structures = Vos structures de pions
-insights-times = { $moves } fois
+insights-times =
+    { $count ->
+        [1] une fois
+       *[other] { $count } fois
+    }
 insights-tactics-you-miss = Tactiques manquées
 insights-get-the-tablebases = Obtenir les tables
 insights-endgames = Finales

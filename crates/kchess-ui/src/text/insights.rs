@@ -65,7 +65,7 @@ messages! {
     fn opponent(round: impl Argument) = "insights-opponent";
     fn a_move(seconds: impl Argument) = "insights-a-move";
     fn of_time(round: impl Argument, whose: impl Argument) = "insights-of-time";
-    fn times(moves: impl Argument) = "insights-times";
+    fn times(count: Count) = "insights-times";
     fn let_go(let_go: impl Argument) = "insights-let-go";
     fn let_go_2(material: impl Argument, let_go: impl Argument) = "insights-let-go-2";
     fn best_weakest_at_least_5_games(top: impl Argument, bottom: impl Argument) = "insights-best-weakest-at-least-5-games";

@@ -59,7 +59,13 @@ insights-time-use = استخدام الوقت
 insights-their-pawn-structures = بنى بيادقهم
 insights-opponents-pawn-structures = بنى بيادق الخصوم
 insights-your-pawn-structures = بنى بيادقك
-insights-times = { $moves } مرة
+insights-times =
+    { $count ->
+        [1] مرة واحدة
+        [two] مرتان
+        [few] { $count } مرات
+       *[other] { $count } مرة
+    }
 insights-tactics-you-miss = تكتيكات تفوتك
 insights-get-the-tablebases = الحصول على قواعد النهايات
 insights-endgames = النهايات

@@ -62,7 +62,11 @@ insights-time-use = Uso do tempo
 insights-their-pawn-structures = Estruturas de peões dele
 insights-opponents-pawn-structures = Estruturas de peões dos adversários
 insights-your-pawn-structures = Suas estruturas de peões
-insights-times = { $moves } vezes
+insights-times =
+    { $count ->
+        [1] uma vez
+       *[other] { $count } vezes
+    }
 insights-tactics-you-miss = Táticas que você perde
 insights-get-the-tablebases = Obter as tablebases
 insights-endgames = Finais

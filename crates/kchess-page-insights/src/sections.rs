@@ -198,10 +198,7 @@ pub(crate) fn tactic_parts(
         .enumerate()
         .map(|(index, kind)| {
             let label = text::said(&kind.tactic.label());
-            let times = match kind.moves {
-                1 => "once".to_string(),
-                moves => text::insights::times(moves),
-            };
+            let times = text::insights::times(text::Count(kind.moves.unsigned_abs()));
             let row = widgets::result_row(
                 label.clone(),
                 Some(times.clone()),

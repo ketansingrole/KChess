@@ -59,7 +59,11 @@ insights-time-use = Zeitverbrauch
 insights-their-pawn-structures = Ihre Bauernstrukturen
 insights-opponents-pawn-structures = Bauernstrukturen der Gegner
 insights-your-pawn-structures = Deine Bauernstrukturen
-insights-times = { $moves }-mal
+insights-times =
+    { $count ->
+        [1] einmal
+       *[other] { $count }-mal
+    }
 insights-tactics-you-miss = Taktiken, die du übersiehst
 insights-get-the-tablebases = Endspieldatenbanken holen
 insights-endgames = Endspiele

@@ -67,7 +67,11 @@ insights-time-use = Time use
 insights-their-pawn-structures = Their pawn structures
 insights-opponents-pawn-structures = Opponents' pawn structures
 insights-your-pawn-structures = Your pawn structures
-insights-times = { $moves } times
+insights-times =
+    { $count ->
+        [1] once
+       *[other] { $count } times
+    }
 insights-tactics-you-miss = Tactics you miss
 insights-get-the-tablebases = Get the tablebases
 insights-endgames = Endgames
