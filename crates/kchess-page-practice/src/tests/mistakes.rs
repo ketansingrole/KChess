@@ -2,7 +2,6 @@ use kchess_contracts::calls;
 use kchess_contracts::types::{Drill, MistakeGame};
 use kchess_ui_board::testing::Opened;
 use kchess_ui_board::testing::RecordingBoard;
-use kchess_ui_nav::page::PageView as _;
 use serde_json::json;
 
 use super::{Practice, open};
@@ -54,12 +53,6 @@ fn mistakes(
     page
 }
 
-impl Practice {
-    fn mistake_actions(&mut self) -> Vec<crate::Action> {
-        self.read_with(|page, cx| page.actions(cx))
-    }
-}
-
 #[gpui_kit::test]
 fn a_due_position_is_solved_and_scheduled_again(cx: &mut gpui_kit::TestAppContext) {
     let mut page = mistakes(
@@ -75,7 +68,7 @@ fn a_due_position_is_solved_and_scheduled_again(cx: &mut gpui_kit::TestAppContex
     });
     assert_eq!(current.as_deref(), Some("g0:1"));
     assert_eq!(
-        page.mistake_actions(),
+        page.actions(),
         [
             crate::Action::Mistakes(MistakeAction::Hint),
             crate::Action::Mistakes(MistakeAction::Solution),
@@ -106,7 +99,7 @@ fn with_no_mistakes_a_game_is_offered_to_review(cx: &mut gpui_kit::TestAppContex
     let mut page = mistakes(cx, Vec::new(), Vec::new());
     assert!(page.shows("review-a-game"));
     assert!(!page.shows("practice-due"));
-    assert!(page.mistake_actions().is_empty());
+    assert!(page.actions().is_empty());
     page.click("review-a-game");
     assert_eq!(page.opened(), ["History"]);
 }
@@ -128,7 +121,7 @@ fn the_overview_lists_what_is_due_and_the_games(cx: &mut gpui_kit::TestAppContex
     let board = page.in_window(|_, cx| RecordingBoard::install(cx));
     assert!(page.enabled("practice-due"));
     assert_eq!(
-        page.mistake_actions(),
+        page.actions(),
         [
             crate::Action::Mistakes(MistakeAction::Due),
             crate::Action::Mistakes(MistakeAction::Early),

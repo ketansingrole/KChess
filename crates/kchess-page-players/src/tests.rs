@@ -347,7 +347,6 @@ fn the_title_filter_relabels_itself_when_the_language_changes(cx: &mut gpui_kit:
 
 #[gpui_kit::test]
 fn toolbar_back_returns_from_a_profile_to_the_leaderboard(cx: &mut gpui_kit::TestAppContext) {
-    use kchess_ui_nav::page::PageView as _;
     let mut players = open(cx);
     players.show(RIVAL);
     players.on_page(|page, window, cx| {
@@ -361,7 +360,6 @@ fn toolbar_back_returns_from_a_profile_to_the_leaderboard(cx: &mut gpui_kit::Tes
 
 #[gpui_kit::test]
 fn forward_restores_the_player_from_each_directory(cx: &mut gpui_kit::TestAppContext) {
-    use kchess_ui_nav::page::PageView as _;
     let mut players = open(cx);
     let round_trip = |players: &mut Players| {
         players.on_page(|page, window, cx| page.step(-1, window, cx));

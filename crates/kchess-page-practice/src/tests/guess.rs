@@ -47,18 +47,6 @@ impl Practice {
         self.click("guess-start");
     }
 
-    fn banner(&mut self) -> Option<(String, String)> {
-        self.drawn(|window, _| {
-            use gpui_kit::test::TestWindowExt as _;
-            window.try_find("status-banner").map(|banner| {
-                (
-                    banner.label().unwrap_or_default().to_string(),
-                    banner.description().unwrap_or_default().to_string(),
-                )
-            })
-        })
-    }
-
     fn score(&mut self) -> String {
         self.label("guess-score").expect("the score")
     }

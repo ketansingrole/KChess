@@ -21,7 +21,6 @@ use kchess_contracts::types::StudyCommandResult;
 use kchess_ui_board::testing::Opened;
 use kchess_ui_board::testing::RecordingBoard;
 use kchess_ui_nav::link::Link;
-use kchess_ui_nav::page::PageView as _;
 use serde_json::json;
 use std::time::Duration;
 
@@ -78,24 +77,20 @@ fn repertoire_core(script: &kchess_ui_app::scripted::Script) {
 }
 
 impl Practice {
-    fn feedback(&mut self) -> Option<(String, String)> {
-        self.drawn(|window, _| {
-            use gpui_kit::test::TestWindowExt as _;
-            window.try_find("status-banner").map(|banner| {
-                (
-                    banner.label().unwrap_or_default().to_string(),
-                    banner.description().unwrap_or_default().to_string(),
-                )
-            })
-        })
-    }
-
     fn feedback_title(&mut self) -> String {
-        self.feedback().expect("feedback").0
+        self.banner().expect("feedback").0
     }
 
-    fn actions(&mut self) -> Vec<crate::Action> {
-        self.read_with(|page, cx| page.actions(cx))
+    fn train_main_chapter(&mut self) {
+        self.in_window(|window, cx| {
+            kchess_ui_nav::link::follow(Link::TrainStudy("s1".into()), window, cx);
+            crate::prefs::set(
+                cx,
+                crate::prefs::ViewPreference::RepertoireChapter(Some(
+                    serde_json::from_value(json!("c1")).expect("a chapter"),
+                )),
+            );
+        });
     }
 }
 
@@ -182,15 +177,7 @@ fn a_study_line_is_drilled_on_the_board(cx: &mut gpui_kit::TestAppContext) {
                 )]))
             });
     });
-    page.in_window(|window, cx| {
-        kchess_ui_nav::link::follow(Link::TrainStudy("s1".into()), window, cx);
-        crate::prefs::set(
-            cx,
-            crate::prefs::ViewPreference::RepertoireChapter(Some(
-                serde_json::from_value(json!("c1")).expect("a chapter"),
-            )),
-        );
-    });
+    page.train_main_chapter();
     assert!(page.shows_label("Chapter"), "two chapters to choose from");
     assert_eq!(page.feedback_title(), "New line");
     assert_eq!(
@@ -205,7 +192,7 @@ fn a_study_line_is_drilled_on_the_board(cx: &mut gpui_kit::TestAppContext) {
     assert_eq!(page.feedback_title(), "e4 ✓");
     page.wait(REPLY);
     page.drag_square("d2", "d4", true);
-    let (title, detail) = page.feedback().expect("told");
+    let (title, detail) = page.banner().expect("told");
     assert_eq!(title, "Not in your repertoire");
     assert_eq!(detail, "Expected Nf3");
     assert_eq!(page.script.count::<calls::RecordRepertoireMiss>(), 1);
@@ -261,15 +248,7 @@ fn a_due_line_is_reviewed_first(cx: &mut gpui_kit::TestAppContext) {
         repertoire_core(script);
         script.answer::<calls::PracticeLibrary>(due_italian());
     });
-    page.in_window(|window, cx| {
-        kchess_ui_nav::link::follow(Link::TrainStudy("s1".into()), window, cx);
-        crate::prefs::set(
-            cx,
-            crate::prefs::ViewPreference::RepertoireChapter(Some(
-                serde_json::from_value(json!("c1")).expect("a chapter"),
-            )),
-        );
-    });
+    page.train_main_chapter();
     assert_eq!(page.label("repertoire-due").as_deref(), Some("1 line due"));
     assert_eq!(page.feedback_title(), "Line due for review");
     assert!(
@@ -359,17 +338,8 @@ fn played(
 #[gpui_kit::test]
 fn a_repertoire_is_checked_against_databases_and_games(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open_with(cx, Tab::Openings, &italian(), repertoire_core);
-    let board = page.in_window(|window, cx| {
-        let board = RecordingBoard::install(cx);
-        kchess_ui_nav::link::follow(Link::TrainStudy("s1".into()), window, cx);
-        crate::prefs::set(
-            cx,
-            crate::prefs::ViewPreference::RepertoireChapter(Some(
-                serde_json::from_value(json!("c1")).expect("a chapter"),
-            )),
-        );
-        board
-    });
+    let board = page.in_window(|_, cx| RecordingBoard::install(cx));
+    page.train_main_chapter();
     list(
         &mut page,
         vec![
@@ -465,15 +435,7 @@ fn a_repertoire_is_checked_against_databases_and_games(cx: &mut gpui_kit::TestAp
 #[gpui_kit::test]
 fn a_repertoire_is_checked_against_players_at_a_rating(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open_with(cx, Tab::Openings, &italian(), repertoire_core);
-    page.in_window(|window, cx| {
-        kchess_ui_nav::link::follow(Link::TrainStudy("s1".into()), window, cx);
-        crate::prefs::set(
-            cx,
-            crate::prefs::ViewPreference::RepertoireChapter(Some(
-                serde_json::from_value(json!("c1")).expect("a chapter"),
-            )),
-        );
-    });
+    page.train_main_chapter();
     page.script.on::<calls::PositionLookup>(|call| {
         let first = call.fen.as_str().starts_with("rnbqkbnr/pppppppp/8/8/4P3/");
         let moves = if first {
