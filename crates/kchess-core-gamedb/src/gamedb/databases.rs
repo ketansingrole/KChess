@@ -118,31 +118,14 @@ impl GameDbService {
     ) -> Result<GameDbImported> {
         let path = PathBuf::from(path);
         let id = match &into {
-            Some(id) => own::refuse(
-                id,
-                kchess_contracts::said::YOUR_GAMES_HOLDS_ONLY_YOUR_OWN_GAMES,
-            )
-            .and_then(|()| {
-                if self.inner.file(id).is_file() {
-                    Ok(id.clone())
-                } else {
-                    Err(CoreError::new(
-                        kchess_contracts::said::THAT_DATABASE_IS_NOT_ON_THIS_COMPUTER,
-                    ))
-                }
-            }),
+            Some(id) => self.inner.accepts_games(id).map(|_| id.clone()),
             None => Ok(new_id(name.as_deref().unwrap_or(&file_stem(&path)))),
         };
         let id = self.inner.logged("import", id)?;
         let target_id = id.clone();
         self.write_run("import", &id, |running| async move {
             let id = target_id;
-            std::fs::create_dir_all(&self.inner.dir).map_err(|e| {
-                CoreError::caused_by(
-                    kchess_contracts::said::COULD_NOT_CREATE_THE_DATABASES_FOLDER,
-                    e,
-                )
-            })?;
+            self.inner.make_dir()?;
             let target = match into {
                 Some(_) => import::Target::Existing {
                     file: self.inner.file(&id),

@@ -225,12 +225,7 @@ impl GameDbService {
             HashSet::new()
         };
         let month = month_to_bring(&months, &held, request.month.as_deref(), &name)?;
-        std::fs::create_dir_all(&inner.dir).map_err(|e| {
-            CoreError::caused_by(
-                kchess_contracts::said::COULD_NOT_CREATE_THE_DATABASES_FOLDER,
-                e,
-            )
-        })?;
+        inner.make_dir()?;
         reporter.month = Some(month.month.clone());
         let url = format!("{archive}{}", month.file);
         let limits = download::Limits {

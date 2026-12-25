@@ -1,12 +1,11 @@
 use std::io::{Read, Write};
 
 use rusqlite::{Connection, OptionalExtension as _};
-use shakmaty::variant::VariantPosition;
 
 use super::buckets::{Buckets, Table};
+use super::prepare::Passed;
 use crate::store::sql::Sql as _;
 use kchess_contracts::error::{CoreError, Result};
-use kchess_domain::gamedb;
 
 pub(crate) const CAPACITY: usize = 8 << 20;
 const BUILD_CAPACITY: usize = 16 << 20;
@@ -20,27 +19,6 @@ fn io(error: std::io::Error) -> CoreError {
 
 fn entry(key: u32, game: u32) -> u64 {
     u64::from(key) << 32 | u64::from(game)
-}
-
-pub(crate) fn structures(
-    start: &VariantPosition,
-    code: &[u8],
-    depth: usize,
-    mut each: impl FnMut(u32),
-) -> bool {
-    let mut last = None;
-    let mut ply = 0;
-    gamedb::walk_line(start, code, |pos, _| {
-        if ply >= depth {
-            let key = gamedb::structure_key(pos);
-            if last != Some(key) {
-                last = Some(key);
-                each(key);
-            }
-        }
-        ply += 1;
-        true
-    })
 }
 
 pub(crate) struct DeepBuilder {
@@ -134,30 +112,26 @@ pub(crate) fn ensure(db: &Connection, path: &std::path::Path) -> Result<()> {
     if built(db)? {
         return Ok(());
     }
-    let depth: i64 = db
+    let depth = db
         .query_row("SELECT index_depth FROM meta WHERE id = 1", [], |row| {
-            row.get(0)
+            row.get::<_, u32>(0)
         })
         .optional()
         .sql()?
         .unwrap_or(0);
-    let depth = usize::try_from(depth).unwrap_or(0);
     let parent = path.parent().unwrap_or_else(|| std::path::Path::new("."));
     let mut builder = DeepBuilder::new(parent, BUILD_CAPACITY)?;
     super::replayed::each(
         db,
         "g.result IS NOT NULL",
         |game| {
-            let mut found = Vec::new();
-            if let Some(start) = gamedb::start_of(game.fen.as_deref()) {
-                structures(&start, &game.moves, depth, |key| found.push((key, game.id)));
-            }
-            found
+            let passed = Passed::of(game.outcome, game.fen.as_deref(), &game.moves, depth);
+            (game.id, passed.structures)
         },
-        |found| {
-            found
+        |(id, structures)| {
+            structures
                 .into_iter()
-                .try_for_each(|(key, id)| builder.add(key, id))
+                .try_for_each(|key| builder.add(key, id))
         },
     )?;
     crate::store::sql::transaction(db, || {

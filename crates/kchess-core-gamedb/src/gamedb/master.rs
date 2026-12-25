@@ -242,12 +242,7 @@ impl GameDbService {
         } else {
             HashSet::new()
         };
-        std::fs::create_dir_all(&inner.dir).map_err(|e| {
-            CoreError::caused_by(
-                kchess_contracts::said::COULD_NOT_CREATE_THE_DATABASES_FOLDER,
-                e,
-            )
-        })?;
+        inner.make_dir()?;
         let mut total = import::Count::default();
         for month in months.into_iter().filter(|m| !held.contains(&m.file)) {
             let partial = Partial(

@@ -200,12 +200,7 @@ impl GameDbService {
         Fut: Future<Output = Result<Sink>>,
     {
         let inner = &self.inner;
-        std::fs::create_dir_all(&inner.dir).map_err(|e| {
-            CoreError::caused_by(
-                kchess_contracts::said::COULD_NOT_CREATE_THE_DATABASES_FOLDER,
-                e,
-            )
-        })?;
+        inner.make_dir()?;
         let partial = Partial(inner.dir.join(format!("{id}.pgn.partial")));
         let file = File::create(&partial.0).map_err(Sink::saved)?;
         let mut reporter = Reporter::new(&inner.host, id, cancel);
