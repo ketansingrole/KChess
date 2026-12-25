@@ -294,11 +294,13 @@ pub(super) async fn run_job(
     } else {
         vec![(QUICK_DEPTH, QUICK_MS), (FULL_DEPTH, FULL_MS)]
     };
+    let mut unpublished = true;
     for (depth, ms) in passes {
         let mut since_save = 0usize;
         for index in 0..total {
             let known = review.evals[index].clone();
             if let Some(settled) = settled(job, &judged, index) {
+                unpublished |= known.as_ref() != Some(&settled);
                 review.evals[index] = Some(settled);
             } else if !has_score(known.as_ref())
                 || known.as_ref().and_then(|known| known.depth).unwrap_or(0.0) < f64::from(depth)
@@ -314,6 +316,7 @@ pub(super) async fn run_job(
                 }
                 let score = search(s, &target, job, index, depth, ms).await?;
                 if has_score(Some(&score)) {
+                    unpublished |= known.as_ref() != Some(&score);
                     review.evals[index] = Some(score);
                 }
                 since_save += 1;
@@ -327,8 +330,9 @@ pub(super) async fn run_job(
             });
             send_status(s);
             reported(job, index + 1, total);
-            if depth == QUICK_DEPTH || since_save >= SAVE_EVERY {
+            if unpublished && (depth == QUICK_DEPTH || since_save >= SAVE_EVERY) {
                 publish(s, job, review.clone()).await?;
+                unpublished = false;
                 since_save = 0;
             }
         }
