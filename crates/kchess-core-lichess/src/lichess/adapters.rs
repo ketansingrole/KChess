@@ -398,6 +398,27 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_login_a_logout_overtook_saves_neither_token_nor_account() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let database = Arc::new(Database::new(
+            Config::new(dir.path().to_path_buf()),
+            TestHost::quiet(),
+        ));
+        let store = DbLichessStore::new(Arc::clone(&database));
+        let refused = store
+            .save_login("Alice", "ciphertext", &|| false)
+            .await
+            .expect_err("logged out");
+        assert_eq!(refused.message, "Login was cancelled by logout.");
+        assert!(store.accounts().await.expect("accounts").is_empty());
+        let token = database
+            .read(|ctx| games::token_ciphertext(ctx.db, "Alice"))
+            .expect("read");
+        assert_eq!(token, None);
+        database.close_async().await;
+    }
+
+    #[tokio::test]
     async fn a_cache_write_queued_before_logout_does_not_restore_the_account_cache() {
         use crate::lichess::accounts::LichessStore;
         use std::sync::atomic::{AtomicBool, Ordering};

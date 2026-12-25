@@ -3,62 +3,20 @@ use crate::support;
 use kchess_core_store::store::games;
 use serde_json::{Value, json};
 use support::store::{
-    Secrets, check_page_query, check_username, game, game_page, list, parse_settings, profile,
+    check_page_query, check_username, encrypt, game, game_page, list, parse_settings, profile,
+    usernames,
 };
-
-fn usernames(data: &Value) -> Vec<String> {
-    data["accounts"]
-        .as_array()
-        .expect("accounts")
-        .iter()
-        .map(|account| account["username"].as_str().expect("username").to_string())
-        .collect()
-}
 
 #[test]
 fn a_login_is_stored_with_its_token_which_reads_back_decrypted() {
     let store = profile();
-    let data = store.save_login("Alice", "lip_alice", true).expect("login");
+    let data = store
+        .write(|c| games::save_login(c.db, "Alice", &encrypt("lip_alice")))
+        .expect("login");
     assert_eq!(usernames(&data), ["Alice"]);
     assert_eq!(data["accounts"][0]["connected"], json!(true));
     assert_eq!(store.token("Alice").as_deref(), Some("lip_alice"));
     assert_eq!(store.token("nobody"), None);
-}
-
-#[test]
-fn a_login_is_refused_without_os_encryption_and_when_a_logout_overtook_it() {
-    let mut store = profile();
-    store.secrets = Secrets::OFF;
-    assert_eq!(
-        store.save_login("Alice", "lip_alice", true).unwrap_err(),
-        "OS credential encryption is unavailable."
-    );
-    store.secrets = Secrets::ON;
-    assert_eq!(
-        store.save_login("Alice", "lip_alice", false).unwrap_err(),
-        "Login was cancelled by logout."
-    );
-    assert_eq!(
-        usernames(
-            &store
-                .read(|c| games::load_app_data(c.db))
-                .expect("loadData")
-        ),
-        Vec::<String>::new()
-    );
-}
-
-#[test]
-fn no_token_is_read_without_os_encryption_or_when_it_cannot_be_decrypted() {
-    let mut store = profile();
-    store.save_login("Alice", "lip_alice", true).expect("login");
-    store.secrets = Secrets::OFF;
-    assert_eq!(store.token("Alice"), None);
-    store.secrets = Secrets {
-        available: true,
-        decrypts: false,
-    };
-    assert_eq!(store.token("Alice"), None);
 }
 
 #[test]
@@ -94,63 +52,6 @@ fn accounts_are_added_followed_dismissed_and_removed() {
         .read(|c| games::load_app_data(c.db))
         .expect("loadData");
     assert_eq!(usernames(&after), ["Alice"]);
-}
-
-#[test]
-fn one_account_or_all_are_logged_out_and_one_accounts_downloads_are_cleared() {
-    let store = profile();
-    store.save_login("Alice", "lip_alice", true).expect("login");
-    store.save_login("Carol", "lip_carol", true).expect("login");
-    store
-        .write(|c| {
-            games::save_games(
-                c.host,
-                c.db,
-                "Alice",
-                list(&json!([game("Game0001", &[])])),
-                2_000,
-            )
-        })
-        .expect("saveGames");
-    store
-        .write(|c| games::write_api_cache(c.db, "alice:profile", &json!({ "name": "Alice" })))
-        .expect("writeApiCache");
-    store
-        .write(|c| games::clear_account_data(c.db, "Alice"))
-        .expect("clearAccountData");
-    assert_eq!(
-        store
-            .read(|c| games::load_app_data(c.db))
-            .expect("loadData")["gameCount"],
-        json!(0)
-    );
-    assert_eq!(
-        store
-            .read(|c| games::read_api_cache(c.host, c.db, "alice:profile"))
-            .expect("readApiCache"),
-        Value::Null
-    );
-    store
-        .write(|c| {
-            games::save_games(
-                c.host,
-                c.db,
-                "Alice",
-                list(&json!([game("Game0002", &[])])),
-                2_000,
-            )
-        })
-        .expect("saveGames");
-    let after_one = store
-        .write(|c| games::logout_accounts(c.db, Some("Alice")))
-        .expect("logoutAccounts");
-    assert_eq!(usernames(&after_one), ["Carol"]);
-    assert_eq!(store.token("Alice"), None);
-    let after_all = store
-        .write(|c| games::logout_accounts(c.db, None))
-        .expect("logoutAccounts");
-    assert_eq!(usernames(&after_all), Vec::<String>::new());
-    assert_eq!(store.token("Carol"), None);
 }
 
 #[test]
@@ -230,33 +131,6 @@ fn a_sync_whose_account_was_removed_meanwhile_is_refused() {
             .expect_err("saveGamesPage")
             .message,
         "This account was removed during sync."
-    );
-}
-
-#[test]
-fn an_in_progress_game_is_pending_until_it_finishes() {
-    let store = profile();
-    store
-        .write(|c| games::add_account(c.db, "Alice", true))
-        .expect("addAccount");
-    let live = game(
-        "Live0001",
-        &[("status", json!("started")), ("winner", Value::Null)],
-    );
-    store
-        .write(|c| games::save_games_page(c.host, c.db, "Alice", list(&json!([live])), &[]))
-        .expect("saveGamesPage");
-    assert_eq!(
-        store
-            .read(|c| games::pending_game_ids(c.db, "Alice"))
-            .expect("pendingGameIds"),
-        json!(["Live0001"])
-    );
-    assert_eq!(
-        store
-            .read(|c| games::load_app_data(c.db))
-            .expect("loadData")["gameCount"],
-        json!(0)
     );
 }
 

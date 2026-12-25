@@ -17,19 +17,6 @@ fn save_games(store: &Store, games: Vec<Value>) {
         .expect("saveGames");
 }
 
-fn insights(store: &Store) -> Value {
-    store
-        .read(|c| {
-            insights::insights(
-                c.host,
-                c.db,
-                &insights_query(&json!({ "account": "Alice" })),
-                kchess_core_base::time::now_ms() as f64,
-            )
-        })
-        .expect("insights")
-}
-
 #[test]
 fn variant_games_are_counted_apart_from_standard_chess() {
     let store = fresh();
@@ -43,31 +30,21 @@ fn variant_games_are_counted_apart_from_standard_chess() {
             game("Nine600002", &[("perf", json!("chess960"))]),
         ],
     );
-    let standard = insights(&store);
-    assert_eq!(standard["total"], json!(2));
-    assert_eq!(standard["record"]["loss"], json!(1));
+    let standard = report(&store, json!({ "account": "Alice" }));
+    assert_eq!(standard.total, 2);
+    assert_eq!(standard.record.loss, 1);
     assert_eq!(
-        standard["variants"],
+        json!(standard.variants),
         json!(["chess960", "crazyhouse"]),
         "in KChess's order, not the order played"
     );
 
-    let only = |variant: &str| {
-        store
-            .read(|c| {
-                insights::insights(
-                    c.host,
-                    c.db,
-                    &insights_query(&json!({ "account": "Alice", "variant": variant })),
-                    kchess_core_base::time::now_ms() as f64,
-                )
-            })
-            .expect("insights")
-    };
-    assert_eq!(only("chess960")["total"], json!(2));
-    assert_eq!(only("crazyhouse")["total"], json!(1));
-    assert_eq!(only("standard")["total"], json!(2));
-    assert_eq!(only("atomic")["total"], json!(0));
+    let only =
+        |variant: &str| report(&store, json!({ "account": "Alice", "variant": variant })).total;
+    assert_eq!(only("chess960"), 2);
+    assert_eq!(only("crazyhouse"), 1);
+    assert_eq!(only("standard"), 2);
+    assert_eq!(only("atomic"), 0);
 }
 
 const NOW: f64 = 1_800_000_000_000.0;
@@ -242,6 +219,24 @@ fn moves_that_took_no_time_have_no_share_of_it() {
     }
 }
 
+fn set_up(id: &str, fen: &str, color: &str, winner: Value, moves: &str, day: f64) -> Value {
+    game(
+        id,
+        &[
+            ("createdAt", json!(NOW - day * DAY)),
+            ("color", json!(color)),
+            ("winner", winner),
+            ("moves", json!(moves)),
+            (
+                "pgn",
+                json!(format!(
+                    "[Event \"Casual\"]\n[SetUp \"1\"]\n[FEN \"{fen}\"]\n\n{moves} *\n"
+                )),
+            ),
+        ],
+    )
+}
+
 #[test]
 fn endgames_count_the_won_and_drawn_positions_by_their_pieces() {
     use shakmaty::Chess;
@@ -250,24 +245,6 @@ fn endgames_count_the_won_and_drawn_positions_by_their_pieces() {
     const WON: &str = "8/8/8/8/8/8/1k6/R3K3 w - - 0 1";
     const DRAWN: &str = "8/8/8/8/8/8/kR6/4K3 b - - 0 1";
     let store = fresh();
-    let set_up = |id: &str, fen: &str, color: &str, winner: Value, moves: &str, day: f64| {
-        game(
-            id,
-            &[
-                ("createdAt", json!(NOW - day * DAY)),
-                ("color", json!(color)),
-                ("winner", winner),
-                ("status", json!("draw")),
-                ("moves", json!(moves)),
-                (
-                    "pgn",
-                    json!(format!(
-                        "[Event \"Casual\"]\n[SetUp \"1\"]\n[FEN \"{fen}\"]\n\n{moves} *\n"
-                    )),
-                ),
-            ],
-        )
-    };
     save_games(
         &store,
         vec![
@@ -332,23 +309,6 @@ fn structures_count_the_games_each_side_kept_one() {
     const TRADED: &str = "r1bq1rk1/pp2bppp/2n2n2/4p3/3P4/2NB1N2/PP3PPP/R1BQ1RK1 w - - 0 1";
     const ISOLATED_960: &str = "r1bq1rk1/pp2bppp/2n1pn2/8/3P4/2NB1N2/PP3PPP/1RBQ1K1R w KQ - 0 1";
     let store = fresh();
-    let set_up = |id: &str, fen: &str, color: &str, winner: Value, moves: &str, day: f64| {
-        game(
-            id,
-            &[
-                ("createdAt", json!(NOW - day * DAY)),
-                ("color", json!(color)),
-                ("winner", winner),
-                ("moves", json!(moves)),
-                (
-                    "pgn",
-                    json!(format!(
-                        "[Event \"Casual\"]\n[SetUp \"1\"]\n[FEN \"{fen}\"]\n\n{moves} *\n"
-                    )),
-                ),
-            ],
-        )
-    };
     save_games(
         &store,
         vec![

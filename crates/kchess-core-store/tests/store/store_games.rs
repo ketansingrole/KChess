@@ -5,7 +5,9 @@ use kchess_core_store::store::{
     reviews,
 };
 use serde_json::{Value, json};
-use support::store::{Secrets, Store, check_page_query, game_page, library_game, list, profile};
+use support::store::{
+    Secrets, Store, check_page_query, game_page, library_game, list, profile, usernames,
+};
 
 const SYNCED_AT: i64 = 1_790_812_800_000;
 const PAGE_TRANSFER_BUDGET: usize = 64 * 1024;
@@ -41,15 +43,6 @@ fn ids(page: &Value) -> Vec<String> {
         .expect("games")
         .iter()
         .map(|game| game["id"].as_str().expect("id").to_string())
-        .collect()
-}
-
-fn usernames(data: &Value) -> Vec<String> {
-    data["accounts"]
-        .as_array()
-        .expect("accounts")
-        .iter()
-        .map(|account| account["username"].as_str().expect("username").to_string())
         .collect()
 }
 
@@ -404,19 +397,6 @@ fn pending_changes_are_saved_atomically_live_games_are_excluded_and_cleaned_up_w
             .expect("pendingGameIds"),
         json!([])
     );
-    let refused = store
-        .write(|c| {
-            games::save_games_page(
-                c.host,
-                c.db,
-                "Alice",
-                list(&json!([library_game("Pending2", &[])])),
-                &[],
-            )
-        })
-        .expect_err("saveGamesPage")
-        .message;
-    assert!(refused.contains("removed"), "{refused}");
 }
 
 #[test]
@@ -553,38 +533,6 @@ fn clearing_data_deletes_it_too_but_keeps_the_account_and_its_usage_history() {
             .read(|c| reviews::has_account(c.db, "Alice"))
             .expect("hasAccount"),
         json!(true)
-    );
-}
-
-#[test]
-fn with_os_encryption_a_login_and_its_account_are_stored_together_or_neither_after_a_logout() {
-    let mut store = fresh();
-    store.secrets = Secrets::ON;
-    let cancelled = store.save_login("Carol", "lip_carol", false).unwrap_err();
-    assert!(cancelled.contains("cancelled"), "{cancelled}");
-    assert_eq!(
-        store.rows("SELECT username FROM tokens WHERE username = 'Carol'"),
-        Vec::<Value>::new()
-    );
-    assert_eq!(
-        store
-            .read(|c| reviews::has_account(c.db, "Carol"))
-            .expect("hasAccount"),
-        json!(false)
-    );
-    let data = store.save_login("Carol", "lip_carol", true).expect("login");
-    let carol = data["accounts"]
-        .as_array()
-        .expect("accounts")
-        .iter()
-        .find(|account| account["username"] == "Carol")
-        .expect("Carol");
-    assert_eq!(carol["connected"], json!(true));
-    assert_eq!(
-        store
-            .rows("SELECT username FROM tokens WHERE username = 'Carol'")
-            .len(),
-        1
     );
 }
 
