@@ -23,7 +23,7 @@ use kchess_domain::rules;
 
 const TOP_GAMES: usize = 8;
 const BATCH: usize = 1024;
-const BROAD_SHARE: f64 = 0.05;
+pub(super) const BROAD_SHARE: f64 = 0.05;
 const STRETCHES_PER_CORE: i64 = 4;
 const REPLAYED: &str = "g.id, g.fen, g.moves, g.result, g.rating, g.date_key";
 const STOPPED: kchess_contracts::said::Said = kchess_contracts::said::THE_LOOKUP_STOPPED;
@@ -366,19 +366,11 @@ impl Filters {
                 narrow.push(format!("low_elo >= ?{n}"));
             }
         }
-        let indexed: bool = db
-            .query_row(
-                "SELECT EXISTS (SELECT 1 FROM sqlite_master
-                 WHERE type = 'index' AND name = 'games_replay')",
-                [],
-                |row| row.get(0),
-            )
-            .sql()?;
         Ok(Filters {
             narrow: (!narrow.is_empty()).then(|| narrow.join(" AND ")),
             kept: kept.join(" AND "),
             args,
-            from: match (indexed, broad) {
+            from: match (schema::replay_indexed(db)?, broad) {
                 (true, _) => "INDEXED BY games_replay",
                 (false, true) => "NOT INDEXED",
                 (false, false) => "",
