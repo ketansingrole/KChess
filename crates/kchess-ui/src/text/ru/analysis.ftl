@@ -129,10 +129,6 @@ analysis-could-not-open-the-game-2 = Не удалось открыть парт
 analysis-that-game-could-not-be-read = Не удалось прочитать партию
 analysis-event = Турнир
 
-## Moves
-
-
-
 ## Notes
 
 analysis-the-starting-position = начальная позиция

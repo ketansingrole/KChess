@@ -62,7 +62,6 @@ computer-new-game-against-stockfish = Stockfish के खिलाफ़ नय
 ## Record
 
 computer-the-saved-game-could-not-be = सहेजा गेम पढ़ा नहीं जा सका: { $cause }
-computer-the-game-could-not-be-kept = गेम “आपके गेम” में नहीं रखा जा सका: { $cause }
 computer-as = { $player } के रूप में { $level }
 computer-stockfish-3 = Stockfish ({ $level })
 

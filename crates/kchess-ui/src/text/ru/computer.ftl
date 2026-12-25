@@ -60,7 +60,6 @@ computer-new-game-against-stockfish = Новая партия против Stock
 ## Record
 
 computer-the-saved-game-could-not-be = Не удалось прочитать сохранённую партию: { $cause }
-computer-the-game-could-not-be-kept = Не удалось сохранить партию в «Ваших партиях»: { $cause }
 computer-as = { $level } за { $player }
 computer-stockfish-3 = Stockfish ({ $level })
 

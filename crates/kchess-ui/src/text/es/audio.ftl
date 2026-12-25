@@ -1,9 +1,6 @@
 # Español (es). Borrador automático pendiente de revisión por hablantes nativos.
 # Spanish, machine-drafted: a draft awaiting native review.
 
-## Microphone
-
-
 ## Playing
 
 audio-windows-media-controls-refused-kchesss-playing = Los controles multimedia de Windows rechazaron el estado de reproducción de KChess

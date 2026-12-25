@@ -190,8 +190,6 @@ messages! {
     fn time_a_puzzle(time: impl Argument) = "puzzles-time-a-puzzle";
     fn faster_than_round(round: impl Argument, time: impl Argument) = "puzzles-faster-than-round";
     fn more_solved(count: Count) = "puzzles-more-solved";
-    fn moves(found: impl Argument, total: impl Argument, new: impl Argument) = "puzzles-moves";
-    fn wrong(wrong: impl Argument) = "puzzles-wrong";
     fn yesterday(time: impl Argument) = "puzzles-yesterday";
     fn solved_moves(hinted: impl Argument, moves_found: impl Argument, moves_tried: impl Argument) = "puzzles-solved-moves";
     fn solved_partial(solved_share: impl Argument, partial: impl Argument) = "puzzles-solved-partial";
@@ -201,7 +199,6 @@ messages! {
     fn no_puzzles_yet(label: impl Argument) = "puzzles-no-puzzles-yet";
     fn find_the_best_move_for(color: impl Argument) = "puzzles-find-the-best-move-for";
     fn train(name: impl Argument) = "puzzles-train";
-    fn puzzles(puzzles: impl Argument, running: impl Argument) = "puzzles-puzzles";
     fn best_2(best: impl Argument) = "puzzles-best-2";
     fn your_recent_runs(mode: impl Argument) = "puzzles-your-recent-runs";
     fn puzzle_rating(index: impl Argument, rating: impl Argument) = "puzzles-puzzle-rating";

@@ -129,10 +129,6 @@ analysis-could-not-open-the-game-2 = गेम नहीं खुल सका
 analysis-that-game-could-not-be-read = वह गेम पढ़ा नहीं जा सका
 analysis-event = इवेंट
 
-## Moves
-
-
-
 ## Notes
 
 analysis-the-starting-position = शुरुआती स्थिति

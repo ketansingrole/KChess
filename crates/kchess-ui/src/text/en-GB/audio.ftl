@@ -1,6 +1,3 @@
-## Microphone
-
-
 ## Playing
 
 audio-windows-media-controls-refused-kchesss-playing = Windows' media controls refused KChess's playing state

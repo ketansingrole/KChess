@@ -110,7 +110,6 @@ practice-you-guess = You guess
 practice-open-file = Open file…
 practice-played = Played { $played }
 practice-your-is-better = Your { $san } is better: { $verdict } · { $points }
-practice-your = { $format }Your { $san }: { $grade } · { $points }
 practice-not-the-move-played = Not the move played
 practice-say-e-four-or-knight-f = Say “E four” or “Knight F three”
 practice-no-moves-yet = No moves yet
@@ -155,8 +154,6 @@ practice-shortest-paths = shortest paths
 practice-so-far = { $jumps } so far
 practice-skip = Skip
 practice-shortest-paths-reached = { $optimal } shortest paths · { $reached } reached
-practice-best-so-far-2 = Best so far: { $optimal }
-practice-best-2 = Best ({ $level }, { $length }): { $best }
 
 ## Lesson
 
@@ -321,7 +318,6 @@ practice-too-few-of-games-as = { $whose ->
        *[other] Too few of { $whose }'s games as { $side }
     }
 practice-could-not-make-the-repertoire = Could not make the repertoire
-practice-as-2 = { $name } as { $side }
 practice-your-games-as = Your games as { $side }
 practice-saved-to-studies = Saved to Studies
 practice-could-not-save-the-study = Could not save the study

@@ -51,7 +51,6 @@ computer-stockfish-strength = قوة Stockfish
 computer-start-game = بدء المباراة
 computer-new-game-against-stockfish = مباراة جديدة ضد Stockfish
 computer-the-saved-game-could-not-be = تعذّرت قراءة المباراة المحفوظة: { $cause }
-computer-the-game-could-not-be-kept = تعذّر الاحتفاظ بالمباراة في مبارياتك: { $cause }
 computer-as = { $level } بـ{ $player }
 computer-stockfish-3 = Stockfish ({ $level })
 computer-moved = لعب { $opponent_name }

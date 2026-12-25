@@ -1,9 +1,6 @@
 # Français (fr). Ébauche traduite par machine, en attente de relecture par des locuteurs natifs.
 # French, machine-drafted: a draft awaiting native review.
 
-## Microphone
-
-
 ## Playing
 
 audio-windows-media-controls-refused-kchesss-playing = Les commandes multimédias de Windows ont refusé l’état de lecture de KChess

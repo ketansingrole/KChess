@@ -203,7 +203,7 @@ impl KnightPaths {
 
     fn best_line(&self, length: u32, cx: &App) -> String {
         let best = self.run.best(&self.record_variant(cx));
-        text::practice::best_2(
+        text::practice::best(
             LEVELS[self.level].1,
             run::length_label(length),
             best.map_or_else(|| "—".to_string(), |best| best.to_string()),
@@ -571,7 +571,7 @@ impl KnightPaths {
                         text::practice::NEW_PERSONAL_BEST.to_string()
                     } else {
                         let best = self.run.best_of_saved();
-                        text::practice::best_so_far_2(&best.unwrap_or(f64::from(self.optimal)))
+                        text::practice::best_so_far(&best.unwrap_or(f64::from(self.optimal)))
                     }
                     .into(),
                 ),

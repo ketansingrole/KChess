@@ -86,7 +86,6 @@ players-online-status = ऑनलाइन स्थिति
 players-your-record = आपका रिकॉर्ड
 players-lichess-isnt-sending-this-players-rating = Lichess अभी इस खिलाड़ी का रेटिंग इतिहास नहीं भेज रहा
 players-all-players = सभी खिलाड़ी
-players-titled = ख़िताबधारी ({ $titled })
 players-message-3 = { $username } को संदेश
 players-titled-2 = ख़िताबधारी ({ $titled })
 

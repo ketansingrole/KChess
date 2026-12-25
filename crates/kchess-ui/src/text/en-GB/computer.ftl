@@ -59,7 +59,6 @@ computer-new-game-against-stockfish = New game against Stockfish
 ## Record
 
 computer-the-saved-game-could-not-be = The saved game could not be read: { $cause }
-computer-the-game-could-not-be-kept = The game could not be kept in Your games: { $cause }
 computer-as = { $level } as { $player }
 computer-stockfish-3 = Stockfish ({ $level })
 

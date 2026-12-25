@@ -17,7 +17,6 @@ data-copy-anyway = Copier quand même
 ## Event rows
 
 data-starts = commence { $time }
-data-players = { $name }, { $clock } { $rated }, { $as_f64 } joueurs, { $state }{ $playable }
 data-rated = Classé
 data-casual = Amical
 
@@ -76,7 +75,6 @@ data-speed = Cadence
 data-period = Période
 data-no-rating-points = Aucun point de classement
 data-try-another-mode-or-date-range = Essayez un autre mode ou une autre période
-data-now = { $now } actuel ·
 data-over-range = sur la période
 
 ## Room

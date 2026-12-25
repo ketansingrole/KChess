@@ -93,7 +93,6 @@ practice-you-guess = Du rätst
 practice-open-file = Datei öffnen…
 practice-played = { $played } gespielt
 practice-your-is-better = Dein { $san } ist besser: { $verdict } · { $points }
-practice-your = { $format }Dein { $san }: { $grade } · { $points }
 practice-not-the-move-played = Nicht der gespielte Zug
 practice-say-e-four-or-knight-f = Sag „E four“ oder „Knight F three“
 practice-no-moves-yet = Noch keine Züge
@@ -129,8 +128,6 @@ practice-shortest-paths = kürzeste Wege
 practice-so-far = bisher { $jumps }
 practice-skip = Überspringen
 practice-shortest-paths-reached = { $optimal } kürzeste Wege · { $reached } erreicht
-practice-best-so-far-2 = Bisher bestes: { $optimal }
-practice-best-2 = Bestwert ({ $level }, { $length }): { $best }
 practice-well-done = Gut gemacht
 practice-every-square-reached = Jedes Feld erreicht
 practice-checkmate = Schachmatt
@@ -268,7 +265,6 @@ practice-too-few-of-games-as = { $whose ->
        *[other] Zu wenige Partien von { $whose } mit { $side }
     }
 practice-could-not-make-the-repertoire = Das Repertoire konnte nicht erstellt werden
-practice-as-2 = { $name } als { $side }
 practice-your-games-as = Deine Partien als { $side }
 practice-saved-to-studies = In Studien gespeichert
 practice-could-not-save-the-study = Die Studie konnte nicht gespeichert werden

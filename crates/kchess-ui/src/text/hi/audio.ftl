@@ -1,9 +1,6 @@
 # हिन्दी (hi)। मशीन से तैयार मसौदा, जिसे अभी मातृभाषी समीक्षकों की जाँच बाकी है।
 # Hindi, machine-drafted: a draft awaiting native review.
 
-## Microphone
-
-
 ## Playing
 
 audio-windows-media-controls-refused-kchesss-playing = Windows के मीडिया कंट्रोल ने KChess की चालू स्थिति अस्वीकार की

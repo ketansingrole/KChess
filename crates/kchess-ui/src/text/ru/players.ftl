@@ -86,7 +86,6 @@ players-online-status = статус в сети
 players-your-record = ваш счёт
 players-lichess-isnt-sending-this-players-rating = Lichess сейчас не отдаёт историю рейтинга этого игрока
 players-all-players = Все игроки
-players-titled = Со званиями ({ $titled })
 players-message-3 = Написать { $username }
 players-titled-2 = Со званиями ({ $titled })
 

@@ -55,7 +55,7 @@ impl Repertoire {
             let saved = match built {
                 Ok(built) => {
                     let title = match &name {
-                        Some(name) => text::practice::as_2(name, side),
+                        Some(name) => text::practice::as_text(name, side),
                         None => text::practice::your_games_as(side),
                     };
                     let save = this.update(cx, |_, cx| {

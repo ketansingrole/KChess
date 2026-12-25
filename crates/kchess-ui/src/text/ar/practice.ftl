@@ -95,7 +95,6 @@ practice-you-guess = أنت تخمّن
 practice-open-file = فتح ملف…
 practice-played = لُعبت { $played }
 practice-your-is-better = نقلتك { $san } أفضل: { $verdict } · { $points }
-practice-your = { $format }نقلتك { $san }: { $grade } · { $points }
 practice-not-the-move-played = ليست النقلة الملعوبة
 practice-say-e-four-or-knight-f = قل «E four» أو «Knight F three»
 practice-no-moves-yet = لا نقلات بعد
@@ -131,8 +130,6 @@ practice-shortest-paths = أقصر الطرق
 practice-so-far = { $jumps } حتى الآن
 practice-skip = تخطٍّ
 practice-shortest-paths-reached = { $optimal } أقصر طريق · { $reached } وصول
-practice-best-so-far-2 = الأفضل حتى الآن: { $optimal }
-practice-best-2 = الأفضل ({ $level }، { $length }): { $best }
 practice-well-done = أحسنت
 practice-every-square-reached = وصلت إلى كل مربع
 practice-checkmate = كش مات
@@ -274,7 +271,6 @@ practice-too-few-of-games-as = { $whose ->
        *[other] مباريات قليلة جداً لـ{ $whose } بـ{ $side }
     }
 practice-could-not-make-the-repertoire = تعذّر إنشاء الذخيرة
-practice-as-2 = { $name } بـ{ $side }
 practice-your-games-as = مبارياتك بـ{ $side }
 practice-saved-to-studies = حُفظت في الدراسات
 practice-could-not-save-the-study = تعذّر حفظ الدراسة

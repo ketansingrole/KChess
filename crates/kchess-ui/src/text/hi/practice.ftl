@@ -113,7 +113,6 @@ practice-you-guess = आपका अंदाज़ा
 practice-open-file = फ़ाइल खोलें…
 practice-played = { $played } चली गई
 practice-your-is-better = आपकी { $san } बेहतर है: { $verdict } · { $points }
-practice-your = { $format }आपकी { $san }: { $grade } · { $points }
 practice-not-the-move-played = यह खेली गई चाल नहीं
 practice-say-e-four-or-knight-f = “E four” या “Knight F three” कहें
 practice-no-moves-yet = अभी कोई चाल नहीं
@@ -158,8 +157,6 @@ practice-shortest-paths = सबसे छोटे रास्ते
 practice-so-far = अब तक { $jumps }
 practice-skip = छोड़ें
 practice-shortest-paths-reached = { $optimal } सबसे छोटे रास्ते · { $reached } पहुँचे
-practice-best-so-far-2 = अब तक सर्वश्रेष्ठ: { $optimal }
-practice-best-2 = सर्वश्रेष्ठ ({ $level }, { $length }): { $best }
 
 ## Lesson
 
@@ -324,7 +321,6 @@ practice-too-few-of-games-as = { $whose ->
        *[other] { $side } से { $whose } के बहुत कम गेम
     }
 practice-could-not-make-the-repertoire = रेपर्टवार नहीं बन सका
-practice-as-2 = { $side } के रूप में { $name }
 practice-your-games-as = { $side } से आपके गेम
 practice-saved-to-studies = स्टडी में सहेजा गया
 practice-could-not-save-the-study = स्टडी सहेजी नहीं जा सकी

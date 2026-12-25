@@ -51,7 +51,6 @@ computer-stockfish-strength = Stärke von Stockfish
 computer-start-game = Partie starten
 computer-new-game-against-stockfish = Neue Partie gegen Stockfish
 computer-the-saved-game-could-not-be = Die gespeicherte Partie konnte nicht gelesen werden: { $cause }
-computer-the-game-could-not-be-kept = Die Partie konnte nicht in „Deine Partien“ behalten werden: { $cause }
 computer-as = { $level } als { $player }
 computer-stockfish-3 = Stockfish ({ $level })
 computer-moved = { $opponent_name } hat gezogen

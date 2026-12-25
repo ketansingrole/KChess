@@ -60,7 +60,6 @@ computer-new-game-against-stockfish = Nueva partida contra Stockfish
 ## Record
 
 computer-the-saved-game-could-not-be = No se pudo leer la partida guardada: { $cause }
-computer-the-game-could-not-be-kept = No se pudo guardar en Tus partidas: { $cause }
 computer-as = { $level } como { $player }
 computer-stockfish-3 = Stockfish ({ $level })
 

@@ -62,7 +62,6 @@ computer-new-game-against-stockfish = Nouvelle partie contre Stockfish
 ## Record
 
 computer-the-saved-game-could-not-be = Impossible de lire la partie enregistrée : { $cause }
-computer-the-game-could-not-be-kept = La partie n’a pas pu être gardée dans Vos parties : { $cause }
 computer-as = { $level } avec les { $player }
 computer-stockfish-3 = Stockfish ({ $level })
 

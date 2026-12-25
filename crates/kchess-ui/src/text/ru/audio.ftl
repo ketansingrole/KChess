@@ -1,9 +1,6 @@
 # Русский (ru). Машинный черновик, ожидает проверки носителями языка.
 # Russian, machine-drafted: a draft awaiting native review.
 
-## Microphone
-
-
 ## Playing
 
 audio-windows-media-controls-refused-kchesss-playing = Элементы управления мультимедиа Windows отклонили состояние воспроизведения KChess

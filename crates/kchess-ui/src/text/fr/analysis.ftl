@@ -129,10 +129,6 @@ analysis-could-not-open-the-game-2 = Impossible d’ouvrir la partie
 analysis-that-game-could-not-be-read = Impossible de lire cette partie
 analysis-event = Événement
 
-## Moves
-
-
-
 ## Notes
 
 analysis-the-starting-position = la position initiale
