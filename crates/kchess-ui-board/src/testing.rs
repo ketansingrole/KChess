@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext as _, Context, ElementId, Entity, InputEvent as _,
+    AnyWindowHandle, App, AppContext as _, Bounds, Context, ElementId, Entity, InputEvent as _,
     IntoElement, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, Point, Render, Size,
     Subscription, Task, Window, WindowBounds, WindowHandle, WindowOptions,
 };
@@ -16,6 +16,18 @@ use kchess_contracts::calls;
 use kchess_contracts::types::Assistance;
 use kchess_ui_app::core::{AppCore, ClientEvent, CoreEvent};
 use kchess_ui_nav::page::PageView;
+
+pub fn square_center(board: Bounds<Pixels>, square: &str, white_at_bottom: bool) -> Point<Pixels> {
+    let side = board.size.width / 8.;
+    let file = f32::from(square.as_bytes()[0] - b'a');
+    let rank = f32::from(square.as_bytes()[1] - b'1');
+    let (column, row) = if white_at_bottom {
+        (file, 7. - rank)
+    } else {
+        (7. - file, rank)
+    };
+    board.origin + gpui_kit::point(side * (column + 0.5), side * (row + 0.5))
+}
 
 pub struct Started {
     cx: gpui_kit::TestAppContext,
@@ -469,15 +481,7 @@ impl<V: 'static> PageWindow<V> {
 
     pub(crate) fn square(&mut self, square: &str, white_at_bottom: bool) -> Point<Pixels> {
         let board = self.drawn(|window, _| window.find("chess-board").bounds());
-        let side = board.size.width / 8.;
-        let file = f32::from(square.as_bytes()[0] - b'a');
-        let rank = f32::from(square.as_bytes()[1] - b'1');
-        let (column, row) = if white_at_bottom {
-            (file, 7. - rank)
-        } else {
-            (7. - file, rank)
-        };
-        board.origin + gpui_kit::point(side * (column + 0.5), side * (row + 0.5))
+        square_center(board, square, white_at_bottom)
     }
 
     pub fn click_square(&mut self, square: &str, white_at_bottom: bool) {
