@@ -53,13 +53,13 @@ pub fn head(narrow: bool, palette: &Palette) -> Div {
         .text_color(palette.text_muted)
         .child(div().flex_1().child(text::SIDE_WHITE.heading()))
         .child(div().flex_1().child(text::SIDE_BLACK.heading()))
-        .child(column(64.).child(text::history::RESULT.heading()))
+        .child(column(72.).child(text::history::RESULT.heading()))
         .when(!narrow, |head| {
             head.child(div().flex_1().child(text::database::EVENT.heading()))
                 .child(column(84.).child(text::history::DATE.heading()))
                 .child(column(44.).child("ECO"))
                 .child(
-                    column(52.)
+                    column(60.)
                         .text_align_end()
                         .child(text::history::MOVES.heading()),
                 )
@@ -108,7 +108,7 @@ pub fn row(
         .child(player(&game.white, game.white_elo))
         .child(player(&game.black, game.black_elo))
         .child(
-            column(64.)
+            column(72.)
                 .font_weight(FontWeight::MEDIUM)
                 .child(game.result.as_str()),
         )
@@ -132,7 +132,7 @@ pub fn row(
                     .child(game.eco.clone().unwrap_or_default()),
             )
             .child(
-                column(52.)
+                column(60.)
                     .text_align_end()
                     .text_color(muted)
                     .child(game.plies.div_ceil(2).to_string()),

@@ -433,7 +433,7 @@ fn storm_days(days: &[kchess_contracts::types::StormDay], palette: &Palette) -> 
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(palette.text_muted)
                     .child(cell(text::puzzles::DAY.heading().into(), 110.))
-                    .child(cell(text::puzzles::RUNS.heading().into(), 70.))
+                    .child(cell(text::puzzles::RUNS.heading().into(), 80.))
                     .child(cell(text::puzzles::BEST_SCORE.into(), 100.))
                     .child(cell(text::puzzles::ACCURACY.heading().into(), 90.))
                     .child(cell(text::puzzles::BEST_COMBO_2.into(), 100.)),
@@ -450,7 +450,7 @@ fn storm_days(days: &[kchess_contracts::types::StormDay], palette: &Palette) -> 
                     .border_t_1()
                     .border_color(palette.border)
                     .child(cell(day.id.replace('/', "-"), 110.))
-                    .child(cell(day.runs.to_string(), 70.))
+                    .child(cell(day.runs.to_string(), 80.))
                     .child(cell(day.score.to_string(), 100.))
                     .child(cell(format!("{accuracy}%"), 90.))
                     .child(cell(day.combo.to_string(), 100.))

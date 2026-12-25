@@ -449,7 +449,7 @@ impl PuzzleRush {
                         .text_color(palette.text_muted)
                         .child(div().flex_1().child(text::settings::WHEN.heading()))
                         .child(cell(text::puzzles::KIND.heading().into(), 90.))
-                        .child(cell(text::puzzles::SCORE.heading().into(), 60.))
+                        .child(cell(text::puzzles::SCORE.heading().into(), 76.))
                         .child(cell(text::puzzles::ACCURACY.heading().into(), 80.)),
                 )
                 .children(recent.iter().map(|run| {
@@ -473,7 +473,7 @@ impl PuzzleRush {
                             },
                             90.,
                         ))
-                        .child(cell(run.score.to_string(), 60.))
+                        .child(cell(run.score.to_string(), 76.))
                         .child(cell(
                             kchess_ui_app::runs::number(run, "accuracy")
                                 .map_or_else(|| "—".into(), |accuracy| format!("{accuracy}%")),
