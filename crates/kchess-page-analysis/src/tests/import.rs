@@ -246,3 +246,15 @@ fn a_game_without_moves_leaves_the_board_as_it_was(cx: &mut gpui_kit::TestAppCon
     );
     assert!(board.pgn().contains("Nc6"), "{}", board.pgn());
 }
+
+#[gpui_kit::test]
+fn a_pgn_of_a_position_alone_is_set_up(cx: &mut gpui_kit::TestAppContext) {
+    let mut board = open(cx);
+    import(
+        &mut board,
+        &format!("[SetUp \"1\"]\n[FEN \"{AFTER_E4}\"]\n\n*"),
+    );
+    board.after_animations();
+    assert!(!board.dialog_open());
+    assert_eq!(board.fen(), AFTER_E4);
+}

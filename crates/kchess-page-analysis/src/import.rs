@@ -275,7 +275,7 @@ fn game_problem(text: &str) -> Option<Said> {
     }
     match TreeNode::from_pgn(text) {
         None => Some(text::analysis::USE_A_VALID_FEN_OR_ONE.into()),
-        Some(tree) if tree.children.is_empty() => {
+        Some(tree) if tree.children.is_empty() && tree.fen == crate::game::STANDARD_FEN => {
             Some(text::analysis::NO_MOVES_COULD_BE_READ_FROM.into())
         }
         Some(_) => None,
