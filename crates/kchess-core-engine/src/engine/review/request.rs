@@ -4,6 +4,7 @@ use std::sync::atomic::AtomicBool;
 use kchess_contracts::types::{Named, ReviewSource};
 use kchess_domain::replay::replay_positions_in;
 use kchess_domain::variant::Variant;
+use tokio_util::sync::CancellationToken;
 
 use super::{FULL_DEPTH, Job, ReviewRequestFields, StoredReview};
 use crate::time::now_ms;
@@ -55,6 +56,7 @@ pub(super) fn job_for(
         background: AtomicBool::new(background),
         cancelled: AtomicBool::new(false),
         discarded: AtomicBool::new(false),
+        answered: CancellationToken::new(),
         requested,
         listing: std::sync::Mutex::new(None),
     }))

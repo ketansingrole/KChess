@@ -150,6 +150,7 @@ pub(super) async fn pump_loop(s: &Arc<Shared>) -> Result<bool> {
                 }
                 match next {
                     Some(job) => job,
+                    None if lock(&s.state).lookup.is_some() => continue,
                     None => {
                         send_status(s);
                         schedule_recheck(s, 5 * 60_000);

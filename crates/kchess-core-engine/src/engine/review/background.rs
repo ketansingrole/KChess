@@ -4,15 +4,16 @@ use kchess_domain::named::Named;
 use kchess_domain::perf::Perf;
 use kchess_domain::records::review::is_reviewable_perf;
 use kchess_domain::variant::Variant;
+use tokio_util::task::AbortOnDropHandle;
 
 use super::pump::{host_log, host_of};
 use super::request::job_for;
 use super::{
-    GameToReview, Job, Pause, RECENT_MS, ReviewAuto, ReviewRequestFields, ReviewSettings, Reviewer,
-    Shared, StoredReview,
+    GameToReview, Job, Pause, RECENT_MS, ReviewAuto, ReviewHost, ReviewRequestFields,
+    ReviewSettings, Reviewer, Shared, StoredReview,
 };
 use crate::host::Level;
-use crate::tasks::lock;
+use crate::tasks::{aborted, lock};
 use crate::time::now_ms;
 use kchess_contracts::error::Result;
 
@@ -42,6 +43,36 @@ pub(super) async fn background_block(s: &Arc<Shared>) -> Result<Option<Pause>> {
     Ok(None)
 }
 
+pub(super) struct Lookup {
+    epoch: u64,
+    account: String,
+    ids: Vec<String>,
+    answer: AbortOnDropHandle<Result<Vec<StoredReview>>>,
+}
+
+impl Lookup {
+    fn begin(
+        host: &Arc<dyn ReviewHost>,
+        epoch: u64,
+        unchecked: &[&GameToReview],
+    ) -> Option<Lookup> {
+        let account = unchecked.first()?.account.clone();
+        let ids: Vec<String> = unchecked
+            .iter()
+            .filter(|game| game.account == account)
+            .map(|game| game.id.clone())
+            .collect();
+        let (host, of, asked) = (Arc::clone(host), account.clone(), ids.clone());
+        let answer = crate::tasks::spawn(async move { host.fetch_lichess(&of, &asked).await });
+        Some(Lookup {
+            epoch,
+            account,
+            ids,
+            answer: AbortOnDropHandle::new(answer),
+        })
+    }
+}
+
 pub(super) async fn next_background_job(s: &Arc<Shared>) -> Result<Option<Arc<Job>>> {
     let current_epoch = |s: &Shared| lock(&s.state).review_epoch;
     loop {
@@ -64,14 +95,28 @@ pub(super) async fn next_background_job(s: &Arc<Shared>) -> Result<Option<Arc<Jo
         }
         lock(&s.state).waiting_background = games.len();
         let unchecked: Vec<&GameToReview> = games.iter().filter(|game| !game.checked).collect();
-        if let Some(first) = unchecked.first() {
-            let account = first.account.clone();
-            let ids: Vec<String> = unchecked
-                .iter()
-                .filter(|game| game.account == account)
-                .map(|game| game.id.clone())
-                .collect();
-            match host.fetch_lichess(&account, &ids).await {
+        let begun = lock(&s.state).lookup.take();
+        let lookup = begun
+            .filter(|lookup| lookup.epoch == epoch)
+            .or_else(|| Lookup::begin(&host, epoch, &unchecked));
+        if let Some(mut lookup) = lookup {
+            let answer = tokio::select! {
+                biased;
+                answer = &mut lookup.answer => answer.map_err(|_| aborted())?,
+                () = s.changed.notified() => {
+                    let mut state = lock(&s.state);
+                    if state.review_epoch != epoch {
+                        return Ok(None);
+                    }
+                    state.lookup = Some(lookup);
+                    if state.asked.is_empty() {
+                        continue;
+                    }
+                    return Ok(None);
+                }
+            };
+            let Lookup { account, ids, .. } = lookup;
+            match answer {
                 Ok(found) => {
                     if epoch != current_epoch(s) {
                         return Ok(None);

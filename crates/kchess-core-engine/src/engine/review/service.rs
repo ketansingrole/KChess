@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use kchess_contracts::types::ReviewSource;
 use kchess_domain::replay::replay_positions_in;
 use kchess_domain::variant::Variant;
-use tokio::sync::watch;
+use tokio::sync::{Notify, watch};
 
 use super::pump::{close_engine_locked, kick, review_status_of, schedule_recheck, send_status};
 use super::request::{account_in, empty_review, fairy_key, job_for, review_key};
@@ -33,6 +33,7 @@ impl Reviews {
                 storage,
                 state: Mutex::new(State::default()),
                 idle_tx,
+                changed: Notify::new(),
             }),
         }
     }
@@ -155,6 +156,7 @@ impl Reviews {
                 state.failed = None;
             }
         }
+        s.changed.notify_one();
         send_status(s);
         kick(s);
         Ok(stored)
@@ -172,6 +174,7 @@ impl Reviews {
         {
             let mut state = lock(&self.shared.state);
             state.review_epoch += 1;
+            state.lookup = None;
             for job in state.pending.iter().filter(|job| account_in(job, &names)) {
                 job.cancelled.store(true, Ordering::SeqCst);
                 job.discarded.store(true, Ordering::SeqCst);
@@ -187,6 +190,7 @@ impl Reviews {
                 }
             }
         }
+        self.shared.changed.notify_one();
         send_status(&self.shared);
     }
 
@@ -208,6 +212,7 @@ impl Reviews {
             }
             asked.is_some()
         };
+        self.shared.changed.notify_one();
         if stopped {
             send_status(&self.shared);
         }
@@ -225,6 +230,7 @@ impl Reviews {
         {
             let mut state = lock(&s.state);
             state.review_epoch += 1;
+            state.lookup = None;
             state.asked.clear();
             for job in &state.pending {
                 job.cancelled.store(true, Ordering::SeqCst);
@@ -236,6 +242,7 @@ impl Reviews {
             close_engine_locked(s, &state);
             state.host = None;
         }
+        s.changed.notify_one();
         let mut idle = s.idle_tx.subscribe();
         let _ = idle.wait_for(|idle| *idle).await;
         s.engine.close();
@@ -272,5 +279,6 @@ pub(super) fn cancel_key(s: &Shared, key: &str) {
             state.cancelled = Some(key.to_string());
         }
     }
+    s.changed.notify_one();
     send_status(s);
 }

@@ -870,3 +870,319 @@ async fn cancel_during_storage_admission_does_not_enqueue_later() {
         "cancelled request must not be enqueued after storage returns"
     );
 }
+
+const LICHESS: kchess_contracts::types::ReviewSource =
+    kchess_contracts::types::ReviewSource::Lichess;
+
+fn of_a_lichess_game(list: &[&str]) -> ReviewRequest {
+    asked(list, |asking| {
+        asking.game_id = Some("Game0001".into());
+        asking.account = Some("tester".into());
+    })
+}
+
+fn hold_lookups(rig: &Rig) {
+    rig.store.add_account("tester");
+    rig.host.lookups_held.send_replace(true);
+}
+
+fn answer_lookups(rig: &Rig, analysed: &[&str]) {
+    if !analysed.is_empty() {
+        let review = StoredReview {
+            game_id: Some("Game0001".into()),
+            ..stored(analysed, LICHESS)
+        };
+        rig.host.on_lichess.lock().expect("reviews").push(review);
+    }
+    rig.host.lookups_held.send_replace(false);
+}
+
+fn lookups(rig: &Rig) -> usize {
+    rig.host.fetched.lock().expect("fetched").len()
+}
+
+async fn asked_lichess(rig: &Rig) {
+    wait_until(WAIT, "the lookup", || (lookups(rig) == 1).then_some(())).await;
+}
+
+#[tokio::test]
+async fn a_review_is_finished_by_the_engine_while_lichess_has_not_answered() {
+    let rig = rig("review", "unanswered", false, "off", true);
+    hold_lookups(&rig);
+    rig.reviews
+        .request_review(of_a_lichess_game(&SCHOLARS_MATE))
+        .await
+        .expect("the request");
+    let full = wait_until(WAIT, "the complete review", || {
+        rig.host.complete_updates().into_iter().next()
+    })
+    .await;
+    assert_eq!(full.source, kchess_contracts::types::ReviewSource::Local);
+    assert_eq!(lookups(&rig), 1);
+    queue_at_rest(&rig).await;
+    rig.reviews.stop_reviews().await;
+}
+
+#[tokio::test]
+async fn lichess_s_analysis_replaces_the_engine_s_work_and_stops_it() {
+    let rig = rig("stall", "answered", false, "off", true);
+    let jobs = Jobs::default();
+    rig.reviews.use_jobs(jobs.clone());
+    hold_lookups(&rig);
+    rig.reviews
+        .request_review(of_a_lichess_game(&SCHOLARS_MATE))
+        .await
+        .expect("the request");
+    let deep = || {
+        received(&rig.log)
+            .iter()
+            .filter(|line| line.starts_with("go depth 18"))
+            .count()
+    };
+    wait_until(WAIT, "the deep pass", || (deep() == 1).then_some(())).await;
+    answer_lookups(&rig, &SCHOLARS_MATE);
+    review_job(&jobs, JobPhase::Finished).await;
+    queue_at_rest(&rig).await;
+    let last = updates_of(&rig).pop().expect("an update");
+    assert_eq!((last.source, last.complete), (LICHESS, true));
+    let kept = rig.store.review(&key_of(START, &SCHOLARS_MATE));
+    assert_eq!(kept.expect("the review").source, LICHESS);
+    assert_eq!(deep(), 1, "the engine was given nothing more");
+    assert!(received(&rig.log).iter().any(|line| line == "stop"));
+    assert!(!rig.recording.logged("Engine stopped"), "the engine stays");
+    let status = rig.reviews.review_status();
+    assert_eq!((status.failed, status.cancelled), (None, None));
+
+    rig.reviews
+        .request_review(asked(&["d2d4", "d7d5"], |_| {}))
+        .await
+        .expect("the next request");
+    wait_until(WAIT, "the next game's search", || {
+        (deep() == 2).then_some(())
+    })
+    .await;
+    rig.reviews.stop_reviews().await;
+}
+
+#[tokio::test]
+async fn an_engine_that_cannot_start_leaves_the_review_to_lichess() {
+    for analysed in [true, false] {
+        let rig = rig("review", "no-engine-lichess", false, "off", true);
+        rig.host.settings.lock().expect("settings").engine_path = "/no/such/engine".into();
+        hold_lookups(&rig);
+        rig.reviews
+            .request_review(of_a_lichess_game(&SCHOLARS_MATE))
+            .await
+            .expect("the request");
+        asked_lichess(&rig).await;
+        let moves: &[&str] = if analysed { &SCHOLARS_MATE } else { &[] };
+        answer_lookups(&rig, moves);
+        queue_at_rest(&rig).await;
+        wait_until(WAIT, "the end of the review", || {
+            let failed = rig.reviews.review_status().failed.is_some();
+            let complete = !rig.host.complete_updates().is_empty();
+            assert!(!(failed && analysed), "no failure when Lichess answered");
+            (if analysed { complete } else { failed }).then_some(())
+        })
+        .await;
+        rig.reviews.stop_reviews().await;
+    }
+}
+
+#[tokio::test]
+async fn a_finished_review_waiting_on_lichess_gives_way_to_the_next_request() {
+    let rig = rig("review", "finished-waits", false, "off", true);
+    rig.store.add_account("tester");
+    rig.reviews
+        .request_review(of_a_lichess_game(&SCHOLARS_MATE))
+        .await
+        .expect("the request");
+    review_ended(&rig).await;
+    forget_what_windows_were_told(&rig);
+
+    rig.host.lookups_held.send_replace(true);
+    rig.reviews
+        .request_review(of_a_lichess_game(&SCHOLARS_MATE))
+        .await
+        .expect("the request again");
+    wait_until(WAIT, "the second lookup", || {
+        (lookups(&rig) == 2).then_some(())
+    })
+    .await;
+    rig.reviews
+        .request_review(asked(&["d2d4", "d7d5"], |_| {}))
+        .await
+        .expect("another game");
+    let next = key_of(START, &["d2d4", "d7d5"]);
+    wait_until(WAIT, "the other game's review", || {
+        let complete = rig.host.complete_updates();
+        complete
+            .iter()
+            .any(|review| review.key == next)
+            .then_some(())
+    })
+    .await;
+
+    rig.reviews
+        .request_review(of_a_lichess_game(&SCHOLARS_MATE))
+        .await
+        .expect("the request once more");
+    wait_until(WAIT, "the third lookup", || {
+        (lookups(&rig) == 3).then_some(())
+    })
+    .await;
+    answer_lookups(&rig, &SCHOLARS_MATE);
+    wait_until(WAIT, "Lichess's analysis", || {
+        (updates_of(&rig).pop()?.source == LICHESS).then_some(())
+    })
+    .await;
+    rig.reviews.stop_reviews().await;
+}
+
+#[tokio::test]
+async fn a_review_waiting_on_lichess_alone_ends_when_cancelled() {
+    let rig = rig("review", "cancel-waiting", false, "off", true);
+    rig.host.settings.lock().expect("settings").engine_path = "/no/such/engine".into();
+    let jobs = Jobs::default();
+    rig.reviews.use_jobs(jobs.clone());
+    hold_lookups(&rig);
+    rig.reviews
+        .request_review(of_a_lichess_game(&SCHOLARS_MATE))
+        .await
+        .expect("the request");
+    asked_lichess(&rig).await;
+    rig.reviews.cancel_review(&key_of(START, &SCHOLARS_MATE));
+    review_job(&jobs, JobPhase::Cancelled).await;
+    assert!(rig.reviews.review_status().failed.is_none());
+    rig.reviews.stop_reviews().await;
+}
+
+#[tokio::test]
+async fn a_game_asked_for_is_reviewed_while_automatic_ones_wait_on_lichess() {
+    let rig = rig("review", "lookup-behind", false, "all", true);
+    hold_lookups(&rig);
+    synced(&rig, "Game0001", "blitz", "c4 c5");
+    rig.reviews.reviews_changed();
+    asked_lichess(&rig).await;
+    let asked_for = ["d2d4", "d7d5"];
+    for list in [&asked_for[..], &SCHOLARS_MATE[..]] {
+        rig.reviews
+            .request_review(asked(list, |_| {}))
+            .await
+            .expect("the request");
+        wait_until(WAIT, "the review asked for", || {
+            let complete = rig.host.complete_updates();
+            complete
+                .iter()
+                .any(|review| review.key == key_of(START, list))
+                .then_some(())
+        })
+        .await;
+    }
+    assert_eq!(lookups(&rig), 1, "Lichess was not asked a second time");
+    let automatic = key_of(START, &["c2c4", "c7c5"]);
+    assert!(
+        rig.store.review(&automatic).is_none(),
+        "Lichess comes first"
+    );
+
+    answer_lookups(&rig, &["c2c4", "c7c5"]);
+    wait_until(WAIT, "Lichess's analysis", || {
+        let complete = rig.host.complete_updates();
+        complete
+            .iter()
+            .any(|review| review.key == automatic && review.source == LICHESS)
+            .then_some(())
+    })
+    .await;
+    queue_at_rest(&rig).await;
+    assert_eq!(lookups(&rig), 1);
+    assert!(
+        !received(&rig.log)
+            .iter()
+            .any(|line| line.ends_with("moves c2c4 c7c5")),
+        "the engine did not review a game Lichess had analysed"
+    );
+    rig.reviews.stop_reviews().await;
+}
+
+#[tokio::test]
+async fn reviews_stop_while_a_lookup_is_unanswered() {
+    let rig = rig("review", "stop-unanswered", false, "all", true);
+    hold_lookups(&rig);
+    synced(&rig, "Game0001", "blitz", "e4 e5");
+    rig.reviews.reviews_changed();
+    asked_lichess(&rig).await;
+    tokio::time::timeout(WAIT, rig.reviews.stop_reviews())
+        .await
+        .expect("stopping waits for no network");
+    rig.host.lookups_held.send_replace(false);
+    assert!(rig.host.updates.lock().expect("updates").is_empty());
+}
+
+#[tokio::test]
+async fn lichess_is_not_asked_about_games_it_cannot_have_analysed() {
+    let rig = rig("review", "not-on-lichess", false, "off", true);
+    rig.store
+        .database
+        .write(|ctx| kchess_core_store::store::chesscom::add_account(ctx.db, "Rival").map(drop))
+        .expect("a Chess.com player");
+    rig.store.add_account("tester");
+    let atomic = asked(&["e2e4", "e7e5"], |asking| {
+        asking.game_id = Some("Game0001".into());
+        asking.account = Some("tester".into());
+        asking.variant = Some(kchess_domain::variant::Variant::Atomic);
+    });
+    let elsewhere = asked(&["d2d4", "d7d5"], |asking| {
+        asking.game_id = Some("cc-l42".into());
+        asking.account = Some("Rival@chess.com".into());
+    });
+    for (done, request) in [atomic, elsewhere].into_iter().enumerate() {
+        rig.reviews.request_review(request).await.expect("asked");
+        wait_until(WAIT, "the review", || {
+            (rig.host.complete_updates().len() > done).then_some(())
+        })
+        .await;
+    }
+    assert_eq!(lookups(&rig), 0);
+    rig.reviews.stop_reviews().await;
+}
+
+#[tokio::test]
+async fn an_automatic_lookup_outlives_the_review_of_its_only_game() {
+    let rig = rig("review", "lookup-outlives", false, "all", true);
+    hold_lookups(&rig);
+    synced(&rig, "Game0001", "blitz", "e4 e5");
+    rig.reviews.reviews_changed();
+    asked_lichess(&rig).await;
+    rig.reviews
+        .request_review(asked(&["e2e4", "e7e5"], |asking| {
+            asking.game_id = Some("Game0001".into());
+        }))
+        .await
+        .expect("the request");
+    wait_until(WAIT, "the review asked for", || {
+        rig.host.complete_updates().into_iter().next()
+    })
+    .await;
+    answer_lookups(&rig, &["e2e4", "e7e5"]);
+    wait_until(WAIT, "Lichess's analysis", || {
+        (updates_of(&rig).pop()?.source == LICHESS).then_some(())
+    })
+    .await;
+    queue_at_rest(&rig).await;
+    let settled = rig
+        .host
+        .settings_reads
+        .load(std::sync::atomic::Ordering::SeqCst);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(
+        rig.host
+            .settings_reads
+            .load(std::sync::atomic::Ordering::SeqCst),
+        settled,
+        "the queue rests"
+    );
+    assert_eq!(lookups(&rig), 1);
+    rig.reviews.stop_reviews().await;
+}

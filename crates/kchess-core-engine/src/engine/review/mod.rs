@@ -18,7 +18,7 @@ use kchess_domain::perf::Perf;
 use kchess_domain::replay::ReplayedPosition;
 use kchess_domain::variant::Variant;
 use serde::{Deserialize, Serialize};
-use tokio::sync::watch;
+use tokio::sync::{Notify, watch};
 use tokio::task::AbortHandle;
 use tokio_util::sync::CancellationToken;
 
@@ -89,6 +89,7 @@ struct Job {
     background: AtomicBool,
     cancelled: AtomicBool,
     discarded: AtomicBool,
+    answered: CancellationToken,
     requested: u64,
     listing: Mutex<Option<run::Listing>>,
 }
@@ -132,6 +133,7 @@ struct State {
     not_starting: HashSet<Reviewer>,
     pumping: bool,
     recheck: Option<AbortHandle>,
+    lookup: Option<background::Lookup>,
     search: Option<(u64, CancellationToken)>,
     search_ticket: u64,
 }
@@ -144,6 +146,7 @@ struct Shared {
     storage: ReviewStore,
     state: Mutex<State>,
     idle_tx: watch::Sender<bool>,
+    changed: Notify,
 }
 
 struct PendingReview {

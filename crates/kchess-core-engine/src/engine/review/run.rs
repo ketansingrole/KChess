@@ -30,7 +30,9 @@ pub(super) async fn publish(s: &Shared, job: &Job, review: StoredReview) -> Resu
     let Some(update) = s.storage.write_review_if(review, &current).await? else {
         return Ok(());
     };
-    if host.busy() == Some(Pause::Online) {
+    if host.busy() == Some(Pause::Online)
+        || (job.answered.is_cancelled() && update.review.source != ReviewSource::Lichess)
+    {
         return Ok(());
     }
     host.update(update);
@@ -282,10 +284,72 @@ pub(super) async fn run_job(
     job: &Arc<Job>,
     review: &mut StoredReview,
 ) -> Result<bool> {
-    let total = job.positions.len();
-    if let Some(matched) = lichess_analysis(s, job).await {
+    let was_complete = review.complete;
+    let mut asking = Box::pin(lichess_analysis(s, job));
+    let mut answered = false;
+    let ended = {
+        let mut local = Box::pin(review_locally(s, job, review));
+        loop {
+            tokio::select! {
+                biased;
+                found = &mut asking, if !answered => {
+                    answered = true;
+                    if let Some(matched) = found {
+                        job.answered.cancel();
+                        let published = publish(s, job, matched).await;
+                        let _stopped = local.await;
+                        lock(&s.state)
+                            .asked
+                            .retain(|queued| !Arc::ptr_eq(queued, job));
+                        return published.map(|()| true);
+                    }
+                }
+                ended = &mut local => break ended,
+            }
+        }
+    };
+    let worth_waiting = match &ended {
+        Ok(finished) => *finished && (was_complete || !review.complete),
+        Err(cause) => !cause.aborted && !job.cancelled.load(Ordering::SeqCst),
+    };
+    if !answered
+        && worth_waiting
+        && let Some(matched) = unless_wanted_elsewhere(s, job, asking).await?
+    {
         return publish(s, job, matched).await.map(|()| true);
     }
+    if matches!(ended, Ok(true)) && !review.complete {
+        left_incomplete(s, job);
+    }
+    ended
+}
+
+async fn unless_wanted_elsewhere(
+    s: &Arc<Shared>,
+    job: &Job,
+    mut asking: impl Future<Output = Option<StoredReview>> + Unpin,
+) -> Result<Option<StoredReview>> {
+    lock(&s.state).progress = None;
+    send_status(s);
+    loop {
+        tokio::select! {
+            biased;
+            found = &mut asking => return Ok(found),
+            () = s.changed.notified() => {
+                if should_yield(s, job).await? {
+                    return Ok(None);
+                }
+            }
+        }
+    }
+}
+
+async fn review_locally(
+    s: &Arc<Shared>,
+    job: &Arc<Job>,
+    review: &mut StoredReview,
+) -> Result<bool> {
+    let total = job.positions.len();
     let previous_game = review.game_id.take();
     review.game_id = job.game_id.clone().or(previous_game);
     while review.evals.len() < total {
@@ -364,9 +428,6 @@ pub(super) async fn run_job(
         .iter()
         .all(|eval| eval.as_ref().is_some_and(|eval| has_score(Some(eval))));
     publish(s, job, review.clone()).await?;
-    if !review.complete {
-        left_incomplete(s, job);
-    }
     Ok(true)
 }
 
@@ -379,6 +440,9 @@ pub(super) async fn lichess_analysis(s: &Shared, job: &Job) -> Option<StoredRevi
     else {
         return None;
     };
+    if job.variant.is_some() || kchess_domain::chesscom::username_of(account).is_some() {
+        return None;
+    }
     let found = match host
         .fetch_lichess(account, std::slice::from_ref(game))
         .await
