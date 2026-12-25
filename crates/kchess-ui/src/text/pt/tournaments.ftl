@@ -119,9 +119,12 @@ tournaments-clocks-started = Relógios iniciados
 tournaments-bulk-pairing = Emparceiramento em lote { $f64 }
 tournaments-saved-the-games-to = Partidas salvas em { $name }
 tournaments-min-2 = { $m } min
-tournaments-days = { $d } dias
 tournaments-the-usual-start = O início usual
-tournaments-scheduled-games = { $max } partidas agendadas
+tournaments-scheduled-games =
+    { $count ->
+        [one] { $count } partida agendada
+       *[other] { $count } partidas agendadas
+    }
 tournaments-connect-again-to-allow-bulk-pairings = Conecte @{ $account } de novo para permitir emparceiramentos em lote
 tournaments-start-clocks = Iniciar relógios
 tournaments-save-games = Salvar partidas

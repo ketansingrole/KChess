@@ -405,3 +405,11 @@ fn one_puzzle_run_is_not_said_as_runs() {
     assert_eq!(puzzles::runs(Count(4512)), "4,512 runs");
     use_language_on_this_thread(None);
 }
+
+#[test]
+fn one_bulk_pairing_is_not_said_as_games() {
+    use_language_on_this_thread(Some(Language::English));
+    assert_eq!(tournaments::scheduled_games(Count(1)), "Scheduled 1 game");
+    assert_eq!(tournaments::scheduled_games(Count(2)), "Scheduled 2 games");
+    use_language_on_this_thread(None);
+}

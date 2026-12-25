@@ -128,9 +128,12 @@ tournaments-clocks-started = Clocks started
 tournaments-bulk-pairing = Bulk pairing { $f64 }
 tournaments-saved-the-games-to = Saved the games to { $name }
 tournaments-min-2 = { $m } min
-tournaments-days = { $d } days
 tournaments-the-usual-start = The usual start
-tournaments-scheduled-games = Scheduled { $max } games
+tournaments-scheduled-games =
+    { $count ->
+        [one] Scheduled { $count } game
+       *[other] Scheduled { $count } games
+    }
 tournaments-connect-again-to-allow-bulk-pairings = Connect @{ $account } again to allow bulk pairings
 tournaments-start-clocks = Start clocks
 tournaments-save-games = Save games

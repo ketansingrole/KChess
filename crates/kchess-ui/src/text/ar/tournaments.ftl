@@ -114,9 +114,14 @@ tournaments-clocks-started = بدأت الساعات
 tournaments-bulk-pairing = الإقران الجماعي { $f64 }
 tournaments-saved-the-games-to = حُفظت المباريات في { $name }
 tournaments-min-2 = { $m } د
-tournaments-days = { $d } أيام
 tournaments-the-usual-start = البداية المعتادة
-tournaments-scheduled-games = جُدولت { $max } مباراة
+tournaments-scheduled-games =
+    { $count ->
+        [one] جُدولت مباراة واحدة
+        [two] جُدولت مباراتان
+        [few] جُدولت { $count } مباريات
+       *[other] جُدولت { $count } مباراة
+    }
 tournaments-connect-again-to-allow-bulk-pairings = صِل @{ $account } مجدداً للسماح بالإقران الجماعي
 tournaments-start-clocks = بدء الساعات
 tournaments-save-games = حفظ المباريات
