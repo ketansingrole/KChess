@@ -17,6 +17,8 @@ practice-kasparov-versus-the-world = Kasparov versus the World
 
 practice-say-one-square-such-as-e = Say one square, such as “E four” or “Echo four”
 practice-try-again = try again
+practice-right = correct
+practice-not-right = wrong
 practice-mode = Mode
 practice-board-from-the-side-of = Board from the side of
 practice-say-e-four-or-echo-four = Say “E four” or “Echo four”
@@ -59,7 +61,11 @@ practice-drill-restarted = Drill restarted
 practice-nothing-to-restart = Nothing to restart
 practice-checkmate-within-50-moves = Checkmate within 50 moves.
 practice-hold-the-draw = Hold the draw.
-practice-moves = { $div_ceil } moves · { $join }
+practice-moves =
+    { $count ->
+        [one] { $count } move · { $join }
+       *[other] { $count } moves · { $join }
+    }
 practice-say-e-four-hint-or-retry = Say “E four”, “hint” or “retry”
 practice-to-use-the-drills = to use the drills
 practice-stockfish-is-thinking = Stockfish is thinking…
@@ -71,6 +77,7 @@ practice-restart = Restart
 practice-wins-let-go = Wins let go
 practice-draws-let-go = Draws let go
 practice-only-draws = only draws
+practice-loses = loses
 practice-against-you-played-here-which = Against { $opponent } you played { $number }{ $dots } { $san } here, which { $outcome }.
 practice-your-endgames = Your endgames
 practice-the-endgame-tablebases-find-the-endgames = The endgame tablebases find the endgames your games let slip

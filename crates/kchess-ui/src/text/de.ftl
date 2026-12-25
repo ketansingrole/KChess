@@ -211,6 +211,7 @@ speed-classical = Klassisch
 speed-correspondence = Fernschach
 speed-puzzles = Taktikaufgaben
 speed-ultrabullet = UltraBullet
+speed-daily-960 = Täglich 960
 variant-standard = Standard
 variant-chess960 = Chess960
 variant-king-of-the-hill = König der Hügel

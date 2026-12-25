@@ -594,7 +594,7 @@ impl Workspace {
     }
 
     fn talk_key(keystroke: &Keystroke, held: bool, cx: &mut Context<Self>) {
-        if keystroke.key != "space" || keystroke.modifiers.modified() {
+        if !talks(keystroke, held) {
             return;
         }
         let voice = crate::voice::handle(cx);
@@ -989,10 +989,24 @@ impl Render for Workspace {
     }
 }
 
+fn talks(keystroke: &Keystroke, held: bool) -> bool {
+    keystroke.key == "space" && !(held && keystroke.modifiers.modified())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::search_lean;
-    use gpui_kit::{Bounds, point, px};
+    use super::{search_lean, talks};
+    use gpui_kit::{Bounds, Keystroke, point, px};
+
+    #[test]
+    fn letting_go_of_space_ends_talking_whatever_else_is_held() {
+        let key = |name| Keystroke::parse(name).expect("a key");
+        assert!(talks(&key("space"), true));
+        assert!(!talks(&key("shift-space"), true));
+        assert!(talks(&key("space"), false));
+        assert!(talks(&key("shift-space"), false));
+        assert!(!talks(&key("a"), false));
+    }
 
     #[test]
     fn the_search_leans_away_from_what_stands_beside_the_top_bar() {

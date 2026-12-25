@@ -10,25 +10,28 @@ pub struct Slow {
 
 pub fn parse(args: &[String]) -> Result<Option<Slow>> {
     let mut slow = false;
-    let mut repeat = 10;
+    let mut repeat = None;
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--slow" => slow = true,
             "--repeat" => {
-                repeat = args
+                let count = args
                     .next()
                     .and_then(|count| count.parse().ok())
                     .filter(|&count| count > 0)
                     .ok_or("--repeat takes how many times to run the changed tests (1 or more).")?;
+                repeat = Some(count);
             }
             other => return Err(format!("check-fast does not take `{other}`.")),
         }
     }
     match (slow, repeat) {
-        (true, repeat) => Ok(Some(Slow { repeat })),
-        (false, 10) => Ok(None),
-        (false, _) => Err("--repeat goes with --slow.".to_string()),
+        (true, repeat) => Ok(Some(Slow {
+            repeat: repeat.unwrap_or(10),
+        })),
+        (false, None) => Ok(None),
+        (false, Some(_)) => Err("--repeat goes with --slow.".to_string()),
     }
 }
 
@@ -268,4 +271,23 @@ fn fn_name(line: &str) -> Option<String> {
         .take_while(|c| c.is_alphanumeric() || *c == '_')
         .collect();
     (!name.is_empty()).then_some(name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_repeat_count_without_slow_is_refused_whatever_the_count() {
+        let parsed =
+            |args: &[&str]| parse(&args.iter().map(|arg| arg.to_string()).collect::<Vec<_>>());
+        assert!(parsed(&["--repeat", "9"]).is_err());
+        assert!(parsed(&["--repeat", "10"]).is_err());
+        assert_eq!(parsed(&[]), Ok(None));
+        assert_eq!(parsed(&["--slow"]), Ok(Some(Slow { repeat: 10 })));
+        assert_eq!(
+            parsed(&["--repeat", "3", "--slow"]),
+            Ok(Some(Slow { repeat: 3 }))
+        );
+    }
 }

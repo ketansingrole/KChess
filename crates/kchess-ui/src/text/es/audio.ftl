@@ -3,7 +3,6 @@
 
 ## Microphone
 
-audio-deny = Denegar
 
 ## Playing
 

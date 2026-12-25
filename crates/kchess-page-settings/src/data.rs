@@ -376,20 +376,9 @@ impl SettingsPage {
     }
 
     fn restore_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let chosen = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: false,
-            prompt: Some(text::settings::RESTORE.into()),
-        });
+        let chosen = kchess_ui_app::file_prompt::choose_file(text::settings::RESTORE, window, cx);
         self.exports.backup_task = Some(cx.spawn_in(window, async move |this, cx| {
-            let Ok(Ok(Some(paths))) = chosen.await else {
-                return;
-            };
-            let Some(path) = paths
-                .first()
-                .map(|path| path.to_string_lossy().into_owned())
-            else {
+            let Some(path) = chosen.await.map(|path| path.to_string_lossy().into_owned()) else {
                 return;
             };
             let Ok(import) = this.update(cx, |_, cx| {

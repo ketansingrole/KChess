@@ -87,7 +87,8 @@ const QUIET_MACROS: [&str; 26] = [
 
 const DATA_FIELDS: [&str; 7] = ["keywords", "pgn", "fen", "players", "san", "uci", "url"];
 
-const QUIET_METHODS: [&str; 15] = [
+const ABBREVIATIONS: [&str; 4] = ["ECO", "FEN", "FIDE", "PGN"];
+const QUIET_METHODS: [&str; 16] = [
     "expect",
     "context",
     "with_context",
@@ -101,6 +102,7 @@ const QUIET_METHODS: [&str; 15] = [
     "strip_suffix",
     "starts_with",
     "ends_with",
+    "eq_ignore_ascii_case",
     "keywords",
     "get_string",
 ];
@@ -129,7 +131,10 @@ pub(crate) fn is_text(value: &str, in_sink: bool) -> bool {
         .split(|letter: char| !letter.is_ascii_alphabetic())
         .filter(|word| word.len() >= 2)
         .collect();
-    if words.is_empty() || is_constant_name(&bare) || is_code_name(&bare) {
+    if words.is_empty()
+        || (is_constant_name(&bare) && (!in_sink || ABBREVIATIONS.contains(&bare.as_str())))
+        || is_code_name(&bare)
+    {
         return false;
     }
     in_sink
@@ -497,6 +502,9 @@ mod tests {
         assert!(!is_text("{label}: {value}", false));
         assert!(!is_text("status-enter-{}", false));
         assert!(!is_text("KCHESS_DEBUG", false));
+        assert!(is_text("RESULT", true), "a heading in capitals");
+        assert!(!is_text("RESULT", false));
+        assert!(!is_text("FEN", true));
         assert!(!is_text("W", true));
         assert!(!is_text("ultraBullet", true));
         assert!(!is_text("ChessBoard", true));

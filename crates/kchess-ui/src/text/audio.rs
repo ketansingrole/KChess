@@ -1,7 +1,6 @@
 use super::{Argument, Message, arguments, format};
 
 labels! {
-    DENY = "audio-deny";
     WINDOWS_MEDIA_CONTROLS_REFUSED_KCHESSS_PLAYING = "audio-windows-media-controls-refused-kchesss-playing";
     KCHESS = "audio-kchess";
     WINDOWS_MEDIA_SESSIONS_COULD_NOT_BE = "audio-windows-media-sessions-could-not-be";

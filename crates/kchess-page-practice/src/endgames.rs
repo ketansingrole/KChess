@@ -46,7 +46,7 @@ pub(crate) fn your_drill(endgame: &YourEndgame) -> Drill {
     };
     let outcome = match (endgame.goal, endgame.became) {
         (EndgameGoal::Win, SlippedTo::Draw) => text::practice::ONLY_DRAWS,
-        _ => kchess_ui::text::Message::verbatim("loses"),
+        _ => text::practice::LOSES,
     };
     Drill {
         id: format!("own:{}", endgame.fen),
@@ -582,6 +582,40 @@ mod tests {
                 .iter()
                 .flat_map(|course| &course.chapters)
                 .all(|chapter| !chapter.steps.is_empty())
+        );
+    }
+
+    #[test]
+    fn the_hint_of_your_endgame_says_its_outcome_in_the_chosen_language() {
+        use kchess_ui::text::{Language, use_language_on_this_thread};
+        let slipped = |became| {
+            super::your_drill(&kchess_contracts::types::YourEndgame {
+                game: "41".into(),
+                fen: "8/8/8/8/8/8/1k6/R3K3 w - - 0 1".into(),
+                side: kchess_domain::color::Color::White,
+                goal: kchess_contracts::types::EndgameGoal::Win,
+                san: "Ra2+".into(),
+                became,
+                material: "KR vs K".into(),
+                number: 1,
+                opponent: "Bob".into(),
+                date: None,
+            })
+            .idea
+        };
+        use_language_on_this_thread(Some(Language::German));
+        let (lost, drawn) = (
+            slipped(kchess_contracts::types::SlippedTo::Loss),
+            slipped(kchess_contracts::types::SlippedTo::Draw),
+        );
+        use_language_on_this_thread(None);
+        assert_eq!(
+            lost,
+            "Gegen Bob hast du hier 1. Ra2+ gespielt, was verliert."
+        );
+        assert_eq!(
+            drawn,
+            "Gegen Bob hast du hier 1. Ra2+ gespielt, was nur Remis ist."
         );
     }
 }

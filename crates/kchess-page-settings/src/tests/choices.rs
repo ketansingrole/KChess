@@ -7,6 +7,7 @@ use kchess_contracts::types::CloseAction;
 use kchess_contracts::types::CoordinateMode;
 use kchess_contracts::types::PieceAnimation;
 use kchess_contracts::types::{AiConnection, AiEffort, AiModel, AiModelList};
+use kchess_ui::text;
 use std::sync::Arc;
 use std::sync::Mutex;
 
@@ -356,4 +357,35 @@ fn the_language_picker_sets_the_language_and_follows_another_windows_choice(
         .with_window(|_, cx| interface_language::choose(Some(Language::Hindi), cx));
     settings.app.cx().run_until_parked();
     assert_eq!(shown(&mut settings), Some(8));
+}
+
+#[test]
+fn every_sound_row_can_be_searched_for() {
+    let rows = crate::section_rows(Section::Sound);
+    for row in [
+        text::settings::SOUND_THEME,
+        text::settings::VOLUME,
+        text::settings::SPEAK_MOVES,
+        text::settings::SPEECH_SPEED,
+    ] {
+        assert!(rows.contains(&row), "{row}");
+    }
+}
+
+#[gpui_kit::test]
+fn the_automatic_size_is_named_in_the_new_language(cx: &mut gpui_kit::TestAppContext) {
+    let mut settings = open(cx);
+    let shown = |settings: &mut Settings| {
+        let page = settings.page.clone();
+        settings.drawn(move |_, cx| page.read(cx).zoom.read(cx).selected_value().cloned())
+    };
+    let english = shown(&mut settings).expect("the size shown");
+    assert!(english.starts_with("Auto ("), "{english}");
+    settings.drawn(|_, cx| {
+        text::use_language_on_this_thread(Some(text::Language::German));
+        kchess_ui::relabel::announce(cx);
+    });
+    let german = shown(&mut settings).expect("the size shown");
+    text::use_language_on_this_thread(None);
+    assert!(german.starts_with("Automatisch ("), "{german}");
 }

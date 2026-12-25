@@ -141,8 +141,39 @@ pub fn run(args: &[String]) -> Result {
         std::fs::write(out, text).map_err(|e| format!("Could not write {}: {e}", out.display()))?;
     }
     print!("{}", summary(&options, &results));
-    gate(&options, &results)?;
-    within_budgets(&options, &results)
+    judged(&options, &results)
+}
+
+fn judged(options: &Options, results: &[Value]) -> Result {
+    let unmeasured = unmeasured(options, results);
+    if !unmeasured.is_empty() {
+        return Err(format!(
+            "Every run was left out, as the window was covered:\n  {}",
+            unmeasured.join("\n  ")
+        ));
+    }
+    gate(options, results)?;
+    within_budgets(options, results)
+}
+
+fn unmeasured(options: &Options, results: &[Value]) -> Vec<String> {
+    let measured = |label: &str, scenario: &str| {
+        results
+            .iter()
+            .any(|r| r["build"] == label && r["report"]["scenario"] == scenario)
+    };
+    options
+        .scenarios
+        .iter()
+        .flat_map(|scenario| {
+            options
+                .builds
+                .iter()
+                .map(move |(label, _)| (scenario, label))
+        })
+        .filter(|(scenario, label)| !measured(label, scenario))
+        .map(|(scenario, label)| format!("{scenario} on {label}"))
+        .collect()
 }
 
 fn within_budgets(options: &Options, results: &[Value]) -> Result {
@@ -540,5 +571,21 @@ mod tests {
               [480.0,360.0] against its smallest [1280.0,1240.0]"
             ]
         );
+    }
+
+    #[test]
+    fn a_scenario_whose_every_run_was_left_out_fails_the_benchmark() {
+        let options = Options {
+            fail_above: None,
+            ..two_builds()
+        };
+        let run =
+            |build: &str| json!({ "build": build, "report": {"scenario": "analysis-stepping"} });
+        assert!(judged(&options, &[run("main"), run("base")]).is_ok());
+        assert_eq!(
+            judged(&options, &[run("base")]).unwrap_err(),
+            "Every run was left out, as the window was covered:\n  analysis-stepping on main"
+        );
+        assert!(judged(&options, &[]).is_err());
     }
 }

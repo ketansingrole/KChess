@@ -3,7 +3,7 @@
 
 editor-move-pieces = Figuren bewegen
 editor-remove-pieces = Figuren entfernen
-editor-say-white-knight-f-three-remove = Sag „weißer Springer F drei“, „entferne E vier“ oder „Brett leeren“
+editor-say-white-knight-f-three-remove = Sag „white knight F three“, „remove E four“ oder „clear board“
 editor-side-to-move = Am Zug
 editor-needs-the-king-on-its-back = Braucht den König auf seiner Grundreihe und einen Turm auf dieser Seite
 editor-castling = Rochade
@@ -37,5 +37,5 @@ editor-board-cleared = Brett geleert
 editor-to-move = { $color } am Zug
 editor-board-flipped = Brett gedreht
 editor-cant-analyse-yet = Noch keine Analyse möglich: { $problem }
-editor-didnt-catch-that-try-white-knight = Nicht verstanden. Versuche „weißer Springer F drei“.
-editor-heard-try-white-knight-f-three = „{ $text }“ gehört. Versuche „weißer Springer F drei“, „entferne E vier“ oder „Brett leeren“.
+editor-didnt-catch-that-try-white-knight = Nicht verstanden. Versuche „white knight F three“.
+editor-heard-try-white-knight-f-three = „{ $text }“ gehört. Versuche „white knight F three“, „remove E four“ oder „clear board“.
