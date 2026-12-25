@@ -121,19 +121,67 @@ impl Clocks {
     }
 }
 
-pub(super) fn time_use_report(
-    host: &dyn Host,
+struct ClockedGame {
+    side: Color,
+    pgn: String,
+    result: String,
+    review: Option<String>,
+}
+
+struct Review {
+    data: String,
+    games: Vec<(Color, String)>,
+}
+
+pub struct TrendRows {
+    clocked: Vec<ClockedGame>,
+    reviews: HashMap<String, Review>,
+}
+
+fn side(color: &str) -> Color {
+    if color == "white" {
+        Color::White
+    } else {
+        Color::Black
+    }
+}
+
+pub fn trend_rows(db: &Connection, query: &InsightsQueryFields, now: f64) -> Result<TrendRows> {
+    let mut reviews = HashMap::<String, Review>::new();
+    for game in reviewed_games(db, query, now)? {
+        reviews
+            .entry(game.key)
+            .or_insert_with(|| Review {
+                data: game.data,
+                games: Vec::new(),
+            })
+            .games
+            .push((side(&game.color), game.result));
+    }
+    let clocked = clocked_games(db, query, now)?;
+    let mut statement = db.prepare("SELECT data FROM reviews WHERE key = ?").sql()?;
+    for key in clocked.iter().filter_map(|game| game.review.as_ref()) {
+        if !reviews.contains_key(key) {
+            let data = statement.query_row([key], |row| row.get(0)).sql()?;
+            let games = Vec::new();
+            reviews.insert(key.clone(), Review { data, games });
+        }
+    }
+    Ok(TrendRows { clocked, reviews })
+}
+
+fn clocked_games(
     db: &Connection,
     query: &InsightsQueryFields,
     now: f64,
-) -> Result<Option<TimeUseReport>> {
+) -> Result<Vec<ClockedGame>> {
     let (clauses, params) = clauses(query, "g.", now)?;
     let where_sql = clauses.join(" AND ");
     const CORRESPONDENCE: &str = Speed::Correspondence.as_str();
     let sql = format!(
         "SELECT g.color, g.pgn,
            (CASE WHEN g.winner IS NULL THEN 'draw' WHEN g.winner = g.color THEN 'win' ELSE 'loss' END),
-           (SELECT r.data FROM game_reviews gr JOIN reviews r ON r.key = gr.reviewKey
+           (SELECT r.key FROM game_reviews gr JOIN reviews r ON r.key = gr.reviewKey
             WHERE gr.gameId = g.id AND r.complete = 1 ORDER BY r.updatedAt DESC LIMIT 1)
          FROM games g
          WHERE {where_sql} AND g.pgn LIKE '%[%clk %' AND g.speed != '{CORRESPONDENCE}'
@@ -142,37 +190,73 @@ pub(super) fn time_use_report(
     let mut statement = db.prepare(&sql).sql()?;
     let rows = statement
         .query_map(params_from_iter(params.iter()), |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, String>(2)?,
-                row.get::<_, Option<String>>(3)?,
-            ))
+            Ok(ClockedGame {
+                side: side(&row.get::<_, String>(0)?),
+                pgn: row.get(1)?,
+                result: row.get(2)?,
+                review: row.get(3)?,
+            })
         })
         .sql()?;
-    let mut clocks = Clocks::default();
-    for row in rows {
-        let (color, pgn, result, review) = row.sql()?;
-        let Some(time) = time_use(&pgn) else {
-            continue;
-        };
-        let analysed = review
-            .and_then(|data| serde_json::from_str::<StoredReview>(&data).ok())
-            .and_then(|data| match super::super::reviews::analyse_stored(&data) {
-                Ok(analysis) => Some(analysis),
-                Err(cause) => {
-                    host.log(
-                        Level::Debug,
-                        "insights",
-                        &format!("Review left out of time use: {cause}"),
-                    );
-                    None
-                }
-            });
-        let verdicts = analysed.as_ref().map(|analysis| analysis.moves.as_slice());
-        clocks.add(color == "white", &result, &time, verdicts);
+    rows.collect::<std::result::Result<_, _>>().sql()
+}
+
+impl TrendRows {
+    pub fn reports(self, host: &dyn Host) -> (Option<TimeUseReport>, Option<TacticsReport>) {
+        let TrendRows {
+            clocked,
+            mut reviews,
+        } = self;
+        let mut clocks = Clocks::default();
+        let mut tactics = Tactics::default();
+        for game in clocked {
+            let Some(time) = time_use(&game.pgn) else {
+                continue;
+            };
+            let analysis = game
+                .review
+                .and_then(|key| reviews.get_mut(&key))
+                .and_then(|review| review.analyse(host, &mut tactics));
+            let verdicts = analysis.as_ref().map(|analysis| analysis.moves.as_slice());
+            clocks.add(game.side == Color::White, &game.result, &time, verdicts);
+        }
+        for review in reviews
+            .values_mut()
+            .filter(|review| !review.games.is_empty())
+        {
+            review.analyse(host, &mut tactics);
+        }
+        (clocks.finish(), tactics.report())
     }
-    Ok(clocks.finish())
+}
+
+impl Review {
+    fn analyse(&mut self, host: &dyn Host, tactics: &mut Tactics) -> Option<GameAnalysis> {
+        let games = std::mem::take(&mut self.games);
+        let analysed = serde_json::from_str::<StoredReview>(&self.data)
+            .map_err(|cause| cause.to_string())
+            .and_then(|review| {
+                kchess_domain::review::analyse(&review)
+                    .map(|analysis| (review, analysis))
+                    .map_err(String::from)
+            });
+        match analysed {
+            Ok((review, analysis)) => {
+                for (side, result) in games {
+                    tactics.add(&review, &analysis.moves, side, &result);
+                }
+                Some(analysis)
+            }
+            Err(cause) => {
+                host.log(
+                    Level::Debug,
+                    "insights",
+                    &format!("Review left out of time use and tactics: {cause}"),
+                );
+                None
+            }
+        }
+    }
 }
 
 #[derive(Default)]
@@ -214,40 +298,4 @@ impl Tactics {
         kinds.sort_by_key(|kind| std::cmp::Reverse(kind.moves));
         (games > 0).then_some(TacticsReport { games, kinds })
     }
-}
-
-pub(super) fn tactics_report(
-    host: &dyn Host,
-    db: &Connection,
-    query: &InsightsQueryFields,
-    now: f64,
-) -> Result<Option<TacticsReport>> {
-    let mut tactics = Tactics::default();
-    for (review, color, result) in reviewed_games(db, query, now)? {
-        let analysed = match serde_json::from_str::<StoredReview>(&review)
-            .map_err(|cause| cause.to_string())
-            .and_then(|review| {
-                kchess_domain::review::analyse(&review)
-                    .map(|analysis| (review, analysis))
-                    .map_err(String::from)
-            }) {
-            Ok(analysed) => analysed,
-            Err(cause) => {
-                host.log(
-                    Level::Debug,
-                    "insights",
-                    &format!("Review left out of tactics: {cause}"),
-                );
-                continue;
-            }
-        };
-        let (review, analysis) = analysed;
-        let side = if color == "white" {
-            Color::White
-        } else {
-            Color::Black
-        };
-        tactics.add(&review, &analysis.moves, side, &result);
-    }
-    Ok(tactics.report())
 }
