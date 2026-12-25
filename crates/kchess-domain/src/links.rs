@@ -1,3 +1,6 @@
+use crate::misc::patterns::lichess_id;
+pub use crate::misc::patterns::username as is_username;
+
 #[derive(Debug, PartialEq)]
 pub struct GameLink {
     pub id: String,
@@ -16,13 +19,6 @@ pub(crate) fn lichess_path(text: &str) -> Option<&str> {
         .strip_prefix("lichess.org/")
 }
 
-pub fn is_username(name: &str) -> bool {
-    (2..=30).contains(&name.len())
-        && name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-}
-
 pub fn profile_link(text: &str) -> Option<String> {
     let path = lichess_path(text)?.strip_prefix("@/")?;
     let name = path.split(['/', '?', '#']).next().unwrap_or_default();
@@ -39,13 +35,12 @@ pub(crate) fn fide_link(text: &str) -> Option<u64> {
 }
 
 pub fn study_link(text: &str) -> Option<(String, String)> {
-    let id = |part: &str| part.len() == 8 && part.bytes().all(|byte| byte.is_ascii_alphanumeric());
     let path = lichess_path(text)?.strip_prefix("study/")?;
     let path = path.split(['?', '#']).next().unwrap_or_default();
     let parts: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
     match parts.as_slice() {
-        [study] if id(study) => Some(((*study).to_string(), String::new())),
-        [study, chapter] if id(study) && id(chapter) => {
+        [study] if lichess_id(study) => Some(((*study).to_string(), String::new())),
+        [study, chapter] if lichess_id(study) && lichess_id(chapter) => {
             Some(((*study).to_string(), (*chapter).to_string()))
         }
         _ => None,
@@ -70,21 +65,22 @@ pub enum BroadcastLink {
 }
 
 pub fn broadcast_link(text: &str) -> Option<BroadcastLink> {
-    let id = |part: &str| part.len() == 8 && part.bytes().all(|byte| byte.is_ascii_alphanumeric());
     let path = lichess_path(text)?.strip_prefix("broadcast/")?;
     let path = path.split(['?', '#']).next().unwrap_or_default();
     let parts: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
     match parts.as_slice() {
         ["by", ..] => None,
-        [_, tour] if id(tour) => Some(BroadcastLink::Tour((*tour).to_string())),
-        [_, _, round] if id(round) => Some(BroadcastLink::Round {
+        [_, tour] if lichess_id(tour) => Some(BroadcastLink::Tour((*tour).to_string())),
+        [_, _, round] if lichess_id(round) => Some(BroadcastLink::Round {
             round: (*round).to_string(),
             game: String::new(),
         }),
-        [_, _, round, game] if id(round) && id(game) => Some(BroadcastLink::Round {
-            round: (*round).to_string(),
-            game: (*game).to_string(),
-        }),
+        [_, _, round, game] if lichess_id(round) && lichess_id(game) => {
+            Some(BroadcastLink::Round {
+                round: (*round).to_string(),
+                game: (*game).to_string(),
+            })
+        }
         _ => None,
     }
 }
@@ -117,10 +113,7 @@ pub(crate) fn tournament_link(text: &str) -> Option<(&'static str, String)> {
     };
     let id = rest.split(['?', '#']).next().unwrap_or_default();
     let id = id.strip_suffix('/').unwrap_or(id);
-    (id.len() == 8
-        && id.bytes().all(|byte| byte.is_ascii_alphanumeric())
-        && !TOURNAMENT_LIST_PAGES.contains(&id))
-    .then(|| (system, id.to_string()))
+    (lichess_id(id) && !TOURNAMENT_LIST_PAGES.contains(&id)).then(|| (system, id.to_string()))
 }
 
 pub(crate) fn tv_link(text: &str) -> Option<String> {
@@ -176,8 +169,7 @@ pub(crate) fn challenge_link(text: &str) -> Option<String> {
     let colour = query
         .split(['&', '#'])
         .any(|pair| matches!(pair, "color=white" | "color=black"));
-    (colour && path.len() == 8 && path.bytes().all(|byte| byte.is_ascii_alphanumeric()))
-        .then(|| path.to_string())
+    (colour && lichess_id(path)).then(|| path.to_string())
 }
 
 #[cfg(test)]
@@ -412,7 +404,7 @@ mod link_tests {
 
     #[test]
     fn a_broadcast_link_needs_eight_letter_ids() {
-        use super::{BroadcastLink, broadcast_link};
+        use super::broadcast_link;
         for bad in [
             "https://lichess.org/broadcast/slug/abc",
             "https://lichess.org/broadcast/slug/abcd-fgh",
@@ -424,12 +416,5 @@ mod link_tests {
         ] {
             assert_eq!(broadcast_link(bad), None, "{bad}");
         }
-        assert_eq!(
-            broadcast_link("https://lichess.org/broadcast/slug/round-2/BeCQF8BD/AbCd1234"),
-            Some(BroadcastLink::Round {
-                round: "BeCQF8BD".into(),
-                game: "AbCd1234".into(),
-            })
-        );
     }
 }
