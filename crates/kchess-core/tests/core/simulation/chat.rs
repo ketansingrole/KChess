@@ -372,3 +372,11 @@ fn random_live_chats_show_what_lichess_has() {
         simulate(seed, rng, Kind::Live);
     });
 }
+
+#[test]
+fn random_correspondence_chats_show_what_lichess_has() {
+    random::check(10, |rng| {
+        let seed = rng.next_u64();
+        simulate(seed, rng, Kind::Correspondence);
+    });
+}

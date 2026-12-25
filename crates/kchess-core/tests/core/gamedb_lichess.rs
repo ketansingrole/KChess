@@ -5,7 +5,6 @@ use std::sync::{Arc, Mutex};
 use kchess_core::{Config, Core, TestSwitches};
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
-use tokio::sync::mpsc;
 
 use crate::fixtures::{self, Fixture, Reply};
 use crate::support;
@@ -45,21 +44,17 @@ fn file_name(month: &str) -> String {
 #[derive(Clone, Default)]
 struct Archive {
     files: Arc<Mutex<HashMap<String, Vec<u8>>>>,
-    streams: Arc<Mutex<HashMap<String, mpsc::UnboundedReceiver<String>>>>,
 }
 
 impl Archive {
-    fn publish(&self, months: &[&str], wrong: Option<&str>) {
+    fn publish(&self, months: &[&str]) {
         let mut files = self.files.lock().unwrap();
         let mut list = Vec::new();
         let mut sums = Vec::new();
         for month in months {
             let name = file_name(month);
             let body = month_file(month);
-            let mut digest = kchess_delta::hex(&Sha256::digest(&body));
-            if wrong == Some(*month) {
-                digest = "0".repeat(64);
-            }
+            let digest = kchess_delta::hex(&Sha256::digest(&body));
             list.push(format!("https://database.lichess.org/standard/{name}"));
             sums.push(format!("{digest}  {name}"));
             files.insert(name, body);
@@ -78,11 +73,6 @@ impl Archive {
             let Some(name) = request.path().strip_prefix(ARCHIVE) else {
                 return Reply::Text(404, "text/plain", String::new());
             };
-            if request.method == "GET"
-                && let Some(stream) = archive.streams.lock().unwrap().remove(name)
-            {
-                return Reply::StreamText(200, "application/octet-stream", stream);
-            }
             match archive.files.lock().unwrap().get(name) {
                 Some(body) => Reply::Bytes(
                     200,
@@ -140,7 +130,7 @@ async fn install(core: &Core, request: Value) -> kchess_contracts::error::Result
 async fn a_month_keeps_only_its_strong_games_and_the_next_call_brings_another_month() {
     let profile = tempfile::tempdir().expect("profile");
     let archive = Archive::default();
-    archive.publish(&["2026-09", "2026-10"], None);
+    archive.publish(&["2026-09", "2026-10"]);
     let fixture = archive.serve().await;
     let (core, host) = open(profile.path(), &fixture.base);
     let installed = install(&core, json!({ "minRating": 2400 }))

@@ -544,3 +544,27 @@ fn random_arenas_bring_every_pairing_to_the_board() {
         simulate(seed, rng, System::Arena);
     });
 }
+
+#[test]
+fn random_swiss_events_bring_every_pairing_to_the_board() {
+    random::check(10, |rng| {
+        let seed = rng.next_u64();
+        simulate(seed, rng, System::Swiss);
+    });
+}
+
+#[test]
+fn random_team_battles_bring_every_pairing_to_the_board() {
+    random::check(10, |rng| {
+        let seed = rng.next_u64();
+        simulate(seed, rng, System::TeamBattle);
+    });
+}
+
+#[test]
+fn random_team_arenas_bring_every_pairing_to_the_board() {
+    random::check(10, |rng| {
+        let seed = rng.next_u64();
+        simulate(seed, rng, System::TeamArena);
+    });
+}
