@@ -386,12 +386,8 @@ fn content(out: &Path, appearance: Appearance) {
             .expect("the window");
     };
     let click = |cx: &mut HeadlessAppContext, id: gpui_kit::ElementId| {
-        cx.update_window(window, |_, window, cx| {
-            if window.try_find(id.clone()).is_some() {
-                window.click(id.clone(), cx);
-            }
-        })
-        .expect("the window");
+        cx.update_window(window, |_, window, cx| window.click(id, cx))
+            .expect("the window");
     };
     shoot(&mut cx, "home-loading", 1);
     open(&mut cx, Page::Dashboard);
