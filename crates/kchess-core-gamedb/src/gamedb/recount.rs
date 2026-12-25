@@ -20,26 +20,31 @@ pub(super) struct Gone {
     id: i64,
     fen: Option<String>,
     code: Vec<u8>,
+    stats: Stats,
     passed: Passed,
 }
 
 pub(super) fn gone(db: &Connection, ids: &[i64], depth: u32) -> Result<Vec<Gone>> {
+    let mut ids = ids.to_vec();
+    ids.sort_unstable();
+    ids.dedup();
     let mut select = db
-        .prepare("SELECT result, fen, moves FROM games WHERE id = ?1")
+        .prepare("SELECT fen, moves, result FROM games WHERE id = ?1")
         .sql()?;
     let mut gone = Vec::with_capacity(ids.len());
-    for &id in ids {
+    for id in ids {
         let found = select
             .query_row([id], |row| {
-                Ok((row.get(0)?, row.get::<_, Option<String>>(1)?, row.get(2)?))
+                Ok((row.get::<_, Option<String>>(0)?, row.get(1)?, row.get(2)?))
             })
             .optional()
             .sql()?;
-        if let Some((result, fen, code)) = found {
+        if let Some((fen, code, result)) = found {
             let code: Vec<u8> = code;
             let outcome = GameResult::from_score(result);
             gone.push(Gone {
                 id,
+                stats: tree::game_stats(db, id)?,
                 passed: Passed::of(outcome, fen.as_deref(), &code, depth),
                 fen,
                 code,
@@ -49,17 +54,20 @@ pub(super) fn gone(db: &Connection, ids: &[i64], depth: u32) -> Result<Vec<Gone>
     Ok(gone)
 }
 
+struct Row {
+    at: usize,
+    stored: Stats,
+    gone: Stats,
+}
+
 struct Shared {
-    rows: HashMap<(u64, u16), usize>,
+    rows: HashMap<(u64, u16), Row>,
     furthest: Vec<Reachable>,
     depth: usize,
 }
 
 impl Shared {
     fn of(db: &Connection, gone: &[Gone], depth: u32) -> Result<Shared> {
-        let mut held = db
-            .prepare("SELECT 1 FROM tree WHERE key = ?1 AND mv = ?2")
-            .sql()?;
         let mut shared = Shared {
             rows: HashMap::new(),
             furthest: Vec::new(),
@@ -68,12 +76,19 @@ impl Shared {
         for game in gone {
             let mut last = None;
             for (ply, &(key, mv)) in game.passed.moves.iter().enumerate() {
-                if shared.rows.contains_key(&(key, mv)) {
-                    last = Some(ply);
-                } else if held.exists(params![key as i64, mv]).sql()? {
-                    shared.rows.insert((key, mv), shared.rows.len());
-                    last = Some(ply);
+                if let Some(row) = shared.rows.get_mut(&(key, mv)) {
+                    row.gone.add(&game.stats);
+                } else if let Some(stored) = tree::stored(db, key, mv)? {
+                    let row = Row {
+                        at: shared.rows.len(),
+                        stored,
+                        gone: game.stats,
+                    };
+                    shared.rows.insert((key, mv), row);
+                } else {
+                    continue;
                 }
+                last = Some(ply);
             }
             let start = gamedb::start_of(game.fen.as_deref());
             if let (Some(last), Some(start)) = (last, start) {
@@ -98,7 +113,7 @@ impl Shared {
         let code = game.moves.get(..self.depth).unwrap_or(&game.moves);
         gamedb::walk_line(&start, code, |pos, m| {
             let at = (gamedb::position_key(pos), gamedb::pack_move(m));
-            played.extend(self.rows.get(&at));
+            played.extend(self.rows.get(&at).map(|row| row.at));
             self.furthest.iter().any(|last| last.can_follow(pos))
         });
         played
@@ -140,61 +155,76 @@ pub(super) fn without(
     gone: &[Gone],
     depth: u32,
     watch: &mut dyn Watch,
-) -> Result<()> {
-    forget(db, gone)?;
+) -> Result<bool> {
     let shared = Shared::of(db, gone, depth)?;
+    if !forget(db, gone, &shared)? {
+        return Ok(false);
+    }
     if shared.rows.is_empty() {
-        return Ok(());
+        return Ok(true);
     }
     let counts = shared.counted(db, watch)?;
     if watch.cancelled() {
         return Err(CoreError::aborted(kchess_contracts::said::CANCELLED_2));
     }
     let mut rows: Vec<_> = shared.rows.into_iter().collect();
-    rows.sort_unstable();
+    rows.sort_unstable_by_key(|(at, _)| *at);
     let mut lone = lone::Writer::new(db)?;
     let mut delete = db
         .prepare("DELETE FROM tree WHERE key = ?1 AND mv = ?2")
         .sql()?;
     for ((key, mv), row) in rows {
+        let left = counts[row.at];
+        let mut before = row.gone;
+        if let Some(left) = &left {
+            before.add(left);
+        }
+        if before != row.stored {
+            return Ok(false);
+        }
         delete.execute(params![key as i64, mv]).sql()?;
-        if let Some(stats) = &counts[row] {
-            tree::insert(db, &mut lone, key, mv, stats)?;
+        if let Some(left) = &left {
+            tree::insert(db, &mut lone, key, mv, left)?;
         }
     }
-    lone.finish()
+    lone.finish()?;
+    Ok(true)
 }
 
-fn forget(db: &Connection, gone: &[Gone]) -> Result<()> {
+fn forget(db: &Connection, gone: &[Gone], shared: &Shared) -> Result<bool> {
     let mut played = Vec::new();
     let mut structures = Vec::new();
     for game in gone {
         let Ok(id) = u32::try_from(game.id) else {
             continue;
         };
-        played.extend(game.passed.moves.iter().map(|&(key, _)| (key, id)));
+        played.extend(game.passed.moves.iter().map(|at| (at.0, id, at.1)));
         structures.extend(game.passed.structures.iter().map(|&key| (key, id)));
     }
     played.sort_unstable();
-    played.dedup();
     structures.sort_unstable();
     let mut lone = lone::Writer::new(db)?;
-    for (key, id) in played {
-        lone.remove(key, id)?;
+    for (key, id, mv) in played {
+        if !lone.remove(key, id)? && !shared.rows.contains_key(&(key, mv)) {
+            return Ok(false);
+        }
     }
     lone.finish()?;
     let mut deep = Buckets::new(db, Table::Deep);
     for (key, id) in structures {
-        deep.remove(key, id)?;
+        if !deep.remove(key, id)? {
+            return Ok(false);
+        }
     }
-    deep.finish()
+    deep.finish()?;
+    Ok(true)
 }
 
 #[cfg(test)]
 mod tests {
     use super::super::import::{self, Target};
     use super::super::tests::random_line;
-    use super::super::{FEW_ROWS, edit, schema, tree, write_database};
+    use super::super::{FEW_ROWS, edit, names, schema, tree, write_database};
     use super::*;
     use kchess_contracts::check::PgnPacking;
     use kchess_testkit::random::{self, Rng};
@@ -428,16 +458,34 @@ mod tests {
         }
     }
 
+    fn assert_counted_again(at: &Profile, ids: &[i64], step: &str) {
+        let db = at.db();
+        db.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let gone = gone(&db, ids, schema::INDEX_DEPTH).unwrap();
+        for id in ids {
+            db.execute("DELETE FROM games WHERE id = ?1", [id]).unwrap();
+        }
+        let quiet = &mut Quiet::default();
+        let added_up = without(&db, &gone, schema::INDEX_DEPTH, quiet).unwrap();
+        db.execute_batch("ROLLBACK").unwrap();
+        assert!(
+            added_up,
+            "{step}: a sound index was taken for a damaged one"
+        );
+    }
+
     #[test]
     fn games_removed_added_and_replaced_leave_what_a_rebuild_would() {
         random::check(6, |rng| {
             let at = Profile::new(&random_pgn(rng, 60));
             let mut added_to = false;
-            for step in 0..10 {
+            for step in 0..14 {
                 let (ids, _) = games_and_keys(&at.db());
                 let chosen = |rng: &mut Rng| *rng.pick(&ids).unwrap();
                 let quiet = &mut Quiet::default();
-                let step = match step % 5 {
+                let some: Vec<i64> = (0..1 + rng.below(9)).map(|_| chosen(rng)).collect();
+                assert_counted_again(&at, &some, &format!("step {step}, games {some:?}"));
+                let step = match step % 7 {
                     0 => {
                         let one = chosen(rng);
                         assert_eq!(at.remove(&[one], quiet).unwrap(), 1);
@@ -451,7 +499,6 @@ mod tests {
                         format!("step {step}, game {one} removed by a rebuild")
                     }
                     1 => {
-                        let some: Vec<i64> = (0..5).map(|_| chosen(rng)).collect();
                         at.remove(&some, quiet).unwrap();
                         format!("step {step}, games {some:?} removed")
                     }
@@ -460,6 +507,28 @@ mod tests {
                         at.take_in(random_pgn(rng, games), None, quiet).unwrap();
                         added_to = true;
                         format!("step {step}, {games} games added")
+                    }
+                    5 => {
+                        let mut kept = Vec::new();
+                        edit::write_pgn(&at.db(), &some, &mut kept, &|| false).unwrap();
+                        at.remove(&some, quiet).unwrap();
+                        at.take_in(String::from_utf8(kept).unwrap(), None, quiet)
+                            .unwrap();
+                        added_to = true;
+                        format!("step {step}, games {some:?} removed and put back")
+                    }
+                    6 => {
+                        let players = "SELECT name FROM players ORDER BY id LIMIT 2";
+                        let names: Vec<String> = at
+                            .db()
+                            .prepare(players)
+                            .unwrap()
+                            .query_map([], |row| row.get(0))
+                            .unwrap()
+                            .map(|name| name.unwrap())
+                            .collect();
+                        names::merge(&at.file, &names[0], &names[1..]).unwrap();
+                        format!("step {step}, {names:?} merged")
                     }
                     _ => {
                         let old = if rng.chance(30) {
@@ -475,6 +544,37 @@ mod tests {
                 assert_as_rebuilt(&at, added_to, &step);
             }
         });
+    }
+
+    #[test]
+    fn a_damaged_index_is_built_again_when_a_game_it_miscounts_goes() {
+        let rng = &mut Rng::new(11);
+        let games: Vec<String> = (0..40).map(|_| random_game(rng)).collect();
+        for damage in [
+            "UPDATE tree SET white = white + 1",
+            "UPDATE tree SET elo_sum = elo_sum + 1",
+            "UPDATE tree SET best_game = 999",
+            "UPDATE tree SET last_date = 1",
+            "DELETE FROM tree",
+            "DELETE FROM lone_games",
+            "DELETE FROM deep",
+            "UPDATE deep SET entries = zeroblob(length(entries))",
+            "UPDATE lone_games SET entries = zeroblob(length(entries))",
+        ] {
+            let at = Profile::new(&games.concat());
+            let longest: i64 = at
+                .db()
+                .query_row(
+                    "SELECT id FROM games WHERE result IS NOT NULL AND plies > 41
+                     ORDER BY plies DESC",
+                    [],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            at.db().execute_batch(damage).unwrap();
+            at.remove(&[longest], &mut Quiet::default()).unwrap();
+            assert_as_rebuilt(&at, false, damage);
+        }
     }
 
     #[test]

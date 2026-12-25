@@ -192,9 +192,7 @@ pub(super) fn remove_within(
              DELETE FROM event_words WHERE id NOT IN (SELECT id FROM events);",
     )
     .sql()?;
-    if few {
-        recount::without(db, &gone, depth, watch)?;
-    } else {
+    if !few || !recount::without(db, &gone, depth, watch)? {
         reindex(db, dir, depth, capacity, watch)?;
     }
     db.execute(

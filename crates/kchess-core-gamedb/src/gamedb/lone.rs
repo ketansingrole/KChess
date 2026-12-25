@@ -125,7 +125,7 @@ impl<'a> Writer<'a> {
         self.buckets.add(listed_as(key), game)
     }
 
-    pub(super) fn remove(&mut self, key: u64, game: u32) -> Result<()> {
+    pub(super) fn remove(&mut self, key: u64, game: u32) -> Result<bool> {
         self.buckets.remove(listed_as(key), game)
     }
 
@@ -167,7 +167,7 @@ pub(super) fn pack(db: &Connection) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::super::tests::{GAMES, random_line};
-    use super::super::{interest, schema, tree, write_database};
+    use super::super::{edit, interest, schema, tree, write_database};
     use super::*;
     use kchess_testkit::random;
 
@@ -248,6 +248,16 @@ mod tests {
             assert!(interest::built(&db).unwrap());
             drop(db);
             assert_eq!(answers(&path), packed_answers, "read once packed");
+            let folder = path.parent().unwrap();
+            let quiet = &mut crate::gamedb::Quiet;
+            for game in [1, 4, 9] {
+                edit::remove(&path, folder, &[game], 4_096, quiet).unwrap();
+            }
+            let left = answers(&path);
+            let db = schema::open_write(&path).unwrap();
+            let rebuild = || edit::reindex(&db, folder, schema::INDEX_DEPTH, 4_096, quiet);
+            sql::transaction(&db, rebuild).unwrap();
+            assert_eq!(answers(&path), left, "after removals and rebuilt");
         });
     }
 }

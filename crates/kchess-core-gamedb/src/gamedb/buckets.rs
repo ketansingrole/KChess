@@ -111,14 +111,15 @@ impl<'a> Buckets<'a> {
         Ok(())
     }
 
-    pub(super) fn remove(&mut self, key: u32, game: u32) -> Result<()> {
+    pub(super) fn remove(&mut self, key: u32, game: u32) -> Result<bool> {
         self.turn_to(key)?;
         let entry = (key as u16, game);
         let earlier = self.earlier.as_chunks::<ENTRY>().0;
-        if earlier.binary_search_by_key(&entry, read_entry).is_ok() {
+        let held = earlier.binary_search_by_key(&entry, read_entry).is_ok();
+        if held {
             self.removed.push(entry);
         }
-        Ok(())
+        Ok(held)
     }
 
     fn write_open(&mut self) -> Result<()> {
