@@ -1,11 +1,11 @@
 use std::fs::File;
 use std::future::Future;
 use std::io::{BufWriter, Write as _};
-use std::path::PathBuf;
 
 use sha2::{Digest as _, Sha256};
 use tokio_util::sync::CancellationToken;
 
+use super::master::Partial;
 use super::{GameDbService, Reporter, import, schema};
 use kchess_contracts::check::PgnPacking;
 use kchess_contracts::error::{CoreError, Result};
@@ -159,14 +159,6 @@ impl Sink {
         let file = file.into_inner().map_err(|e| Self::saved(e.into_error()))?;
         file.sync_all().map_err(Self::saved)?;
         Ok((count.games, reporter))
-    }
-}
-
-pub(super) struct Partial(pub(super) PathBuf);
-
-impl Drop for Partial {
-    fn drop(&mut self) {
-        std::fs::remove_file(&self.0).ok();
     }
 }
 

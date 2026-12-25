@@ -1,5 +1,5 @@
 use std::collections::HashSet;
-use std::io::{self, Read, Seek, SeekFrom};
+use std::io;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -71,34 +71,6 @@ pub(crate) fn strong(headers: &[u8], min_rating: u32) -> bool {
         && rated(black)
         && !bot
         && speed_of.is_some_and(|speed| !matches!(speed, Speed::UltraBullet | Speed::Bullet))
-}
-
-struct Arriving {
-    receive: tokio::sync::mpsc::Receiver<io::Result<bytes::Bytes>>,
-    chunk: bytes::Bytes,
-}
-
-impl Read for Arriving {
-    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
-        while self.chunk.is_empty() {
-            match self.receive.blocking_recv() {
-                Some(chunk) => self.chunk = chunk?,
-                None => return Ok(0),
-            }
-        }
-        let n = out.len().min(self.chunk.len());
-        out[..n].copy_from_slice(&self.chunk.split_to(n));
-        Ok(n)
-    }
-}
-
-impl Seek for Arriving {
-    fn seek(&mut self, _: SeekFrom) -> io::Result<u64> {
-        Err(io::Error::new(
-            io::ErrorKind::Unsupported,
-            "a download is read front to back",
-        ))
-    }
 }
 
 struct IndexingOnly {
@@ -246,10 +218,7 @@ impl GameDbService {
         let kept = Arc::new(AtomicU64::new(0));
         let keep = strong_games(Arc::clone(&kept), request.min_rating);
         let input = import::Input {
-            reader: Arriving {
-                receive,
-                chunk: bytes::Bytes::new(),
-            },
+            reader: crate::zst::ChannelReader::new(receive),
             total_bytes,
             packing: PgnPacking::Zstd,
             label: Some(month.file.clone()),

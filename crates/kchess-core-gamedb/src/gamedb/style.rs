@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
 
-use rusqlite::{Connection, OptionalExtension as _};
+use rusqlite::Connection;
 use shakmaty::{Color, Position as _};
 
 use super::explore::Reached;
@@ -80,14 +80,6 @@ fn themed(game: &Seen) -> Option<Themed> {
     })
 }
 
-fn player_id(db: &Connection, name: &str) -> Result<Option<i64>> {
-    db.query_row("SELECT id FROM players WHERE name = ?1", [name], |row| {
-        row.get(0)
-    })
-    .optional()
-    .sql()
-}
-
 fn games_of(db: &Connection, player: i64) -> Result<Vec<Reached>> {
     let mut select = db
         .prepare(
@@ -126,7 +118,7 @@ pub(crate) fn style(
     name: &str,
     stop: &AtomicBool,
 ) -> Result<GameDbStyle> {
-    let Some(player) = player_id(db, name)? else {
+    let Some(player) = search::player_id(db, name)? else {
         return Err(CoreError::new(
             kchess_contracts::said::THAT_PLAYER_HAS_NO_GAMES_IN_THIS,
         ));
@@ -140,7 +132,7 @@ pub(crate) fn style(
     let mut others = Sides::default();
     let mut compared = 0;
     for (_, db) in references {
-        let same = player_id(db, name)?;
+        let same = search::player_id(db, name)?;
         let games = scan::candidates(db, &GameDbQueryFields::default())?;
         let sample = spread(games, OTHER_GAMES / references.len());
         for (game, themed) in scan::scanned(db, &sample, stop, themed)? {

@@ -1,7 +1,8 @@
 use std::fs::File;
 use std::future::Future;
 
-use super::player::{Partial, Sink};
+use super::master::Partial;
+use super::player::Sink;
 use super::{GameDbService, Reporter, import, new_id};
 use kchess_contracts::check::PgnPacking;
 use kchess_contracts::error::{CoreError, Result};

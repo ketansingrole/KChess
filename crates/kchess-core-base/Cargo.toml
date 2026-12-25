@@ -32,6 +32,8 @@ hyper = { version = "1", default-features = false }
 http = "1"
 # The chunks `download::Resumable` hands on, as reqwest reads them (already in Cargo.lock).
 bytes = "1"
+# The digest of a download as it is saved (`download::Body::save_to`).
+sha2 = { version = "0.11", default-features = false }
 # Pure-Rust zstd decoder (`zst`), for the puzzle database (no C library to build).
 ruzstd = "0.9"
 # Random ids (`ids`; already in Cargo.lock through rustls and tempfile).

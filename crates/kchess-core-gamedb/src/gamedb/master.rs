@@ -4,8 +4,6 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 use rusqlite::Connection;
-use sha2::{Digest as _, Sha256};
-use tokio::io::AsyncWriteExt as _;
 use tokio_util::sync::CancellationToken;
 
 use super::{GameDbService, Reporter, Running, import};
@@ -139,13 +137,11 @@ pub(super) async fn fetch_file(
     usage: download::Usage<'_>,
     reporter: &mut Reporter,
 ) -> Result<()> {
-    let staging =
-        |cause| CoreError::caused_by(kchess_contracts::said::COULD_NOT_SAVE_THE_DOWNLOAD, cause);
     let limits = download::Limits {
         max_bytes: expected.max_bytes,
         deadline: None,
     };
-    let mut body = download::open(
+    let body = download::open(
         client,
         || client.get(url),
         limits,
@@ -159,23 +155,17 @@ pub(super) async fn fetch_file(
         ..import::Count::default()
     };
     reporter.send(Phase::Downloading, count, true);
-    let mut file = tokio::fs::File::create(path).await.map_err(staging)?;
-    let mut hasher = Sha256::new();
-    let received: Result<()> = async {
-        while let Some(chunk) = body.next().await? {
-            hasher.update(&chunk);
-            file.write_all(&chunk).await.map_err(staging)?;
-            count.bytes = body.received();
-            reporter.send(Phase::Downloading, count, false);
-        }
-        Ok(())
-    }
-    .await;
-    let flushed = file.flush().await.map_err(staging);
-    drop(file);
-    received?;
-    flushed?;
-    if kchess_delta::hex(&hasher.finalize()) != expected.sha256 {
+    let saved = body
+        .save_to(
+            path,
+            &kchess_contracts::said::COULD_NOT_SAVE_THE_DOWNLOAD,
+            |bytes| {
+                count.bytes += bytes;
+                reporter.send(Phase::Downloading, count, false);
+            },
+        )
+        .await?;
+    if saved.sha256 != expected.sha256 {
         return Err(CoreError::new(expected.broken.clone()));
     }
     Ok(())

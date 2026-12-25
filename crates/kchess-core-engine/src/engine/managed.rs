@@ -12,8 +12,6 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sha2::{Digest, Sha256};
-use tokio::io::AsyncWriteExt;
 use tokio::sync::Mutex as AsyncMutex;
 use tokio_util::sync::CancellationToken;
 
@@ -23,7 +21,7 @@ use crate::download;
 use crate::host::{Host, Level};
 use crate::usage::{Meter, Unmetered};
 use kchess_contracts::error::{CoreError, Result};
-use kchess_delta::hex;
+use kchess_contracts::types::EngineInstalled;
 
 pub const RELEASE_URL: &str = crate::sources::STOCKFISH.url;
 const DOWNLOAD_BASE: &str = crate::sources::STOCKFISH_DOWNLOADS;
@@ -213,15 +211,6 @@ async fn suspend_owners(location: &ManagedLocation) -> Result<Vec<EngineGuard>> 
 
 pub(crate) use kchess_contracts::types::EngineManaged as ManagedEngine;
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct InstallResult {
-    pub installed: bool,
-    pub path: PathBuf,
-    pub version: String,
-    pub updated: bool,
-}
-
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub(crate) struct ReleaseAsset {
     pub name: String,
@@ -308,7 +297,7 @@ async fn delete(location: &ManagedLocation) -> Result<()> {
 pub async fn install_managed_engine(
     host: &dyn Host,
     location: &ManagedLocation,
-) -> Result<InstallResult> {
+) -> Result<EngineInstalled> {
     let held = dir_lock(&location.dir).lock_owned().await;
     let result = install(host, location, held).await;
     log_mutation_failure(host, &location.dir, &result);
@@ -329,13 +318,13 @@ fn log_mutation_failure<T>(host: &dyn Host, dir: &Path, result: &Result<T>) {
     }
 }
 
-fn received_whole(download: &Download, received: u64, digest: &str) -> Result<()> {
-    if received as f64 != download.size {
+fn received_whole(download: &Download, saved: &download::Saved) -> Result<()> {
+    if saved.bytes as f64 != download.size {
         return Err(CoreError::new(
             kchess_contracts::said::STOCKFISH_DOWNLOAD_WAS_INCOMPLETE,
         ));
     }
-    if digest != download.sha256 {
+    if saved.sha256 != download.sha256 {
         return Err(CoreError::new(
             kchess_contracts::said::STOCKFISH_DOWNLOAD_FAILED_ITS_SHA_256_CHECK,
         ));
@@ -347,7 +336,7 @@ async fn install(
     host: &dyn Host,
     location: &ManagedLocation,
     held: tokio::sync::OwnedMutexGuard<()>,
-) -> Result<InstallResult> {
+) -> Result<EngineInstalled> {
     if kchess_host::app_store() {
         return Err(CoreError::new(
             kchess_contracts::said::THE_APP_STORE_VERSION_USES_THE_STOCKFISH,
@@ -370,9 +359,8 @@ async fn install(
     .await?;
     let current = managed_engine(host, &dir).await;
     if current.installed && current.version.as_deref() == Some(release.tag.as_str()) {
-        return Ok(InstallResult {
-            installed: true,
-            path: current.path.into(),
+        return Ok(EngineInstalled {
+            path: current.path,
             version: release.tag,
             updated: false,
         });
@@ -389,9 +377,9 @@ async fn install(
             )
         })?;
     let archive = staging.path().join(&download.name);
-    let (digest, received) =
+    let saved =
         download_archive(&*location.meter, &client, &download.url, &archive, cancel).await?;
-    received_whole(&download, received, &digest)?;
+    received_whole(&download, &saved)?;
     let kind = archive_kind(&download.name)
         .ok_or_else(|| CoreError::new(kchess_contracts::said::UNSUPPORTED_STOCKFISH_ARCHIVE))?;
 
@@ -438,9 +426,8 @@ async fn install(
     }
 
     publish(location, held, pending, pending_version, &path).await?;
-    Ok(InstallResult {
-        installed: true,
-        path,
+    Ok(EngineInstalled {
+        path: path.to_string_lossy().into_owned(),
         version: release.tag,
         updated: true,
     })
@@ -654,12 +641,12 @@ async fn download_archive(
     url: &str,
     archive: &Path,
     cancel: &CancellationToken,
-) -> Result<(String, u64)> {
+) -> Result<download::Saved> {
     let limits = download::Limits {
         max_bytes: MAX_DOWNLOAD_BYTES,
         deadline: Some(tokio::time::Instant::now() + DOWNLOAD_TIMEOUT),
     };
-    let mut body = download::open(
+    let body = download::open(
         client,
         || client.get(url),
         limits,
@@ -668,29 +655,12 @@ async fn download_archive(
         &DOWNLOAD_WORDING,
     )
     .await?;
-    let mut file = tokio::fs::File::create(archive).await.map_err(|cause| {
-        CoreError::caused_by(
-            kchess_contracts::said::COULD_NOT_STAGE_THE_STOCKFISH_DOWNLOAD,
-            cause,
-        )
-    })?;
-    let mut hasher = Sha256::new();
-    while let Some(chunk) = body.next().await? {
-        hasher.update(&chunk);
-        file.write_all(&chunk).await.map_err(|cause| {
-            CoreError::caused_by(
-                kchess_contracts::said::COULD_NOT_STAGE_THE_STOCKFISH_DOWNLOAD,
-                cause,
-            )
-        })?;
-    }
-    file.flush().await.map_err(|cause| {
-        CoreError::caused_by(
-            kchess_contracts::said::COULD_NOT_STAGE_THE_STOCKFISH_DOWNLOAD,
-            cause,
-        )
-    })?;
-    Ok((hex(&hasher.finalize()), body.received()))
+    body.save_to(
+        archive,
+        &kchess_contracts::said::COULD_NOT_STAGE_THE_STOCKFISH_DOWNLOAD,
+        |_| {},
+    )
+    .await
 }
 
 fn expected_digest(digest: Option<&str>) -> Option<String> {

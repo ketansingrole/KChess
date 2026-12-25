@@ -388,7 +388,7 @@ impl PuzzleService {
         )
         .await?;
         progress.total = body.total();
-        let (send, receive) = tokio::sync::mpsc::channel::<Vec<u8>>(16);
+        let (send, receive) = tokio::sync::mpsc::channel(16);
         let counted = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let count = Arc::clone(&counted);
         let sampling = tokio::task::spawn_blocking(move || -> Result<Vec<DbPuzzle>> {
@@ -413,7 +413,7 @@ impl PuzzleService {
             while let Some(chunk) = body.next().await? {
                 progress.received = body.received();
                 progress.report(Phase::Downloading, counted.load(Ordering::Relaxed), false);
-                if send.send(chunk.to_vec()).await.is_err() {
+                if send.send(Ok(chunk)).await.is_err() {
                     return Ok(());
                 }
             }

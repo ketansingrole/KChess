@@ -1,6 +1,6 @@
 use std::io::{Read, Write};
 
-use rusqlite::{Connection, OptionalExtension as _};
+use rusqlite::Connection;
 
 use super::buckets::{Buckets, Table};
 use super::prepare::Passed;
@@ -112,13 +112,7 @@ pub(crate) fn ensure(db: &Connection, path: &std::path::Path) -> Result<()> {
     if built(db)? {
         return Ok(());
     }
-    let depth = db
-        .query_row("SELECT index_depth FROM meta WHERE id = 1", [], |row| {
-            row.get::<_, u32>(0)
-        })
-        .optional()
-        .sql()?
-        .unwrap_or(0);
+    let depth = super::schema::index_depth(db)?;
     let parent = path.parent().unwrap_or_else(|| std::path::Path::new("."));
     let mut builder = DeepBuilder::new(parent, BUILD_CAPACITY)?;
     super::replayed::each(
