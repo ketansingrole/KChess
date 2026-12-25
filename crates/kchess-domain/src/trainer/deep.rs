@@ -1,7 +1,7 @@
 use std::collections::{HashMap, VecDeque};
 
 use super::analysis_tree::{
-    Score, comment_parts, format_eval, line_end, to_fixed, winning_chances, with_comment_text,
+    Score, comment_parts, format_eval, to_fixed, winning_chances, with_comment_text,
 };
 use crate::js;
 use crate::tree::TreeNode;
@@ -197,10 +197,6 @@ fn with_eval(comment: &str, score: Score, depth: f64) -> String {
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
         .join(" ")
-}
-
-pub fn path_after(path: &str, uci: &str) -> String {
-    line_end(path, &[uci.to_string()])
 }
 
 #[cfg(test)]

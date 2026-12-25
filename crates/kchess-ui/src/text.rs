@@ -352,10 +352,6 @@ impl Language {
             _ => None,
         }
     }
-
-    pub const fn is_pseudo(self) -> bool {
-        matches!(self, Language::Pseudo | Language::PseudoRightToLeft)
-    }
 }
 
 static CHOSEN: AtomicU8 = AtomicU8::new(Language::English.code());

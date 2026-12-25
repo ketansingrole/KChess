@@ -139,10 +139,6 @@ impl Search {
         let _ = self.shared.human_model.set(model);
     }
 
-    pub fn engine_threads(&self) -> usize {
-        self.shared.ctx.scheduler.search_threads()
-    }
-
     pub fn trust_engine_path(&self, path: &Path) {
         self.shared.trust.trust(path);
     }
