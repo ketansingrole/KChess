@@ -71,20 +71,19 @@ impl ComputerPage {
     fn search_from(&mut self, search: Search, cx: &mut Context<Self>) {
         let core = cx.global::<AppCore>();
         let found = match search.asked(self.game()) {
-            Ok(Asked::Lookup(call)) => {
+            Asked::Lookup(call) => {
                 let lookup = core.lookup(call);
                 let search = search.clone();
                 cx.spawn(async move |_, _| Ok(search.found(lookup.await.warn_on_err())))
             }
-            Ok(Asked::Human(call)) => {
+            Asked::Human(call) => {
                 let asked = core.request(call);
                 cx.spawn(async move |_, _| asked.await.map(Answer::Move))
             }
-            Ok(Asked::Engine(call)) => {
+            Asked::Engine(call) => {
                 let asked = core.request(call);
                 cx.spawn(async move |_, _| asked.await.map(Answer::Move))
             }
-            Err(cause) => Task::ready(Err(cause)),
         };
         cx.notify();
         self.search = Some(cx.spawn(async move |this, cx| {

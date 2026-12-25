@@ -43,17 +43,17 @@ pub struct Search {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Asked {
-    Lookup(calls::PositionLookup),
-    Human(calls::HumanMove),
-    Engine(calls::BestMove),
+    Lookup(Result<calls::PositionLookup, CoreError>),
+    Human(Result<calls::HumanMove, CoreError>),
+    Engine(Result<calls::BestMove, CoreError>),
 }
 
 impl Search {
-    pub fn asked(&self, game: &ComputerGame) -> Result<Asked, CoreError> {
+    pub fn asked(&self, game: &ComputerGame) -> Asked {
         let moves = || Moves::new(self.request.moves.clone());
         let options = || BestMoveOptions::new((&self.request.options).into()).map(Some);
-        Ok(match &self.source {
-            Source::Games(sparring) => self.lookup(
+        match &self.source {
+            Source::Games(sparring) => Asked::Lookup(self.lookup(
                 game,
                 PositionLookupKind::Database,
                 LookupOptionsFields {
@@ -62,8 +62,8 @@ impl Search {
                     color: Some(!game.color()),
                     ..LookupOptionsFields::default()
                 },
-            )?,
-            Source::Explorer(band) => self.lookup(
+            )),
+            Source::Explorer(band) => Asked::Lookup(self.lookup(
                 game,
                 PositionLookupKind::Opening,
                 LookupOptionsFields {
@@ -71,18 +71,22 @@ impl Search {
                     ratings: Some(vec![*band]),
                     ..LookupOptionsFields::default()
                 },
-            )?,
-            Source::Human(band) => Asked::Human(calls::HumanMove {
-                moves: moves()?,
-                rating: Bounded::new(u64::from(*band))?,
-                options: options()?,
-            }),
-            Source::Engine => Asked::Engine(calls::BestMove {
-                moves: moves()?,
-                level: self.request.level,
-                options: options()?,
-            }),
-        })
+            )),
+            Source::Human(band) => Asked::Human(calls::build(|| {
+                Ok(calls::HumanMove {
+                    moves: moves()?,
+                    rating: Bounded::new(u64::from(*band))?,
+                    options: options()?,
+                })
+            })),
+            Source::Engine => Asked::Engine(calls::build(|| {
+                Ok(calls::BestMove {
+                    moves: moves()?,
+                    level: self.request.level,
+                    options: options()?,
+                })
+            })),
+        }
     }
 
     fn lookup(
@@ -90,16 +94,16 @@ impl Search {
         game: &ComputerGame,
         kind: PositionLookupKind,
         options: LookupOptionsFields,
-    ) -> Result<Asked, CoreError> {
+    ) -> Result<calls::PositionLookup, CoreError> {
         let setup = game.setup();
         let fen = replay_setup(setup.variant, &setup.fen, &self.request.moves)
             .map(|replay| replay.fen)
             .unwrap_or_default();
-        Ok(Asked::Lookup(calls::PositionLookup {
+        Ok(calls::PositionLookup {
             kind,
             fen: Fen::new(fen)?,
             options: Some(LookupOptions::new(options)?),
-        }))
+        })
     }
 
     pub fn found(&self, found: Option<PositionLookup>) -> Answer {

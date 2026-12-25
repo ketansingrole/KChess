@@ -373,7 +373,7 @@ impl Session<'_> {
         Ok(applied)
     }
 
-    fn next_search(&mut self) -> Option<(Search, Result<Asked, String>)> {
+    fn next_search(&mut self) -> Option<(Search, Asked)> {
         let search = self.search.take()?;
         let Game::Computer(controller) = &self.game else {
             return None;
@@ -381,24 +381,21 @@ impl Session<'_> {
         if !controller.waits_for(&search) {
             return None;
         }
-        let asked = search
-            .asked(controller.game())
-            .map_err(|cause| cause.message);
+        let asked = search.asked(controller.game());
         Some((search, asked))
     }
 
-    async fn answer(&self, search: &Search, asked: Result<Asked, String>) -> Answer {
+    async fn answer(&self, search: &Search, asked: Asked) -> Answer {
         let found = match asked {
-            Ok(Asked::Lookup(call)) => {
+            Asked::Lookup(call) => {
                 let found = self.core.request(call).await;
                 if let Err(cause) = &found {
                     eprintln!("Openings: {cause}");
                 }
                 return search.found(found.ok());
             }
-            Ok(Asked::Human(call)) => self.core.request(call).await,
-            Ok(Asked::Engine(call)) => self.core.request(call).await,
-            Err(cause) => Err(cause),
+            Asked::Human(call) => self.core.request(call).await,
+            Asked::Engine(call) => self.core.request(call).await,
         };
         match found {
             Ok(uci) => Answer::Move(uci),
