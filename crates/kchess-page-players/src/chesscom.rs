@@ -81,6 +81,8 @@ impl PlayersPage {
         };
         self.redo = None;
         let turn = self.profile_loading.start();
+        self.fide_loading.stop();
+        self.fide = None;
         self.names.clear();
         cx.notify();
         let player = cx

@@ -970,3 +970,20 @@ fn titles_are_offered_as_the_board_holds_them() {
         None
     ));
 }
+
+#[gpui_kit::test]
+fn a_chesscom_player_takes_the_place_of_a_fide_player(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open(cx);
+    players.on_page(|page, window, cx| page.show_fide(FIDE_ID, window, cx));
+    assert!(players.shows("players-fide-card"));
+    players.on_page(|page, window, cx| {
+        page.choose_fide(false, window, cx);
+        page.choose_site(super::GameSite::Chesscom, window, cx);
+        page.pick_name(RIVAL.to_string(), window, cx);
+    });
+    assert!(players.shows("players-chesscom"));
+    assert!(!players.shows("players-fide-card"));
+    players.on_page(|page, window, cx| page.step(-1, window, cx));
+    players.on_page(|page, window, cx| page.step(1, window, cx));
+    assert!(players.shows("players-chesscom"));
+}
