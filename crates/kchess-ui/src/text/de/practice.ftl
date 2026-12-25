@@ -276,7 +276,6 @@ practice-saving-a-repertoire-miss = einen Repertoirefehler speichern
 practice-mistakes-forgotten = Fehler vergessen
 practice-undo = Rückgängig
 practice-restoring-repertoire-misses = Repertoirefehler wiederherstellen
-practice-expected-nothing-line-ended = Nichts erwartet (Linie beendet)
 practice-expected = Erwartet { $join }
 practice-or = {" "}oder{" "}
 practice-lines-from = Linien aus

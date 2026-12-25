@@ -338,7 +338,6 @@ practice-restoring-repertoire-misses = रेपर्टवार की चू
 
 ## Repertoire
 
-practice-expected-nothing-line-ended = कोई चाल अपेक्षित नहीं थी (लाइन खत्म)
 practice-expected = अपेक्षित { $join }
 practice-or = {" "}या{" "}
 practice-lines-from = लाइनें कहाँ से

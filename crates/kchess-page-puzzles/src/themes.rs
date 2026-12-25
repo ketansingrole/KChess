@@ -3,10 +3,7 @@ use kchess_ui::text;
 use super::*;
 
 pub(crate) use kchess_domain::puzzle::Theme;
-
-pub(super) fn theme_groups() -> Vec<kchess_domain::puzzle::ThemeGroup> {
-    kchess_domain::puzzle::theme_groups().to_vec()
-}
+use kchess_domain::puzzle::theme_groups;
 
 fn mix() -> Theme {
     Theme {
@@ -17,7 +14,11 @@ fn mix() -> Theme {
 
 pub(super) fn themes() -> Vec<Theme> {
     std::iter::once(mix())
-        .chain(theme_groups().into_iter().flat_map(|group| group.themes))
+        .chain(
+            theme_groups()
+                .iter()
+                .flat_map(|group| group.themes.iter().cloned()),
+        )
         .collect()
 }
 
@@ -38,11 +39,9 @@ pub(super) fn theme_choices(cx: &App) -> ThemeChoices {
     };
     SearchableVec::new(
         std::iter::once(SearchableGroup::new("").items(choices(first)))
-            .chain(
-                theme_groups()
-                    .into_iter()
-                    .map(|group| SearchableGroup::new(group.label).items(choices(group.themes))),
-            )
+            .chain(theme_groups().iter().map(|group| {
+                SearchableGroup::new(group.label.clone()).items(choices(group.themes.clone()))
+            }))
             .collect::<Vec<_>>(),
     )
 }

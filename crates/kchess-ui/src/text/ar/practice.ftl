@@ -282,7 +282,6 @@ practice-saving-a-repertoire-miss = حفظ خطأ في الذخيرة
 practice-mistakes-forgotten = نُسيت الأخطاء
 practice-undo = تراجع
 practice-restoring-repertoire-misses = استعادة أخطاء الذخيرة
-practice-expected-nothing-line-ended = لم يُتوقع شيء (انتهى الخط)
 practice-expected = المتوقع { $join }
 practice-or = {" "}أو{" "}
 practice-lines-from = الخطوط من

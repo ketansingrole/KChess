@@ -68,7 +68,7 @@ impl Repertoire {
                         })
                     });
                     match save {
-                        Ok(save) => Some(save.await),
+                        Ok(save) => save.await,
                         Err(_) => return,
                     }
                 }
@@ -85,7 +85,7 @@ impl Repertoire {
             this.update_in(cx, |this, window, cx| {
                 this.making = false;
                 match saved {
-                    Some(Ok(result)) => {
+                    Ok(result) => {
                         library.update(cx, |library, cx| {
                             library.apply(&result);
                             cx.notify();
@@ -99,7 +99,7 @@ impl Repertoire {
                         }
                         window.push_notice(text::practice::SAVED_TO_STUDIES, cx);
                     }
-                    Some(Err(cause)) => {
+                    Err(cause) => {
                         crate::log::write(
                             Level::Warn,
                             "repertoire",
@@ -107,7 +107,6 @@ impl Repertoire {
                         );
                         window.push_notice(text::practice::COULD_NOT_SAVE_THE_STUDY, cx);
                     }
-                    None => {}
                 }
                 cx.notify();
             })

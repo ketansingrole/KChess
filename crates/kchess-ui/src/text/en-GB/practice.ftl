@@ -335,7 +335,6 @@ practice-restoring-repertoire-misses = restoring repertoire misses
 
 ## Repertoire
 
-practice-expected-nothing-line-ended = Expected nothing (line ended)
 practice-expected = Expected { $join }
 practice-or = {" "}or{" "}
 practice-lines-from = Lines from

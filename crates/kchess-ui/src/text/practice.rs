@@ -207,7 +207,6 @@ labels! {
     MISTAKES_FORGOTTEN = "practice-mistakes-forgotten";
     UNDO = "practice-undo";
     RESTORING_REPERTOIRE_MISSES = "practice-restoring-repertoire-misses";
-    EXPECTED_NOTHING_LINE_ENDED = "practice-expected-nothing-line-ended";
     OR = "practice-or";
     LINES_FROM = "practice-lines-from";
     CHOOSE_AN_OPENING_OR_STUDY = "practice-choose-an-opening-or-study";

@@ -338,7 +338,6 @@ practice-restoring-repertoire-misses = restaurando fallos del repertorio
 
 ## Repertoire
 
-practice-expected-nothing-line-ended = No se esperaba nada (línea terminada)
 practice-expected = Se esperaba { $join }
 practice-or = {" "}o{" "}
 practice-lines-from = Líneas de

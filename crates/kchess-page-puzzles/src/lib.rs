@@ -608,11 +608,6 @@ impl PuzzlesPage {
     }
 
     #[cfg(any(test, feature = "test-support"))]
-    pub fn puzzle_key(&self) -> u64 {
-        self.session.puzzle_key()
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
     pub fn viewing(&self, cx: &App) -> Option<usize> {
         self.puzzle.read(cx).viewing()
     }

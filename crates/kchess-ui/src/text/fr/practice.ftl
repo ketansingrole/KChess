@@ -338,7 +338,6 @@ practice-restoring-repertoire-misses = restauration des erreurs de répertoire
 
 ## Repertoire
 
-practice-expected-nothing-line-ended = Rien d’attendu (variante finie)
 practice-expected = Attendu : { $join }
 practice-or = {" "}ou{" "}
 practice-lines-from = Variantes de

@@ -296,7 +296,6 @@ practice-mistakes-forgotten = Erros esquecidos
 practice-undo = Desfazer
 practice-restoring-repertoire-misses = restaurando erros de repertório
 
-practice-expected-nothing-line-ended = Nada esperado (a linha acabou)
 practice-expected = Esperado { $join }
 practice-or = {" "}ou{" "}
 practice-lines-from = Linhas de

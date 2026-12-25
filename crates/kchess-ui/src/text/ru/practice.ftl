@@ -342,7 +342,6 @@ practice-restoring-repertoire-misses = восстановление ошибок
 
 ## Repertoire
 
-practice-expected-nothing-line-ended = Ход не ожидался (вариант кончился)
 practice-expected = Ожидался { $join }
 practice-or = {" "}или{" "}
 practice-lines-from = Варианты из
