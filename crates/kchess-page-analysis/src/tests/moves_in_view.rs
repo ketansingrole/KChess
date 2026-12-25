@@ -4,11 +4,18 @@ use std::fmt::Write as _;
 use gpui_kit::test::TestQueryExt as _;
 use gpui_kit::{Bounds, InputEvent as _, Pixels, Point, ScrollDelta, ScrollEvent, point, px, size};
 
+use shakmaty::san::San;
+use shakmaty::{Chess, Position as _};
+
 use super::{Board, open};
 use crate::game::tree::{TreeNode, child_path, path_of};
+use crate::move_rows::{Blocks, Rows};
 
 const COMMENT: &str = "White keeps the pressure on the queenside and prepares the break in the centre, \
     which Black can only meet by giving up the bishop pair or by waiting for the endgame.";
+
+const RANDOM_WALKS: u64 = 3;
+const STEPS: usize = 10;
 
 fn written(ply: usize, san: &str, numbered: bool) -> String {
     match (ply % 2, numbered) {
@@ -29,7 +36,7 @@ fn variation(from: usize, plies: usize) -> String {
     line
 }
 
-fn game(plies: usize, variations: usize) -> String {
+pub(super) fn game(plies: usize, variations: usize) -> String {
     let mut pgn = String::new();
     for ply in 0..plies {
         pgn += &written(ply, ["Nf3", "Nf6", "Ng1", "Ng8"][ply % 4], true);
@@ -320,30 +327,216 @@ fn a_list_under_the_board_makes_only_the_moves_in_view(cx: &mut gpui_kit::TestAp
     }
 }
 
-#[gpui_kit::test]
-fn a_narrower_window_keeps_the_moves_in_view_where_they_were(cx: &mut gpui_kit::TestAppContext) {
-    let (mut board, _) = loaded(cx, &game(120, 12));
-    for _ in 0..12 {
-        wheel(&mut board, px(-200.));
+struct Seed(u64);
+
+impl Seed {
+    fn of(nth: u64) -> Seed {
+        Seed(nth.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1)
     }
-    settled(&mut board);
-    for (width, zoom) in [(1100., 1.), (1400., 1.), (1400., 1.5)] {
-        let list_before = list(&mut board);
-        let top = made(&mut board)
-            .into_iter()
-            .filter(|(_, chip)| in_list(list_before, *chip))
-            .min_by(|(_, one), (_, other)| one.top().as_f32().total_cmp(&other.top().as_f32()))
-            .expect("a move in view")
-            .0;
-        resized(&mut board, width, 1000.);
-        board.in_window(|window, _| window.set_zoom(zoom));
-        settled(&mut board);
-        let list = list(&mut board);
-        let made = made(&mut board);
-        let chip = made.get(&top).expect("still made");
+
+    fn below(&mut self, most: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 >> 16) as usize % most
+    }
+
+    fn one_of<'a, T>(&mut self, all: &'a [T]) -> &'a T {
+        &all[self.below(all.len())]
+    }
+}
+
+fn random_line(position: &Chess, plies: usize, depth: usize, seed: &mut Seed, pgn: &mut String) {
+    let mut position = position.clone();
+    for nth in 0..plies {
+        let legal = position.legal_moves();
+        if legal.len() < 2 {
+            return;
+        }
+        let first = seed.below(legal.len());
+        let ply =
+            (position.fullmoves().get() as usize - 1) * 2 + usize::from(position.turn().is_black());
+        let san = San::from_move(&position, legal[first]).to_string();
+        *pgn += &written(ply, &san, nth == 0 || pgn.ends_with([')', '}', ' ']));
+        if seed.below(9) == 0 {
+            write!(pgn, "${} ", 1 + seed.below(6)).unwrap();
+        }
+        if seed.below(6) == 0 {
+            write!(
+                pgn,
+                "{{ {} }} ",
+                &COMMENT[..1 + seed.below(COMMENT.len() - 1)]
+            )
+            .unwrap();
+        }
+        if depth < 2 && seed.below(3 + depth * 5) == 0 {
+            for other in 1..=1 + seed.below(3).min(legal.len() - 2) {
+                let mut after = position.clone();
+                let other = legal[(first + other) % legal.len()];
+                *pgn += "( ";
+                *pgn += &written(ply, &San::from_move(&position, other).to_string(), true);
+                after.play_unchecked(other);
+                random_line(&after, seed.below(12 - depth * 4), depth + 1, seed, pgn);
+                *pgn += ") ";
+            }
+        }
+        position.play_unchecked(legal[first]);
+    }
+}
+
+fn random_game(plies: usize, seed: &mut Seed) -> String {
+    let mut pgn = String::new();
+    random_line(&Chess::default(), plies, 0, seed, &mut pgn);
+    pgn + "*"
+}
+
+fn whole_up_to(board: &mut Board, most: usize) {
+    board.act(|page, cx| {
+        page.moves_in_view.drawn_whole_up_to.set(most);
+        cx.notify();
+    });
+}
+
+fn offset(board: &mut Board) -> gpui_kit::Point<Pixels> {
+    board.read(|page| page.moves_in_view.scroll.offset())
+}
+
+fn near(one: Pixels, other: Pixels) -> bool {
+    (one - other).abs() <= px(0.5)
+}
+
+fn assert_like_the_whole_list(
+    board: &mut Board,
+    before: gpui_kit::Point<Pixels>,
+    reveals: bool,
+    said: &str,
+) -> bool {
+    let starts_lines_anew = board.read(|page| {
+        let rows = Rows::of(&page.root, Blocks::InPieces);
+        (0..rows.len()).any(|row| rows.goes_on_from_the_row_before(row))
+    });
+    if starts_lines_anew {
+        return false;
+    }
+    let act = |board: &mut Board, before| {
+        board.act(|page, cx| {
+            page.moves_in_view.scroll.set_offset(before);
+            page.reveal_move.set(reveals);
+            cx.notify();
+        });
+        settled(board);
+    };
+    act(board, before);
+    let (some, at) = (made(board), offset(board));
+    whole_up_to(board, usize::MAX);
+    act(board, before);
+    let (all, whole_at) = (made(board), offset(board));
+    let window = board.drawn(|window, _| Bounds::new(Point::default(), window.viewport_size()));
+    let seen = list(board).intersect(&window);
+    whole_up_to(board, 0);
+    settled(board);
+    assert!(
+        near(at.y, whole_at.y),
+        "{said}: scrolled to {at:?}, the whole list to {whole_at:?}"
+    );
+    for (path, chip) in &some {
+        let whole = all
+            .get(path)
+            .unwrap_or_else(|| panic!("{said}: {path} is not a move"));
         assert!(
-            chip.bottom() > list.top() - px(60.) && chip.top() < list.top() + px(200.),
-            "{top} went to {chip:?} in {list:?}"
+            near(chip.top(), whole.top())
+                && near(chip.left(), whole.left())
+                && near(chip.bottom(), whole.bottom()),
+            "{said}: {path} at {chip:?}, in the whole list at {whole:?}"
         );
     }
+    for (path, chip) in &all {
+        assert!(
+            some.contains_key(path) || !chip.intersects(&seen),
+            "{said}: {path} at {chip:?} is seen in {seen:?} but not made"
+        );
+    }
+    true
+}
+
+fn a_random_walk(cx: &mut gpui_kit::TestAppContext, nth: u64) -> usize {
+    let mut seed = Seed::of(nth);
+    let mut board = Board(open(cx).0.with_next_frame());
+    whole_up_to(&mut board, 0);
+    let plies = 1 + seed.below(60);
+    board.load(&random_game(plies, &mut seed));
+    settled(&mut board);
+    let mut compared = 0;
+    for step in 0..STEPS {
+        let mut all = BTreeSet::new();
+        board.read(|page| paths(&page.root, "", &mut all));
+        let all: Vec<String> = all.into_iter().collect();
+        if all.is_empty() {
+            break;
+        }
+        let before = offset(&mut board);
+        let path = seed.one_of(&all).clone();
+        let what = seed.below(11);
+        let said = format!("seed {nth}, step {step}, action {what}");
+        match what {
+            0 | 1 => board.act(|page, cx| page.go_to(&path, cx)),
+            2 => board.act(|page, cx| page.forward(cx)),
+            3 | 4 => {
+                let list = list(&mut board);
+                let by = px(seed.below(3000) as f32 - 1500.);
+                let position = point(list.center().x, list.top() + px(20.));
+                wheel_at(&mut board, position, by);
+            }
+            5 => {
+                let comment = COMMENT[..seed.below(COMMENT.len())].to_string();
+                board.act(|page, cx| {
+                    page.root.node_at_mut(&path).comments = Some(vec![comment]);
+                    page.changed(cx);
+                });
+            }
+            6 => board.act(|page, cx| page.toggle_glyph(&path, 1, cx)),
+            7 => board.act(|page, cx| {
+                page.go_to(&path, cx);
+                let moves = page.position().map(|position| position.legal_moves());
+                if let Some(first) = moves.and_then(|moves| moves.last().copied()) {
+                    let uci = first.to_uci(shakmaty::CastlingMode::Standard).to_string();
+                    page.play_for_test(&uci, cx);
+                }
+            }),
+            8 => board.act(|page, cx| {
+                let kept = page.root.delete_at(&path);
+                page.path = page.root.existing_path(&page.path);
+                page.go_to(&kept, cx);
+                page.changed(cx);
+            }),
+            9 => {
+                board.on_page(|page, window, cx| page.undo(window, cx));
+            }
+            _ => {
+                let width = *seed.one_of(&[640., 1000., 1250., 1400., 1800.]);
+                resized(&mut board, width, 700. + seed.below(500) as f32);
+                let zoom = *seed.one_of(&[0.8, 1., 1.25, 1.5, 2.]);
+                board.in_window(|window, _| window.set_zoom(zoom));
+            }
+        }
+        settled(&mut board);
+        let scrolls = matches!(what, 3 | 4 | 10);
+        let from = if scrolls { offset(&mut board) } else { before };
+        let like = assert_like_the_whole_list(&mut board, from, !scrolls, &said);
+        compared += usize::from(like);
+    }
+    compared
+}
+
+#[gpui_kit::test]
+fn whatever_is_done_the_moves_are_where_the_whole_list_has_them(cx: &mut gpui_kit::TestAppContext) {
+    let compared: usize = (1..=RANDOM_WALKS).map(|nth| a_random_walk(cx, nth)).sum();
+    let steps = RANDOM_WALKS as usize * STEPS;
+    assert!(compared * 2 > steps, "{compared} of {steps} compared");
+}
+
+#[gpui_kit::test]
+fn an_ordinary_game_is_made_whole(cx: &mut gpui_kit::TestAppContext) {
+    let (mut board, all) = loaded(cx, &game(130, 0));
+    assert_eq!(made(&mut board).len(), all.len());
 }
