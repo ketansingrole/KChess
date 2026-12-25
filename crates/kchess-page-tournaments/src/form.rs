@@ -1,13 +1,15 @@
 use futures::future::LocalBoxFuture;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::input::{InputState, TextareaState};
-use gpui_kit::component::select::SelectState;
+use gpui_kit::component::select::{Select, SelectState};
 use gpui_kit::*;
 use kchess_contracts::error::CoreError;
 use kchess_contracts::types::{Reply, TournamentSummary};
+use kchess_ui::direction::h_flex;
 use kchess_ui::relabel::Placeholder as _;
+use kchess_ui::space;
 use kchess_ui::text;
-use kchess_ui::theme::font;
+use kchess_ui::theme::{Palette, font};
 use kchess_ui_app::loading::{Loading, Turn};
 use kchess_ui_board::widgets::{self, Choice, StatusBanner};
 
@@ -25,6 +27,17 @@ pub(super) fn select<T: 'static>(
         state.set_selected_value(&SharedString::from(chosen), window, cx)
     });
     state
+}
+pub(super) fn choice(label: text::Message, choices: &Choices, palette: &Palette) -> Div {
+    widgets::field(
+        label.as_str(),
+        Select::new(choices).accessibility_label(label),
+        None,
+        palette,
+    )
+}
+pub(super) fn pair(a: Div, b: Div) -> Div {
+    h_flex().gap(space::L).child(a.flex_1()).child(b.flex_1())
 }
 pub(super) fn start_input<T: 'static>(
     starts_at: Option<i64>,
@@ -115,6 +128,29 @@ pub(super) fn settle_saved<T: 'static>(
     window: &mut Window,
     cx: &mut Context<T>,
 ) {
+    settle(
+        call,
+        (turn, saving),
+        page,
+        move |page, saved, window, cx| {
+            if editing {
+                page.edited(window, cx)
+            } else {
+                page.created(&saved, window, cx)
+            }
+        },
+        window,
+        cx,
+    );
+}
+pub(super) fn settle<T: 'static, R: 'static>(
+    call: impl Future<Output = Result<Reply<R>, CoreError>> + 'static,
+    (turn, saving): (Turn, fn(&mut T) -> &mut Loading),
+    page: WeakEntity<TournamentsPage>,
+    done: impl FnOnce(&mut TournamentsPage, R, &mut Window, &mut Context<TournamentsPage>) + 'static,
+    window: &mut Window,
+    cx: &mut Context<T>,
+) {
     cx.spawn_in(window, async move |this, cx| {
         let answer = call.await;
         this.update_in(cx, |this, window, cx| {
@@ -123,14 +159,8 @@ pub(super) fn settle_saved<T: 'static>(
             }
             if let Ok(Reply::Done(saved)) = answer {
                 window.close_dialog(cx);
-                page.update(cx, |page, cx| {
-                    if editing {
-                        page.edited(window, cx)
-                    } else {
-                        page.created(&saved, window, cx)
-                    }
-                })
-                .ok();
+                page.update(cx, |page, cx| done(page, saved, window, cx))
+                    .ok();
             }
             cx.notify();
         })
