@@ -31,8 +31,7 @@ kchess-hack = { version = "0.1", path = "../kchess-hack" }
 [features]
 # Set by `cargo xtask package` through `kchess-core/packaged`: the development overrides are ignored.
 packaged = ["kchess-core-base/packaged"]
-# The hooks its tests drive it by (`disconnect_account`, `replayed_games`); shipped builds
-# leave them out.
+# The hook its tests drive it by (`replayed_games`); shipped builds leave it out.
 test-support = []
 
 [dev-dependencies]

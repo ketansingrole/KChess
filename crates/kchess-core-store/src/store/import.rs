@@ -597,7 +597,7 @@ fn insert_game(rows: &mut GameRows<'_>, db: &Connection, game: &ImportGame) -> R
         return Ok(());
     }
     if importable(&game.saved) {
-        rows.write(&game.saved, None)?;
+        rows.write(&game.saved)?;
     }
     Ok(())
 }

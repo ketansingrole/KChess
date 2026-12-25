@@ -122,8 +122,7 @@ impl LichessStore for DbLichessStore {
                 .write_admitted(|| {
                     unless_cancelled(current)?;
                     Ok(move |ctx: &crate::store::StoreContext| {
-                        games::save_games(ctx.host, ctx.db, &account, &[], Some(synced_at))
-                            .map(|_| ())
+                        games::save_games(ctx.host, ctx.db, &account, &[], synced_at)
                     })
                 })
                 .await

@@ -14,15 +14,15 @@ fn fresh() -> Store {
     let store = profile();
     store.exec("INSERT INTO accounts (username, connected) VALUES ('Alice', 1), ('Bob', 0)");
     store
-        .write(|c| games::save_games(c.host, c.db, "Alice", &[], Some(1)))
+        .write(|c| games::save_games(c.host, c.db, "Alice", &[], 1))
         .expect("saveGames");
     store
 }
 
-fn save_games(store: &Store, account: &str, games: &[Value], synced_at: i64) -> Value {
+fn save_games(store: &Store, account: &str, games: &[Value], synced_at: i64) {
     store
-        .write(|c| games::save_games(c.host, c.db, account, list(&json!(games)), Some(synced_at)))
-        .expect("saveGames")
+        .write(|c| games::save_games(c.host, c.db, account, list(&json!(games)), synced_at))
+        .expect("saveGames");
 }
 
 fn save_page(store: &Store, account: &str, games: &[Value]) -> Value {
@@ -593,25 +593,6 @@ fn with_os_encryption_a_login_and_its_account_are_stored_together_or_neither_aft
         .len(),
         1
     );
-}
-
-#[test]
-fn a_legacy_token_that_cannot_be_stored_disconnects_its_account_but_keeps_its_games() {
-    let store = fresh();
-    save_page(&store, "Alice", &[library_game("Private1", &[])]);
-    store.exec("INSERT INTO tokens (username, encrypted) VALUES ('Alice', 'x')");
-    store
-        .write(|c| games::disconnect_account(c.db, "aLiCe"))
-        .expect("disconnectAccount");
-    assert_eq!(
-        page(&store, json!({ "offset": 0, "limit": 20 }))["total"],
-        json!(1)
-    );
-    assert_eq!(
-        store.rows("SELECT username, connected FROM accounts WHERE username = 'Alice'"),
-        [json!({ "username": "Alice", "connected": 0 })]
-    );
-    assert_eq!(store.rows("SELECT * FROM tokens"), Vec::<Value>::new());
 }
 
 fn overview(store: &Store) -> Value {

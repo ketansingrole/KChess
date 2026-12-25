@@ -13,7 +13,7 @@ fn fresh() -> Store {
 
 fn save_games(store: &Store, games: Vec<Value>) {
     store
-        .write(|c| games::save_games(c.host, c.db, "Alice", list(&json!(games)), Some(1)))
+        .write(|c| games::save_games(c.host, c.db, "Alice", list(&json!(games)), 1))
         .expect("saveGames");
 }
 
@@ -136,7 +136,7 @@ fn games_by_speed_counts_what_the_report_counts() {
     store
         .write(|c| {
             let theirs = json!([game("BobsGame1", &[("account", json!("Bob"))])]);
-            games::save_games(c.host, c.db, "Bob", list(&theirs), Some(1))
+            games::save_games(c.host, c.db, "Bob", list(&theirs), 1)
         })
         .expect("saveGames");
 

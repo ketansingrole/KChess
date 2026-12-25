@@ -11,8 +11,8 @@ with few cores a computer move competed with it for the processor.
 ## Decision
 - `kchess_core_base::admission::Admission` gives background work a number of slots per resource,
   first come, first served: one for the disk, three for the network, and for the CPU half of the
-  cores left beside the first, rounded down but at least one. The rest stays free for a computer move and for what
-  the player asks for, which never waits here.
+  cores left beside the first, rounded down but at least one. The rest stays free for a computer
+  move and for what the player asks for, which never waits here.
 - A slot is given back when its permit is dropped, including when its work stops early; a wait
   that is cancelled leaves the queue. A job (ADR 0923) stays queued until admitted, and a
   cancel while it waits ends it as cancelled without running it.

@@ -67,24 +67,6 @@ pub fn as_json<T: Serialize>(value: T) -> Result<Value> {
     })
 }
 
-#[cfg(any(test, feature = "test-support"))]
-#[doc(hidden)]
-pub fn disconnect_account(db: &Connection, username: &str) -> Result<()> {
-    transaction(db, || {
-        db.execute(
-            "UPDATE accounts SET connected = 0 WHERE username = ? COLLATE NOCASE",
-            [username],
-        )
-        .sql()?;
-        db.execute(
-            "DELETE FROM tokens WHERE username = ? COLLATE NOCASE",
-            [username],
-        )
-        .sql()?;
-        Ok(())
-    })
-}
-
 pub fn import_token_ciphertext(
     db: &Connection,
     username: Option<&str>,
@@ -699,13 +681,10 @@ impl<'db> GameRows<'db> {
         })
     }
 
-    pub(super) fn write(&mut self, game: &Value, account: Option<&str>) -> Result<()> {
+    pub(super) fn write(&mut self, game: &Value) -> Result<()> {
         let params = GAME_KEYS
             .iter()
-            .map(|key| match (*key, account) {
-                ("account", Some(account)) => Ok(SqlValue::Text(account.to_owned())),
-                (key, _) => to_sql(game.get(key)),
-            })
+            .map(|key| to_sql(game.get(*key)))
             .collect::<Result<Vec<_>>>()?;
         self.upsert.execute(params_from_iter(params)).sql()?;
         Ok(())
@@ -796,7 +775,7 @@ fn upsert_games(
             if in_progress(game) {
                 keep_pending(db, username, id)?;
             } else {
-                rows.write(game, None)?;
+                rows.write(game)?;
                 db.execute(
                     "DELETE FROM pending_game_sync WHERE account = ? COLLATE NOCASE AND id = ?",
                     params_from_iter([SqlValue::Text(username.to_owned()), to_sql(Some(id))?]),
@@ -834,17 +813,9 @@ pub fn save_games(
     db: &Connection,
     username: &str,
     games: &[Value],
-    synced_at: Option<i64>,
-) -> Result<AppData> {
-    upsert_games(
-        host,
-        db,
-        username,
-        games,
-        Some(synced_at.unwrap_or_else(now_ms)),
-        &[],
-    )?;
-    load_app_data(db)
+    synced_at: i64,
+) -> Result<()> {
+    upsert_games(host, db, username, games, Some(synced_at), &[])
 }
 
 pub fn save_synced_play_time(db: &Connection, username: &str, play_time: i64) -> Result<()> {
