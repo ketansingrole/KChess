@@ -11,7 +11,7 @@ exclude = ["fuzz", "vendor/gpui", "vendor/gpui_platform_apple", "vendor/gpui_pla
 version = "2026.12.2"
 edition = "2024"
 # Matches rust-toolchain.toml so `cargo` warns on older toolchains.
-rust-version = "1.100.1"
+rust-version = "1.101.0"
 license = "GPL-3.0-or-later"
 publish = false
 

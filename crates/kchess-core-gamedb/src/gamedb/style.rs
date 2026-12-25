@@ -61,7 +61,7 @@ impl Sides {
 
 fn score(record: &GameDbRecord) -> Option<f64> {
     let decided = record.wins + record.draws + record.losses;
-    (decided > 0).then(|| (record.wins as f64 + record.draws as f64 / 2.) / decided as f64)
+    (decided > 0).then_some((record.wins as f64 + record.draws as f64 / 2.) / decided as f64)
 }
 
 fn themed(game: &Seen) -> Option<Themed> {
