@@ -6,7 +6,7 @@ labels! {
     NEW_GAME = "computer-new-game";
     YOUR_COMPUTER_GAME_IS_STILL_IN = "computer-your-computer-game-is-still-in";
     RESIGN_THIS_GAME = "computer-resign-this-game";
-    STOCKFISH_WINS_THE_GAME_STAYS_ON = "computer-stockfish-wins-the-game-stays-on";
+    THE_GAME_STAYS_ON_THE_BOARD = "computer-the-game-stays-on-the-board";
     RESIGN = "computer-resign";
     YOUR_CURRENT_GAME_IS_STILL_IN_2 = "computer-your-current-game-is-still-in-2";
     SWITCHING_SIDES_STARTS_A_NEW_GAME = "computer-switching-sides-starts-a-new-game";

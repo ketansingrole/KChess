@@ -199,7 +199,7 @@ impl ComputerPage {
             ),
             Question::Resign => (
                 text::computer::RESIGN_THIS_GAME.into(),
-                text::computer::STOCKFISH_WINS_THE_GAME_STAYS_ON.into(),
+                text::computer::THE_GAME_STAYS_ON_THE_BOARD.into(),
                 text::computer::RESIGN.into(),
             ),
             Question::SwitchSides => (
