@@ -808,6 +808,7 @@ core-opponent = Adversário
 core-opponent-disconnected = Adversário desconectado…
 core-opponent-moved = { $opponent } jogou
 core-opponent-offers-a-draw = { $opponent } oferece empate.
+core-opponent-ran-out-of-time = O tempo do adversário acabou
 core-os-credential-encryption-is-unavailable = A criptografia de credenciais do sistema está indisponível.
 core-os-credential-storage-is-unavailable-unlock-the = O armazenamento de credenciais está indisponível. Desbloqueie o chaveiro do sistema e tente de novo.
 core-piece-black-bishop = Bispo preto

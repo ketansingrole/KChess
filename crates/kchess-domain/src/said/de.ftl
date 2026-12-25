@@ -817,6 +817,7 @@ core-opponent = Gegner
 core-opponent-disconnected = Gegner hat die Verbindung verloren…
 core-opponent-moved = { $opponent } hat gezogen
 core-opponent-offers-a-draw = { $opponent } bietet Remis an.
+core-opponent-ran-out-of-time = Gegner hat die Zeit überschritten
 core-os-credential-encryption-is-unavailable = Die Verschlüsselung von Zugangsdaten durch das System ist nicht verfügbar.
 core-os-credential-storage-is-unavailable-unlock-the = Der Speicher für Zugangsdaten des Systems ist nicht verfügbar. Entsperre den Schlüsselbund und versuche es erneut.
 core-piece-black-bishop = Schwarzer Läufer

@@ -44,7 +44,7 @@ fn reason_as_read<'de, D: serde::Deserializer<'de>>(read: D) -> Result<Said, D::
     })
 }
 
-const ENDINGS: [Said; 27] = [
+const ENDINGS: [Said; 28] = [
     said::CHECKMATE,
     said::STALEMATE,
     said::INSUFFICIENT_MATERIAL,
@@ -70,6 +70,7 @@ const ENDINGS: [Said; 27] = [
     said::YOU_RESIGNED,
     said::TIME_RAN_OUT_MATE_IMPOSSIBLE,
     said::STOCKFISH_RAN_OUT_OF_TIME,
+    said::OPPONENT_RAN_OUT_OF_TIME,
     said::YOU_RAN_OUT_OF_TIME,
     said::IN_PROGRESS,
 ];

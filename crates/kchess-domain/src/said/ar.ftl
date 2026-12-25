@@ -829,6 +829,7 @@ core-opponent = الخصم
 core-opponent-disconnected = انقطع اتصال الخصم…
 core-opponent-moved = { $opponent } لعب نقلته
 core-opponent-offers-a-draw = { $opponent } يعرض التعادل.
+core-opponent-ran-out-of-time = نفد وقت الخصم
 core-os-credential-encryption-is-unavailable = تشفير بيانات الدخول في النظام غير متاح.
 core-os-credential-storage-is-unavailable-unlock-the = مخزن بيانات الدخول في النظام غير متاح. افتح سلسلة مفاتيح النظام وأعد المحاولة.
 core-piece-black-bishop = فيل أسود
