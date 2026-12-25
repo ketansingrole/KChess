@@ -1213,7 +1213,6 @@ core-your-games-names-the-players-as-their = O banco Suas partidas nomeia os jog
 core-your-games-stopped-it-is-written-again = O banco Suas partidas parou. Será gravado de novo na próxima vez.
 core-your-move-notice = Sua vez.
 core-your-studies-are-too-large-to-download = Seus estudos são grandes demais para baixar de uma vez.
-core-you-are-offline-choose-downloaded = Você está offline. Escolha Baixados para usar os problemas deste aparelho, ou reconecte para os online.
 core-last-update-not-installed = A última atualização não foi instalada.
 core-update-answer-unreadable = Não foi possível ler a resposta do servidor de atualização. Tente mais tarde.
 core-update-being-installed = Outro KChess está instalando uma atualização. Tente quando terminar.

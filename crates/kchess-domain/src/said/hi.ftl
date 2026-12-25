@@ -1223,7 +1223,6 @@ core-your-games-names-the-players-as-their = “आपके गेम” खि
 core-your-games-stopped-it-is-written-again = “आपके गेम” रुक गया। अगली बार फिर लिखा जाएगा।
 core-your-move-notice = आपकी चाल।
 core-your-studies-are-too-large-to-download = आपकी स्टडी एक बार में डाउनलोड के लिए बहुत बड़ी हैं।
-core-you-are-offline-choose-downloaded = आप ऑफ़लाइन हैं। इस डिवाइस की पहेलियों के लिए “डाउनलोड की” चुनें, या ऑनलाइन पहेलियों के लिए फिर जुड़ें।
 core-last-update-not-installed = पिछला अपडेट इंस्टॉल नहीं हुआ।
 core-update-answer-unreadable = अपडेट सर्वर का जवाब पढ़ा नहीं जा सका। बाद में कोशिश करें।
 core-update-being-installed = कोई दूसरा KChess अपडेट इंस्टॉल कर रहा है। पूरा होने पर फिर कोशिश करें।

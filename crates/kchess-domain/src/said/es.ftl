@@ -1223,7 +1223,6 @@ core-your-games-names-the-players-as-their = «Tus partidas» nombra a los jugad
 core-your-games-stopped-it-is-written-again = «Tus partidas» se detuvo. Se vuelve a escribir la próxima vez.
 core-your-move-notice = Te toca.
 core-your-studies-are-too-large-to-download = Tus estudios son demasiado grandes para descargarlos de una vez.
-core-you-are-offline-choose-downloaded = No tienes conexión. Elige Descargados para usar los problemas de este dispositivo o reconecta para los problemas en línea.
 core-last-update-not-installed = La última actualización no se instaló.
 core-update-answer-unreadable = No se pudo leer la respuesta del servidor de actualizaciones. Inténtalo más tarde.
 core-update-being-installed = Otro KChess está instalando una actualización. Inténtalo cuando termine.

@@ -68,9 +68,7 @@ impl PuzzlesPage {
     pub(super) fn load_next(&mut self, cx: &mut Context<Self>) {
         self.reviews.clear();
         self.reviewing = false;
-        let step = self
-            .session
-            .load_begin(&self.selection(cx), true, &local_day());
+        let step = self.session.load_begin(&self.selection(cx), &local_day());
         self.follow(step, Settle::Load, cx);
         self.sync_board(cx);
     }
@@ -428,7 +426,7 @@ impl PuzzlesPage {
         Tab::Train.store(cx);
         let step = self
             .session
-            .start_replay(days, theme, &self.selection(cx), true, &local_day());
+            .start_replay(days, theme, &self.selection(cx), &local_day());
         self.follow(step, Settle::Load, cx);
         self.sync_board(cx);
     }

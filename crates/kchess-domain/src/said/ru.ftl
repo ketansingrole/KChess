@@ -1127,7 +1127,6 @@ core-your-games-names-the-players-as-their = «Ваши партии» назы�
 core-your-games-stopped-it-is-written-again = «Ваши партии» остановились. В следующий раз они запишутся снова.
 core-your-move-notice = Ваш ход.
 core-your-studies-are-too-large-to-download = Ваши студии слишком велики, чтобы скачать их разом.
-core-you-are-offline-choose-downloaded = Нет сети. Выберите «Скачанные», чтобы решать задачи на этом устройстве, или подключитесь для задач онлайн.
 core-last-update-not-installed = Последнее обновление не установлено.
 core-update-answer-unreadable = Не удалось прочитать ответ сервера обновлений. Повторите позже.
 core-update-being-installed = Другой KChess устанавливает обновление. Повторите, когда он закончит.

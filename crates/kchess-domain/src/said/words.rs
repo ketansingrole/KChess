@@ -942,7 +942,6 @@ said! {
     const YOUR_GAMES_STOPPED_IT_IS_WRITTEN_AGAIN = "core-your-games-stopped-it-is-written-again";
     const YOUR_MOVE_NOTICE = "core-your-move-notice";
     const YOUR_STUDIES_ARE_TOO_LARGE_TO_DOWNLOAD = "core-your-studies-are-too-large-to-download";
-    const YOU_ARE_OFFLINE_CHOOSE_DOWNLOADED = "core-you-are-offline-choose-downloaded";
     fn check_invalid_argument_count(method) = "check-invalid-argument-count";
     fn check_invalid_value(expected) = "check-invalid-value";
     fn check_invalid_value_at(path, expected) = "check-invalid-value-at";

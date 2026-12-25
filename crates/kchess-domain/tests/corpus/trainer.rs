@@ -23,8 +23,7 @@ fn puzzle_session(method: &str, args: &[Value]) -> Option<Out> {
         "puzzleSessionInvalidate" => step(input, |session, _, day| Ok(session.invalidate(day))),
         "puzzleSessionLoadBegin" => step(input, |session, arg, day| {
             let selection: Selection = take(arg, "selection")?;
-            let online = arg.get("online").and_then(Value::as_bool).unwrap_or(false);
-            Ok(session.load_begin(&selection, online, day))
+            Ok(session.load_begin(&selection, day))
         }),
         "puzzleSessionLoadSettled" => step(input, |session, arg, day| {
             let token: Resume = take(arg, "resume")?;
