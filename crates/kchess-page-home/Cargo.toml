@@ -25,8 +25,8 @@ kchess-hack = { version = "0.1", path = "../kchess-hack" }
 serde_json.workspace = true
 # Headless windows for the tests (`#[gpui_kit::test]`).
 gpui-kit = { version = "=1.0.0", features = ["test-support"] }
-# A real core over a fresh profile, Settings, the theme and a window, for the tests
-# (`kchess_ui_board::testing::Started`).
+# A scripted core, Settings, the theme and a window, for the tests
+# (`kchess_ui_board::testing::Started::scripted`).
 kchess-ui-app = { workspace = true, features = ["test-support"] }
 kchess-ui-board = { workspace = true, features = ["test-support"] }
 # A shell holding only this page (`kchess_ui_nav::testing::OnlyPage`).

@@ -151,8 +151,7 @@ kchess-ui-app = { workspace = true, features = ["test-support"] }
 # The sounds played and the board images kept, which the end-to-end tests read, and the pages'
 # test app on a real core (`online::tests`).
 kchess-ui-board = { workspace = true, features = ["real-core"] }
-# The free space the end-to-end tests pin (`room::PinnedFreeSpace`), a download shown busy
-# (`puzzle_db`) and a FIDE card opened (`player_search::open_fide_player`).
+# The free space the end-to-end tests pin (`room::PinnedFreeSpace`).
 kchess-ui-data = { workspace = true, features = ["test-support"] }
 # The Puzzles page's board and puzzle, which the end-to-end tests read.
 kchess-page-puzzles = { workspace = true, features = ["test-support"] }
@@ -176,7 +175,7 @@ kchess-page-players = { workspace = true, features = ["test-support"] }
 kchess-page-practice = { workspace = true, features = ["test-support"] }
 # The Settings page, built as the end-to-end tests drive it.
 kchess-page-settings = { workspace = true, features = ["test-support"] }
-# The Watch page's channels and broadcasts, which the end-to-end tests read.
+# The Watch page, built as the end-to-end tests drive it.
 kchess-page-watch = { workspace = true, features = ["test-support"] }
 # Headless windows for the rendering regressions (`#[gpui_kit::test]`).
 gpui-kit = { version = "=1.0.0", features = ["test-support"] }

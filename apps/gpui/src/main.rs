@@ -161,9 +161,6 @@ fn start_models(profile: startup::Profile, cx: &mut App) {
         quit: Some(|cx| cx.defer(quit::quit_saved)),
     });
     cx.set_global(player_search::OpenPlayer(pages::players::open_player));
-    cx.set_global(player_search::OpenFidePlayer(
-        pages::players::open_fide_player,
-    ));
     accounts::init(cx);
     ai::init(cx);
     lichess_engines::init(cx);

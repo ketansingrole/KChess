@@ -29,18 +29,6 @@ pub fn open_player(username: &str, window: &mut Window, cx: &mut App) {
     }
 }
 
-#[derive(Clone, Copy)]
-pub struct OpenFidePlayer(pub fn(u64, &mut Window, &mut App));
-
-impl Global for OpenFidePlayer {}
-
-#[cfg(any(test, feature = "test-support"))]
-pub fn open_fide_player(id: u64, window: &mut Window, cx: &mut App) {
-    if let Some(OpenFidePlayer(open)) = cx.try_global::<OpenFidePlayer>().copied() {
-        open(id, window, cx);
-    }
-}
-
 pub fn player_link(id: impl Into<ElementId>, name: String, ring: Hsla) -> Stateful<Div> {
     div()
         .id(id)
