@@ -185,18 +185,21 @@ impl RenderOnce for WindowBorder {
         // shadow padding, but `set_client_inset` must still use the full shadow size. Clearing it
         // makes the first resize after restore double-count the shadow in `compute_outer_size`, and
         // the window jumps larger.
-        let platform_inset = self.shadow_size;
+        window.set_client_inset(self.shadow_size);
+        // KChess patch: the inset in the pixels it is laid out in, which the window's zoom scales.
+        let shadow_size = window.client_inset().unwrap_or(self.shadow_size);
+        let shadow_scale = 1. / window.zoom();
         let visual_shadow = if tiling.top && tiling.bottom && tiling.left && tiling.right {
             px(0.0)
         } else {
-            self.shadow_size
+            shadow_size
         };
         let resize_hit_size = self.resize_hit_size;
-        window.set_client_inset(platform_inset);
         let radii = window_corner_radii(window, cx);
         // Lets the compositor treat the rounded corners as transparent.
         window.set_client_corner_radii(radii);
-        let window_size = window.window_bounds().get_bounds().size;
+        // KChess patch: the window's size in the pixels it is laid out in, which its zoom scales.
+        let window_size = window.viewport_size();
         let is_window_active = window.is_window_active();
         let border_color = cx.theme().window_border;
 
@@ -224,9 +227,10 @@ impl RenderOnce for WindowBorder {
                 if tiling.top && tiling.bottom && tiling.left && tiling.right {
                     return;
                 }
-                let size = window.window_bounds().get_bounds().size;
+                // KChess patch: the pointer's pixels, which the window's zoom scales.
+                let size = window.viewport_size();
                 let pos = window.mouse_position();
-                let insets = client_frame_insets(platform_inset, &tiling);
+                let insets = client_frame_insets(shadow_size, &tiling);
 
                 match resize_edge(pos, size, insets, &tiling, resize_hit_size) {
                     Some(edge) => {
@@ -242,7 +246,7 @@ impl RenderOnce for WindowBorder {
             .when(!tiling.is_tiled(), |parent| {
                 let opacity = if is_window_active { 1.0 } else { 0.7 };
                 let insets = client_frame_insets(visual_shadow, &tiling);
-                parent.child(frame_shadow(window_size, insets, radii, opacity))
+                parent.child(frame_shadow(window_size, insets, radii, opacity, shadow_scale))
             })
             .child(
                 div()
@@ -269,7 +273,7 @@ impl RenderOnce for WindowBorder {
             .when(window.is_resizable(), |parent| {
                 parent.child(div().absolute().size_full().children(resize_hit_zones(
                     window_size,
-                    platform_inset,
+                    shadow_size,
                     resize_hit_size,
                     &tiling,
                 )))
@@ -289,6 +293,7 @@ fn frame_shadow(
     insets: Edges<Pixels>,
     radii: Corners<Pixels>,
     opacity: f32,
+    scale: f32,
 ) -> AnyElement {
     let frame = frame_bounds(window_size, insets);
     // Laid out in the padded content box, like the resize hit zones.
@@ -306,9 +311,9 @@ fn frame_shadow(
             },
             // GNOME-style ambient shadow: horizontally centered
             // with only a slight downward bias.
-            blur_radius: px(10.),
-            spread_radius: px(-1.),
-            offset: point(px(0.0), px(2.0)),
+            blur_radius: px(10.) * scale,
+            spread_radius: px(-1.) * scale,
+            offset: point(px(0.0), px(2.0) * scale),
             inset: false,
         },
         // The contact layer adds definition without increasing the
@@ -320,9 +325,9 @@ fn frame_shadow(
                 l: 0.,
                 a: 0.18 * opacity,
             },
-            blur_radius: px(3.),
+            blur_radius: px(3.) * scale,
             spread_radius: px(0.),
-            offset: point(px(0.0), px(1.0)),
+            offset: point(px(0.0), px(1.0) * scale),
             inset: false,
         },
     ];

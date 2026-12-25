@@ -549,3 +549,17 @@ fn the_letters_pick_a_piece_x_the_eraser_and_escape_the_pointer(cx: &mut gpui_ki
     editor.press("escape");
     assert_eq!(tool(&mut editor), EditTool::Pointer);
 }
+
+#[gpui_kit::test]
+fn a_piece_placed_by_voice_is_named_in_the_chosen_language(cx: &mut gpui_kit::TestAppContext) {
+    use kchess_ui::text::{Language, use_language_on_this_thread};
+    let mut editor = open(cx);
+    use_language_on_this_thread(Some(Language::German));
+    editor.on_page(|page, window, cx| {
+        let heard = page.voice.hear_clearly("white knight f three");
+        page.voice_heard(&heard, window, cx);
+    });
+    let said = editor.read(|page| page.voice.feedback.clone());
+    use_language_on_this_thread(None);
+    assert_eq!(said.as_deref(), Some("Weiß Springer auf F3"));
+}

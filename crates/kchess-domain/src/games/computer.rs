@@ -58,6 +58,14 @@ impl Opponent {
             _ => None,
         }
     }
+
+    pub fn name(&self) -> Option<String> {
+        match self {
+            Opponent::Engine => None,
+            Opponent::Player(sparring) => Some(sparring.player.clone()),
+            Opponent::People(band) => Some(super::human::name(*band)),
+        }
+    }
 }
 
 pub fn pick_from_games(moves: &[(String, u64)], roll: f64) -> Option<String> {

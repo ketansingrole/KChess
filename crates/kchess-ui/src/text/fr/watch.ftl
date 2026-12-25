@@ -30,7 +30,11 @@ watch-finished = Terminées
 watch-upcoming = À venir
 watch-starting-soon = Bientôt
 watch-in-min = dans { $minutes } min
-watch-in-hours = dans { $ceil } heures
+watch-in-hours =
+    { $count ->
+        [one] dans { $count } heure
+       *[other] dans { $count } heures
+    }
 watch-searching = Recherche…
 watch-loading-broadcasts = Chargement des retransmissions…
 watch-no-broadcasts-found = Aucune retransmission trouvée

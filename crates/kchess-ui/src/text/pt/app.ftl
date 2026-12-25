@@ -197,6 +197,8 @@ app-settings-3 = ajustes
 
 app-on = Ligado
 app-off = Desligado
+app-switched-on = { $name }: ligado
+app-switched-off = { $name }: desligado
 app-appearance = Aparência: { $label }
 app-coordinates = Coordenadas: { $label }
 app-check-for-updates = Buscar atualizações

@@ -500,7 +500,7 @@ impl Visualise {
             .child(run::hud(
                 &self.run,
                 f64::from(self.tally.score),
-                "correct",
+                text::practice::RIGHT.as_str(),
                 palette,
             ))
             .child(div().h(px(1.)).bg(palette.border))

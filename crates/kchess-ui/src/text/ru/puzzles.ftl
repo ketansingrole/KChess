@@ -101,6 +101,7 @@ puzzles-good-move = Хороший ход…
 puzzles-find-the-best-move-for = Найдите лучший ход: { $color }
 puzzles-rating = Рейтинг
 puzzles-themes = Темы
+puzzles-played = Сыграно
 puzzles-train = Тренировать: { $name }
 puzzles-analyse = Анализ
 puzzles-makes-this-puzzle-unrated = Задача станет без рейтинга
@@ -130,6 +131,7 @@ puzzles-saved-on-this-computer = Сохранено на этом компьют
 puzzles-not-saved = Не сохранено: { $error }
 puzzles-saving = Сохранение…
 puzzles-score = Счёт
+puzzles-kind = Вид
 puzzles-moves-2 = Ходы
 puzzles-accuracy = Точность
 puzzles-best-combo = Лучшее комбо
@@ -151,13 +153,21 @@ puzzles-most-played = Самые частые
 puzzles-puzzle-rating-history-from-to = История рейтинга задач с { $round } по { $round2 }
 puzzles-this-week = Эта неделя
 puzzles-this-month = Этот месяц
-puzzles-runs = Серий: { $runs }
+puzzles-runs =
+    { $count ->
+        [one] { $count } серия
+        [few] { $count } серии
+        [many] { $count } серий
+       *[other] { $count } серии
+    }
 puzzles-your-results-on-lichess = Ваши результаты на Lichess
 puzzles-storm-high-scores = Рекорды Storm
 puzzles-storm-best = Рекорд Storm
 puzzles-streak-best = Рекорд Streak
 puzzles-no-storm-runs-on-lichess-in = За 30 дней на Lichess нет серий Storm
 puzzles-best-score = ЛУЧШИЙ СЧЁТ
+puzzles-day = День
+puzzles-runs-each-day = Серии
 puzzles-best-combo-2 = ЛУЧШЕЕ КОМБО
 puzzles-no-lichess-account-connected = Аккаунт Lichess не подключён
 puzzles-your-lichess-puzzle-rating-storm-and = Рейтинг задач Lichess и рекорды Storm и Streak появятся здесь после подключения аккаунта.

@@ -138,6 +138,17 @@ pub fn speed_of(speed: kchess_domain::perf::Speed) -> Message {
     }
 }
 
+pub fn chesscom_speed_named(speed: kchess_contracts::types::ChesscomSpeed) -> Message {
+    use kchess_contracts::types::ChesscomSpeed;
+    match speed {
+        ChesscomSpeed::Bullet => SPEED_BULLET,
+        ChesscomSpeed::Blitz => SPEED_BLITZ,
+        ChesscomSpeed::Rapid => SPEED_RAPID,
+        ChesscomSpeed::Daily => database::DAILY,
+        ChesscomSpeed::Daily960 => SPEED_DAILY_960,
+    }
+}
+
 pub fn perf_named(perf: kchess_domain::perf::Perf) -> Message {
     use kchess_domain::perf::Perf;
     match perf {
@@ -415,7 +426,7 @@ pub fn system_language() -> Option<Language> {
     if let Some(chosen) = kchess_host::dev_override(LANGUAGE_VARIABLE) {
         return Language::of_tag(&chosen.to_string_lossy());
     }
-    Language::of_tag(crate::locale::system()?.id.language.as_str())
+    Language::of_tag(crate::locale::display_language()?.id.language.as_str())
 }
 
 fn pseudo_from_environment() -> Option<Language> {
@@ -542,6 +553,10 @@ impl Message {
         let text = SharedString::from(format(self.id, None));
         with_loaded(|loaded| loaded.labels.insert(self.id, text.clone()));
         text
+    }
+
+    pub fn heading(self) -> SharedString {
+        self.text().to_uppercase().into()
     }
 
     pub fn as_str(self) -> &'static str {

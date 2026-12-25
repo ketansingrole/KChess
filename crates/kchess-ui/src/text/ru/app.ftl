@@ -235,6 +235,8 @@ app-settings-3 = настройки
 
 app-on = Вкл.
 app-off = Выкл.
+app-switched-on = { $name }: вкл.
+app-switched-off = { $name }: выкл.
 app-appearance = Оформление: { $label }
 app-coordinates = Координаты: { $label }
 app-check-for-updates = Проверить обновления

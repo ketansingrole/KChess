@@ -266,7 +266,7 @@ pub(crate) fn card(about: Div, settings: &SettingsFields, palette: &Palette, cx:
         .gap(space::M)
         .child(head)
         .children(target_block)
-        .children(updates.error.clone().map(|error| {
+        .children(updates.failure().map(|error| {
             h_flex()
                 .gap(space::S)
                 .text_size(font::BODY)

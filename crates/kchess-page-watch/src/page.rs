@@ -179,6 +179,9 @@ impl WatchPage {
     }
 
     fn reconnected(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.shown {
+            return;
+        }
         self.broadcasts.engine.engine.retry(
             |page: &mut WatchPage| &mut page.broadcasts.engine.engine,
             cx,
@@ -270,6 +273,7 @@ impl WatchPage {
         cx: &mut Context<Self>,
     ) {
         if self.tab != Tab::Broadcasts {
+            self.stop_following(cx);
             self.turn_to(Tab::Broadcasts, cx);
             self.engine_changed(cx);
         }

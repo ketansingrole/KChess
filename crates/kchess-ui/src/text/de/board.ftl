@@ -20,6 +20,21 @@ board-best = Bester
 board-excellent = Ausgezeichnet
 board-good = Gut
 board-inaccuracy = Ungenauigkeit
+board-inaccuracies-count =
+    { $count ->
+        [one] { $count } Ungenauigkeit
+       *[other] { $count } Ungenauigkeiten
+    }
+board-mistakes-count =
+    { $count ->
+        [one] { $count } Fehler
+       *[other] { $count } Fehler
+    }
+board-blunders-count =
+    { $count ->
+        [one] { $count } Patzer
+       *[other] { $count } Patzer
+    }
 board-mistake = Fehler
 board-blunder = Patzer
 board-could-not-open-the-game = Die Partie konnte nicht geöffnet werden
@@ -58,6 +73,7 @@ board-black-mates-in = Schwarz setzt matt in { $moves }
 board-white-mates-in = Weiß setzt matt in { $moves }
 board-white-is-better = Weiß steht besser
 board-black-is-better = Schwarz steht besser
+board-equal = ausgeglichen
 board-evaluation = Bewertung
 board-play-line = Linie { $line } spielen
 board-line-still-calculating = Linie wird noch berechnet
@@ -122,9 +138,9 @@ board-finish-this-puzzle-first = Löse zuerst diese Aufgabe
 board-hint-hidden = Tipp ausgeblendet
 board-hint-shown = Tipp angezeigt
 board-no-hint-now = Gerade kein Tipp
-board-say-next-for-the-next-puzzle = Sag „weiter“ für die nächste Aufgabe
-board-say-e-four-hint-or-next = Sag „E vier“, „Tipp“ oder „weiter“
-board-say-e-four-or-knight-f = Sag „E vier“ oder „Springer F drei“
+board-say-next-for-the-next-puzzle = Sag „next“ für die nächste Aufgabe
+board-say-e-four-hint-or-next = Sag „E four“, „hint“ oder „next“
+board-say-e-four-or-knight-f = Sag „E four“ oder „Knight F three“
 board-corr = Fern
 board-analyse-from-here = Ab hier analysieren
 board-go-to-start = Zum Anfang

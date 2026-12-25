@@ -101,6 +101,7 @@ puzzles-good-move = Bon coup…
 puzzles-find-the-best-move-for = Trouvez le meilleur coup des { $color }
 puzzles-rating = Classement
 puzzles-themes = Thèmes
+puzzles-played = Joué
 puzzles-train = Travailler { $name }
 puzzles-analyse = Analyser
 puzzles-makes-this-puzzle-unrated = Rend ce problème non classé
@@ -130,6 +131,7 @@ puzzles-saved-on-this-computer = Enregistré sur cet ordinateur
 puzzles-not-saved = Non enregistré : { $error }
 puzzles-saving = Enregistrement…
 puzzles-score = Score
+puzzles-kind = Type
 puzzles-moves-2 = Coups
 puzzles-accuracy = Précision
 puzzles-best-combo = Meilleur combo
@@ -151,13 +153,19 @@ puzzles-most-played = Les plus joués
 puzzles-puzzle-rating-history-from-to = Classement de problèmes de { $round } à { $round2 }
 puzzles-this-week = Cette semaine
 puzzles-this-month = Ce mois-ci
-puzzles-runs = { $runs } séries
+puzzles-runs =
+    { $count ->
+        [one] { $count } série
+       *[other] { $count } séries
+    }
 puzzles-your-results-on-lichess = Vos résultats sur Lichess
 puzzles-storm-high-scores = Records Storm
 puzzles-storm-best = Record Storm
 puzzles-streak-best = Record Streak
 puzzles-no-storm-runs-on-lichess-in = Aucune série Storm sur Lichess depuis 30 jours
 puzzles-best-score = MEILLEUR SCORE
+puzzles-day = Jour
+puzzles-runs-each-day = Séries
 puzzles-best-combo-2 = MEILLEUR COMBO
 puzzles-no-lichess-account-connected = Aucun compte Lichess connecté
 puzzles-your-lichess-puzzle-rating-storm-and = Votre classement de problèmes et vos records Storm et Streak s’affichent ici une fois un compte connecté.

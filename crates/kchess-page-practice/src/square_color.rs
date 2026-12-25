@@ -114,7 +114,12 @@ impl SquareColors {
             return;
         };
         self.answer(color, cx);
-        self.voice.feedback = Some(format!("{color} · {}", outcome.as_str()).into());
+        let verdict = if color == expected {
+            text::practice::RIGHT
+        } else {
+            text::practice::NOT_RIGHT
+        };
+        self.voice.feedback = Some(format!("{color} · {verdict}").into());
     }
 
     fn start(&mut self, cx: &mut Context<Self>) {
@@ -460,5 +465,27 @@ mod tests {
         assert_eq!(saved[0][0]["score"], 2);
         assert_eq!(saved[0][0]["detail"]["mistakes"], 1);
         app.with_window(|_, cx| assert!(!drill.read(cx).run.running()));
+    }
+
+    #[gpui_kit::test]
+    fn a_spoken_answer_is_judged_in_the_chosen_language(cx: &mut gpui_kit::TestAppContext) {
+        use gpui_kit::AppContext as _;
+        use kchess_ui::text::{Language, use_language_on_this_thread};
+        let (mut app, script) = kchess_ui_board::testing::Started::scripted(cx);
+        script.answer::<calls::RunSummary>(summary());
+        let drill = app.with_window(|_, cx| cx.new(super::SquareColors::new));
+        app.cx().run_until_parked();
+        use_language_on_this_thread(Some(Language::German));
+        let (color, said) = app.with_window(|_, cx| {
+            drill.update(cx, |drill, cx| {
+                drill.start(cx);
+                let color = square_color(&drill.square);
+                let heard = drill.voice.hear_clearly(color);
+                drill.voice_heard(&heard, cx);
+                (color, drill.voice.feedback.clone())
+            })
+        });
+        use_language_on_this_thread(None);
+        assert_eq!(said, Some(format!("{color} · richtig").into()));
     }
 }
