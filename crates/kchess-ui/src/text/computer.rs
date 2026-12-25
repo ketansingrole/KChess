@@ -6,7 +6,7 @@ labels! {
     NEW_GAME = "computer-new-game";
     YOUR_COMPUTER_GAME_IS_STILL_IN = "computer-your-computer-game-is-still-in";
     RESIGN_THIS_GAME = "computer-resign-this-game";
-    STOCKFISH_WINS_THE_GAME_STAYS_ON = "computer-stockfish-wins-the-game-stays-on";
+    THE_GAME_STAYS_ON_THE_BOARD = "computer-the-game-stays-on-the-board";
     RESIGN = "computer-resign";
     YOUR_CURRENT_GAME_IS_STILL_IN_2 = "computer-your-current-game-is-still-in-2";
     SWITCHING_SIDES_STARTS_A_NEW_GAME = "computer-switching-sides-starts-a-new-game";
@@ -53,6 +53,7 @@ labels! {
     EXPECTED_CONFIRM_OR_CANCEL = "computer-expected-confirm-or-cancel";
     SAY_CONFIRM_OR_CANCEL = "computer-say-confirm-or-cancel";
     TOOK_BACK_YOUR_LAST_MOVE = "computer-took-back-your-last-move";
+    NOTHING_TO_TAKE_BACK = "computer-nothing-to-take-back";
     START_A_NEW_GAME_SAY_CONFIRM = "computer-start-a-new-game-say-confirm";
     RESIGN_THIS_GAME_SAY_CONFIRM_OR = "computer-resign-this-game-say-confirm-or";
     SWITCH_SIDES_AND_RESTART_SAY_CONFIRM = "computer-switch-sides-and-restart-say-confirm";

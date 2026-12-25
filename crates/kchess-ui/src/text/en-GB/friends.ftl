@@ -31,7 +31,11 @@ friends-ends = { $value }: ends
 friends-a-follow-ended = a follow ended
 friends-stop-following-this-player = Stop following this player?
 friends-remove = Remove
-friends-deletes-s-stored-games-and-cached = Deletes @{ $name }'s { $games } stored games and cached profile ({ $stored }) from this device. They stay in Following, and syncing again downloads everything afresh.
+friends-deletes-s-stored-games-and-cached =
+    { $games ->
+        [one] Deletes @{ $name }'s { $games } stored game and cached profile ({ $stored }) from this device. They stay in Following, and syncing again downloads everything afresh.
+       *[other] Deletes @{ $name }'s { $games } stored games and cached profile ({ $stored }) from this device. They stay in Following, and syncing again downloads everything afresh.
+    }
 friends-clear-this-players-synced-data = Clear this player's synced data?
 friends-clear-data = Clear data
 friends-import-followed-players-from-lichess = Import followed players from Lichess

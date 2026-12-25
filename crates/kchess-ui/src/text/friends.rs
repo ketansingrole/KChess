@@ -64,7 +64,7 @@ messages! {
     fn asks_for_the_saved_profile_of(value: impl Argument, name: impl Argument) = "friends-asks-for-the-saved-profile-of";
     fn asks_lichess_for(value: impl Argument, chunk: impl Argument) = "friends-asks-lichess-for";
     fn ends(value: impl Argument) = "friends-ends";
-    fn deletes_s_stored_games_and_cached(name: impl Argument, games: impl Argument, stored: impl Argument) = "friends-deletes-s-stored-games-and-cached";
+    fn deletes_s_stored_games_and_cached(name: impl Argument, games: Count, stored: impl Argument) = "friends-deletes-s-stored-games-and-cached";
     fn seen(f64: impl Argument) = "friends-seen";
     fn sync_all_new(value: impl Argument) = "friends-sync-all-new";
     fn players_have_new_games(value: impl Argument) = "friends-players-have-new-games";

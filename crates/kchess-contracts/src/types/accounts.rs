@@ -80,18 +80,6 @@ union!(#[doc = "A Chess.com rating category: its three live speeds, daily, and d
     Daily960 = "daily960",
 });
 
-impl ChesscomSpeed {
-    pub fn label(self) -> &'static str {
-        match self {
-            ChesscomSpeed::Bullet => "Bullet",
-            ChesscomSpeed::Blitz => "Blitz",
-            ChesscomSpeed::Rapid => "Rapid",
-            ChesscomSpeed::Daily => "Daily",
-            ChesscomSpeed::Daily960 => "Daily 960",
-        }
-    }
-}
-
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ChesscomPlayer {

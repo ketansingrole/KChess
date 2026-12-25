@@ -1,8 +1,7 @@
 use kchess_contracts::calls::{self, CoreCall};
-use kchess_contracts::check::{ArchivedGame, LibraryId, Moves, SessionBase};
+use kchess_contracts::check::{ArchivedGame, LibraryId, SessionBase};
 use kchess_contracts::types::{
-    BestMoveOptions, ComputerSession, EngineLevel, HistoryKind, PlayedGame, SessionDocument,
-    SessionKind,
+    ComputerSession, EngineLevel, HistoryKind, PlayedGame, SessionDocument, SessionKind,
 };
 use std::time::{Duration, Instant};
 
@@ -10,18 +9,23 @@ use crate::core::Events;
 use kchess_domain::color::ColorChoice;
 use kchess_domain::games::Outcome;
 use kchess_domain::games::archive::Snapshot;
-use kchess_domain::games::computer::{self, ComputerGame, SearchRequest};
+use kchess_domain::games::computer::{self, ComputerGame, Opponent};
 use kchess_domain::games::local::{self, LocalGame};
 use kchess_domain::games::{Host, Setup};
 use kchess_domain::result::GameResult;
 use kchess_domain::variant::Variant;
+use kchess_games::computer::{
+    Answer, Asked, ComputerContext, ComputerController, ComputerEffect, ComputerInput,
+    ComputerRefusal, NewGame, Search,
+};
+use kchess_games::controller::{Controller as _, SessionId, Verdict};
 use kchess_games::history::{self, HistoryPlace, Write};
 
 use crate::core::CoreClient;
 use crate::wait::{Next, Wait};
 
 enum Game {
-    Computer(ComputerGame),
+    Computer(ComputerController),
     Local(LocalGame),
 }
 
@@ -47,6 +51,7 @@ struct ShownPgn {
 struct Session<'a> {
     core: &'a CoreClient,
     game: Game,
+    search: Option<Search>,
     history: HistoryPlace,
     games: Vec<PlayedGame>,
     started: Instant,
@@ -59,38 +64,55 @@ impl Session<'_> {
         self.started.elapsed().as_secs_f64() * 1000.0
     }
 
-    fn host(&self) -> Host {
-        Host {
-            now: self.now(),
-            allowed: true,
-            ready: true,
+    fn context(&self) -> Result<ComputerContext, String> {
+        Ok(ComputerContext {
+            host: Host {
+                now: self.now(),
+                allowed: true,
+                ready: true,
+            },
+            open: true,
+            roll: kchess_games::random_unit()?,
+        })
+    }
+
+    fn computer(&self) -> Option<&ComputerGame> {
+        match &self.game {
+            Game::Computer(controller) => Some(controller.game()),
+            Game::Local(_) => None,
         }
+    }
+
+    fn opponent_name(&self) -> String {
+        self.computer()
+            .and_then(|game| game.opponent().name())
+            .unwrap_or_else(|| "Stockfish".into())
     }
 
     fn setup(&self) -> &Setup {
         match &self.game {
-            Game::Computer(game) => &game.state().setup,
+            Game::Computer(controller) => controller.game().setup(),
             Game::Local(game) => &game.state().setup,
         }
     }
 
     fn moves(&self) -> &[String] {
         match &self.game {
-            Game::Computer(game) => game.moves(),
+            Game::Computer(controller) => controller.game().moves(),
             Game::Local(game) => game.moves(),
         }
     }
 
     fn result(&self) -> Option<Ended<'_>> {
         match &self.game {
-            Game::Computer(game) => game.result().map(Ended::Computer),
+            Game::Computer(controller) => controller.game().result().map(Ended::Computer),
             Game::Local(game) => game.result().map(Ended::Local),
         }
     }
 
     fn over(&self) -> bool {
         match &self.game {
-            Game::Computer(game) => game.over(),
+            Game::Computer(controller) => controller.game().over(),
             Game::Local(game) => game.over(),
         }
     }
@@ -110,17 +132,18 @@ impl Session<'_> {
 
     fn outcome(&self) -> Option<Outcome> {
         match &self.game {
-            Game::Computer(game) => game.outcome(),
+            Game::Computer(controller) => controller.game().outcome(),
             Game::Local(game) => game.outcome(),
         }
     }
 
     fn pgn(&self) -> Result<String, kchess_domain::refusal::Refusal> {
         let result = GameResult::from(self.outcome()).as_str();
+        let opponent = self.opponent_name();
         let (white, black, event) = match &self.game {
             Game::Local(_) => ("White", "Black", local::EVENT),
-            Game::Computer(game) => {
-                let (white, black) = computer::players(game.color(), "Stockfish");
+            Game::Computer(controller) => {
+                let (white, black) = computer::players(controller.game().color(), &opponent);
                 (white, black, computer::EVENT)
             }
         };
@@ -197,7 +220,7 @@ impl Session<'_> {
 
     fn archive_host(&self) -> (Snapshot, bool) {
         let source = match &self.game {
-            Game::Computer(game) => game.archive_snapshot(),
+            Game::Computer(controller) => controller.game().archive_snapshot(),
             Game::Local(game) => game.archive_snapshot(),
         };
         let has_play = !self.moves().is_empty() || self.result().is_some();
@@ -206,9 +229,9 @@ impl Session<'_> {
 
     async fn persist(&mut self) {
         let (kind, session) = match &self.game {
-            Game::Computer(game) => (
+            Game::Computer(controller) => (
                 SessionKind::Computer,
-                SessionDocument::Computer(game.session(self.host().now)),
+                SessionDocument::Computer(controller.game().session(self.now())),
             ),
             Game::Local(game) => (
                 SessionKind::Local,
@@ -226,7 +249,7 @@ impl Session<'_> {
 
     async fn choose_color(&mut self, color: ColorChoice) -> Result<(), String> {
         let color = kchess_games::draw_color(color)?;
-        let Game::Computer(game) = &self.game else {
+        let Some(game) = self.computer() else {
             return Ok(());
         };
         if game.color() == color && !self.over() {
@@ -238,13 +261,31 @@ impl Session<'_> {
             );
         }
         self.reset_history().await;
-        let host = self.host();
-        let Game::Computer(game) = &mut self.game else {
+        self.act(ComputerInput::Restart { color }).await?;
+        self.persist().await;
+        Ok(())
+    }
+
+    async fn choose_stockfish(&mut self) -> Result<(), String> {
+        let Some(game) = self.computer() else {
             return Ok(());
         };
-        game.set_color(color);
-        let effects = game.start(None, None, &host).map_err(|e| e.message())?;
-        self.computer_effects(effects).await;
+        if game.opponent().people().is_none() {
+            return Ok(());
+        }
+        let chosen = NewGame {
+            opponent: Opponent::Engine,
+            ..NewGame::like(game)
+        };
+        if !self.moves().is_empty() && !self.over() {
+            return Err(format!(
+                "A game is in progress against {}: finish it, or type new, before choosing \
+                 Stockfish's level.",
+                self.opponent_name()
+            ));
+        }
+        self.reset_history().await;
+        self.act(ComputerInput::Start(Box::new(chosen))).await?;
         self.persist().await;
         Ok(())
     }
@@ -268,15 +309,24 @@ impl Session<'_> {
         };
         self.reset_history().await;
         let setup = Setup { variant, fen };
-        let host = self.host();
         match &mut self.game {
             Game::Local(game) => {
                 let clock = game.clock();
                 game.start(setup, clock, now).map_err(|e| e.message())?;
             }
-            Game::Computer(game) => {
-                game.start(Some(setup), None, &host)
-                    .map_err(|e| e.message())?;
+            Game::Computer(controller) => {
+                let game = NewGame::like(controller.game());
+                let opponent = if setup.is_standard_start() {
+                    game.opponent
+                } else {
+                    Opponent::Engine
+                };
+                let chosen = NewGame {
+                    setup,
+                    opponent,
+                    ..game
+                };
+                self.act(ComputerInput::Start(Box::new(chosen))).await?;
             }
         }
         self.persist().await;
@@ -289,90 +339,100 @@ impl Session<'_> {
         self.written(writes).await;
     }
 
-    async fn computer_effects(&mut self, effects: Vec<computer::Effect>) -> bool {
-        let mut turn = false;
-        for effect in effects {
-            match effect {
-                computer::Effect::StopEngine => {
+    async fn act(&mut self, input: ComputerInput) -> Result<bool, String> {
+        let context = self.context()?;
+        let Game::Computer(controller) = &mut self.game else {
+            return Ok(false);
+        };
+        let outcome = controller.step(input, &context);
+        if let Verdict::Refused(ComputerRefusal::Setup(cause)) = &outcome.verdict {
+            return Err(cause.message());
+        }
+        let applied = outcome.applied();
+        for issued in outcome.effects {
+            match issued.effect {
+                ComputerEffect::Search(search) => self.search = Some(*search),
+                ComputerEffect::StopEngine => {
                     crate::told_if_failed(
                         "Stopping the engine",
                         self.core.request(calls::StopEngine {}).await,
                     );
                 }
-                computer::Effect::Moved { san, computer } => {
+                ComputerEffect::Moved { san, computer } => {
                     if computer {
-                        crate::print(format_args!("Stockfish: {san}"));
+                        crate::print(format_args!("{}: {san}", self.opponent_name()));
                     }
                     self.persist().await;
                 }
-                computer::Effect::Flagged => self.persist().await,
-                computer::Effect::ComputerTurn => turn = true,
-                computer::Effect::Failed => eprintln!("Engine: the last engine operation failed."),
-                computer::Effect::Cancelled => {}
+                ComputerEffect::LowTime => self.persist().await,
+                ComputerEffect::CheckEngine => {
+                    eprintln!("Engine: the last engine operation failed.");
+                }
             }
         }
-        turn
+        Ok(applied)
     }
 
-    async fn computer_turn(&mut self) {
-        loop {
-            let host = self.host();
-            let Game::Computer(game) = &mut self.game else {
-                return;
-            };
-            let Some(request): Option<SearchRequest> = game.search_start(&host) else {
-                return;
-            };
-            let search = self.core.request(calls::build(|| {
-                Ok(calls::BestMove {
-                    moves: Moves::new(request.moves.clone())?,
-                    level: request.level,
-                    options: Some(BestMoveOptions::new((&request.options).into())?),
-                })
-            }));
-            let reply = search.await;
-            let host = self.host();
-            let Game::Computer(game) = &mut self.game else {
-                return;
-            };
-            let effects = match reply {
-                Ok(reply) => game.search_reply(&request, &reply, &host),
-                Err(cause) => {
-                    eprintln!("Engine: {cause}");
-                    game.search_failed(&request)
+    fn next_search(&mut self) -> Option<(Search, Asked)> {
+        let search = self.search.take()?;
+        let Game::Computer(controller) = &self.game else {
+            return None;
+        };
+        if !controller.waits_for(&search) {
+            return None;
+        }
+        let asked = search.asked(controller.game());
+        Some((search, asked))
+    }
+
+    async fn answer(&self, search: &Search, asked: Asked) -> Answer {
+        let found = match asked {
+            Asked::Lookup(call) => {
+                let found = self.core.request(call).await;
+                if let Err(cause) = &found {
+                    eprintln!("Openings: {cause}");
                 }
-            };
-            if !self.computer_effects(effects).await {
-                return;
+                return search.found(found.ok());
+            }
+            Asked::Human(call) => self.core.request(call).await,
+            Asked::Engine(call) => self.core.request(call).await,
+        };
+        match found {
+            Ok(uci) => Answer::Move(uci),
+            Err(cause) => {
+                eprintln!("Engine: {cause}");
+                Answer::Failed
             }
         }
+    }
+
+    async fn computer_turn(&mut self) -> Result<(), String> {
+        if self.search.is_none() {
+            self.act(ComputerInput::TryAgain).await?;
+        }
+        while let Some((search, asked)) = self.next_search() {
+            let answer = self.answer(&search, asked).await;
+            let search = Box::new(search);
+            self.act(ComputerInput::Answered { search, answer }).await?;
+        }
+        Ok(())
     }
 
     async fn command(&mut self, command: &str) -> Result<bool, String> {
         let typed = self.typed_uci(command);
-        let host = self.host();
         let now = self.now();
         match &mut self.game {
-            Game::Computer(game) => {
-                let effects = match command {
-                    "undo" => game.takeback(&host),
-                    "resign" => game.resign(),
+            Game::Computer(controller) => {
+                let color = controller.game().color();
+                match command {
+                    "undo" => self.act(ComputerInput::Takeback).await?,
+                    "resign" => self.act(ComputerInput::Resign).await?,
                     "new" => {
                         self.reset_history().await;
-                        let Game::Computer(game) = &mut self.game else {
-                            return Ok(false);
-                        };
-                        game.start(None, None, &host).map_err(|e| e.message())?
+                        self.act(ComputerInput::Restart { color }).await?
                     }
-                    _ => {
-                        let (legal, effects) = game.play(&typed, &host);
-                        if !legal {
-                            return Ok(false);
-                        }
-                        effects
-                    }
+                    _ => return self.act(ComputerInput::Move(typed)).await,
                 };
-                self.computer_effects(effects).await;
             }
             Game::Local(game) => match command {
                 "undo" => game.takeback(now),
@@ -408,13 +468,12 @@ impl Session<'_> {
     }
 
     async fn expire(&mut self) -> bool {
-        let host = self.host();
         let now = self.now();
         match &mut self.game {
-            Game::Computer(game) => {
-                let effects = game.expire(host.now);
-                let fell = effects.contains(&computer::Effect::Flagged);
-                self.computer_effects(effects).await;
+            Game::Computer(_) => {
+                let ticked = self.act(ComputerInput::Tick).await;
+                let fell = matches!(ticked, Ok(true));
+                crate::told_if_failed("Reading the clock", ticked);
                 fell
             }
             Game::Local(game) => game.expire(now),
@@ -461,15 +520,25 @@ pub fn take_fen(words: &[String]) -> Result<(Option<String>, Vec<String>), Strin
         3 => word == "-" || (word.len() == 2 && word.as_bytes()[1].is_ascii_digit()),
         _ => word.parse::<u32>().is_ok(),
     };
+    let checks = |word: &str| {
+        word.strip_prefix('+')
+            .unwrap_or(word)
+            .split_once('+')
+            .is_some_and(|counts| [counts.0, counts.1].iter().all(|n| n.parse::<u8>().is_ok()))
+    };
     let mut fields: Vec<&str> = Vec::new();
     let mut taken = 1;
     for word in &words[at + 1..] {
         if fields.is_empty() {
             fields.extend(word.split_whitespace());
-        } else if fields.len() < 6 && field(fields.len(), word) {
-            fields.push(word);
         } else {
-            break;
+            let counts_checks = fields.iter().any(|field| checks(field));
+            let more_checks = fields.len() >= 4 && !counts_checks && checks(word);
+            let plain = fields.len() - usize::from(counts_checks);
+            if !more_checks && (plain >= 6 || !field(plain, word)) {
+                break;
+            }
+            fields.push(word);
         }
         taken += 1;
     }
@@ -529,9 +598,11 @@ async fn computer_game(
         allowed: true,
         ready: true,
     };
-    Ok(Game::Computer(
-        ComputerGame::resume(saved, &host).map_err(|e| e.message())?,
-    ))
+    let game = ComputerGame::resume(saved, &host).map_err(|e| e.message())?;
+    Ok(Game::Computer(ComputerController::new(
+        SessionId::new(1),
+        game,
+    )))
 }
 
 enum Typed {
@@ -582,7 +653,7 @@ impl Session<'_> {
                         Typed::Skip => continue,
                         Typed::Refresh => {}
                     }
-                    self.computer_turn().await;
+                    crate::told_if_failed("The computer's turn", self.computer_turn().await);
                     self.persist().await;
                     self.show();
                 }
@@ -635,6 +706,7 @@ pub async fn interactive(
     let mut session = Session {
         core,
         game,
+        search: None,
         history,
         games,
         started,
@@ -642,6 +714,9 @@ pub async fn interactive(
         based_on: Some(based_on),
     };
     session.written(writes).await;
+    if level.is_some() {
+        session.choose_stockfish().await?;
+    }
     if let Some(color) = color.filter(|_| computer) {
         session.choose_color(color).await?;
     }
@@ -650,7 +725,7 @@ pub async fn interactive(
         session.choose_setup(variant, fen.as_deref()).await?;
     }
     session.show();
-    session.computer_turn().await;
+    session.computer_turn().await?;
 
     session.play(events).await;
     if let Game::Computer(_) = session.game {

@@ -150,7 +150,7 @@ impl FriendsPage {
             )
         });
         let accounts = accounts::handle(cx);
-        let subscriptions = vec![
+        let mut subscriptions = vec![
             player_search::follow_name_field(
                 &input,
                 |page: &mut Self| &mut page.names,
@@ -175,6 +175,14 @@ impl FriendsPage {
                 cx.notify();
             }),
         ];
+        if let Some(network) = cx.try_global::<network::NetworkHandle>().cloned() {
+            subscriptions.push(cx.observe(&network.0, |this, _, cx| {
+                if this._poll.is_some() {
+                    this.load_timeline(cx);
+                    cx.notify();
+                }
+            }));
+        }
         FriendsPage {
             input,
             names: Default::default(),
@@ -486,7 +494,7 @@ impl FriendsPage {
     fn ask_clear(name: String, games: f64, stored: f64, window: &mut Window, cx: &mut App) {
         let description = text::friends::deletes_s_stored_games_and_cached(
             &name,
-            widgets::format_count(games),
+            text::Count::of(games),
             widgets::format_bytes(stored),
         );
         widgets::confirm_danger(

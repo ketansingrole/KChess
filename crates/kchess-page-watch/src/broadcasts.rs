@@ -115,7 +115,7 @@ fn timing(item: &BroadcastSummary, now: f64) -> String {
     } else if minutes < 60. {
         text::watch::in_min(&minutes)
     } else if minutes < 24. * 60. {
-        text::watch::in_hours(&((minutes / 60.).ceil()))
+        text::watch::in_hours(text::Count::of((minutes / 60.).ceil()))
     } else {
         crate::dates::local_format(starts, kchess_ui::locale::Form::DayTime)
     }
@@ -128,13 +128,12 @@ fn status_line(
     no_results: bool,
     search_failed: bool,
 ) -> Option<(&'static str, bool)> {
-    let waiting = search_busy || load_busy;
     if search_busy {
-        Some((text::watch::SEARCHING.as_str(), waiting))
+        Some((text::watch::SEARCHING.as_str(), true))
     } else if !searching && load_busy {
-        Some((text::watch::LOADING_BROADCASTS.as_str(), waiting))
+        Some((text::watch::LOADING_BROADCASTS.as_str(), true))
     } else if searching && no_results && !search_failed {
-        Some((text::watch::NO_BROADCASTS_FOUND.as_str(), waiting))
+        Some((text::watch::NO_BROADCASTS_FOUND.as_str(), false))
     } else {
         None
     }
@@ -415,6 +414,41 @@ impl Broadcasts {
                     }
                 }
             },
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{status_line, timing};
+    use kchess_contracts::types::BroadcastSummary;
+
+    #[test]
+    fn a_round_an_hour_away_is_not_said_as_hours() {
+        let round: BroadcastSummary = serde_json::from_value(serde_json::json!({
+            "tourId": "t", "tourName": "Coming Cup", "section": "upcoming",
+            "ongoing": false, "startsAt": 3 * 60 * 60_000,
+        }))
+        .expect("a broadcast");
+        let minutes_before = |minutes: f64| timing(&round, (180. - minutes) * 60_000.);
+        assert_eq!(minutes_before(59.), "in 59 min");
+        assert_eq!(minutes_before(60.), "in 1 hour");
+        assert_eq!(minutes_before(61.), "in 2 hours");
+    }
+
+    #[test]
+    fn a_search_that_found_nothing_does_not_wait_for_the_top_list() {
+        assert_eq!(
+            status_line(true, false, true, true, false),
+            Some(("No broadcasts found", false))
+        );
+        assert_eq!(
+            status_line(true, true, false, true, false),
+            Some(("Searching…", true))
+        );
+        assert_eq!(
+            status_line(false, false, true, true, false),
+            Some(("Loading broadcasts…", true))
         );
     }
 }

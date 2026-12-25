@@ -3,7 +3,6 @@
 
 ## Microphone
 
-audio-deny = अनुमति न दें
 
 ## Playing
 

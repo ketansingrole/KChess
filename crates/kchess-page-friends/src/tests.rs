@@ -224,6 +224,14 @@ impl std::ops::DerefMut for Friends {
 }
 
 fn open(cx: &mut gpui_kit::TestAppContext, players: &[&str]) -> Friends {
+    open_with(cx, players, |_| {})
+}
+
+fn open_with(
+    cx: &mut gpui_kit::TestAppContext,
+    players: &[&str],
+    change: impl FnOnce(&mut gpui_kit::App),
+) -> Friends {
     let (mut app, script) = Started::scripted(cx);
     let kept = Kept::default();
     kept.0
@@ -235,6 +243,7 @@ fn open(cx: &mut gpui_kit::TestAppContext, players: &[&str]) -> Friends {
     }
     script_core(&script, &kept);
     app.with_window(|_, cx| {
+        change(cx);
         kchess_ui_app::accounts::handle(cx).update(cx, |accounts, cx| accounts.refresh(cx))
     });
     app.cx().run_until_parked();
@@ -294,6 +303,27 @@ fn a_long_list_of_followed_players_draws_only_the_rows_in_view(cx: &mut gpui_kit
     friends.settle();
     assert!(friends.shows(("friend-name", 149usize)));
 }
+
+#[gpui_kit::test]
+fn the_timeline_is_read_once_the_network_is_back(cx: &mut gpui_kit::TestAppContext) {
+    let mut friends = open_with(cx, &[DANA], kchess_ui_app::network::go_offline);
+    assert_eq!(friends.script.count::<calls::Timeline>(), 0);
+    friends.in_window(|_, cx| {
+        let network = cx
+            .global::<kchess_ui_app::network::NetworkHandle>()
+            .0
+            .clone();
+        network.update(cx, |network, cx| {
+            network.online = true;
+            cx.notify();
+        });
+    });
+    friends.settle();
+    assert_eq!(friends.script.count::<calls::Timeline>(), 1);
+    assert!(!friends.shows("friends-timeline-loading"));
+    assert!(friends.read(|page| page.timeline.is_some()));
+}
+
 #[gpui_kit::test]
 fn a_name_entered_is_followed_and_synced(cx: &mut gpui_kit::TestAppContext) {
     let mut friends = open(cx, &[]);

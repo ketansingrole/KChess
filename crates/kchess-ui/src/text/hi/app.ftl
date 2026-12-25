@@ -235,6 +235,8 @@ app-settings-3 = सेटिंग्स
 
 app-on = चालू
 app-off = बंद
+app-switched-on = { $name }: चालू
+app-switched-off = { $name }: बंद
 app-appearance = रूप: { $label }
 app-coordinates = निर्देशांक: { $label }
 app-check-for-updates = अपडेट जाँचें

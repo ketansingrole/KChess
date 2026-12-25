@@ -180,7 +180,12 @@ fn other_rows(section: Section) -> &'static [text::Message] {
             text::settings::DARK_MODE_THEME,
             text::settings::YOUR_OWN_THEMES,
         ],
-        Section::Sound => &[text::settings::VOLUME],
+        Section::Sound => &[
+            text::settings::SOUND_THEME,
+            text::settings::VOLUME,
+            text::settings::SPEAK_MOVES,
+            text::settings::SPEECH_SPEED,
+        ],
         Section::Notifications => &[
             text::settings::TRY_IT,
             text::settings::WHEN_YOU_CLOSE_THE_WINDOW,
@@ -296,7 +301,7 @@ pub struct SettingsPage {
     speech: speech::Pickers,
     poll: Entity<SelectState<Vec<SharedString>>>,
     zoom: Entity<SelectState<Vec<SharedString>>>,
-    zoom_shown: Option<(crate::interface_zoom::Setting, u16, u16)>,
+    zoom_shown: Option<(crate::interface_zoom::Setting, u16, u16, text::Language)>,
     ai_model: Entity<SelectState<Vec<SharedString>>>,
     ai_effort: Entity<SelectState<Vec<SharedString>>>,
     ai_shown: Option<ai::Shown>,
@@ -711,6 +716,7 @@ impl SettingsPage {
     }
 
     fn follow_pickers(window: &mut Window, cx: &mut Context<Self>) -> [Subscription; 3] {
+        kchess_ui::relabel::on_change(window, cx, Self::sync_zoom);
         [
             cx.observe_in(
                 &kchess_ui_board::ai::handle(cx),
@@ -803,12 +809,13 @@ impl SettingsPage {
             crate::interface_zoom::setting(cx),
             auto_for(window, cx),
             largest_for(window, cx),
+            text::language(),
         );
         if self.zoom_shown == Some(shown) {
             return;
         }
         self.zoom_shown = Some(shown);
-        let (setting, auto, largest) = shown;
+        let (setting, auto, largest, _) = shown;
         let items: Vec<SharedString> =
             std::iter::once(text::settings::auto_2(auto.min(largest)).into())
                 .chain(
