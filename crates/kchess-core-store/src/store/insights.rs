@@ -28,7 +28,7 @@ use kchess_domain::js;
 use kchess_domain::js::truthy;
 use kchess_domain::named::Named;
 use kchess_domain::perf::Speed;
-use kchess_domain::pgn::parse_pgn;
+use kchess_domain::pgn::first_game_before_its_moves;
 use kchess_domain::position::starting_position;
 use kchess_domain::review::MoveVerdict;
 use kchess_domain::tactics::{self, MissedTactic};
@@ -613,7 +613,7 @@ impl Replays {
 }
 
 fn replayed(pgn: Option<&str>, sans: &str) -> Option<(Chess, Vec<Move>)> {
-    let start = match pgn.and_then(|pgn| parse_pgn(pgn).into_iter().next()) {
+    let start = match pgn.and_then(first_game_before_its_moves) {
         Some(game) => starting_position(&game)?,
         None => VariantPosition::Chess(Chess::default()),
     };
