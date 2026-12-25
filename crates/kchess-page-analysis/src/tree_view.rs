@@ -174,10 +174,8 @@ impl TreeView<'_> {
         node: &TreeNode,
         path: &str,
         active: bool,
-        cx: &App,
     ) -> AnyElement {
         let palette = &self.palette;
-        let id = Self::id(path);
         let (page, target) = (self.page.clone(), path.to_string());
         let glyph = move_glyph(node);
         let annotated = glyph.is_some();
@@ -201,7 +199,6 @@ impl TreeView<'_> {
         let (menu_page, menu_path) = (page.clone(), path.to_string());
         let novelty = self.novelty_at(path);
         shell
-            .track_focus(&self.in_view.focus_of(&id, cx))
             .on_click({
                 let (page, target) = (page.clone(), target.clone());
                 move |_, _, cx| {
@@ -318,7 +315,8 @@ impl TreeView<'_> {
             active,
             &self.palette,
         );
-        self.dress(shell, node, path, active, cx)
+        let focus = self.in_view.focus_of(&Self::id(path), cx);
+        self.dress(shell.track_focus(&focus), node, path, active)
     }
 
     fn variation_move(&self, node: &TreeNode, path: &str, number: String, cx: &App) -> AnyElement {
@@ -338,7 +336,8 @@ impl TreeView<'_> {
                         .child(number),
                 )
             });
-        self.dress(shell, node, path, active, cx)
+        let focus = self.in_view.focus_of(&Self::id(path), cx);
+        self.dress(shell.track_focus(&focus), node, path, active)
     }
 
     fn comment(&self, text: String, path: &str, block: bool, cx: &App) -> AnyElement {

@@ -25,7 +25,8 @@ fn variation(from: usize, plies: usize) -> String {
         let san = [["Nc3", "Nc6"], ["Nb1", "Nb8"]][step / 2 % 2][ply % 2];
         line += &written(ply, san, step == 0);
     }
-    line + ") "
+    line.push_str(") ");
+    line
 }
 
 fn game(plies: usize, variations: usize) -> String {
@@ -39,7 +40,8 @@ fn game(plies: usize, variations: usize) -> String {
             pgn += &variation(ply, 1 + (variations + ply) % (variations * 2));
         }
     }
-    pgn + "*"
+    pgn.push('*');
+    pgn
 }
 
 fn one_long_variation(plies: usize) -> String {

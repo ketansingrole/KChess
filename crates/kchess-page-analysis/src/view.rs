@@ -138,6 +138,13 @@ impl AnalysisPage {
         }
     }
 
+    fn exported(&self, cx: &Context<Self>) -> crate::export::Exported {
+        let page = cx.entity().downgrade();
+        crate::export::Exported::written_when_asked(self.game_export(), move |cx| {
+            Some(page.upgrade()?.read(cx).root.pgn_text())
+        })
+    }
+
     fn render_controls(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let at_start = self.path.is_empty();
         let at_end = self.node().children.is_empty();
@@ -211,10 +218,7 @@ impl AnalysisPage {
             .child(crate::export::export_menu(
                 "analysis-export",
                 &self.exporter,
-                crate::export::Exported::written_when_asked(self.game_export(), {
-                    let page = cx.entity().downgrade();
-                    move |cx| Some(page.upgrade()?.read(cx).root.pgn_text())
-                }),
+                self.exported(cx),
                 Anchor::BottomRight,
                 false,
                 cx,
