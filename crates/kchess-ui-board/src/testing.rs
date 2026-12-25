@@ -434,6 +434,10 @@ impl<V: 'static> PageWindow<V> {
                 .bounds()
                 .center()
         });
+        self.press_at(at);
+    }
+
+    pub fn press_at(&mut self, at: Point<Pixels>) {
         self.drawn(|window, cx| {
             let down = MouseDownEvent {
                 button: MouseButton::Left,
