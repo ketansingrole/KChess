@@ -490,3 +490,90 @@ fn the_order_waits_for_every_part_of_a_long_list(cx: &mut gpui_kit::TestAppConte
     friends.settle();
     assert_eq!(friends.names(1), ["@player059"]);
 }
+
+#[gpui_kit::test]
+fn a_player_who_comes_online_stays_online(cx: &mut gpui_kit::TestAppContext) {
+    let mut friends = open(cx, &[ERIN, DANA]);
+    let hold = friends.script.hold::<calls::Presence>();
+    friends.wait(PRESENCE_EVERY);
+    plays(&friends, ERIN);
+    friends.wait(PRESENCE_EVERY);
+    assert_eq!(hold.held(), 2);
+    hold.release_one(1);
+    friends.settle();
+    assert!(friends.read(|page| page.online(ERIN)));
+    hold.release();
+    friends.settle();
+    assert!(
+        friends.read(|page| page.online(ERIN)),
+        "the earlier poll came last"
+    );
+}
+
+#[gpui_kit::test]
+fn an_earlier_record_does_not_cover_a_later_one(cx: &mut gpui_kit::TestAppContext) {
+    let mut friends = open(cx, &[DANA]);
+    let hold = friends.script.hold::<calls::GameLibraryOverview>();
+    friends.on_page(|page, _, cx| page.load_versus(cx));
+    let mut won_twice = won_once();
+    won_twice.entry(DANA.into()).and_modify(|record| {
+        record.total = 2;
+        record.win = 2;
+    });
+    friends
+        .script
+        .answer::<calls::GameLibraryOverview>(GameLibraryOverview {
+            by_account: BTreeMap::new(),
+            versus: won_twice,
+        });
+    friends.on_page(|page, _, cx| page.load_versus(cx));
+    assert_eq!(hold.held(), 2);
+    hold.release_one(1);
+    friends.settle();
+    hold.release();
+    friends.settle();
+    assert_eq!(
+        friends.read(|page| page.record(DANA)).as_deref(),
+        Some("2W 0L 0D")
+    );
+}
+
+#[gpui_kit::test]
+fn the_spinner_shows_until_the_latest_profile_read_ends(cx: &mut gpui_kit::TestAppContext) {
+    let mut friends = open(cx, &[DANA]);
+    assert!(!friends.read(|page| page.loading));
+    let hold = friends.script.hold::<calls::Profiles>();
+    for _ in 0..2 {
+        friends.on_page(|page, _, cx| page.load_profiles("a test", cx));
+        friends.settle();
+    }
+    assert_eq!(hold.held(), 2);
+    hold.release_one(0);
+    friends.settle();
+    assert!(friends.read(|page| page.loading));
+    hold.release();
+    friends.settle();
+    assert!(!friends.read(|page| page.loading));
+}
+
+#[gpui_kit::test]
+fn a_failed_timeline_can_be_tried_again(cx: &mut gpui_kit::TestAppContext) {
+    const RETRY: &str = "friends-timeline-retry";
+    let mut friends = open(cx, &[DANA]);
+    friends
+        .script
+        .fail::<calls::Timeline>("Lichess is not answering");
+    friends.on_page(|page, _, cx| page.load_timeline(cx));
+    friends.settle();
+    let height = friends.drawn(|window, _| f32::from(window.find(RETRY).bounds().size.height));
+    assert!(height >= 24., "{height}");
+    friends
+        .script
+        .answer::<calls::Timeline>(vec![timeline_entry(ERIN, "Played 2 rapid games", DAY)]);
+    friends.click(RETRY);
+    assert!(!friends.shows(RETRY));
+    assert_eq!(
+        friends.read(|page| page.timeline.as_ref().map(Vec::len)),
+        Some(1)
+    );
+}
