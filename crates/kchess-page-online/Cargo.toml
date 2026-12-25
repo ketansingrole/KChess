@@ -15,9 +15,7 @@ kchess-domain.workspace = true
 kchess-games.workspace = true
 kchess-ui-nav.workspace = true
 kchess-ui.workspace = true
-# The game asked for, checked as its contract type (`serde_json::to_value`), and a challenge's
-# time control as Lichess sent it (`serde_json::Number`).
-serde.workspace = true
+# A challenge's time control as Lichess sent it (`serde_json::Number`).
 serde_json.workspace = true
 shakmaty.workspace = true
 futures = "0.3"

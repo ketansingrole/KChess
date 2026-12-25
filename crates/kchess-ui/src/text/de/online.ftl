@@ -179,7 +179,6 @@ online-challenges-you = { $name } ({ $rating }) fordert dich heraus
 online-challenges-you-2 = { $name } fordert dich heraus
 online-low-on-time = Wenig Zeit
 online-left-against = Noch { $left } gegen { $opponent }
-online-could-not-check-the-game = Die Partie konnte nicht geprüft werden.
 online-correspondence-game-against-lichess-ai-started = Fernschachpartie gegen Lichess-KI gestartet. Sie erscheint unter deinen Partien.
 online-correspondence-challenge-sent-to-it-appears = Fernschach-Herausforderung an @{ $target } gesendet. Sie erscheint nach der Annahme unter deinen Partien.
 online-correspondence-seek-created-on-lichess-it = Fernschach-Suche auf Lichess erstellt. Sie bleibt dort offen, bis jemand beitritt.

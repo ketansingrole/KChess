@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::{App, AppContext as _, Context, Entity, Global, Task};
 use kchess_contracts::check::{GameId, OnlineGameOptions, PresenceUsers, Uci, Username};
+use kchess_contracts::said::{self, Said};
 use kchess_contracts::types::{Assistance, OnlineConnection, Resumed};
 use kchess_contracts::types::{ChallengeColor, OnlineAction, OnlineOptions};
 use kchess_contracts::types::{
@@ -313,45 +314,11 @@ impl OnlineState {
             Some(rematch) => rematch.days.is_some(),
             None => form.correspondence,
         };
-        let account = if rematch.is_some() && !self.account().is_empty() {
-            self.account().to_string()
-        } else {
-            crate::accounts::handle(cx)
-                .read(cx)
-                .active(cx)
-                .unwrap_or_default()
+        let options = match rematch {
+            Some(rematch) => rematch_options(rematch, &form),
+            None => form.options(crate::accounts::handle(cx).read(cx).active(cx)),
         };
-        let mut wanted = Wanted {
-            minutes: form.minutes,
-            increment: form.increment,
-            color: form.color,
-            rated: form.rated,
-            days: None,
-            variant: None,
-            fen: None,
-            target: None,
-            account: None,
-            ai_level: None,
-        };
-        if form.computer && rematch.is_none() {
-            wanted.ai_level = Some(form.level);
-            wanted.rated = false;
-        } else if !form.target.trim().is_empty() {
-            wanted.target = Some(form.target.trim().to_string());
-        }
-        if !account.is_empty() {
-            wanted.account = Some(account);
-        }
-        if form.variant != Variant::Standard {
-            wanted.variant = Some(form.variant);
-        }
-        if correspondence && rematch.is_none() {
-            wanted.days = Some(form.days);
-        }
-        if let Some(rematch) = rematch {
-            wanted.rematch(rematch);
-        }
-        let options = match typed::<OnlineGameOptions>(&wanted) {
+        let options = match options.and_then(OnlineGameOptions::new) {
             Ok(options) => options.into_options(),
             Err(refused) => {
                 notice(cx, kchess_ui_app::loading::failure("online-game", &refused));
@@ -774,48 +741,60 @@ impl OnlineState {
     }
 }
 
-fn typed<T: serde::de::DeserializeOwned>(sent: &impl serde::Serialize) -> Result<T, CoreError> {
-    let sent = serde_json::to_value(sent)
-        .map_err(|cause| CoreError::wrap(text::online::COULD_NOT_CHECK_THE_GAME, cause))?;
-    kchess_contracts::check::check(sent).map_err(CoreError::new)
+fn whole(number: f64, refusal: Said) -> Result<u32, CoreError> {
+    if number.fract() == 0. && (0. ..=f64::from(u32::MAX)).contains(&number) {
+        Ok(number as u32)
+    } else {
+        Err(CoreError::new(refusal))
+    }
 }
 
-#[derive(serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Wanted {
-    minutes: f64,
-    increment: f64,
-    color: ChallengeColor,
-    rated: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    days: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    variant: Option<Variant>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    fen: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    target: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    account: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    ai_level: Option<u8>,
+impl Form {
+    pub(crate) fn options(&self, account: Option<String>) -> Result<OnlineOptions, CoreError> {
+        let target = self.target.trim();
+        let days = self
+            .correspondence
+            .then(|| whole(self.days, said::CHECK_INVALID_DAYS_PER_MOVE));
+        Ok(OnlineOptions {
+            minutes: whole(self.minutes, said::CHECK_INVALID_TIME_CONTROL)?,
+            increment: whole(self.increment, said::CHECK_INVALID_INCREMENT)?,
+            days: days.transpose()?,
+            variant: Some(self.variant).filter(|variant| *variant != Variant::Standard),
+            fen: None,
+            color: self.color,
+            rated: self.rated && !self.computer,
+            target: (!self.computer && !target.is_empty()).then(|| target.to_string()),
+            account,
+            ai_level: self.computer.then_some(self.level),
+        })
+    }
 }
 
-impl Wanted {
-    fn rematch(&mut self, rematch: Rematch) {
-        self.target = Some(rematch.target);
-        self.account = Some(rematch.account);
-        self.color = match rematch.color {
+fn rematch_options(rematch: Rematch, form: &Form) -> Result<OnlineOptions, CoreError> {
+    let days = rematch
+        .days
+        .map(|days| whole(days, said::CHECK_INVALID_DAYS_PER_MOVE));
+    Ok(OnlineOptions {
+        minutes: whole(
+            rematch.minutes.unwrap_or(form.minutes),
+            said::CHECK_INVALID_TIME_CONTROL,
+        )?,
+        increment: whole(
+            rematch.increment.unwrap_or(form.increment),
+            said::CHECK_INVALID_INCREMENT,
+        )?,
+        days: days.transpose()?,
+        variant: rematch.variant,
+        fen: rematch.fen,
+        color: match rematch.color {
             shakmaty::Color::White => ChallengeColor::White,
             shakmaty::Color::Black => ChallengeColor::Black,
-        };
-        self.rated = rematch.rated;
-        self.minutes = rematch.minutes.unwrap_or(self.minutes);
-        self.increment = rematch.increment.unwrap_or(self.increment);
-        self.days = rematch.days.or(self.days);
-        self.variant = rematch.variant;
-        self.fen = rematch.fen.or(self.fen.take());
-    }
+        },
+        rated: rematch.rated,
+        target: Some(rematch.target),
+        account: Some(rematch.account),
+        ai_level: None,
+    })
 }
 
 fn is_your_move_now(game: &OngoingGame, before: Option<bool>, playing: &str) -> bool {
