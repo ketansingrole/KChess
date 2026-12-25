@@ -65,7 +65,8 @@ impl<'a> Panel<'a> {
     }
 
     fn hear(&mut self) -> Vec<String> {
-        let events = self.profile.events();
+        let profile = self.profile;
+        let events = profile.host.events.lock().unwrap();
         let mut loads = Vec::new();
         for (name, payload) in &events[self.events_read..] {
             let before = self.players_shown();

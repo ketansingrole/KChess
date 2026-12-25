@@ -48,7 +48,7 @@ async fn settles(what: impl Fn() -> String, mut done: impl AsyncFnMut() -> bool)
 
 fn board(profile: &Profile, id: &str) -> (Vec<String>, String) {
     let mut finished: Option<String> = None;
-    for (name, event) in profile.events().into_iter().rev() {
+    for (name, event) in profile.host.events.lock().unwrap().iter().rev() {
         if name != "online:event" {
             continue;
         }
@@ -64,7 +64,7 @@ fn board(profile: &Profile, id: &str) -> (Vec<String>, String) {
         }
         let state = match event["type"].as_str() {
             Some("gameFull") => &event["state"],
-            Some("gameState") => &event,
+            Some("gameState") => event,
             _ => continue,
         };
         let moves = state["moves"]
