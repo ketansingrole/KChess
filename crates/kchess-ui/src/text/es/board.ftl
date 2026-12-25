@@ -35,6 +35,7 @@ board-queen = Dama
 board-knight = Caballo
 board-rook = Torre
 board-bishop = Alfil
+board-king = Rey
 board-white = blancas{" "}
 board-black = negras{" "}
 board-legal-move = , jugada legal

@@ -35,6 +35,7 @@ board-queen = Ферзь
 board-knight = Конь
 board-rook = Ладья
 board-bishop = Слон
+board-king = Король
 board-white = белые:{" "}
 board-black = чёрные:{" "}
 board-legal-move = , возможный ход

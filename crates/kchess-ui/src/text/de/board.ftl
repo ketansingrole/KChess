@@ -27,6 +27,7 @@ board-queen = Dame
 board-knight = Springer
 board-rook = Turm
 board-bishop = Läufer
+board-king = König
 board-white = weiß{" "}
 board-black = schwarz{" "}
 board-legal-move = , legaler Zug

@@ -27,6 +27,7 @@ board-queen = الوزير
 board-knight = الحصان
 board-rook = الرخ
 board-bishop = الفيل
+board-king = الملك
 board-white = أبيض{" "}
 board-black = أسود{" "}
 board-legal-move = ، نقلة قانونية

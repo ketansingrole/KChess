@@ -228,8 +228,8 @@ mod tests {
 
     #[test]
     fn moves_and_names() {
-        assert!(uci_move("e2e4") && uci_move("a7a8q"));
-        assert!(!uci_move("e2e9") && !uci_move("e7e8k") && !uci_move("e2e4q1"));
+        assert!(uci_move("e2e4") && uci_move("a7a8q") && uci_move("a7a8k"));
+        assert!(!uci_move("e2e9") && !uci_move("e7e8p") && !uci_move("e2e4q1"));
         assert!(uci_move("P@e3") && uci_move("Q@h7"));
         assert!(!uci_move("K@e3") && !uci_move("p@e3") && !uci_move("P@e9"));
         assert!(arena_name("Éclair (2026) & co.") && arena_name(""));
