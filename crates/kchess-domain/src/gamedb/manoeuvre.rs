@@ -66,17 +66,15 @@ impl Manoeuvre {
         let mut found = false;
         let read = super::walk_line(start, code, |pos, m| {
             let color = pos.turn();
-            let travelled = travelled(m, color)
-                .into_iter()
-                .map(|(role, from, to)| {
-                    let before = match std::mem::take(&mut trails[usize::from(from)]) {
-                        0 => step(0, from),
-                        trail => trail,
-                    };
-                    (role, to, step(before, to))
-                })
-                .collect::<Vec<_>>();
-            for (role, to, after) in travelled {
+            let lifted = travelled(m, color).map(|piece| {
+                let (role, from, to) = piece?;
+                let before = match std::mem::take(&mut trails[usize::from(from)]) {
+                    0 => step(0, from),
+                    trail => trail,
+                };
+                Some((role, to, step(before, to)))
+            });
+            for (role, to, after) in lifted.into_iter().flatten() {
                 trails[usize::from(to)] = after;
                 found |= role == self.role && after & self.mask == self.wanted(color) && by(color);
             }
@@ -89,17 +87,13 @@ impl Manoeuvre {
     }
 }
 
-fn travelled(m: &Move, color: Color) -> Vec<(Role, Square, Square)> {
+fn travelled(m: &Move, color: Color) -> [Option<(Role, Square, Square)>; 2] {
     match (m.castling_side(), *m) {
-        (Some(side), Move::Castle { king, rook }) => vec![
-            (Role::King, king, side.king_to(color)),
-            (Role::Rook, rook, side.rook_to(color)),
+        (Some(side), Move::Castle { king, rook }) => [
+            Some((Role::King, king, side.king_to(color))),
+            Some((Role::Rook, rook, side.rook_to(color))),
         ],
-        _ => m
-            .from()
-            .map(|from| (m.role(), from, m.to()))
-            .into_iter()
-            .collect(),
+        _ => [m.from().map(|from| (m.role(), from, m.to())), None],
     }
 }
 
