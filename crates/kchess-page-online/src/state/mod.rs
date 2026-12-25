@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use gpui_kit::{App, AppContext as _, Context, Entity, Global, Task};
 use kchess_contracts::check::{GameId, OnlineGameOptions, PresenceUsers, Uci, Username};
 use kchess_contracts::types::{Assistance, OnlineConnection, Resumed};
-use kchess_contracts::types::{ChallengeColor, OnlineAction};
+use kchess_contracts::types::{ChallengeColor, OnlineAction, OnlineOptions};
 use kchess_contracts::types::{
     ChallengeInfo, ChallengeTimeControl, ChatRoom, DeclineReason, LobbyState, NotificationKind,
     OngoingGame, PresenceReport,
@@ -80,6 +80,24 @@ impl Default for Form {
     }
 }
 
+impl Form {
+    fn asked(options: &OnlineOptions) -> Form {
+        let own = Form::default();
+        Form {
+            minutes: options.minutes.into(),
+            increment: options.increment.into(),
+            target: options.target.clone().unwrap_or_default(),
+            color: options.color,
+            rated: options.rated,
+            variant: options.variant.unwrap_or_default(),
+            correspondence: options.days.is_some(),
+            days: options.days.map_or(own.days, f64::from),
+            computer: options.ai_level.is_some(),
+            level: options.ai_level.unwrap_or(own.level),
+        }
+    }
+}
+
 pub(crate) fn now() -> f64 {
     static START: OnceLock<Instant> = OnceLock::new();
     START.get_or_init(Instant::now).elapsed().as_secs_f64() * 1000.
@@ -111,7 +129,7 @@ pub struct OnlineState {
     pub(crate) claim_at: Option<f64>,
     asks: Epoch,
     opening: Option<Left>,
-    sought: bool,
+    sought: Option<Form>,
     pub view_ply: Option<usize>,
     pub flipped: bool,
     pub form: Form,
@@ -160,8 +178,8 @@ impl OnlineState {
         &self.chat
     }
 
-    pub(crate) fn sought(&self) -> bool {
-        self.sought
+    pub(crate) fn sought(&self) -> Option<&Form> {
+        self.sought.as_ref()
     }
 
     fn alert_if_lost(&mut self, cx: &mut Context<Self>) {
@@ -286,6 +304,7 @@ impl OnlineState {
         form.rated = rated;
         form.color = ChallengeColor::Random;
         form.target.clear();
+        form.variant = Variant::Standard;
         form.computer = false;
         form.correspondence = false;
         self.start(None, cx);
@@ -634,7 +653,7 @@ pub fn init(cx: &mut App) {
             claim_at: None,
             asks: Epoch::default(),
             opening: None,
-            sought: false,
+            sought: None,
             view_ply: None,
             flipped: false,
             form: Form::default(),
@@ -816,7 +835,7 @@ impl Wanted {
         self.minutes = rematch.minutes.unwrap_or(self.minutes);
         self.increment = rematch.increment.unwrap_or(self.increment);
         self.days = rematch.days.or(self.days);
-        self.variant = rematch.variant.or(self.variant);
+        self.variant = rematch.variant;
         self.fen = rematch.fen.or(self.fen.take());
     }
 }

@@ -92,6 +92,9 @@ fn supplies_on_battery(dir: &std::path::Path) -> bool {
     };
     let mut discharging = false;
     for supply in entries.flatten().map(|entry| entry.path()) {
+        if read(&supply, "scope") == "Device" {
+            continue;
+        }
         if read(&supply, "type") == "Battery" {
             discharging |= read(&supply, "status") == "Discharging";
         } else if read(&supply, "online") == "1" {
@@ -99,4 +102,44 @@ fn supplies_on_battery(dir: &std::path::Path) -> bool {
         }
     }
     discharging
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::supplies_on_battery;
+
+    fn supplies(list: &[(&str, &[(&str, &str)])]) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().expect("supplies");
+        for (supply, values) in list {
+            let supply = dir.path().join(supply);
+            std::fs::create_dir(&supply).expect("supply");
+            for (name, value) in *values {
+                std::fs::write(supply.join(name), format!("{value}\n")).expect("value");
+            }
+        }
+        dir
+    }
+
+    const LAPTOP: (&str, &[(&str, &str)]) =
+        ("BAT0", &[("type", "Battery"), ("status", "Discharging")]);
+    const MOUSE: (&str, &[(&str, &str)]) = (
+        "hidpp_battery_0",
+        &[
+            ("type", "Battery"),
+            ("scope", "Device"),
+            ("status", "Discharging"),
+        ],
+    );
+
+    #[test]
+    fn a_wireless_mouse_is_not_the_computers_battery() {
+        assert!(!supplies_on_battery(supplies(&[MOUSE]).path()));
+        assert!(supplies_on_battery(supplies(&[MOUSE, LAPTOP]).path()));
+    }
+
+    #[test]
+    fn a_charger_that_is_online_means_plugged_in() {
+        let charger: (&str, &[(&str, &str)]) = ("AC", &[("type", "Mains"), ("online", "1")]);
+        assert!(!supplies_on_battery(supplies(&[LAPTOP, charger]).path()));
+    }
 }

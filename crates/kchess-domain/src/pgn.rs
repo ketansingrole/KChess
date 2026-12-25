@@ -8,8 +8,9 @@ use crate::js;
 use crate::result::GameResult;
 use crate::rules;
 use parser::Parser;
+pub(crate) use parser::match_header;
 #[cfg(test)]
-use parser::{match_header, tokens};
+use parser::tokens;
 
 pub mod tag {
     pub const EVENT: &str = "Event";

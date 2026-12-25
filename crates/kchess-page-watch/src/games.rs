@@ -417,9 +417,7 @@ impl WatchPage {
 
     pub(crate) fn watch_player(&mut self, name: &str, cx: &mut Context<Self>) {
         if !matches!(self.tab, Tab::Streamers | Tab::Simuls | Tab::Friends) {
-            self.turn_to(Tab::Friends, cx);
-            self.refresh_presence(cx);
-            self.follow_players_games(cx);
+            self.turn_to_friends(cx);
         }
         self.stop(cx);
         self.error = None;

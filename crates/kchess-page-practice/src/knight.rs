@@ -542,7 +542,6 @@ impl KnightPaths {
         palette: &Palette,
         cx: &Context<Self>,
     ) -> E {
-        let best = self.run.best(&self.record_variant(cx));
         if self.run.stage() == Stage::Over {
             let is_best = self.run.is_best();
             panel = panel.child(
@@ -562,12 +561,14 @@ impl KnightPaths {
                     } else if is_best {
                         text::practice::NEW_PERSONAL_BEST.to_string()
                     } else {
+                        let best = self.run.best_of_saved();
                         text::practice::best_so_far_2(&best.unwrap_or(f64::from(self.optimal)))
                     }
                     .into(),
                 ),
             );
         } else if length != 0 {
+            let best = self.run.best(&self.record_variant(cx));
             panel = panel.child(widgets::caption(
                 text::practice::best_2(
                     LEVELS[self.level].0,

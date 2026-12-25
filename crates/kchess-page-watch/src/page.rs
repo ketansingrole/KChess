@@ -324,11 +324,16 @@ impl WatchPage {
 
     pub(crate) fn watch_game(&mut self, id: &str, cx: &mut Context<Self>) {
         if self.tab != Tab::Friends {
-            self.turn_to(Tab::Friends, cx);
-            self.refresh_presence(cx);
-            self.follow_players_games(cx);
+            self.turn_to_friends(cx);
         }
         self.watch(Target::Game(id.to_string()), cx);
+    }
+
+    pub(crate) fn turn_to_friends(&mut self, cx: &mut Context<Self>) {
+        self.turn_to(Tab::Friends, cx);
+        self.refresh_presence(cx);
+        self.follow_players_games(cx);
+        self.engine_changed(cx);
     }
 
     pub(crate) fn other_channels(&self, cx: &App) -> Vec<(String, String)> {

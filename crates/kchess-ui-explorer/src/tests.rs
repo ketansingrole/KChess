@@ -822,7 +822,6 @@ fn masters_games_open_and_are_guessed_as_the_winner(cx: &mut gpui_kit::TestAppCo
     assert_eq!(panel.options(), json!({}));
     assert_eq!(panel.stored().kind, PositionLookupKind::Masters);
     assert_eq!(panel.selected(("explorer-kind", 1usize)), Some(true));
-    assert!(!panel.shows("explorer-filters"), "no filters to set");
     assert_eq!(panel.heading(), "Master games (over the board)");
 
     panel.click(("explorer-game", 0usize));
@@ -836,6 +835,24 @@ fn masters_games_open_and_are_guessed_as_the_winner(cx: &mut gpui_kit::TestAppCo
         side: Some(Color::Black),
     };
     assert_eq!(panel.opened(), [format!("Practice:{guess:?}")]);
+}
+
+#[gpui_kit::test]
+fn a_since_filter_kept_for_masters_games_can_be_cleared_there(cx: &mut gpui_kit::TestAppContext) {
+    let prefs = Prefs {
+        kind: PositionLookupKind::Masters,
+        since: "2020-01".into(),
+        ..Prefs::default()
+    };
+    let mut panel = panel(cx, Layout::List, prefs, Vec::new(), &[]);
+    panel.look_up();
+    assert_eq!(panel.options(), json!({ "since": "2020" }));
+    panel.click("explorer-filters");
+    panel.click_label("Since");
+    panel.press("secondary-a");
+    panel.press("backspace");
+    panel.look_up();
+    assert_eq!(panel.options(), json!({}));
 }
 
 #[gpui_kit::test]
@@ -1314,4 +1331,20 @@ fn a_failure_in_the_grid_offers_try_again(cx: &mut gpui_kit::TestAppContext) {
     panel.click("explorer-retry");
     assert!(!panel.shows("explorer-retry"));
     assert!(panel.shows(("explorer-tile", 0usize)));
+}
+
+#[gpui_kit::test]
+fn another_account_chosen_in_the_grid_is_looked_up(cx: &mut gpui_kit::TestAppContext) {
+    let prefs = Prefs {
+        kind: PositionLookupKind::Player,
+        player: "alice".into(),
+        ..Prefs::default()
+    };
+    let mut panel = panel(cx, Layout::Grid, prefs, Vec::new(), &["alice", "bobby"]);
+    panel.wait(FOLLOW_DELAY);
+    assert_eq!(panel.options()["player"], "alice");
+    panel.click(("explorer-account", 0usize));
+    panel.wait(FOLLOW_DELAY);
+    assert_eq!(panel.options()["player"], "bobby");
+    assert_eq!(panel.heading(), "Games of bobby as white");
 }
