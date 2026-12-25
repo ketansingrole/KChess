@@ -207,13 +207,6 @@ impl FriendsPage {
         }
     }
 
-    #[cfg(test)]
-    fn online(&self, name: &str) -> bool {
-        self.status
-            .get(&key(name))
-            .is_some_and(|presence| presence.online)
-    }
-
     fn friends(cx: &App) -> Vec<Account> {
         accounts::handle(cx).read(cx).tracked()
     }

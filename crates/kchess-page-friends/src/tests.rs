@@ -13,7 +13,7 @@ use kchess_ui_app::scripted::Script;
 use kchess_ui_board::testing::{PageWindow, Started};
 use kchess_ui_nav::page::PageView;
 
-use super::{Action, FriendsPage, PRESENCE_EVERY};
+use super::{Action, FriendsPage, PRESENCE_EVERY, key};
 
 const ACCOUNT: &str = "alice";
 const DANA: &str = "dana";
@@ -447,7 +447,10 @@ fn the_list_keeps_its_order_as_players_come_online(cx: &mut gpui_kit::TestAppCon
     assert_eq!(friends.names(2), ["@dana", "@erin"]);
     plays(&friends, ERIN);
     friends.wait(PRESENCE_EVERY);
-    assert!(friends.read(|page| page.online(ERIN) && !page.online(DANA)));
+    assert!(friends.read(|page| {
+        let online = |name: &str| page.status.get(&key(name)).is_some_and(|seen| seen.online);
+        online(ERIN) && !online(DANA)
+    }));
     assert_eq!(friends.names(2), ["@dana", "@erin"]);
 }
 
