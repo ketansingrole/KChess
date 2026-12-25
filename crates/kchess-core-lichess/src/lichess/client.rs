@@ -584,12 +584,6 @@ impl LichessClient {
         }
     }
 
-    #[must_use]
-    pub fn with_stream_idle(mut self, idle: Duration) -> LichessClient {
-        self.stream_idle = idle;
-        self
-    }
-
     pub(crate) fn policy(&self) -> &Arc<Policy> {
         &self.policy
     }
