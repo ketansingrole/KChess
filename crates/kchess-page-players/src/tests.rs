@@ -987,3 +987,29 @@ fn a_chesscom_player_takes_the_place_of_a_fide_player(cx: &mut gpui_kit::TestApp
     players.on_page(|page, window, cx| page.step(1, window, cx));
     assert!(players.shows("players-chesscom"));
 }
+
+#[gpui_kit::test]
+fn an_invalid_search_leaves_the_shown_player_loading(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open(cx);
+    let games = players.script.hold::<calls::RecentGames>();
+    let days = players.script.hold::<calls::Activity>();
+    players.show(RIVAL);
+    players.on_page(|page, window, cx| page.lookup(Some("!".into()), window, cx));
+    assert!(players.shows("players-error"));
+    games.release();
+    days.release();
+    players.app.cx().run_until_parked();
+    assert_eq!(players.read(|page| page.username()).as_deref(), Some(RIVAL));
+    assert!(players.read(|page| page.games.is_some() && page.days.is_some()));
+
+    let profile = players.script.hold::<calls::Profile>();
+    players.show("Second");
+    players.on_page(|page, window, cx| page.lookup(Some("!".into()), window, cx));
+    profile.release();
+    players.app.cx().run_until_parked();
+    assert_eq!(
+        players.read(|page| page.username()),
+        None,
+        "the search for another had already let this player's cards go"
+    );
+}
