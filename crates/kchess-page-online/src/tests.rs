@@ -665,6 +665,45 @@ fn waiting_names_the_new_opponents_game_and_not_the_form(cx: &mut gpui_kit::Test
 }
 
 #[gpui_kit::test]
+fn a_quick_seek_empties_the_opponent_and_the_variant_on_the_form(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut page = open(cx, &[ME], |_| {});
+    page.in_window(|_, cx| {
+        crate::state::handle(cx).update(cx, |online, cx| {
+            online.form.target = "Bob".into();
+            online.form.variant = Variant::Atomic;
+            cx.notify();
+        })
+    });
+    let fields = |page: &mut Page| {
+        page.read_with(|page, cx| {
+            (
+                page.target.read(cx).value().to_string(),
+                page.variant_select
+                    .read(cx)
+                    .selected_value()
+                    .map(ToString::to_string),
+            )
+        })
+    };
+    assert_eq!(
+        fields(&mut page),
+        ("Bob".to_string(), Some("atomic".to_string()))
+    );
+    page.in_window(|window, cx| crate::play(10., 0., false, window, cx));
+    let options = &sent::<calls::StartOnline>(&page.script)[0];
+    assert_eq!(
+        (&options["target"], &options["variant"]),
+        (&Value::Null, &Value::Null)
+    );
+    assert_eq!(
+        fields(&mut page),
+        (String::new(), Some("standard".to_string()))
+    );
+}
+
+#[gpui_kit::test]
 fn new_game_leaves_the_finished_game(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx, &[ME], |_| {});
     start_game(&mut page, "", false);

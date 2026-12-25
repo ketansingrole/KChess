@@ -304,6 +304,7 @@ impl OnlineState {
         form.rated = rated;
         form.color = ChallengeColor::Random;
         form.target.clear();
+        form.variant = Variant::Standard;
         form.computer = false;
         form.correspondence = false;
         self.start(None, cx);

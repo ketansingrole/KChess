@@ -212,7 +212,8 @@ impl OnlinePage {
                 &settings,
                 |this, _, _: &crate::settings::SettingsChanged, cx| this.redraw(cx),
             ),
-            cx.observe(&online, |this, online, cx| {
+            cx.observe_in(&online, window, |this, online, window, cx| {
+                this.sync_form(window, cx);
                 let games = &online.read(cx).ongoing;
                 this.previews
                     .retain(|id| games.iter().any(|game| game.game_id == *id));
@@ -321,12 +322,30 @@ impl OnlinePage {
             form.correspondence = false;
             form.computer = false;
             form.color = ChallengeColor::Random;
-            form.target = username.clone();
+            form.target = username;
             cx.notify();
         });
-        self.target
-            .update(cx, |input, cx| input.set_value(username, window, cx));
+        self.sync_form(window, cx);
         online.update(cx, |online, cx| online.start(None, cx));
+    }
+
+    fn sync_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (target, variant) = {
+            let form = &crate::state::handle(cx).read(cx).form;
+            (
+                form.target.clone(),
+                SharedString::from(form.variant.as_str()),
+            )
+        };
+        if self.target.read(cx).value() != target {
+            self.target
+                .update(cx, |input, cx| input.set_value(target, window, cx));
+        }
+        if self.variant_select.read(cx).selected_value() != Some(&variant) {
+            self.variant_select.update(cx, |select, cx| {
+                select.set_selected_value(&variant, window, cx)
+            });
+        }
     }
 
     fn sync_accounts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
