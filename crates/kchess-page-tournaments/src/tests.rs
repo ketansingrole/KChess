@@ -413,10 +413,7 @@ fn forward_restores_the_event_and_its_system(cx: &mut gpui_kit::TestAppContext) 
 #[gpui_kit::test]
 fn the_schedule_lists_the_arenas_and_the_teams_swiss_events(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx, &[ACCOUNT], false);
-    assert_eq!(
-        page.script.calls::<calls::Tournaments>()[0][0].as_str(),
-        Some(ACCOUNT)
-    );
+    assert_eq!(accounts_asked(&page), ["", ACCOUNT]);
     assert!(page.shows("tournaments-legend"));
     let bars: Vec<String> = (1..=2usize)
         .filter_map(|index| page.label(("arena", index)))
@@ -449,6 +446,110 @@ fn the_schedule_lists_the_arenas_and_the_teams_swiss_events(cx: &mut gpui_kit::T
 
     assert!(!page.shows("tournaments-create-swiss"));
     assert!(!page.shows("tournaments-pairings"));
+}
+
+fn accounts_asked(page: &Tournaments) -> Vec<String> {
+    page.script
+        .calls::<calls::Tournaments>()
+        .iter()
+        .map(|args| args[0].as_str().unwrap_or_default().to_string())
+        .collect()
+}
+
+fn public_list() -> TournamentList {
+    let mut public = list(false);
+    public.swiss.clear();
+    public
+}
+
+fn answer_each(script: &Script, public_fails: bool, teams_fail: bool) {
+    script.on::<calls::Tournaments>(move |call| {
+        let public = call.account.as_str().is_empty();
+        if if public { public_fails } else { teams_fail } {
+            return Err(kchess_contracts::CoreError::new(
+                kchess_contracts::said::Said::data("Lichess could not be reached."),
+            ));
+        }
+        Ok(if public { public_list() } else { list(true) })
+    });
+}
+
+fn open_holding(
+    cx: &mut gpui_kit::TestAppContext,
+    public_fails: bool,
+    teams_fail: bool,
+) -> (Tournaments, kchess_ui_app::scripted::Hold) {
+    let mut held = None;
+    let page = open_with(cx, &[ACCOUNT], false, |script| {
+        answer_each(script, public_fails, teams_fail);
+        held = Some(script.hold::<calls::Tournaments>());
+    });
+    (page, held.expect("the held answers"))
+}
+
+#[gpui_kit::test]
+fn the_public_arenas_show_while_the_teams_events_load(cx: &mut gpui_kit::TestAppContext) {
+    let (mut page, held) = open_holding(cx, false, false);
+    assert_eq!(accounts_asked(&page), [""]);
+    assert!(page.shows("tournaments-loading"));
+    held.release_one(0);
+    page.settle();
+    assert_eq!(accounts_asked(&page), ["", ACCOUNT]);
+    assert!(page.shows(("arena", 1usize)));
+    assert!(!page.shows(("swiss-event", 0usize)));
+    assert!(!page.shows("tournaments-create-swiss"));
+    assert!(page.read(|page| page.loading.busy()), "still loading");
+    assert!(!page.enabled("tournaments-refresh"));
+    held.release();
+    page.settle();
+    assert!(page.shows(("swiss-event", 0usize)));
+    assert!(page.shows("tournaments-create-swiss"));
+    assert!(!page.read(|page| page.loading.busy()));
+}
+
+#[gpui_kit::test]
+fn a_failed_read_of_the_teams_events_keeps_the_public_arenas(cx: &mut gpui_kit::TestAppContext) {
+    let (mut page, held) = open_holding(cx, false, true);
+    held.release();
+    page.settle();
+    assert!(page.shows(("arena", 1usize)));
+    assert!(page.read(|page| page.loading.error()).is_some());
+    assert!(!page.read(|page| page.loading.busy()));
+}
+
+#[gpui_kit::test]
+fn a_failed_read_of_the_public_arenas_says_so_and_still_reads_the_full_list(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let (mut page, held) = open_holding(cx, true, false);
+    held.release_one(0);
+    page.settle();
+    assert_eq!(accounts_asked(&page), ["", ACCOUNT]);
+    assert!(page.shows("tournaments-error"));
+    assert!(!page.enabled("tournaments-try-again"), "still trying");
+    held.release();
+    page.settle();
+    assert!(!page.shows("tournaments-error"));
+    assert!(page.read(|page| page.loading.error()).is_none());
+    assert!(page.shows(("swiss-event", 0usize)));
+}
+
+#[gpui_kit::test]
+fn a_later_refresh_drops_the_first_openings_answers(cx: &mut gpui_kit::TestAppContext) {
+    let (mut page, held) = open_holding(cx, false, false);
+    page.on_page(|page, _, cx| page.refresh(cx));
+    held.release_one(0);
+    page.settle();
+    assert_eq!(
+        accounts_asked(&page),
+        ["", ""],
+        "the dropped answer asks nothing"
+    );
+    assert!(page.shows("tournaments-loading"));
+    held.release();
+    page.settle();
+    assert_eq!(accounts_asked(&page), ["", "", ACCOUNT]);
+    assert!(page.shows(("swiss-event", 0usize)));
 }
 
 #[gpui_kit::test]
@@ -728,7 +829,11 @@ fn create_arena_makes_one_and_shows_it(cx: &mut gpui_kit::TestAppContext) {
     assert_eq!(made[0][0].as_str(), Some(ACCOUNT));
     assert_eq!(made[0][1]["name"].as_str(), Some("Thursday Arena"));
     assert!(!page.shows("arena-create"), "the dialog closed");
-    assert_eq!(page.script.count::<calls::Tournaments>(), 2);
+    assert_eq!(
+        accounts_asked(&page),
+        ["", ACCOUNT, ACCOUNT],
+        "a list already shown is refreshed in one call"
+    );
     let asked = page.script.calls::<calls::Tournament>();
     assert_eq!(
         asked.last().expect("the new arena")[1].as_str(),
