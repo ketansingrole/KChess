@@ -24,26 +24,9 @@ pub struct Started {
     _assistance: Option<(Subscription, Task<()>)>,
 }
 
-#[derive(Clone, Default)]
-struct Reports(Rc<Cell<u64>>);
-
-impl Reports {
-    fn seen(&self) -> u64 {
-        self.0.get()
-    }
-
-    fn report(&self) {
-        self.0.set(self.0.get() + 1);
-    }
-
-    fn none_since(&self, asked: u64) -> bool {
-        self.0.get() == asked
-    }
-}
-
 fn follow_assistance(cx: &mut App) -> (Subscription, Task<()>) {
     let core = cx.global::<AppCore>().clone();
-    let reports = Reports::default();
+    let reported = Rc::new(Cell::new(false));
     let tell = |assistance: Assistance, cx: &mut App| {
         crate::live_game::handle(cx).update(cx, |live, cx| {
             let pause = match assistance {
@@ -57,24 +40,23 @@ fn follow_assistance(cx: &mut App) -> (Subscription, Task<()>) {
     };
     let resume = core.request(calls::ResumeOnline {});
     let status = core.request(calls::AssistanceStatus {});
-    let seen = reports.clone();
-    let asked = reports.seen();
+    let newer = Rc::clone(&reported);
     let answered = cx.spawn(async move |cx| {
         resume.await.expect("the check for a game in progress");
         let assistance = status.await.expect("the core's engine help");
         cx.update(|cx| {
-            if seen.none_since(asked) {
+            if !newer.get() {
                 tell(assistance, cx);
             }
         });
     });
-    let reported = cx.subscribe(&core.events, move |_, event: &ClientEvent, cx| {
+    let reports = cx.subscribe(&core.events, move |_, event: &ClientEvent, cx| {
         if let ClientEvent::Event(CoreEvent::Assistance(assistance)) = event {
-            reports.report();
+            reported.set(true);
             tell(*assistance, cx);
         }
     });
-    (reported, answered)
+    (reports, answered)
 }
 
 fn init_app(cx: &mut App) {

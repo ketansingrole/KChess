@@ -417,15 +417,13 @@ pub fn open_synced(id: &str, window: &mut Window, cx: &mut App) {
 fn not_synced(window: &mut Window, cx: &mut App) {
     let note = Notice::new().message(text::analysis::THAT_GAME_ISNT_IN_YOUR_SYNCED);
     let note = if crate::accounts::handle(cx).read(cx).chesscom().is_empty() {
-        crate::widgets::action_notification(
-            note,
+        note.action(
             "chesscom-link-add",
             text::analysis::ADD_PLAYER.as_str(),
             |window, cx| kchess_ui_nav::shell::open_settings(Section::Accounts, window, cx),
         )
     } else {
-        crate::widgets::action_notification(
-            note,
+        note.action(
             "chesscom-link-sync",
             text::analysis::SYNC.as_str(),
             |window, cx| {
@@ -572,8 +570,6 @@ impl AnalysisBoard for Board {
                 moves,
             } => open_study_line(study, chapter, moves, window, cx),
             Open::StudyChanged(id) => study_changed(id, window, cx),
-            Open::LichessChapter { study, chapter } => open_study(&study, &chapter, window, cx),
-            Open::Linked(link) => open_linked(&link, window, cx),
             Open::Exported {
                 id,
                 white,
