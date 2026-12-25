@@ -61,3 +61,8 @@ librarys = "librarys"
 # Test data: a partial speech result, a near-miss secret.
 fo = "fo"
 abd = "abd"
+# German the tests expect on screen.
+Feld = "Feld"
+Finde = "Finde"
+ein = "ein"
+ist = "ist"

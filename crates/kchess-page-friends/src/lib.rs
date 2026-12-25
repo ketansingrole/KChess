@@ -82,6 +82,7 @@ fn sync_all(window: &mut Window, cx: &mut App) {
 pub struct FriendsPage {
     input: Entity<InputState>,
     names: player_search::NameMatches,
+    profiles_answered: HashSet<String>,
     profiles: HashMap<String, LichessUser>,
     profiles_asked: Option<std::time::Instant>,
     status: HashMap<String, UserPresence>,
@@ -169,6 +170,7 @@ impl FriendsPage {
         FriendsPage {
             input,
             names: Default::default(),
+            profiles_answered: HashSet::new(),
             profiles: HashMap::new(),
             profiles_asked: None,
             profiles_work: None,
@@ -247,7 +249,7 @@ impl FriendsPage {
     }
 
     fn load_profiles(&mut self, cx: &mut Context<Self>) {
-        let names: Vec<String> = Self::friends(cx)
+        let mut names: Vec<String> = Self::friends(cx)
             .into_iter()
             .map(|friend| friend.username)
             .collect();
@@ -258,10 +260,15 @@ impl FriendsPage {
             .profiles_asked
             .is_none_or(|asked| asked.elapsed() >= PROFILES_EVERY)
             || (self.loading && self.profiles_everyone);
-        self.profiles_everyone = everyone;
         if everyone {
+            self.profiles_answered.clear();
             self.profiles_asked = Some(std::time::Instant::now());
         }
+        names.retain(|name| !self.profiles_answered.contains(&key(name)));
+        if names.is_empty() {
+            return;
+        }
+        self.profiles_everyone = everyone;
         self.loading = true;
         cx.notify();
         let core = cx.global::<AppCore>().clone();
@@ -307,6 +314,8 @@ impl FriendsPage {
                     .warn_on_err()
                 {
                     this.update(cx, |this, cx| {
+                        this.profiles_answered
+                            .extend(chunk.iter().map(|name| key(name)));
                         for user in users.into_iter().filter(|user| !user.username.is_empty()) {
                             this.profiles.insert(key(&user.username), user);
                         }
