@@ -103,13 +103,11 @@ impl ComputerPage {
     }
 
     fn render_missing_engine(&self, cx: &Context<Self>) -> AnyElement {
-        let checking = self.engine == Engine::Checking;
         let check = Button::new("check-engine")
             .link()
             .small()
             .icon(icon("rotate-cw"))
             .label(text::computer::CHECK_AGAIN)
-            .loading(checking)
             .on_click(cx.listener(|this, _, _, cx| this.check_engine(cx)))
             .into_any_element();
         if self.setup_variant().standard_rules() {

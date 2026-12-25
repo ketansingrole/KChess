@@ -162,7 +162,14 @@ impl EventTable {
         cx: &mut App,
     ) {
         window.close_dialog(cx);
-        crate::open_game_by_id(self.database.clone(), game, white, black, window, cx);
+        kchess_ui_board::analysis::open_database_game(
+            self.database.clone(),
+            game,
+            white,
+            black,
+            window,
+            cx,
+        );
     }
 
     fn player_cell(

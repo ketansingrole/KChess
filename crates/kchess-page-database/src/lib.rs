@@ -521,28 +521,6 @@ impl PageView for DatabasePage {
     }
 }
 
-pub(crate) fn open_game(database: String, row: &GameDbRow, window: &mut Window, cx: &mut App) {
-    open_game_by_id(
-        database,
-        row.id,
-        row.white.clone(),
-        row.black.clone(),
-        window,
-        cx,
-    );
-}
-
-fn open_game_by_id(
-    database: String,
-    game: u64,
-    white: String,
-    black: String,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    kchess_ui_board::analysis::open_database_game(database, game, white, black, window, cx);
-}
-
 #[cfg(feature = "test-support")]
 pub fn event_table(database: String, game: u64, event: String, window: &mut Window, cx: &mut App) {
     kchess_ui_nav::shell::show::<DatabasePage>(window, cx, move |_, window, cx| {

@@ -7,8 +7,7 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-# What the tests read: the record against a player the list shows (the app's end-to-end tests),
-# the profile reads, presence and the import dialog's failures (the page's own).
+# A trace of the profile reads, and the boards the app's end-to-end tests drive.
 test-support = ["kchess-ui-board/test-support"]
 
 [dependencies]

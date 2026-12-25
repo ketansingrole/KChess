@@ -207,22 +207,11 @@ impl FriendsPage {
         }
     }
 
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn online(&self, name: &str) -> bool {
+    #[cfg(test)]
+    fn online(&self, name: &str) -> bool {
         self.status
             .get(&key(name))
             .is_some_and(|presence| presence.online)
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn import_error(&self, cx: &App) -> Option<String> {
-        self.importer.as_ref()?.read(cx).error()
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn record(&self, name: &str) -> Option<String> {
-        let versus = self.versus.get(&key(name))?;
-        Some(format!("{}W {}L {}D", versus.win, versus.loss, versus.draw))
     }
 
     fn friends(cx: &App) -> Vec<Account> {

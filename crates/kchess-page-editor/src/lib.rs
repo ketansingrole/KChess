@@ -276,7 +276,6 @@ impl EditorPage {
         variant: Variant,
         fen: &str,
         orientation: Color,
-        _: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if !self.read_fen(fen) {
@@ -294,10 +293,9 @@ impl EditorPage {
         fen: &str,
         orientation: Color,
         marked: Vec<shakmaty::Square>,
-        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.set_position(Variant::Standard, fen, orientation, window, cx);
+        self.set_position(Variant::Standard, fen, orientation, cx);
         self.marked = marked;
         self.from_picture = Some(orientation);
         self.shown = self.snapshot();
@@ -691,9 +689,9 @@ impl PageView for EditorPage {
         EditorPage::new(window, cx)
     }
 
-    fn follow(&mut self, link: Link, window: &mut Window, cx: &mut Context<Self>) {
+    fn follow(&mut self, link: Link, _: &mut Window, cx: &mut Context<Self>) {
         if let Link::EditPosition { setup, orientation } = link {
-            self.set_position(setup.variant, &setup.fen, orientation, window, cx);
+            self.set_position(setup.variant, &setup.fen, orientation, cx);
         }
     }
 
@@ -728,7 +726,7 @@ pub fn edit_picture(
 ) {
     if let Some(editor) = kchess_ui_nav::shell::made::<EditorPage>(window, cx) {
         editor.update(cx, |editor, cx| {
-            editor.set_picture_position(fen, orientation, marked, window, cx)
+            editor.set_picture_position(fen, orientation, marked, cx)
         });
     }
     kchess_ui_nav::shell::open(Page::Editor, window, cx);
