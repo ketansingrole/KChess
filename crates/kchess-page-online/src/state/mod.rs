@@ -834,7 +834,7 @@ impl Wanted {
         self.minutes = rematch.minutes.unwrap_or(self.minutes);
         self.increment = rematch.increment.unwrap_or(self.increment);
         self.days = rematch.days.or(self.days);
-        self.variant = rematch.variant.or(self.variant);
+        self.variant = rematch.variant;
         self.fen = rematch.fen.or(self.fen.take());
     }
 }

@@ -628,6 +628,18 @@ fn asked_for(page: &mut Page) -> Option<String> {
 }
 
 #[gpui_kit::test]
+fn a_rematch_of_a_standard_game_leaves_the_forms_variant_out(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, &[ME], |_| {});
+    page.in_window(|_, cx| {
+        crate::state::handle(cx).update(cx, |online, _| online.form.variant = Variant::Atomic)
+    });
+    finish_a_game(&mut page);
+    page.click("online-rematch");
+    let rematch = &sent::<calls::StartOnline>(&page.script)[0];
+    assert_eq!(rematch["variant"], Value::Null);
+}
+
+#[gpui_kit::test]
 fn waiting_names_the_rematch_and_not_the_form(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx, &[ME], |_| {});
     finish_a_game(&mut page);
