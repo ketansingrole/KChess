@@ -116,10 +116,19 @@ impl AnalysisPage {
         let Some(key) = self.practice.as_ref().map(|practice| practice.key.clone()) else {
             return;
         };
-        let shown = self.review(cx).map(|review| review.key.clone());
-        if self.mainline_key() != key && shown.as_deref() != Some(key.as_str()) {
+        if self.mainline_key() != key && !self.reviewed_positions_remain(&key, cx) {
             self.stop_practice(cx);
         }
+    }
+
+    fn reviewed_positions_remain(&self, key: &str, cx: &App) -> bool {
+        let last = self
+            .practice
+            .as_ref()
+            .and_then(|practice| practice.positions.last())
+            .map_or(0, |(ply, _)| *ply);
+        self.review(cx)
+            .is_some_and(|review| review.key == key && self.reviewed_plies(&review) >= last)
     }
 
     fn played(&self) -> Option<(String, String, Named<Judgment>, Color)> {
@@ -145,7 +154,11 @@ impl AnalysisPage {
         self.practice
             .as_ref()
             .and_then(Practice::current)
-            .is_some_and(|(ply, _)| self.path == path_of(&self.mainline()[..*ply]))
+            .is_some_and(|(ply, _)| {
+                self.mainline()
+                    .get(..*ply)
+                    .is_some_and(|moves| self.path == path_of(moves))
+            })
     }
 
     pub(super) fn practice_shapes(&self) -> Option<PracticeShapes> {
