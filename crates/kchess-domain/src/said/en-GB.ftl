@@ -502,7 +502,6 @@ core-could-not-read-the-download = Could not read the download.
 core-could-not-read-the-engine-executable = Could not read the engine executable.
 core-could-not-read-the-extracted-stockfish-archive = Could not read the extracted Stockfish archive.
 core-could-not-read-the-puzzle-database = Could not read the puzzle database.
-core-could-not-read-the-review = Could not read the review.
 core-could-not-read-the-stockfish-archive = Could not read the Stockfish archive.
 core-could-not-read-the-voice-model-archive = Could not read the voice model archive.
 core-could-not-record-the-players-download = Could not record the player's download.

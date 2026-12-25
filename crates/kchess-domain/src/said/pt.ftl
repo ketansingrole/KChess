@@ -495,7 +495,6 @@ core-could-not-read-the-download = Não foi possível ler o download.
 core-could-not-read-the-engine-executable = Não foi possível ler o executável do motor.
 core-could-not-read-the-extracted-stockfish-archive = Não foi possível ler o Stockfish extraído.
 core-could-not-read-the-puzzle-database = Não foi possível ler o banco de problemas.
-core-could-not-read-the-review = Não foi possível ler a revisão.
 core-could-not-read-the-stockfish-archive = Não foi possível ler o arquivo do Stockfish.
 core-could-not-read-the-voice-model-archive = Não foi possível ler o arquivo do modelo de voz.
 core-could-not-record-the-players-download = Não foi possível registrar o download do jogador.

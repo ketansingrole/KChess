@@ -505,7 +505,6 @@ core-could-not-read-the-download = डाउनलोड पढ़ा नही�
 core-could-not-read-the-engine-executable = इंजन प्रोग्राम फ़ाइल पढ़ी नहीं जा सकी।
 core-could-not-read-the-extracted-stockfish-archive = निकाला गया Stockfish आर्काइव पढ़ा नहीं जा सका।
 core-could-not-read-the-puzzle-database = पहेली डेटाबेस पढ़ा नहीं जा सका।
-core-could-not-read-the-review = समीक्षा पढ़ी नहीं जा सकी।
 core-could-not-read-the-stockfish-archive = Stockfish आर्काइव पढ़ा नहीं जा सका।
 core-could-not-read-the-voice-model-archive = आवाज़ मॉडल आर्काइव पढ़ा नहीं जा सका।
 core-could-not-record-the-players-download = खिलाड़ी का डाउनलोड दर्ज नहीं हो सका।

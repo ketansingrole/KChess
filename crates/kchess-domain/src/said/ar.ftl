@@ -516,7 +516,6 @@ core-could-not-read-the-download = تعذّرت قراءة التنزيل.
 core-could-not-read-the-engine-executable = تعذّرت قراءة الملف التنفيذي للمحرك.
 core-could-not-read-the-extracted-stockfish-archive = تعذّرت قراءة أرشيف Stockfish المستخرج.
 core-could-not-read-the-puzzle-database = تعذّرت قراءة قاعدة بيانات الألغاز.
-core-could-not-read-the-review = تعذّرت قراءة المراجعة.
 core-could-not-read-the-stockfish-archive = تعذّرت قراءة أرشيف Stockfish.
 core-could-not-read-the-voice-model-archive = تعذّرت قراءة أرشيف نموذج الصوت.
 core-could-not-record-the-players-download = تعذّر تسجيل تنزيل اللاعب.

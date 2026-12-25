@@ -62,10 +62,8 @@ Lichess, which is cheaper to ask for than to compute.
   review), unless the job was cancelled and is only winding down: such a job ends without
   queueing itself again, so the request is queued afresh. Letting the cancelled job serve it lost
   the request, and a command line waiting for the review waited forever.
-- The automatic queue reads the store's games to review (`reviews::games_to_review`) as
-  `GameToReview`, whose `created_at` is an `i64`. The store must answer `createdAt` as an
-  integer: a floating-point value fails the whole pass ("expected i64") and automatic reviews
-  stop for every game, not just that one.
+- The automatic queue reads the store's games to review (`reviews::games_to_review`) as the
+  store's own `GameToReview`, built from the row.
 - A Chess.com game (id starting `cc-`) has no Lichess analysis to look up, so
   `reviews::games_to_review` answers it as already checked and the queue reviews it locally.
 - A review saved while a live game is in progress (`ReviewHost::busy` answering `Pause::Online`)
@@ -110,9 +108,6 @@ reviews off a busy or battery-powered computer, and keep a newer request the onl
 running review yields to. Lowering the quick pass's limits makes first labels sooner and rougher;
 raising `FULL_DEPTH` changes which moves can be labelled brilliant (0143 asks for depth 18).
 
-A change to the games-to-review query or to `GameToReview` must keep the two agreeing on every
-field's type; `games_to_review_rows_parse_as_the_queue_expects` holds this.
-
 ## Where
 - `crates/kchess-core-engine/src/engine/review/mod.rs`: `ReviewHost`, `Job`, `State`, `Shared`,
   `PendingReview`, `QUICK_DEPTH`, `FULL_DEPTH`, `RECHECK_MS`, `RECENT_MS`
@@ -126,7 +121,6 @@ field's type; `games_to_review_rows_parse_as_the_queue_expects` holds this.
   `COMPUTER_GAME_GOES_ON_MS`
 - `crates/kchess-core-engine/src/engine/review/service.rs`: `Reviews::request_review`,
   `Reviews::stop_reviews`, `Reviews::discard_account_reviews`
-- `crates/kchess-core/tests/core/store_reviews.rs`: `games_to_review_rows_parse_as_the_queue_expects`
-- `crates/kchess-core-store/src/store/reviews.rs`: `games_to_review` (answers `createdAt` as an
-  integer, as `GameToReview::created_at` needs; counts a `cc-` game as checked)
+- `crates/kchess-core-store/src/store/reviews.rs`: `GameToReview`, `games_to_review` (counts a
+  `cc-` game as checked)
 - `crates/kchess-core-engine/src/engine/review/search.rs`: `open_engine`, `search`, `search_once`

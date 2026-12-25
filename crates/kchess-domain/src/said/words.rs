@@ -329,7 +329,6 @@ said! {
     const COULD_NOT_READ_THE_ENGINE_EXECUTABLE = "core-could-not-read-the-engine-executable";
     const COULD_NOT_READ_THE_EXTRACTED_STOCKFISH_ARCHIVE = "core-could-not-read-the-extracted-stockfish-archive";
     const COULD_NOT_READ_THE_PUZZLE_DATABASE = "core-could-not-read-the-puzzle-database";
-    const COULD_NOT_READ_THE_REVIEW = "core-could-not-read-the-review";
     const COULD_NOT_READ_THE_STOCKFISH_ARCHIVE = "core-could-not-read-the-stockfish-archive";
     const COULD_NOT_READ_THE_VOICE_MODEL_ARCHIVE = "core-could-not-read-the-voice-model-archive";
     const COULD_NOT_RECORD_THE_PLAYERS_DOWNLOAD = "core-could-not-record-the-players-download";

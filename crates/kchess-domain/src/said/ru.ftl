@@ -409,7 +409,6 @@ core-could-not-read-the-download = Не удалось прочитать заг
 core-could-not-read-the-engine-executable = Не удалось прочитать файл движка.
 core-could-not-read-the-extracted-stockfish-archive = Не удалось прочитать распакованный архив Stockfish.
 core-could-not-read-the-puzzle-database = Не удалось прочитать базу задач.
-core-could-not-read-the-review = Не удалось прочитать разбор.
 core-could-not-read-the-stockfish-archive = Не удалось прочитать архив Stockfish.
 core-could-not-read-the-voice-model-archive = Не удалось прочитать архив модели голоса.
 core-could-not-record-the-players-download = Не удалось записать загрузку игрока.
