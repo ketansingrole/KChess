@@ -657,6 +657,26 @@ mod tests {
     }
 
     #[test]
+    fn a_kept_lichess_game_is_counted_for_no_account() {
+        let (_dir, database) = database();
+        let report = database
+            .write(|ctx| {
+                games::write_api_cache(ctx.db, "exportGame:abcdefgh", &json!("1. e4 *"))?;
+                games::write_api_cache(ctx.db, "alice:profile", &json!({}))?;
+                usage::usage_report(ctx)
+            })
+            .expect("a report");
+        let stored: Vec<(&str, bool)> = report
+            .storage
+            .iter()
+            .map(|(name, kept)| (name.as_ref(), kept.cache_bytes > 0))
+            .collect();
+        assert_eq!(stored.len(), 2, "{stored:?}");
+        assert!(stored.contains(&("", true)), "{stored:?}");
+        assert!(stored.contains(&("alice", true)), "{stored:?}");
+    }
+
+    #[test]
     fn an_emptied_table_after_a_failed_statement_drops_what_it_kept() {
         let (_dir, database) = database();
         database
