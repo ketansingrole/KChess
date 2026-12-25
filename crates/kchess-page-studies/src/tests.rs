@@ -1128,6 +1128,32 @@ fn an_upload_says_why_it_cannot_go(cx: &mut gpui_kit::TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_rearranged_copy_of_another_account_is_uploaded_as_a_new_study(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut copy = cloud_copy("copy", "Cloud lines", "bob", "abcd1234");
+    if let Some(cloud) = copy.cloud.as_mut() {
+        cloud.structure_changed = true;
+    }
+    let mut page = open(cx, vec![copy], &[ALICE]);
+    page.script
+        .answer::<calls::SyncLichessStudy>(Reply::NeedsReconnect);
+    let sent = lichess_takes_uploads(&page, "other999");
+    page.click("upload-copy");
+    assert_eq!(lock(&sent).len(), 1);
+    assert_eq!(page.script.count::<calls::SyncLichessStudy>(), 0);
+    let cloud = page
+        .core
+        .study("copy")
+        .and_then(|study| study.cloud)
+        .expect("linked");
+    assert_eq!(
+        (cloud.account.as_str(), cloud.id.as_str()),
+        (ALICE, "other999")
+    );
+}
+
+#[gpui_kit::test]
 fn an_upload_with_no_account_asks_for_one(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx, three(), &[]);
     page.click("upload-najdorf");
