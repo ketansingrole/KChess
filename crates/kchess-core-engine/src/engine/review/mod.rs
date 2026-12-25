@@ -93,6 +93,28 @@ struct Job {
     listing: Mutex<Option<run::Listing>>,
 }
 
+impl Job {
+    fn skipped_as(&self) -> &String {
+        self.game_id.as_ref().unwrap_or(&self.key)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Reviewer {
+    Stockfish,
+    FairyStockfish,
+}
+
+impl Reviewer {
+    fn of(variant: Variant) -> Reviewer {
+        if variant.fairy_name().is_some() {
+            Reviewer::FairyStockfish
+        } else {
+            Reviewer::Stockfish
+        }
+    }
+}
+
 #[derive(Default)]
 struct State {
     host: Option<Arc<dyn ReviewHost>>,
@@ -107,6 +129,7 @@ struct State {
     failed: Option<ReviewFailure>,
     cancelled: Option<String>,
     skipped: HashSet<String>,
+    not_starting: HashSet<Reviewer>,
     pumping: bool,
     recheck: Option<AbortHandle>,
     search: Option<(u64, CancellationToken)>,

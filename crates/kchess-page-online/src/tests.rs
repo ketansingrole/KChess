@@ -13,6 +13,7 @@ use kchess_contracts::types::{
     Account, AppData, OnlineConnection, PresenceReport, StartResult, UsageReport,
 };
 use kchess_domain::online_game::server::ServerEvent;
+use kchess_domain::variant::Variant;
 use kchess_ui_app::core::AppCore;
 use kchess_ui_app::core::ClientEvent;
 use kchess_ui_app::scripted::Script;
@@ -318,7 +319,6 @@ fn ongoing(id: &str, playable: bool) -> OngoingGame {
 #[test]
 fn the_summary_names_the_game() {
     use crate::state::Form;
-    use kchess_domain::variant::Variant;
     let mut form = Form::default();
     assert_eq!(
         crate::summary(&form, Some("Standard")),
@@ -605,6 +605,117 @@ fn a_finished_game_offers_a_rematch(cx: &mut gpui_kit::TestAppContext) {
     assert_eq!(
         (&rematch["target"], &rematch["color"]),
         (&json!("bob"), &json!("black"))
+    );
+}
+
+fn finish_a_game(page: &mut Page) {
+    start_game(page, "", false);
+    state(
+        page,
+        "e2e4 e7e5 d1h5 b8c6 f1c4 g8f6 h5f7",
+        json!({ "status": "mate", "winner": "white" }),
+    );
+}
+
+fn asked_for(page: &mut Page) -> Option<String> {
+    let script = page.script.clone();
+    page.in_window(|_, cx| script.share_online(cx, |game| game.seeking(1, Some(ME), 0.)));
+    online(page, |online| {
+        online
+            .sought()
+            .map(|form| crate::summary(form, Some(form.variant.as_str())))
+    })
+}
+
+#[gpui_kit::test]
+fn a_rematch_of_a_standard_game_leaves_the_forms_variant_out(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, &[ME], |_| {});
+    page.in_window(|_, cx| {
+        crate::state::handle(cx).update(cx, |online, _| online.form.variant = Variant::Atomic)
+    });
+    finish_a_game(&mut page);
+    page.click("online-rematch");
+    let rematch = &sent::<calls::StartOnline>(&page.script)[0];
+    assert_eq!(rematch["variant"], Value::Null);
+}
+
+#[gpui_kit::test]
+fn waiting_names_the_rematch_and_not_the_form(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, &[ME], |_| {});
+    finish_a_game(&mut page);
+    page.click("online-rematch");
+    assert_eq!(
+        asked_for(&mut page).as_deref(),
+        Some("5+3 · Blitz · Casual")
+    );
+}
+
+#[gpui_kit::test]
+fn waiting_names_the_new_opponents_game_and_not_the_form(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, &[ME], |_| {});
+    finish_a_game(&mut page);
+    page.in_window(|_, cx| {
+        crate::state::handle(cx).update(cx, |online, cx| online.new_opponent(cx))
+    });
+    assert_eq!(
+        asked_for(&mut page).as_deref(),
+        Some("5+3 · Blitz · Casual")
+    );
+    assert_eq!(online(&mut page, |online| online.form.minutes), 15.);
+}
+
+#[gpui_kit::test]
+fn a_quick_seek_empties_the_opponent_and_the_variant_on_the_form(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut page = open(cx, &[ME], |_| {});
+    page.in_window(|_, cx| {
+        crate::state::handle(cx).update(cx, |online, cx| {
+            online.form.target = "Bob".into();
+            online.form.variant = Variant::Atomic;
+            cx.notify();
+        })
+    });
+    let fields = |page: &mut Page| {
+        page.read_with(|page, cx| {
+            (
+                page.target.read(cx).value().to_string(),
+                page.variant_select
+                    .read(cx)
+                    .selected_value()
+                    .map(ToString::to_string),
+            )
+        })
+    };
+    assert_eq!(
+        fields(&mut page),
+        ("Bob".to_string(), Some("atomic".to_string()))
+    );
+    page.in_window(|window, cx| crate::play(10., 0., false, window, cx));
+    let options = &sent::<calls::StartOnline>(&page.script)[0];
+    assert_eq!(
+        (&options["target"], &options["variant"]),
+        (&Value::Null, &Value::Null)
+    );
+    assert_eq!(
+        fields(&mut page),
+        (String::new(), Some("standard".to_string()))
+    );
+}
+
+#[gpui_kit::test]
+fn news_from_lichess_keeps_a_name_still_being_composed(cx: &mut gpui_kit::TestAppContext) {
+    use gpui_kit::EntityInputHandler as _;
+    let mut page = open(cx, &[ME], |_| {});
+    page.on_page(|page, window, cx| {
+        page.target.update(cx, |input, cx| {
+            input.replace_and_mark_text_in_range(None, "Bo", None, window, cx)
+        })
+    });
+    page.in_window(|_, cx| crate::state::handle(cx).update(cx, |_, cx| cx.notify()));
+    assert_eq!(
+        page.read_with(|page, cx| page.target.read(cx).value().to_string()),
+        "Bo"
     );
 }
 

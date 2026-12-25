@@ -198,7 +198,16 @@ pub(crate) fn replay_turns_in<S: AsRef<str>>(
 }
 
 pub fn fen_after<S: AsRef<str>>(fen: &str, moves: &[S], count: usize) -> Option<String> {
-    let mut pos = rules::standard_from_fen(fen)?;
+    fen_after_in(Variant::Standard, fen, moves, count)
+}
+
+pub fn fen_after_in<S: AsRef<str>>(
+    variant: Variant,
+    fen: &str,
+    moves: &[S],
+    count: usize,
+) -> Option<String> {
+    let mut pos = rules::setup_start(variant, fen)?;
     for uci in moves.iter().take(count) {
         let m = rules::parse_uci(uci.as_ref()).and_then(|u| rules::legal_move(&pos, u))?;
         pos.play_unchecked(m);

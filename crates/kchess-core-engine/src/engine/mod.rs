@@ -75,6 +75,9 @@ pub fn stop_engines(
     search.stop_engine(close);
     analysis.stop_analysis(close);
     reviews.restart_review_engine();
+    if close {
+        reviews.retry_skipped_reviews();
+    }
 }
 
 pub(crate) fn after(ms: u64, action: impl FnOnce() + Send + 'static) -> Option<AbortHandle> {

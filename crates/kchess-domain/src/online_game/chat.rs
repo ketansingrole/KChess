@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use super::model::ChatRoom;
 
 pub(crate) const KEPT: usize = 200;
+const STREAM_CATCHES_UP_WITHIN: f64 = 10_000.0;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct ChatEntry {
@@ -52,6 +53,7 @@ pub struct Chat {
     lines: Vec<ChatEntry>,
     heard: ChatHeard,
     ahead: Vec<ChatEntry>,
+    read_at: f64,
 }
 
 impl Serialize for Chat {
@@ -88,7 +90,10 @@ impl Chat {
         self.heard.last = Default::default();
     }
 
-    pub fn line(&mut self, line: ChatEntry) {
+    pub fn line(&mut self, line: ChatEntry, now: f64) {
+        if now - self.read_at > STREAM_CATCHES_UP_WITHIN {
+            self.ahead.clear();
+        }
         let room = line.room;
         let owed = self.ahead.iter().position(|ahead| *ahead == line);
         if let Some(at) = owed {
@@ -109,7 +114,7 @@ impl Chat {
         }
     }
 
-    pub fn read(&mut self, heard: &ChatHeard, answer: &[ChatEntry]) {
+    pub fn read(&mut self, heard: &ChatHeard, answer: &[ChatEntry], now: f64) {
         let mut chat = Vec::new();
         let mut ahead = Vec::new();
         for room in [ChatRoom::Player, ChatRoom::Spectator] {
@@ -160,5 +165,6 @@ impl Chat {
         }
         self.lines = chat;
         self.ahead = ahead;
+        self.read_at = now;
     }
 }

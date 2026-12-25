@@ -16,6 +16,7 @@ use kchess_domain::js::utf16_len;
 use kchess_domain::library::{MAX_ARCHIVED_GAMES, MAX_MISTAKES};
 use kchess_domain::misc::MAX_DOCUMENT;
 use kchess_domain::training::repetition;
+use kchess_domain::variant::Variant;
 
 pub(crate) const STUDY_LIBRARY_MAX_TEXT: usize = 1_800_000;
 
@@ -345,16 +346,20 @@ fn drills_from(
     Ok(found)
 }
 
-fn line_review_key(fen: &str, moves: &[String]) -> Option<String> {
-    let start = kchess_domain::replay::fen_after(fen, moves, 0)?;
-    let positions = kchess_domain::replay::replay_positions_count(fen, moves);
-    if positions < 2 {
+fn game_review_key(game: &PlayedGame) -> Option<String> {
+    line_review_key(game.setup.variant, &game.setup.fen, &game.moves)
+}
+
+fn line_review_key(variant: Variant, fen: &str, moves: &[String]) -> Option<String> {
+    let start = kchess_domain::replay::fen_after_in(variant, fen, moves, 0)?;
+    let playable = kchess_domain::replay::replay_setup_count(variant, fen, moves)?;
+    if playable == 0 {
         return None;
     }
     Some(kchess_domain::records::review::review_key(
         &start,
-        &moves[..positions - 1],
-        None,
+        &moves[..playable],
+        Some(variant),
     ))
 }
 
@@ -370,7 +375,7 @@ fn played_games<'a>(
     if played.is_none() {
         let mut games = std::collections::HashMap::new();
         for game in super::library_import::read_games(host, db)? {
-            if let Some(key) = line_review_key(&game.setup.fen, &game.moves) {
+            if let Some(key) = game_review_key(&game) {
                 games.entry(key).or_insert(game);
             }
         }
@@ -824,7 +829,7 @@ mod tests {
         ];
         for (fen, moves, keyed) in cases {
             let moves: Vec<String> = moves.iter().map(ToString::to_string).collect();
-            let key = line_review_key(fen, &moves);
+            let key = line_review_key(Variant::Standard, fen, &moves);
             assert_eq!(
                 key,
                 key_of_every_position_described(fen, &moves),
@@ -1284,7 +1289,7 @@ mod tests {
         let key = json!(kchess_domain::records::review::review_key(
             fen,
             &moves,
-            Some(kchess_domain::variant::Variant::Crazyhouse)
+            Some(Variant::Crazyhouse)
         ));
         let mut evals: Vec<Value> = (0..4)
             .map(|_| json!({ "cp": 30, "depth": 20, "best": "a2a3" }))
@@ -1314,6 +1319,16 @@ mod tests {
         let answered =
             answer_mistake(&db, drill["id"].as_str().unwrap(), true, 2.0).expect("answer");
         assert_eq!(answered[0]["variant"], json!("crazyhouse"), "{answered}");
+        let played = kchess_domain::library::decode_archived_game(&json!({
+            "id": "here", "source": "computer", "startedAt": 5, "updatedAt": 6,
+            "white": "You", "black": "Stockfish", "result": "*", "reason": "", "finished": false,
+            "setup": { "variant": "crazyhouse", "fen": fen }, "moves": moves, "timeControl": "-",
+        }))
+        .expect("a played game");
+        write_game(&db, &played).expect("save");
+        let games = mistake_games(&QUIET, &db).expect("the drills' games");
+        assert_eq!(games[0].white.as_deref(), Some("You"));
+        assert_eq!(games[0].played_at, 5.0);
     }
 
     #[test]
