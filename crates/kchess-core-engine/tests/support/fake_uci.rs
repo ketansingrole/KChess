@@ -92,8 +92,10 @@ fn run_search(mode: String, position: String, multipv: usize, stop: Arc<AtomicBo
         Kind::Infinite => {
             let mut depth = 1;
             while !stop.load(Ordering::SeqCst) {
-                for rank in 1..=multipv {
-                    info(&mode, &position, depth, rank);
+                if mode != "burst" || depth == 1 {
+                    for rank in 1..=multipv {
+                        info(&mode, &position, depth, rank);
+                    }
                 }
                 depth = (depth + 1).min(20);
                 thread::sleep(Duration::from_millis(5));
@@ -234,7 +236,7 @@ fn main() {
     });
     let searching = matches!(
         mode.as_str(),
-        "search" | "review" | "stall" | "stall-late" | "scoreless" | "human"
+        "search" | "burst" | "review" | "stall" | "stall-late" | "scoreless" | "human"
     );
     let state = Mutex::new(Search::default());
 
