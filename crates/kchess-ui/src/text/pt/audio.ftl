@@ -1,7 +1,6 @@
 # Português (Brasil). Rascunho feito por máquina, aguardando revisão de falantes nativos.
 # Portuguese (Brazil), machine-drafted: a draft awaiting native review.
 
-audio-deny = Negar
 
 audio-windows-media-controls-refused-kchesss-playing = Os controles de mídia do Windows recusaram o estado de reprodução do KChess
 audio-kchess = KChess

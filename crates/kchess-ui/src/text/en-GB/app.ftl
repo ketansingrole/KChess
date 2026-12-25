@@ -232,6 +232,8 @@ app-settings-3 = settings
 
 app-on = On
 app-off = Off
+app-switched-on = { $name } on
+app-switched-off = { $name } off
 app-appearance = Appearance: { $label }
 app-coordinates = Coordinates: { $label }
 app-check-for-updates = Check for updates

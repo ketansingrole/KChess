@@ -15,6 +15,8 @@ labels! {
     KASPAROV_VERSUS_THE_WORLD = "practice-kasparov-versus-the-world";
     SAY_ONE_SQUARE_SUCH_AS_E = "practice-say-one-square-such-as-e";
     TRY_AGAIN = "practice-try-again";
+    RIGHT = "practice-right";
+    NOT_RIGHT = "practice-not-right";
     MODE = "practice-mode";
     BOARD_FROM_THE_SIDE_OF = "practice-board-from-the-side-of";
     SAY_E_FOUR_OR_ECHO_FOUR = "practice-say-e-four-or-echo-four";
@@ -51,6 +53,7 @@ labels! {
     WINS_LET_GO = "practice-wins-let-go";
     DRAWS_LET_GO = "practice-draws-let-go";
     ONLY_DRAWS = "practice-only-draws";
+    LOSES = "practice-loses";
     YOUR_ENDGAMES = "practice-your-endgames";
     THE_ENDGAME_TABLEBASES_FIND_THE_ENDGAMES = "practice-the-endgame-tablebases-find-the-endgames";
     GET_THE_TABLEBASES = "practice-get-the-tablebases";
@@ -252,7 +255,7 @@ messages! {
     fn correct_accuracy(score: impl Argument, accuracy: impl Argument) = "practice-correct-accuracy";
     fn average_as(name: impl Argument) = "practice-average-as";
     fn best(name: impl Argument, length: impl Argument, best: impl Argument) = "practice-best";
-    fn moves(div_ceil: impl Argument, join: impl Argument) = "practice-moves";
+    fn moves(count: Count, join: impl Argument) = "practice-moves";
     fn against_you_played_here_which(opponent: impl Argument, number: impl Argument, dots: impl Argument, san: impl Argument, outcome: impl Argument) = "practice-against-you-played-here-which";
     fn played(played: impl Argument) = "practice-played";
     fn your_is_better(san: impl Argument, verdict: impl Argument, points: impl Argument) = "practice-your-is-better";

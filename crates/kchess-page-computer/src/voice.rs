@@ -1,5 +1,13 @@
 use super::*;
+use kchess_domain::voice::GameCommand;
 use kchess_ui::text;
+
+struct Answer {
+    said: text::Message,
+    refused: Option<text::Message>,
+    question: Option<Question>,
+    done: text::Message,
+}
 
 impl ComputerPage {
     pub(super) fn voice_taking(&self) -> bool {
@@ -37,6 +45,69 @@ impl ComputerPage {
         }
     }
 
+    fn no_takeback(&self) -> Option<text::Message> {
+        if self.can_takeback() {
+            None
+        } else if self.game().flagged() {
+            Some(text::computer::THE_GAME_IS_OVER_SAY_NEW)
+        } else {
+            Some(text::computer::NOTHING_TO_TAKE_BACK)
+        }
+    }
+
+    fn no_resigning(&self) -> Option<text::Message> {
+        if self.in_progress() {
+            None
+        } else if self.game().result().is_some() {
+            Some(text::computer::THE_GAME_IS_OVER_SAY_NEW)
+        } else {
+            Some(text::computer::NO_MOVES_YET)
+        }
+    }
+
+    fn voice_answers(&self) -> impl Fn(GameCommand) -> Answer + use<> {
+        use kchess_ui::text::computer::{
+            DONE, RESIGN_THIS_GAME_SAY_CONFIRM_OR, START_A_NEW_GAME_SAY_CONFIRM,
+            SWITCH_SIDES_AND_RESTART_SAY_CONFIRM, TOOK_BACK_YOUR_LAST_MOVE,
+        };
+        let (no_takeback, no_resigning) = (self.no_takeback(), self.no_resigning());
+        let said_to = |question, asking| {
+            if self.asks_first(question) {
+                asking
+            } else {
+                DONE
+            }
+        };
+        let new_game = said_to(Question::NewGame, START_A_NEW_GAME_SAY_CONFIRM);
+        let switch_sides = said_to(Question::SwitchSides, SWITCH_SIDES_AND_RESTART_SAY_CONFIRM);
+        move |command| match command {
+            GameCommand::Takeback => Answer {
+                said: said::TAKE_BACK,
+                refused: no_takeback,
+                question: None,
+                done: TOOK_BACK_YOUR_LAST_MOVE,
+            },
+            GameCommand::NewGame => Answer {
+                said: said::NEW_GAME,
+                refused: None,
+                question: Some(Question::NewGame),
+                done: new_game,
+            },
+            GameCommand::Resign => Answer {
+                said: said::RESIGN,
+                refused: no_resigning,
+                question: Some(Question::Resign),
+                done: RESIGN_THIS_GAME_SAY_CONFIRM_OR,
+            },
+            GameCommand::Flip => Answer {
+                said: said::SWITCH_SIDES,
+                refused: None,
+                question: Some(Question::SwitchSides),
+                done: switch_sides,
+            },
+        }
+    }
+
     pub(super) fn voice_heard(
         &mut self,
         event: &kchess_ui_board::voice::VoiceEvent,
@@ -44,9 +115,7 @@ impl ComputerPage {
         cx: &mut Context<Self>,
     ) {
         use kchess_ui::text::computer::{
-            CANCELLED, DONE, EXPECTED_CONFIRM_OR_CANCEL, RESIGN_THIS_GAME_SAY_CONFIRM_OR,
-            SAY_CONFIRM_OR_CANCEL, START_A_NEW_GAME_SAY_CONFIRM,
-            SWITCH_SIDES_AND_RESTART_SAY_CONFIRM, TOOK_BACK_YOUR_LAST_MOVE,
+            CANCELLED, DONE, EXPECTED_CONFIRM_OR_CANCEL, SAY_CONFIRM_OR_CANCEL,
         };
         let setup = self
             .position_at(self.moves().len())
@@ -58,6 +127,7 @@ impl ComputerPage {
         let taking = self.voice_taking();
         let idle = self.voice_idle();
         let asked = self.asked;
+        let answered = self.voice_answers();
         let mut run: Option<Deferred> = None;
         let Some(action) = ({
             let command = |text: &str| -> Option<kchess_ui_board::voice::moves::Reply> {
@@ -87,38 +157,25 @@ impl ComputerPage {
                         },
                     });
                 }
-                use kchess_domain::voice::GameCommand;
-                let (said, question, feedback) = match kchess_domain::voice::game_command(text)? {
-                    GameCommand::Takeback => {
-                        run = Some(Box::new(|this, _, cx| {
-                            if this.can_takeback() {
-                                this.takeback(cx);
-                            }
-                        }));
-                        (said::TAKE_BACK, None, TOOK_BACK_YOUR_LAST_MOVE)
-                    }
-                    GameCommand::NewGame => (
-                        said::NEW_GAME,
-                        Some(Question::NewGame),
-                        START_A_NEW_GAME_SAY_CONFIRM,
-                    ),
-                    GameCommand::Resign => (
-                        said::RESIGN,
-                        Some(Question::Resign),
-                        RESIGN_THIS_GAME_SAY_CONFIRM_OR,
-                    ),
-                    GameCommand::Flip => (
-                        said::SWITCH_SIDES,
-                        Some(Question::SwitchSides),
-                        SWITCH_SIDES_AND_RESTART_SAY_CONFIRM,
-                    ),
-                };
-                if let Some(question) = question {
-                    run = Some(Box::new(move |this, window, cx| {
-                        this.ask(question, window, cx)
-                    }));
+                let Answer {
+                    said,
+                    refused,
+                    question,
+                    done,
+                } = answered(kchess_domain::voice::game_command(text)?);
+                if let Some(refused) = refused {
+                    return Some(kchess_ui_board::voice::moves::Reply {
+                        understood: false,
+                        ..reply(said, refused)
+                    });
                 }
-                Some(reply(said, feedback))
+                run = Some(match question {
+                    Some(question) => {
+                        Box::new(move |this, window, cx| this.ask(question, window, cx))
+                    }
+                    None => Box::new(|this, _, cx| this.takeback(cx)),
+                });
+                Some(reply(said, done))
             };
             self.voice.hear(
                 event,

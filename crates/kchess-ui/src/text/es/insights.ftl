@@ -4,7 +4,6 @@
 ## Draw
 
 insights-in-a-row-now = { $f64 } seguidas ahora
-insights-in-a-row-now-2 = { $current } { $current2 } seguidas ahora
 insights-no-streak-now = Sin racha ahora
 insights-acpl = {" "}· ACPL { $round }
 insights-won-drawn-lost = { $win } ganadas · { $draw } tablas · { $loss } perdidas
@@ -71,7 +70,11 @@ insights-time-use = Uso del tiempo
 insights-their-pawn-structures = Sus estructuras de peones
 insights-opponents-pawn-structures = Estructuras de peones rivales
 insights-your-pawn-structures = Tus estructuras de peones
-insights-times = { $moves } veces
+insights-times =
+    { $count ->
+        [1] una vez
+       *[other] { $count } veces
+    }
 insights-tactics-you-miss = Tácticas que se te escapan
 insights-get-the-tablebases = Obtener las tablebases
 insights-endgames = Finales
@@ -89,6 +92,11 @@ insights-wins-count =
     { $count ->
         [one] { $count } victoria
        *[other] { $count } victorias
+    }
+insights-losses-count =
+    { $count ->
+        [one] { $count } derrota
+       *[other] { $count } derrotas
     }
 insights-games-with-clocks = { $count ->
     [one] { $count } partida con reloj

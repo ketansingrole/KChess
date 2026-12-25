@@ -109,6 +109,7 @@ labels! {
     SPEED_CORRESPONDENCE = "speed-correspondence";
     SPEED_PUZZLES = "speed-puzzles";
     SPEED_ULTRABULLET = "speed-ultrabullet";
+    SPEED_DAILY_960 = "speed-daily-960";
     VARIANT_STANDARD = "variant-standard";
     VARIANT_CHESS960 = "variant-chess960";
     VARIANT_KING_OF_THE_HILL = "variant-king-of-the-hill";

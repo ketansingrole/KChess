@@ -244,7 +244,7 @@ analysis-nothing-to-review-yet = لا شيء للمراجعة بعد
 analysis-make-some-moves-or-import-a = العب بعض النقلات أو استورد مباراة لمراجعتها.
 analysis-hidden-while-you-practise = مخفي أثناء التمرّن
 analysis-shown-once-you-find-the-move = يظهر عندما تجد النقلة
-analysis-say-a-move-like-knight-f = انطق نقلة مثل «حصان F ثلاثة»، أو «رجوع» أو «التالي» أو «أفضل نقلة»
+analysis-say-a-move-like-knight-f = انطق نقلة مثل «Knight F three»، أو «back» أو «next» أو «best move»
 analysis-played-judged = ، { $judgment ->
     [inaccuracy] عدم دقة
     [mistake] خطأ

@@ -201,6 +201,15 @@ impl KnightPaths {
             .unwrap_or(DEFAULT_SECONDS)
     }
 
+    fn best_line(&self, length: u32, cx: &App) -> String {
+        let best = self.run.best(&self.record_variant(cx));
+        text::practice::best_2(
+            LEVELS[self.level].1,
+            run::length_label(length),
+            best.map_or_else(|| "—".to_string(), |best| best.to_string()),
+        )
+    }
+
     fn record_variant(&self, cx: &App) -> String {
         run::record_variant(LEVELS[self.level].0, Self::length(cx), DEFAULT_SECONDS)
     }
@@ -568,15 +577,7 @@ impl KnightPaths {
                 ),
             );
         } else if length != 0 {
-            let best = self.run.best(&self.record_variant(cx));
-            panel = panel.child(widgets::caption(
-                text::practice::best_2(
-                    LEVELS[self.level].0,
-                    run::length_label(length),
-                    best.map_or_else(|| "—".to_string(), |best| best.to_string()),
-                ),
-                palette,
-            ));
+            panel = panel.child(widgets::caption(self.best_line(length, cx), palette));
         }
         panel = panel.child(
             Button::new("knight-start")
@@ -723,5 +724,25 @@ mod tests {
             assert!((3..=4).contains(&best), "{from} to {to} in {best}");
         }
         assert_eq!(knight_moves("a1").len(), 2);
+    }
+
+    #[gpui_kit::test]
+    fn the_best_run_names_its_difficulty_as_the_picker_does(cx: &mut gpui_kit::TestAppContext) {
+        use gpui_kit::AppContext as _;
+        use kchess_ui::text::{Language, use_language_on_this_thread};
+        let (mut app, script) = kchess_ui_board::testing::Started::scripted(cx);
+        script.answer::<calls::RunSummary>(summary());
+        let drill = app.with_window(|window, cx| cx.new(|cx| super::KnightPaths::new(window, cx)));
+        app.cx().run_until_parked();
+        use_language_on_this_thread(Some(Language::German));
+        let line = app.with_window(|_, cx| {
+            drill.update(cx, |drill, _| drill.level = 1);
+            drill.read(cx).best_line(60, cx)
+        });
+        use_language_on_this_thread(None);
+        assert!(
+            line.starts_with("Bestwert (Mittel · 3–4 Sprünge, "),
+            "{line}"
+        );
     }
 }

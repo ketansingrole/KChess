@@ -20,6 +20,8 @@ practice-kasparov-versus-the-world = Kasparov contre le monde
 
 practice-say-one-square-such-as-e = Dites une case, comme « E four » ou « Echo four »
 practice-try-again = réessayez
+practice-right = juste
+practice-not-right = faux
 practice-mode = Mode
 practice-board-from-the-side-of = Échiquier vu par les
 practice-say-e-four-or-echo-four = Dites « E four » ou « Echo four »
@@ -62,7 +64,11 @@ practice-drill-restarted = Exercice relancé
 practice-nothing-to-restart = Rien à relancer
 practice-checkmate-within-50-moves = Matez en 50 coups au plus.
 practice-hold-the-draw = Tenez la nulle.
-practice-moves = { $div_ceil } coups · { $join }
+practice-moves =
+    { $count ->
+        [one] { $count } coup · { $join }
+       *[other] { $count } coups · { $join }
+    }
 practice-say-e-four-hint-or-retry = Dites « E four », « hint » ou « retry »
 practice-to-use-the-drills = pour les exercices
 practice-stockfish-is-thinking = Stockfish réfléchit…
@@ -73,7 +79,8 @@ practice-restart = Recommencer
 
 practice-wins-let-go = Gains manqués
 practice-draws-let-go = Nulles manquées
-practice-only-draws = nulles seulement
+practice-only-draws = ne fait que nulle
+practice-loses = perd
 practice-against-you-played-here-which = Contre { $opponent }, vous avez joué { $number }{ $dots } { $san } ici, ce qui { $outcome }.
 practice-your-endgames = Vos finales
 practice-the-endgame-tablebases-find-the-endgames = Les tables de finales repèrent les finales que vous avez laissé filer

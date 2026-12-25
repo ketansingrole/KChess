@@ -461,7 +461,7 @@ impl Render for EndgameDrills {
             .child(self.render_actions((over, thinking, your_turn), cx))
             .when(!self.moves.is_empty(), |panel| {
                 panel.child(widgets::hint(
-                    text::practice::moves(self.moves.len().div_ceil(2), sans.join(" ")),
+                    text::practice::moves(self.moves.len().div_ceil(2).into(), sans.join(" ")),
                     &palette,
                 ))
             })

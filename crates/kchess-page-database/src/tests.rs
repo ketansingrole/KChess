@@ -1507,3 +1507,17 @@ fn a_player_s_style_leads_to_the_games_behind_it(cx: &mut gpui_kit::TestAppConte
     assert_eq!(asked.player.as_deref(), Some("Carlsen, Magnus"));
     assert!(!page.dialog_open());
 }
+
+#[test]
+fn every_time_control_is_named_in_the_chosen_language() {
+    use kchess_ui::text::{Language, SPEED_ULTRABULLET, use_language_on_this_thread};
+    use_language_on_this_thread(Some(Language::Russian));
+    let named = super::SPEEDS
+        .iter()
+        .find(|(key, _)| *key == "ultraBullet")
+        .map(|(_, label)| label.text());
+    let expected = SPEED_ULTRABULLET.text();
+    use_language_on_this_thread(None);
+    assert_eq!(expected, "Ультрапуля");
+    assert_eq!(named, Some(expected));
+}

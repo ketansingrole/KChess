@@ -18,10 +18,7 @@ use kchess_ui_data::game_db;
 use kchess_ui_nav::play_layout;
 
 use kchess_contracts::calls;
-use kchess_contracts::check::{Bounded, Fen, Moves};
-use kchess_contracts::types::{
-    EngineLevel, LookupOptions, PositionLookup, PositionLookupKind, Speed,
-};
+use kchess_contracts::types::EngineLevel;
 use kchess_domain::training::clock::format_clock;
 use kchess_domain::variant::{Setup, Variant};
 use kchess_ui_app::log::ResultExt as _;

@@ -41,7 +41,6 @@ tournaments-rank = Rang { $rank }
 tournaments-go-to-your-game = Aller à votre partie
 tournaments-pause = Pause
 tournaments-withdraw = Se retirer
-tournaments-players = {" "}· { $as_f64 } joueurs ·{" "}
 tournaments-results = Résultats
 tournaments-standings = Classement
 tournaments-no-players-yet = Aucun joueur
@@ -131,9 +130,12 @@ tournaments-clocks-started = Pendules lancées
 tournaments-bulk-pairing = Appariement groupé { $f64 }
 tournaments-saved-the-games-to = Parties enregistrées dans { $name }
 tournaments-min-2 = { $m } min
-tournaments-days = { $d } jours
 tournaments-the-usual-start = Départ habituel
-tournaments-scheduled-games = { $max } parties programmées
+tournaments-scheduled-games =
+    { $count ->
+        [one] { $count } partie programmée
+       *[other] { $count } parties programmées
+    }
 tournaments-connect-again-to-allow-bulk-pairings = Reconnectez @{ $account } pour les appariements groupés
 tournaments-start-clocks = Lancer les pendules
 tournaments-save-games = Enregistrer les parties
