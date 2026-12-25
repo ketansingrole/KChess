@@ -50,7 +50,7 @@ pub fn is_uci_text(token: &str) -> bool {
     match *token.as_bytes() {
         [f1, r1, f2, r2] => is_square_text(f1, r1) && is_square_text(f2, r2),
         [f1, r1, f2, r2, promotion] => {
-            is_square_text(f1, r1) && is_square_text(f2, r2) && b"qrbn".contains(&promotion)
+            is_square_text(f1, r1) && is_square_text(f2, r2) && b"qrbnk".contains(&promotion)
         }
         _ => false,
     }

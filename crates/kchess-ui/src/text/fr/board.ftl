@@ -35,6 +35,7 @@ board-queen = Dame
 board-knight = Cavalier
 board-rook = Tour
 board-bishop = Fou
+board-king = Roi
 board-white = blancs{" "}
 board-black = noirs{" "}
 board-legal-move = , coup légal
