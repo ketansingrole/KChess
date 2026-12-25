@@ -14,6 +14,7 @@ history-connect-again-to-see-your = Vuelve a conectar @{ $account } para ver tus
 history-loading = Cargando…
 history-on = { $none } en @{ $account }
 history-games-you-mark-on-lichess-are = Aquí aparecen las partidas que marques en Lichess.
+history-games-you-import-on-lichess-are = Aquí aparecen las partidas que importes en Lichess.
 
 ## Page
 

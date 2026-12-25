@@ -582,6 +582,7 @@ said! {
     const OPENING_POPULARITY_RETURNED_TOO_MUCH_DATA = "core-opening-popularity-returned-too-much-data";
     const OPPONENT = "core-opponent";
     const OPPONENT_DISCONNECTED = "core-opponent-disconnected";
+    const OPPONENT_RAN_OUT_OF_TIME = "core-opponent-ran-out-of-time";
     const OS_CREDENTIAL_ENCRYPTION_IS_UNAVAILABLE = "core-os-credential-encryption-is-unavailable";
     const OS_CREDENTIAL_STORAGE_IS_UNAVAILABLE_UNLOCK_THE = "core-os-credential-storage-is-unavailable-unlock-the";
     const PIECE_BLACK_BISHOP = "core-piece-black-bishop";

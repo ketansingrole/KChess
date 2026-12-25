@@ -281,16 +281,15 @@ impl Endgames {
             self.child_subscription = Some(cx.subscribe(&drills, Self::on_event));
             self.your_drills = Some(drills);
         }
-        if view == EndgameView::Due && self.due_drills.is_none() {
+        if view == EndgameView::Due {
             let set = self.due_drills();
+            if let Some(drills) = &self.due_drills {
+                return drills.update(cx, |drills, cx| drills.add(set, cx));
+            }
             if set.is_empty() {
                 return;
             }
-            let groups: Vec<Group> = GROUPS
-                .into_iter()
-                .chain([WINS, DRAWS])
-                .filter(|(key, _)| set.iter().any(|drill| drill.group == *key))
-                .collect();
+            let groups = GROUPS.into_iter().chain([WINS, DRAWS]).collect();
             let drills = cx.new(|cx| EndgameDrills::of(set, groups, window, cx));
             self.child_subscription = Some(cx.subscribe(&drills, Self::on_event));
             self.due_drills = Some(drills);

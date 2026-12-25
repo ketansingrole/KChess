@@ -144,6 +144,8 @@ fn an_organiser_makes_and_runs_a_broadcast(cx: &mut gpui_kit::TestAppContext) {
     assert_eq!(made.len(), 1);
     assert_eq!(made[0][0], json!("me"));
     assert_eq!(made[0][1]["name"], json!("My Open"));
+    assert_eq!(made[0][1]["showScores"], json!(true));
+    assert_eq!(made[0][1]["showRatingDiffs"], json!(true));
     assert!(page.read(|page| page.broadcasts.tour.is_some()));
     assert!(page.read_with(|page, cx| page.organises_broadcast(cx)));
 
@@ -209,6 +211,18 @@ fn an_organiser_edits_the_event(cx: &mut gpui_kit::TestAppContext) {
         page.press("down");
     }
     page.press("enter");
+    assert_eq!(
+        page.disabled("broadcast-event-save"),
+        Some(true),
+        "Lichess does not tell whether the event shows scores"
+    );
+    for (setting, downs) in [("Show scores", 2), ("Show rating changes", 1)] {
+        page.click_label(setting);
+        for _ in 0..downs {
+            page.press("down");
+        }
+        page.press("enter");
+    }
     page.click_label("Location");
     page.type_text("Wijk aan Zee");
     page.click("broadcast-event-save");
@@ -217,6 +231,8 @@ fn an_organiser_edits_the_event(cx: &mut gpui_kit::TestAppContext) {
     assert_eq!(sent[0][1], json!(TOUR));
     assert_eq!(sent[0][2]["info"]["location"], json!("Wijk aan Zee"));
     assert_eq!(sent[0][2]["visibility"], json!("private"));
+    assert_eq!(sent[0][2]["showScores"], json!(false));
+    assert_eq!(sent[0][2]["showRatingDiffs"], json!(true));
     assert!(page.shows("broadcast-event-reconnect"));
     page.click("broadcast-event-cancel");
     assert!(!dialog_open(&mut page));
@@ -946,6 +962,86 @@ fn the_engine_follows_a_broadcast_board(cx: &mut gpui_kit::TestAppContext) {
     assert!(!page.shows(("pv-eval", 0usize)), "no line while you play");
     page.own_game(false);
     assert!(page.script.count::<calls::StartAnalysis>() > asked);
+}
+
+fn exploring_a_line(cx: &mut gpui_kit::TestAppContext) -> Watch {
+    let mut page = broadcasts_with(cx, |script| {
+        script.on::<calls::BroadcastRound>(|call| {
+            Ok(from(json!({ "tourId": TOUR, "roundId": call.id.as_str() })))
+        });
+    });
+    open_tour(&mut page);
+    page.on_page(|_, _, cx| {
+        crate::prefs::set(cx, crate::ViewPreference::BroadcastEngine(Some(true)));
+        crate::prefs::set(
+            cx,
+            crate::ViewPreference::BroadcastEngineInfinite(Some(true)),
+        );
+        crate::prefs::set(
+            cx,
+            crate::ViewPreference::BroadcastGridEvaluations(Some(false)),
+        );
+    });
+    page.click(("broadcast-cell", 0usize));
+    let request = last_analysis(&page);
+    page.emit(analysis(&request, 18., &["g1f3", "b8c6"], None));
+    page.click(("pv-eval", 0usize));
+    assert!(page.shows("broadcast-return"));
+    page
+}
+
+#[gpui_kit::test]
+fn a_game_opened_by_a_link_leaves_the_line_explored_in_another(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = exploring_a_line(cx);
+    page.on_page(|page, window, cx| {
+        page.open_broadcast(
+            crate::game::BroadcastLink::Round {
+                round: "round002".into(),
+                game: "game0002".into(),
+            },
+            window,
+            cx,
+        )
+    });
+    page.emit(round_update(FEED_SESSION, "round002", boards(), None));
+    assert_eq!(
+        page.read(|page| page.broadcasts.history()),
+        ["d2d4", "d7d5", "c2c4"]
+    );
+    assert!(!page.shows("broadcast-return"));
+}
+
+#[gpui_kit::test]
+fn a_reconnection_keeps_the_line_explored(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = exploring_a_line(cx);
+    let explored = page.read(|page| page.broadcasts.history());
+    page.reconnect();
+    page.emit(round_update(FEED_SESSION, "round002", boards(), None));
+    assert_eq!(page.read(|page| page.broadcasts.history()), explored);
+}
+
+#[gpui_kit::test]
+fn a_player_or_game_opened_by_a_link_stops_the_broadcasts_engine(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut page = exploring_a_line(cx);
+    page.script.fail::<calls::CurrentGame>("No game");
+    for link in ["game", "player"] {
+        page.tab(Tab::Broadcasts);
+        page.emit(round_update(FEED_SESSION, "round002", boards(), None));
+        assert!(page.read(|page| page.broadcasts.engine.engine.busy));
+        let stops = page.script.count::<calls::StopAnalysis>();
+        page.on_page(|page, _, cx| match link {
+            "game" => page.watch_game("abcdefgh", cx),
+            _ => page.watch_player("Carlsen", cx),
+        });
+        assert_eq!(page.read(|page| page.tab), Tab::Friends);
+        assert_eq!(
+            page.script.count::<calls::StopAnalysis>(),
+            stops + 1,
+            "a {link} opened"
+        );
+    }
 }
 
 #[gpui_kit::test]

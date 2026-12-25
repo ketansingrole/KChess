@@ -737,6 +737,40 @@ fn create_arena_makes_one_and_shows_it(cx: &mut gpui_kit::TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn an_edited_swiss_event_keeps_a_clock_and_rounds_the_form_does_not_list(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut page = open(cx, &[ACCOUNT], false);
+    page.script.on::<calls::Tournament>(|call| {
+        let mut event = summary(call.id.as_str(), "swiss", "Club Swiss", "created");
+        event["createdBy"] = json!(ACCOUNT);
+        event["startsAt"] = json!(now() + 2 * 3_600_000);
+        event["clock"] = json!({ "limit": 300, "increment": 7 });
+        event["nbRounds"] = json!(16);
+        event["standing"] = json!([]);
+        Ok(serde_json::from_value(event).expect("a tournament"))
+    });
+    page.script
+        .answer::<calls::UpdateSwiss>(Reply::Done(created(SWISS, "swiss", "Renamed Swiss")));
+    page.open_event("swiss", SWISS);
+    page.click("tournament-edit");
+    page.fill_in("Name", "Renamed Swiss");
+    page.click(("swiss", 2usize));
+    let edits = page.script.calls::<calls::UpdateSwiss>();
+    assert_eq!(edits.len(), 1);
+    let sent = &edits[0][2];
+    assert_eq!(
+        (
+            &sent["name"],
+            &sent["clockLimit"],
+            &sent["clockIncrement"],
+            &sent["nbRounds"]
+        ),
+        (&json!("Renamed Swiss"), &json!(300), &json!(7), &json!(16))
+    );
+}
+
+#[gpui_kit::test]
 fn create_swiss_makes_one_for_the_team_led(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx, &[ACCOUNT], true);
     assert!(page.shows(("swiss-event", 0usize)));
