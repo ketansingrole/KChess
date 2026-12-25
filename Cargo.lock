@@ -5113,6 +5113,7 @@ dependencies = [
  "kchess-domain",
  "kchess-hack",
  "kchess-host",
+ "kchess-testkit",
  "serde_json",
  "shakmaty",
 ]
