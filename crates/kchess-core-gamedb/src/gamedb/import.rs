@@ -614,7 +614,7 @@ pub(crate) fn read_into<R: Read + Seek + Send + 'static>(
     };
     watch.indexing(count);
     let finished = if let Target::Swap { old, .. } = target {
-        super::edit::swap(&db, dir, (import, count), *old, watch)
+        super::edit::swap(&db, dir, (import, count), (tree, deep), *old, watch)
     } else {
         finish_import(&db, import, count, (tree, deep), (adding, replacing), watch)
     };

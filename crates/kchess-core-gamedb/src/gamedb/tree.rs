@@ -267,7 +267,7 @@ fn row(key: u64, mv: u16, s: &Stats) -> impl rusqlite::Params {
     )
 }
 
-fn insert(
+pub(super) fn insert(
     db: &Connection,
     lone: &mut lone::Writer<'_>,
     key: u64,

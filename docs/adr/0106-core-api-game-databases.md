@@ -21,13 +21,20 @@ removed game's counts cannot replace when that game was the one kept.
   (`downloading`, then the import) and stops at `gameDbCancel`, ending as `cancelled`; a failure
   or cancel leaves the database as it was. The broadcast games keep the months already in.
   `gameDbReplaceGame` adds the new game before it removes the old, so a failure never loses it.
-  `gameDbDeleteGames` builds the opening tree and position index again from the games left
-  (`gamedb:progress`, `indexing`), and a failure or cancel leaves the database as it was;
-  `gameDbRemoveDuplicates` builds them again the same way. Removing games (`edit::remove`)
-  deletes the tree, the `lone` rows and the position index and builds them again from every game
-  left (`edit::reindex`), in the same transaction as the removal, so every row is exactly what an
-  import of the games left would have made, and a failure or a cancel rolls the removal and the
-  rebuild back together. Adding games to a database is an import into it
+  `gameDbDeleteGames` and `gameDbRemoveDuplicates` bring the opening tree and position index in
+  line with the games left (`gamedb:progress`, `indexing`), and a failure or cancel leaves the
+  database as it was. Removing up to `FEW_GAMES` games (`recount::without`) takes the games out of
+  the lone rows and the position index, and counts again only the tree rows they were in, from
+  the games left; a row left with one game becomes a lone row again. Removing more deletes the
+  tree, the lone rows and the position index and builds them again from every game left
+  (`edit::reindex`). Either way it is in the same transaction as the removal, every lookup answers
+  as an import of the games left would, and a failure or a cancel rolls it all back together. The
+  one difference is a lone entry that a tree row already hid (ADR 0483): it stays until its own
+  game goes or the index is built again. Counting again reads every game's opening once, however
+  few rows it is for, so it costs more the more games are removed: of 100,000 games, one took
+  0.1 s, 1,000 took 1 s and 10,000 took 3.4 s, against 4 s for building again; of 10,000 games the
+  two met near 2,000. A replacement adds the new game to the index as an import does and then
+  removes the old one, in one transaction (`edit::swap`). Adding games to a database is an import into it
   (`import::Target::Existing`), not an edit. Once Cancel has come, every download ends
   `cancelled`, whatever failure stopping it caused on the way (`GameDbService::download_run`).
 - **Your games** is refused as the target of `gameDbAddGames`, `gameDbRename` and deletion, and
@@ -96,6 +103,7 @@ must refuse Your games unless it is the sync that follows the person's games.
 - `crates/kchess-core-gamedb/src/gamedb/own.rs`: `refuse`
 - `crates/kchess-upstream/src/sources.rs`: `TCEC_ASSET`
 - `crates/kchess-core-gamedb/src/gamedb/references.rs`: `GameDbService::reference_files`, `GameDbService::opening_report`, `GameDbService::novelty`, `GameDbService::repertoire`
-- `crates/kchess-core-gamedb/src/gamedb/edit.rs`: `remove`, `reindex`
+- `crates/kchess-core-gamedb/src/gamedb/edit.rs`: `remove`, `swap`, `reindex`
+- `crates/kchess-core-gamedb/src/gamedb/recount.rs`: `without`, `FEW_GAMES`
 - `crates/kchess-core-gamedb/src/gamedb/editing.rs`: `GameDbService::save_inner`, `GameDbService::replace_game`
 - `crates/kchess-page-database/src/manage.rs`: `renamable`, `update`

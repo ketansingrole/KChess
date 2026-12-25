@@ -15,8 +15,8 @@ const BATCH_BYTES: u64 = 256 * 1024;
 
 #[derive(Default)]
 pub(super) struct Passed {
-    moves: Vec<(u64, u16)>,
-    structures: Vec<u32>,
+    pub(super) moves: Vec<(u64, u16)>,
+    pub(super) structures: Vec<u32>,
 }
 
 impl Passed {

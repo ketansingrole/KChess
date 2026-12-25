@@ -8,7 +8,7 @@ use super::deep::{self, DeepBuilder};
 use super::import::{self, Count, Watch};
 use super::prepare::Passed;
 use super::tree::{Stats, TreeBuilder};
-use super::{explore, schema, search};
+use super::{explore, recount, schema, search};
 use crate::store::sql::{Sql as _, transaction};
 use kchess_contracts::error::{CoreError, Result};
 use kchess_contracts::types::GameDbQueryFields;
@@ -125,6 +125,7 @@ pub(crate) fn swap(
     db: &Connection,
     dir: &Path,
     (import, count): (i64, Count),
+    (tree, deep): (TreeBuilder, DeepBuilder),
     old: i64,
     watch: &mut dyn Watch,
 ) -> Result<()> {
@@ -137,12 +138,14 @@ pub(crate) fn swap(
         return Err(CoreError::aborted(kchess_contracts::said::CANCELLED_2));
     }
     transaction(db, || {
+        tree.write(db, true, &|| watch.cancelled())?;
+        deep.write(db, &|| watch.cancelled())?;
         import::mark_finished(db, import, count)?;
         remove_within(db, dir, &[old], super::TREE_ROWS, watch).map(drop)
     })
 }
 
-fn remove_within(
+pub(super) fn remove_within(
     db: &Connection,
     dir: &Path,
     ids: &[i64],
@@ -161,6 +164,12 @@ fn remove_within(
              DELETE FROM imports WHERE finished_at IS NULL;",
     )
     .sql()?;
+    let few = ids.len() <= recount::FEW_GAMES;
+    let gone = if few {
+        recount::gone(db, ids, depth)?
+    } else {
+        Vec::new()
+    };
     {
         let mut uncount = db
             .prepare_cached(
@@ -180,13 +189,14 @@ fn remove_within(
              DELETE FROM player_words WHERE id NOT IN (SELECT id FROM players);
              DELETE FROM events WHERE id NOT IN
                (SELECT event FROM games WHERE event IS NOT NULL);
-             DELETE FROM event_words WHERE id NOT IN (SELECT id FROM events);
-             DELETE FROM tree;
-             DELETE FROM lone_games;
-             DELETE FROM deep;",
+             DELETE FROM event_words WHERE id NOT IN (SELECT id FROM events);",
     )
     .sql()?;
-    reindex(db, dir, depth, capacity, watch)?;
+    if few {
+        recount::without(db, &gone, depth, watch)?;
+    } else {
+        reindex(db, dir, depth, capacity, watch)?;
+    }
     db.execute(
         "UPDATE meta SET updated_at = ?1, deep_built = 1 WHERE id = 1",
         [crate::time::now_ms()],
@@ -195,13 +205,15 @@ fn remove_within(
     Ok(removed)
 }
 
-fn reindex(
+pub(super) fn reindex(
     db: &Connection,
     dir: &Path,
     depth: u32,
     capacity: usize,
     watch: &mut dyn Watch,
 ) -> Result<()> {
+    db.execute_batch("DELETE FROM tree; DELETE FROM lone_games; DELETE FROM deep;")
+        .sql()?;
     let mut tree = TreeBuilder::new(dir, capacity)?;
     let mut deep = DeepBuilder::new(dir, deep::CAPACITY)?;
     let mut count = Count::default();

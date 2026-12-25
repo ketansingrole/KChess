@@ -18,6 +18,7 @@ pub(crate) mod opening;
 pub mod own;
 pub mod player;
 mod prepare;
+mod recount;
 mod reading;
 mod references;
 pub(crate) mod repertoire;

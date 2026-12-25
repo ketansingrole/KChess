@@ -125,6 +125,10 @@ impl<'a> Writer<'a> {
         self.buckets.add(listed_as(key), game)
     }
 
+    pub(super) fn remove(&mut self, key: u64, game: u32) -> Result<()> {
+        self.buckets.remove(listed_as(key), game)
+    }
+
     pub(super) fn finish(self) -> Result<()> {
         self.buckets.finish()
     }
