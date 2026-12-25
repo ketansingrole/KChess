@@ -6,7 +6,7 @@ Status: Accepted. Recorded from code comments, 2026-12-09.
 The picture reader decides which way up a picture is, and a picture may have been drawn from the other side than it was read. Read from the wrong side, every piece stands on the opposite square.
 
 ## Decision
-`from_picture` is set for a position read from a picture and cleared when another position is set up. While it is set, the panel offers a button that turns the position around: `turn_around` puts each piece on the opposite square, turns the board with it so it still looks as the picture did, and moves the ringed squares with their pieces.
+`from_picture` is the side the picture was read from. It is set for a position read from a picture and cleared when another position is set up. While it is set, the panel offers a button that turns the position around: `turn_around` puts each piece on the opposite square, turns the board with it so it still looks as the picture did, and moves the ringed squares with their pieces. The button names the side opposite to `from_picture`, not to the board, which can be flipped on its own.
 
 `EditorSetup::turned_around` puts every piece on the opposite square (a1 to
 h8), ticks every castling right (so `EditorSetup::fen` writes castling wherever king and rook

@@ -122,7 +122,7 @@ pub struct EditorPage {
     undone: Vec<(Variant, String)>,
     shown: (Variant, String),
     marked: Vec<shakmaty::Square>,
-    from_picture: bool,
+    from_picture: Option<Color>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -254,7 +254,7 @@ impl EditorPage {
             undone: Vec::new(),
             shown: (Variant::Standard, String::new()),
             marked: Vec::new(),
-            from_picture: false,
+            from_picture: None,
             _subscriptions: subscriptions,
         };
         page.shown = page.snapshot();
@@ -277,7 +277,7 @@ impl EditorPage {
         self.variant = variant;
         self.orientation = orientation;
         self.marked.clear();
-        self.from_picture = false;
+        self.from_picture = None;
         self.changed(cx);
     }
 
@@ -291,7 +291,7 @@ impl EditorPage {
     ) {
         self.set_position(Variant::Standard, fen, orientation, window, cx);
         self.marked = marked;
-        self.from_picture = true;
+        self.from_picture = Some(orientation);
         self.redraw(cx);
     }
 
@@ -463,7 +463,7 @@ impl EditorPage {
             return false;
         }
         self.marked.clear();
-        self.from_picture = false;
+        self.from_picture = None;
         self.changed(cx);
         true
     }
@@ -584,13 +584,13 @@ impl EditorPage {
         }
         self.variant = variant;
         self.marked.clear();
-        self.from_picture = false;
+        self.from_picture = None;
         self.changed(cx);
     }
 
     fn clear_board(&mut self, cx: &mut Context<Self>) {
         self.marked.clear();
-        self.from_picture = false;
+        self.from_picture = None;
         self.setup.board = EMPTY_BOARD.into();
         self.setup.ep.clear();
         self.changed(cx);
@@ -604,6 +604,7 @@ impl EditorPage {
     fn turn_around(&mut self, cx: &mut Context<Self>) {
         self.setup = self.setup.turned_around();
         self.orientation = !self.orientation;
+        self.from_picture = self.from_picture.map(|side| !side);
         for square in &mut self.marked {
             *square = square.flip_vertical().flip_horizontal();
         }

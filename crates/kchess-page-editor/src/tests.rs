@@ -274,6 +274,34 @@ fn a_picture_read_from_the_wrong_side_is_turned_around(cx: &mut gpui_kit::TestAp
     assert!(!editor.visible("editor-turn-around"));
 }
 
+fn read_from_a_picture(editor: &mut Editor) {
+    editor.on_page(|page, window, cx| {
+        page.set_picture_position(PICTURE, Color::White, vec![Square::B2], window, cx)
+    });
+    editor.wait_for_fen(PICTURE);
+}
+
+const PICTURE: &str = "1k6/8/8/8/8/8/1P6/R3K2R w KQ - 0 1";
+
+#[gpui_kit::test]
+fn flipping_the_board_does_not_change_the_side_a_picture_was_read_from(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut editor = open(cx);
+    read_from_a_picture(&mut editor);
+    editor.act(Action::Flip);
+    assert_eq!(
+        editor.label("editor-turn-around").as_deref(),
+        Some("Picture was from Black's side")
+    );
+    editor.click("editor-turn-around");
+    editor.wait_for_fen("R2K3R/6P1/8/8/8/8/8/6k1 w - - 0 1");
+    assert_eq!(
+        editor.label("editor-turn-around").as_deref(),
+        Some("Picture was from White's side")
+    );
+}
+
 #[gpui_kit::test]
 fn the_editor_starts_from_the_standard_position(cx: &mut gpui_kit::TestAppContext) {
     let mut editor = open(cx);
