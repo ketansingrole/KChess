@@ -887,9 +887,6 @@ fn a_swipe_back_closes_the_game_and_forward_reopens_it(cx: &mut gpui_kit::TestAp
 }
 
 #[gpui_kit::test]
-fn other_pages_open_history_at_what_they_asked(cx: &mut gpui_kit::TestAppContext) {
-    use kchess_ui_nav::link::follow;
-#[gpui_kit::test]
 fn a_game_followed_from_an_open_online_game_leaves_one_step_back(
     cx: &mut gpui_kit::TestAppContext,
 ) {
@@ -908,6 +905,9 @@ fn a_game_followed_from_an_open_online_game_leaves_one_step_back(
     assert_eq!(page.open_game().as_deref(), Some("won"));
 }
 
+#[gpui_kit::test]
+fn other_pages_open_history_at_what_they_asked(cx: &mut gpui_kit::TestAppContext) {
+    use kchess_ui_nav::link::follow;
     let mut games = board_games();
     games.extend(computer_games());
     let mut page = open(cx, games, Vec::new(), Vec::new());
@@ -976,7 +976,13 @@ fn with_no_synced_games_the_online_tab_offers_ways_to_get_some(cx: &mut gpui_kit
     page.set_accounts(vec![account("alice", false)]);
     assert!(!page.shows("lichess-follow"));
     assert_eq!(page.actions(), [Action::Sync]);
+    let held = page.script.hold::<calls::SyncGames>();
     page.click("lichess-sync");
+    assert!(!page.enabled("lichess-sync"), "a sync is running");
+    assert!(page.actions().is_empty());
+    held.release();
+    page.settle();
+    assert!(page.enabled("lichess-sync"));
     assert_eq!(page.script.calls::<calls::SyncGames>(), [vec![json!(null)]]);
 }
 

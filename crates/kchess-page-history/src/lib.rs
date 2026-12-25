@@ -866,7 +866,7 @@ impl PageView for HistoryPage {
         let accounts = crate::accounts::handle(cx).read(cx);
         let mut actions = Vec::new();
         let syncable = accounts.can_sync();
-        if syncable && !accounts.busy {
+        if syncable && !accounts.working() {
             actions.push(Action::Sync);
         }
         if accounts.game_count() > 0 && self.lichess_filtered() {

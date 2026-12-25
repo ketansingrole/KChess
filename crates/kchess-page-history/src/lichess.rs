@@ -529,7 +529,7 @@ impl HistoryPage {
             (
                 usize::try_from(accounts.game_count()).unwrap_or_default(),
                 accounts.can_sync(),
-                accounts.busy,
+                accounts.working(),
             )
         };
         let sync = Button::new("lichess-sync")
