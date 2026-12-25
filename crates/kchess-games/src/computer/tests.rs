@@ -397,3 +397,55 @@ fn late_answers_never_move_in_a_game_that_has_gone_on() {
         assert_eq!(once.len(), answered.len(), "seed {seed}");
     }
 }
+
+#[test]
+fn each_source_is_asked_for_its_own_moves() {
+    use kchess_contracts::types::PositionLookupKind;
+    let asked = |source: Source| {
+        let mut game = ComputerGame::resume(None, &READY.host).unwrap();
+        game.set_color(Color::Black);
+        let request = game.search_start(&READY.host).unwrap();
+        let search = Search { request, source };
+        let asked = search.asked(&game);
+        (search, asked)
+    };
+    let sparring = Sparring {
+        database: "0123456789abcdef".into(),
+        player: "Carlsen".into(),
+    };
+    let (games, call) = asked(Source::Games(sparring));
+    assert!(matches!(call, Asked::Lookup(Ok(call)) if call.kind == PositionLookupKind::Database));
+    assert_eq!(games.found(None), Answer::Played(Vec::new()));
+    let (explorer, call) = asked(Source::Explorer(1600));
+    let Asked::Lookup(Ok(call)) = call else {
+        panic!("the explorer is looked up: {call:?}");
+    };
+    assert_eq!(call.kind, PositionLookupKind::Opening);
+    assert_eq!(&*call.fen, kchess_domain::rules::INITIAL_FEN);
+    assert_eq!(explorer.found(None), Answer::Unavailable);
+    let (_, call) = asked(Source::Human(1600));
+    assert!(matches!(call, Asked::Human(Ok(call)) if call.rating.get() == 1600));
+    let (_, call) = asked(Source::Engine);
+    assert!(matches!(call, Asked::Engine(Ok(call)) if call.level == EngineLevel::Club));
+}
+
+#[test]
+fn a_player_whose_games_cannot_be_looked_up_leaves_the_move_to_the_engine() {
+    let (mut controller, effects) = against(Opponent::Player(Sparring {
+        database: "consultations".into(),
+        player: "A partner, ".repeat(10),
+    }));
+    let search = searched(&effects);
+    let Asked::Lookup(refused) = search.asked(controller.game()) else {
+        panic!("their games are looked up first");
+    };
+    assert!(refused.is_err());
+    let found = search.found(None);
+    let effects = stepped(&mut controller, answer(&search, found), &READY);
+    let search = searched(&effects);
+    assert_eq!(search.source, Source::Engine);
+    assert!(matches!(
+        search.asked(controller.game()),
+        Asked::Engine(Ok(_))
+    ));
+}

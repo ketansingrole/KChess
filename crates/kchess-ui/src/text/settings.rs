@@ -342,6 +342,8 @@ labels! {
     REFRESH = "settings-refresh";
     EXPORT_JSON = "settings-export-json";
     HAD_TO_REPEAT = "settings-had-to-repeat";
+    PHRASES_HEARD = "settings-phrases-heard";
+    PHRASES_UNDERSTOOD = "settings-phrases-understood";
     TOO_UNCLEAR = "settings-too-unclear";
     WITH_UNKNOWN_SOUNDS = "settings-with-unknown-sounds";
     LEAST_CERTAIN_WORDS = "settings-least-certain-words";

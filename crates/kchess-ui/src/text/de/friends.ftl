@@ -29,7 +29,11 @@ friends-ends = { $value }: endet
 friends-a-follow-ended = ein Folgen wurde beendet
 friends-stop-following-this-player = Diesem Spieler nicht mehr folgen?
 friends-remove = Entfernen
-friends-deletes-s-stored-games-and-cached = Löscht die { $games } gespeicherten Partien und das zwischengespeicherte Profil von @{ $name } ({ $stored }) von diesem Gerät. Der Spieler bleibt unter „Gefolgt“, und erneutes Synchronisieren lädt alles neu herunter.
+friends-deletes-s-stored-games-and-cached =
+    { $games ->
+        [one] Löscht die { $games } gespeicherte Partie und das zwischengespeicherte Profil von @{ $name } ({ $stored }) von diesem Gerät. Der Spieler bleibt unter „Gefolgt“, und erneutes Synchronisieren lädt alles neu herunter.
+       *[other] Löscht die { $games } gespeicherten Partien und das zwischengespeicherte Profil von @{ $name } ({ $stored }) von diesem Gerät. Der Spieler bleibt unter „Gefolgt“, und erneutes Synchronisieren lädt alles neu herunter.
+    }
 friends-clear-this-players-synced-data = Synchronisierte Daten dieses Spielers löschen?
 friends-clear-data = Daten löschen
 friends-import-followed-players-from-lichess = Gefolgte Spieler von Lichess importieren

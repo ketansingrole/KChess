@@ -72,6 +72,13 @@ pub(crate) fn facts(detail: &TournamentDetail) -> Vec<String> {
     facts
 }
 
+fn player_count(players: f64) -> String {
+    format!(
+        " · {} · ",
+        text::services::players_count(text::Count::of(players))
+    )
+}
+
 impl TournamentsPage {
     pub(super) fn joined_now(&self, detail: &TournamentDetail, cx: &App) -> bool {
         if let Some(me) = &detail.me {
@@ -218,8 +225,8 @@ impl TournamentsPage {
         let started = summary.status == TournamentStatus::Started;
         let actions = (!finished).then(|| self.head_actions(detail, joined, palette, cx));
         let mut line = facts(detail).join(" · ");
-        line.push_str(&text::tournaments::players(
-            &summary.nb_players.as_f64().unwrap_or_default(),
+        line.push_str(&player_count(
+            summary.nb_players.as_f64().unwrap_or_default(),
         ));
         let tools = self.tools(detail, cx);
         widgets::card(palette)
@@ -882,6 +889,12 @@ mod tests {
             status_line(&detail(json!({ "status": "started" }))),
             "Under way"
         );
+    }
+
+    #[test]
+    fn one_player_is_not_said_as_players() {
+        assert_eq!(super::player_count(1.), " · 1 player · ");
+        assert_eq!(super::player_count(12_034.), " · 12,034 players · ");
     }
 
     #[test]

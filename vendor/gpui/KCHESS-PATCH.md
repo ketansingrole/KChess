@@ -19,14 +19,22 @@ draw **icons with the drawing made for their size** (see below).
   internally are already converted.
 - Positions handed back to the platform are converted the other way: IME caret and candidate
   bounds (`PlatformInputHandler::bounds_for_range`, `invalidate_character_coordinates`) and the
-  point lookups (`character_index_for_point`) in `src/platform.rs`.
+  point lookups (`character_index_for_point`) in `src/platform.rs`, and the client-side frame's
+  corner radii (`Window::set_client_corner_radii`) and the window menu's place
+  (`show_window_menu`) in `src/window.rs`.
+- The client-side frame's inset (`Window::set_client_inset`) is the same number of window points at
+  every zoom: Wayland turns the compositor's sizes into the window's with it, so an inset that
+  followed the zoom would resize the window. `Window::client_inset` answers in zoomed pixels.
 - `bounds_changed` keeps the zoom when the window is resized or moves to another display.
   Like upstream's change of display scale (0.3.15), a change of zoom clears the layout cache,
   whose layouts are in device pixels.
 
-A second, test-only patch makes the test platform's `show_window_menu` and `start_window_move`
+A second, test-only patch makes the test platform's `start_window_move`
 (`src/platform/test/window.rs`) do nothing instead of panicking, so the app's end-to-end tests
-(`apps/gpui/src/e2e`) can click controls drawn over its title bar.
+(`apps/gpui/src/e2e`) can click controls drawn over its title bar. It records
+`show_window_menu`, `start_window_resize` and `set_client_inset` (`TestFrameRequests`, read
+through `Window::frame_requests`), so `apps/gpui/src/gpui_patches.rs` can check them in a zoomed
+window.
 
 A third, test-only patch adds `Window::window_control_at` (`src/window.rs`), which answers as the
 platform's title-bar hit test does, so the end-to-end tests can check that controls drawn over the

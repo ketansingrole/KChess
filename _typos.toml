@@ -64,3 +64,8 @@ fo = "fo"
 abd = "abd"
 positon = "positon"
 anaylze = "anaylze"
+# German the tests expect on screen.
+Feld = "Feld"
+Finde = "Finde"
+ein = "ein"
+ist = "ist"

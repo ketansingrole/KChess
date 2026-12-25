@@ -201,10 +201,11 @@ fn wait_until_the_saved_game_is_resumed(cx: &mut HeadlessAppContext, window: Any
         if cx.update(|cx| {
             crate::shell::view::<LocalPage>(cx).is_some_and(|local| local.read(cx).resumed())
         }) {
-            break;
+            return;
         }
         settle(cx, window);
     }
+    panic!("Over the board did not resume its saved game");
 }
 
 #[test]
@@ -385,12 +386,8 @@ fn content(out: &Path, appearance: Appearance) {
             .expect("the window");
     };
     let click = |cx: &mut HeadlessAppContext, id: gpui_kit::ElementId| {
-        cx.update_window(window, |_, window, cx| {
-            if window.try_find(id.clone()).is_some() {
-                window.click(id.clone(), cx);
-            }
-        })
-        .expect("the window");
+        cx.update_window(window, |_, window, cx| window.click(id, cx))
+            .expect("the window");
     };
     shoot(&mut cx, "home-loading", 1);
     open(&mut cx, Page::Dashboard);

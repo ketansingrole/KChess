@@ -688,9 +688,10 @@ impl PositionExplorer {
                     .gap(space::XS)
                     .child(self.heading(result, cx))
                     .children(total.map(|total| {
-                        div()
-                            .text_color(palette.text_muted)
-                            .child(text::explorer::games(widgets::format_count(total as f64)))
+                        div().text_color(palette.text_muted).child(format!(
+                            "· {}",
+                            text::games_count(text::Count::of(total as f64))
+                        ))
                     })),
             )
             .when(result.saved.kind == PositionLookupKind::Tablebase, |body| {

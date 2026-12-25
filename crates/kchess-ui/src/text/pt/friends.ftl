@@ -30,7 +30,11 @@ friends-ends = { $value }: termina
 friends-a-follow-ended = um seguimento terminou
 friends-stop-following-this-player = Deixar de seguir este jogador?
 friends-remove = Remover
-friends-deletes-s-stored-games-and-cached = Exclui deste aparelho { $games } partidas salvas e o perfil em cache de @{ $name } ({ $stored }). Continua em Seguindo, e sincronizar baixa tudo de novo.
+friends-deletes-s-stored-games-and-cached =
+    { $games ->
+        [one] Exclui deste aparelho { $games } partida salva e o perfil em cache de @{ $name } ({ $stored }). Continua em Seguindo, e sincronizar baixa tudo de novo.
+       *[other] Exclui deste aparelho { $games } partidas salvas e o perfil em cache de @{ $name } ({ $stored }). Continua em Seguindo, e sincronizar baixa tudo de novo.
+    }
 friends-clear-this-players-synced-data = Limpar dados sincronizados deste jogador?
 friends-clear-data = Limpar dados
 friends-import-followed-players-from-lichess = Importar jogadores seguidos do Lichess

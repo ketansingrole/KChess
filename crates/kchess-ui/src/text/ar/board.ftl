@@ -20,6 +20,27 @@ board-best = الأفضل
 board-excellent = ممتازة
 board-good = جيدة
 board-inaccuracy = عدم دقة
+board-inaccuracies-count =
+    { $count ->
+        [one] عدم دقة واحد
+        [two] عدما دقة
+        [few] { $count } حالات عدم دقة
+       *[other] { $count } حالة عدم دقة
+    }
+board-mistakes-count =
+    { $count ->
+        [one] خطأ واحد
+        [two] خطآن
+        [few] { $count } أخطاء
+       *[other] { $count } خطأً
+    }
+board-blunders-count =
+    { $count ->
+        [one] خطأ فادح واحد
+        [two] خطآن فادحان
+        [few] { $count } أخطاء فادحة
+       *[other] { $count } خطأً فادحاً
+    }
 board-mistake = خطأ
 board-blunder = خطأ فادح
 board-could-not-open-the-game = تعذّر فتح المباراة
@@ -58,6 +79,7 @@ board-black-mates-in = الأسود يكش مات في { $moves }
 board-white-mates-in = الأبيض يكش مات في { $moves }
 board-white-is-better = الأبيض أفضل
 board-black-is-better = الأسود أفضل
+board-equal = متعادل
 board-evaluation = التقييم
 board-play-line = لعب الخط { $line }
 board-line-still-calculating = ما زال الخط قيد الحساب
@@ -122,9 +144,9 @@ board-finish-this-puzzle-first = أنهِ هذا اللغز أولاً
 board-hint-hidden = التلميح مخفي
 board-hint-shown = التلميح ظاهر
 board-no-hint-now = لا تلميح الآن
-board-say-next-for-the-next-puzzle = قل «التالي» للغز التالي
-board-say-e-four-hint-or-next = قل «E أربعة» أو «تلميح» أو «التالي»
-board-say-e-four-or-knight-f = قل «E أربعة» أو «حصان F ثلاثة»
+board-say-next-for-the-next-puzzle = قل «next» للغز التالي
+board-say-e-four-hint-or-next = قل «E four» أو «hint» أو «next»
+board-say-e-four-or-knight-f = قل «E four» أو «Knight F three»
 board-corr = مراسلة
 board-analyse-from-here = التحليل من هنا
 board-go-to-start = الذهاب إلى البداية

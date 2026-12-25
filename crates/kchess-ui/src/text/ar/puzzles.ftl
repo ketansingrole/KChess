@@ -90,6 +90,7 @@ puzzles-good-move = نقلة جيدة…
 puzzles-find-the-best-move-for = جد أفضل نقلة لـ{ $color }
 puzzles-rating = التصنيف
 puzzles-themes = السمات
+puzzles-played = اللعب
 puzzles-train = تدريب { $name }
 puzzles-analyse = تحليل
 puzzles-makes-this-puzzle-unrated = يجعل هذا اللغز غير مصنّف
@@ -113,6 +114,7 @@ puzzles-saved-on-this-computer = حُفظ على هذا الحاسوب
 puzzles-not-saved = لم يُحفظ: { $error }
 puzzles-saving = يجري الحفظ…
 puzzles-score = النقاط
+puzzles-kind = النوع
 puzzles-moves-2 = النقلات
 puzzles-accuracy = الدقة
 puzzles-best-combo = أفضل كومبو
@@ -131,13 +133,21 @@ puzzles-most-played = الأكثر لعباً
 puzzles-puzzle-rating-history-from-to = سجل تصنيف الألغاز من { $round } إلى { $round2 }
 puzzles-this-week = هذا الأسبوع
 puzzles-this-month = هذا الشهر
-puzzles-runs = { $runs } جولة
+puzzles-runs =
+    { $count ->
+        [one] جولة واحدة
+        [two] جولتان
+        [few] { $count } جولات
+       *[other] { $count } جولة
+    }
 puzzles-your-results-on-lichess = نتائجك على Lichess
 puzzles-storm-high-scores = أعلى نقاط Storm
 puzzles-storm-best = أفضل Storm
 puzzles-streak-best = أفضل Streak
 puzzles-no-storm-runs-on-lichess-in = لا جولات Storm على Lichess في آخر 30 يوماً
 puzzles-best-score = أفضل نتيجة
+puzzles-day = اليوم
+puzzles-runs-each-day = الجولات
 puzzles-best-combo-2 = أفضل كومبو
 puzzles-no-lichess-account-connected = لا يوجد حساب Lichess متصل
 puzzles-your-lichess-puzzle-rating-storm-and = يظهر هنا تصنيف ألغازك على Lichess وأرقام Storm وStreak بعد ربط حساب.

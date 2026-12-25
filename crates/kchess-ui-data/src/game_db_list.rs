@@ -1,7 +1,7 @@
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use kchess_contracts::types::{GameDbRow, GameDbTheme};
+use kchess_contracts::types::{GameDbRow, GameDbStructure, GameDbTheme};
 use kchess_ui::direction::LogicalEdges as _;
 use kchess_ui::direction::h_flex;
 use kchess_ui::space;
@@ -29,6 +29,16 @@ pub const fn theme_name(theme: GameDbTheme) -> text::Message {
     }
 }
 
+pub const fn structure_name(structure: GameDbStructure) -> text::Message {
+    match structure {
+        GameDbStructure::IsolatedQueenPawn => text::database::ISOLATED_QUEEN_PAWN,
+        GameDbStructure::HangingPawns => text::database::HANGING_PAWNS,
+        GameDbStructure::Carlsbad => text::database::CARLSBAD,
+        GameDbStructure::MaroczyBind => text::database::MAROCZY_BIND,
+        GameDbStructure::Stonewall => text::database::STONEWALL,
+    }
+}
+
 fn column(width: f32) -> Div {
     div().w(px(width)).flex_none().truncate()
 }
@@ -41,14 +51,18 @@ pub fn head(narrow: bool, palette: &Palette) -> Div {
         .text_size(font::CAPTION)
         .font_weight(FontWeight::MEDIUM)
         .text_color(palette.text_muted)
-        .child(div().flex_1().child("WHITE"))
-        .child(div().flex_1().child("BLACK"))
-        .child(column(64.).child("RESULT"))
+        .child(div().flex_1().child(text::SIDE_WHITE.heading()))
+        .child(div().flex_1().child(text::SIDE_BLACK.heading()))
+        .child(column(72.).child(text::history::RESULT.heading()))
         .when(!narrow, |head| {
-            head.child(div().flex_1().child("EVENT"))
-                .child(column(84.).child("DATE"))
+            head.child(div().flex_1().child(text::database::EVENT.heading()))
+                .child(column(84.).child(text::history::DATE.heading()))
                 .child(column(44.).child("ECO"))
-                .child(column(52.).text_align_end().child("MOVES"))
+                .child(
+                    column(60.)
+                        .text_align_end()
+                        .child(text::history::MOVES.heading()),
+                )
         })
         .child(div().w(px(END_SLOT_WIDTH)).flex_none())
 }
@@ -94,7 +108,7 @@ pub fn row(
         .child(player(&game.white, game.white_elo))
         .child(player(&game.black, game.black_elo))
         .child(
-            column(64.)
+            column(72.)
                 .font_weight(FontWeight::MEDIUM)
                 .child(game.result.as_str()),
         )
@@ -118,7 +132,7 @@ pub fn row(
                     .child(game.eco.clone().unwrap_or_default()),
             )
             .child(
-                column(52.)
+                column(60.)
                     .text_align_end()
                     .text_color(muted)
                     .child(game.plies.div_ceil(2).to_string()),

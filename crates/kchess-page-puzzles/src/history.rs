@@ -41,7 +41,7 @@ const FILTERS: [(PuzzleHistoryFilter, kchess_ui::text::Message); 5] = [
     (PuzzleHistoryFilter::Rated, text::puzzles::RATED),
     (PuzzleHistoryFilter::Lichess, text::NAV_LICHESS),
 ];
-const COLUMNS_WIDTH: f32 = 96. + 120. + 130. + 56. + 110. + 120. + 6. * 12. + 24. + 160.;
+const COLUMNS_WIDTH: f32 = 96. + 120. + 130. + 80. + 110. + 120. + 6. * 12. + 24. + 160.;
 const CARD_PADDING: f32 = 40.;
 fn compact(card: Pixels) -> bool {
     let laid_out = card > px(0.);
@@ -520,12 +520,12 @@ impl PuzzleHistory {
                 .text_size(font::CAPTION)
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(muted)
-                .child(div().w(px(96.)).child("RESULT"))
-                .child(div().w(px(120.)).child("MODE"))
-                .child(div().flex_1().child("THEMES"))
-                .child(div().w(px(130.)).child("MOVES"))
-                .child(div().w(px(56.)).child("RATING"))
-                .child(div().w(px(110.)).child("PLAYED"))
+                .child(div().w(px(96.)).child(text::history::RESULT.heading()))
+                .child(div().w(px(120.)).child(text::puzzles::MODE.heading()))
+                .child(div().flex_1().child(text::puzzles::THEMES.heading()))
+                .child(div().w(px(130.)).child(text::puzzles::MOVES_2.heading()))
+                .child(div().w(px(80.)).child(text::puzzles::RATING.heading()))
+                .child(div().w(px(110.)).child(text::puzzles::PLAYED.heading()))
                 .child(div().w(px(120.)))
         });
         let list = rows
@@ -618,7 +618,7 @@ impl PuzzleHistory {
                         })
                         .child(row.moves.unwrap_or_else(|| "—".into())),
                 )
-                .child(div().w(px(56.)).child(rating))
+                .child(div().w(px(80.)).child(rating))
                 .child(div().w(px(110.)).text_color(muted).child(played))
                 .child(actions)
         }

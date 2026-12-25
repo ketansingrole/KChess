@@ -65,8 +65,9 @@ pseudo-locale run of the layout audit.
   updates) go through the catalog. `literal_text`
   (`tooling/xtask/src/gpui_lints/literal_text.rs`, run by `cargo xtask lints`) refuses a string
   literal in those files that reads as words: one with a capital, a space between words, or any
-  word passed straight to a text sink (`child`, `label`, `tooltip`, `heading`…). Data is left
-  alone: ids, icon names, constants' names, PGN, positions, markup, Windows paths, HTTP requests,
+  word passed straight to a text sink (`child`, `label`, `tooltip`, `heading`…), capitals included
+  (a table's heading is `Message::heading()`; only ECO, FEN, FIDE and PGN stay). Data is left
+  alone: ids, icon names, constants' names outside a sink, PGN, positions, markup, Windows paths, HTTP requests,
   GPUI key contexts, PGN header lookups, string comparisons, log lines and console output, panics
   and `expect`, tests, and search keywords (a `keywords` field or method, or a function whose name
   ends in `keywords`). A line that must keep its words says why on the line before

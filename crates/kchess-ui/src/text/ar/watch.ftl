@@ -25,7 +25,13 @@ watch-finished = انتهى
 watch-upcoming = قادم
 watch-starting-soon = يبدأ قريباً
 watch-in-min = بعد { $minutes } د
-watch-in-hours = بعد { $ceil } ساعات
+watch-in-hours =
+    { $count ->
+        [one] بعد ساعة واحدة
+        [two] بعد ساعتين
+        [few] بعد { $count } ساعات
+       *[other] بعد { $count } ساعة
+    }
 watch-searching = يجري البحث…
 watch-loading-broadcasts = يجري تحميل البثوث…
 watch-no-broadcasts-found = لم يُعثر على بثوث

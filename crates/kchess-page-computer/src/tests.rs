@@ -102,6 +102,17 @@ impl Computer {
         self.wait(kchess_ui_board::game::session::SAVE_DELAY + Duration::from_millis(1));
     }
 
+    fn say(&mut self, text: &str) -> String {
+        self.update(|page, window, cx| {
+            let heard = page.voice.control.hear_clearly(text);
+            page.voice_heard(&heard, window, cx)
+        });
+        self.app.cx().run_until_parked();
+        self.read(|page| page.voice.control.feedback.clone())
+            .expect("a phrase is answered")
+            .to_string()
+    }
+
     fn act(&mut self, action: Action) {
         self.on_page(|page, window, cx| page.act(action, window, cx));
     }
@@ -522,28 +533,50 @@ fn moves_can_be_stepped_through(cx: &mut gpui_kit::TestAppContext) {
 #[gpui_kit::test]
 fn commands_said_aloud_take_back_and_resign(cx: &mut gpui_kit::TestAppContext) {
     let mut computer = open(cx);
-    let say = |computer: &mut Computer, text: &str| {
-        computer.update(|page, window, cx| {
-            let heard = page.voice.control.hear_clearly(text);
-            page.voice_heard(&heard, window, cx)
-        });
-        computer.app.cx().run_until_parked();
-    };
     computer.play("e2e4");
-    say(&mut computer, "take back");
+    computer.say("take back");
     assert!(computer.moves().is_empty());
 
     computer.play("d2d4");
-    say(&mut computer, "resign");
+    computer.say("resign");
     assert!(computer.shows("cancel"));
-    say(&mut computer, "cancel");
+    computer.say("cancel");
     assert!(!computer.shows("cancel"));
     assert!(computer.shows("resign"), "cancelling kept the game going");
-    say(&mut computer, "resign");
+    computer.say("resign");
     assert!(computer.shows("cancel"));
-    say(&mut computer, "confirm");
+    computer.say("confirm");
     assert!(!computer.shows("resign"));
     assert!(computer.read(|page| page.game().result().is_some()));
+}
+
+#[gpui_kit::test]
+fn a_command_said_aloud_is_answered_by_what_it_did(cx: &mut gpui_kit::TestAppContext) {
+    let mut computer = open(cx);
+    assert_eq!(computer.say("take back"), "Nothing to take back");
+    assert_eq!(computer.say("resign"), "No moves yet");
+    assert!(!computer.shows("cancel"), "no game to resign");
+    assert_eq!(computer.say("new game"), "Done");
+    assert_eq!(computer.say("switch sides"), "Done");
+    assert!(!computer.shows("cancel"), "no game to lose");
+    assert!(computer.read(|page| page.user_color() == Color::Black));
+    assert_eq!(computer.moves(), ["e4"]);
+    assert_eq!(computer.say("take back"), "Nothing to take back");
+
+    computer.play("e7e5");
+    assert_eq!(
+        computer.say("new game"),
+        "Start a new game? Say “confirm” or “cancel”."
+    );
+    assert!(computer.shows("cancel"));
+    computer.say("cancel");
+    computer.act(Action::Resign);
+    computer.click("ok");
+    let over = "The game is over. Say “new game” to play again.";
+    assert_eq!(computer.say("resign"), over);
+    assert!(!computer.shows("cancel"), "a finished game is not resigned");
+    assert_eq!(computer.say("new game"), "Done");
+    assert!(computer.read(|page| page.game().result().is_none()));
 }
 
 #[gpui_kit::test]
@@ -915,4 +948,13 @@ fn game_options_start_a_variant_from_a_position(cx: &mut gpui_kit::TestAppContex
             .is_none_or(|value| value.is_empty())
     );
     assert!(computer.enabled("start-game"));
+}
+
+#[test]
+fn the_variant_position_field_names_the_variant_in_the_chosen_language() {
+    use kchess_ui::text::{Language, use_language_on_this_thread};
+    use_language_on_this_thread(Some(Language::French));
+    let shown = super::options::variant_placeholder(Some(Variant::KingOfTheHill));
+    use_language_on_this_thread(None);
+    assert_eq!(shown, "Départ Roi de la colline");
 }
