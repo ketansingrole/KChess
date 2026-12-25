@@ -256,6 +256,12 @@ pub(crate) struct Ai {
     pub refreshing: std::sync::Arc<AsyncMutex<u64>>,
     pub renewals: tokio_util::task::TaskTracker,
     renewals_open: std::sync::Mutex<bool>,
+    first_model: std::sync::Mutex<Option<FirstModel>>,
+}
+
+struct FirstModel {
+    email: String,
+    slug: String,
 }
 
 impl Ai {
@@ -282,6 +288,7 @@ impl Ai {
             refreshing: std::sync::Arc::new(AsyncMutex::new(0)),
             renewals: tokio_util::task::TaskTracker::new(),
             renewals_open: std::sync::Mutex::new(true),
+            first_model: std::sync::Mutex::new(None),
         })
     }
 
@@ -297,6 +304,20 @@ impl Ai {
     pub(crate) fn close_renewals(&self) {
         *crate::tasks::lock(&self.renewals_open) = false;
         self.renewals.close();
+    }
+
+    pub(crate) fn remember_first_model(&self, email: String, models: &[Model]) {
+        *crate::tasks::lock(&self.first_model) = models.first().map(|first| FirstModel {
+            email,
+            slug: first.slug.clone(),
+        });
+    }
+
+    pub(crate) fn first_model_of(&self, email: &str) -> Option<String> {
+        crate::tasks::lock(&self.first_model)
+            .as_ref()
+            .filter(|first| first.email == email)
+            .map(|first| first.slug.clone())
     }
 
     pub(crate) fn callback_port(&self) -> u16 {
