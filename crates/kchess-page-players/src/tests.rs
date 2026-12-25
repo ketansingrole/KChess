@@ -611,6 +611,21 @@ fn a_message_that_needs_a_reconnect_says_so(cx: &mut gpui_kit::TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_refused_message_says_why_in_the_dialog(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open_with(cx, false, |script, _| {
+        script.fail::<calls::SendMessage>("You cannot message this player.");
+    });
+    players.show(RIVAL);
+    players.click("players-message");
+    players.drawn(|window, cx| window.input("Hello", cx));
+    players.click("message-send");
+    assert_eq!(
+        players.label("message-error").as_deref(),
+        Some("You cannot message this player.")
+    );
+}
+
+#[gpui_kit::test]
 fn a_note_is_added(cx: &mut gpui_kit::TestAppContext) {
     let mut players = open(cx);
     players.show(RIVAL);
