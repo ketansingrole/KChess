@@ -109,9 +109,6 @@ pub(super) async fn next_background_job(s: &Arc<Shared>) -> Result<Option<Arc<Jo
                         return Ok(None);
                     }
                     state.lookup = Some(lookup);
-                    if state.asked.is_empty() {
-                        continue;
-                    }
                     return Ok(None);
                 }
             };
