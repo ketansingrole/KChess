@@ -211,12 +211,12 @@ pub fn practise_tactic(
 ) -> Result<MistakesAdded> {
     let mut items = read_mistakes(db)?;
     let mut found = Found::default();
-    for (data, color, _) in super::insights::reviewed_games(db, query, now)? {
+    for game in super::insights::reviewed_games(db, query, now)? {
         let room = TACTIC_DRILLS - found.added as usize;
         if room == 0 {
             break;
         }
-        let review = match serde_json::from_str::<StoredReview>(&data) {
+        let review = match serde_json::from_str::<StoredReview>(&game.data) {
             Ok(review) => review,
             Err(cause) => {
                 host.log(
@@ -227,7 +227,7 @@ pub fn practise_tactic(
                 continue;
             }
         };
-        let color = kchess_domain::color::from_name(&color);
+        let color = kchess_domain::color::from_name(&game.color);
         match drills_from(&review, &mut items, color, Some(tactic), room, now) {
             Ok(more) => found += more,
             Err(cause) => host.log(
