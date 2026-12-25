@@ -1,4 +1,3 @@
-use super::Board;
 use super::Page;
 use super::Tab;
 use super::args;
@@ -15,6 +14,7 @@ use kchess_contracts::types::PuzzleProgress;
 use kchess_contracts::types::PuzzleTrainMode;
 use kchess_contracts::types::Reply;
 use kchess_ui_app::fixtures::signed_in;
+use kchess_ui_board::testing::{Opened, RecordingBoard};
 use kchess_ui_nav::page::PageTab as _;
 use kchess_ui_nav::page::PageView as _;
 use serde_json::json;
@@ -152,7 +152,7 @@ fn history_lists_the_attempts_to_try_again(cx: &mut gpui_kit::TestAppContext) {
             ..PuzzleProgress::default()
         });
     });
-    let opened = Board::set(&mut page);
+    let board = page.in_window(|_, cx| RecordingBoard::install(cx));
     assert!(page.shows(("puzzle-retry", 0usize)));
     assert!(page.shows(("puzzle-retry", 1usize)));
     assert!(!page.shows("puzzle-history-refresh"));
@@ -169,7 +169,13 @@ fn history_lists_the_attempts_to_try_again(cx: &mut gpui_kit::TestAppContext) {
     assert!(!page.shows(("puzzle-retry", 1usize)));
 
     page.click(("puzzle-analyse", 0usize));
-    assert_eq!(*opened.borrow(), ["puzzle Hist01 0"]);
+    assert_eq!(
+        *board.opened(),
+        [Opened::Puzzle {
+            id: "Hist01".into(),
+            wrong_moves: 0
+        }]
+    );
     page.click(("puzzle-retry", 0usize));
     assert_eq!(page.tab(), Tab::Train);
     assert_eq!(page.on_board().as_deref(), Some("Hist01"));

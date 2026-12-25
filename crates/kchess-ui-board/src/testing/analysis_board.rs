@@ -2,7 +2,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gpui_kit::{App, Window};
-use kchess_domain::variant::Setup;
+use kchess_domain::variant::{Setup, Variant};
 use shakmaty::Color;
 
 use crate::analysis::{Analysis, AnalysisBoard, Open, Saving, Shown};
@@ -20,7 +20,9 @@ pub enum Opened {
     Position(Option<String>),
     Import(String),
     Played {
+        variant: Variant,
         moves: Vec<String>,
+        ply: Option<usize>,
         review: bool,
     },
     Setup {
@@ -83,7 +85,9 @@ impl From<Open> for Opened {
             Open::Position(fen) => Opened::Position(fen),
             Open::Import(text) => Opened::Import(text),
             Open::Played { game, review } => Opened::Played {
+                variant: game.setup.variant,
                 moves: game.moves,
+                ply: game.ply,
                 review,
             },
             Open::Setup { setup, orientation } => Opened::Setup { setup, orientation },

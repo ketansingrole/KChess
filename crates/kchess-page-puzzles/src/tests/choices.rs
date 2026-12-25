@@ -1,7 +1,7 @@
 use super::args;
 use super::drawn;
 use super::puzzle;
-use super::train::deal;
+use super::train::{deal, practice};
 use super::{Page, Tab, mate_in_one, open};
 use crate::Phase;
 use crate::PuzzlesPage;
@@ -16,12 +16,6 @@ use kchess_contracts::types::PuzzleTrainMode;
 use kchess_contracts::types::Reply;
 use kchess_ui_app::fixtures::signed_in;
 use serde_json::json;
-
-fn practice(cx: &mut gpui_kit::TestAppContext) -> Page {
-    open(cx, Tab::Train, |core| {
-        deal(core, vec![mate_in_one("Puz01"), mate_in_one("Puz02")]);
-    })
-}
 
 #[gpui_kit::test]
 fn a_puzzle_left_unfinished_is_logged_at_quit(cx: &mut gpui_kit::TestAppContext) {
@@ -40,7 +34,6 @@ fn a_puzzle_left_unfinished_is_logged_at_quit(cx: &mut gpui_kit::TestAppContext)
 
 #[gpui_kit::test]
 fn signing_out_forgets_the_account(cx: &mut gpui_kit::TestAppContext) {
-    use kchess_contracts::types::PuzzleTrainMode;
     use kchess_ui_app::prefs::ViewPreference;
     let mut page = practice(cx);
     let kept = |page: &mut Page| {

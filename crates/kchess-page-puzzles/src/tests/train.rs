@@ -110,7 +110,7 @@ pub(super) fn no_database(core: &Script) {
     });
 }
 
-fn practice(cx: &mut gpui_kit::TestAppContext) -> Page {
+pub(super) fn practice(cx: &mut gpui_kit::TestAppContext) -> Page {
     open(cx, Tab::Train, |core| {
         deal(core, vec![mate_in_one("Puz01"), mate_in_one("Puz02")]);
     })

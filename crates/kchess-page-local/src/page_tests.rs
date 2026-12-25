@@ -8,7 +8,6 @@ use kchess_domain::variant::Variant;
 use kchess_ui_nav::link::Link;
 use kchess_ui_nav::page::PageView as _;
 use shakmaty::Color;
-use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -18,8 +17,7 @@ use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use kchess_contracts::calls;
 use kchess_contracts::types::{Library, SessionDocument, SessionKind};
 use kchess_domain::games::local::LocalGame;
-use kchess_ui_board::analysis::{Analysis, AnalysisBoard, Open, Saving, Shown};
-use kchess_ui_board::testing::{PageWindow, Started};
+use kchess_ui_board::testing::{Opened, PageWindow, RecordingBoard, Started};
 
 use super::LocalPage;
 
@@ -27,36 +25,9 @@ const MOVE_BOX: &str = "Enter a chess move in SAN or UCI";
 const FEN_FIELD: &str = "Start from a FEN (optional)";
 const KING_AND_PAWN_ENDGAME: &str = "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1";
 
-#[derive(Clone, Default)]
-struct OpenedOnAnalysis(Rc<RefCell<Vec<String>>>);
-
-impl AnalysisBoard for OpenedOnAnalysis {
-    fn open(&self, open: Open, _: &mut gpui_kit::Window, _: &mut gpui_kit::App) {
-        let opened = match open {
-            Open::Played { game, review } => format!(
-                "{:?} {} at {:?}{}",
-                game.setup.variant,
-                game.moves.join(" "),
-                game.ply,
-                if review { ", reviewed" } else { "" }
-            ),
-            _ => "something else".to_string(),
-        };
-        self.0.borrow_mut().push(opened);
-    }
-
-    fn shown(&self, _: &mut gpui_kit::Window, _: &mut gpui_kit::App) -> Option<Shown> {
-        None
-    }
-
-    fn save_study(&self, _: &mut gpui_kit::Window, _: &mut gpui_kit::App) -> Option<Saving> {
-        None
-    }
-}
-
 struct Local {
     driver: PageWindow<LocalPage>,
-    opened_on_analysis: OpenedOnAnalysis,
+    board: RecordingBoard,
 }
 
 impl Local {
@@ -203,20 +174,15 @@ fn open_sized(
         .answer::<calls::RemoveArchivedGame>(())
         .answer::<calls::PlayedGames>(Vec::new());
     script(&core);
-    let opened_on_analysis = OpenedOnAnalysis::default();
-    let analysis = opened_on_analysis.clone();
-    app.with_window(|_, cx| {
+    let board = app.with_window(|_, cx| {
         kchess_ui_app::played::init(&Library::default(), cx);
-        cx.set_global(Analysis(Rc::new(analysis)));
+        RecordingBoard::install(cx)
     });
     app.cx().run_until_parked();
     let mut driver = PageWindow::open(app, core, size, LocalPage::new);
     driver.show();
     driver.settle();
-    Local {
-        driver,
-        opened_on_analysis,
-    }
+    Local { driver, board }
 }
 
 fn open(cx: &mut gpui_kit::TestAppContext) -> Local {
@@ -308,8 +274,13 @@ fn the_game_is_copied_and_analysed(cx: &mut gpui_kit::TestAppContext) {
     page.click(("move", 0usize));
     page.click("local-analyse");
     assert_eq!(
-        page.opened_on_analysis.0.borrow().clone(),
-        ["Standard e2e4 e7e5 at Some(1)"]
+        *page.board.opened(),
+        [Opened::Played {
+            variant: Variant::Standard,
+            moves: vec!["e2e4".into(), "e7e5".into()],
+            ply: Some(1),
+            review: false,
+        }]
     );
 }
 

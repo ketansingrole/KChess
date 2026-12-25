@@ -45,6 +45,10 @@ pub fn init(cx: &mut App) {
     cx.set_global(PuzzleDbHandle(db));
 }
 
+pub fn ready(cx: &App) -> bool {
+    cx.global::<PuzzleDbHandle>().0.read(cx).installed(cx)
+}
+
 fn follow_jobs(cx: &mut Context<PuzzleDb>) -> Option<Subscription> {
     let jobs = kchess_ui_app::jobs::jobs(cx)?;
     Some(cx.observe(&jobs, |db, jobs, cx| {

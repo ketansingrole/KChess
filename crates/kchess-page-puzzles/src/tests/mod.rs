@@ -3,13 +3,6 @@ use super::PuzzleStatus;
 use super::panel::coach_allowed;
 use crate::widgets;
 use crate::widgets::format_bytes;
-use kchess_ui_board::analysis::Analysis;
-use kchess_ui_board::analysis::AnalysisBoard;
-use kchess_ui_board::analysis::Open;
-use kchess_ui_board::analysis::Saving;
-use kchess_ui_board::analysis::Shown;
-use std::cell::RefCell;
-use std::rc::Rc;
 mod choices;
 mod rush;
 mod sets;
@@ -130,39 +123,6 @@ fn the_sessions_whole_floats_reach_the_core_as_integers() {
             .expect("a ladder");
     assert_eq!((ladder.from, ladder.to, ladder.count), (600, 1800, 30));
     assert!(as_contract::<LocalLadderQuery>(&serde_json::json!({ "from": "x" })).is_err());
-}
-
-#[derive(Clone, Default)]
-pub(super) struct Board(Rc<RefCell<Vec<String>>>);
-
-impl Board {
-    pub(super) fn set(page: &mut Page) -> Rc<RefCell<Vec<String>>> {
-        let board = Board::default();
-        let opened = board.0.clone();
-        page.in_window(move |_, cx| cx.set_global(Analysis(Rc::new(board))));
-        opened
-    }
-}
-
-impl AnalysisBoard for Board {
-    fn open(&self, open: Open, _: &mut gpui_kit::Window, _: &mut gpui_kit::App) {
-        let opened = match open {
-            Open::Puzzle {
-                puzzle,
-                wrong_moves,
-            } => format!("puzzle {} {}", puzzle.id, wrong_moves.len()),
-            _ => "something else".to_string(),
-        };
-        self.0.borrow_mut().push(opened);
-    }
-
-    fn shown(&self, _: &mut gpui_kit::Window, _: &mut gpui_kit::App) -> Option<Shown> {
-        None
-    }
-
-    fn save_study(&self, _: &mut gpui_kit::Window, _: &mut gpui_kit::App) -> Option<Saving> {
-        None
-    }
 }
 
 #[test]
