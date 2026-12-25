@@ -456,7 +456,7 @@ impl LocalPage {
 
     pub(super) fn render_clock_face(&mut self, color: Color, cx: &mut Context<Self>) -> AnyElement {
         let palette = *cx.global::<Palette>();
-        let text = clock_face(self.game().remaining(color, self.now()));
+        let text = format_clock(self.game().remaining(color, self.now()));
         widgets::clock(color, text.into(), self.faces_active[face(color)], &palette)
             .into_any_element()
     }

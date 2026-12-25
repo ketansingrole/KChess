@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use kchess_testkit::Request;
+use kchess_testkit::{Request, ndjson as ndjson_lines};
 use serde_json::{Value, json};
 
 mod account;
@@ -414,11 +414,7 @@ fn pgn(out: &mut TcpStream, body: &str) -> std::io::Result<()> {
 }
 
 fn ndjson(out: &mut TcpStream) -> std::io::Result<()> {
-    kchess_testkit::ndjson(out, &[])
-}
-
-fn ndjson_lines(out: &mut TcpStream, lines: &[Value]) -> std::io::Result<()> {
-    kchess_testkit::ndjson(out, lines)
+    ndjson_lines(out, &[])
 }
 
 fn stream(

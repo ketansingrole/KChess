@@ -591,8 +591,8 @@ impl LocalPage {
                 self.low_time.warn(color, remaining, initial, cx);
             }
         }
-        let shown =
-            [Color::White, Color::Black].map(|color| clock_face(self.game().remaining(color, now)));
+        let shown = [Color::White, Color::Black]
+            .map(|color| format_clock(self.game().remaining(color, now)));
         let changed = self.game_faces.each_changed(shown);
         for (face, changed) in self.faces.iter().zip(changed) {
             if changed {
@@ -901,10 +901,6 @@ fn board_actions(game: &LocalGame) -> Vec<Action> {
 
 fn face(color: Color) -> usize {
     usize::from(color == Color::Black)
-}
-
-fn clock_face(millis: f64) -> String {
-    format_clock(millis)
 }
 
 impl kchess_ui_nav::page::PageAction for Action {

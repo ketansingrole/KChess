@@ -103,12 +103,8 @@ fn total(usage: &UsageReport, field: fn(&UsageCell) -> i64) -> f64 {
         .sum()
 }
 
-fn muted(text: String, palette: &Palette) -> Div {
-    widgets::caption(text, palette)
-}
-
 fn head(text: &'static str, palette: &Palette) -> AnyElement {
-    muted(text.into(), palette).into_any_element()
+    widgets::caption(text, palette).into_any_element()
 }
 
 fn number_cell(child: AnyElement) -> Div {
@@ -156,13 +152,13 @@ fn usage_table(rows: Vec<DataRow>, palette: &Palette) -> Div {
                                     .map(|badge| widgets::badge(badge, Look::NeutralSoft, palette)),
                             ),
                     )
-                    .children(row.detail.map(|detail| muted(detail.into(), palette)))
+                    .children(row.detail.map(|detail| widgets::caption(detail, palette)))
                     .into_any_element(),
                 [
                     v_flex()
                         .items_end()
                         .child(format_bytes(row.stored))
-                        .child(muted(
+                        .child(widgets::caption(
                             text::games_count(text::Count::of(row.games)),
                             palette,
                         ))
@@ -446,7 +442,7 @@ impl SettingsPage {
                                     .id("storage-downloaded")
                                     .test_support()
                                     .aria_label(downloads.clone())
-                                    .child(muted(downloads, palette)),
+                                    .child(widgets::caption(downloads, palette)),
                             ),
                     )
                     .child(

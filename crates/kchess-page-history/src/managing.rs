@@ -20,7 +20,7 @@ impl HistoryPage {
             window.push_notice(text::history::CLOCK_SUMMARY_COPIED, cx);
             return;
         }
-        let Some(pgn) = pgn(game) else {
+        let Some(pgn) = played_game_pgn(game) else {
             self.message = Some(text::history::EXPORT_FAILED.into());
             cx.notify();
             return;
@@ -57,7 +57,7 @@ impl HistoryPage {
             crate::dates::today_iso()
         );
         let composing = cx.background_spawn(async move {
-            let pgns: Vec<String> = games.iter().filter_map(pgn).collect();
+            let pgns: Vec<String> = games.iter().filter_map(played_game_pgn).collect();
             (pgns.len(), pgns.join("\n\n"))
         });
         let chosen = crate::export::choose_new_path(&name, cx);

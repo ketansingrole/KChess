@@ -37,7 +37,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use kchess_contracts::Level;
 use kchess_contracts::types::{ChapterInput, Study, StudyCommandFields, StudyCommandResult};
-use kchess_domain::records::studies::StudySummary;
+use kchess_domain::records::studies::{StudySummary, summarize_study};
 use kchess_ui::direction::h_flex;
 use kchess_ui::notice::Notice;
 use shakmaty::Color;
@@ -76,10 +76,6 @@ struct Kept {
     name: String,
     summary: Option<StudySummary>,
     search_text: String,
-}
-
-fn summary(pgn: &str) -> Option<StudySummary> {
-    kchess_domain::records::studies::summarize_study(pgn)
 }
 
 fn search_text(name: &str, summary: Option<&StudySummary>) -> String {
@@ -332,7 +328,7 @@ impl StudiesPage {
         if !current {
             #[cfg(any(test, feature = "test-support"))]
             self.summaries_made.set(self.summaries_made.get() + 1);
-            let made = summary(&study.pgn);
+            let made = summarize_study(&study.pgn);
             let text = search_text(&study.name, made.as_ref());
             summaries.insert(
                 study.id.clone(),

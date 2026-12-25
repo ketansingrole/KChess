@@ -120,14 +120,6 @@ impl RowMark {
     }
 }
 
-pub(super) fn info(
-    title: impl Into<SharedString>,
-    hint: Option<SharedString>,
-    palette: &Palette,
-) -> Div {
-    widgets::setting_info(title, hint, palette)
-}
-
 pub(super) struct Rows {
     pub(super) narrow: bool,
     pub(super) reveal: Option<RowMark>,
@@ -162,7 +154,7 @@ impl Rows {
         let title = title.into();
         self.row_with(
             &title.clone(),
-            info(title, hint, palette),
+            widgets::setting_info(title, hint, palette),
             control,
             reset,
             palette,
@@ -221,7 +213,8 @@ impl Rows {
             defaults::Reset::toggle(toggle, settings),
         );
         let row = widgets::resettable_row(
-            info(toggle.title, toggle.hint.map(SharedString::from), palette).min_w_0(),
+            widgets::setting_info(toggle.title, toggle.hint.map(SharedString::from), palette)
+                .min_w_0(),
             control,
             reset,
         )
@@ -244,7 +237,10 @@ impl Rows {
             .child(
                 h_flex()
                     .gap(space::S)
-                    .child(info(title, hint.map(SharedString::from), palette).flex_1())
+                    .child(
+                        widgets::setting_info(title, hint.map(SharedString::from), palette)
+                            .flex_1(),
+                    )
                     .child(widgets::setting_reset(reset)),
             )
             .child(control)

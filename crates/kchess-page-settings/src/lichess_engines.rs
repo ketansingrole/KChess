@@ -8,7 +8,7 @@ use kchess_ui::space;
 use kchess_ui::text;
 use kchess_ui::theme::font;
 
-use super::{SettingsPage, info};
+use super::SettingsPage;
 use crate::name_dialog::NameDialog;
 use crate::theme::Palette;
 use crate::widgets;
@@ -185,7 +185,11 @@ impl SettingsPage {
                     .justify_between()
                     .gap(space::M)
                     .flex_wrap()
-                    .child(info(text::settings::LICHESS_ENGINES, status, palette))
+                    .child(widgets::setting_info(
+                        text::settings::LICHESS_ENGINES,
+                        status,
+                        palette,
+                    ))
                     .child(h_flex().gap(space::S).flex_wrap().children(registers)),
             )
             .children(reconnect.iter().map(|account| {

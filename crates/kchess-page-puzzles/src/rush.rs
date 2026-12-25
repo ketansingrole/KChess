@@ -364,10 +364,6 @@ impl PuzzleRush {
         cx.notify();
     }
 
-    fn clock_text(ms: f64) -> String {
-        format_run_clock(ms)
-    }
-
     fn render_choice(
         &self,
         key: RushChoice,
@@ -501,7 +497,7 @@ impl PuzzleRush {
             .justify_between()
             .items_end()
             .children(left.map(|left| {
-                crate::widgets::timer(Self::clock_text(left), px(32.)).text_color(if low {
+                crate::widgets::timer(format_run_clock(left), px(32.)).text_color(if low {
                     palette.error
                 } else {
                     palette.highlighted
@@ -661,7 +657,7 @@ impl PuzzleRush {
                     ))
                     .child(result_figure(
                         text::puzzles::TIME.as_str(),
-                        Self::clock_text(run.elapsed()),
+                        format_run_clock(run.elapsed()),
                         palette,
                     )),
             )

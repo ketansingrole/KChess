@@ -31,6 +31,7 @@ use gpui_kit::*;
 use kchess_contracts::calls;
 use kchess_contracts::check::Username;
 use kchess_contracts::types::{HistoryKind, LichessGame, PlayedGame, Reply};
+use kchess_domain::pgn::played_game_pgn;
 use kchess_domain::variant::Variant;
 use kchess_ui::direction::h_flex;
 use kchess_ui::notice::Notice;
@@ -238,10 +239,6 @@ fn details(game: &PlayedGame) -> String {
     }
 }
 
-fn pgn(game: &PlayedGame) -> Option<String> {
-    kchess_domain::pgn::played_game_pgn(game)
-}
-
 enum Redo {
     Played(Box<PlayedGame>),
     Lichess(Box<LichessGame>),
@@ -258,7 +255,9 @@ pub enum Action {
 }
 
 fn analyse(game: &PlayedGame, window: &mut Window, cx: &mut App) {
-    let Some(pgn) = pgn(game) else { return };
+    let Some(pgn) = played_game_pgn(game) else {
+        return;
+    };
     kchess_ui_board::analysis::open(
         kchess_ui_board::analysis::Open::Pgn {
             pgn,
