@@ -155,11 +155,12 @@ pub(crate) fn style(
         }
     }
     let mut traits: Vec<GameDbTrait> = Theme::ALL
-        .into_iter()
+        .iter()
+        .copied()
         .filter_map(|theme| {
             let record = own.themed.get(&theme)?.clone();
             Some(GameDbTrait {
-                theme: theme.into(),
+                theme,
                 record,
                 usual_share: others.share(theme),
                 over_usual: own.over_own_average(theme) - others.over_own_average(theme),
