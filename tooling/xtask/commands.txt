@@ -1,0 +1,138 @@
+cargo xtask <command>
+
+  app [--profile <dir>] [--watch] [--stop] [-- <app arguments>]
+                        Build and start the app in the background on a scratch profile
+                        (.data/gpui-profile) with a native Stockfish; print its pid. --watch stays
+                        in the foreground and rebuilds and restarts it on every save, back on the
+                        same page
+  bench --build <label>=<binary>… [--runs 5] [--seconds 30] [--scenarios a,b] [--out <file>]
+                        The app's frame benchmarks for builds made with `cargo build --release -p
+                        kchess-gpui --features bench`, alternating run by run on fresh profiles;
+                        prints each scenario's medians
+  bench --build <new>=<binary> --build <base>=<binary> … --fail-above <ratio>
+                        Also fail when a scenario's frames cost over <ratio> times as much on the
+                        first build as on the last, or a scenario drew no frames
+  bench --build <label>=<binary> --budgets
+                        Also fail when the first build launches, answers a move or opens a page over
+                        its budget: the window in 500 ms, ready in 2 s, a move drawn in 50 ms, a
+                        page in 100 ms (docs/adr/0216-performance-budgets-and-the-real-window.md).
+                        Any run of `window-resize` fails when the window's content falls under the
+                        smallest its interface size allows
+  check [--without-app-tests]
+                        Everything a push to main must pass: format, lints, notices, release
+                        metadata and the Rust tests (under the coverage gate when cargo-llvm-cov is
+                        installed)
+  ui-tests              The tests of the app's UI crates, which `check --without-app-tests` leaves
+                        out, under their own coverage gate when cargo-llvm-cov is installed (CI's
+                        gpui job on Linux)
+  check-fast            Format, lints and the tests of the packages changed since main
+  check-fast --slow [--repeat <n>]
+                        The same, its tests run as on a CI runner (a few slow cores,
+                        KCHESS_CORES=2), then the tests changed since main <n> times over (10)
+  hack                  Write what a dependency change leaves `check` refusing: the workspace hack
+                        and the lock (cargo-hakari), Dependabot's hold list and the fuzz targets'
+                        lock; then check them (CI runs it on Dependabot's crate updates)
+  scope <base>          Print code= (more than documents changed), build= (a file the workspace is
+                        built or linted from changed, or a workflow), packaging= (a file packages
+                        are made from changed), rust-caches= (what main's Rust caches are restored
+                        by changed) and macos= (a file only macOS builds changed) for the commits
+                        since <base> (CI's changes job)
+  queue-tested <tree>   Print tested=true when a merge queue run of CI passed the app's and the
+                        headless tests on every platform for the git tree <tree>, else tested=false
+                        (CI's changes job, on a push to main)
+  ci-times [--days <n>] How long CI took over the last n days (7), job by job, the tests that failed
+                        on main or on more than one branch, those that failed and then passed on the
+                        same commit, and why each green run took more than one attempt, as Markdown
+                        (the weekly CI times workflow)
+  runner-retry <run-id> <attempt>
+                        Try a failed CI, App Store publish or scheduled run again when its only
+                        failures are jobs GitHub found no runner for: run them again, or queue a
+                        merge queue batch's pull requests again (the Runner retry workflow)
+  scheduled-report <name> <run-id> [--greens <n>]
+                        Keep the issue “Scheduled run failing: <name>” for a scheduled run: open
+                        it or add to it when a job of the run did not pass, naming each job's failed
+                        tests or step, and close it once <n> scheduled runs (1) passed in a row; a
+                        run that Runner retry will run again writes nothing (the scheduled-report
+                        action)
+  keep-queued           Keep the owner's pull requests in the merge queue: merge main into each that
+                        conflicts with it when only the comment baseline and the ADR index conflict
+                        (else ask for a person once, labelled `needs-merge`), and queue again once
+                        one dequeued for checks not shown to be its own while its CI is green (the
+                        Keep queued workflow)
+  sweep [--dry-run]     Delete what the build folder keeps of builds no current one uses, and on
+                        macOS the object files no program uses (`check`, `check-fast` and `app` do
+                        it first), then the build folders of other worktrees nobody is building in:
+                        merged into main and idle 2 h, idle 3 days, or any while under 50 GB is
+                        free; refuses below 15 GB free; --dry-run says how much would go.
+                        CARGO_TARGET_DIR picks the build
+  pre-push              The Git pre-push hook (.githooks/pre-push): `check` before a push to main
+  install-hooks         Point Git at .githooks
+  release-version       Set the next YEAR.MONTH.COUNTER release in Cargo.toml (fetches tags)
+  release-verify [--github-output]
+                        Check the release version (and, on a tag build, the tag), and that CI ran
+                        and passed every job for HEAD; --github-output gives packaging the verified
+                        CI run's artifacts
+  attach-draft-release <dir>
+                        Attach a tag build's packages to its draft release (CI)
+  update-key <secret file>
+                        Make the release key: the secret to <secret file>, the public half to
+                        apps/gpui/update-key.pub
+  sums <dir>            Write <dir>/SHA256SUMS.txt for every other file in <dir> (release CI)
+  testflight-has <groups.json> <group>
+                        Print the group if asc's answer has the build in it already (App Store CI)
+  app-store-review <versions.json> <submissions.json>
+                        Print the version App Review already has, from asc's answers (App Store CI)
+  store-notes <in> <out>
+                        Write release notes <in> as the plain text App Store Connect takes (App
+                        Store CI)
+  sign-sums <file>      Sign a release's SHA256SUMS.txt into SHA256SUMS.txt.sig beside it with
+                        KCHESS_UPDATE_SIGNING_KEY (CI)
+  download-release-snap Fetch and verify the published release's Snap (CI)
+  electron-step [dir]   Check the frozen stepping-stone release's installers and write the
+                        latest*.yml that send Electron installs to them (release CI)
+  notices               Check THIRD_PARTY_NOTICES.md names every shipped dependency
+  calls-corpus          Record the tests' core calls and keep a sample of each method's JSON
+                        (kchess-contracts/tests/calls_corpus.json)
+  comment-baseline      Write again the comment lines each Rust file may hold
+                        (tooling/xtask/comment-baseline.txt), after removing comments
+  privacy-policy        Write again the privacy policy's list of the addresses KChess connects to,
+                        from the core's sources (apps/gpui/help/privacy-hosts.md and
+                        site/privacy.html)
+  wire-schema           Write again the JSON Schema of what crosses the core service's socket
+                        (kchess-contracts/wire_schema.json)
+  app-icon              Draw the app icon in every size and format the app needs
+  lints                 Find the GPUI mistakes that compile and fail at run time
+  icons [--check]       Write the icons the app names (or check they match)
+  licenses <file>       Write the license texts of every crate compiled into the app
+  voice-runtime [profile]
+                        Stage the speech helper with libvosk (target/voice-runtime)
+  fairy-stockfish       Build the pinned Fairy-Stockfish, the variant engine
+                        (target/fairy-stockfish/bin); print its path
+  engines [--github-env] <stockfish folder>
+                        Fetch Stockfish into the folder and build Fairy-Stockfish, unless both are
+                        there; print KCHESS_ENGINE_PATH and KCHESS_VARIANT_ENGINE_PATH, or add them
+                        to $GITHUB_ENV (CI)
+  package [--skip-build|--build-only] [--snap|--mas]
+                        Package the app for this machine (apps/gpui/dist): .dmg and .zip, the NSIS
+                        installer, or the AppImage and .deb; --snap adds the Snap, --mas the Mac App
+                        Store's .pkg (apps/gpui/dist/mas); --build-only only compiles what packaging
+                        ships (CI's package cache)
+  package-binaries <export|restore> <archive>
+                        Pass the already built release executables from CI to the packager
+  deltas [dir]          Write the update patches to this release's packages in [dir]
+                        (apps/gpui/dist) from the latest published releases (release CI)
+  deltas --from <old package> <new package> [--stage <out>]
+                        Write the one patch between two packages, beside the new one; --stage then
+                        stages a Windows patch over the old installer's files as --apply does (the
+                        Windows upgrade test)
+  deltas --apply <patch> <installed folder> <out>
+                        Stage a Windows patch with the updater's own code: <out>/files and the
+                        installer beside them
+  deltas --previous-windows-release <version>
+                        Print the newest published tag with a Windows installer older than <version>
+  pins --check [--report <file>]
+                        Fail when a pinned download (tooling/xtask/src/pinned.rs) has a newer
+                        release than its pin, naming both; the weekly Pins workflow runs it
+  source-check          Fail when a third-party download (crates/kchess-upstream/src/sources.rs) no
+                        longer serves what KChess reads, naming the source and its owner; the weekly
+                        Sources workflow runs it
