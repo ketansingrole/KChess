@@ -913,6 +913,62 @@ fn the_engine_follows_a_broadcast_board(cx: &mut gpui_kit::TestAppContext) {
     assert!(page.script.count::<calls::StartAnalysis>() > asked);
 }
 
+fn exploring_a_line(cx: &mut gpui_kit::TestAppContext) -> Watch {
+    let mut page = broadcasts_with(cx, |script| {
+        script.on::<calls::BroadcastRound>(|call| {
+            Ok(from(json!({ "tourId": TOUR, "roundId": call.id.as_str() })))
+        });
+    });
+    open_tour(&mut page);
+    page.on_page(|_, _, cx| {
+        crate::prefs::set(cx, crate::ViewPreference::BroadcastEngine(Some(true)));
+        crate::prefs::set(
+            cx,
+            crate::ViewPreference::BroadcastEngineInfinite(Some(true)),
+        );
+        crate::prefs::set(
+            cx,
+            crate::ViewPreference::BroadcastGridEvaluations(Some(false)),
+        );
+    });
+    page.click(("broadcast-cell", 0usize));
+    let request = last_analysis(&page);
+    page.emit(analysis(&request, 18., &["g1f3", "b8c6"], None));
+    page.click(("pv-eval", 0usize));
+    assert!(page.shows("broadcast-return"));
+    page
+}
+
+#[gpui_kit::test]
+fn a_game_opened_by_a_link_leaves_the_line_explored_in_another(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = exploring_a_line(cx);
+    page.on_page(|page, window, cx| {
+        page.open_broadcast(
+            crate::game::BroadcastLink::Round {
+                round: "round002".into(),
+                game: "game0002".into(),
+            },
+            window,
+            cx,
+        )
+    });
+    page.emit(round_update(FEED_SESSION, "round002", boards(), None));
+    assert_eq!(
+        page.read(|page| page.broadcasts.history()),
+        ["d2d4", "d7d5", "c2c4"]
+    );
+    assert!(!page.shows("broadcast-return"));
+}
+
+#[gpui_kit::test]
+fn a_reconnection_keeps_the_line_explored(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = exploring_a_line(cx);
+    let explored = page.read(|page| page.broadcasts.history());
+    page.reconnect();
+    page.emit(round_update(FEED_SESSION, "round002", boards(), None));
+    assert_eq!(page.read(|page| page.broadcasts.history()), explored);
+}
+
 #[gpui_kit::test]
 fn the_engines_settings_change_its_search(cx: &mut gpui_kit::TestAppContext) {
     let mut page = broadcasts(cx);
