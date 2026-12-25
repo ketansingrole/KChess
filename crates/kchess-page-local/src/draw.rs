@@ -147,8 +147,8 @@ impl LocalPage {
             crate::voice::moves::BoardBar {
                 id: "local-voice",
                 hint: text::local::EITHER_PLAYER_CAN_SAY_E_FOUR.as_str(),
-                active: self.voice_taking(),
-                listening: self.voice_taking(),
+                active: self.interactive(),
+                listening: self.interactive(),
                 grammar: kchess_domain::voice::grammar(kchess_domain::voice::Grammar::Move)
                     .to_vec(),
             },

@@ -7,7 +7,7 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-# What the app's end-to-end tests read: the turned faces' pictures and whether the saved game was read.
+# What the app's end-to-end tests read: whether the saved game was read.
 test-support = ["kchess-ui-board/test-support"]
 
 [dependencies]
@@ -16,8 +16,6 @@ kchess-ui-board.workspace = true
 kchess-contracts.workspace = true
 kchess-domain.workspace = true
 kchess-games.workspace = true
-# The switch that selects the legacy local path (`kchess_host::env::var_os`).
-kchess-host.workspace = true
 kchess-ui-nav.workspace = true
 kchess-ui.workspace = true
 # Pinned with the app's (apps/gpui/Cargo.toml).
