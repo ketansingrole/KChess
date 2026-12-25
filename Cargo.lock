@@ -4893,6 +4893,7 @@ dependencies = [
  "kchess-contracts",
  "kchess-core-base",
  "kchess-core-store",
+ "kchess-core-testkit",
  "kchess-domain",
  "kchess-hack",
  "kchess-host",
