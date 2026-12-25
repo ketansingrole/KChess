@@ -1,4 +1,4 @@
-use super::move_rows::{Of, Piece, Row, Rows, Step};
+use super::move_rows::{Block, Blocks, Of, Piece, Row, Rows, Step, is_small};
 use super::moves_in_view::MovesInView;
 use super::*;
 use kchess_ui::direction::LogicalEdges as _;
@@ -396,14 +396,20 @@ impl TreeView<'_> {
         window: &mut Window,
         cx: &mut App,
     ) -> impl IntoElement + use<> {
-        let rows = Rows::of(root);
-        let shown = rows
-            .row_of(self.current, Of::Move)
-            .filter(|_| self.reveal.get());
-        let focused = self.focused_row(&rows);
-        let (heights, in_view) = self
-            .in_view
-            .place(&rows, shown, window, |row, width, window| {
+        let sheet = widgets::sheet_text(div().id("analysis-sheet").test_support().w_full());
+        if is_small(root, self.in_view.drawn_whole_up_to.get()) {
+            let rows = Rows::of(root, Blocks::Whole);
+            return sheet.children((0..rows.len()).map(|row| self.row(&rows, row, cx)));
+        }
+        let rows = Rows::of(root, Blocks::InPieces);
+        let shown = rows.row_of(self.current, Of::Move);
+        let current = shown.map(|row| (row, self.current));
+        let heights = self.in_view.heights(
+            &rows,
+            current,
+            self.figurine.is_some(),
+            window,
+            |row, width, window| {
                 let row = self.row(&rows, row, cx);
                 let room = size(AvailableSpace::Definite(width), AvailableSpace::MinContent);
                 widgets::sheet_text(div())
@@ -412,22 +418,26 @@ impl TreeView<'_> {
                     .into_any_element()
                     .layout_as_root(room, window, cx)
                     .height
-            });
-        let beside = |row: usize| row.saturating_sub(1)..rows.len().min(row + 2);
-        let kept: Vec<usize> = focused
+            },
+        );
+        let sheet = sheet.relative();
+        let Some(heights) = heights else {
+            return sheet
+                .child(self.in_view.sheet_probe(self.page.clone(), Vec::new()))
+                .children((0..rows.len()).map(|row| self.row(&rows, row, cx)));
+        };
+        let focused = self
+            .focused_row(&rows)
             .into_iter()
-            .flat_map(beside)
-            .filter(|row| !in_view.contains(row))
-            .collect();
-        let (before, after): (Vec<usize>, Vec<usize>) =
-            kept.into_iter().partition(|row| *row < in_view.start);
+            .flat_map(|row| row.saturating_sub(1)..rows.len().min(row + 2));
+        let beside = focused.chain(shown.filter(|_| self.reveal.get()));
         let mut drawn: Vec<AnyElement> = Vec::new();
         let mut left_out = Vec::new();
         let (mut next, mut y) = (0, Pixels::ZERO);
-        for row in before
+        for row in self
+            .in_view
+            .drawn(&heights, beside, window)
             .into_iter()
-            .chain(in_view)
-            .chain(after)
             .chain([rows.len()])
         {
             let gap = heights[next..row].iter().copied().sum::<Pixels>();
@@ -436,29 +446,30 @@ impl TreeView<'_> {
                 drawn.push(div().h(gap).into_any_element());
             }
             if let Some(height) = heights.get(row) {
-                drawn.push(self.probed_row(&rows, row, cx));
+                let block = rows.block(row, current);
+                drawn.push(self.probed_row(&rows, row, block, cx));
                 y += gap + *height;
             }
             next = row + 1;
         }
-        widgets::sheet_text(
-            div()
-                .id("analysis-sheet")
-                .test_support()
-                .relative()
-                .w_full(),
-        )
-        .child(self.in_view.sheet_probe(self.page.clone(), left_out))
-        .children(drawn)
+        sheet
+            .child(self.in_view.sheet_probe(self.page.clone(), left_out))
+            .children(drawn)
     }
 
-    fn probed_row(&self, rows: &Rows<'_>, row: usize, cx: &App) -> AnyElement {
+    fn probed_row(
+        &self,
+        rows: &Rows<'_>,
+        row: usize,
+        block: Option<Block>,
+        cx: &App,
+    ) -> AnyElement {
         let drawn = self.row(rows, row, cx);
-        match self.in_view.row_probe(self.page.clone(), rows, row) {
-            Some(probe) => div()
+        match block {
+            Some(block) => div()
                 .relative()
                 .w_full()
-                .child(probe)
+                .child(self.in_view.block_probe(self.page.clone(), block))
                 .child(drawn)
                 .into_any_element(),
             None => drawn,

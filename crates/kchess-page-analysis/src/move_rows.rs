@@ -1,9 +1,23 @@
+use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::ops::Range;
 
 use super::*;
 
 const PIECE_WEIGHT: usize = 120;
 const COMMENT_LETTERS_PER_MOVE: usize = 32;
+pub(super) const SMALL_TREE: usize = 200;
+
+pub(super) fn is_small(root: &TreeNode, most: usize) -> bool {
+    let (mut weight, mut waiting) = (0, vec![root]);
+    while let Some(node) = waiting.pop() {
+        weight += node.children.len() + letters(node) / COMMENT_LETTERS_PER_MOVE;
+        if weight > most {
+            return false;
+        }
+        waiting.extend(&node.children);
+    }
+    true
+}
 
 #[derive(Clone, Copy)]
 pub(super) enum Step<'a> {
@@ -24,6 +38,20 @@ impl Step<'_> {
             Step::Open | Step::Close => 0,
             Step::Move { .. } => 1,
             Step::Comment(node) => letters(node) / COMMENT_LETTERS_PER_MOVE,
+        }
+    }
+
+    fn write_into(self, content: &mut DefaultHasher) {
+        std::mem::discriminant(&self).hash(content);
+        match self {
+            Step::Open | Step::Close => {}
+            Step::Move {
+                node,
+                ply,
+                numbered,
+                ..
+            } => (&node.san, &node.nags, ply, numbered).hash(content),
+            Step::Comment(node) => node.comments.hash(content),
         }
     }
 }
@@ -99,41 +127,58 @@ impl PathTrail {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Debug)]
 pub(super) struct Cut {
     pub(super) alternative: usize,
     pub(super) steps: Range<usize>,
 }
 
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Default)]
 pub(super) struct Piece {
     pub(super) comment: bool,
     pub(super) cuts: Vec<Cut>,
     pub(super) first: bool,
     pub(super) last: bool,
     weight: usize,
+    content: DefaultHasher,
 }
 
-fn cuts_of(parent: &TreeNode, alternative: usize) -> Vec<(Cut, usize)> {
+struct Written {
+    cut: Cut,
+    weight: usize,
+    content: u64,
+}
+
+fn cuts_of(parent: &TreeNode, alternative: usize, most: usize) -> Vec<Written> {
     let mut cuts = Vec::new();
+    let mut content = DefaultHasher::new();
     let (mut at, mut from, mut weight, mut opened) = (0, 0, 0, true);
     steps(parent, &parent.children[alternative], &mut |step| {
         let may_break = matches!(step, Step::Open | Step::Move { .. }) && !opened;
-        if may_break && weight >= PIECE_WEIGHT {
+        if may_break && weight >= most {
             let steps = from..at;
-            cuts.push((Cut { alternative, steps }, std::mem::take(&mut weight)));
+            cuts.push(Written {
+                cut: Cut { alternative, steps },
+                weight: std::mem::take(&mut weight),
+                content: std::mem::take(&mut content).finish(),
+            });
             from = at;
         }
+        step.write_into(&mut content);
         weight += step.weight();
         opened = matches!(step, Step::Open);
         at += 1;
     });
     let steps = from..at;
-    cuts.push((Cut { alternative, steps }, weight));
+    cuts.push(Written {
+        cut: Cut { alternative, steps },
+        weight,
+        content: content.finish(),
+    });
     cuts
 }
 
-fn pieces(parent: &TreeNode, current: &TreeNode) -> Vec<Piece> {
+fn pieces(parent: &TreeNode, current: &TreeNode, most: usize) -> Vec<Piece> {
     let comment = !TreeView::comment_of(current).is_empty();
     if !comment && parent.children.len() < 2 {
         return Vec::new();
@@ -143,17 +188,18 @@ fn pieces(parent: &TreeNode, current: &TreeNode) -> Vec<Piece> {
         first: true,
         ..Piece::default()
     }];
-    for (cut, weight) in (1..parent.children.len()).flat_map(|at| cuts_of(parent, at)) {
-        match pieces.last_mut() {
-            Some(piece) if piece.weight == 0 || piece.weight + weight <= PIECE_WEIGHT => {
-                piece.cuts.push(cut);
-                piece.weight += weight;
-            }
-            _ => pieces.push(Piece {
-                cuts: vec![cut],
-                weight,
-                ..Piece::default()
-            }),
+    current.comments.hash(&mut pieces[0].content);
+    for written in (1..parent.children.len()).flat_map(|at| cuts_of(parent, at, most)) {
+        let joins = pieces
+            .last()
+            .is_some_and(|piece| piece.weight == 0 || piece.weight + written.weight <= most);
+        if !joins {
+            pieces.push(Piece::default());
+        }
+        if let Some(piece) = pieces.last_mut() {
+            piece.cuts.push(written.cut);
+            piece.weight += written.weight;
+            written.content.hash(&mut piece.content);
         }
     }
     if let Some(piece) = pieces.last_mut() {
@@ -181,6 +227,12 @@ struct MainMove<'a> {
     end: usize,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Blocks {
+    Whole,
+    InPieces,
+}
+
 pub(super) struct Rows<'a> {
     line: String,
     moves: Vec<MainMove<'a>>,
@@ -194,7 +246,11 @@ pub(super) enum Of {
 }
 
 impl<'a> Rows<'a> {
-    pub(super) fn of(root: &'a TreeNode) -> Rows<'a> {
+    pub(super) fn of(root: &'a TreeNode, blocks: Blocks) -> Rows<'a> {
+        let most = match blocks {
+            Blocks::Whole => usize::MAX,
+            Blocks::InPieces => PIECE_WEIGHT,
+        };
         let mut line = String::new();
         let (mut moves, mut rows): (Vec<MainMove>, Vec<Row>) = (Vec::new(), Vec::new());
         let mut stripe = 0;
@@ -222,7 +278,7 @@ impl<'a> Rows<'a> {
                     stripe += 1;
                 }
             }
-            let interruptions = pieces(parent, current);
+            let interruptions = pieces(parent, current, most);
             if !interruptions.is_empty()
                 && !black
                 && let Some(Row::Moves { gap_after, .. }) = rows.last_mut()
@@ -306,54 +362,57 @@ impl<'a> Rows<'a> {
                 Row::Interruption { at: beside, .. } => of == Of::Comment && *beside == at,
             });
         }
+        let parent = self.moves.get(shared)?.parent;
+        let below = path.get(self.parent_path(shared).len()..)?;
+        let first = below.split_whitespace().next()?;
+        let alternative = parent
+            .children
+            .iter()
+            .position(|child| child.uci == first)?;
+        let whole = Cut {
+            alternative,
+            steps: 0..usize::MAX,
+        };
+        let (mut nth, mut found) = (0, None);
+        self.steps_in(shared, &whole, |step, here| {
+            if here == path && matches!(step, Step::Move { .. }) {
+                found = found.or(Some(nth));
+            }
+            nth += 1;
+        });
+        let found = found?;
         self.rows.iter().position(|row| {
-            let Row::Interruption { at, piece, .. } = row else {
-                return false;
-            };
-            *at == shared
-                && piece.cuts.iter().any(|cut| {
-                    let mut found = false;
-                    self.steps_in(*at, cut, |step, here| {
-                        found |= here == path && matches!(step, Step::Move { .. });
-                    });
-                    found
-                })
+            matches!(row, Row::Interruption { at, piece, .. } if *at == shared
+            && piece.cuts.iter().any(|cut| {
+                cut.alternative == alternative && cut.steps.contains(&found)
+            }))
         })
     }
 
-    pub(super) fn key(&self, row: usize) -> Option<RowKey<'_>> {
-        Some(match self.rows.get(row)? {
-            Row::Moves { moves, .. } => RowKey {
-                path: self.path(moves.start),
-                piece: None,
-            },
-            Row::Interruption { at, nth, .. } => RowKey {
-                path: self.path(*at),
-                piece: Some(*nth),
-            },
-        })
+    #[cfg(test)]
+    pub(super) fn goes_on_from_the_row_before(&self, row: usize) -> bool {
+        matches!(self.rows.get(row), Some(Row::Interruption { piece, .. })
+            if piece.cuts.iter().any(|cut| cut.steps.start > 0))
     }
 
-    pub(super) fn amount(&self, row: usize) -> Option<Amount> {
-        let Row::Interruption { at, piece, .. } = self.rows.get(row)? else {
+    pub(super) fn block(&self, row: usize, current: Option<(usize, &str)>) -> Option<Block> {
+        let Row::Interruption { at, piece, nth } = self.rows.get(row)? else {
             return None;
         };
-        let comment = self.node(*at).filter(|_| piece.comment);
-        Some(Amount {
-            moves: piece.weight,
-            letters: comment.map_or(0, letters),
+        let mut content = piece.content.clone();
+        let current = current.filter(|(at, _)| *at == row);
+        (piece.first, piece.last, current).hash(&mut content);
+        Some(Block {
+            at: *at,
+            nth: *nth,
+            content: content.finish(),
         })
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) struct RowKey<'a> {
-    pub(super) path: &'a str,
-    pub(super) piece: Option<usize>,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) struct Amount {
-    pub(super) moves: usize,
-    pub(super) letters: usize,
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(super) struct Block {
+    at: usize,
+    nth: usize,
+    content: u64,
 }
