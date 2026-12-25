@@ -949,3 +949,12 @@ fn game_options_start_a_variant_from_a_position(cx: &mut gpui_kit::TestAppContex
     );
     assert!(computer.enabled("start-game"));
 }
+
+#[test]
+fn the_variant_position_field_names_the_variant_in_the_chosen_language() {
+    use kchess_ui::text::{Language, use_language_on_this_thread};
+    use_language_on_this_thread(Some(Language::French));
+    let shown = super::options::variant_placeholder(Some(Variant::KingOfTheHill));
+    use_language_on_this_thread(None);
+    assert_eq!(shown, "Départ Roi de la colline");
+}

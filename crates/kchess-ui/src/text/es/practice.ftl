@@ -20,6 +20,8 @@ practice-kasparov-versus-the-world = Kaspárov contra el mundo
 
 practice-say-one-square-such-as-e = Di una casilla, como “E four” o “Echo four”
 practice-try-again = otra vez
+practice-right = correcto
+practice-not-right = incorrecto
 practice-mode = Modo
 practice-board-from-the-side-of = Tablero desde las
 practice-say-e-four-or-echo-four = Di “E four” o “Echo four”
@@ -62,7 +64,11 @@ practice-drill-restarted = Ejercicio reiniciado
 practice-nothing-to-restart = Nada que reiniciar
 practice-checkmate-within-50-moves = Da mate en 50 jugadas como máximo.
 practice-hold-the-draw = Aguanta las tablas.
-practice-moves = { $div_ceil } jugadas · { $join }
+practice-moves =
+    { $count ->
+        [one] { $count } jugada · { $join }
+       *[other] { $count } jugadas · { $join }
+    }
 practice-say-e-four-hint-or-retry = Di “E four”, “hint” o “retry”
 practice-to-use-the-drills = para usar los ejercicios
 practice-stockfish-is-thinking = Stockfish está pensando…
@@ -73,7 +79,8 @@ practice-restart = Reiniciar
 
 practice-wins-let-go = Victorias desperdiciadas
 practice-draws-let-go = Tablas desperdiciadas
-practice-only-draws = solo tablas
+practice-only-draws = solo hace tablas
+practice-loses = pierde
 practice-against-you-played-here-which = Contra { $opponent } jugaste aquí { $number }{ $dots } { $san }, que { $outcome }.
 practice-your-endgames = Tus finales
 practice-the-endgame-tablebases-find-the-endgames = Las tablebases encuentran los finales que se te escaparon

@@ -293,12 +293,27 @@ pub fn with_hour_cycle(mut locale: Locale, cycle: Option<HourCycle>) -> Locale {
 }
 
 #[cfg(target_os = "linux")]
-pub fn system() -> Option<Locale> {
-    ["LC_ALL", "LC_TIME", "LANG"]
+const FORMAT_VARIABLES: [&str; 3] = ["LC_ALL", "LC_TIME", "LANG"];
+#[cfg(target_os = "linux")]
+const LANGUAGE_VARIABLES: [&str; 3] = ["LC_ALL", "LC_MESSAGES", "LANG"];
+
+#[cfg(target_os = "linux")]
+fn from_variables(names: [&str; 3], read: impl Fn(&str) -> Option<String>) -> Option<Locale> {
+    names
         .into_iter()
-        .filter_map(kchess_host::env::var)
+        .filter_map(read)
         .find(|value| !value.is_empty())
         .and_then(|value| from_posix(&value))
+}
+
+#[cfg(target_os = "linux")]
+pub fn system() -> Option<Locale> {
+    from_variables(FORMAT_VARIABLES, kchess_host::env::var)
+}
+
+#[cfg(target_os = "linux")]
+pub fn display_language() -> Option<Locale> {
+    from_variables(LANGUAGE_VARIABLES, kchess_host::env::var)
 }
 
 #[cfg(target_os = "macos")]
@@ -316,6 +331,31 @@ pub fn system() -> Option<Locale> {
 }
 
 #[cfg(windows)]
+const LOCALE_NAME: usize = 85;
+
+#[cfg(windows)]
+fn from_windows_name(name: &[u16; LOCALE_NAME], written: i32) -> Option<Locale> {
+    let length = usize::try_from(written).ok()?.checked_sub(1)?;
+    Locale::try_from_str(&String::from_utf16_lossy(name.get(..length)?)).ok()
+}
+
+#[cfg(windows)]
+#[allow(
+    unsafe_code,
+    reason = "LCIDToLocaleName writes into a buffer it is given"
+)]
+pub fn display_language() -> Option<Locale> {
+    use windows_sys::Win32::Globalization::{GetUserDefaultUILanguage, LCIDToLocaleName};
+    let mut name = [0u16; LOCALE_NAME];
+    // SAFETY: the buffer is on the stack for the call and its length is the one passed.
+    let written = unsafe {
+        let language = u32::from(GetUserDefaultUILanguage());
+        LCIDToLocaleName(language, name.as_mut_ptr(), name.len() as i32, 0)
+    };
+    from_windows_name(&name, written)
+}
+
+#[cfg(windows)]
 #[allow(
     unsafe_code,
     reason = "GetUserDefaultLocaleName and GetLocaleInfoEx write into a buffer they are given"
@@ -324,12 +364,10 @@ pub fn system() -> Option<Locale> {
     use windows_sys::Win32::Globalization::{
         GetLocaleInfoEx, GetUserDefaultLocaleName, LOCALE_SSHORTTIME,
     };
-    let mut name = [0u16; 85];
+    let mut name = [0u16; LOCALE_NAME];
     // SAFETY: the buffer is on the stack for the call and its length is the one passed.
     let written = unsafe { GetUserDefaultLocaleName(name.as_mut_ptr(), name.len() as i32) };
-    let name =
-        String::from_utf16_lossy(name.get(..usize::try_from(written).ok()?.checked_sub(1)?)?);
-    let locale = Locale::try_from_str(&name).ok()?;
+    let locale = from_windows_name(&name, written)?;
     let mut pattern = [0u16; 80];
     // SAFETY: a null name reads the user's default locale; the buffer is on the stack for the
     // call and its length is the one passed.
@@ -352,6 +390,11 @@ pub fn system() -> Option<Locale> {
 #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 pub fn system() -> Option<Locale> {
     None
+}
+
+#[cfg(not(any(target_os = "linux", windows)))]
+pub fn display_language() -> Option<Locale> {
+    system()
 }
 
 #[cfg(test)]

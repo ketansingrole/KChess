@@ -20,6 +20,8 @@ practice-kasparov-versus-the-world = Каспаров против всего м
 
 practice-say-one-square-such-as-e = Назовите одно поле, например “E four” или “Echo four”
 practice-try-again = ещё раз
+practice-right = верно
+practice-not-right = неверно
 practice-mode = Режим
 practice-board-from-the-side-of = Доска со стороны
 practice-say-e-four-or-echo-four = Скажите “E four” или “Echo four”
@@ -62,7 +64,13 @@ practice-drill-restarted = Упражнение начато заново
 practice-nothing-to-restart = Нечего начинать заново
 practice-checkmate-within-50-moves = Поставьте мат за 50 ходов.
 practice-hold-the-draw = Удержите ничью.
-practice-moves = Ходов: { $div_ceil } · { $join }
+practice-moves =
+    { $count ->
+        [one] { $count } ход · { $join }
+        [few] { $count } хода · { $join }
+        [many] { $count } ходов · { $join }
+       *[other] { $count } хода · { $join }
+    }
 practice-say-e-four-hint-or-retry = Скажите “E four”, “hint” или “retry”
 practice-to-use-the-drills = чтобы делать упражнения
 practice-stockfish-is-thinking = Stockfish думает…
@@ -73,7 +81,8 @@ practice-restart = Заново
 
 practice-wins-let-go = Упущенные победы
 practice-draws-let-go = Упущенные ничьи
-practice-only-draws = только ничья
+practice-only-draws = ведёт лишь к ничьей
+practice-loses = проигрывает
 practice-against-you-played-here-which = Против { $opponent } вы здесь сыграли { $number }{ $dots } { $san }, что { $outcome }.
 practice-your-endgames = Ваши эндшпили
 practice-the-endgame-tablebases-find-the-endgames = Эндшпильные таблицы находят окончания, упущенные в ваших партиях

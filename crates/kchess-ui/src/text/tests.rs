@@ -291,3 +291,125 @@ fn a_language_is_read_from_a_locale_tag() {
     assert_eq!(Language::of_tag("pt-BR"), Some(Language::Portuguese));
     assert_eq!(Language::of_tag("nl-NL"), None);
 }
+
+fn phrases_to_say(value: &ast::Pattern<&'static str>) -> Vec<String> {
+    value
+        .elements
+        .iter()
+        .filter_map(|element| match element {
+            ast::PatternElement::TextElement { value } => Some(*value),
+            ast::PatternElement::Placeable { .. } => None,
+        })
+        .flat_map(|text| text.split('“').skip(1))
+        .filter_map(|rest| rest.split_once('”'))
+        .map(|(phrase, _)| phrase.to_lowercase())
+        .collect()
+}
+
+#[test]
+fn every_language_gives_the_english_words_that_voice_control_hears() {
+    let patterns = |source: &'static str| {
+        fluent_syntax::parser::parse(source)
+            .expect("the catalog parses")
+            .body
+            .into_iter()
+            .filter_map(|entry| match entry {
+                ast::Entry::Message(message) => Some((message.id.name, message.value?)),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let mut wrong = Vec::new();
+    for language in Language::TRANSLATED {
+        for area in AREAS {
+            let translated: std::collections::HashMap<_, _> =
+                patterns(area.translation(language).unwrap_or_default())
+                    .into_iter()
+                    .collect();
+            for (id, english) in patterns(area.catalog) {
+                let said = translated.get(id).map_or_else(String::new, |value| {
+                    value
+                        .elements
+                        .iter()
+                        .filter_map(|element| match element {
+                            ast::PatternElement::TextElement { value } => Some(*value),
+                            ast::PatternElement::Placeable { .. } => None,
+                        })
+                        .collect::<String>()
+                        .to_lowercase()
+                });
+                for phrase in phrases_to_say(&english) {
+                    if !said.contains(&phrase) {
+                        wrong.push(format!("{}: {id} leaves out {phrase:?}", language.tag()));
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn the_daily_ratings_of_chesscom_are_translated() {
+    use kchess_contracts::types::ChesscomSpeed;
+    use_language_on_this_thread(Some(Language::English));
+    assert_eq!(chesscom_speed_named(ChesscomSpeed::Daily).text(), "Daily");
+    assert_eq!(
+        chesscom_speed_named(ChesscomSpeed::Daily960).text(),
+        "Daily 960"
+    );
+    use_language_on_this_thread(Some(Language::German));
+    assert_eq!(chesscom_speed_named(ChesscomSpeed::Daily).text(), "Täglich");
+    assert_eq!(
+        chesscom_speed_named(ChesscomSpeed::Daily960).text(),
+        "Täglich 960"
+    );
+    use_language_on_this_thread(None);
+}
+
+#[test]
+fn a_table_heading_is_the_translated_label_in_capitals() {
+    use_language_on_this_thread(Some(Language::German));
+    assert_eq!(history::RESULT.heading(), "ERGEBNIS");
+    assert_eq!(SIDE_WHITE.heading(), "WEISS");
+    use_language_on_this_thread(None);
+}
+
+#[test]
+fn one_stored_game_is_not_said_as_games() {
+    use_language_on_this_thread(Some(Language::English));
+    let cleared = friends::deletes_s_stored_games_and_cached(
+        "dana".to_string(),
+        Count(1),
+        "2 kB".to_string(),
+    );
+    assert!(cleared.contains("1 stored game and"), "{cleared}");
+    use_language_on_this_thread(None);
+}
+
+#[test]
+fn one_move_of_an_endgame_is_not_said_as_moves() {
+    use_language_on_this_thread(Some(Language::English));
+    assert_eq!(practice::moves(Count(1), "Ke2".to_string()), "1 move · Ke2");
+    assert_eq!(
+        practice::moves(Count(2), "Ke2 Kd4 Kf3".to_string()),
+        "2 moves · Ke2 Kd4 Kf3"
+    );
+    use_language_on_this_thread(None);
+}
+
+#[test]
+fn one_puzzle_run_is_not_said_as_runs() {
+    use_language_on_this_thread(Some(Language::English));
+    assert_eq!(puzzles::runs(Count(1)), "1 run");
+    assert_eq!(puzzles::runs(Count(4512)), "4,512 runs");
+    use_language_on_this_thread(None);
+}
+
+#[test]
+fn one_bulk_pairing_is_not_said_as_games() {
+    use_language_on_this_thread(Some(Language::English));
+    assert_eq!(tournaments::scheduled_games(Count(1)), "Scheduled 1 game");
+    assert_eq!(tournaments::scheduled_games(Count(2)), "Scheduled 2 games");
+    use_language_on_this_thread(None);
+}

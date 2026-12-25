@@ -101,6 +101,7 @@ puzzles-good-move = अच्छी चाल…
 puzzles-find-the-best-move-for = { $color } की सबसे अच्छी चाल खोजें
 puzzles-rating = रेटिंग
 puzzles-themes = थीम
+puzzles-played = खेला गया
 puzzles-train = { $name } का अभ्यास करें
 puzzles-analyse = विश्लेषण करें
 puzzles-makes-this-puzzle-unrated = इससे यह पहेली अनरेटेड हो जाती है
@@ -130,6 +131,7 @@ puzzles-saved-on-this-computer = इस कंप्यूटर पर सह�
 puzzles-not-saved = सहेजा नहीं: { $error }
 puzzles-saving = सहेज रहे हैं…
 puzzles-score = स्कोर
+puzzles-kind = प्रकार
 puzzles-moves-2 = चालें
 puzzles-accuracy = सटीकता
 puzzles-best-combo = सबसे अच्छा कॉम्बो
@@ -151,13 +153,19 @@ puzzles-most-played = सबसे ज़्यादा खेली
 puzzles-puzzle-rating-history-from-to = पहेली रेटिंग इतिहास { $round } से { $round2 }
 puzzles-this-week = इस हफ़्ते
 puzzles-this-month = इस महीने
-puzzles-runs = { $runs } रन
+puzzles-runs =
+    { $count ->
+        [one] { $count } रन
+       *[other] { $count } रन
+    }
 puzzles-your-results-on-lichess = Lichess पर आपके परिणाम
 puzzles-storm-high-scores = Storm के ऊँचे स्कोर
 puzzles-storm-best = Storm सर्वश्रेष्ठ
 puzzles-streak-best = Streak सर्वश्रेष्ठ
 puzzles-no-storm-runs-on-lichess-in = पिछले 30 दिनों में Lichess पर कोई Storm रन नहीं
 puzzles-best-score = सर्वश्रेष्ठ स्कोर
+puzzles-day = दिन
+puzzles-runs-each-day = रन
 puzzles-best-combo-2 = सबसे अच्छा कॉम्बो
 puzzles-no-lichess-account-connected = कोई Lichess खाता जुड़ा नहीं
 puzzles-your-lichess-puzzle-rating-storm-and = खाता जुड़ने पर आपकी Lichess पहेली रेटिंग, Storm और Streak रिकॉर्ड यहाँ दिखेंगे।

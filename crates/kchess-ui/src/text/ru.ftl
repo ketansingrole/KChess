@@ -260,6 +260,7 @@ speed-classical = Классика
 speed-correspondence = По переписке
 speed-puzzles = Задачи
 speed-ultrabullet = Ультрапуля
+speed-daily-960 = Ежедневные 960
 variant-standard = Стандартные
 variant-chess960 = Шахматы 960
 variant-king-of-the-hill = Царь горы

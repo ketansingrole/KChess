@@ -66,7 +66,7 @@ impl EditorPage {
             }) => {
                 self.last_color = if color == "white" { "white" } else { "black" };
                 self.put_piece(&square, Some((color.as_str(), role)), cx);
-                text::editor::on(side(&color), role, square.to_uppercase())
+                text::editor::on(side(&color), text::piece_named(role), square.to_uppercase())
             }
             Some(EditorAction::Remove { square }) => {
                 self.put_piece(&square, None, cx);

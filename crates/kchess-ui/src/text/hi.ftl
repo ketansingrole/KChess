@@ -230,6 +230,7 @@ speed-classical = क्लासिकल
 speed-correspondence = कॉरेस्पॉन्डेंस
 speed-puzzles = पहेलियाँ
 speed-ultrabullet = अल्ट्राबुलेट
+speed-daily-960 = डेली 960
 variant-standard = स्टैंडर्ड
 variant-chess960 = चेस960
 variant-king-of-the-hill = किंग ऑफ़ द हिल

@@ -2,7 +2,7 @@ use crate::{
     AnyWindowHandle, Bounds, Decorations, DevicePixels, DispatchEventResult, DisplayId, GpuSpecs,
     HeadlessAtlas, KeyDownEvent, NativeViewId, Pixels, Platform, PlatformAtlas, PlatformDisplay,
     PlatformHeadlessRenderer, PlatformInput, PlatformInputHandler, PlatformWindow, Point,
-    PromptButton, RequestFrameOptions, Scene, Size, TestDisplay, TestPlatform,
+    PromptButton, RequestFrameOptions, ResizeEdge, Scene, Size, TestDisplay, TestPlatform,
     TextInputConfiguration, TextInputStateChange, WindowAppearance, WindowBackgroundAppearance,
     WindowBounds, WindowControlArea, WindowInsets, WindowParams, WindowVisibility,
 };
@@ -55,6 +55,8 @@ pub(crate) struct TestWindowState {
     zoom_requests: usize,
     // KChess patch: the smallest size asked for (`Window::set_min_size`).
     min_size: Option<Size<Pixels>>,
+    // KChess patch: what the client-side frame asked of the platform (`frame_requests`).
+    frame_requests: TestFrameRequests,
     moved_callback: Option<Box<dyn FnMut()>>,
     display_changed_callback: Option<Box<dyn FnMut()>>,
     appearance_change_callback: Option<Box<dyn FnMut()>>,
@@ -71,6 +73,17 @@ pub(crate) struct TestWindowState {
     decorations: Decorations,
     external_drag_files: Vec<(PathBuf, bool)>,
     start_external_drag_result: bool,
+}
+
+/// KChess patch: what a client-side frame asked of the test platform, in window points.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TestFrameRequests {
+    /// The width of the invisible frame (`Window::set_client_inset`).
+    pub inset: Option<Pixels>,
+    /// The edges a resize started from (`Window::start_window_resize`).
+    pub resizes: Vec<ResizeEdge>,
+    /// Where the window's menu was opened (`Window::show_window_menu`).
+    pub menus: Vec<Point<Pixels>>,
 }
 
 #[derive(Clone)]
@@ -152,6 +165,7 @@ impl TestWindow {
             virtual_keyboard_dismissals: 0,
             zoom_requests: 0,
             min_size: None,
+            frame_requests: TestFrameRequests::default(),
             moved_callback: None,
             display_changed_callback: None,
             appearance_change_callback: None,
@@ -267,6 +281,11 @@ impl TestWindow {
     /// bar's double click, so a test can see one gesture zoom it exactly once.
     pub fn zoom_requests(&self) -> usize {
         self.0.lock().zoom_requests
+    }
+
+    /// KChess patch: what the client-side frame asked of the platform.
+    pub fn frame_requests(&self) -> TestFrameRequests {
+        self.0.lock().frame_requests.clone()
     }
 
     /// KChess patch: the smallest size the window was given (`Window::set_min_size`).
@@ -772,10 +791,23 @@ impl PlatformWindow for TestWindow {
         unimplemented!()
     }
 
+    // KChess patch: recorded (`frame_requests`) rather than panicking.
+    fn show_window_menu(&self, position: Point<Pixels>) {
+        self.0.lock().frame_requests.menus.push(position);
+    }
+
+    // KChess patch: recorded too (`frame_requests`).
+    fn start_window_resize(&self, edge: ResizeEdge) {
+        self.0.lock().frame_requests.resizes.push(edge);
+    }
+
+    // KChess patch: recorded too (`frame_requests`).
+    fn set_client_inset(&self, inset: Pixels) {
+        self.0.lock().frame_requests.inset = Some(inset);
+    }
+
     // KChess patch: a test window cannot be moved, so a press on a title bar does nothing,
     // rather than panicking the end-to-end tests that click controls drawn over it.
-    fn show_window_menu(&self, _position: Point<Pixels>) {}
-
     fn start_window_move(&self) {}
 
     fn can_start_external_drag(&self) -> bool {
