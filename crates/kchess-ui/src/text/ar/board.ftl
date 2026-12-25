@@ -79,6 +79,7 @@ board-black-mates-in = الأسود يكش مات في { $moves }
 board-white-mates-in = الأبيض يكش مات في { $moves }
 board-white-is-better = الأبيض أفضل
 board-black-is-better = الأسود أفضل
+board-equal = متعادل
 board-evaluation = التقييم
 board-play-line = لعب الخط { $line }
 board-line-still-calculating = ما زال الخط قيد الحساب

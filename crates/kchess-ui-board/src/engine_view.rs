@@ -56,7 +56,7 @@ pub fn eval_said(line: Option<&EngineLine>, result: Option<GameResult>) -> Strin
     } else if chances < -0.05 {
         text::board::BLACK_IS_BETTER
     } else {
-        kchess_ui::text::Message::verbatim("equal")
+        text::board::EQUAL
     };
     format!("{score}, {leader}")
 }
@@ -594,5 +594,21 @@ mod tests {
             super::eval_said(None, Some(GameResult::Draw)),
             "Game over, ½-½"
         );
+    }
+
+    #[test]
+    fn a_level_position_is_said_in_the_chosen_language() {
+        use kchess_ui::text::{Language, use_language_on_this_thread};
+        let level = kchess_contracts::types::EngineLine {
+            rank: 1,
+            depth: 20.,
+            cp: Some(0.),
+            mate: None,
+            pv: Vec::new(),
+        };
+        use_language_on_this_thread(Some(Language::German));
+        let said = super::eval_said(Some(&level), None);
+        use_language_on_this_thread(None);
+        assert!(said.ends_with(", ausgeglichen"), "{said}");
     }
 }

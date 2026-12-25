@@ -108,6 +108,7 @@ board-black-mates-in = Чёрные ставят мат в { $moves }
 board-white-mates-in = Белые ставят мат в { $moves }
 board-white-is-better = У белых лучше
 board-black-is-better = У чёрных лучше
+board-equal = равенство
 board-evaluation = Оценка
 board-play-line = Сыграть вариант { $line }
 board-line-still-calculating = Вариант ещё считается

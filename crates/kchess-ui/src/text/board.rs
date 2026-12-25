@@ -49,6 +49,7 @@ labels! {
     WAITING_FOR_THE_ENGINE = "board-waiting-for-the-engine";
     WHITE_IS_BETTER = "board-white-is-better";
     BLACK_IS_BETTER = "board-black-is-better";
+    EQUAL = "board-equal";
     EVALUATION = "board-evaluation";
     LINE_STILL_CALCULATING = "board-line-still-calculating";
     STOCKFISH = "board-stockfish";

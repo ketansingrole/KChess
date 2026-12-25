@@ -73,6 +73,7 @@ board-black-mates-in = Schwarz setzt matt in { $moves }
 board-white-mates-in = Weiß setzt matt in { $moves }
 board-white-is-better = Weiß steht besser
 board-black-is-better = Schwarz steht besser
+board-equal = ausgeglichen
 board-evaluation = Bewertung
 board-play-line = Linie { $line } spielen
 board-line-still-calculating = Linie wird noch berechnet

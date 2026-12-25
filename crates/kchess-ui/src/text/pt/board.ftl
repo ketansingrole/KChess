@@ -82,6 +82,7 @@ board-black-mates-in = Pretas dão mate em { $moves }
 board-white-mates-in = Brancas dão mate em { $moves }
 board-white-is-better = Brancas estão melhores
 board-black-is-better = Pretas estão melhores
+board-equal = igual
 board-evaluation = Avaliação
 board-play-line = Jogar linha { $line }
 board-line-still-calculating = Linha ainda em cálculo

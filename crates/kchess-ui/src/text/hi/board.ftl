@@ -102,6 +102,7 @@ board-black-mates-in = काला { $moves } में मात देगा
 board-white-mates-in = सफ़ेद { $moves } में मात देगा
 board-white-is-better = सफ़ेद बेहतर है
 board-black-is-better = काला बेहतर है
+board-equal = बराबर
 board-evaluation = मूल्यांकन
 board-play-line = लाइन { $line } चलें
 board-line-still-calculating = लाइन की गणना जारी

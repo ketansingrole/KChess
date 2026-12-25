@@ -99,6 +99,7 @@ board-black-mates-in = Black mates in { $moves }
 board-white-mates-in = White mates in { $moves }
 board-white-is-better = White is better
 board-black-is-better = Black is better
+board-equal = equal
 board-evaluation = Evaluation
 board-play-line = Play line { $line }
 board-line-still-calculating = Line still calculating
