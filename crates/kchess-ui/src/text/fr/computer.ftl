@@ -43,7 +43,6 @@ computer-switch-sides-play-2 = Changer de camp (jouer { $other })
 ## Options
 
 computer-variant = Variante
-computer-start = Départ { $label }
 computer-paste-a-fen-or-set-up = Collez une FEN ou placez la position dans l’éditeur
 computer-enter-a-number-from-0-to = Saisissez un nombre de 0 à 959
 computer-start-from = Départ

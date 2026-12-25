@@ -43,7 +43,6 @@ computer-switch-sides-play-2 = पक्ष बदलें ({ $other } से �
 ## Options
 
 computer-variant = वैरिएंट
-computer-start = { $label } शुरुआत
 computer-paste-a-fen-or-set-up = FEN पेस्ट करें, या बोर्ड एडिटर में स्थिति सजाएँ
 computer-enter-a-number-from-0-to = 0 से 959 तक कोई संख्या लिखें
 computer-start-from = यहाँ से शुरू

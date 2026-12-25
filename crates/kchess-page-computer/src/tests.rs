@@ -374,7 +374,7 @@ fn an_opening_lookup_for_a_game_given_up_starts_no_search(cx: &mut gpui_kit::Tes
     let page = computer.page.clone();
     computer.in_window(|window, cx| {
         page.update(cx, |page, cx| {
-            let chosen = super::Chosen {
+            let chosen = super::NewGame {
                 setup: Setup::standard(),
                 clock: None,
                 color: Color::Black,

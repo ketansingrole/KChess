@@ -35,7 +35,6 @@ computer-moves = النقلات
 computer-no-moves-yet = لا نقلات بعد
 computer-switch-sides-play-2 = تبديل الجهة (العب { $other })
 computer-variant = النوع
-computer-start = بداية { $label }
 computer-paste-a-fen-or-set-up = الصق FEN، أو رتّب الوضع في محرر الرقعة
 computer-enter-a-number-from-0-to = أدخل رقماً من 0 إلى 959
 computer-start-from = البدء من

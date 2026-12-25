@@ -41,7 +41,6 @@ computer-switch-sides-play-2 = Поменять цвет (играть: { $other
 ## Options
 
 computer-variant = Вариант
-computer-start = Начало: { $label }
 computer-paste-a-fen-or-set-up = Вставьте FEN или расставьте позицию в редакторе доски
 computer-enter-a-number-from-0-to = Введите число от 0 до 959
 computer-start-from = Начать с

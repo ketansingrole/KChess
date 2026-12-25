@@ -35,7 +35,6 @@ computer-moves = Züge
 computer-no-moves-yet = Noch keine Züge
 computer-switch-sides-play-2 = Seiten wechseln ({ $other } spielen)
 computer-variant = Variante
-computer-start = Start von { $label }
 computer-paste-a-fen-or-set-up = Füge eine FEN ein oder stelle die Stellung im Brett-Editor auf
 computer-enter-a-number-from-0-to = Gib eine Zahl von 0 bis 959 ein
 computer-start-from = Beginnen mit

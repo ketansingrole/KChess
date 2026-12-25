@@ -41,7 +41,6 @@ computer-switch-sides-play-2 = Cambiar de bando (jugar { $other })
 ## Options
 
 computer-variant = Variante
-computer-start = Posición inicial { $label }
 computer-paste-a-fen-or-set-up = Pega un FEN o monta la posición en el editor de tablero
 computer-enter-a-number-from-0-to = Escribe un número de 0 a 959
 computer-start-from = Empezar desde

@@ -17,7 +17,7 @@ impl ComputerPage {
     }
 
     fn opening(&self) -> Option<(SharedString, SharedString)> {
-        let opening = crate::game::opening_at(self.game().setup(), &self.moves(), self.ply())?;
+        let opening = crate::game::opening_at(self.game().setup(), self.moves(), self.ply())?;
         Some((opening.eco.into(), opening.name.into()))
     }
 
@@ -442,7 +442,7 @@ impl Render for ComputerPage {
                         crate::notation::figurine(cx),
                         &palette,
                     )
-                    .game(self.game().setup(), &moves, self.orientation()),
+                    .game(self.game().setup(), moves, self.orientation()),
                 ),
             )
             .child(widgets::move_controls(

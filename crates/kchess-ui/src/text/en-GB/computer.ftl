@@ -40,7 +40,6 @@ computer-switch-sides-play-2 = Switch sides (play { $other })
 ## Options
 
 computer-variant = Variant
-computer-start = { $label } start
 computer-paste-a-fen-or-set-up = Paste a FEN, or set up the position in the board editor
 computer-enter-a-number-from-0-to = Enter a number from 0 to 959
 computer-start-from = Start from
