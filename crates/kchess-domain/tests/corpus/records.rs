@@ -107,11 +107,6 @@ pub fn call(method: &str, args: &[Value]) -> Option<Out> {
                 Score::Cp(n) => json!({ "cp": whole(n) }),
             },
         ),
-        "isReviewablePerf" => Ok(json!(
-            arg(args, 0)
-                .and_then(Value::as_str)
-                .is_some_and(review::is_reviewable_perf)
-        )),
         "normalizeRatingKey" => Ok(json!(ratings::normalize_rating_key(str_or_empty(args, 0)))),
         "ratingDisplayName" => Ok(json!(ratings::rating_display_name(str_or_empty(args, 0)))),
         "isPuzzleHistory" => Ok(json!(ratings::is_puzzle_history(str_or_empty(args, 0)))),

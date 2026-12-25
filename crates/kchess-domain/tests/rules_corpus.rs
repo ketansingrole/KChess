@@ -17,6 +17,8 @@ const RETIRED: &[&str] = &[
     "gameResult",
     "hasScore",
     "isReconnect",
+    "isReviewablePerf",
+    "lessonProblems",
     "materialBalance",
     "mergeRatingHistories",
     "nearestEngineLevel",
@@ -92,7 +94,7 @@ fn check_the_corpus() {
     }
     assert_eq!(
         checked + superseded,
-        29_158,
+        29_135,
         "the corpus checks {checked} cases"
     );
     assert_eq!(

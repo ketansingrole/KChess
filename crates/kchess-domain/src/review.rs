@@ -831,10 +831,9 @@ pub fn lichess_line_in(
     variant: Variant,
     moves: &str,
     pgn: Option<&str>,
-    initial_fen: Option<&str>,
 ) -> Option<(String, Vec<String>)> {
     let tagged = pgn.filter(|p| !p.is_empty()).and_then(fen_tag);
-    let mut pos = match initial_fen.or(tagged) {
+    let mut pos = match tagged {
         Some(fen) => rules::setup_start(variant, fen)?,
         None => rules::default_position(variant.rules()),
     };
@@ -972,20 +971,15 @@ pub(crate) mod tests {
 
     #[test]
     fn reads_variant_lichess_lines() {
-        let (fen, moves) = lichess_line_in(
-            Variant::Crazyhouse,
-            "e4 d5 exd5 Qxd5 Nc3 Qa5 P@d4",
-            None,
-            None,
-        )
-        .unwrap();
+        let (fen, moves) =
+            lichess_line_in(Variant::Crazyhouse, "e4 d5 exd5 Qxd5 Nc3 Qa5 P@d4", None).unwrap();
         assert!(
             fen.contains('['),
             "a Crazyhouse FEN keeps its pockets: {fen}"
         );
         assert_eq!(moves.last().map(String::as_str), Some("P@d4"));
         assert_eq!(moves.len(), 7);
-        let (fen, moves) = lichess_line_in(Variant::Horde, "e5 f6", None, None).unwrap();
+        let (fen, moves) = lichess_line_in(Variant::Horde, "e5 f6", None).unwrap();
         assert!(
             fen.starts_with("rnbqkbnr/pppppppp/8/1PP2PP1/PPPPPPPP/"),
             "{fen}"
@@ -1323,13 +1317,13 @@ pub(crate) mod tests {
 
     #[test]
     fn variant_lichess_lines_ignore_repeated_spaces() {
-        let (_, moves) = lichess_line_in(Variant::Standard, "e4  e5   Nf3", None, None).unwrap();
+        let (_, moves) = lichess_line_in(Variant::Standard, "e4  e5   Nf3", None).unwrap();
         assert_eq!(moves, ["e2e4", "e7e5", "g1f3"]);
         let tag = "[FEN \"8/8/8/8/8/8/8/K6k w - - 0 1\"]";
-        let (fen, moves) = lichess_line_in(Variant::Standard, "Kb2", Some(tag), None).unwrap();
+        let (fen, moves) = lichess_line_in(Variant::Standard, "Kb2", Some(tag)).unwrap();
         assert_eq!(fen, "8/8/8/8/8/8/8/K6k w - - 0 1");
         assert_eq!(moves, ["a1b2"]);
-        let (fen, _) = lichess_line_in(Variant::Standard, "", Some(""), None).unwrap();
+        let (fen, _) = lichess_line_in(Variant::Standard, "", Some("")).unwrap();
         assert_eq!(fen, INITIAL_FEN);
     }
 
