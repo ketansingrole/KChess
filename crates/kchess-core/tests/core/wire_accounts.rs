@@ -306,6 +306,10 @@ async fn the_account_and_player_answers_keep_their_bytes() {
         call("insights", vec![json!({ "account": "Bob" })]).await,
     );
     record(
+        "gamesBySpeed",
+        call("gamesBySpeed", vec![json!("Alice")]).await,
+    );
+    record(
         "gameRatingHistory",
         call("gameRatingHistory", vec![json!("Alice")]).await,
     );
