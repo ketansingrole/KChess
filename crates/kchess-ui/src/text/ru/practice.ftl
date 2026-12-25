@@ -64,7 +64,13 @@ practice-drill-restarted = Упражнение начато заново
 practice-nothing-to-restart = Нечего начинать заново
 practice-checkmate-within-50-moves = Поставьте мат за 50 ходов.
 practice-hold-the-draw = Удержите ничью.
-practice-moves = Ходов: { $div_ceil } · { $join }
+practice-moves =
+    { $count ->
+        [one] { $count } ход · { $join }
+        [few] { $count } хода · { $join }
+        [many] { $count } ходов · { $join }
+       *[other] { $count } хода · { $join }
+    }
 practice-say-e-four-hint-or-retry = Скажите “E four”, “hint” или “retry”
 practice-to-use-the-drills = чтобы делать упражнения
 practice-stockfish-is-thinking = Stockfish думает…

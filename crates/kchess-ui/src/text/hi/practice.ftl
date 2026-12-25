@@ -64,7 +64,11 @@ practice-drill-restarted = ड्रिल फिर शुरू हुई
 practice-nothing-to-restart = फिर शुरू करने के लिए कुछ नहीं
 practice-checkmate-within-50-moves = 50 चालों में मात दें।
 practice-hold-the-draw = ड्रॉ बचाएँ।
-practice-moves = { $div_ceil } चालें · { $join }
+practice-moves =
+    { $count ->
+        [one] { $count } चाल · { $join }
+       *[other] { $count } चालें · { $join }
+    }
 practice-say-e-four-hint-or-retry = “E four”, “hint” या “retry” कहें
 practice-to-use-the-drills = ड्रिल इस्तेमाल करने के लिए
 practice-stockfish-is-thinking = Stockfish सोच रहा है…

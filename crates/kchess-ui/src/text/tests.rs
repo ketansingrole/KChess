@@ -386,3 +386,14 @@ fn one_stored_game_is_not_said_as_games() {
     assert!(cleared.contains("1 stored game and"), "{cleared}");
     use_language_on_this_thread(None);
 }
+
+#[test]
+fn one_move_of_an_endgame_is_not_said_as_moves() {
+    use_language_on_this_thread(Some(Language::English));
+    assert_eq!(practice::moves(Count(1), "Ke2".to_string()), "1 move · Ke2");
+    assert_eq!(
+        practice::moves(Count(2), "Ke2 Kd4 Kf3".to_string()),
+        "2 moves · Ke2 Kd4 Kf3"
+    );
+    use_language_on_this_thread(None);
+}

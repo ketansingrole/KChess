@@ -64,7 +64,11 @@ practice-drill-restarted = Exercice relancé
 practice-nothing-to-restart = Rien à relancer
 practice-checkmate-within-50-moves = Matez en 50 coups au plus.
 practice-hold-the-draw = Tenez la nulle.
-practice-moves = { $div_ceil } coups · { $join }
+practice-moves =
+    { $count ->
+        [one] { $count } coup · { $join }
+       *[other] { $count } coups · { $join }
+    }
 practice-say-e-four-hint-or-retry = Dites « E four », « hint » ou « retry »
 practice-to-use-the-drills = pour les exercices
 practice-stockfish-is-thinking = Stockfish réfléchit…

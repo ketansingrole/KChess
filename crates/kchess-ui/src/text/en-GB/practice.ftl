@@ -61,7 +61,11 @@ practice-drill-restarted = Drill restarted
 practice-nothing-to-restart = Nothing to restart
 practice-checkmate-within-50-moves = Checkmate within 50 moves.
 practice-hold-the-draw = Hold the draw.
-practice-moves = { $div_ceil } moves · { $join }
+practice-moves =
+    { $count ->
+        [one] { $count } move · { $join }
+       *[other] { $count } moves · { $join }
+    }
 practice-say-e-four-hint-or-retry = Say “E four”, “hint” or “retry”
 practice-to-use-the-drills = to use the drills
 practice-stockfish-is-thinking = Stockfish is thinking…

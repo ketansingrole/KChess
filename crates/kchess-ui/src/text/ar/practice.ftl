@@ -50,7 +50,13 @@ practice-drill-restarted = أُعيد بدء التمرين
 practice-nothing-to-restart = لا شيء لإعادة بدئه
 practice-checkmate-within-50-moves = اكشّ مات خلال 50 نقلة.
 practice-hold-the-draw = حافظ على التعادل.
-practice-moves = { $div_ceil } نقلة · { $join }
+practice-moves =
+    { $count ->
+        [one] نقلة واحدة · { $join }
+        [two] نقلتان · { $join }
+        [few] { $count } نقلات · { $join }
+       *[other] { $count } نقلة · { $join }
+    }
 practice-say-e-four-hint-or-retry = قل «E four» أو «hint» أو «retry»
 practice-to-use-the-drills = لاستخدام التمارين
 practice-stockfish-is-thinking = Stockfish يفكّر…

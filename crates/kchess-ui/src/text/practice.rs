@@ -255,7 +255,7 @@ messages! {
     fn correct_accuracy(score: impl Argument, accuracy: impl Argument) = "practice-correct-accuracy";
     fn average_as(name: impl Argument) = "practice-average-as";
     fn best(name: impl Argument, length: impl Argument, best: impl Argument) = "practice-best";
-    fn moves(div_ceil: impl Argument, join: impl Argument) = "practice-moves";
+    fn moves(count: Count, join: impl Argument) = "practice-moves";
     fn against_you_played_here_which(opponent: impl Argument, number: impl Argument, dots: impl Argument, san: impl Argument, outcome: impl Argument) = "practice-against-you-played-here-which";
     fn played(played: impl Argument) = "practice-played";
     fn your_is_better(san: impl Argument, verdict: impl Argument, points: impl Argument) = "practice-your-is-better";
