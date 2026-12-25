@@ -221,6 +221,14 @@ impl std::ops::DerefMut for Friends {
 }
 
 fn open(cx: &mut gpui_kit::TestAppContext, players: &[&str]) -> Friends {
+    open_with(cx, players, |_, _| {})
+}
+
+fn open_with(
+    cx: &mut gpui_kit::TestAppContext,
+    players: &[&str],
+    change: impl FnOnce(&Script, &mut gpui_kit::App),
+) -> Friends {
     let (mut app, script) = Started::scripted(cx);
     let kept = Kept::default();
     kept.0
@@ -232,6 +240,7 @@ fn open(cx: &mut gpui_kit::TestAppContext, players: &[&str]) -> Friends {
     }
     script_core(&script, &kept);
     app.with_window(|_, cx| {
+        change(&script, cx);
         kchess_ui_app::accounts::handle(cx).update(cx, |accounts, cx| accounts.refresh(cx))
     });
     app.cx().run_until_parked();
@@ -291,6 +300,49 @@ fn a_long_list_of_followed_players_draws_only_the_rows_in_view(cx: &mut gpui_kit
     friends.settle();
     assert!(friends.shows(("friend-name", 149usize)));
 }
+
+#[gpui_kit::test]
+fn a_player_past_the_first_presence_answer_is_put_first_when_playing(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let names: Vec<String> = (0..60).map(|n| format!("player{n:03}")).collect();
+    let players: Vec<&str> = names.iter().map(String::as_str).collect();
+    let mut friends = open_with(cx, &players, |script, _| {
+        script.on::<calls::Presence>(|call| {
+            Ok(report(call.usernames.as_slice(), &[], &["player055"]))
+        });
+    });
+    assert_eq!(friends.names(2), ["@player055", "@player000"]);
+
+    friends
+        .script
+        .on::<calls::Presence>(|call| Ok(report(call.usernames.as_slice(), &["player003"], &[])));
+    friends.on_page(|page, _, cx| page.refresh_status(cx));
+    assert!(friends.read(|page| page.online("player003")));
+    assert_eq!(friends.names(2), ["@player055", "@player000"]);
+}
+
+#[gpui_kit::test]
+fn the_players_still_reached_are_put_first_when_one_presence_answer_fails(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let names: Vec<String> = (0..60).map(|n| format!("player{n:03}")).collect();
+    let players: Vec<&str> = names.iter().map(String::as_str).collect();
+    let mut friends = open_with(cx, &players, |script, _| {
+        script.on::<calls::Presence>(|call| {
+            let names = call.usernames.as_slice();
+            if names.len() == super::PRESENCE_CHUNK {
+                return Err(kchess_contracts::CoreError::new(
+                    kchess_contracts::said::Said::data("busy"),
+                ));
+            }
+            Ok(report(names, &[], &["player055"]))
+        });
+    });
+    assert_eq!(friends.names(2), ["@player055", "@player000"]);
+    assert!(friends.read(|page| page.order.is_some()));
+}
+
 #[gpui_kit::test]
 fn a_name_entered_is_followed_and_synced(cx: &mut gpui_kit::TestAppContext) {
     let mut friends = open(cx, &[]);

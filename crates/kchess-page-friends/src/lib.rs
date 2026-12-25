@@ -225,9 +225,7 @@ impl FriendsPage {
 
     pub(crate) fn shown(&mut self, cx: &mut Context<Self>) {
         self.order = None;
-        if !self.status.is_empty() {
-            self.sort(cx);
-        }
+        self.keep_order_once_known(cx);
         accounts::handle(cx).update(cx, |accounts, cx| accounts.refresh(cx));
         self.load_profiles(text::friends::THE_PAGE_WAS_SHOWN.as_str(), cx);
         self.refresh_status(cx);
@@ -372,29 +370,47 @@ impl FriendsPage {
             .collect();
         let core = cx.global::<AppCore>().clone();
         let turn = self.presence_polls.start();
-        for chunk in names.chunks(PRESENCE_CHUNK) {
-            let presence = core.request(calls::build(|| {
-                Ok(calls::Presence {
-                    usernames: PresenceUsers::new(chunk.to_vec())?,
+        let answers: Vec<_> = names
+            .chunks(PRESENCE_CHUNK)
+            .map(|chunk| {
+                core.request(calls::build(|| {
+                    Ok(calls::Presence {
+                        usernames: PresenceUsers::new(chunk.to_vec())?,
+                    })
+                }))
+            })
+            .collect();
+        self.presence_polls.hold(cx.spawn(async move |this, cx| {
+            for answer in answers {
+                let Some(report) = answer.await.warn_on_err() else {
+                    continue;
+                };
+                this.update(cx, |this, cx| {
+                    if this.presence_polls.is_current(turn) {
+                        this.presence_arrived(report.users);
+                        cx.notify();
+                    }
                 })
-            }));
-            kchess_ui_app::loading::fetch(cx, "friends", presence, move |this, report, cx| {
+                .ok();
+            }
+            this.update(cx, |this, cx| {
                 if this.presence_polls.is_current(turn) {
-                    this.presence_arrived(report.users, cx);
+                    this.keep_order_once_known(cx);
+                    cx.notify();
                 }
-            });
-        }
+            })
+            .ok();
+        }));
     }
 
-    pub(crate) fn presence_arrived(
-        &mut self,
-        users: impl IntoIterator<Item = (String, UserPresence)>,
-        cx: &mut Context<Self>,
-    ) {
+    fn presence_arrived(&mut self, users: impl IntoIterator<Item = (String, UserPresence)>) {
         for (name, presence) in users {
             self.status.insert(key(&name), presence);
         }
-        if self.order.is_none() {
+    }
+
+    fn keep_order_once_known(&mut self, cx: &App) {
+        if self.order.is_none() && !self.status.is_empty() {
             self.sort(cx);
         }
     }
