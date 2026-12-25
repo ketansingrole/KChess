@@ -318,7 +318,7 @@ pub(crate) fn games(db: &Connection, query: &GameDbQueryFields) -> Result<GameDb
     let (clauses, mut args) = filters(query, visible(db)?, worded(db)?);
     let total: i64 = db
         .query_row(
-            &format!("SELECT COUNT(*) FROM games g WHERE {clauses}"),
+            &count_sql(db, query, &clauses)?,
             params_from_iter(args.iter()),
             |row| row.get(0),
         )
@@ -351,6 +351,41 @@ pub(crate) fn ids(db: &Connection, query: &GameDbQueryFields) -> Result<Vec<i64>
         .sql()?
         .collect::<rusqlite::Result<Vec<i64>>>()
         .sql()
+}
+
+fn rating_is_broad(db: &Connection, elo: u32) -> Result<bool> {
+    db.query_row(
+        "SELECT EXISTS (SELECT 1 FROM games WHERE low_elo >= ?1 LIMIT 1
+         OFFSET (SELECT CAST(MAX(id) * ?2 AS INTEGER) FROM games))",
+        rusqlite::params![elo, super::explore::BROAD_SHARE],
+        |row| row.get(0),
+    )
+    .sql()
+}
+
+pub(super) fn count_sql(
+    db: &Connection,
+    query: &GameDbQueryFields,
+    clauses: &str,
+) -> Result<String> {
+    let replay_index_covers = query.player.is_none()
+        && query.opponent.is_none()
+        && query.event.is_none()
+        && query.eco.is_none()
+        && query.min_moves.is_none()
+        && query.max_moves.is_none();
+    let through_replay_index = match query.min_elo {
+        Some(elo) if replay_index_covers => {
+            rating_is_broad(db, elo)? && super::schema::replay_indexed(db)?
+        }
+        _ => false,
+    };
+    let from = if through_replay_index {
+        "games g INDEXED BY games_replay"
+    } else {
+        "games g"
+    };
+    Ok(format!("SELECT COUNT(*) FROM {from} WHERE {clauses}"))
 }
 
 pub(crate) const STORED_COLUMNS: &str = "w.name, b.name, e.name, g.site, g.date, g.year, g.round,
