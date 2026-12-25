@@ -6,8 +6,8 @@ pub(super) type Asked = futures::future::LocalBoxFuture<'static, Result<Reply, C
 
 impl OnlineState {
     pub(crate) fn perform(&mut self, op: Op, cx: &mut Context<Self>) -> Task<Option<bool>> {
-        if matches!(op, Op::Start(_)) {
-            self.sought = true;
+        if let Op::Start(options) = &op {
+            self.sought = Some(Form::asked(options));
         }
         if self.legacy.is_some() {
             return self.perform_on_own_model(op, cx);
@@ -122,7 +122,7 @@ impl OnlineState {
             let answer = answer.await;
             this.update(cx, |this, cx| match answer {
                 Ok(Reply::Chat(lines)) if id == this.id() => {
-                    this.chat.read(&heard, &lines);
+                    this.chat.read(&heard, &lines, now());
                     cx.notify();
                 }
                 Ok(_) => {}

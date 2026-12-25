@@ -168,6 +168,7 @@ database-remove = Remover { $f64 }?
 database-games-with-the-same-players-date = Partidas com os mesmos jogadores, data, resultado e lances. A primeira de cada fica em { $name }.
 database-remove-2 = Remover
 database-merge-player-names-2 = Unir nomes de jogadores
+database-could-not-merge-the-player-names = Não foi possível unir os nomes de jogadores
 database-merge-into = Unir em { $kept }
 database-finding-names = Procurando nomes…
 database-no-names-to-merge = Nenhum nome para unir

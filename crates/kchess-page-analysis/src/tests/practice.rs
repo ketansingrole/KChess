@@ -110,3 +110,37 @@ fn another_game_ends_practice(cx: &mut gpui_kit::TestAppContext) {
         "the side the board had"
     );
 }
+
+#[gpui_kit::test]
+fn another_game_with_the_same_first_moves_ends_practice(cx: &mut gpui_kit::TestAppContext) {
+    for from_the_start in [true, false] {
+        let mut board = after_e5(cx);
+        if from_the_start {
+            board.click("analysis-start");
+        }
+        board.click("analysis-flip");
+        board.more("Practice with the computer");
+        assert!(board.read(|page| page.computer.is_some()));
+        board.load("1. e4 e5 2. Bc4 *");
+        assert!(board.read(|page| page.computer.is_none()));
+        assert_eq!(
+            board.read(|page| page.orientation_for_test()),
+            shakmaty::Color::Black,
+            "the side the board had"
+        );
+    }
+}
+
+#[gpui_kit::test]
+fn a_position_opened_during_practice_keeps_its_side(cx: &mut gpui_kit::TestAppContext) {
+    let mut board = after_e5(cx);
+    board.click("analysis-start");
+    board.more("Practice with the computer");
+    let setup = kchess_domain::variant::Setup::standard_at(super::AFTER_E4);
+    board.act(|page, cx| page.analyse_setup(&setup, shakmaty::Color::Black, cx));
+    assert!(board.read(|page| page.computer.is_none()));
+    assert_eq!(
+        board.read(|page| page.orientation_for_test()),
+        shakmaty::Color::Black
+    );
+}

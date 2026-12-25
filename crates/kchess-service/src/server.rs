@@ -21,6 +21,7 @@ use crate::protocol::{
 use crate::transport::{self, Listener, Stream};
 
 const HELLO_DEADLINE: Duration = Duration::from_secs(5);
+const AFTER_A_FAILED_ACCEPT: Duration = Duration::from_millis(100);
 const MAX_HANDSHAKES: usize = 32;
 const QUEUED_FRAMES_PER_CLIENT: usize = 1024;
 const FLUSH_DEADLINE: Duration = Duration::from_secs(2);
@@ -370,13 +371,10 @@ impl Serving {
 
         loop {
             tokio::select! {
-                accepted = listener.accept() => match accepted {
-                    Ok((stream, same_user)) => {
-                        let state = Arc::clone(&state);
-                        tokio::spawn(async move { handle(state, stream, same_user).await });
-                    }
-                    Err(error) => host.log(Level::Warn, "service", &format!("Accept failed: {error}")),
-                },
+                (stream, same_user) = accepted(|| listener.accept(), &*host) => {
+                    let state = Arc::clone(&state);
+                    tokio::spawn(async move { handle(state, stream, same_user).await });
+                }
                 () = state.shutdown.notified() => break,
                 () = terminated() => break,
             }
@@ -384,6 +382,26 @@ impl Serving {
 
         host.log(Level::Info, "service", "Closing.");
         core.close().await;
+    }
+}
+
+async fn accepted<T, F: Future<Output = std::io::Result<T>>>(
+    accept: impl Fn() -> F,
+    host: &dyn Host,
+) -> T {
+    let mut told = None;
+    loop {
+        match accept().await {
+            Ok(accepted) => return accepted,
+            Err(error) => {
+                let failure = error.to_string();
+                if told.as_ref() != Some(&failure) {
+                    host.log(Level::Warn, "service", &format!("Accept failed: {failure}"));
+                    told = Some(failure);
+                }
+                tokio::time::sleep(AFTER_A_FAILED_ACCEPT).await;
+            }
+        }
     }
 }
 
@@ -819,6 +837,29 @@ mod tests {
                 "error": "The answer was too large to send.",
                 "said": { "id": "core-the-answer-was-too-large-to-send" }
             })
+        );
+    }
+
+    #[tokio::test]
+    async fn a_failing_accept_waits_between_tries_and_is_logged_once() {
+        let logged = Arc::new(Mutex::new(Vec::new()));
+        let kept = Arc::clone(&logged);
+        let host = ServiceHost::logging_to(Arc::new(move |_, _, message: &str| {
+            kept.lock().unwrap().push(message.to_string());
+        }));
+        let tries = AtomicUsize::new(0);
+        let begun = tokio::time::Instant::now();
+        let accept = || async {
+            match tries.fetch_add(1, Ordering::SeqCst) {
+                0..3 => Err(std::io::Error::other("Too many open files")),
+                tried => Ok(tried),
+            }
+        };
+        assert_eq!(accepted(accept, &host).await, 3);
+        assert!(begun.elapsed() >= 3 * AFTER_A_FAILED_ACCEPT);
+        assert_eq!(
+            *logged.lock().unwrap(),
+            ["Accept failed: Too many open files"]
         );
     }
 

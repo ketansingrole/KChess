@@ -254,3 +254,49 @@ fn a_reviewed_game_opens_to_practise(cx: &mut gpui_kit::TestAppContext) {
     assert_eq!(board.san(), "e5", "at the position before the mistake");
     assert!(board.shows("practice-hint"));
 }
+
+#[gpui_kit::test]
+fn a_reviewed_crazyhouse_game_opens_to_practise(cx: &mut gpui_kit::TestAppContext) {
+    let mut board = open(cx);
+    let start = kchess_domain::rules::make_fen(&kchess_domain::rules::default_position(
+        shakmaty::variant::Variant::Crazyhouse,
+    ));
+    let moves: Vec<String> = ["e2e4", "d7d5", "e4d5", "d8d5", "P@e4", "d5e4"]
+        .map(String::from)
+        .to_vec();
+    let variant = Some(Variant::Crazyhouse);
+    let key = kchess_domain::records::review::review_key(&start, &moves, variant);
+    let positions = kchess_domain::replay::replay_positions_in(Variant::Crazyhouse, &start, &moves);
+    let item = kchess_contracts::types::Drill {
+        id: format!("{key}:4"),
+        fen: positions[4].fen.clone(),
+        solution: vec!["b1c3".into()],
+        judgment: "mistake".into(),
+        due_at: 0.into(),
+        streak: 0.into(),
+        attempts: 0.into(),
+        variant,
+        tactic: None,
+    };
+    let game = MistakeGame {
+        key,
+        fen: start,
+        moves: moves.clone(),
+        white: None,
+        black: None,
+        player: Some(shakmaty::Color::White),
+        game_id: None,
+        account: None,
+        played_at: 0.,
+    };
+    send(
+        &mut board,
+        Open::Practise {
+            game,
+            items: vec![item],
+        },
+    );
+    assert_eq!(board.read(|page| page.mainline()), moves);
+    assert!(board.read(|page| page.practice.is_some()));
+    assert_eq!(board.san(), "Qxd5", "at the position before the mistake");
+}
