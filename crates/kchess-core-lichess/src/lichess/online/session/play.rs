@@ -396,12 +396,12 @@ impl OnlineSession {
         }
     }
 
-    async fn send_action(&self, auth: &Auth, path: &str, form: &[(&str, &str)]) -> CoreResult<()> {
+    async fn send_action(&self, auth: &Auth, path: &str) -> CoreResult<()> {
         self.inner
             .lichess
             .client()
             .post(path, auth)
-            .form(form)
+            .form(&[] as &[(&str, &str)])
             .lane(RequestLane::Interactive)
             .read_json::<IgnoredAny>()
             .await
@@ -443,7 +443,7 @@ impl OnlineSession {
             path_segment(id),
             path_segment(uci)
         );
-        let sent = self.send_action(&auth, &path, &[]).await;
+        let sent = self.send_action(&auth, &path).await;
         if let Err(error) = &sent {
             {
                 let mut st = self.st();
@@ -510,7 +510,7 @@ impl OnlineSession {
             path_segment(id),
             path_segment(uci)
         );
-        self.send_action(&auth, &path, &[]).await
+        self.send_action(&auth, &path).await
     }
 
     async fn turn_at(&self, auth: &Auth, id: &str, fen: &str) -> CoreResult<u32> {
@@ -750,10 +750,10 @@ impl OnlineSession {
     pub async fn action(&self, id: &str, action: OnlineAction) -> CoreResult<()> {
         let auth = self.live_login(id, "sending an action").await?;
         let game = path_segment(id);
-        let (path, form): (String, Vec<(&str, &str)>) = match action {
-            OnlineAction::Resign => (format!("/api/board/game/{game}/resign"), vec![]),
-            OnlineAction::Abort => (format!("/api/board/game/{game}/abort"), vec![]),
-            OnlineAction::OfferDraw | OnlineAction::AcceptDraw | OnlineAction::DeclineDraw => (
+        let path = match action {
+            OnlineAction::Resign => format!("/api/board/game/{game}/resign"),
+            OnlineAction::Abort => format!("/api/board/game/{game}/abort"),
+            OnlineAction::OfferDraw | OnlineAction::AcceptDraw | OnlineAction::DeclineDraw => {
                 format!(
                     "/api/board/game/{game}/draw/{}",
                     if action == OnlineAction::DeclineDraw {
@@ -761,29 +761,22 @@ impl OnlineSession {
                     } else {
                         "yes"
                     }
-                ),
-                vec![],
-            ),
-            OnlineAction::ClaimVictory => (format!("/api/board/game/{game}/claim-victory"), vec![]),
-            OnlineAction::ClaimDraw => (format!("/api/board/game/{game}/claim-draw"), vec![]),
-            OnlineAction::Berserk => (format!("/api/board/game/{game}/berserk"), vec![]),
-            OnlineAction::AddTime => (
-                format!("/api/round/{game}/add-time/{ADDED_SECONDS}"),
-                vec![],
-            ),
-            OnlineAction::Takeback | OnlineAction::DeclineTakeback => (
-                format!(
-                    "/api/board/game/{game}/takeback/{}",
-                    if action == OnlineAction::Takeback {
-                        "yes"
-                    } else {
-                        "false"
-                    }
-                ),
-                vec![],
+                )
+            }
+            OnlineAction::ClaimVictory => format!("/api/board/game/{game}/claim-victory"),
+            OnlineAction::ClaimDraw => format!("/api/board/game/{game}/claim-draw"),
+            OnlineAction::Berserk => format!("/api/board/game/{game}/berserk"),
+            OnlineAction::AddTime => format!("/api/round/{game}/add-time/{ADDED_SECONDS}"),
+            OnlineAction::Takeback | OnlineAction::DeclineTakeback => format!(
+                "/api/board/game/{game}/takeback/{}",
+                if action == OnlineAction::Takeback {
+                    "yes"
+                } else {
+                    "false"
+                }
             ),
         };
-        self.send_action(&auth, &path, &form).await?;
+        self.send_action(&auth, &path).await?;
         self.share(|game, now| game.acted(id, action, now));
         Ok(())
     }

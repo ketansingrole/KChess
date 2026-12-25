@@ -508,7 +508,7 @@ impl<'c> Request<'c> {
             heartbeats: self.heartbeats,
             ..LineOptions::default()
         };
-        let outcome = read_lines(Box::pin(body), Some(&self.cancel), &options, on_line).await;
+        let outcome = read_lines(Box::pin(body), &self.cancel, &options, on_line).await;
         drop(hold);
         outcome
     }
