@@ -24,7 +24,7 @@ use kchess_contracts::error::{CoreError, ErrorKind, Result as CoreResult};
 use kchess_contracts::types::{
     CachedProfile, Crosstable, CrosstableMatchup, FollowedRatings, FollowedUser, FollowingProblem,
     FollowingReport, LichessGame, LichessUser, PerfMark, PerfResult, PerfStats, PerfStreak,
-    PerfType, RatingSeries, StoredReview, UsageKind,
+    PerfType, RatingSeries, StoredReview, TournamentSummary, UsageKind,
 };
 use kchess_domain::color::Color;
 use kchess_domain::named::Named;
@@ -36,6 +36,8 @@ use performance::{PerfResponse, lower_keys, perf_stats};
 pub(crate) const MAX_GAMES: usize = 5000;
 const PROFILE_TTL: Duration = Duration::from_secs(5 * 60);
 const PROFILE_CACHE_MAX: usize = 100;
+const PUBLIC_ARENAS_TTL: Duration = Duration::from_secs(10);
+const PUBLIC_ARENAS: &str = "public";
 const REVOKE_TIMEOUT: Duration = Duration::from_secs(5);
 const RECENT_GAMES: usize = 10;
 const RATED_GAMES: usize = 200;
@@ -279,6 +281,7 @@ pub struct Lichess {
     last_following_epoch: AtomicU64,
     syncs: crate::tasks::SingleFlight<CoreResult<usize>>,
     drawn_puzzles: Mutex<HashMap<String, VecDeque<String>>>,
+    public_arenas: TtlCache<Vec<TournamentSummary>>,
 }
 
 use crate::tasks::lock;
@@ -306,7 +309,18 @@ impl Lichess {
             last_following_epoch: AtomicU64::new(0),
             syncs: crate::tasks::SingleFlight::default(),
             drawn_puzzles: Mutex::new(HashMap::new()),
+            public_arenas: TtlCache::new(PUBLIC_ARENAS_TTL, 1),
         }
+    }
+
+    pub(crate) fn keep_public_arenas(&self, arenas: Vec<TournamentSummary>) {
+        self.public_arenas.insert(PUBLIC_ARENAS.into(), arenas);
+    }
+
+    pub(crate) fn take_public_arenas(&self) -> Option<Vec<TournamentSummary>> {
+        let arenas = self.public_arenas.get(PUBLIC_ARENAS);
+        self.public_arenas.remove(PUBLIC_ARENAS);
+        arenas
     }
 
     pub(crate) fn drawn_puzzles(&self) -> MutexGuard<'_, HashMap<String, VecDeque<String>>> {
