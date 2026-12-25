@@ -193,3 +193,22 @@ fn missed_endgames_answered_late_join_the_open_drills(cx: &mut gpui_kit::TestApp
     page.on_page(|page, _, cx| page.missed_endgames(cx));
     assert!(page.shows_label(&second.title), "due since the last read");
 }
+
+#[gpui_kit::test]
+fn the_replies_in_a_lesson_are_spoken_as_the_opponents(cx: &mut gpui_kit::TestAppContext) {
+    use kchess_ui_board::speech::Spoken;
+    let mut page = open(cx, Tab::Lessons, |_| {});
+    page.in_window(|_, cx| {
+        crate::settings::change(cx, |settings| {
+            settings.frontend.speak_moves = kchess_contracts::types::SpeakMoves::Opponent;
+        });
+        cx.set_global(Spoken::default());
+    });
+    page.click("card-tactics-1");
+    page.click("lesson-next");
+    page.click_square("d5", true);
+    page.click_square("e7", true);
+    page.after(std::time::Duration::from_secs(2));
+    let spoken = page.read_with(|_, cx| cx.global::<Spoken>().0.clone());
+    assert_eq!(spoken, ["king F 8"]);
+}
