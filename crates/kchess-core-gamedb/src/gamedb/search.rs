@@ -261,8 +261,12 @@ impl Order {
             && window.fills_early(matches, games)
     }
 
-    fn matches_may_all_come_first(self, query: &GameDbQueryFields) -> bool {
-        matches!(self.key, OrderKey::Rating) && query.year_from.is_some()
+    fn matches_may_bunch_at_one_end(self, query: &GameDbQueryFields) -> bool {
+        match self.key {
+            OrderKey::Date => query.min_elo.is_some(),
+            OrderKey::Rating => query.min_elo.is_some() || query.year_from.is_some(),
+            OrderKey::Interest => false,
+        }
     }
 
     fn sql(self) -> String {
@@ -332,21 +336,24 @@ impl Window {
         self.offset + self.limit
     }
 
-    fn from_the_end(self, matches: u64) -> Window {
-        let after = matches.saturating_sub(self.offset);
-        let limit = self.limit.min(after);
+    fn rows(self, matches: u64) -> u64 {
+        self.limit.min(matches.saturating_sub(self.offset))
+    }
+
+    fn counted_from_the_end(self, matches: u64) -> Window {
+        let rows = self.rows(matches);
         Window {
-            offset: after - limit,
-            limit,
+            offset: matches.saturating_sub(self.offset) - rows,
+            limit: if rows == 0 { 0 } else { self.limit },
         }
+    }
+
+    fn reads_every_match(self, matches: u64) -> bool {
+        self.end() > matches
     }
 
     fn fills_early(self, matches: u64, games: u64) -> bool {
         u128::from(self.end()) * u128::from(games) <= u128::from(matches) * u128::from(matches)
-    }
-
-    fn is_past_half(self, matches: u64) -> bool {
-        self.offset > matches / 2
     }
 
     fn is_in_last_quarter(self, matches: u64) -> bool {
@@ -360,6 +367,7 @@ impl Window {
 
 pub(super) struct PageSql {
     pub(super) sql: String,
+    pub(super) rows: usize,
     pub(super) from_the_end: bool,
 }
 
@@ -390,14 +398,14 @@ pub(super) fn page_sql(
         limit: u64::from(query.limit),
     };
     let mut in_order = order.fills_before_matches_are_sorted(query, window, matches, games);
+    let rows = window.rows(matches);
     let surely_nearer = window.is_surely_nearer_the_end(games);
-    let likely_nearer =
-        window.is_in_last_quarter(matches) && !in_order && !order.matches_may_all_come_first(query);
-    let from_the_end = window.is_past_half(matches)
-        && (surely_nearer || likely_nearer || window.offset >= matches);
+    let likely_nearer = !in_order && !order.matches_may_bunch_at_one_end(query);
+    let from_the_end = window.is_in_last_quarter(matches)
+        && (surely_nearer || likely_nearer || window.reads_every_match(matches));
     if from_the_end {
         order = order.reversed();
-        window = window.from_the_end(matches);
+        window = window.counted_from_the_end(matches);
         in_order = (surely_nearer && order.may_skip_a_narrower_index(query))
             || order.fills_before_matches_are_sorted(query, window, matches, games);
     }
@@ -422,6 +430,7 @@ pub(super) fn page_sql(
             "SELECT g.id FROM {source} WHERE {clauses}
              ORDER BY {order} LIMIT ?{limit} OFFSET ?{offset}"
         ),
+        rows: usize::try_from(rows).unwrap_or(usize::MAX),
         from_the_end,
     })
 }
@@ -446,6 +455,7 @@ pub(crate) fn games(db: &Connection, query: &GameDbQueryFields) -> Result<GameDb
         .sql()?
         .collect::<rusqlite::Result<Vec<i64>>>()
         .sql()?;
+    ids.truncate(page.rows);
     if page.from_the_end {
         ids.reverse();
     }

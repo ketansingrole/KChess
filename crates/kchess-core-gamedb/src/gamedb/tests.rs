@@ -2389,13 +2389,20 @@ fn a_page_is_read_from_the_end_only_where_that_is_the_shorter_way() {
         year_from: Some(2000),
         ..all.clone()
     };
+    let strong = GameDbQueryFields {
+        min_elo: Some(2400),
+        ..all.clone()
+    };
     for (sort, filter, share, from_the_end) in [
         (GameDbSort::Newest, &all, 0.0, false),
-        (GameDbSort::Newest, &all, 0.49, false),
-        (GameDbSort::Newest, &all, 0.51, true),
+        (GameDbSort::Newest, &all, 0.7, false),
+        (GameDbSort::Newest, &all, 0.8, true),
         (GameDbSort::Newest, &recent, 0.7, false),
         (GameDbSort::Newest, &recent, 0.8, true),
         (GameDbSort::Rating, &recent, 0.8, false),
+        (GameDbSort::Rating, &recent, 0.9999, true),
+        (GameDbSort::Newest, &strong, 0.8, false),
+        (GameDbSort::Newest, &strong, 0.9999, true),
     ] {
         let total = search::games(&db, filter).unwrap().total;
         let query = GameDbQueryFields {
