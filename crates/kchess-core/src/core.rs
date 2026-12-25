@@ -352,7 +352,7 @@ impl Core {
             tablebases,
             human_model,
             jobs,
-            admission: crate::admission::Admission::new(crate::admission::Budgets::for_cores(
+            admission: crate::admission::Admission::new(crate::admission::Slots::for_cores(
                 kchess_host::env::cores(),
             )),
             host,
@@ -467,8 +467,6 @@ impl Core {
         self.analysis.forget(connection);
         self.services.spectator().forget(connection);
         self.release_voice(connection);
-        self.jobs
-            .release(kchess_contracts::types::JobOwner::Connection { id: connection });
     }
 
     #[doc(hidden)]
