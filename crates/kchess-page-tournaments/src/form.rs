@@ -26,12 +26,6 @@ pub(super) fn select<T: 'static>(
     });
     state
 }
-pub(super) fn variants() -> Vec<Choice> {
-    kchess_domain::variant::Variant::ALL
-        .iter()
-        .map(|variant| Choice::new(variant.as_str(), text::variant_named(*variant).as_str()))
-        .collect()
-}
 pub(super) fn start_input<T: 'static>(
     starts_at: Option<i64>,
     window: &mut Window,

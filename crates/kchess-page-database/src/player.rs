@@ -115,11 +115,7 @@ impl PlayerDialog {
                 cx,
             )
         });
-        let choices: Vec<Choice> = PERIODS
-            .iter()
-            .map(|(value, label)| Choice::new(*value, *label))
-            .collect();
-        let period_select = cx.new(|cx| SelectState::new(choices, None, window, cx));
+        let period_select = cx.new(|cx| SelectState::new(Choice::list(&PERIODS), None, window, cx));
         let mut dialog = PlayerDialog {
             site: GameSite::Lichess,
             username,

@@ -298,16 +298,7 @@ impl BulkPairings {
             cx,
         );
         let days = select(day_choices(), "3".into(), cx);
-        let variant = select(
-            kchess_domain::variant::Variant::ALL
-                .iter()
-                .map(|variant| {
-                    Choice::new(variant.as_str(), text::variant_named(*variant).as_str())
-                })
-                .collect(),
-            "standard".into(),
-            cx,
-        );
+        let variant = select(Choice::variants(), "standard".into(), cx);
         let pair_in = select(
             PAIR_IN_MINUTES
                 .iter()
@@ -316,14 +307,7 @@ impl BulkPairings {
             "0".into(),
             cx,
         );
-        let clocks_start = select(
-            CLOCKS_START
-                .iter()
-                .map(|(value, label)| Choice::new(*value, *label))
-                .collect(),
-            WHEN_THEY_MOVE.into(),
-            cx,
-        );
+        let clocks_start = select(Choice::list(&CLOCKS_START), WHEN_THEY_MOVE.into(), cx);
         let fen = cx.new(|cx| {
             InputState::new(window, cx).placeholder_in_language(
                 text::tournaments::THE_USUAL_START,

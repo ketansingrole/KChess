@@ -182,7 +182,7 @@ impl SwissForm {
             LICHESS_PICKS_WAIT.to_string(),
         );
         let variant = select(
-            form::variants(),
+            Choice::variants(),
             summary.map_or("standard".into(), |summary| summary.variant.to_string()),
         );
         let start_at = form::start_input(summary.map(|summary| summary.starts_at), window, cx);

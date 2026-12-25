@@ -341,6 +341,19 @@ pub fn columns(width: Pixels, min: Pixels, gap: Pixels) -> (usize, Pixels) {
     (count, item)
 }
 
+pub fn rows<E: IntoElement>(
+    items: impl IntoIterator<Item = E>,
+    count: usize,
+    gap: Pixels,
+) -> Vec<Div> {
+    let mut items = items.into_iter().peekable();
+    let mut rows = Vec::new();
+    while items.peek().is_some() {
+        rows.push(h_flex().gap(gap).children(items.by_ref().take(count)));
+    }
+    rows
+}
+
 pub fn bar_segment(segment: Div, (first, last): (bool, bool), radius: Pixels) -> Div {
     segment
         .when(first, |segment| segment.rounded_start(radius))
