@@ -1,3 +1,5 @@
+use super::{built_from, path_to};
+
 const APART: [(&str, &str, &str); 1] = [(
     "kchess-core-engine",
     "kchess-core-lichess",
@@ -7,39 +9,11 @@ const APART: [(&str, &str, &str); 1] = [(
 )];
 
 fn apart_crates_building_each_other(metadata: &serde_json::Value) -> Vec<String> {
-    let packages = metadata["packages"].as_array().cloned().unwrap_or_default();
-    let built: std::collections::HashMap<&str, Vec<&str>> = packages
+    let built = built_from(metadata);
+    APART
         .iter()
-        .filter_map(|package| {
-            let uses = package["dependencies"]
-                .as_array()?
-                .iter()
-                .filter(|dependency| dependency["kind"].is_null() && dependency["optional"] != true)
-                .filter_map(|dependency| dependency["name"].as_str())
-                .collect();
-            Some((package["name"].as_str()?, uses))
-        })
-        .collect();
-    let mut found = Vec::new();
-    for (from, to, _) in APART {
-        let mut paths = vec![vec![from]];
-        let mut seen = std::collections::HashSet::from([from]);
-        while let Some(path) = paths.pop() {
-            let Some(last) = path.last() else { continue };
-            if *last == to {
-                found.push(path.join(" → "));
-                break;
-            }
-            for next in built.get(last).into_iter().flatten() {
-                if seen.insert(next) {
-                    let mut longer = path.clone();
-                    longer.push(next);
-                    paths.push(longer);
-                }
-            }
-        }
-    }
-    found
+        .filter_map(|(from, to, _)| path_to(&built, from, |name| name == *to))
+        .collect()
 }
 
 #[test]

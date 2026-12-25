@@ -576,24 +576,15 @@ const GPUI_LIBRARIES: [(&str, &str); 8] = [
     ("vulkan", "libvulkan-dev"),
 ];
 
-fn missing_gpui_libraries(found: impl Fn(&str) -> bool) -> Vec<&'static str> {
-    GPUI_LIBRARIES
-        .iter()
-        .filter(|(library, _)| !found(library))
-        .map(|(_, package)| *package)
-        .collect()
-}
-
 fn gpui_libraries() -> Result {
     if !cfg!(target_os = "linux") {
         return Ok(());
     }
-    let missing = missing_gpui_libraries(|library| {
-        Command::new("pkg-config")
-            .args(["--exists", library])
-            .status()
-            .is_ok_and(|status| status.success())
-    });
+    let missing: Vec<&str> = GPUI_LIBRARIES
+        .iter()
+        .filter(|(library, _)| !available("pkg-config", &["--exists", library]))
+        .map(|(_, package)| *package)
+        .collect();
     if missing.is_empty() {
         return Ok(());
     }
@@ -1076,6 +1067,7 @@ fn scope_report(repo: &Path, base: &str) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scratch_repository::Repository;
 
     #[test]
     fn the_install_action_has_them() {
@@ -1309,31 +1301,17 @@ mod tests {
 
     #[test]
     fn scope_reports_a_change_to_macos_code() {
-        let repo = tempfile::tempdir().unwrap();
-        let git = |args: &[&str]| crate::util::git(repo.path(), args, &[0]).unwrap();
-        let write = |file: &str, text: &str| {
-            let path = repo.path().join(file);
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(path, text).unwrap();
-        };
-        let commit = |message: &str| {
-            git(&["add", "-A"]);
-            git(&["commit", "-q", "-m", message]);
-            git(&["rev-parse", "HEAD"]).trim().to_string()
-        };
-        git(&["init", "-q", "-b", "main"]);
-        git(&["config", "user.email", "ci@example.com"]);
-        git(&["config", "user.name", "CI"]);
-        write("tooling/xtask/src/package/mod.rs", "");
-        write("tooling/xtask/src/deltas.rs", "");
-        write(
-            "crates/host/src/lib.rs",
-            "#[cfg(target_os = \"macos\")]\nfn dock() {}\n",
-        );
-        write("crates/domain/src/lib.rs", "fn rules() {}\n");
-        let start = commit("Start");
-        write("crates/domain/src/lib.rs", "fn rules() -> u8 { 1 }\n");
-        let rules = commit("Rules");
+        let repo = Repository::new(&[
+            ("tooling/xtask/src/package/mod.rs", ""),
+            ("tooling/xtask/src/deltas.rs", ""),
+            (
+                "crates/host/src/lib.rs",
+                "#[cfg(target_os = \"macos\")]\nfn dock() {}\n",
+            ),
+            ("crates/domain/src/lib.rs", "fn rules() {}\n"),
+        ]);
+        let start = repo.git(&["rev-parse", "HEAD"]);
+        let rules = repo.commit(&[("crates/domain/src/lib.rs", "fn rules() -> u8 { 1 }\n")]);
         assert!(
             scope_report(repo.path(), &start)
                 .unwrap()
@@ -1344,30 +1322,26 @@ mod tests {
                 .unwrap()
                 .contains("\nrust-caches=false\n")
         );
-        write("Cargo.lock", "version = 4\n");
-        let lockfile = commit("A lockfile");
+        let lockfile = repo.commit(&[("Cargo.lock", "version = 4\n")]);
         assert!(
             scope_report(repo.path(), &rules)
                 .unwrap()
                 .contains("\nrust-caches=false\n")
         );
-        write("vendor/gpui/NOTES.md", "");
-        commit("A vendored file");
+        repo.commit(&[("vendor/gpui/NOTES.md", "")]);
         assert!(
             scope_report(repo.path(), &lockfile)
                 .unwrap()
                 .contains("\nrust-caches=true\n")
         );
-        git(&["reset", "-q", "--hard", &lockfile]);
-        write("docs/adr/0005-tray-macos.md", "# The macOS menu bar item\n");
-        let record = commit("A record");
+        repo.git(&["reset", "-q", "--hard", &lockfile]);
+        let record = repo.commit(&[("docs/adr/0005-tray-macos.md", "# The macOS menu bar item\n")]);
         assert!(
             scope_report(repo.path(), &rules)
                 .unwrap()
                 .ends_with("macos=false\n")
         );
-        write("crates/host/src/lib.rs", "fn dock() {}\n");
-        commit("The dock on every system");
+        repo.commit(&[("crates/host/src/lib.rs", "fn dock() {}\n")]);
         assert!(
             scope_report(repo.path(), &record)
                 .unwrap()
@@ -1382,18 +1356,16 @@ mod tests {
 
     #[test]
     fn scope_reports_whether_a_change_reaches_the_build() {
-        let repo = tempfile::tempdir().unwrap();
-        let git = |args: &[&str]| crate::util::git(repo.path(), args, &[0]).unwrap();
-        let write = |file: &str, text: &str| {
-            let path = repo.path().join(file);
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(path, text).unwrap();
-        };
-        let commit = |message: &str| {
-            git(&["add", "-A"]);
-            git(&["commit", "-q", "-m", message]);
-            git(&["rev-parse", "HEAD"]).trim().to_string()
-        };
+        let repo = Repository::new(&[
+            ("tooling/xtask/src/package/mod.rs", ""),
+            ("tooling/xtask/src/deltas.rs", ""),
+            ("Cargo.toml", "[workspace]\n"),
+            (
+                "crates/domain/Cargo.toml",
+                "[package]\nname = \"kchess-domain\"\n",
+            ),
+            ("crates/domain/src/lib.rs", "fn rules() {}\n"),
+        ]);
         let build = |base: &str| {
             let report = scope_report(repo.path(), base).unwrap();
             report
@@ -1402,18 +1374,7 @@ mod tests {
                 .map(str::to_string)
                 .unwrap_or_else(|| panic!("no build= in {report}"))
         };
-        git(&["init", "-q", "-b", "main"]);
-        git(&["config", "user.email", "ci@example.com"]);
-        git(&["config", "user.name", "CI"]);
-        write("tooling/xtask/src/package/mod.rs", "");
-        write("tooling/xtask/src/deltas.rs", "");
-        write("Cargo.toml", "[workspace]\n");
-        write(
-            "crates/domain/Cargo.toml",
-            "[package]\nname = \"kchess-domain\"\n",
-        );
-        write("crates/domain/src/lib.rs", "fn rules() {}\n");
-        let mut base = commit("Start");
+        let mut base = repo.git(&["rev-parse", "HEAD"]);
         for (file, reaches) in [
             (".mergify.yml", false),
             (".gitignore", false),
@@ -1429,21 +1390,18 @@ mod tests {
             (".cargo/config.toml", true),
             ("Cargo.lock", true),
         ] {
-            write(file, "changed\n");
-            let next = commit(file);
+            let next = repo.commit(&[(file, "changed\n")]);
             assert_eq!(build(&base), reaches.to_string(), "{file}");
             base = next;
         }
-        write(".mergify.yml", "again\n");
-        commit("Mergify again");
+        repo.commit(&[(".mergify.yml", "again\n")]);
         assert_eq!(build(&base), "false");
-        write("crates/domain/src/lib.rs", "fn rules() -> u8 { 1 }\n");
-        commit("Rules beside it");
+        repo.commit(&[("crates/domain/src/lib.rs", "fn rules() -> u8 { 1 }\n")]);
         assert_eq!(build(&base), "true");
-        let base = git(&["rev-parse", "HEAD"]).trim().to_string();
+        let base = repo.git(&["rev-parse", "HEAD"]);
         std::fs::create_dir_all(repo.path().join("docs")).unwrap();
-        git(&["mv", "crates/domain/tests/games.pgn", "docs/games.pgn"]);
-        commit("A fixture leaves its crate");
+        repo.git(&["mv", "crates/domain/tests/games.pgn", "docs/games.pgn"]);
+        repo.commit(&[]);
         assert_eq!(build(&base), "true");
     }
 

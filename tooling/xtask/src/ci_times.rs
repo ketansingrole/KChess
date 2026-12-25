@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
-use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::util::{Result, output, repository, say};
+use crate::util::{Result, output, repository, say, unix_now};
 
 type Gh<'a> = &'a (dyn Fn(&[&str]) -> Result<String> + Sync);
 
@@ -52,10 +51,7 @@ const AUTOMATION: &str = "github-actions[bot]";
 
 pub fn run(args: &[String]) -> Result {
     let days = days(args)?;
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(|cause| cause.to_string())?
-        .as_secs();
+    let now = unix_now() as u64;
     let ask = |args: &[&str]| output("gh", args);
     let pause = |attempt| std::thread::sleep(pause_before(attempt));
     print!(

@@ -747,6 +747,7 @@ fn remote_git(repo: &Path, args: &[&str]) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scratch_repository::Repository;
 
     const OWNER_REPO: &str = "owner/repo";
 
@@ -1002,48 +1003,7 @@ mod tests {
         }
     }
 
-    struct Repository {
-        folder: tempfile::TempDir,
-    }
-
     impl Repository {
-        fn new(files: &[(&str, &str)]) -> Repository {
-            let repository = Repository {
-                folder: tempfile::tempdir().unwrap(),
-            };
-            repository.git(&["init", "--quiet", "--initial-branch", MAIN]);
-            repository.commit(files);
-            repository
-        }
-
-        fn path(&self) -> &Path {
-            self.folder.path()
-        }
-
-        fn git(&self, args: &[&str]) -> String {
-            git(self.path(), args, &[0]).unwrap().trim().to_string()
-        }
-
-        fn commit(&self, files: &[(&str, &str)]) -> String {
-            for (file, text) in files {
-                let path = self.path().join(file);
-                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-                std::fs::write(path, text).unwrap();
-            }
-            self.git(&["add", "--all"]);
-            self.git(&[
-                "-c",
-                "user.name=Test",
-                "-c",
-                "user.email=test@example.com",
-                "commit",
-                "--quiet",
-                "-m",
-                "change",
-            ]);
-            self.git(&["rev-parse", "HEAD"])
-        }
-
         fn read(&self, commit: &str, file: &str) -> String {
             self.git(&["show", &format!("{commit}:{file}")])
         }

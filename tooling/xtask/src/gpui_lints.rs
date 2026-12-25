@@ -291,12 +291,7 @@ impl<'ast> Visit<'ast> for Lints {
         if call.method == "detach" {
             self.detached(call);
         }
-        if call.method == "text_size"
-            && let Some(syn::Expr::Call(size)) = call.args.first()
-            && let syn::Expr::Path(function) = &*size.func
-            && function.path.is_ident("px")
-            && matches!(size.args.first(), Some(syn::Expr::Lit(_)))
-        {
+        if call.method == "text_size" && call.args.first().is_some_and(is_literal_px) {
             self.report(
                 call.method.span(),
                 "raw_text_size",
@@ -306,10 +301,7 @@ impl<'ast> Visit<'ast> for Lints {
         }
         if call.method == "size"
             && is_icon(&call.receiver)
-            && let Some(syn::Expr::Call(size)) = call.args.first()
-            && let syn::Expr::Path(function) = &*size.func
-            && function.path.is_ident("px")
-            && matches!(size.args.first(), Some(syn::Expr::Lit(_)))
+            && call.args.first().is_some_and(is_literal_px)
         {
             self.report(
                 call.method.span(),

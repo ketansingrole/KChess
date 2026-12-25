@@ -16,6 +16,7 @@ mod tests_last;
 mod tls_provider;
 mod typed_calls;
 
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use crate::members::APP_SOURCES;
@@ -108,6 +109,44 @@ const APP_RULES: [Rule; 3] = [
         ],
     },
 ];
+
+fn built_from(metadata: &serde_json::Value) -> HashMap<&str, Vec<&str>> {
+    let packages = metadata["packages"].as_array().into_iter().flatten();
+    packages
+        .filter_map(|package| {
+            let uses = package["dependencies"]
+                .as_array()?
+                .iter()
+                .filter(|dependency| dependency["kind"].is_null() && dependency["optional"] != true)
+                .filter_map(|dependency| dependency["name"].as_str())
+                .collect();
+            Some((package["name"].as_str()?, uses))
+        })
+        .collect()
+}
+
+fn path_to<'a>(
+    built: &HashMap<&'a str, Vec<&'a str>>,
+    from: &'a str,
+    reaches: impl Fn(&str) -> bool,
+) -> Option<String> {
+    let mut paths = vec![vec![from]];
+    let mut seen = HashSet::from([from]);
+    while let Some(path) = paths.pop() {
+        let last = path.last()?;
+        if reaches(last) {
+            return Some(path.join(" → "));
+        }
+        for next in built.get(last).into_iter().flatten() {
+            if seen.insert(next) {
+                let mut longer = path.clone();
+                longer.push(next);
+                paths.push(longer);
+            }
+        }
+    }
+    None
+}
 
 fn names(line: &str, needle: &str) -> bool {
     if line.contains(needle) {

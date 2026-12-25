@@ -1,3 +1,6 @@
+#[cfg(unix)]
+use crate::scratch_repository::Repository;
+
 fn bash_steps(text: &str) -> Vec<(usize, String)> {
     let may_run_on_windows = text.contains("windows");
     let lines: Vec<&str> = text.lines().collect();
@@ -1076,26 +1079,17 @@ fn changes_decision(
 }
 
 #[cfg(unix)]
+fn manifest(version: &str) -> String {
+    format!("[workspace.package]\nversion = \"{version}\"\n\n[workspace]\n")
+}
+
+#[cfg(unix)]
 #[test]
 fn a_change_outside_the_build_runs_no_platform_tests() {
-    let repo = tempfile::tempdir().unwrap();
-    let git = |args: &[&str]| crate::util::git(repo.path(), args, &[0]).unwrap();
-    let manifest = |version: &str| {
-        let text = format!("[workspace.package]\nversion = \"{version}\"\n\n[workspace]\n");
-        std::fs::write(repo.path().join("Cargo.toml"), text).unwrap();
-    };
-    git(&["init", "-q", "-b", "main"]);
-    git(&["config", "user.email", "ci@example.com"]);
-    git(&["config", "user.name", "CI"]);
-    manifest("2026.11.7");
-    git(&["add", "Cargo.toml"]);
-    git(&["commit", "-q", "-m", "2026.11.7"]);
-    git(&["tag", "v2026.11.7"]);
-    let released = git(&["rev-parse", "HEAD"]).trim().to_string();
-    std::fs::write(repo.path().join(".mergify.yml"), "").unwrap();
-    git(&["add", ".mergify.yml"]);
-    git(&["commit", "-q", "-m", "The queue's settings"]);
-    let settings = git(&["rev-parse", "HEAD"]).trim().to_string();
+    let repo = Repository::new(&[("Cargo.toml", &manifest("2026.11.7"))]);
+    repo.git(&["tag", "v2026.11.7"]);
+    let released = repo.git(&["rev-parse", "HEAD"]);
+    let settings = repo.commit(&[(".mergify.yml", "")]);
     let main = "refs/heads/main";
     let pull = "refs/pull/1/merge";
     let build = |event: &str, reference: &str, base: &str, scope: &str| {
@@ -1131,8 +1125,7 @@ fn a_change_outside_the_build_runs_no_platform_tests() {
         "false"
     );
     assert_eq!(build("schedule", main, "", outside), "false");
-    manifest("2026.11.8");
-    git(&["commit", "-q", "-am", "Release 2026.11.8"]);
+    repo.commit(&[("Cargo.toml", &manifest("2026.11.8"))]);
     assert_eq!(build("pull_request", pull, &settings, outside), "true");
     assert_eq!(build("push", main, &settings, outside), "true");
 
@@ -1216,26 +1209,11 @@ fn the_merge_queue_does_not_package_what_its_pull_requests_packaged() {
 #[cfg(unix)]
 #[test]
 fn a_push_of_an_untagged_version_is_a_release_commit() {
-    let repo = tempfile::tempdir().unwrap();
-    let git = |args: &[&str]| crate::util::git(repo.path(), args, &[0]).unwrap();
-    let manifest = |version: &str| {
-        let text = format!("[workspace.package]\nversion = \"{version}\"\n\n[workspace]\n");
-        std::fs::write(repo.path().join("Cargo.toml"), text).unwrap();
-    };
-    git(&["init", "-q", "-b", "main"]);
-    git(&["config", "user.email", "ci@example.com"]);
-    git(&["config", "user.name", "CI"]);
-    manifest("2026.11.7");
-    git(&["add", "Cargo.toml"]);
-    git(&["commit", "-q", "-m", "2026.11.7"]);
-    git(&["tag", "v2026.11.7"]);
-    let released = git(&["rev-parse", "HEAD"]).trim().to_string();
-    manifest("2026.11.8");
-    git(&["commit", "-q", "-am", "Release 2026.11.8"]);
-    let bump = git(&["rev-parse", "HEAD"]).trim().to_string();
-    std::fs::write(repo.path().join("fix.rs"), "").unwrap();
-    git(&["add", "fix.rs"]);
-    git(&["commit", "-q", "-m", "A fix after the version change"]);
+    let repo = Repository::new(&[("Cargo.toml", &manifest("2026.11.7"))]);
+    repo.git(&["tag", "v2026.11.7"]);
+    let released = repo.git(&["rev-parse", "HEAD"]);
+    let bump = repo.commit(&[("Cargo.toml", &manifest("2026.11.8"))]);
+    repo.commit(&[("fix.rs", "")]);
     let main = "refs/heads/main";
     assert_eq!(
         release_decision(repo.path(), "push", main, &released),
@@ -1257,7 +1235,7 @@ fn a_push_of_an_untagged_version_is_a_release_commit() {
         release_decision(repo.path(), "push", "refs/heads/other", &bump),
         "false/false"
     );
-    git(&["tag", "v2026.11.8", &bump]);
+    repo.git(&["tag", "v2026.11.8", &bump]);
     assert_eq!(
         release_decision(repo.path(), "push", main, &bump),
         "false/false"

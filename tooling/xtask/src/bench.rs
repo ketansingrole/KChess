@@ -207,15 +207,7 @@ fn over_budget(options: &Options, results: &[Value]) -> Vec<String> {
     }
     for scenario in &options.scenarios {
         for (metric, budget) in BUDGETS.into_iter().filter(|_| options.budgets) {
-            let figure = median(
-                results
-                    .iter()
-                    .filter(|r| {
-                        r["build"] == label.as_str() && r["report"]["scenario"] == scenario.as_str()
-                    })
-                    .filter_map(|r| r["report"][metric].as_f64())
-                    .collect(),
-            );
+            let figure = median_of(results, label, scenario, |report| &report[metric]);
             if let Some(figure) = figure.filter(|figure| *figure > budget) {
                 over.push(format!(
                     "{scenario} {metric}: {figure:.1} ms, over its {budget:.0} ms"
@@ -383,6 +375,21 @@ fn median(mut values: Vec<f64>) -> Option<f64> {
     }
 }
 
+fn median_of(
+    results: &[Value],
+    label: &str,
+    scenario: &str,
+    read: impl Fn(&Value) -> &Value,
+) -> Option<f64> {
+    median(
+        results
+            .iter()
+            .filter(|result| result["build"] == label && result["report"]["scenario"] == scenario)
+            .filter_map(|result| read(&result["report"]).as_f64())
+            .collect(),
+    )
+}
+
 fn summary(options: &Options, results: &[Value]) -> String {
     let mut text = String::new();
     for scenario in &options.scenarios {
@@ -391,18 +398,7 @@ fn summary(options: &Options, results: &[Value]) -> String {
             let medians: Vec<Option<f64>> = options
                 .builds
                 .iter()
-                .map(|(label, _)| {
-                    median(
-                        results
-                            .iter()
-                            .filter(|result| {
-                                result["build"] == label.as_str()
-                                    && result["report"]["scenario"] == scenario.as_str()
-                            })
-                            .filter_map(|result| result["report"][metric].as_f64())
-                            .collect(),
-                    )
-                })
+                .map(|(label, _)| median_of(results, label, scenario, |report| &report[metric]))
                 .collect();
             text.push_str(&format!("  {metric:<27}"));
             text.push_str(&row(options, &medians));
@@ -456,15 +452,9 @@ fn page_opens(
             .builds
             .iter()
             .map(|(label, _)| {
-                median(
-                    results
-                        .iter()
-                        .filter(|r| {
-                            r["build"] == label.as_str() && r["report"]["scenario"] == scenario
-                        })
-                        .filter_map(|r| r["report"][key][page.as_str()].as_f64())
-                        .collect(),
-                )
+                median_of(results, label, scenario, |report| {
+                    &report[key][page.as_str()]
+                })
             })
             .collect();
         text.push_str(&row(options, &medians));
