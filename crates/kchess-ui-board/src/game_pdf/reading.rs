@@ -148,7 +148,7 @@ impl Writer {
 
     fn wants_diagram(&self, node: &TreeNode, commented: bool, depth: usize) -> bool {
         if self.marked {
-            return depth <= VARIATIONS_ON_THEIR_OWN_LINES && asks_for_diagram(node);
+            return asks_for_diagram(node);
         }
         depth == 0
             && commented
@@ -396,6 +396,31 @@ mod tests {
         assert_eq!(
             shown(&last),
             ["0 1.e4 e5", "1 (1…c5)", "diagram", "0 2.Nf3 *"]
+        );
+    }
+
+    #[test]
+    fn a_diagram_marked_in_a_nested_variation_is_drawn() {
+        let nested = read("1. e4 {Best} e5 (1... c5 2. Nf3 (2. c3 $220)) 2. Nf3 *");
+        assert_eq!(
+            shown(&nested),
+            [
+                "0 1.e4 Best 1…e5",
+                "1 (1…c5 2.Nf3 (2.c3))",
+                "diagram",
+                "0 2.Nf3 *"
+            ]
+        );
+        let read_on = read("1. e4 e5 (1... c5 2. Nf3 (2. c3 $220) 2... d6) 2. Nf3 *");
+        assert_eq!(
+            shown(&read_on),
+            [
+                "0 1.e4 e5",
+                "1 (1…c5 2.Nf3 (2.c3)",
+                "diagram",
+                "1 2…d6)",
+                "0 2.Nf3 *"
+            ]
         );
     }
 
