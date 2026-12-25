@@ -532,22 +532,6 @@ impl SettingsPage {
         ]
     }
 
-    fn chesscom_event(
-        &mut self,
-        _: &Entity<gpui_kit::component::input::InputState>,
-        event: &gpui_kit::component::input::InputEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        match event {
-            gpui_kit::component::input::InputEvent::PressEnter { .. } => {
-                self.add_chesscom(window, cx)
-            }
-            gpui_kit::component::input::InputEvent::Change => cx.notify(),
-            _ => {}
-        }
-    }
-
     fn ai_chosen(
         &mut self,
         _: Entity<SelectState<Vec<SharedString>>>,

@@ -1,4 +1,5 @@
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::{Disableable as _, Sizable as _, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -300,6 +301,20 @@ fn account_row(
 }
 
 impl SettingsPage {
+    pub(super) fn chesscom_event(
+        &mut self,
+        _: &Entity<InputState>,
+        event: &InputEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            InputEvent::PressEnter { .. } => self.add_chesscom(window, cx),
+            InputEvent::Change => cx.notify(),
+            _ => {}
+        }
+    }
+
     pub(super) fn accounts(&self, cx: &mut Context<Self>, palette: &Palette) -> Div {
         let handle = cx.global::<AccountsHandle>().0.clone();
         let accounts = handle.read(cx);
