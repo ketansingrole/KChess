@@ -66,7 +66,7 @@ pub(super) enum State {
     Comment,
 }
 
-pub(super) fn match_header(line: &str) -> Option<(&str, &str, &str)> {
+pub(crate) fn match_header(line: &str) -> Option<(&str, &str, &str)> {
     let start = line.len() - line.trim_start_matches(js::is_space).len();
     let b = line.as_bytes();
     if b.get(start) != Some(&b'[') {
