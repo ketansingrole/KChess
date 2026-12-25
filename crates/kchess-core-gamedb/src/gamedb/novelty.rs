@@ -47,13 +47,16 @@ fn own_games(
     let mut rows: Vec<(Option<String>, Vec<u8>)> = Vec::new();
     if let Some(game) = game {
         rows.extend(
-            db.prepare_cached("SELECT fen, moves FROM games WHERE id = ?1 AND import_id <= ?2")
-                .sql()?
-                .query_row(params![game as i64, visible], |row| {
-                    Ok((row.get(0)?, row.get(1)?))
-                })
-                .optional()
-                .sql()?,
+            db.prepare_cached(
+                "SELECT fen, moves FROM games
+                 WHERE id = ?1 AND import_id <= ?2 AND result IS NOT NULL",
+            )
+            .sql()?
+            .query_row(params![game as i64, visible], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .optional()
+            .sql()?,
         );
     }
     if let (Some(white), Some(black), Some(code)) =
@@ -64,6 +67,7 @@ fn own_games(
                 "SELECT g.fen, g.moves FROM games g
                  JOIN players w ON w.id = g.white JOIN players b ON b.id = g.black
                  WHERE w.name = ?1 AND b.name = ?2 AND g.moves = ?3 AND g.import_id <= ?4
+                   AND g.result IS NOT NULL
                    AND (?5 IS NULL OR g.id != ?5)",
             )
             .sql()?;

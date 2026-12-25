@@ -16,7 +16,8 @@ the same position by other move orders.
 - The line's own games are taken off: the game it was opened from (`Line::from`) and every game
   of the same players with the very same moves, in any database (`own_games`). Each played its
   own moves where its line and the board's agree, so each is taken off there, one game a ply
-  (`uncount_own_games`). A game from another start shares none of the line's positions by its
+  (`uncount_own_games`). A game with no result is in no count (ADR 0121), so it is not taken off.
+  A game from another start shares none of the line's positions by its
   moves, so it is never one of the line's own.
 - Opening a game document sets where it came from (`review.origin`) before looking for its
   novelty (`AnalysisPage::open_pgn`, then `find_novelty`), so a game opened from a database is

@@ -125,3 +125,45 @@ async fn a_line_leaves_the_databases_at_its_first_unplayed_move() {
     );
     core.close().await;
 }
+
+#[tokio::test]
+async fn an_unfinished_game_is_not_taken_off_the_moves_others_played() {
+    let (profile, files) = (
+        tempfile::tempdir().expect("profile"),
+        tempfile::tempdir().expect("files"),
+    );
+    let core =
+        Core::open(Config::new(profile.path().to_path_buf()), support::host()).expect("opens");
+    core.call("resumeOnline", vec![])
+        .await
+        .expect("no game is live");
+    let unfinished =
+        "[White \"Eve\"]\n[Black \"Finn\"]\n[Result \"*\"]\n\n1. e4 e5 2. Nf3 Nc6 *\n\n";
+    let club = import(
+        &core,
+        files.path(),
+        "Club",
+        &[
+            &game("Ana", "Ben", "1. e4 e5 2. Nf3 Nc6"),
+            &game("Carl", "Dora", "1. d4 d5"),
+            unfinished,
+        ]
+        .concat(),
+    )
+    .await;
+    let line = "e2e4 e7e5 g1f3 b8c6";
+    let none = json!({ "games": 0, "played": [] });
+    let by_players = novelty(&core, line, vec![json!("Eve"), json!("Finn")]).await;
+    assert_eq!(by_players, none);
+    let page = core
+        .call(
+            "gameDbGames",
+            vec![json!({ "database": club, "player": "eve", "offset": 0, "limit": 5 })],
+        )
+        .await
+        .expect("searches");
+    let id = page["games"][0]["id"].clone();
+    let opened = novelty(&core, line, vec![Value::Null, Value::Null, json!(club), id]).await;
+    assert_eq!(opened, none);
+    core.close().await;
+}
