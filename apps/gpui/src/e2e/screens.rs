@@ -201,10 +201,11 @@ fn wait_until_the_saved_game_is_resumed(cx: &mut HeadlessAppContext, window: Any
         if cx.update(|cx| {
             crate::shell::view::<LocalPage>(cx).is_some_and(|local| local.read(cx).resumed())
         }) {
-            break;
+            return;
         }
         settle(cx, window);
     }
+    panic!("Over the board did not resume its saved game");
 }
 
 #[test]
