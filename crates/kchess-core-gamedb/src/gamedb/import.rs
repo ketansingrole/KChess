@@ -387,7 +387,7 @@ impl Source {
     }
 }
 
-struct Names {
+pub(super) struct Names {
     table: &'static str,
     words: &'static str,
     ids: HashMap<String, i64>,
@@ -395,6 +395,14 @@ struct Names {
 }
 
 impl Names {
+    pub(super) fn players() -> Names {
+        Names::new("players", "player_words")
+    }
+
+    pub(super) fn events() -> Names {
+        Names::new("events", "event_words")
+    }
+
     fn new(table: &'static str, words: &'static str) -> Names {
         Names {
             table,
@@ -468,15 +476,15 @@ pub(super) fn rating(stored: &Stored) -> Option<u16> {
     }
 }
 
-fn insert_game(
+pub(super) fn insert_game(
     db: &Connection,
-    import: i64,
+    (import, id): (i64, Option<i64>),
     Ready {
         stored, interest, ..
     }: &Ready,
     players: &mut Names,
     events: &mut Names,
-) -> Result<i64> {
+) -> Result<Stats> {
     let white = players.id(db, &stored.white)?;
     let black = players.id(db, &stored.black)?;
     let event = match &stored.event {
@@ -484,13 +492,14 @@ fn insert_game(
         None => None,
     };
     db.prepare_cached(
-        "INSERT INTO games (import_id, white, black, event, site, date, date_key, year, round,
+        "INSERT INTO games (id, import_id, white, black, event, site, date, date_key, year, round,
             white_elo, black_elo, rating, low_elo, result, eco, opening, fen, plies, moves, extra)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18,
-            ?19, ?20)",
+            ?19, ?20, ?21)",
     )
     .sql()?
     .execute(params![
+        id,
         import,
         white,
         black,
@@ -515,7 +524,12 @@ fn insert_game(
     .sql()?;
     let id = db.last_insert_rowid();
     interest::keep(db, id, *interest)?;
-    Ok(id)
+    Ok(Stats::of(
+        id,
+        stored.outcome,
+        rating(stored),
+        date_key(stored),
+    ))
 }
 
 pub(crate) fn run(
@@ -564,59 +578,82 @@ pub(crate) fn read_into<R: Read + Seek + Send + 'static>(
         inner: reader,
         read: Arc::clone(&read),
     };
-    let now = crate::time::now_ms();
-    let (db, adding, replacing) = open_target(target, now)?;
-    let result = (|| {
-        let (depth, import) = begin_import(&db, label.as_deref(), now)?;
-        let count = if packing != PgnPacking::Plain {
+    write_into(
+        target,
+        label.as_deref(),
+        dir,
+        watch,
+        |db, import, depth, watch| {
+            let read_from = |input: Box<dyn io::BufRead + Send>, watch: &mut dyn Watch| {
+                read_games(
+                    db,
+                    import,
+                    input,
+                    depth,
+                    dir,
+                    capacity,
+                    &read,
+                    total_bytes,
+                    watch,
+                )
+            };
+            if packing == PgnPacking::Plain {
+                let input = BufReader::with_capacity(1 << 20, counted);
+                return read_from(kept(input, keep), watch);
+            }
             let (receive, decoder) = start_decoder(counted, packing, wanted)?;
-            let input = kept(
-                BufReader::with_capacity(1 << 20, crate::zst::ChannelReader::new(receive)),
-                keep,
-            );
-            let games = read_games(
-                &db,
-                import,
-                input,
-                depth,
-                dir,
-                capacity,
-                &read,
-                total_bytes,
-                watch,
-            );
+            let input = BufReader::with_capacity(1 << 20, crate::zst::ChannelReader::new(receive));
+            let games = read_from(kept(input, keep), watch);
             let decoded = decoder.join().map_err(|_| {
                 CoreError::new(kchess_contracts::said::THE_IMPORT_STOPPED_TRY_AGAIN)
             })?;
             match (games, decoded) {
                 (Ok(games), Ok(())) => Ok(games),
                 (Err(error), _) | (Ok(_), Err(error)) => Err(error),
-            }?
-        } else {
-            let input = kept(BufReader::with_capacity(1 << 20, counted), keep);
-            read_games(
-                &db,
-                import,
-                input,
-                depth,
-                dir,
-                capacity,
-                &read,
-                total_bytes,
-                watch,
-            )?
-        };
-        Ok::<_, CoreError>((import, count))
+            }
+        },
+    )
+}
+
+pub(super) struct Filled {
+    pub count: Count,
+    pub tree: TreeBuilder,
+    pub deep: DeepBuilder,
+    pub with_it: Option<WithIt>,
+}
+
+pub(super) type WithIt = Box<dyn FnOnce(&Connection) -> Result<()>>;
+
+pub(super) fn write_into(
+    target: &Target,
+    label: Option<&str>,
+    dir: &Path,
+    watch: &mut dyn Watch,
+    fill: impl FnOnce(&Connection, i64, u32, &mut dyn Watch) -> Result<Filled>,
+) -> Result<Count> {
+    let now = crate::time::now_ms();
+    let (db, adding, replacing) = open_target(target, now)?;
+    let result = (|| {
+        let (depth, import) = begin_import(&db, label, now)?;
+        Ok::<_, CoreError>((import, fill(&db, import, depth, watch)?))
     })();
-    let (import, (count, tree, deep)) = match result {
+    let (import, filled) = match result {
         Ok(done) => done,
         Err(error) => return Err(undone(error, db, target)),
     };
+    let count = filled.count;
     watch.indexing(count);
     let finished = if let Target::Swap { old, .. } = target {
-        super::edit::swap(&db, dir, (import, count), (tree, deep), *old, watch)
+        super::edit::swap(
+            &db,
+            dir,
+            (import, count),
+            (filled.tree, filled.deep),
+            *old,
+            watch,
+        )
     } else {
-        finish_import(&db, import, count, (tree, deep), (adding, replacing), watch)
+        finish_import(&db, import, filled, (adding, replacing), watch)
     };
     if let Err(error) = finished {
         return Err(undone(error, db, target));
@@ -723,8 +760,12 @@ pub(crate) fn mark_finished(db: &Connection, import: i64, count: Count) -> Resul
 fn finish_import(
     db: &Connection,
     import: i64,
-    count: Count,
-    (tree, deep): (TreeBuilder, DeepBuilder),
+    Filled {
+        count,
+        tree,
+        deep,
+        with_it,
+    }: Filled,
     (adding, replacing): (bool, bool),
     watch: &mut dyn Watch,
 ) -> Result<()> {
@@ -753,6 +794,9 @@ fn finish_import(
         }
         tree.write(db, adding && !replacing, &|| watch.cancelled())?;
         deep.write(db, &|| watch.cancelled())?;
+        if let Some(with_it) = with_it {
+            with_it(db)?;
+        }
         mark_finished(db, import, count)?;
         db.execute(
             "UPDATE meta SET updated_at = ?1 WHERE id = 1",
@@ -782,11 +826,11 @@ fn read_games(
     read: &AtomicU64,
     total_bytes: u64,
     watch: &mut dyn Watch,
-) -> Result<(Count, TreeBuilder, DeepBuilder)> {
+) -> Result<Filled> {
     let mut tree = TreeBuilder::new(dir, capacity)?;
     let mut deep = DeepBuilder::new(dir, deep::CAPACITY)?;
-    let mut players = Names::new("players", "player_words");
-    let mut events = Names::new("events", "event_words");
+    let mut players = Names::players();
+    let mut events = Names::events();
     let mut count = Count {
         total_bytes,
         ..Count::default()
@@ -798,9 +842,8 @@ fn read_games(
                 return Ok(());
             };
             batches.write(|| {
-                let id = insert_game(db, import, &ready, &mut players, &mut events)?;
-                let stored = &ready.stored;
-                let stats = Stats::of(id, stored.outcome, rating(stored), date_key(stored));
+                let stats = insert_game(db, (import, None), &ready, &mut players, &mut events)?;
+                let id = stats.last_game;
                 ready.passed.index(&mut tree, &mut deep, id, &stats)?;
                 count.games += 1;
                 if (count.games + count.skipped).is_multiple_of(1_000) {
@@ -816,7 +859,12 @@ fn read_games(
     })?;
     count.bytes = read.load(Ordering::Relaxed);
     watch.reading(count);
-    Ok((count, tree, deep))
+    Ok(Filled {
+        count,
+        tree,
+        deep,
+        with_it: None,
+    })
 }
 
 pub(crate) fn remove_files(file: &Path) {

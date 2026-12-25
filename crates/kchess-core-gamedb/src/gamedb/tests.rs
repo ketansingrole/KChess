@@ -11,6 +11,8 @@ use shakmaty::variant::Variant;
 use shakmaty::{Color, Position as _};
 use std::collections::HashSet;
 
+mod own_follows;
+
 pub(super) fn service(profile: &Path) -> (GameDbService, Arc<TestHost>) {
     let host = TestHost::new();
     let config = Config::new(profile.to_path_buf());
