@@ -527,6 +527,7 @@ impl HistoryPage {
         self.page = 0;
         self.open = None;
         self.redo = None;
+        self.message = None;
         self.drop_lichess_game();
         if source == Source::Lichess {
             self.load_lichess(cx);
@@ -608,6 +609,7 @@ impl HistoryPage {
         };
         self.filter = Filter::All;
         self.page = 0;
+        self.message = None;
         self.drop_lichess_game();
         if game.source != HistoryKind::Clock {
             self.open_game(game, window, cx);

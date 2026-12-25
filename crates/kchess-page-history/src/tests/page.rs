@@ -489,6 +489,9 @@ fn a_synced_game_that_cannot_be_read_says_so(cx: &mut gpui_kit::TestAppContext) 
         page.message().as_deref(),
         Some("That game could not be read")
     );
+    page.click_label("Computer");
+    assert_eq!(page.message(), None, "the other tab lists other games");
+    page.click_label("Online");
     page.script
         .answer::<calls::GamePgn>(Some("[Variant \"Bughouse\"]\n\n1. e4 *".into()));
     page.click(("lichess-game", 0usize));
