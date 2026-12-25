@@ -84,7 +84,7 @@ impl AnalysisPage {
             .join("\n\n")
     }
 
-    fn shown_comment(&self) -> String {
+    pub(super) fn shown_comment(&self) -> String {
         self.node()
             .comments
             .iter()
