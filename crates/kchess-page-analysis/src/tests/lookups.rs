@@ -25,7 +25,7 @@ fn tata() -> DatabaseInfo {
     }
 }
 
-fn with_databases(
+pub(super) fn with_databases(
     cx: &mut gpui_kit::TestAppContext,
     script: impl FnOnce(&kchess_ui_app::scripted::Script),
 ) -> Board {

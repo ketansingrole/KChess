@@ -305,8 +305,7 @@ fn edit_items(menu: PopupMenu, page: &WeakEntity<AnalysisPage>, state: MenuState
             .icon(icon("list-tree"))
             .disabled(state.at_start)
             .on_click(page_action(page, |page, window, cx| {
-                let path = page.path.clone();
-                page.copy_line(&path, window, cx)
+                page.copy_shown_line(window, cx)
             })),
     )
     .item(
@@ -352,7 +351,7 @@ fn leave_items(menu: PopupMenu, page: &WeakEntity<AnalysisPage>, state: MenuStat
             menu.item(
                 PopupMenuItem::new(text::analysis::GAMES_WITH_THIS_POSITION)
                     .icon(icon("database"))
-                    .on_click(play_from(page, |setup, window, cx| {
+                    .on_click(leave_page(page, |setup, _, window, cx| {
                         follow(Link::GamesAt(setup.fen), window, cx)
                     })),
             )
@@ -402,7 +401,7 @@ fn leave_items(menu: PopupMenu, page: &WeakEntity<AnalysisPage>, state: MenuStat
             PopupMenuItem::new(text::analysis::PLAY_STOCKFISH_FROM_HERE)
                 .icon(icon("cpu"))
                 .disabled(state.over)
-                .on_click(play_from(page, |setup, window, cx| {
+                .on_click(leave_page(page, |setup, _, window, cx| {
                     follow(Link::PlayComputerFrom(setup), window, cx)
                 })),
         )
@@ -410,7 +409,7 @@ fn leave_items(menu: PopupMenu, page: &WeakEntity<AnalysisPage>, state: MenuStat
             PopupMenuItem::new(text::analysis::PLAY_A_FRIEND_FROM_HERE)
                 .icon(icon("users"))
                 .disabled(state.over)
-                .on_click(play_from(page, |setup, window, cx| {
+                .on_click(leave_page(page, |setup, _, window, cx| {
                     follow(Link::PlayFriendFrom(setup), window, cx)
                 })),
         )
@@ -427,9 +426,9 @@ fn leave_items(menu: PopupMenu, page: &WeakEntity<AnalysisPage>, state: MenuStat
         )
 }
 
-fn page_action(
+pub(super) fn page_action(
     page: &WeakEntity<AnalysisPage>,
-    run: fn(&mut AnalysisPage, &mut Window, &mut Context<AnalysisPage>),
+    run: impl Fn(&mut AnalysisPage, &mut Window, &mut Context<AnalysisPage>) + 'static,
 ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
     let page = page.clone();
     move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
@@ -449,18 +448,6 @@ fn leave_page(
             (page.play_setup(), page.orientation)
         };
         run(setup, orientation, window, cx);
-    }
-}
-
-fn play_from(
-    page: &WeakEntity<AnalysisPage>,
-    run: fn(Setup, &mut Window, &mut App),
-) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
-    let page = page.clone();
-    move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
-        let Some(page) = page.upgrade() else { return };
-        let setup = page.read(cx).play_setup();
-        run(setup, window, cx);
     }
 }
 
@@ -487,17 +474,12 @@ impl AnalysisPage {
                     .context_menu({
                         let page = cx.entity().downgrade();
                         move |menu, _, _| {
-                            let page = page.clone();
                             menu.item(
                                 PopupMenuItem::new(text::analysis::COPY_PGN)
                                     .icon(icon("file-text"))
-                                    .on_click(move |_, window, cx| {
-                                        page.update(cx, |page, cx| {
-                                            let pgn = page.root.to_pgn();
-                                            page.copy(pgn, "PGN", window, cx)
-                                        })
-                                        .ok();
-                                    }),
+                                    .on_click(page_action(&page, |page, window, cx| {
+                                        page.copy_pgn(window, cx)
+                                    })),
                             )
                         }
                     })
