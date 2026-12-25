@@ -2,7 +2,6 @@
 # Portuguese (Brazil), machine-drafted: a draft awaiting native review.
 
 insights-in-a-row-now = { $f64 } seguidas agora
-insights-in-a-row-now-2 = { $current } { $current2 } seguidas agora
 insights-no-streak-now = Sem sequência agora
 insights-acpl = {" "}· ACPL { $round }
 insights-won-drawn-lost = { $win } vitórias · { $draw } empates · { $loss } derrotas
@@ -79,6 +78,11 @@ insights-wins-count =
     { $count ->
         [one] { $count } vitória
        *[other] { $count } vitórias
+    }
+insights-losses-count =
+    { $count ->
+        [one] { $count } derrota
+       *[other] { $count } derrotas
     }
 insights-games-with-clocks = { $count ->
     [one] { $count } partida com relógio

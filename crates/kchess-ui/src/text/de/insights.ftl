@@ -2,7 +2,6 @@
 # German, machine-drafted: a draft awaiting native review.
 
 insights-in-a-row-now = Jetzt { $f64 } in Folge
-insights-in-a-row-now-2 = Jetzt { $current } { $current2 } in Folge
 insights-no-streak-now = Derzeit keine Serie
 insights-acpl = {" "}· ACPL { $round }
 insights-won-drawn-lost = { $win } gewonnen · { $draw } remis · { $loss } verloren
@@ -75,6 +74,11 @@ insights-wins-count =
     { $count ->
         [one] { $count } Sieg
        *[other] { $count } Siege
+    }
+insights-losses-count =
+    { $count ->
+        [one] { $count } Niederlage
+       *[other] { $count } Niederlagen
     }
 insights-games-with-clocks = { $count ->
     [one] { $count } Partie mit Uhr

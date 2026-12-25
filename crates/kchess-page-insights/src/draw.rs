@@ -19,6 +19,18 @@ pub(crate) fn figure(label: &str, value: String, sub: Option<String>, palette: &
     .min_w(px(140.))
 }
 
+pub(crate) fn streak_now(current: i64) -> String {
+    if current > 0 {
+        text::insights::in_a_row_now(text::insights::wins_count(text::Count::of(current as f64)))
+    } else if current < 0 {
+        text::insights::in_a_row_now(text::insights::losses_count(text::Count(
+            current.unsigned_abs(),
+        )))
+    } else {
+        text::insights::NO_STREAK_NOW.into()
+    }
+}
+
 fn headline(report: &InsightsReport, palette: &Palette) -> Div {
     let total = report.total as f64;
     let (win, draw, loss) = record(&report.record);
@@ -26,14 +38,6 @@ fn headline(report: &InsightsReport, palette: &Palette) -> Div {
         (100. * (win + draw / 2.) / total).round()
     } else {
         0.
-    };
-    let current = report.streaks.current;
-    let now = if current > 0 {
-        text::insights::in_a_row_now(text::insights::wins_count(text::Count::of(current as f64)))
-    } else if current < 0 {
-        text::insights::in_a_row_now_2(-current, if current == -1 { "loss" } else { "losses" })
-    } else {
-        text::insights::NO_STREAK_NOW.into()
     };
     let accuracy = report.accuracy.as_ref().map(|accuracy| {
         let games = accuracy.games as f64;
@@ -73,7 +77,7 @@ fn headline(report: &InsightsReport, palette: &Palette) -> Div {
                     "{} / {}",
                     report.streaks.longest_win, report.streaks.longest_loss
                 ),
-                Some(now),
+                Some(streak_now(report.streaks.current)),
                 palette,
             ))
             .children(accuracy.map(|(average, sub)| {

@@ -4,7 +4,6 @@
 ## Draw
 
 insights-in-a-row-now = अभी लगातार { $f64 }
-insights-in-a-row-now-2 = अभी लगातार { $current } { $current2 }
 insights-no-streak-now = अभी कोई सिलसिला नहीं
 insights-acpl = {" "}· ACPL { $round }
 insights-won-drawn-lost = { $win } जीते · { $draw } ड्रॉ · { $loss } हारे
@@ -89,6 +88,11 @@ insights-wins-count =
     { $count ->
         [one] { $count } जीत
        *[other] { $count } जीत
+    }
+insights-losses-count =
+    { $count ->
+        [one] { $count } हार
+       *[other] { $count } हार
     }
 insights-games-with-clocks = { $count ->
     [one] घड़ी वाला { $count } गेम

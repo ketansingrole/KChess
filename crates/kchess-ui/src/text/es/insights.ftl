@@ -4,7 +4,6 @@
 ## Draw
 
 insights-in-a-row-now = { $f64 } seguidas ahora
-insights-in-a-row-now-2 = { $current } { $current2 } seguidas ahora
 insights-no-streak-now = Sin racha ahora
 insights-acpl = {" "}· ACPL { $round }
 insights-won-drawn-lost = { $win } ganadas · { $draw } tablas · { $loss } perdidas
@@ -89,6 +88,11 @@ insights-wins-count =
     { $count ->
         [one] { $count } victoria
        *[other] { $count } victorias
+    }
+insights-losses-count =
+    { $count ->
+        [one] { $count } derrota
+       *[other] { $count } derrotas
     }
 insights-games-with-clocks = { $count ->
     [one] { $count } partida con reloj

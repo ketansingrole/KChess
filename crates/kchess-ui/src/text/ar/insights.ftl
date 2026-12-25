@@ -2,7 +2,6 @@
 # Arabic, machine-drafted: a draft awaiting native review.
 
 insights-in-a-row-now = { $f64 } على التوالي الآن
-insights-in-a-row-now-2 = { $current } { $current2 } على التوالي الآن
 insights-no-streak-now = لا سلسلة الآن
 insights-acpl = {" "}· ACPL { $round }
 insights-won-drawn-lost = { $win } فوز · { $draw } تعادل · { $loss } خسارة
@@ -77,6 +76,13 @@ insights-wins-count =
         [two] فوزان
         [few] { $count } انتصارات
        *[other] { $count } فوزاً
+    }
+insights-losses-count =
+    { $count ->
+        [one] خسارة واحدة
+        [two] خسارتان
+        [few] { $count } خسائر
+       *[other] { $count } خسارة
     }
 insights-games-with-clocks = { $count ->
     [one] مباراة واحدة بساعة

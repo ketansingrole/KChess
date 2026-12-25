@@ -56,7 +56,6 @@ labels! {
 
 messages! {
     fn in_a_row_now(f64: impl Argument) = "insights-in-a-row-now";
-    fn in_a_row_now_2(current: impl Argument, current2: impl Argument) = "insights-in-a-row-now-2";
     fn acpl(round: impl Argument) = "insights-acpl";
     fn won_drawn_lost(win: impl Argument, draw: impl Argument, loss: impl Argument) = "insights-won-drawn-lost";
     fn min_s(whole: impl Argument, whole2: impl Argument) = "insights-min-s";
@@ -72,5 +71,6 @@ messages! {
     fn best_weakest_at_least_5_games(top: impl Argument, bottom: impl Argument) = "insights-best-weakest-at-least-5-games";
     fn as_white(as_white: impl Argument) = "insights-as-white";
     fn wins_count(count: Count) = "insights-wins-count";
+    fn losses_count(count: Count) = "insights-losses-count";
     fn games_with_clocks(count: Count) = "insights-games-with-clocks";
 }

@@ -347,3 +347,31 @@ fn a_report_shows_time_use_and_offers_the_tablebases_it_lacks(cx: &mut gpui_kit:
     click(&mut app, window, "insights-endgame-tablebases");
     assert_eq!(*shell.opened.borrow(), ["Settings", "Settings:Storage"]);
 }
+
+#[test]
+fn a_losing_streak_is_counted_in_the_chosen_language() {
+    use crate::draw::streak_now;
+    use kchess_ui::text::{Language, use_language_on_this_thread};
+    let said = |language, current| {
+        use_language_on_this_thread(Some(language));
+        streak_now(current)
+    };
+    let shown = [
+        said(Language::English, -1),
+        said(Language::English, -2),
+        said(Language::German, -1),
+        said(Language::German, -2),
+        said(Language::Spanish, -2),
+    ];
+    use_language_on_this_thread(None);
+    assert_eq!(
+        shown,
+        [
+            "1 loss in a row now",
+            "2 losses in a row now",
+            "Jetzt 1 Niederlage in Folge",
+            "Jetzt 2 Niederlagen in Folge",
+            "2 derrotas seguidas ahora",
+        ]
+    );
+}

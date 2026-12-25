@@ -4,7 +4,6 @@
 ## Draw
 
 insights-in-a-row-now = Сейчас подряд: { $f64 }
-insights-in-a-row-now-2 = Сейчас подряд: { $current } { $current2 }
 insights-no-streak-now = Сейчас серии нет
 insights-acpl = {" "}· ACPL { $round }
 insights-won-drawn-lost = Побед: { $win } · ничьих: { $draw } · поражений: { $loss }
@@ -91,6 +90,13 @@ insights-wins-count =
         [few] { $count } победы
         [many] { $count } побед
        *[other] { $count } победы
+    }
+insights-losses-count =
+    { $count ->
+        [one] { $count } поражение
+        [few] { $count } поражения
+        [many] { $count } поражений
+       *[other] { $count } поражения
     }
 insights-games-with-clocks = { $count ->
     [one] { $count } партия с часами
