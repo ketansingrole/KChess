@@ -340,6 +340,107 @@ fn remove_asks_then_stops_following(cx: &mut gpui_kit::TestAppContext) {
     assert!(!friends.shows(("friend-name", 0usize)));
 }
 
+fn profiles_asked(friends: &Friends) -> Vec<serde_json::Value> {
+    friends
+        .script
+        .calls::<calls::Profiles>()
+        .into_iter()
+        .map(|args| args[0].clone())
+        .collect()
+}
+
+fn profile_calls(friends: &Friends) -> (usize, usize) {
+    (
+        friends.script.count::<calls::CachedProfile>(),
+        friends.script.count::<calls::Profiles>(),
+    )
+}
+
+#[gpui_kit::test]
+fn a_return_within_five_minutes_asks_for_no_profile_again(cx: &mut gpui_kit::TestAppContext) {
+    let names: Vec<String> = (0..60).map(|n| format!("player{n:03}")).collect();
+    let players: Vec<&str> = names.iter().map(String::as_str).collect();
+    let mut friends = open(cx, &players);
+    friends.settle();
+    let opened = profile_calls(&friends);
+    assert_eq!(
+        profiles_asked(&friends).last(),
+        Some(&serde_json::json!(names))
+    );
+    friends.show();
+    friends.settle();
+    assert_eq!(profile_calls(&friends), opened, "saved reads, requests");
+    assert!(!friends.read(|page| page.loading));
+}
+
+#[gpui_kit::test]
+fn a_return_after_a_failed_request_asks_again(cx: &mut gpui_kit::TestAppContext) {
+    let mut friends = open(cx, &[DANA]);
+    friends
+        .script
+        .answer::<calls::CachedProfile>(CachedProfile {
+            profile: Some(profile(DANA, 1500, 100)),
+            rating_history: None,
+            profile_fetched_at: Some(0),
+        })
+        .fail::<calls::Profiles>("Lichess is not answering");
+    friends.on_page(|page, _, _| {
+        page.profiles.clear();
+        page.profiles_asked = None;
+    });
+    friends.show();
+    friends.settle();
+    let (_, failed) = profile_calls(&friends);
+    assert_eq!(
+        friends.read(|page| page.profiles[DANA].played_seconds()),
+        Some(100),
+        "the saved copy"
+    );
+    friends
+        .script
+        .on::<calls::Profiles>(|_| Ok(vec![profile(DANA, 1900, 600)]));
+    friends.show();
+    friends.settle();
+    assert_eq!(profile_calls(&friends).1, failed + 1);
+    assert_eq!(
+        friends.read(|page| page.profiles[DANA].played_seconds()),
+        Some(600)
+    );
+}
+
+#[gpui_kit::test]
+fn a_new_follow_asks_only_for_the_new_profile(cx: &mut gpui_kit::TestAppContext) {
+    let mut friends = open(cx, &[DANA]);
+    let opened = friends.script.count::<calls::Profiles>();
+    friends.type_name("carol");
+    friends.drawn(|window, cx| window.press("enter", cx));
+    friends.settle();
+    let asked = profiles_asked(&friends);
+    assert!(asked.len() > opened, "the new player was asked for");
+    for names in &asked[opened..] {
+        assert_eq!(names, &serde_json::json!(["carol"]));
+    }
+}
+
+#[gpui_kit::test]
+fn a_return_after_five_minutes_asks_for_every_profile(cx: &mut gpui_kit::TestAppContext) {
+    let mut friends = open(cx, &[DANA, ERIN]);
+    let (saved, asked) = profile_calls(&friends);
+    friends.on_page(|page, _, _| {
+        page.profiles_asked = page
+            .profiles_asked
+            .and_then(|asked| asked.checked_sub(super::PROFILES_EVERY));
+        assert!(page.profiles_asked.is_some());
+    });
+    friends.show();
+    friends.settle();
+    assert_eq!(profile_calls(&friends), (saved + 2, asked + 1));
+    assert_eq!(
+        profiles_asked(&friends).last(),
+        Some(&serde_json::json!([DANA, ERIN]))
+    );
+}
+
 #[gpui_kit::test]
 fn clear_data_asks_then_clears(cx: &mut gpui_kit::TestAppContext) {
     let mut friends = open(cx, &[DANA]);
