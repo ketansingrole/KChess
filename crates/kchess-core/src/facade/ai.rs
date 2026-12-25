@@ -411,7 +411,8 @@ impl Core {
     }
 
     async fn ai_brief(&self, request: &AiRequest) -> Result<Brief> {
-        let invalid = || CoreError::new(kchess_contracts::said::THAT_POSITION_CANNOT_BE_EXPLAINED);
+        let invalid =
+            || CoreError::new(kchess_contracts::said::CHECK_THAT_POSITION_CANNOT_BE_EXPLAINED);
         let (fen, moves) = (request.fen.as_str(), &request.moves);
         match request.kind {
             AiKind::Move => {

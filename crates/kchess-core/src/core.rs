@@ -482,7 +482,7 @@ impl Core {
             let id = args
                 .first()
                 .and_then(Value::as_u64)
-                .ok_or_else(|| CoreError::new(kchess_contracts::said::INVALID_ID))?;
+                .ok_or_else(|| CoreError::new(kchess_contracts::said::CHECK_INVALID_ID))?;
             let reply = serde_json::from_value(args.get(1).cloned().unwrap_or_default())
                 .map_err(|_| CoreError::new(kchess_contracts::said::INVALID_HOST_REPLY))?;
             return self.host_reply(id, reply).map(|()| Value::Null);

@@ -162,8 +162,9 @@ impl LibraryApi for Core {
     }
 
     async fn save_archived_game(&self, game: ArchivedGame) -> Result<()> {
-        let game = kchess_domain::library::decode_archived_game(game.get())
-            .ok_or_else(|| CoreError::new(kchess_contracts::said::THIS_GAME_CANNOT_BE_SAVED))?;
+        let game = kchess_domain::library::decode_archived_game(game.get()).ok_or_else(|| {
+            CoreError::new(kchess_contracts::said::CHECK_THIS_GAME_CANNOT_BE_SAVED)
+        })?;
         self.database
             .write_async(move |ctx| library::write_game(ctx.db, &game))
             .await

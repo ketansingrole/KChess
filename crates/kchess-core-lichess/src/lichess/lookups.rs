@@ -495,7 +495,7 @@ impl PositionLookups {
 
     async fn masters_game_inner(&self, id: &str) -> CoreResult<String> {
         if !super::is_lichess_id(id) {
-            return Err(CoreError::new(kchess_contracts::said::INVALID_ID));
+            return Err(CoreError::new(kchess_contracts::said::CHECK_INVALID_ID));
         }
         let text = self
             .explorer_get(&format!("/masters/pgn/{id}"))

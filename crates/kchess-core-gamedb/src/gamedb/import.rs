@@ -355,7 +355,7 @@ impl Source {
         let file = File::open(&real).map_err(unreadable)?;
         if !file.metadata().map_err(unreadable)?.is_file() {
             return Err(CoreError::new(
-                kchess_contracts::said::CHOOSE_A_PGN_PGN_ZST_PGN_BZ2,
+                kchess_contracts::said::CHECK_CHOOSE_A_PGN_PGN_ZST_PGN_BZ2_ZIP,
             ));
         }
         let name = path
