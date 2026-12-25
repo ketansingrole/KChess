@@ -187,6 +187,15 @@ impl EndgameDrills {
         page
     }
 
+    pub(crate) fn add(&mut self, more: Vec<Drill>, cx: &mut Context<Self>) {
+        for drill in more {
+            if !self.set.iter().any(|known| known.id == drill.id) {
+                self.set.push(drill);
+                cx.notify();
+            }
+        }
+    }
+
     #[cfg(any(test, feature = "test-support"))]
     pub fn drill(&self) -> &Drill {
         &self.drill

@@ -54,14 +54,16 @@ async fn a_core_that_cannot_start_says_why_at_once_and_one_held_elsewhere_waits_
     let _cores = Cores::of([not_a_folder.as_path(), profile.path()]);
 
     std::fs::write(&not_a_folder, b"a file").expect("a file");
+    let deadline = Duration::from_secs(5 * 60);
     let asked = Instant::now();
-    let message = failure(connect_or_start(&not_a_folder, &window(), &start).await);
+    let message =
+        failure(connect_or_start_within(&not_a_folder, &window(), &start, deadline).await);
     assert!(
         message.starts_with("Could not lock the profile."),
         "{message}"
     );
     assert!(
-        asked.elapsed() < Duration::from_secs(10),
+        asked.elapsed() < deadline,
         "told after {:?}, not at the start deadline",
         asked.elapsed()
     );

@@ -424,7 +424,12 @@ fn the_accounts_games_open_and_sync(cx: &mut gpui_kit::TestAppContext) {
     assert_eq!(opened[1], "History:LichessGames");
 
     let read = home.script.count::<calls::GamePage>();
+    let held = home.script.hold::<calls::SyncGames>();
     home.click("home-sync");
+    assert!(!home.enabled("home-sync"), "a sync is running");
+    held.release();
+    home.settle();
+    assert!(home.enabled("home-sync"));
     assert_eq!(
         home.script.calls::<calls::SyncGames>(),
         [vec![json!("alice")]]

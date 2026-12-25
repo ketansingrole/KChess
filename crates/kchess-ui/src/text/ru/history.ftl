@@ -14,6 +14,7 @@ history-connect-again-to-see-your = Подключите @{ $account } снов�
 history-loading = Загрузка…
 history-on = { $none } на @{ $account }
 history-games-you-mark-on-lichess-are = Здесь будут партии, отмеченные на Lichess.
+history-games-you-import-on-lichess-are = Здесь будут партии, импортированные на Lichess.
 
 ## Page
 

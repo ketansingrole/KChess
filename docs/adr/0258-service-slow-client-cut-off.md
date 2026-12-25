@@ -17,10 +17,10 @@ writer already failed; otherwise it gives the queue `FLUSH_DEADLINE` to flush an
 writer, so what the client started still ends.
 
 An event is terminal (`CoreEvent::is_terminal`) when no later update follows to carry its state:
-an analysis update marked `done`, and a puzzle database, game database or tablebase progress in a
-terminal phase. A terminal update is never coalesced. The voice model's download
-(`voiceModelInstall`) has no terminal progress event: every `voicemodel:progress` may be dropped,
-because the method's answer ends the download.
+an analysis update marked `done`, a watched game's `finished` frame, and a puzzle database, game
+database or tablebase progress in a terminal phase. A terminal update is never coalesced. The voice
+model's download (`voiceModelInstall`) has no terminal progress event: every `voicemodel:progress`
+may be dropped, because the method's answer ends the download.
 
 ## Consequences
 Only events that a later one supersedes may be dropped. A cut-off is immediate, not after a

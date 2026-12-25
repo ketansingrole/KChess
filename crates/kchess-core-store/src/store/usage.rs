@@ -2,6 +2,7 @@ use kchess_contracts::types::{AccountStorage, Keyed, UsageCell, UsageReport};
 use rusqlite::{Connection, params};
 
 use super::StoreContext;
+use super::games::EXPORTED_GAME_CACHE;
 use super::sql::{Sql as _, transaction};
 use crate::time::now_ms;
 use kchess_contracts::error::Result;
@@ -87,7 +88,10 @@ pub fn accounts_storage(ctx: &StoreContext) -> Result<Keyed<AccountStorage>> {
         .sql()?;
     for row in rows {
         let (key, bytes) = row.sql()?;
-        let account = key.split(':').next().unwrap_or_default();
+        let account = match key.split_once(':') {
+            Some((account, _)) if !key.starts_with(EXPORTED_GAME_CACHE) => account,
+            _ => "",
+        };
         storage.entry(account).cache_bytes += bytes;
     }
     Ok(storage)

@@ -722,6 +722,7 @@ core-opponent = Соперник
 core-opponent-disconnected = Соперник отключился…
 core-opponent-moved = { $opponent }: ход сделан
 core-opponent-offers-a-draw = { $opponent } предлагает ничью.
+core-opponent-ran-out-of-time = У соперника кончилось время
 core-os-credential-encryption-is-unavailable = Шифрование учётных данных ОС недоступно.
 core-os-credential-storage-is-unavailable-unlock-the = Хранилище учётных данных ОС недоступно. Разблокируйте связку ключей и повторите.
 core-piece-black-bishop = Чёрный слон

@@ -577,13 +577,7 @@ impl Render for LichessActivity {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = *cx.global::<Palette>();
         let chart_mode = self.history.read(cx).mode().to_string();
-        let busy = {
-            let accounts = crate::accounts::handle(cx).read(cx);
-            match self.source {
-                Source::Lichess => accounts.busy,
-                Source::Chesscom(_) => accounts.working(),
-            }
-        };
+        let busy = crate::accounts::handle(cx).read(cx).working();
         let online = crate::network::online(cx);
         let header = self.render_header(busy, online, &palette);
         let cards = h_flex()
