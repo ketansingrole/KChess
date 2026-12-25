@@ -348,7 +348,7 @@ fn positions(options: &ImageOptions, up_to: usize) -> Result<Vec<Shown>, String>
     let mut position = options
         .setup
         .position()
-        .ok_or(text::board::GAME_CANNOT_BE_REPLAYED.as_str())?;
+        .ok_or(text::board::THAT_GAME_CANNOT_BE_REPLAYED.as_str())?;
     let mut list = vec![Shown {
         board: position.board().clone(),
         last: None,
@@ -462,7 +462,7 @@ pub fn position_image(options: &ImageOptions, ply: usize) -> Result<RgbaImage, S
     let paint = painter(options)?;
     let shown = positions(options, ply)?
         .pop()
-        .ok_or(text::board::GAME_CANNOT_BE_REPLAYED.as_str())?;
+        .ok_or(text::board::THAT_GAME_CANNOT_BE_REPLAYED.as_str())?;
     rgba_image(paint.draw(&shown))
 }
 

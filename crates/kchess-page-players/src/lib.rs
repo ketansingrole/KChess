@@ -800,6 +800,6 @@ fn board_choices() -> Vec<Choice> {
         LeaderboardCategory::Top.as_str(),
         text::players::ALL_CATEGORIES,
     ))
-    .chain(board_perfs().map(|perf| Choice::new(perf.key(), text::speed_text(perf.label()))))
+    .chain(board_perfs().map(|perf| Choice::new(perf.key(), text::perf_named(perf))))
     .collect()
 }

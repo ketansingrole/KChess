@@ -640,7 +640,7 @@ impl StudiesPage {
             location,
             description: None,
             edited: (item.updated_at > 0)
-                .then(|| text::studies::edited_2(time_ago(item.updated_at as f64, at))),
+                .then(|| text::studies::edited(time_ago(item.updated_at as f64, at))),
             rows: 3,
             menu: None,
             found: Vec::new(),

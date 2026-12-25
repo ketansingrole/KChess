@@ -101,11 +101,7 @@ const APP_RULES: [Rule; 3] = [
         needle: "std::process::Command",
         why: "the core runs engines and helpers: the app starts only the desktop's own settings \
           readers (tooling/xtask/src/boundaries.rs)",
-        allowed: &[
-            "crates/kchess-ui/src/contrast.rs",
-            "crates/kchess-ui/src/motion.rs",
-            "crates/kchess-ui/src/text_scale.rs",
-        ],
+        allowed: &["crates/kchess-ui/src/gsettings.rs"],
     },
 ];
 

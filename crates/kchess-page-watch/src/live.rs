@@ -118,7 +118,7 @@ pub(crate) fn info_line(
         .as_ref()
         .filter(|speed| !speed.as_str().is_empty())
     {
-        parts.push(text::speed_text(speed.label()).to_string());
+        parts.push(text::named_speed(speed).to_string());
     }
     parts.extend(variant);
     parts.join(" · ")
