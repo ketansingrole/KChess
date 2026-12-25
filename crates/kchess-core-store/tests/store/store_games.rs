@@ -53,10 +53,6 @@ fn usernames(data: &Value) -> Vec<String> {
         .collect()
 }
 
-fn rows(store: &Store, sql: &str) -> Vec<Value> {
-    store.rows(sql)
-}
-
 #[test]
 fn logging_out_every_connected_account_erases_their_data_and_keeps_public_following() {
     let store = fresh();
@@ -97,24 +93,24 @@ fn logging_out_every_connected_account_erases_their_data_and_keeps_public_follow
     assert_eq!(result["accounts"][0]["connected"], json!(false));
     assert_eq!(result["gameCount"], json!(1));
     assert_eq!(
-        rows(&store, "SELECT key FROM reviews"),
+        store.rows("SELECT key FROM reviews"),
         [json!({ "key": "shared" })]
     );
     assert_eq!(
-        rows(&store, "SELECT id FROM lichess_review_checks"),
+        store.rows("SELECT id FROM lichess_review_checks"),
         [json!({ "id": "Public01" })]
     );
-    assert_eq!(rows(&store, "SELECT * FROM tokens"), Vec::<Value>::new());
+    assert_eq!(store.rows("SELECT * FROM tokens"), Vec::<Value>::new());
     assert_eq!(
-        rows(&store, "SELECT * FROM pending_game_sync"),
+        store.rows("SELECT * FROM pending_game_sync"),
         Vec::<Value>::new()
     );
     assert_eq!(
-        rows(&store, "SELECT key FROM api_cache"),
+        store.rows("SELECT key FROM api_cache"),
         [json!({ "key": "bob:profile" })]
     );
     assert_eq!(
-        rows(&store, "SELECT account FROM usage"),
+        store.rows("SELECT account FROM usage"),
         [json!({ "account": "bob" })]
     );
     assert_eq!(
@@ -164,11 +160,11 @@ fn logging_out_one_account_keeps_another_connected_account_and_a_followed_player
     assert_eq!(carol["connected"], json!(true));
     assert_eq!(result["gameCount"], json!(2));
     assert_eq!(
-        rows(&store, "SELECT username FROM tokens"),
+        store.rows("SELECT username FROM tokens"),
         [json!({ "username": "Carol" })]
     );
     assert_eq!(
-        rows(&store, "SELECT key FROM api_cache"),
+        store.rows("SELECT key FROM api_cache"),
         [json!({ "key": "carol:profile" })]
     );
     store
@@ -499,10 +495,10 @@ fn seed_shared_and_private(store: &Store) {
 
 fn kept(store: &Store) -> Value {
     json!({
-        "reviews": rows(store, "SELECT key FROM reviews ORDER BY key"),
-        "checks": rows(store, "SELECT id FROM lichess_review_checks ORDER BY id"),
-        "cache": rows(store, "SELECT key FROM api_cache ORDER BY key"),
-        "lookups": rows(store, "SELECT key FROM position_lookups ORDER BY key"),
+        "reviews": store.rows("SELECT key FROM reviews ORDER BY key"),
+        "checks": store.rows("SELECT id FROM lichess_review_checks ORDER BY id"),
+        "cache": store.rows("SELECT key FROM api_cache ORDER BY key"),
+        "lookups": store.rows("SELECT key FROM position_lookups ORDER BY key"),
     })
 }
 
@@ -527,7 +523,7 @@ fn removing_an_account_deletes_its_reviews_checks_lookups_and_usage_but_spares_s
         .expect("removeAccount");
     assert_eq!(kept(&store), others());
     assert_eq!(
-        rows(&store, "SELECT account FROM usage"),
+        store.rows("SELECT account FROM usage"),
         [json!({ "account": "bob" })]
     );
     assert_eq!(
@@ -547,7 +543,9 @@ fn clearing_data_deletes_it_too_but_keeps_the_account_and_its_usage_history() {
         .expect("clearAccountData");
     assert_eq!(kept(&store), others());
     assert_eq!(
-        rows(&store, "SELECT account FROM usage WHERE account = 'alice'").len(),
+        store
+            .rows("SELECT account FROM usage WHERE account = 'alice'")
+            .len(),
         1
     );
     assert_eq!(
@@ -565,10 +563,7 @@ fn with_os_encryption_a_login_and_its_account_are_stored_together_or_neither_aft
     let cancelled = store.save_login("Carol", "lip_carol", false).unwrap_err();
     assert!(cancelled.contains("cancelled"), "{cancelled}");
     assert_eq!(
-        rows(
-            &store,
-            "SELECT username FROM tokens WHERE username = 'Carol'"
-        ),
+        store.rows("SELECT username FROM tokens WHERE username = 'Carol'"),
         Vec::<Value>::new()
     );
     assert_eq!(
@@ -586,11 +581,9 @@ fn with_os_encryption_a_login_and_its_account_are_stored_together_or_neither_aft
         .expect("Carol");
     assert_eq!(carol["connected"], json!(true));
     assert_eq!(
-        rows(
-            &store,
-            "SELECT username FROM tokens WHERE username = 'Carol'"
-        )
-        .len(),
+        store
+            .rows("SELECT username FROM tokens WHERE username = 'Carol'")
+            .len(),
         1
     );
 }

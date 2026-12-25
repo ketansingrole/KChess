@@ -31,12 +31,8 @@ kchess-hack = { version = "0.1", path = "../kchess-hack" }
 [features]
 # Set by `cargo xtask package` through `kchess-core/packaged`: the development overrides are ignored.
 packaged = ["kchess-core-base/packaged"]
-# The hook its tests drive it by (`replayed_games`); shipped builds leave it out.
-test-support = []
 
 [dev-dependencies]
-# Its own test hooks (`test-support`), for its integration tests.
-kchess-core-store = { workspace = true, features = ["test-support"] }
 # The test host (`kchess_core_base::test_host`), which shipped builds leave out.
 kchess-core-base = { workspace = true, features = ["test-support"] }
 tokio = { version = "1", features = ["test-util"] }

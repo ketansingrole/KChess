@@ -24,7 +24,7 @@ use kchess_domain::js;
 use legacy::from_legacy;
 
 pub struct PlainToken {
-    pub account: Option<String>,
+    pub account: String,
     pub token: String,
 }
 
@@ -42,15 +42,6 @@ pub fn remove_legacy_database(path: &Path) -> std::io::Result<()> {
         }
     }
     Ok(())
-}
-
-pub fn legacy_import_pending(ctx: &StoreContext) -> Result<bool> {
-    let exists = ctx
-        .config
-        .legacy_database_path
-        .as_deref()
-        .is_some_and(std::path::Path::exists);
-    Ok(exists && (deferred(ctx.db)? || profile_empty(ctx)?))
 }
 
 fn deferred(db: &Connection) -> Result<bool> {
@@ -417,7 +408,10 @@ pub fn due_legacy_logins(ctx: &StoreContext) -> Result<LegacyLogins> {
                     |row| row.get(0),
                 )
                 .sql()?;
-            if account.is_some() && unsealed && *attempts < LEGACY_LOGIN_ATTEMPTS {
+            if unsealed
+                && *attempts < LEGACY_LOGIN_ATTEMPTS
+                && let Some(account) = account
+            {
                 db.execute(
                     "UPDATE legacy_logins SET attempts = attempts + 1 WHERE username = ?",
                     [username],
@@ -478,11 +472,8 @@ pub async fn seal_legacy_logins(database: &Arc<Database>, sealer: &impl LoginSea
     let logins = database.write_async(due_legacy_logins).await?;
     let mut done = logins.done;
     if !logins.due.is_empty() && sealer.available().await? {
-        for entry in logins.due {
-            let Some(account) = entry.account else {
-                continue;
-            };
-            let restored = match sealer.seal(&entry.token).await {
+        for PlainToken { account, token } in logins.due {
+            let restored = match sealer.seal(&token).await {
                 Ok(sealed) => {
                     let owner = account.clone();
                     database

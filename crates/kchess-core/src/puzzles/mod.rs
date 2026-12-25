@@ -483,7 +483,7 @@ impl Progress {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_host::TestHost;
+    use crate::test_host::{TestHost, UsageLog};
     use serde_json::json;
 
     use kchess_testkit::loopback::{self, Reply, Step};
@@ -511,9 +511,9 @@ mod tests {
         format!("{}/puzzles.csv.zst", fixture.base)
     }
 
-    fn service(dir: &Path) -> (PuzzleService, Arc<TestHost>, Arc<crate::usage::UsageLog>) {
+    fn service(dir: &Path) -> (PuzzleService, Arc<TestHost>, Arc<UsageLog>) {
         let host = TestHost::new();
-        let usage = Arc::new(crate::usage::UsageLog::default());
+        let usage = Arc::new(UsageLog::default());
         let config = Config::new(dir.to_path_buf());
         (
             PuzzleService::new(
@@ -629,7 +629,7 @@ mod tests {
         let puzzles = Arc::new(PuzzleService::new(
             Config::new(dir.path().to_path_buf()),
             Arc::clone(&slow) as Arc<dyn Host>,
-            Arc::new(crate::usage::UsageLog::default()) as Arc<dyn Meter>,
+            Arc::new(UsageLog::default()) as Arc<dyn Meter>,
         ));
         let hanging = loopback::serve(|_| {
             let mut first = kchess_testkit::sized_head(200, &[], 100_000).into_bytes();

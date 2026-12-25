@@ -19,15 +19,15 @@ since. Into a used profile the import keeps what is there: its chosen settings, 
 with their PGN), and its own logins; only what it lacks is added, and each account's games are
 trimmed afterwards. The marker is cleared in the import's transaction, or when the earlier database
 is gone. A marker that cannot be written is logged, and the import is decided again on the next
-start. `legacy_import_pending` reports an import that could still take tokens, so the caller asks
-the OS secret store (which can show a keychain prompt) only then.
+start. `seal_legacy_logins` asks the OS secret store (which can show a keychain prompt) only when
+`due_legacy_logins` reports an imported login still to seal.
 
 ## Consequences
 The import must stay all-or-nothing and stop reading at the first unreadable table. A used profile's
 data always wins over the earlier database's.
 
 ## Where
-- `crates/kchess-core-store/src/store/import.rs`: `migrate`, `Target`, `from_legacy`, `read_legacy_rows`, `deferred`, `set_deferred`, `legacy_import_pending`, `insert_legacy_accounts`, `stored_game`, `LogFailure`
+- `crates/kchess-core-store/src/store/import.rs`: `migrate`, `Target`, `from_legacy`, `read_legacy_rows`, `deferred`, `set_deferred`, `seal_legacy_logins`, `due_legacy_logins`, `insert_legacy_accounts`, `stored_game`, `LogFailure`
 - `crates/kchess-core-store/src/store/migrations.rs`: `MIGRATIONS` (`legacy_import`)
 - `crates/kchess-core/tests/core/store_import.rs`:
   `an_earlier_database_that_fails_to_read_is_not_half_imported`,

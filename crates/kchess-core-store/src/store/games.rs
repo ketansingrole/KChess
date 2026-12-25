@@ -67,19 +67,6 @@ pub fn as_json<T: Serialize>(value: T) -> Result<Value> {
     })
 }
 
-pub fn import_token_ciphertext(
-    db: &Connection,
-    username: Option<&str>,
-    encrypted: &str,
-) -> Result<()> {
-    db.execute(
-        "INSERT OR REPLACE INTO tokens (username, encrypted) VALUES (?, ?)",
-        params![username, encrypted],
-    )
-    .sql()?;
-    Ok(())
-}
-
 pub(super) fn to_sql(value: Option<&Value>) -> Result<SqlValue> {
     Ok(match value {
         None | Some(Value::Null) => SqlValue::Null,

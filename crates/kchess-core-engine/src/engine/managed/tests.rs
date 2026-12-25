@@ -1,4 +1,4 @@
-use crate::test_host::TestHost;
+use crate::test_host::{TestHost, UsageLog};
 #[cfg(unix)]
 use std::collections::HashMap;
 use std::future::Future;
@@ -317,7 +317,7 @@ async fn installs_the_verified_release_and_records_its_version() {
     let host = TestHost::default();
     let dir = tempfile::tempdir().unwrap();
     let engine = dir.path().join("current");
-    let meter = Arc::new(crate::usage::UsageLog::default());
+    let meter = Arc::new(UsageLog::default());
     let mut at = location(&engine, &fixture.base);
     at.meter = meter.clone();
     let result = install_managed_engine(&host, &at).await.unwrap();

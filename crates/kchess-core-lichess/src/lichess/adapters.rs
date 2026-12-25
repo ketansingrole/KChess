@@ -214,9 +214,6 @@ impl LichessStore for DbLichessStore {
         current: &'a (dyn Fn() -> bool + Sync),
     ) -> futures_util::future::BoxFuture<'a, CoreResult<Vec<StoredReview>>> {
         Box::pin(async move {
-            if !current() {
-                return Err(CoreError::new(kchess_contracts::said::SYNC_WAS_CANCELLED));
-            }
             let reviews = reviews.to_vec();
             self.database
                 .write_admitted(|| {
@@ -322,8 +319,8 @@ impl ExplorerLogin for DbExplorerLogin {
                 .database
                 .read_async(|ctx| lookups::explorer_account(ctx.db))
                 .await?;
-            match account.as_str() {
-                Some(account) => self.tokens.token(account).await,
+            match account {
+                Some(account) => self.tokens.token(&account).await,
                 None => Ok(None),
             }
         })
@@ -351,9 +348,7 @@ impl LookupCache for DbLookups {
                 .database
                 .read_async(move |ctx| lookups::read(ctx.db, &key))
                 .await?;
-            Ok(text
-                .as_str()
-                .and_then(|text| serde_json::from_str::<Value>(text).ok()))
+            Ok(text.and_then(|text| serde_json::from_str(&text).ok()))
         })
     }
 
@@ -367,7 +362,6 @@ impl LookupCache for DbLookups {
             self.database
                 .write_async(move |ctx| lookups::write(ctx.db, &key, &value))
                 .await
-                .map(|_| ())
         })
     }
 }

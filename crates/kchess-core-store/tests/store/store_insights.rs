@@ -288,7 +288,9 @@ fn endgames_count_the_won_and_drawn_positions_by_their_pieces() {
         let query = insights_query(&query);
         store
             .db
-            .read(|c| insights::replayed_games(c.db, &query, NOW, tables))
+            .read(|c| {
+                insights::replay(insights::replay_rows(c.db, &query, NOW)?.as_deref(), tables)
+            })
             .expect("endgames")
             .0
     };
@@ -388,7 +390,7 @@ fn structures_count_the_games_each_side_kept_one() {
         let query = insights_query(&query);
         store
             .db
-            .read(|c| insights::replayed_games(c.db, &query, NOW, None))
+            .read(|c| insights::replay(insights::replay_rows(c.db, &query, NOW)?.as_deref(), None))
             .expect("structures")
             .1
     };

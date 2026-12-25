@@ -5005,7 +5005,6 @@ dependencies = [
  "futures-util",
  "kchess-contracts",
  "kchess-core-base",
- "kchess-core-store",
  "kchess-core-testkit",
  "kchess-delta",
  "kchess-domain",

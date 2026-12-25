@@ -263,17 +263,6 @@ pub(super) fn insert_legacy_accounts(
         if !matches!(&row[0], SqlValue::Text(name) if !name.trim().is_empty()) {
             continue;
         }
-        if used
-            && db
-                .query_row(
-                    "SELECT EXISTS(SELECT 1 FROM accounts WHERE username = ? COLLATE NOCASE)",
-                    [&row[0]],
-                    |found| found.get::<_, bool>(0),
-                )
-                .sql()?
-        {
-            continue;
-        }
         let auth_oauth = matches!(&row[1], SqlValue::Text(kind) if kind == "oauth");
         db.execute(
             account_sql,

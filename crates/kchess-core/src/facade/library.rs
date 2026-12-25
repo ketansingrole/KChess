@@ -236,7 +236,7 @@ impl LibraryApi for Core {
 
     async fn session(&self, kind: SessionKind) -> Result<Option<SessionDocument>> {
         self.database
-            .read_async(move |ctx| library::session(ctx.host, ctx.db, kind))
+            .read_async(move |ctx| library_import::read_session(ctx.host, ctx.db, kind))
             .await
     }
 
