@@ -1,6 +1,7 @@
 use std::ops::Range;
 
 use crate::picture::{Picture, distance, median_colour};
+use crate::squares::off_the_way;
 
 const SPAN: usize = 3;
 const FLAT_RANGE: f32 = 18.;
@@ -271,40 +272,24 @@ pub(crate) fn candidates(picture: &Picture, skip: usize, cut: f32) -> Vec<Grid> 
         skip,
         cut,
     };
-    for first in search(
-        &edges(&luma, width, 0..height, skip),
-        (MIN_SQUARE, largest),
-        0.5,
-        3,
-        cut,
-    ) {
-        for (x, y) in follow(&columns, first) {
-            grids.push(Grid {
-                x: x.start,
-                y: y.start,
-                width: x.step,
-                height: y.step,
-                score: x.score + y.score,
-                gap: 0.,
-            });
-        }
-    }
-    for first in search(
-        &edges(&turned, height, 0..width, skip),
-        (MIN_SQUARE, largest),
-        0.5,
-        3,
-        cut,
-    ) {
-        for (y, x) in follow(&rows, first) {
-            grids.push(Grid {
-                x: x.start,
-                y: y.start,
-                width: x.step,
-                height: y.step,
-                score: x.score + y.score,
-                gap: 0.,
-            });
+    for (axes, turned) in [(&columns, false), (&rows, true)] {
+        let steps = edges(axes.along, axes.width, 0..axes.height, skip);
+        for first in search(&steps, (MIN_SQUARE, largest), 0.5, 3, cut) {
+            for (along, across) in follow(axes, first) {
+                let (x, y) = if turned {
+                    (across, along)
+                } else {
+                    (along, across)
+                };
+                grids.push(Grid {
+                    x: x.start,
+                    y: y.start,
+                    width: x.step,
+                    height: y.step,
+                    score: x.score + y.score,
+                    gap: 0.,
+                });
+            }
         }
     }
     grids.sort_by(|a, b| b.score.total_cmp(&a.score));
@@ -353,7 +338,7 @@ pub(crate) fn gap(picture: &Picture, grid: &Grid, colours: [[f32; 3]; 2]) -> f32
             .iter()
             .filter(|&&p| distance(p, colour) <= 20.)
             .count();
-        alike * 10 >= pixels.len() * 8 && distance_from_blends(colour, colours) > 24.
+        alike * 10 >= pixels.len() * 8 && off_the_way(colour, colours[0], colours[1]) > 24.
     };
     let mut widths = Vec::new();
     for down in [true, false] {
@@ -383,17 +368,6 @@ pub(crate) fn gap(picture: &Picture, grid: &Grid, colours: [[f32; 3]; 2]) -> f32
     }
     widths.sort_by(f32::total_cmp);
     widths[widths.len() / 2]
-}
-
-fn distance_from_blends(colour: [f32; 3], [a, b]: [[f32; 3]; 2]) -> f32 {
-    let along = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-    let length = along.iter().map(|c| c * c).sum::<f32>();
-    let share = if length > 0. {
-        ((0..3).map(|c| (colour[c] - a[c]) * along[c]).sum::<f32>() / length).clamp(0., 1.)
-    } else {
-        0.
-    };
-    distance(colour, [0, 1, 2].map(|c| a[c] + share * along[c]))
 }
 
 #[cfg(test)]
