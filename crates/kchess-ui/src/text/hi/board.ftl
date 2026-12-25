@@ -25,6 +25,21 @@ board-best = सर्वश्रेष्ठ
 board-excellent = उत्कृष्ट
 board-good = अच्छी
 board-inaccuracy = अशुद्धि
+board-inaccuracies-count =
+    { $count ->
+        [one] { $count } अशुद्धि
+       *[other] { $count } अशुद्धियाँ
+    }
+board-mistakes-count =
+    { $count ->
+        [one] { $count } गलती
+       *[other] { $count } गलतियाँ
+    }
+board-blunders-count =
+    { $count ->
+        [one] { $count } भारी चूक
+       *[other] { $count } भारी चूकें
+    }
 board-mistake = गलती
 board-blunder = भारी चूक
 board-could-not-open-the-game = गेम नहीं खुल सका

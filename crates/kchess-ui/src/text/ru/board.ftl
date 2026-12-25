@@ -25,6 +25,27 @@ board-best = Лучший
 board-excellent = Отлично
 board-good = Хорошо
 board-inaccuracy = Неточность
+board-inaccuracies-count =
+    { $count ->
+        [one] { $count } неточность
+        [few] { $count } неточности
+        [many] { $count } неточностей
+       *[other] { $count } неточности
+    }
+board-mistakes-count =
+    { $count ->
+        [one] { $count } ошибка
+        [few] { $count } ошибки
+        [many] { $count } ошибок
+       *[other] { $count } ошибки
+    }
+board-blunders-count =
+    { $count ->
+        [one] { $count } зевок
+        [few] { $count } зевка
+        [many] { $count } зевков
+       *[other] { $count } зевка
+    }
 board-mistake = Ошибка
 board-blunder = Зевок
 board-could-not-open-the-game = Не удалось открыть партию

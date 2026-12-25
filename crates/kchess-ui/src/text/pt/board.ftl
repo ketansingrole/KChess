@@ -21,6 +21,21 @@ board-best = Melhor
 board-excellent = Excelente
 board-good = Bom
 board-inaccuracy = Imprecisão
+board-inaccuracies-count =
+    { $count ->
+        [one] { $count } imprecisão
+       *[other] { $count } imprecisões
+    }
+board-mistakes-count =
+    { $count ->
+        [one] { $count } erro
+       *[other] { $count } erros
+    }
+board-blunders-count =
+    { $count ->
+        [one] { $count } erro grave
+       *[other] { $count } erros graves
+    }
 board-mistake = Erro
 board-blunder = Erro grave
 board-could-not-open-the-game = Não foi possível abrir a partida
