@@ -30,12 +30,11 @@ use kchess_domain::named::Named;
 use kchess_domain::perf::Speed;
 use kchess_domain::pgn::parse_pgn;
 use kchess_domain::position::starting_position;
-use kchess_domain::review::MoveVerdict;
+use kchess_domain::review::{GameAnalysis, MoveVerdict};
 use kchess_domain::tactics::{self, MissedTactic};
 use kchess_domain::time_use::{PHASES, TimeUse, time_use};
 use kchess_domain::variant::{VARIANTS, Variant};
-pub use trends::Clocks;
-use trends::{tactics_report, time_use_report};
+pub use trends::{Clocks, TrendRows, trend_rows};
 
 const NEG_INF: f64 = f64::NEG_INFINITY;
 const INF: f64 = f64::INFINITY;
@@ -191,7 +190,20 @@ fn played_variants(db: &Connection, query: &InsightsQueryFields) -> Result<Vec<V
         .collect())
 }
 
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
 pub fn insights(
+    host: &dyn Host,
+    db: &Connection,
+    query: &InsightsQueryFields,
+    now: f64,
+) -> Result<InsightsReport> {
+    let mut report = counted(host, db, query, now)?;
+    (report.time_use, report.tactics) = trend_rows(db, query, now)?.reports(host);
+    Ok(report)
+}
+
+pub fn counted(
     host: &dyn Host,
     db: &Connection,
     query: &InsightsQueryFields,
@@ -239,8 +251,6 @@ pub fn insights(
     }
     let mut report = results(&query.account, &rows_out)?;
     report.accuracy = accuracy_report(host, db, query, now)?;
-    report.time_use = time_use_report(host, db, query, now)?;
-    report.tactics = tactics_report(host, db, query, now)?;
     report.variants = played_variants(db, query)?;
     Ok(report)
 }
@@ -779,15 +789,22 @@ impl Mistakes {
     }
 }
 
+pub(crate) struct ReviewedGame {
+    pub(crate) key: String,
+    pub(crate) data: String,
+    pub(crate) color: String,
+    pub(crate) result: String,
+}
+
 pub(crate) fn reviewed_games(
     db: &Connection,
     query: &InsightsQueryFields,
     now: f64,
-) -> Result<Vec<(String, String, String)>> {
+) -> Result<Vec<ReviewedGame>> {
     let (clauses, params) = clauses(query, "g.", now)?;
     let where_sql = clauses.join(" AND ");
     let sql = format!(
-        "SELECT r.data, g.color,
+        "SELECT r.key, r.data, g.color,
            (CASE WHEN g.winner IS NULL THEN 'draw' WHEN g.winner = g.color THEN 'win' ELSE 'loss' END)
          FROM games g JOIN reviews r ON r.key = (
            SELECT r2.key FROM game_reviews gr JOIN reviews r2 ON r2.key = gr.reviewKey
@@ -798,7 +815,12 @@ pub(crate) fn reviewed_games(
     let mut statement = db.prepare(&sql).sql()?;
     let rows = statement
         .query_map(params_from_iter(params.iter()), |row| {
-            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+            Ok(ReviewedGame {
+                key: row.get(0)?,
+                data: row.get(1)?,
+                color: row.get(2)?,
+                result: row.get(3)?,
+            })
         })
         .sql()?;
     let mut games = Vec::new();
