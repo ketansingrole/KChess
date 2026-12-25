@@ -147,7 +147,7 @@ impl FriendsPage {
             )
         });
         let accounts = accounts::handle(cx);
-        let subscriptions = vec![
+        let mut subscriptions = vec![
             player_search::follow_name_field(
                 &input,
                 |page: &mut Self| &mut page.names,
@@ -172,6 +172,12 @@ impl FriendsPage {
                 cx.notify();
             }),
         ];
+        if let Some(network) = cx.try_global::<network::NetworkHandle>().cloned() {
+            subscriptions.push(cx.observe(&network.0, |this, _, cx| {
+                this.load_timeline(cx);
+                cx.notify();
+            }));
+        }
         let poll = timer::every(PRESENCE_EVERY, cx, |this, cx| {
             this.refresh_status(cx);
             true

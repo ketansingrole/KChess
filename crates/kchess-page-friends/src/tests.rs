@@ -344,6 +344,26 @@ fn the_players_still_reached_are_put_first_when_one_presence_answer_fails(
 }
 
 #[gpui_kit::test]
+fn the_timeline_is_read_once_the_network_is_back(cx: &mut gpui_kit::TestAppContext) {
+    let mut friends = open_with(cx, &[DANA], |_, cx| kchess_ui_app::network::go_offline(cx));
+    assert_eq!(friends.script.count::<calls::Timeline>(), 0);
+    friends.in_window(|_, cx| {
+        let network = cx
+            .global::<kchess_ui_app::network::NetworkHandle>()
+            .0
+            .clone();
+        network.update(cx, |network, cx| {
+            network.online = true;
+            cx.notify();
+        });
+    });
+    friends.settle();
+    assert_eq!(friends.script.count::<calls::Timeline>(), 1);
+    assert!(!friends.shows("friends-timeline-loading"));
+    assert!(friends.read(|page| page.timeline.is_some()));
+}
+
+#[gpui_kit::test]
 fn a_name_entered_is_followed_and_synced(cx: &mut gpui_kit::TestAppContext) {
     let mut friends = open(cx, &[]);
     friends.type_name("carol");
