@@ -45,6 +45,13 @@ pub fn player_link(id: impl Into<ElementId>, name: String, ring: Hsla) -> Statef
         })
 }
 
+pub fn site_label(site: GameSite) -> &'static str {
+    match site {
+        GameSite::Lichess => text::NAV_LICHESS.as_str(),
+        GameSite::Chesscom => "Chess.com",
+    }
+}
+
 fn keep_recent(site: GameSite, recent: Vec<String>) -> ViewPreference {
     match site {
         GameSite::Lichess => ViewPreference::PlayersRecent(Some(recent)),

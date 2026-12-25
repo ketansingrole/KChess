@@ -10,7 +10,7 @@ use kchess_ui::relabel::Placeholder as _;
 use kchess_ui::space;
 use kchess_ui::text;
 use kchess_ui_board::widgets;
-use kchess_ui_data::player_search::{self, NameField, NameGroup, NameMatches};
+use kchess_ui_data::player_search::{self, NameField, NameGroup, NameMatches, site_label};
 
 use crate::game_db::GameDbHandle;
 use crate::theme::Palette;
@@ -31,13 +31,6 @@ const CHESSCOM_SPEEDS: [Speed; 4] = [
     Speed::Rapid,
     Speed::Correspondence,
 ];
-
-fn site_label(site: GameSite) -> &'static str {
-    match site {
-        GameSite::Lichess => text::NAV_LICHESS.as_str(),
-        GameSite::Chesscom => "Chess.com",
-    }
-}
 
 fn speeds(site: GameSite) -> &'static [Speed] {
     match site {
