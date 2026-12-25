@@ -6,7 +6,6 @@ use serde_json::{Value, json};
 use super::showcase::{
     Showcase, showcase_account, showcase_games, showcase_history, showcase_public,
 };
-use super::watch::WATCHED_PLAYER;
 use super::{Handle, ndjson, ndjson_lines, not_found, reply};
 
 pub(super) fn public_players(
@@ -85,14 +84,25 @@ pub(super) fn public_rankings(
             .split(',')
             .filter(|name| !name.is_empty())
             .map(|name| {
-                let playing = name.eq_ignore_ascii_case(WATCHED_PLAYER);
                 json!({
                     "id": name.to_lowercase(), "name": name,
-                    "online": playing, "playing": playing,
+                    "online": false, "playing": false,
                 })
             })
             .collect();
         return Some(reply(out, &json!(rows)));
+    }
+    if (request.method.as_str(), request.path()) == ("GET", "/api/bot/online") {
+        return Some(ndjson_lines(
+            out,
+            &[
+                json!({ "id": "maia1", "username": "maia1", "title": "BOT",
+                        "perfs": { "blitz": { "rating": 1342 }, "rapid": { "rating": 1560 },
+                                   "classical": { "rating": 1693 } } }),
+                json!({ "id": "e2ebot", "username": "E2eBot", "title": "BOT",
+                        "perfs": { "rapid": { "rating": 2100 } } }),
+            ],
+        ));
     }
     if let Some(perf) = request.path().strip_prefix("/api/player/top/100/") {
         let user = |username: &str, title: Option<&str>, rating: u32, progress: i32| {

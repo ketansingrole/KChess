@@ -15,23 +15,13 @@ mod broadcasts;
 mod players;
 mod showcase;
 mod social;
-mod studies;
 mod teams;
-mod tournaments;
 mod watch;
 
 pub use bench::{BENCH_USERNAME, LINE_MOVE_EVERY, Script, bench};
 pub use players::{SCOUTED, SCOUTED_GAMES};
 pub use showcase::set_up;
 pub use social::{LINKED_GAME, RIVAL, TRAINED_THEME};
-pub use studies::{OWN_STUDIES, STUDY, STUDY_CHAPTER, VARIANT_STUDY};
-pub use teams::{HOPEFUL, MEMBERS, OPEN_TEAM, QUIET_TEAM, TEAM};
-pub use tournaments::{ARENA, BATTLE, DONE_ARENA, ORGANISER, SWISS, SWISS_TRF};
-pub use watch::{
-    FOLLOWED_GAME, FOLLOWED_PAIR, IDLE_PLAYER, MORE_GAMES, SIMUL_GAME, SIMUL_HOST, STREAMED_GAME,
-    STREAMER, THINKING_GAME, TV_ATOMIC, TV_BLITZ, TV_BULLET, TV_CLASSICAL, TV_FEATURED, TV_RAPID,
-    WATCHED_GAME, WATCHED_PLAYER,
-};
 
 use account::{account, own_account, public_accounts};
 use board::own_games;
@@ -39,9 +29,7 @@ use broadcasts::public_broadcasts;
 use players::{public_players, public_rankings};
 use showcase::showcase_account;
 use social::{public_games, social_public, social_signed};
-use studies::own_studies;
 use teams::{team_public, team_signed};
-use tournaments::{bulk_pairings, organiser_write, public_events, tournament_public};
 use watch::{tv, watching};
 
 const OPPONENT: &str = "Opponent";
@@ -62,10 +50,7 @@ pub struct Session {
     pub writes: Vec<String>,
     pub notes: Vec<Value>,
     pub synced: Vec<Value>,
-    pub joined_teams: Vec<String>,
-    pub requested_teams: Vec<String>,
     pub kid: bool,
-    pub bulks: Vec<Value>,
     pub autoplay: Option<&'static [&'static str]>,
     version: usize,
 }
@@ -213,11 +198,9 @@ fn serve(stand: &Stand, request: Request, out: &mut TcpStream) -> std::io::Resul
         .or_else(|| public_games(stand, &request, out))
         .or_else(|| tv(stand, out, &request))
         .or_else(|| social_public(&request, out))
-        .or_else(|| tournament_public(&request, out))
-        .or_else(|| team_public(&request, session.as_ref(), out))
+        .or_else(|| team_public(&request, out))
         .or_else(|| watching(stand, out, &request))
         .or_else(|| public_broadcasts(&request, out))
-        .or_else(|| public_events(&request, out))
     {
         return answer;
     }
@@ -249,16 +232,10 @@ fn signed_in(
     session: &Handle,
     out: &mut TcpStream,
 ) -> std::io::Result<()> {
-    if let Some(answer) = bulk_pairings(stand, out, request, session) {
-        return answer;
-    }
     let path = request.path();
     if path == "/api/account" && session.lock().showcase {
         let username = session.lock().username.clone();
         return reply(out, &showcase_account(&username));
-    }
-    if let Some(answered) = own_studies(session, request.method.as_str(), path, out) {
-        return answered;
     }
     let own = format!("/api/user/{}", session.lock().username.to_lowercase());
     if request.method == "GET" && path.to_lowercase() == own {
@@ -274,8 +251,7 @@ fn signed_in(
         return answer;
     }
     social_signed(session, request, out)
-        .or_else(|| organiser_write(session, request, out))
-        .or_else(|| team_signed(session, request, out))
+        .or_else(|| team_signed(request, out))
         .unwrap_or_else(|| {
             stand.unknown_path(request);
             not_found(out)

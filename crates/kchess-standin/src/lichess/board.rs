@@ -6,7 +6,6 @@ use serde_json::{Value, json};
 
 use super::account::account;
 use super::bench::line_game_next;
-use super::tournaments::ARENA;
 use super::{GAME, Handle, OPPONENT, START_FEN, Session, reply, stream};
 
 const BLACK_REPLIES: [(&str, &str); 3] = [("e2e4", "e7e5"), ("g1f3", "b8c6"), ("f1c4", "g8f6")];
@@ -26,11 +25,6 @@ pub(super) fn own_games(
         ("GET", "/api/account/playing") => playing(session, out),
         ("GET", "/api/stream/event") => event_stream(session, out),
         ("GET", p) if p == stream_path => board_stream(session, out),
-        ("POST", p) if p == format!("/api/tournament/{ARENA}/join") => {
-            let mut session = session.lock();
-            session.writes.push(format!("POST {p} {}", request.body));
-            reply(out, &json!({ "ok": true }))
-        }
         ("POST", p) if p.starts_with("/api/board/game/") => {
             write_game(session, p);
             reply(out, &json!({ "ok": true }))
