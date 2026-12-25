@@ -1523,6 +1523,114 @@ async fn an_older_file_answers_alike_and_gains_the_replay_and_word_indexes() {
     games.close().await;
 }
 
+#[test]
+fn a_rating_most_games_have_is_counted_from_the_replay_index_alone() {
+    let pgn: String = (0..100)
+        .map(|n| {
+            let result = ["1-0", "0-1", "1/2-1/2"][n % 3];
+            let elo = match n {
+                0..3 => 2700,
+                3..10 => 1900,
+                _ => 2300,
+            };
+            let unrated = n % 11 == 10;
+            let elos = if unrated {
+                String::new()
+            } else {
+                format!("[WhiteElo \"{elo}\"]\n[BlackElo \"{elo}\"]\n")
+            };
+            format!(
+                "[Event \"Open\"]\n[White \"Kamsky, G\"]\n[Black \"Short, N\"]\n[Round \"{n}\"]\n\
+                 [Date \"{}.01.01\"]\n[Result \"{result}\"]\n[ECO \"C20\"]\n{elos}\n\
+                 1. e4 e5 {result}\n\n",
+                2020 + n % 4,
+            )
+        })
+        .collect();
+    let profile = tempfile::tempdir().unwrap();
+    let id = write_database(profile.path(), "Rated", &pgn).unwrap();
+    let path = profile.path().join("databases").join(format!("{id}.kdb"));
+    let rated = |elo| GameDbQueryFields {
+        min_elo: Some(elo),
+        ..GameDbQueryFields::default()
+    };
+    let covered = |elo| {
+        [
+            rated(elo),
+            GameDbQueryFields {
+                year_from: Some(2021),
+                year_to: Some(2022),
+                ..rated(elo)
+            },
+            GameDbQueryFields {
+                result: Some(GameDbResult::Draw),
+                ..rated(elo)
+            },
+        ]
+    };
+    let uncovered = [
+        GameDbQueryFields::default(),
+        GameDbQueryFields {
+            player: Some("kamsky".into()),
+            ..rated(2000)
+        },
+        GameDbQueryFields {
+            opponent: Some("short".into()),
+            ..rated(2000)
+        },
+        GameDbQueryFields {
+            event: Some("open".into()),
+            ..rated(2000)
+        },
+        GameDbQueryFields {
+            eco: Some("C2".into()),
+            ..rated(2000)
+        },
+        GameDbQueryFields {
+            min_moves: Some(1),
+            ..rated(2000)
+        },
+        GameDbQueryFields {
+            max_moves: Some(1),
+            ..rated(2000)
+        },
+    ];
+    let count = |db: &rusqlite::Connection, query: &GameDbQueryFields, from_replay_index: bool| {
+        let (clauses, args) = search::filters(query, 1, true);
+        let sql = search::count_sql(db, query, &clauses).unwrap();
+        let plan: Vec<String> = db
+            .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+            .unwrap()
+            .query_map(rusqlite::params_from_iter(&args), |row| row.get(3))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        let named = sql.contains("INDEXED BY games_replay");
+        assert_eq!(named, from_replay_index, "{query:?}");
+        if from_replay_index {
+            assert_eq!(plan, ["SCAN g USING COVERING INDEX games_replay"]);
+        }
+        let matching = search::ids(db, query).unwrap().len() as u64;
+        assert!(matching > 0, "{query:?}");
+        assert_eq!(search::games(db, query).unwrap().total, matching);
+    };
+    let counts = |indexed: bool| {
+        let db = schema::open_read(&path).unwrap();
+        for query in covered(2000).iter().chain(&covered(2300)) {
+            count(&db, query, indexed);
+        }
+        for query in covered(2700).iter().chain(&uncovered) {
+            count(&db, query, false);
+        }
+    };
+    counts(true);
+    rusqlite::Connection::open(&path)
+        .unwrap()
+        .execute_batch("DROP INDEX games_replay;")
+        .unwrap();
+    counts(false);
+}
+
 fn filtered(text: &str, kept: &'static [&'static str], chunk: usize) -> String {
     use std::io::Read as _;
     let keep: import::Keep = Box::new(move |headers| {
