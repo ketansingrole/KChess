@@ -850,13 +850,7 @@ pub(crate) fn stop_games(session: Option<u64>, cx: &mut App) {
         })
     }));
     cx.background_spawn(async move {
-        if let Err(cause) = stopping.await {
-            crate::log::write(
-                kchess_contracts::Level::Warn,
-                "watch",
-                &format!("stopping games failed: {}", cause.message),
-            );
-        }
+        stopping.await.warn_on_err();
     })
     .detach();
 }

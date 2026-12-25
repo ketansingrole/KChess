@@ -34,7 +34,6 @@ use crate::widgets::Pressable as _;
 use crate::widgets::{self, KeyboardFocus as _, Side};
 use head_to_head::{CrossRow, CrossRows, head_to_head, past_result, past_score};
 use kchess_ui::icon;
-use kchess_ui_board::analysis::Opening;
 use kchess_ui_nav::play_layout::{LAYOUT_GAP, PANEL_MAX, PANEL_MIN, panel_style};
 
 fn plays_variant(frame: &WatchFrame) -> bool {
@@ -787,20 +786,7 @@ impl WatchPage {
             if let Ok(pgn) = pgn {
                 let ply = self.live.game.shown_ply();
                 window.defer(cx, move |window, cx| {
-                    kchess_ui_board::analysis::open(
-                        kchess_ui_board::analysis::Open::Pgn {
-                            pgn,
-                            opening: Opening {
-                                ply,
-                                orientation: Some(orientation),
-                                origin: Some(origin.clone()),
-                                review: false,
-                            },
-                            unreadable: false,
-                        },
-                        window,
-                        cx,
-                    );
+                    crate::broadcasts::analyse_board(pgn, ply, orientation, origin, window, cx)
                 });
                 return;
             }
