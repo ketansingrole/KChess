@@ -53,6 +53,7 @@ labels! {
     WINS_LET_GO = "practice-wins-let-go";
     DRAWS_LET_GO = "practice-draws-let-go";
     ONLY_DRAWS = "practice-only-draws";
+    LOSES = "practice-loses";
     YOUR_ENDGAMES = "practice-your-endgames";
     THE_ENDGAME_TABLEBASES_FIND_THE_ENDGAMES = "practice-the-endgame-tablebases-find-the-endgames";
     GET_THE_TABLEBASES = "practice-get-the-tablebases";

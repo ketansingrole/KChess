@@ -75,7 +75,8 @@ practice-restart = फिर शुरू करें
 
 practice-wins-let-go = गँवाई जीत
 practice-draws-let-go = गँवाए ड्रॉ
-practice-only-draws = केवल ड्रॉ
+practice-only-draws = केवल ड्रॉ कराती है
+practice-loses = हार जाती है
 practice-against-you-played-here-which = { $opponent } के खिलाफ़ आपने यहाँ { $number }{ $dots } { $san } चली, जो { $outcome }।
 practice-your-endgames = आपके एंडगेम
 practice-the-endgame-tablebases-find-the-endgames = एंडगेम टेबलबेस आपके गेम में हाथ से निकले एंडगेम खोजते हैं

@@ -75,7 +75,8 @@ practice-restart = Reiniciar
 
 practice-wins-let-go = Victorias desperdiciadas
 practice-draws-let-go = Tablas desperdiciadas
-practice-only-draws = solo tablas
+practice-only-draws = solo hace tablas
+practice-loses = pierde
 practice-against-you-played-here-which = Contra { $opponent } jugaste aquí { $number }{ $dots } { $san }, que { $outcome }.
 practice-your-endgames = Tus finales
 practice-the-endgame-tablebases-find-the-endgames = Las tablebases encuentran los finales que se te escaparon

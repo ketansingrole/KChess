@@ -73,6 +73,7 @@ practice-restart = Restart
 practice-wins-let-go = Wins let go
 practice-draws-let-go = Draws let go
 practice-only-draws = only draws
+practice-loses = loses
 practice-against-you-played-here-which = Against { $opponent } you played { $number }{ $dots } { $san } here, which { $outcome }.
 practice-your-endgames = Your endgames
 practice-the-endgame-tablebases-find-the-endgames = The endgame tablebases find the endgames your games let slip

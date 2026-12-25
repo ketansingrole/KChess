@@ -75,7 +75,8 @@ practice-restart = Заново
 
 practice-wins-let-go = Упущенные победы
 practice-draws-let-go = Упущенные ничьи
-practice-only-draws = только ничья
+practice-only-draws = ведёт лишь к ничьей
+practice-loses = проигрывает
 practice-against-you-played-here-which = Против { $opponent } вы здесь сыграли { $number }{ $dots } { $san }, что { $outcome }.
 practice-your-endgames = Ваши эндшпили
 practice-the-endgame-tablebases-find-the-endgames = Эндшпильные таблицы находят окончания, упущенные в ваших партиях

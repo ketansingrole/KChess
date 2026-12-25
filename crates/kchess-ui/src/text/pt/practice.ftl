@@ -64,6 +64,7 @@ practice-restart = Reiniciar
 practice-wins-let-go = Vitórias perdidas
 practice-draws-let-go = Empates perdidos
 practice-only-draws = só empata
+practice-loses = perde
 practice-against-you-played-here-which = Contra { $opponent } você jogou { $number }{ $dots } { $san } aqui, o que { $outcome }.
 practice-your-endgames = Seus finais
 practice-the-endgame-tablebases-find-the-endgames = As tablebases acham os finais que suas partidas deixaram escapar
