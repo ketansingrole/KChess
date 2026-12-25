@@ -176,7 +176,19 @@ impl Speech {
                 }))
             });
             let Ok(Some(words)) = next else {
-                break;
+                cx.background_executor().timer(ROOM_ECHO).await;
+                let more = this.update(cx, |this, cx| {
+                    let more = !this.waiting.is_empty();
+                    if !more {
+                        this.speaking = None;
+                        cx.notify();
+                    }
+                    more
+                });
+                if more.unwrap_or(false) {
+                    continue;
+                }
+                return;
             };
             let asked = cx.update(|cx| cx.global::<AppCore>().request(words));
             let made = asked.await.warn_on_err();
@@ -185,12 +197,6 @@ impl Speech {
                 playing.finished().await;
             }
         }
-        cx.background_executor().timer(ROOM_ECHO).await;
-        this.update(cx, |this, cx| {
-            this.speaking = None;
-            cx.notify();
-        })
-        .ok();
     }
 
     fn made(
@@ -313,6 +319,33 @@ mod tests {
             assert!(!speech.read(cx).is_speaking());
             assert!(speech.read(cx).waiting.is_empty());
         });
+    }
+
+    #[gpui_kit::test]
+    fn a_result_that_comes_in_the_echo_pause_is_spoken_then(cx: &mut gpui_kit::TestAppContext) {
+        let (script, speech) = cx.update(|cx| {
+            let script = start(cx);
+            script.answer::<calls::VoiceSpeak>(Made::Spoken);
+            init(cx);
+            (script, handle(cx).expect("speech"))
+        });
+        cx.update(|cx| speech.update(cx, |speech, cx| speech.say(Kind::Move, "move".into(), cx)));
+        cx.run_until_parked();
+        cx.update(|cx| {
+            speech.update(cx, |speech, cx| {
+                assert!(speech.is_speaking(), "the echo is still dying away");
+                assert!(speech.waiting.is_empty());
+                speech.say(Kind::Result, "result".into(), cx);
+            });
+        });
+        for _ in 0..2 {
+            cx.executor().advance_clock(ROOM_ECHO * 2);
+            cx.run_until_parked();
+        }
+        let asked = script.calls::<calls::VoiceSpeak>();
+        assert_eq!(asked.len(), 2);
+        assert_eq!(asked[1][0], "result");
+        cx.update(|cx| assert!(!speech.read(cx).is_speaking()));
     }
 
     #[gpui_kit::test]
