@@ -135,7 +135,10 @@ async fn a_challenge_accepted_as_another_game_took_the_board_leaves_it_there() {
         0,
         "Bob's game is not opened over Alice's"
     );
-    fixture.requested("/api/stream/event", 1).await;
+    until("Alice's events are followed", || {
+        streams.lock().unwrap().is_some()
+    })
+    .await;
     let sender = streams.lock().unwrap().clone().unwrap();
     let finish = json!({ "type": "gameFinish", "game": { "gameId": "Alice123" } });
     sender.send(format!("{finish}\n")).unwrap();

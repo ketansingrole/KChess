@@ -1,4 +1,6 @@
-use crate::test_host::{TestHost, UsageLog};
+use crate::test_host::TestHost;
+#[cfg(unix)]
+use crate::test_host::UsageLog;
 #[cfg(unix)]
 use std::collections::HashMap;
 use std::future::Future;
