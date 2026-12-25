@@ -5735,7 +5735,6 @@ dependencies = [
  "icu_datetime",
  "icu_decimal",
  "icu_locale_core",
- "icu_plurals",
  "icu_time",
  "jiff 1.1.1",
  "kchess-contracts",
