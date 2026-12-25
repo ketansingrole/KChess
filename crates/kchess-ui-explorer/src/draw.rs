@@ -211,7 +211,8 @@ impl PositionExplorer {
                             .outline()
                             .label(name.clone())
                             .on_click(cx.listener(move |this, _, window, cx| {
-                                this.set_player(name.clone(), window, cx)
+                                this.set_player(name.clone(), window, cx);
+                                this.filters_changed(cx);
                             }))
                     }),
             )

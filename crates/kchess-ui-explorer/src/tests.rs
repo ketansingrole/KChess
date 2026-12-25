@@ -1332,3 +1332,19 @@ fn a_failure_in_the_grid_offers_try_again(cx: &mut gpui_kit::TestAppContext) {
     assert!(!panel.shows("explorer-retry"));
     assert!(panel.shows(("explorer-tile", 0usize)));
 }
+
+#[gpui_kit::test]
+fn another_account_chosen_in_the_grid_is_looked_up(cx: &mut gpui_kit::TestAppContext) {
+    let prefs = Prefs {
+        kind: PositionLookupKind::Player,
+        player: "alice".into(),
+        ..Prefs::default()
+    };
+    let mut panel = panel(cx, Layout::Grid, prefs, Vec::new(), &["alice", "bobby"]);
+    panel.wait(FOLLOW_DELAY);
+    assert_eq!(panel.options()["player"], "alice");
+    panel.click(("explorer-account", 0usize));
+    panel.wait(FOLLOW_DELAY);
+    assert_eq!(panel.options()["player"], "bobby");
+    assert_eq!(panel.heading(), "Games of bobby as white");
+}
