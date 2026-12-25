@@ -518,12 +518,8 @@ fn has_flag(rest: &[String], flag: &str) -> bool {
 }
 
 fn help() -> String {
-    help_of(COMMANDS)
-}
-
-fn help_of(commands: &[Command]) -> String {
     let mut out = String::from("cargo xtask <command>\n\n");
-    for command in commands {
+    for command in COMMANDS {
         for (usage, about) in command.forms {
             let call = format!("  {} {usage}", command.name);
             let call = call.trim_end();

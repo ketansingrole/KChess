@@ -66,7 +66,7 @@ fn restore(file: File, target: &Path) -> io::Result<()> {
         let path = staged.path().join(path);
         entry.unpack(path)?;
     }
-    for name in &names {
+    for name in names.iter().chain(&stockfish) {
         let path = staged.path().join(name);
         if !path.is_file() {
             return Err(io::Error::other(format!(
@@ -74,24 +74,15 @@ fn restore(file: File, target: &Path) -> io::Result<()> {
             )));
         }
     }
-    let [engine, version] = stockfish.each_ref().map(|name| staged.path().join(name));
-    let has_stockfish = engine.is_file();
-    if has_stockfish != version.is_file() {
-        return Err(io::Error::other(
-            "Executable archive has incomplete Stockfish files",
-        ));
-    }
     let release = target.join("release");
     fs::create_dir_all(&release)?;
     for name in names {
         fs::rename(staged.path().join(&name), release.join(&name))?;
     }
-    if has_stockfish {
-        let destination = target.join(super::STOCKFISH_DIR);
-        fs::create_dir_all(&destination)?;
-        for name in stockfish {
-            fs::rename(staged.path().join(&name), destination.join(&name))?;
-        }
+    let destination = target.join(super::STOCKFISH_DIR);
+    fs::create_dir_all(&destination)?;
+    for name in stockfish {
+        fs::rename(staged.path().join(&name), destination.join(&name))?;
     }
     Ok(())
 }

@@ -116,7 +116,6 @@ fn supports_tests(path: &str) -> bool {
         || path.contains("/page_tests/")
         || path.ends_with("/testing.rs")
         || path.contains("/testing/")
-        || path.ends_with("/test_app.rs")
 }
 
 pub(super) fn found(file: &syn::File) -> Vec<Finding> {
