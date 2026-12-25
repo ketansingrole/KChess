@@ -206,10 +206,7 @@ impl AnalysisPage {
                 .clone()
                 .ok_or(text::analysis::THE_STUDY_COULD_NOT_BE_SAVED)?;
             this.update(cx, |this, cx| {
-                library.update(cx, |library, cx| {
-                    library.apply(&result);
-                    cx.notify();
-                });
+                library.update(cx, |library, cx| library.apply(&result, cx));
                 if this.navigation != navigation {
                     return Ok(id.clone());
                 }

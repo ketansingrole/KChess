@@ -72,10 +72,7 @@ impl StudyBar {
             .await;
             this.update_in(cx, |this, window, cx| match outcome {
                 Ok(result) => {
-                    library.update(cx, |library, cx| {
-                        library.apply(&result);
-                        cx.notify();
-                    });
+                    library.update(cx, |library, cx| library.apply(&result, cx));
                     let still = analysis.read(cx).navigation() == navigation;
                     if let Some(id) = result.id.as_deref().filter(|_| still) {
                         this.chapter_error = analysis
@@ -242,10 +239,7 @@ impl StudyBar {
             this.update_in(cx, |this, _, cx| {
                 let next = match deleted {
                     Ok(kchess_contracts::types::Reply::Done(result)) => {
-                        library.update(cx, |library, cx| {
-                            library.apply(&result);
-                            cx.notify();
-                        });
+                        library.update(cx, |library, cx| library.apply(&result, cx));
                         result.id
                     }
                     Ok(kchess_contracts::types::Reply::NeedsReconnect) => {
@@ -316,10 +310,7 @@ impl StudyBar {
             this.update_in(cx, |this, window, cx| {
                 let next = match &result {
                     Ok(result) => {
-                        library.update(cx, |library, cx| {
-                            library.apply(result);
-                            cx.notify();
-                        });
+                        library.update(cx, |library, cx| library.apply(result, cx));
                         if let Some((index, removed)) = removed.clone() {
                             Self::offer_undo_remove(
                                 (&library, &analysis),
@@ -367,52 +358,31 @@ impl StudyBar {
         } else {
             note
         };
-        let (library, analysis) = (library.clone(), analysis.clone());
+        let analysis = analysis.clone();
         window.push_notice(
             note.action(
                 "undo-delete-chapter",
                 text::analysis::UNDO.as_str(),
                 move |window, cx| {
-                    let answer = library
-                        .read(cx)
-                        .command(StudyCommandFields::RestoreChapter {
-                            id: id.clone(),
-                            chapter: chapter.clone(),
-                            index: index as u32,
+                    let command = StudyCommandFields::RestoreChapter {
+                        id: id.clone(),
+                        chapter: chapter.clone(),
+                        index: index as u32,
+                    };
+                    let (analysis, id) = (analysis.clone(), id.clone());
+                    crate::studies::run(command, window, cx, move |result, window, cx| {
+                        let opened = analysis.update(cx, |analysis, cx| {
+                            analysis.open_study(&id, result.id.as_deref(), cx)
                         });
-                    let (library, analysis, id) = (library.clone(), analysis.clone(), id.clone());
-                    window
-                        .spawn(cx, async move |cx| {
-                            let result = answer.await;
-                            cx.update(|window, cx| match result {
-                                Ok(result) => {
-                                    library.update(cx, |library, cx| {
-                                        library.apply(&result);
-                                        cx.notify();
-                                    });
-                                    let chapter = result.id.clone();
-                                    let opened = analysis.update(cx, |analysis, cx| {
-                                        analysis.open_study(&id, chapter.as_deref(), cx)
-                                    });
-                                    if let Err(cause) = opened {
-                                        kchess_ui_app::notifications::error(
-                                            None,
-                                            text::said(&cause),
-                                            window,
-                                            cx,
-                                        );
-                                    }
-                                }
-                                Err(cause) => kchess_ui_app::notifications::error(
-                                    None,
-                                    text::said(&cause),
-                                    window,
-                                    cx,
-                                ),
-                            })
-                            .ok();
-                        })
-                        .detach();
+                        if let Err(cause) = opened {
+                            kchess_ui_app::notifications::error(
+                                None,
+                                text::said(&cause),
+                                window,
+                                cx,
+                            );
+                        }
+                    });
                 },
             ),
             cx,

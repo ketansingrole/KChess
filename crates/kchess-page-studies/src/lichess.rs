@@ -271,10 +271,7 @@ impl StudiesPage {
                 let result = answer.await;
                 cx.update(|window, cx| match result {
                     Ok(result) => {
-                        library.update(cx, |library, cx| {
-                            library.apply(&result);
-                            cx.notify();
-                        });
+                        library.update(cx, |library, cx| library.apply(&result, cx));
                         match result.id {
                             Some(saved) => then(saved, result.conflict == Some(true), window, cx),
                             None => fail(
@@ -811,10 +808,7 @@ fn apply_download(
         Some(study.chapters.clone())
     };
     let before = chapters(cx);
-    library.update(cx, |library, cx| {
-        library.apply(result);
-        cx.notify();
-    });
+    library.update(cx, |library, cx| library.apply(result, cx));
     if before.is_some() && before != chapters(cx) {
         kchess_ui_board::analysis::open(
             kchess_ui_board::analysis::Open::StudyChanged(saved.to_string()),

@@ -162,10 +162,7 @@ impl ImportStudy {
             this.update_in(cx, |this, window, cx| match result {
                 Ok(result) => {
                     this.saving = false;
-                    library.update(cx, |library, cx| {
-                        library.apply(&result);
-                        cx.notify();
-                    });
+                    library.update(cx, |library, cx| library.apply(&result, cx));
                     window.close_dialog(cx);
                     let id = result.id.unwrap_or_default();
                     window.push_notice(

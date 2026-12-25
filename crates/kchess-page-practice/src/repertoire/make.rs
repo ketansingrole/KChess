@@ -19,11 +19,7 @@ impl Repertoire {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let side = if color == Color::White {
-            text::SIDE_WHITE
-        } else {
-            text::SIDE_BLACK
-        };
+        let side = text::side_title(color);
         let made = cx.global::<AppCore>().request(calls::build(|| {
             Ok(calls::GameDbRepertoireBuild {
                 color: kchess_contracts::check::Side(color),
@@ -85,10 +81,7 @@ impl Repertoire {
                 this.making = false;
                 match saved {
                     Ok(result) => {
-                        library.update(cx, |library, cx| {
-                            library.apply(&result);
-                            cx.notify();
-                        });
+                        library.update(cx, |library, cx| library.apply(&result, cx));
                         if let Some(id) = result.id.clone() {
                             crate::prefs::set(
                                 cx,
@@ -136,10 +129,7 @@ impl Repertoire {
                 this.saving = false;
                 match saved {
                     Ok(result) => {
-                        library.update(cx, |library, cx| {
-                            library.apply(&result);
-                            cx.notify();
-                        });
+                        library.update(cx, |library, cx| library.apply(&result, cx));
                         window.push_notice(text::practice::SAVED_TO_STUDIES, cx);
                     }
                     Err(cause) => {

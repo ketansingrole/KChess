@@ -36,7 +36,7 @@ use gpui_kit::component::{Disableable as _, IndexPath, Sizable as _, WindowExt a
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use kchess_contracts::Level;
-use kchess_contracts::types::{ChapterInput, Study, StudyCommandFields, StudyCommandResult};
+use kchess_contracts::types::{ChapterInput, Study, StudyCommandFields};
 use kchess_domain::records::studies::{StudySummary, summarize_study};
 use kchess_ui::direction::h_flex;
 use kchess_ui::notice::Notice;
