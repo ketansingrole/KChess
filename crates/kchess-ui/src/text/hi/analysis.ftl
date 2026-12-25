@@ -121,7 +121,6 @@ analysis-saved-as-the-study = “{ $name }” स्टडी के रूप �
 analysis-could-not-save-the-analysis = विश्लेषण सहेजा नहीं जा सका
 analysis-could-not-open-the-game = गेम नहीं खुल सका: { $cause }
 analysis-could-not-open-the-study = स्टडी नहीं खुल सकी: { $cause }
-analysis-that-study-could-not-be-read = वह स्टडी पढ़ी नहीं जा सकी
 analysis-the-analysis-board-cannot-open-this = विश्लेषण बोर्ड यह गेम नहीं खोल सकता
 analysis-that-game-isnt-in-your-synced = वह गेम आपके सिंक किए Chess.com गेम में नहीं है
 analysis-add-player = खिलाड़ी जोड़ें

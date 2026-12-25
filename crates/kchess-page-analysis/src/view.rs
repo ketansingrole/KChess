@@ -60,7 +60,7 @@ impl AnalysisPage {
         };
         v_flex()
             .when(self.names_openings(cx), |list| {
-                let opening = self.opening(cx);
+                let opening = self.opening();
                 list.child(
                     div()
                         .id("analysis-opening")
@@ -87,10 +87,7 @@ impl AnalysisPage {
         crate::settings::frontend(cx).show_opening_name && self.root.variant() == Variant::Standard
     }
 
-    fn opening(&self, cx: &App) -> Option<String> {
-        if !self.names_openings(cx) {
-            return None;
-        }
+    fn opening(&self) -> Option<String> {
         let moves = moves_of(&self.path);
         let opening = kchess_domain::training::openings::opening_at(
             "standard",
@@ -137,17 +134,15 @@ impl AnalysisPage {
         let at_end = self.node().children.is_empty();
         let state = self.menu_state(cx);
         let page = cx.entity().downgrade();
-        let step = |id: &'static str, glyph: &'static str, label: &'static str, disabled: bool| {
+        let step = |id: &'static str,
+                    glyph: gpui_kit::component::Icon,
+                    label: &'static str,
+                    disabled: bool| {
             Button::new(id)
                 .ghost()
                 .small()
                 .size(kchess_ui::widgets::ICON_TARGET)
-                .icon(match glyph {
-                    "skip-back" => icon("skip-back"),
-                    "chevron-left" => icon("chevron-left"),
-                    "chevron-right" => icon("chevron-right"),
-                    _ => icon("skip-forward"),
-                })
+                .icon(glyph)
                 .tooltip(label)
                 .accessibility_label(label)
                 .disabled(disabled)
@@ -159,7 +154,7 @@ impl AnalysisPage {
             .child(
                 step(
                     "analysis-start",
-                    "skip-back",
+                    icon("skip-back"),
                     text::analysis::GO_TO_START.as_str(),
                     at_start,
                 )
@@ -168,7 +163,7 @@ impl AnalysisPage {
             .child(
                 step(
                     "analysis-back",
-                    "chevron-left",
+                    icon("chevron-left"),
                     text::analysis::PREVIOUS_MOVE.as_str(),
                     at_start,
                 )
@@ -177,7 +172,7 @@ impl AnalysisPage {
             .child(
                 step(
                     "analysis-forward",
-                    "chevron-right",
+                    icon("chevron-right"),
                     text::analysis::NEXT_MOVE.as_str(),
                     at_end,
                 )
@@ -186,7 +181,7 @@ impl AnalysisPage {
             .child(
                 step(
                     "analysis-end",
-                    "skip-forward",
+                    icon("skip-forward"),
                     text::analysis::GO_TO_END_OF_LINE.as_str(),
                     at_end,
                 )

@@ -14,11 +14,6 @@ use shakmaty::Position as _;
 
 impl AnalysisPage {
     #[cfg(any(test, feature = "test-support"))]
-    pub fn engine_text(&self, cx: &App) -> String {
-        self.engine_status(cx)
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
     pub fn engine_target(&self) -> (String, String) {
         (self.engine_fen(), self.subject().context())
     }

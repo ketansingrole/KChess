@@ -157,10 +157,6 @@ impl AnalysisPage {
         {
             return marks.clone();
         }
-        #[cfg(any(test, feature = "test-support"))]
-        {
-            memo.marks_built += 1;
-        }
         let (analysis, classes) = &*analysed;
         let mut marks = HashMap::new();
         let mainline = moves_of(&line);

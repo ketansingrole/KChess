@@ -303,7 +303,7 @@ fn the_engine_says_why_the_live_game_holds_it_back(cx: &mut gpui_kit::TestAppCon
             kchess_ui_board::live_game::handle(cx).update(cx, |live, cx| live.set(pause, false, cx))
         });
         app.cx().run_until_parked();
-        app.with_window(|_, cx| page.read(cx).engine_text(cx))
+        app.with_window(|_, cx| page.read(cx).engine_status(cx))
     };
     let held = pause(&mut app, Some(Pause::Unverified));
     assert!(held.contains(Pause::Unverified.text()), "{held}");

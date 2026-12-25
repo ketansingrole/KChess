@@ -121,7 +121,6 @@ analysis-saved-as-the-study = Сохранено как студия «{ $name }
 analysis-could-not-save-the-analysis = Не удалось сохранить анализ
 analysis-could-not-open-the-game = Не удалось открыть партию: { $cause }
 analysis-could-not-open-the-study = Не удалось открыть студию: { $cause }
-analysis-that-study-could-not-be-read = Не удалось прочитать студию
 analysis-the-analysis-board-cannot-open-this = Доска анализа не может открыть эту партию
 analysis-that-game-isnt-in-your-synced = Этой партии нет среди синхронизированных партий Chess.com
 analysis-add-player = Добавить игрока

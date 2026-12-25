@@ -94,8 +94,6 @@ struct ReviewMemo {
     analysed: Option<(Rc<StoredReview>, Rc<Analysed>)>,
     marks: Option<(Rc<Analysed>, String, Marks)>,
     mainline: Option<(String, Rc<HashSet<String>>)>,
-    #[cfg(any(test, feature = "test-support"))]
-    marks_built: usize,
 }
 
 impl ReviewState {

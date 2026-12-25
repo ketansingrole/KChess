@@ -45,7 +45,7 @@ pub(crate) struct Practice {
     tried_san: String,
     hinted: bool,
     helped: bool,
-    found_unhelped: Vec<bool>,
+    found: usize,
     orientation_before: Color,
 }
 
@@ -99,7 +99,7 @@ impl AnalysisPage {
             tried_san: String::new(),
             hinted: false,
             helped: false,
-            found_unhelped: Vec::new(),
+            found: 0,
             orientation_before: orientation,
         });
         self.begin_position(cx);
@@ -221,11 +221,7 @@ impl AnalysisPage {
         let (_, item) = practice.current()?.clone();
         if Some(uci.to_string()) == practice.answer() {
             let clean = !practice.helped;
-            let index = practice.index;
-            if practice.found_unhelped.len() <= index {
-                practice.found_unhelped.resize(index + 1, false);
-            }
-            practice.found_unhelped[index] = clean;
+            practice.found += usize::from(clean);
             practice.status = Status::Solved;
             self.answer_mistake(&item, clean, cx);
             return Some(self.play_move(uci, cx));
@@ -284,11 +280,6 @@ impl AnalysisPage {
         else {
             return;
         };
-        let index = practice.index;
-        if practice.found_unhelped.len() <= index {
-            practice.found_unhelped.resize(index + 1, false);
-        }
-        practice.found_unhelped[index] = false;
         practice.status = Status::Revealed;
         self.answer_mistake(&item, false, cx);
         self.show_position(cx);
@@ -528,14 +519,9 @@ fn practice_done(
     palette: &Palette,
     cx: &Context<AnalysisPage>,
 ) -> Vec<AnyElement> {
-    let found = practice
-        .found_unhelped
-        .iter()
-        .filter(|found| **found)
-        .count();
     vec![
         status_line(
-            text::analysis::you_found_of(found, count).into_any_element(),
+            text::analysis::you_found_of(practice.found, count).into_any_element(),
             palette.text,
         )
         .into_any_element(),

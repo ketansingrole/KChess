@@ -55,9 +55,6 @@ mod study_bar;
 mod tree_view;
 mod view;
 
-#[cfg(feature = "test-support")]
-pub use study_bar::save_game;
-
 use crate::game::surface::TakesKeys as _;
 use crate::game::tree::TreePgn as _;
 use kchess_contracts::calls;

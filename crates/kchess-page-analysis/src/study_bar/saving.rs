@@ -280,11 +280,7 @@ fn restore(
         .detach();
 }
 
-#[cfg_attr(
-    not(feature = "test-support"),
-    allow(unreachable_pub, reason = "public for the end-to-end tests")
-)]
-pub fn save_game(
+fn save_game(
     analysis: &Entity<AnalysisPage>,
     into: Option<String>,
     name: Option<String>,

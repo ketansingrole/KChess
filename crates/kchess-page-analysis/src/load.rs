@@ -322,29 +322,22 @@ pub fn open_study(study: &str, chapter: &str, window: &mut Window, cx: &mut App)
         })
     }));
     let task = window.spawn(cx, async move |cx| {
-        let pgn = match fetch.await {
-            Ok(found) => Some(found.pgn),
-            Err(_) if !cx.update(|_, cx| is_latest_open(turn, cx)).unwrap_or(false) => return,
-            Err(cause) => {
-                let message = text::analysis::could_not_open_the_study(
-                    kchess_ui_app::loading::failure("analysis", &cause),
-                );
-                cx.update(|window, cx| window.push_notice(message, cx)).ok();
-                return;
+        let fetched = fetch.await;
+        cx.update(|window, cx| match fetched {
+            _ if !is_latest_open(turn, cx) => {}
+            Ok(found) => {
+                let opening = Opening {
+                    orientation: crate::game::pgn_orientation(&found.pgn),
+                    ..Opening::default()
+                };
+                show_fetched(found.pgn, opening, window, cx);
             }
-        };
-        cx.update(|window, cx| {
-            let orientation = pgn.as_deref().and_then(crate::game::pgn_orientation);
-            let pgn = async move {
-                pgn.ok_or_else(|| {
-                    Unfetched::Message(text::analysis::THAT_STUDY_COULD_NOT_BE_READ.into())
-                })
-            };
-            let opening = Opening {
-                orientation,
-                ..Opening::default()
-            };
-            open_fetched(turn, pgn, opening, window, cx);
+            Err(cause) => window.push_notice(
+                text::analysis::could_not_open_the_study(kchess_ui_app::loading::failure(
+                    "analysis", &cause,
+                )),
+                cx,
+            ),
         })
         .ok();
     });
