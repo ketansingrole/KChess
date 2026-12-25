@@ -57,6 +57,7 @@ impl BooksPage {
         let (book, drawn) = (book.clone(), drawn.clone());
         self.restore = None;
         self.reading_diagram = Some((page, index));
+        self.last_chosen = Some((page, index));
         let read = cx.background_spawn(async move { book::read_diagram(&book, &drawn, area) });
         self.reading = Some(cx.spawn_in(window, async move |this, cx| {
             let read = read.await;
@@ -113,23 +114,19 @@ impl BooksPage {
 
     fn step_diagram(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
         let viewport = self.list.viewport_bounds();
-        let on_board = self
-            .study
-            .as_ref()
-            .map(|study| (study.page, study.diagram))
-            .filter(|&(page, _)| {
-                self.list
-                    .bounds_for_item(page)
-                    .is_some_and(|item| item.intersects(&viewport))
-            });
-        let page = on_board.map_or(self.page, |(page, _)| page);
+        let last_chosen = self.last_chosen.filter(|&(page, _)| {
+            self.list
+                .bounds_for_item(page)
+                .is_some_and(|item| item.intersects(&viewport))
+        });
+        let page = last_chosen.map_or(self.page, |(page, _)| page);
         let then = if forward { Then::First } else { Then::Last };
         let Some(drawn) = self.drawn.get(&page) else {
             self.then = Some((page, then));
             return self.read_on(page, window, cx);
         };
         let count = drawn.diagrams.len();
-        let next = match (on_board.map(|(_, diagram)| diagram), forward) {
+        let next = match (last_chosen.map(|(_, diagram)| diagram), forward) {
             (Some(at), true) if at + 1 < count => Some(at + 1),
             (Some(at), false) if at > 0 => Some(at - 1),
             (None, true) if count > 0 => Some(0),
