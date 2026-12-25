@@ -274,6 +274,18 @@ practice-kchess-answers-with-moves-from-your = KChess отвечает хода�
 practice-how-replies-are-chosen = Как выбираются ответы
 practice-against-your-games = По вашим партиям
 practice-against-databases = По базам
+practice-against-players-at-your-rating = Против игроков вашего уровня
+practice-check-against-players-at-your-rating = Сверить с игроками вашего уровня
+practice-players-rating = Рейтинг
+practice-share-play-it-here = Здесь так играют { $share }
+practice-comes-up-in = Встречается в { $share } партий
+practice-positions-looked-up = { $count ->
+    [one] Проверена { $count } позиция
+    [few] Проверены { $count } позиции
+    [many] Проверено { $count } позиций
+   *[other] Проверено { $count } позиции
+}
+practice-looking-up-what-players-rated = Смотрим, как играют с рейтингом { $rating }…
 practice-against = Против { $name }
 
 ## Drill

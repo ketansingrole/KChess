@@ -27,3 +27,12 @@ failure-output = "immediate-final"
 [[profile.default.overrides]]
 filter = 'package(kchess-service) & test(the_first_app_starts_the_service_and_the_second_reuses_it)'
 priority = 90
+
+# macOS's `say` takes 2 to 3 s with a CI runner to itself, and 4 to 9 s while it is busy (measured
+# 2026-12-24), and up to 23 s on its first use (ADR 0951). So this test has the machine to itself,
+# first, when no other test has to end for it.
+[[profile.default.overrides]]
+platform = 'cfg(target_os = "macos")'
+filter = 'package(kchess-core-voice) & test(the_systems_voice_speaks_and_slower_takes_longer)'
+priority = 100
+threads-required = 'num-test-threads'

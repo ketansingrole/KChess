@@ -1,4 +1,4 @@
-use super::{Choices, Repertoire, Sources, check, player_names, your_games};
+use super::{Choices, Repertoire, Sources, at_a_rating, check, player_names, your_games};
 use crate::studies::StudyHandle;
 use crate::widgets::Choice;
 use gpui_kit::*;
@@ -46,6 +46,12 @@ impl Repertoire {
         let steps = check::every_step(&self.roots);
         let whose = your_games::Whose::Player { database, name };
         your_games::open(steps, self.target(cx), Self::color(cx), whose, window, cx);
+    }
+
+    #[doc(hidden)]
+    pub fn check_against_a_rating(&self, window: &mut Window, cx: &mut App) {
+        let steps = check::every_step(&self.roots);
+        at_a_rating::open(steps, self.target(cx), Self::color(cx), window, cx);
     }
 
     fn target(&self, cx: &App) -> check::Target {

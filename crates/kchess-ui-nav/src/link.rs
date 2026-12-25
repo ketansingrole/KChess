@@ -97,9 +97,11 @@ impl Link {
 }
 
 pub fn follow(link: Link, window: &mut Window, cx: &mut App) {
-    if let Some(shell) = crate::shell::current_shell(cx) {
-        shell.follow(link, window, cx);
-    }
+    kchess_ui_app::main_window::in_main(window, cx, move |window, cx| {
+        if let Some(shell) = crate::shell::current_shell(cx) {
+            shell.follow(link, window, cx);
+        }
+    });
 }
 
 #[cfg(test)]

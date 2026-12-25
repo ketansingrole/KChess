@@ -148,7 +148,7 @@ impl Workspace {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        crate::launch::title_bar(cx)
+        kchess_ui_nav::shell::title_bar(cx)
             .pad_start(px(0.))
             .on_close_window(|_, window, cx| crate::menu::close_window(window.window_handle(), cx))
             .child(self.render_topbar_content(window, cx))

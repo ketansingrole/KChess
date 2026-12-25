@@ -35,6 +35,13 @@ enum SentSide {
 
 pub const EXPLORER_RATINGS: [u32; 9] = [400, 1000, 1200, 1400, 1600, 1800, 2000, 2200, 2500];
 
+pub fn explorer_rating(rating: i64) -> u32 {
+    EXPLORER_RATINGS
+        .into_iter()
+        .rfind(|group| i64::from(*group) <= rating)
+        .unwrap_or(EXPLORER_RATINGS[0])
+}
+
 impl TryFrom<Value> for LookupOptions {
     type Error = Refusal;
 
@@ -180,3 +187,22 @@ pub(crate) fn position_lookup(
 parsed!(LookupOptions);
 
 value!(LookupOptions: LookupOptionsFields);
+
+#[cfg(test)]
+mod tests {
+    use super::explorer_rating;
+
+    #[test]
+    fn a_rating_is_looked_up_in_the_group_it_falls_in() {
+        let groups = [
+            (300, 400),
+            (999, 400),
+            (1599, 1400),
+            (1600, 1600),
+            (3100, 2500),
+        ];
+        for (rating, group) in groups {
+            assert_eq!(explorer_rating(rating), group, "{rating}");
+        }
+    }
+}

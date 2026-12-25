@@ -1,7 +1,7 @@
 use gpui_kit::*;
 use kchess_ui::text;
 
-use super::AnalysisPage;
+use super::{AnalysisPage, panel_window};
 use crate::study_bar::StudyAction;
 use kchess_ui_nav::page::{ActionInfo, ActionRole, Page, PageAction, PageView};
 
@@ -12,6 +12,7 @@ pub enum Action {
     CopyPgn,
     CopyLine,
     Import,
+    MovePanel(bool),
     Study(StudyAction, bool),
 }
 
@@ -43,6 +44,18 @@ impl PageAction for Action {
                 text::analysis::IMPORT_A_POSITION_OR_GAME_2,
                 "import",
                 "paste pgn fen link",
+            ),
+            Action::MovePanel(true) => ActionInfo::new(
+                "analysis:move-panel",
+                panel_window::label(true),
+                "panel-right",
+                "detach second screen monitor",
+            ),
+            Action::MovePanel(false) => ActionInfo::new(
+                "analysis:move-panel",
+                panel_window::label(false),
+                "external-link",
+                "detach second screen monitor",
             ),
             Action::Study(action, cloud) => study_info(action, cloud),
         }
@@ -174,6 +187,7 @@ impl PageView for AnalysisPage {
             Action::CopyPgn,
             Action::CopyLine,
             Action::Import,
+            Action::MovePanel(self.panel_place.is_out()),
         ]
         .into_iter()
         .chain(
@@ -196,6 +210,7 @@ impl PageView for AnalysisPage {
             Action::CopyPgn => board.copy_pgn(window, cx),
             Action::CopyLine => board.copy_shown_line(window, cx),
             Action::Import => board.open_import(window, cx),
+            Action::MovePanel(_) => board.move_panel(cx),
             Action::Study(..) => {}
         });
     }

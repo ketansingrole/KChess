@@ -21,6 +21,7 @@ pub mod sections;
 pub mod shell;
 pub mod size_class;
 pub mod swipe;
+pub mod window_state;
 
 use kchess_ui::widgets;
 

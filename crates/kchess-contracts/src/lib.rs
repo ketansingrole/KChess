@@ -16,6 +16,7 @@ use kchess_hack as _;
     reason = "the typed calls' plumbing: arguments and answers travel as JSON"
 )]
 mod api;
+mod api_puzzles;
 #[expect(
     clippy::disallowed_types,
     reason = "the wire check reads what a caller sent as JSON, before it has a type"

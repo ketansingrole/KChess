@@ -201,7 +201,7 @@ impl OnlineState {
 
 fn open_the_page(cx: &mut App) {
     cx.defer(|cx| {
-        if let Some(window) = cx.active_window().or_else(|| cx.windows().first().copied()) {
+        if let Some(window) = kchess_ui_app::main_window::active_or_main(cx) {
             window
                 .update(cx, |_, window, cx| {
                     kchess_ui_nav::shell::open(kchess_ui_nav::page::Page::Online, window, cx)

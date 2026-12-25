@@ -413,10 +413,12 @@ impl LocalPage {
             .gap(FACE_GAP)
             .child(self.clock_face((Side::Top, 1), now, digits, palette, window, cx))
             .child(self.clock_face((Side::Bottom, 2), now, digits, palette, window, cx));
-        let panel = self.render_clock_panel(board_size, palette, cx);
+        let panel = self
+            .render_clock_panel(board_size, palette, cx)
+            .into_any_element();
         let tabs = mode_tabs(Mode::Clock, palette, cx).into_any_element();
         self.layout
-            .render_under("local-clock", tabs, faces, panel, window, cx)
+            .render_under("local-clock", tabs, faces, Some(panel), window, cx)
             .into_any_element()
     }
 }
