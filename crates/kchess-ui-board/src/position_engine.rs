@@ -48,6 +48,21 @@ pub(crate) fn stop_analysis(
     })
 }
 
+pub fn stop_engine(scope: &'static str, cx: &App) {
+    let stop = cx.global::<AppCore>().request(calls::StopEngine {});
+    cx.background_executor()
+        .spawn(async move {
+            if let Err(cause) = stop.await {
+                crate::log::write(
+                    Level::Warn,
+                    scope,
+                    &format!("Stopping the engine failed: {}", cause.message),
+                );
+            }
+        })
+        .detach();
+}
+
 pub(crate) fn start_error(cause: CoreError) -> Option<kchess_contracts::said::Said> {
     (!cause.aborted).then_some(cause.said)
 }
