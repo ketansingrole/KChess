@@ -644,6 +644,7 @@ fn an_earlier_record_does_not_cover_a_later_one(cx: &mut gpui_kit::TestAppContex
 fn the_spinner_shows_until_the_latest_profile_read_ends(cx: &mut gpui_kit::TestAppContext) {
     let mut friends = open(cx, &[DANA]);
     assert!(!friends.read(|page| page.loading));
+    friends.on_page(|page, _, _| page.profiles_asked = None);
     let hold = friends.script.hold::<calls::Profiles>();
     for _ in 0..2 {
         friends.on_page(|page, _, cx| page.load_profiles(cx));
