@@ -398,7 +398,6 @@ core-could-not-open-the-puzzle-database = Не удалось открыть б�
 core-could-not-open-the-themes-folder = Не удалось открыть папку тем.
 core-could-not-publish-the-voice-model = Не удалось разместить модель голоса.
 core-could-not-reach-lichess-check-your-connection = Нет связи с Lichess. Проверьте сеть и повторите.
-core-could-not-read-a-lichess-game = Не удалось прочитать партию Lichess.
 core-could-not-read-or-save-the-credential = Не удалось прочитать или сохранить ключ учётных данных.
 core-could-not-read-that-file = Не удалось прочитать файл.
 core-could-not-read-that-filter = Не удалось прочитать фильтр.

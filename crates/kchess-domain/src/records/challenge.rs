@@ -34,7 +34,7 @@ pub struct OnlineOptions {
     pub ai_level: Option<u8>,
 }
 
-fn is_game_id(text: &str) -> bool {
+pub fn is_game_id(text: &str) -> bool {
     (8..=12).contains(&text.len()) && text.bytes().all(|byte| byte.is_ascii_alphanumeric())
 }
 

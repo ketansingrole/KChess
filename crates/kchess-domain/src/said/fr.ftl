@@ -493,7 +493,6 @@ core-could-not-open-the-puzzle-database = Impossible d’ouvrir la base de probl
 core-could-not-open-the-themes-folder = Impossible d’ouvrir le dossier des thèmes.
 core-could-not-publish-the-voice-model = Impossible de publier le modèle vocal.
 core-could-not-reach-lichess-check-your-connection = Lichess injoignable. Vérifiez votre connexion, puis réessayez.
-core-could-not-read-a-lichess-game = Impossible de lire une partie Lichess.
 core-could-not-read-or-save-the-credential = Impossible de lire ou d’enregistrer la clé des identifiants.
 core-could-not-read-that-file = Impossible de lire ce fichier.
 core-could-not-read-that-filter = Impossible de lire ce filtre.

@@ -3,8 +3,8 @@ use crate::support;
 use kchess_core_store::store::games;
 use serde_json::{Value, json};
 use support::store::{
-    check_page_query, check_username, encrypt, game, game_page, list, parse_settings, profile,
-    usernames,
+    check_page_query, check_username, encrypt, game, game_page, lichess_games, parse_settings,
+    profile, usernames,
 };
 
 #[test]
@@ -66,7 +66,7 @@ fn played_games_are_saved_listed_summarised_and_read_as_pgn() {
                 c.host,
                 c.db,
                 "Alice",
-                list(&json!([
+                &lichess_games(json!([
                     game("Game0001", &[]),
                     game("Game0002", &[("createdAt", json!(2_000))])
                 ])),
@@ -125,7 +125,7 @@ fn a_sync_whose_account_was_removed_meanwhile_is_refused() {
                 c.host,
                 c.db,
                 "Alice",
-                list(&json!([game("Game0003", &[])])),
+                &lichess_games(json!([game("Game0003", &[])])),
                 &[]
             ))
             .expect_err("saveGamesPage")
@@ -158,6 +158,6 @@ fn settings_are_saved_and_read_back_and_cache_entries_are_kept() {
     let cached = store
         .read(|c| games::read_api_cache(c.host, c.db, "ratings"))
         .expect("readApiCache");
-    assert_eq!(cached["value"], json!({ "perf": 1 }));
-    assert!(cached["fetchedAt"].is_number());
+    assert_eq!(cached[0], json!({ "perf": 1 }));
+    assert!(cached[1].is_number());
 }

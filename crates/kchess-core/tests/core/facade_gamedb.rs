@@ -168,7 +168,7 @@ async fn a_file_is_imported_searched_and_read_through_the_core() {
 #[tokio::test]
 async fn your_games_are_a_database_the_core_keeps() {
     use kchess_core_store::store::games;
-    use support::store::{library_game, list};
+    use support::store::{library_game, lichess_games};
 
     let profile = tempfile::tempdir().expect("profile");
     let host = support::host();
@@ -184,7 +184,7 @@ async fn your_games_are_a_database_the_core_keeps() {
         library_game("g2", &[("pgn", json!(pgn.replace("e4 e5", "d4 d5")))]),
     ]);
     core.database_for_tests()
-        .write_async(move |c| games::save_games(c.host, c.db, "Alice", list(&synced), 1))
+        .write_async(move |c| games::save_games(c.host, c.db, "Alice", &lichess_games(synced), 1))
         .await
         .expect("synced");
     let start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";

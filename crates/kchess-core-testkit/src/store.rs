@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use kchess_contracts::CoreError;
 use kchess_contracts::check::{Username, check};
-use kchess_contracts::types::{GamePageQuery, InsightsQuery, Settings};
+use kchess_contracts::types::{GamePageQuery, InsightsQuery, LichessGame, Settings};
 use kchess_core_base::host::Config;
 use kchess_core_store::store::{Database, StoreContext, games, import};
 use rusqlite::Connection;
@@ -166,7 +166,11 @@ impl Store {
     }
 }
 
-pub fn list(value: &Value) -> &[Value] {
+pub fn lichess_games(games: Value) -> Vec<LichessGame> {
+    serde_json::from_value(games).expect("Lichess games")
+}
+
+fn list(value: &Value) -> &[Value] {
     value.as_array().map(Vec::as_slice).expect("an array")
 }
 

@@ -490,7 +490,6 @@ core-could-not-open-the-puzzle-database = Could not open the puzzle database.
 core-could-not-open-the-themes-folder = Could not open the themes folder.
 core-could-not-publish-the-voice-model = Could not publish the voice model.
 core-could-not-reach-lichess-check-your-connection = Could not reach Lichess. Check your connection, then try again.
-core-could-not-read-a-lichess-game = Could not read a Lichess game.
 core-could-not-read-or-save-the-credential = Could not read or save the credential key.
 core-could-not-read-that-file = Could not read that file.
 core-could-not-read-that-filter = Could not read that filter.

@@ -493,7 +493,6 @@ core-could-not-open-the-puzzle-database = No se pudo abrir la base de problemas.
 core-could-not-open-the-themes-folder = No se pudo abrir la carpeta de temas.
 core-could-not-publish-the-voice-model = No se pudo publicar el modelo de voz.
 core-could-not-reach-lichess-check-your-connection = No se pudo conectar con Lichess. Comprueba tu conexión e inténtalo de nuevo.
-core-could-not-read-a-lichess-game = No se pudo leer una partida de Lichess.
 core-could-not-read-or-save-the-credential = No se pudo leer o guardar la clave de credenciales.
 core-could-not-read-that-file = No se pudo leer el archivo.
 core-could-not-read-that-filter = No se pudo leer el filtro.

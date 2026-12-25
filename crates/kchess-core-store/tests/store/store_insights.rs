@@ -3,7 +3,7 @@ use crate::support;
 use kchess_contracts::types::{InsightsQueryFields, InsightsReport};
 use kchess_core_store::store::{games, insights};
 use serde_json::{Value, json};
-use support::store::{Store, game, insights_query, list, profile};
+use support::store::{Store, game, insights_query, lichess_games, profile};
 
 fn fresh() -> Store {
     let store = profile();
@@ -13,7 +13,7 @@ fn fresh() -> Store {
 
 fn save_games(store: &Store, games: Vec<Value>) {
     store
-        .write(|c| games::save_games(c.host, c.db, "Alice", list(&json!(games)), 1))
+        .write(|c| games::save_games(c.host, c.db, "Alice", &lichess_games(json!(games)), 1))
         .expect("saveGames");
 }
 
@@ -50,6 +50,10 @@ fn variant_games_are_counted_apart_from_standard_chess() {
 const NOW: f64 = 1_800_000_000_000.0;
 const DAY: f64 = 86_400_000.0;
 
+fn millis(at: f64) -> Value {
+    json!(at as i64)
+}
+
 fn report(store: &Store, query: Value) -> InsightsReport {
     report_of(store, &insights_query(&query))
 }
@@ -67,8 +71,8 @@ fn the_last_days_filter_keeps_the_games_since_that_many_days_ago() {
     save_games(
         &store,
         vec![
-            game("TwoDaysAg", &[("createdAt", json!(NOW - 2.0 * DAY))]),
-            game("TenDaysAg", &[("createdAt", json!(NOW - 10.0 * DAY))]),
+            game("TwoDaysAg", &[("createdAt", millis(NOW - 2.0 * DAY))]),
+            game("TenDaysAg", &[("createdAt", millis(NOW - 10.0 * DAY))]),
         ],
     );
     for (days, total) in [(None, 2), (Some(0), 2), (Some(5), 1), (Some(20), 2)] {
@@ -113,7 +117,7 @@ fn games_by_speed_counts_what_the_report_counts() {
     store
         .write(|c| {
             let theirs = json!([game("BobsGame1", &[("account", json!("Bob"))])]);
-            games::save_games(c.host, c.db, "Bob", list(&theirs), 1)
+            games::save_games(c.host, c.db, "Bob", &lichess_games(theirs), 1)
         })
         .expect("saveGames");
 
@@ -223,7 +227,7 @@ fn set_up(id: &str, fen: &str, color: &str, winner: Value, moves: &str, day: f64
     game(
         id,
         &[
-            ("createdAt", json!(NOW - day * DAY)),
+            ("createdAt", millis(NOW - day * DAY)),
             ("color", json!(color)),
             ("winner", winner),
             ("moves", json!(moves)),
@@ -398,16 +402,16 @@ fn tactics_count_the_kinds_behind_the_players_mistakes() {
     save_games(
         &store,
         vec![
-            game("Forked01", &[("createdAt", json!(NOW - 3.0))]),
+            game("Forked01", &[("createdAt", millis(NOW - 3.0))]),
             game(
                 "Forked02",
-                &[("createdAt", json!(NOW - 2.0)), ("winner", json!("black"))],
+                &[("createdAt", millis(NOW - 2.0)), ("winner", json!("black"))],
             ),
             game(
                 "AsBlack1",
-                &[("createdAt", json!(NOW - 1.0)), ("color", json!("black"))],
+                &[("createdAt", millis(NOW - 1.0)), ("color", json!("black"))],
             ),
-            game("Unseen01", &[("createdAt", json!(NOW - 4.0))]),
+            game("Unseen01", &[("createdAt", millis(NOW - 4.0))]),
         ],
     );
     for game in ["Forked01", "Forked02", "AsBlack1"] {
@@ -438,7 +442,10 @@ fn a_saved_drill_learns_the_tactic_behind_it() {
     use kchess_contracts::types::MissedTactic;
     use kchess_core_store::store::library;
     let store = fresh();
-    save_games(&store, vec![game("Forked01", &[("createdAt", json!(NOW))])]);
+    save_games(
+        &store,
+        vec![game("Forked01", &[("createdAt", millis(NOW))])],
+    );
     store_review_blundering_the_fork(&store, "Forked01");
     let add = || {
         store

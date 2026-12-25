@@ -6,7 +6,7 @@ use kchess_core_store::store::{
 };
 use serde_json::{Value, json};
 use support::store::{
-    Secrets, Store, check_page_query, game_page, library_game, list, profile, usernames,
+    Secrets, Store, check_page_query, game_page, library_game, lichess_games, profile, usernames,
 };
 
 const SYNCED_AT: i64 = 1_790_812_800_000;
@@ -23,13 +23,21 @@ fn fresh() -> Store {
 
 fn save_games(store: &Store, account: &str, games: &[Value], synced_at: i64) {
     store
-        .write(|c| games::save_games(c.host, c.db, account, list(&json!(games)), synced_at))
+        .write(|c| {
+            games::save_games(
+                c.host,
+                c.db,
+                account,
+                &lichess_games(json!(games)),
+                synced_at,
+            )
+        })
         .expect("saveGames");
 }
 
 fn save_page(store: &Store, account: &str, games: &[Value]) -> Value {
     store
-        .write(|c| games::save_games_page(c.host, c.db, account, list(&json!(games)), &[]))
+        .write(|c| games::save_games_page(c.host, c.db, account, &lichess_games(json!(games)), &[]))
         .expect("saveGamesPage")
 }
 
@@ -351,14 +359,20 @@ fn pending_changes_are_saved_atomically_live_games_are_excluded_and_cleaned_up_w
         json!(0)
     );
 
-    let broken = library_game("Broken01", &[("createdAt", Value::Null)]);
+    store.exec(
+        "CREATE TRIGGER refuse_a_game BEFORE INSERT ON games WHEN new.id = 'Broken01'
+         BEGIN SELECT RAISE(ABORT, 'refused'); END",
+    );
     store
         .write(|c| {
             games::save_games_page(
                 c.host,
                 c.db,
                 "Alice",
-                list(&json!([library_game("Pending1", &[]), broken])),
+                &lichess_games(json!([
+                    library_game("Pending1", &[]),
+                    library_game("Broken01", &[])
+                ])),
                 &[],
             )
         })

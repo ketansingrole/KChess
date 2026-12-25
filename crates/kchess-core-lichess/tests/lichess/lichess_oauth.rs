@@ -100,6 +100,7 @@ async fn a_login_completes_through_the_loopback_callback() {
     assert!(query["redirect_uri"].starts_with("http://127.0.0.1:"));
     let asked: Vec<&str> = query["scope"].split(' ').collect();
     assert!(asked.contains(&"board:play"));
+    assert!(asked.contains(&"follow:read"));
     assert!(!asked.contains(&"email:read"));
     assert!(!asked.contains(&"msg:write"));
     assert!(!asked.contains(&"team:lead"));

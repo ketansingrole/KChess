@@ -504,7 +504,6 @@ core-could-not-open-the-puzzle-database = تعذّر فتح قاعدة بيان�
 core-could-not-open-the-themes-folder = تعذّر فتح مجلد السمات.
 core-could-not-publish-the-voice-model = تعذّر نشر نموذج الصوت.
 core-could-not-reach-lichess-check-your-connection = تعذّر الوصول إلى Lichess. تحقق من اتصالك، ثم حاول مرة أخرى.
-core-could-not-read-a-lichess-game = تعذّرت قراءة مباراة من Lichess.
 core-could-not-read-or-save-the-credential = تعذّرت قراءة مفتاح بيانات الدخول أو حفظه.
 core-could-not-read-that-file = تعذّرت قراءة هذا الملف.
 core-could-not-read-that-filter = تعذّرت قراءة هذا المرشِّح.

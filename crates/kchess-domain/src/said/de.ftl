@@ -492,7 +492,6 @@ core-could-not-open-the-puzzle-database = Die Taktikaufgaben-Datenbank konnte ni
 core-could-not-open-the-themes-folder = Der Designordner konnte nicht geöffnet werden.
 core-could-not-publish-the-voice-model = Das Sprachmodell konnte nicht bereitgestellt werden.
 core-could-not-reach-lichess-check-your-connection = Lichess war nicht erreichbar. Prüfe deine Verbindung und versuche es dann erneut.
-core-could-not-read-a-lichess-game = Eine Lichess-Partie konnte nicht gelesen werden.
 core-could-not-read-or-save-the-credential = Der Schlüssel für die Zugangsdaten konnte nicht gelesen oder gespeichert werden.
 core-could-not-read-that-file = Diese Datei konnte nicht gelesen werden.
 core-could-not-read-that-filter = Dieser Filter konnte nicht gelesen werden.

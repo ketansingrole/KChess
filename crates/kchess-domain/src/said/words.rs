@@ -317,7 +317,6 @@ said! {
     const COULD_NOT_OPEN_THE_THEMES_FOLDER = "core-could-not-open-the-themes-folder";
     const COULD_NOT_PUBLISH_THE_VOICE_MODEL = "core-could-not-publish-the-voice-model";
     const COULD_NOT_REACH_LICHESS_CHECK_YOUR_CONNECTION = "core-could-not-reach-lichess-check-your-connection";
-    const COULD_NOT_READ_A_LICHESS_GAME = "core-could-not-read-a-lichess-game";
     const COULD_NOT_READ_OR_SAVE_THE_CREDENTIAL = "core-could-not-read-or-save-the-credential";
     const COULD_NOT_READ_THAT_FILE = "core-could-not-read-that-file";
     const COULD_NOT_READ_THAT_FILTER = "core-could-not-read-that-filter";
