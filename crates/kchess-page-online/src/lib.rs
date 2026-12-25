@@ -102,6 +102,7 @@ pub struct OnlinePage {
     target: Entity<InputState>,
     account_select: Entity<SelectState<Vec<Choice>>>,
     variant_select: Entity<SelectState<Vec<Choice>>>,
+    synced_form: (String, Variant),
     chat_input: Entity<InputState>,
     chat_read: usize,
     chat_game: String,
@@ -247,6 +248,7 @@ impl OnlinePage {
             target,
             account_select,
             variant_select,
+            synced_form: (form.target, form.variant),
             chat_input,
             chat_read: 0,
             chat_game: String::new(),
@@ -330,13 +332,13 @@ impl OnlinePage {
     }
 
     fn sync_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (target, variant) = {
-            let form = &crate::state::handle(cx).read(cx).form;
-            (
-                form.target.clone(),
-                SharedString::from(form.variant.as_str()),
-            )
-        };
+        let form = &crate::state::handle(cx).read(cx).form;
+        let held = (form.target.clone(), form.variant);
+        if self.synced_form == held {
+            return;
+        }
+        self.synced_form = held.clone();
+        let (target, variant) = (held.0, SharedString::from(held.1.as_str()));
         if self.target.read(cx).value() != target {
             self.target
                 .update(cx, |input, cx| input.set_value(target, window, cx));

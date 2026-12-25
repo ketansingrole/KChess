@@ -704,6 +704,22 @@ fn a_quick_seek_empties_the_opponent_and_the_variant_on_the_form(
 }
 
 #[gpui_kit::test]
+fn news_from_lichess_keeps_a_name_still_being_composed(cx: &mut gpui_kit::TestAppContext) {
+    use gpui_kit::EntityInputHandler as _;
+    let mut page = open(cx, &[ME], |_| {});
+    page.on_page(|page, window, cx| {
+        page.target.update(cx, |input, cx| {
+            input.replace_and_mark_text_in_range(None, "Bo", None, window, cx)
+        })
+    });
+    page.in_window(|_, cx| crate::state::handle(cx).update(cx, |_, cx| cx.notify()));
+    assert_eq!(
+        page.read_with(|page, cx| page.target.read(cx).value().to_string()),
+        "Bo"
+    );
+}
+
+#[gpui_kit::test]
 fn new_game_leaves_the_finished_game(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx, &[ME], |_| {});
     start_game(&mut page, "", false);

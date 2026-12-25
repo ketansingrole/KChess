@@ -1,1 +1,1 @@
-Looking for a game on Lichess, a rematch, a new opponent and a quick game from the command palette ask for exactly the game they name, whatever was last chosen in the form.
+On Lichess, a rematch, a new opponent or a quick game from the command palette now asks for exactly the game it names, whatever you last chose in the form, and the waiting card says which game that is.
