@@ -43,11 +43,28 @@ fn is_square(token: &str) -> bool {
     matches!(token.as_bytes(), [b'a'..=b'h', b'1'..=b'8'])
 }
 
+fn joined_squares(token: &str) -> Option<[&str; 2]> {
+    let (from, to) = token
+        .split_once('-')
+        .or_else(|| token.split_at_checked(2))?;
+    let to = to.trim_end_matches(['q', 'r', 'b', 'n']);
+    (is_square(from) && is_square(to)).then_some([from, to])
+}
+
 fn is_move_like(token: &str) -> bool {
     if token == "O-O" || token == "O-O-O" {
         return true;
     }
-    let token = token.split('=').next().unwrap_or(token);
+    let (token, promotes) = token
+        .split_once('=')
+        .map_or((token, false), |(played, _)| (played, true));
+    if promotes && is_square(token) {
+        return true;
+    }
+    if let Some([from, to]) = joined_squares(token) {
+        let along_a_file = from.as_bytes()[0] == to.as_bytes()[0];
+        return promotes || along_a_file || !token.contains('-');
+    }
     let Some(square) = token.len().checked_sub(2).and_then(|at| token.get(at..)) else {
         return false;
     };
@@ -108,6 +125,13 @@ pub fn check_reply(reply: &str, allowed: &Allowed) -> bool {
     for raw in reply.split(|c: char| !(c.is_alphanumeric() || "+#=-".contains(c))) {
         let token = bare(raw.trim_matches('-'));
         if allowed.secret.contains(&token) {
+            return false;
+        }
+        if let Some(squares) = joined_squares(&token)
+            && squares.iter().any(|square| {
+                allowed.secret.contains(*square) || !allowed.squares.contains(*square)
+            })
+        {
             return false;
         }
         if is_square(&token) {
@@ -681,5 +705,37 @@ mod tests {
         )
         .unwrap();
         assert!(!brief.allowed.mate);
+    }
+
+    #[test]
+    fn an_invented_promotion_or_a_move_written_from_square_to_square_is_rejected() {
+        let allowed = king_move_that_missed_the_fork().allowed;
+        for reply in [
+            "b8=Q wins at once.",
+            "Play d2-d4.",
+            "Then c2c3.",
+            "Take on a7-b8=Q.",
+        ] {
+            assert!(!check_reply(reply, &allowed), "{reply}");
+        }
+        assert!(check_reply("White is well-placed for the fork.", &allowed));
+        let queens = move_brief(
+            "4k3/1P6/8/8/8/8/8/4K3 w - - 0 1",
+            "b7b8q",
+            &[] as &[&str],
+            &[] as &[&str],
+            Mates::default(),
+        )
+        .unwrap()
+        .1;
+        assert!(check_reply("With b8=Q+ White is winning.", &queens.allowed));
+    }
+
+    #[test]
+    fn a_nudge_keeps_its_squares_when_they_are_joined() {
+        let brief = nudge_brief("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1", &["e2e4", "e8d7"]).unwrap();
+        for reply in ["Think of e2-e4.", "Look along b1-e4."] {
+            assert!(!check_reply(reply, &brief.allowed), "{reply}");
+        }
     }
 }

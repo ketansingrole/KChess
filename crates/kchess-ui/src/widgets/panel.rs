@@ -449,7 +449,7 @@ pub fn empty_state(
                 .text_size(font::LARGE)
                 .text_center()
                 .text_color(palette.text_muted)
-                .child(spoken(description)),
+                .child(spoken(description).test_support()),
         )
 }
 

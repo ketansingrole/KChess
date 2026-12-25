@@ -14,6 +14,7 @@ history-connect-again-to-see-your = अपने { $what } देखने क�
 history-loading = लोड हो रहा है…
 history-on = @{ $account } पर { $none }
 history-games-you-mark-on-lichess-are = Lichess पर आपके चिह्नित गेम यहाँ दिखते हैं।
+history-games-you-import-on-lichess-are = Lichess पर आपके इंपोर्ट किए गेम यहाँ दिखते हैं।
 
 ## Page
 

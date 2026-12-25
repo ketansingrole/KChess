@@ -30,11 +30,14 @@ spectators' room never pushes the players' lines out.
 
 A game that ends while played reads its chat again, so the players see the spectators' room. A
 line the stream brings that is in `Model::chat_ahead` is not shown again, and that room's lines
-ahead of it are dropped.
+ahead of it are dropped. Lichess gives a line no id and no time, so a repeat and a line still on
+its way look the same: only within `STREAM_CATCHES_UP_WITHIN` (10 s) of the answer is a line taken
+for one on its way. Later, the same words from the same player are a new line and are shown.
 
 ## Consequences
 A change to how the stream adds chat lines must keep `Model::chat_heard` and `Model::chat_ahead` in
-step with it. A line is matched by its user, text and room (`ChatEntry` equality).
+step with it. A stream more than 10 s behind the answer shows a line twice until the next read,
+rather than hiding one a player said. A line is matched by its user, text and room (`ChatEntry` equality).
 
 ## Where
 - `crates/kchess-domain/src/online_game.rs`: `chat`, `settle_chat`, `every_full_game_reads_the_chat_again`, `a_chat_reply_keeps_the_lines_heard_after_it_was_asked_for`, `a_chat_reply_brings_the_spectators_lines_the_stream_missed`, `a_chat_reply_ahead_of_the_stream_shows_each_line_once`, `a_first_chat_reply_shows_each_line_the_stream_brings_once`, `a_busy_spectators_room_keeps_the_players_lines`

@@ -92,7 +92,8 @@ impl PlayersPage {
 
     pub(crate) fn show_fide(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
         self.set_site(true, window, cx);
-        if self.fide.as_ref().is_some_and(|player| player.id == id) {
+        let shown = self.fide.as_ref().map(|player| player.id);
+        if !self.fide_loading.busy() && shown == Some(id) {
             return;
         }
         self.redo = None;

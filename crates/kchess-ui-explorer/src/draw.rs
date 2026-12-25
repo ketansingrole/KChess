@@ -211,7 +211,8 @@ impl PositionExplorer {
                             .outline()
                             .label(name.clone())
                             .on_click(cx.listener(move |this, _, window, cx| {
-                                this.set_player(name.clone(), window, cx)
+                                this.set_player(name.clone(), window, cx);
+                                this.filters_changed(cx);
                             }))
                     }),
             )
@@ -649,27 +650,21 @@ impl PositionExplorer {
                 true,
                 palette,
             ))
-            .when(
-                !matches!(
-                    prefs.kind,
-                    PositionLookupKind::Tablebase | PositionLookupKind::Masters
-                ),
-                |head| {
-                    head.child(
-                        Button::new("explorer-filters")
-                            .size(px(24.))
-                            .ghost()
-                            .icon(icon("sliders-horizontal"))
-                            .selected(self.show_filters)
-                            .tooltip(text::explorer::EXPLORER_FILTERS)
-                            .accessibility_label(text::explorer::EXPLORER_FILTERS)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.show_filters = !this.show_filters;
-                                cx.notify();
-                            })),
-                    )
-                },
-            )
+            .when(prefs.kind != PositionLookupKind::Tablebase, |head| {
+                head.child(
+                    Button::new("explorer-filters")
+                        .size(px(24.))
+                        .ghost()
+                        .icon(icon("sliders-horizontal"))
+                        .selected(self.show_filters)
+                        .tooltip(text::explorer::EXPLORER_FILTERS)
+                        .accessibility_label(text::explorer::EXPLORER_FILTERS)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.show_filters = !this.show_filters;
+                            cx.notify();
+                        })),
+                )
+            })
             .child(widgets::info_tip("explorer-about", about, palette))
     }
 

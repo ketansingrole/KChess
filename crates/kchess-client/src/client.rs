@@ -605,7 +605,9 @@ fn launch(profile: &Path, start: &Start) -> Result<oneshot::Receiver<Launched>, 
         #[cfg(feature = "test-support")]
         crate::launched::reported(child.id());
         let mut reported = Some(reported);
-        if let (Some(line), Some(reported)) = (line, reported.take()) {
+        if let Some(line) = line
+            && let Some(reported) = reported.take()
+        {
             let _ = reported.send(StartReport::read(&line).map_or_else(
                 || Launched::Unreadable(line.trim().to_string()),
                 Launched::Reported,
@@ -814,5 +816,35 @@ pub(crate) mod tests {
             queue.try_recv().map(|item| item.0),
             Ok(Frame::Call { .. })
         ));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_core_that_ends_without_a_word_is_reported_with_its_exit_status() {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = tempfile::tempdir().expect("folder");
+        let binary = folder.path().join("kchess-service");
+        std::fs::write(&binary, "#!/bin/sh\nexit 3\n").expect("a core that ends");
+        std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).expect("runs");
+        let profile = tempfile::tempdir().expect("profile");
+        let hello = Hello {
+            kind: "gpui".into(),
+            capabilities: Vec::new(),
+        };
+        let start = Start {
+            binary,
+            config: Config::default(),
+            runtime: None,
+        };
+        let Err(ConnectError::Failed(message)) =
+            connect_or_start(profile.path(), &hello, &start).await
+        else {
+            panic!("the core cannot have started");
+        };
+        assert!(
+            message.english().contains("exit status: 3"),
+            "{}",
+            message.english()
+        );
     }
 }

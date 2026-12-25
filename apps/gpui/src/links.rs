@@ -368,8 +368,5 @@ fn open_dropped_text(text: Option<String>, window: &mut Window, cx: &mut App) {
         crate::pages::studies::StudiesPage::open_import_with(Some(text), window, cx);
         return;
     }
-    crate::pages::analysis::replace(window, cx, move |analysis, window, cx| {
-        analysis.import_text(text.clone(), window, cx);
-        true
-    });
+    kchess_ui_board::analysis::open(kchess_ui_board::analysis::Open::Import(text), window, cx);
 }

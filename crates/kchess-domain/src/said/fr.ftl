@@ -818,6 +818,7 @@ core-opponent = Adversaire
 core-opponent-disconnected = Adversaire déconnecté…
 core-opponent-moved = { $opponent } a joué
 core-opponent-offers-a-draw = { $opponent } propose la nulle.
+core-opponent-ran-out-of-time = L’adversaire n’a plus de temps
 core-os-credential-encryption-is-unavailable = Le chiffrement des identifiants du système est indisponible.
 core-os-credential-storage-is-unavailable-unlock-the = Le stockage des identifiants du système est indisponible. Déverrouillez le trousseau et réessayez.
 core-piece-black-bishop = Fou noir

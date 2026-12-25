@@ -394,10 +394,16 @@ impl ComputerGame {
         if !self.over() {
             return None;
         }
+        let (computer_won, computer_ran_out_of_time) = match self.opponent() {
+            Opponent::Engine => (said::STOCKFISH_WON, said::STOCKFISH_RAN_OUT_OF_TIME),
+            Opponent::Player(_) | Opponent::People(_) => {
+                (said::YOU_LOST_NOTICE, said::OPPONENT_RAN_OUT_OF_TIME)
+            }
+        };
         if self.state.resigned {
             return Some(Verdict {
                 kind: Kind::Loss,
-                title: said::STOCKFISH_WON,
+                title: computer_won,
                 detail: said::YOU_RESIGNED,
             });
         }
@@ -407,7 +413,7 @@ impl ComputerGame {
             if winner.is_none() {
                 said::TIME_RAN_OUT_MATE_IMPOSSIBLE
             } else if won {
-                said::STOCKFISH_RAN_OUT_OF_TIME
+                computer_ran_out_of_time
             } else {
                 said::YOU_RAN_OUT_OF_TIME
             }
@@ -421,7 +427,7 @@ impl ComputerGame {
         } else if won {
             (Kind::Win, said::YOU_WON_NOTICE)
         } else {
-            (Kind::Loss, said::STOCKFISH_WON)
+            (Kind::Loss, computer_won)
         };
         Some(Verdict {
             kind,
@@ -1248,6 +1254,48 @@ mod tests {
         let plain = serde_json::to_value(game.session(0.)).unwrap();
         assert!(plain.get("sparring").is_none(), "{plain}");
         assert!(plain.get("people").is_none(), "{plain}");
+    }
+
+    #[test]
+    fn a_result_calls_only_stockfish_itself_stockfish() {
+        let sparring = Sparring {
+            database: "player-lichess-carlsen".into(),
+            player: "Carlsen".into(),
+        };
+        for (opponent, lost, flagged) in [
+            (
+                Opponent::Engine,
+                "Stockfish won",
+                "Stockfish ran out of time",
+            ),
+            (
+                Opponent::Player(sparring),
+                "You lost",
+                "Opponent ran out of time",
+            ),
+            (
+                Opponent::People(1600),
+                "You lost",
+                "Opponent ran out of time",
+            ),
+        ] {
+            let mut game = ComputerGame::resume(None, &host(0.)).unwrap();
+            game.set_opponent(opponent.clone());
+            game.state.resigned = true;
+            let resigned = game.result().unwrap();
+            assert_eq!(resigned.title.english(), lost, "{opponent:?}");
+            game.state.resigned = false;
+            game.state.flagged = Some(Color::Black);
+            let reason = game.archive_snapshot().reason;
+            assert_eq!(reason, flagged);
+            assert_ne!(
+                crate::records::games::recorded(&reason),
+                Said::data(&reason),
+                "a saved game's reason is still a sentence every language has"
+            );
+            game.state.flagged = Some(Color::White);
+            assert_eq!(game.result().unwrap().title.english(), lost);
+        }
     }
 
     #[test]

@@ -4,8 +4,17 @@
 )]
 
 fn diagram(fen: &str) -> image::RgbImage {
+    let has_white_king = fen.contains('K');
+    let variant = if has_white_king {
+        kchess_domain::variant::Variant::Standard
+    } else {
+        kchess_domain::variant::Variant::Horde
+    };
     let options = kchess_ui_board::game_image::ImageOptions {
-        setup: kchess_domain::variant::Setup::standard_at(fen),
+        setup: kchess_domain::variant::Setup {
+            variant,
+            fen: fen.into(),
+        },
         moves: Vec::new(),
         orientation: shakmaty::Color::White,
         board_theme: "brown".into(),
