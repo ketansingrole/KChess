@@ -167,9 +167,7 @@ impl UsageBatch {
                 .database
                 .read_async(move |ctx| {
                     let turn = Instant::now();
-                    store::usage::measure_some_games(ctx, so_far, || {
-                        turn.elapsed() >= longest_turn
-                    })
+                    store::usage::measure_some_games(ctx, so_far, || turn.elapsed() >= longest_turn)
                 })
                 .await?;
             if so_far.is_none() {
@@ -300,10 +298,7 @@ mod tests {
             lock(&answered).push("another read");
         });
         assert_eq!((games.0, games.1), (60, 60));
-        assert_eq!(
-            *lock(&answered),
-            ["another read", "sizes", "sizes again"]
-        );
+        assert_eq!(*lock(&answered), ["another read", "sizes", "sizes again"]);
     }
 
     #[tokio::test]

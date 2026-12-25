@@ -100,7 +100,7 @@ pub fn accounts_storage(ctx: &StoreContext) -> Result<Keyed<AccountStorage>> {
 pub(crate) struct Measuring {
     began: super::Stamp,
     last_row: i64,
-    totals: std::collections::BTreeMap<String, (i64, i64)>,
+    totals: Vec<(String, i64, i64)>,
 }
 
 pub(crate) fn measure_some_games(
@@ -115,7 +115,7 @@ pub(crate) fn measure_some_games(
     let mut measuring = so_far.unwrap_or_else(|| Measuring {
         began: now,
         last_row: i64::MIN,
-        totals: std::collections::BTreeMap::new(),
+        totals: Vec::new(),
     });
     let mut statement = ctx
         .db
@@ -129,13 +129,17 @@ pub(crate) fn measure_some_games(
         measuring.last_row = row.get(0).sql()?;
         let account = row.get_ref(1).sql()?.as_str().map_err(Into::into).sql()?;
         let bytes: i64 = row.get(2).sql()?;
-        match measuring.totals.get_mut(account) {
-            Some((games, stored)) => {
+        let known = measuring
+            .totals
+            .iter_mut()
+            .find(|(name, ..)| name.eq_ignore_ascii_case(account));
+        match known {
+            Some((_, games, stored)) => {
                 *games += 1;
                 *stored += bytes;
             }
             None => {
-                measuring.totals.insert(account.to_string(), (1, bytes));
+                measuring.totals.push((account.to_string(), 1, bytes));
             }
         }
         if enough() {
@@ -143,12 +147,7 @@ pub(crate) fn measure_some_games(
         }
     }
     if measuring.began == now {
-        let totals: Vec<(String, i64, i64)> = measuring
-            .totals
-            .into_iter()
-            .map(|(account, (games, bytes))| (account, games, bytes))
-            .collect();
-        ctx.cache.remember_storage(ctx.db, &totals);
+        ctx.cache.remember_storage(ctx.db, &measuring.totals);
     }
     Ok(None)
 }
@@ -163,10 +162,10 @@ fn game_storage(ctx: &StoreContext) -> Result<Vec<(String, i64, i64)>> {
     }
     let mut statement = ctx
         .db
-        .prepare(
-            &format!("SELECT account, COUNT(*) AS games, SUM({GAME_BYTES}) AS bytes
-             FROM games GROUP BY account"),
-        )
+        .prepare(&format!(
+            "SELECT account, COUNT(*) AS games, SUM({GAME_BYTES}) AS bytes
+             FROM games GROUP BY account"
+        ))
         .sql()?;
     let rows = statement
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
@@ -210,7 +209,15 @@ mod tests {
 
     fn in_one_go(ctx: &StoreContext) -> Result<Vec<(String, i64, i64)>> {
         ctx.cache.clear();
-        game_storage(ctx)
+        game_storage(ctx).map(by_name)
+    }
+
+    fn by_name(mut totals: Vec<(String, i64, i64)>) -> Vec<(String, i64, i64)> {
+        for (account, ..) in &mut totals {
+            account.make_ascii_lowercase();
+        }
+        totals.sort();
+        totals
     }
 
     #[test]
@@ -221,8 +228,14 @@ mod tests {
             database
                 .write(|ctx| {
                     for id in 0..games {
-                        random = random.wrapping_mul(1_103_515_245).wrapping_add(12_345) % (1 << 31);
-                        add(ctx, ["alice", "Bob", "carol@chess.com"][random % 3], id, random % 90);
+                        random =
+                            random.wrapping_mul(1_103_515_245).wrapping_add(12_345) % (1 << 31);
+                        add(
+                            ctx,
+                            ["alice", "Bob", "carol@chess.com", "ALICE"][random % 4],
+                            id,
+                            random % 90,
+                        );
                     }
                     Ok(())
                 })
@@ -254,7 +267,11 @@ mod tests {
                 let kept = database
                     .read(|ctx| Ok(ctx.cache.storage(ctx.db)))
                     .expect("read");
-                assert_eq!(kept, Some(whole), "{games} games, {a_turn} a turn");
+                assert_eq!(
+                    kept.map(by_name),
+                    Some(whole),
+                    "{games} games, {a_turn} a turn"
+                );
             }
         }
     }
@@ -299,7 +316,9 @@ mod tests {
                     .read(|ctx| measure_some_games(ctx, so_far, || true))
                     .expect("a turn");
             }
-            let answered = database.read(game_storage).expect("the sizes");
+            let answered = database
+                .read(|ctx| game_storage(ctx).map(by_name))
+                .expect("the sizes");
             let whole = database.read(in_one_go).expect("the whole");
             assert_eq!(answered, whole, "change {index}");
         }
