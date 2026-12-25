@@ -128,13 +128,12 @@ fn status_line(
     no_results: bool,
     search_failed: bool,
 ) -> Option<(&'static str, bool)> {
-    let waiting = search_busy || load_busy;
     if search_busy {
-        Some((text::watch::SEARCHING.as_str(), waiting))
+        Some((text::watch::SEARCHING.as_str(), true))
     } else if !searching && load_busy {
-        Some((text::watch::LOADING_BROADCASTS.as_str(), waiting))
+        Some((text::watch::LOADING_BROADCASTS.as_str(), true))
     } else if searching && no_results && !search_failed {
-        Some((text::watch::NO_BROADCASTS_FOUND.as_str(), waiting))
+        Some((text::watch::NO_BROADCASTS_FOUND.as_str(), false))
     } else {
         None
     }
@@ -409,6 +408,27 @@ impl Broadcasts {
                     this.broadcasts.list = Some(list);
                 }
             },
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::status_line;
+
+    #[test]
+    fn a_search_that_found_nothing_does_not_wait_for_the_top_list() {
+        assert_eq!(
+            status_line(true, false, true, true, false),
+            Some(("No broadcasts found", false))
+        );
+        assert_eq!(
+            status_line(true, true, false, true, false),
+            Some(("Searching…", true))
+        );
+        assert_eq!(
+            status_line(false, false, true, true, false),
+            Some(("Loading broadcasts…", true))
         );
     }
 }
