@@ -1,9 +1,6 @@
 use super::*;
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu};
 use kchess_ui::direction::LogicalEdges as _;
-use kchess_ui::space;
-use kchess_ui::text;
-use kchess_ui::theme::font;
 use kchess_ui::theme::icon_size;
 
 pub(super) fn source_tabs(
@@ -386,14 +383,14 @@ impl HistoryPage {
                 move_count(game.moves.len())
             })
             .child(widgets::caption(kind, palette));
-        let actions = row_actions(&id, game, clock, cx);
         let opened = id.clone();
         let menu = GameMenu {
-            id: id.clone(),
+            id,
             clock,
             finished: game.finished,
             page: cx.entity().downgrade(),
         };
+        let actions = row_actions(menu.clone(), game);
         let row = columns(
             h_flex()
                 .id(("history-row", index))
@@ -519,19 +516,8 @@ impl GameMenu {
     }
 }
 
-fn row_actions(
-    id: &str,
-    game: &PlayedGame,
-    clock: bool,
-    cx: &Context<HistoryPage>,
-) -> impl IntoElement + use<> {
-    let menu = GameMenu {
-        id: id.to_string(),
-        clock,
-        finished: game.finished,
-        page: cx.entity().downgrade(),
-    };
-    Button::new(SharedString::from(format!("actions-{id}")))
+fn row_actions(menu: GameMenu, game: &PlayedGame) -> impl IntoElement + use<> {
+    Button::new(SharedString::from(format!("actions-{}", menu.id)))
         .ghost()
         .small()
         .size(kchess_ui::widgets::ICON_TARGET)

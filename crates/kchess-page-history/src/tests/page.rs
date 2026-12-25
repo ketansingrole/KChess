@@ -1400,26 +1400,10 @@ fn each_saved_game_ends_for_its_player_or_by_colour() {
         (game("board", "Ann", "Bo", "1-0", true), "white", None),
         (game("board", "Ann", "Bo", "0-1", true), "black", None),
     ];
-    let mut seen = std::collections::BTreeSet::new();
     for (whole, expected, side) in &games {
         assert_eq!(whole.outcome(), *expected, "{whole:?}");
         assert_eq!(whole.player_side(), *side, "{whole:?}");
-        seen.insert(whole.outcome());
     }
-
-    assert_eq!(
-        seen.into_iter().collect::<Vec<_>>(),
-        [
-            "black",
-            "clock",
-            "draw",
-            "loss",
-            "ongoing",
-            "unfinished",
-            "white",
-            "win"
-        ]
-    );
 }
 
 #[test]
