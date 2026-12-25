@@ -18,7 +18,6 @@ explorer-guess-the-moves = Züge erraten
 explorer-from-a-game-database-on-this = Aus einer Partiedatenbank auf diesem Computer. Die Statistik beschreibt Partien, nicht die Zugqualität.
 explorer-sends-this-position-to-lichess-results = Sendet diese Stellung an Lichess; einmal gesehene Ergebnisse bleiben offline verfügbar. Die Statistik beschreibt Partien, nicht die Zugqualität.
 explorer-explorer-filters = Explorer-Filter
-explorer-games = · { $f64 } Partien
 explorer-plies-to-a-pawn-move-or = Halbzüge bis zu einem Bauernzug oder Schlagen; nicht die Entfernung bis zum Matt. Verfluchte Siege und gesegnete Niederlagen berücksichtigen die 50-Züge-Regel.
 explorer-dtz = DTZ { $dtz }
 explorer-saved-lookup = Gespeicherte Abfrage

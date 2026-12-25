@@ -151,8 +151,7 @@ impl PlayersPage {
         player: &ChesscomPlayer,
         palette: &Palette,
     ) -> impl IntoElement + use<> {
-        let games: i64 = player.ratings.iter().map(ChesscomRating::games).sum();
-        let mut line = text::players::games(widgets::format_count(games as f64));
+        let mut line = games_played(player);
         if let Some(joined) = player.joined_at {
             line.push_str(&text::players::joined(local_date(joined as f64)));
         }
@@ -230,6 +229,11 @@ impl PlayersPage {
     }
 }
 
+fn games_played(player: &ChesscomPlayer) -> String {
+    let games: i64 = player.ratings.iter().map(ChesscomRating::games).sum();
+    text::games_count(text::Count::of(games as f64))
+}
+
 #[cfg(test)]
 mod tests {
     use super::played_speeds;
@@ -277,5 +281,18 @@ mod tests {
                 ChesscomSpeed::Bullet
             ]
         );
+    }
+
+    #[test]
+    fn one_rated_game_is_not_said_as_games() {
+        let player = ChesscomPlayer {
+            username: "p".into(),
+            title: None,
+            name: None,
+            joined_at: None,
+            seen_at: None,
+            ratings: vec![rating(ChesscomSpeed::Rapid, 1)],
+        };
+        assert_eq!(super::games_played(&player), "1 game");
     }
 }

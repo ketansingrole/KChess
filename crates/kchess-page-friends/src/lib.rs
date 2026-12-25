@@ -465,7 +465,7 @@ impl FriendsPage {
     fn ask_clear(name: String, games: f64, stored: f64, window: &mut Window, cx: &mut App) {
         let description = text::friends::deletes_s_stored_games_and_cached(
             &name,
-            widgets::format_count(games),
+            text::Count::of(games),
             widgets::format_bytes(stored),
         );
         widgets::confirm_danger(

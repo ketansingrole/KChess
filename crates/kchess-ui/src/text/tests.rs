@@ -374,3 +374,15 @@ fn a_table_heading_is_the_translated_label_in_capitals() {
     assert_eq!(SIDE_WHITE.heading(), "WEISS");
     use_language_on_this_thread(None);
 }
+
+#[test]
+fn one_stored_game_is_not_said_as_games() {
+    use_language_on_this_thread(Some(Language::English));
+    let cleared = friends::deletes_s_stored_games_and_cached(
+        "dana".to_string(),
+        Count(1),
+        "2 kB".to_string(),
+    );
+    assert!(cleared.contains("1 stored game and"), "{cleared}");
+    use_language_on_this_thread(None);
+}
