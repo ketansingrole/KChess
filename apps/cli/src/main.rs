@@ -744,7 +744,7 @@ fn standard_analysis_request(
     command: &str,
     words: &[String],
 ) -> Result<AnalysisRequestFields, String> {
-    if let Ok(fen) = analysis_fen(words) {
+    if let Some(fen) = analysis_fen(words) {
         return Ok(three_lines(fen));
     }
     let text = words.join(" ");
@@ -778,17 +778,15 @@ fn three_lines(fen: String) -> AnalysisRequestFields {
     }
 }
 
-fn analysis_fen(words: &[String]) -> Result<String, String> {
-    let fen = words.join(" ");
-    let fen = match fen.trim() {
-        "" => return Err("analyze requires a FEN.".into()),
-        "startpos" => kchess_domain::rules::INITIAL_FEN.to_string(),
-        fen => fen.to_string(),
+fn analysis_fen(words: &[String]) -> Option<String> {
+    let text = words.join(" ");
+    let fen = match text.trim() {
+        "startpos" => kchess_domain::rules::INITIAL_FEN,
+        fen => fen,
     };
-    if kchess_domain::position::fen_problem(&fen).is_some() {
-        return Err(format!("Not a legal position: {fen}"));
-    }
-    Ok(fen)
+    kchess_domain::position::fen_problem(fen)
+        .is_none()
+        .then(|| fen.to_string())
 }
 
 fn opening_name(words: &[String]) -> Result<OpeningOutput, String> {
