@@ -303,6 +303,31 @@ fn flipping_the_board_does_not_change_the_side_a_picture_was_read_from(
 }
 
 #[gpui_kit::test]
+fn undoing_a_turned_picture_turns_the_board_and_its_marks_back(cx: &mut gpui_kit::TestAppContext) {
+    let mut editor = open(cx);
+    read_from_a_picture(&mut editor);
+    editor.click("editor-turn-around");
+    editor.wait_for_fen("R2K3R/6P1/8/8/8/8/8/6k1 w - - 0 1");
+    let shown =
+        |editor: &mut Editor| editor.read(|page| (page.orientation, page.marked().to_vec()));
+    editor.press("secondary-z");
+    editor.wait_for_fen(PICTURE);
+    assert_eq!(shown(&mut editor), (Color::White, vec![Square::B2]));
+    assert_eq!(
+        editor.label("editor-turn-around").as_deref(),
+        Some("Picture was from Black's side")
+    );
+    editor.press("shift-secondary-z");
+    editor.wait_for_fen("R2K3R/6P1/8/8/8/8/8/6k1 w - - 0 1");
+    assert_eq!(shown(&mut editor), (Color::Black, vec![Square::G7]));
+
+    editor.press("secondary-z");
+    editor.press("secondary-z");
+    editor.wait_for_fen(START_FEN);
+    assert!(!editor.visible("editor-turn-around"), "no picture yet");
+}
+
+#[gpui_kit::test]
 fn the_editor_starts_from_the_standard_position(cx: &mut gpui_kit::TestAppContext) {
     let mut editor = open(cx);
     assert_eq!(editor.status(), None, "a legal position has no banner");

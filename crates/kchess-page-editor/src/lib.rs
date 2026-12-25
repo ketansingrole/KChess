@@ -99,6 +99,14 @@ pub enum Action {
     PlayFriend,
 }
 
+#[derive(Clone, Default)]
+struct Snapshot {
+    variant: Variant,
+    fen: String,
+    marked: Vec<shakmaty::Square>,
+    from_picture: Option<Color>,
+}
+
 pub struct EditorPage {
     setup: EditorSetup,
     variant: Variant,
@@ -118,9 +126,9 @@ pub struct EditorPage {
     focus: FocusHandle,
     voice: Control,
     last_color: &'static str,
-    edits: Vec<(Variant, String)>,
-    undone: Vec<(Variant, String)>,
-    shown: (Variant, String),
+    edits: Vec<Snapshot>,
+    undone: Vec<Snapshot>,
+    shown: Snapshot,
     marked: Vec<shakmaty::Square>,
     from_picture: Option<Color>,
     _subscriptions: Vec<Subscription>,
@@ -252,7 +260,7 @@ impl EditorPage {
             last_color: "white",
             edits: Vec::new(),
             undone: Vec::new(),
-            shown: (Variant::Standard, String::new()),
+            shown: Snapshot::default(),
             marked: Vec::new(),
             from_picture: None,
             _subscriptions: subscriptions,
@@ -292,6 +300,7 @@ impl EditorPage {
         self.set_position(Variant::Standard, fen, orientation, window, cx);
         self.marked = marked;
         self.from_picture = Some(orientation);
+        self.shown = self.snapshot();
         self.redraw(cx);
     }
 
@@ -378,8 +387,9 @@ impl EditorPage {
 
     fn changed(&mut self, cx: &mut Context<Self>) {
         let now = self.snapshot();
-        if now != self.shown {
-            self.edits.push(std::mem::replace(&mut self.shown, now));
+        let before = std::mem::replace(&mut self.shown, now);
+        if (before.variant, &before.fen) != (self.shown.variant, &self.shown.fen) {
+            self.edits.push(before);
             self.undone.clear();
         }
         self.show_changed(cx);
@@ -401,15 +411,25 @@ impl EditorPage {
         });
     }
 
-    fn snapshot(&self) -> (Variant, String) {
-        (self.variant, self.fen())
+    fn snapshot(&self) -> Snapshot {
+        Snapshot {
+            variant: self.variant,
+            fen: self.fen(),
+            marked: self.marked.clone(),
+            from_picture: self.from_picture,
+        }
     }
 
-    fn restore(&mut self, (variant, fen): (Variant, String), cx: &mut Context<Self>) {
-        self.marked.clear();
-        if self.read_fen(&fen) {
-            self.variant = variant;
+    fn restore(&mut self, kept: Snapshot, cx: &mut Context<Self>) {
+        if self.read_fen(&kept.fen) {
+            self.variant = kept.variant;
         }
+        let turned = self.from_picture.map(|side| !side);
+        if turned.is_some() && turned == kept.from_picture {
+            self.orientation = !self.orientation;
+        }
+        self.marked = kept.marked;
+        self.from_picture = kept.from_picture;
         self.shown = self.snapshot();
         self.show_changed(cx);
     }
