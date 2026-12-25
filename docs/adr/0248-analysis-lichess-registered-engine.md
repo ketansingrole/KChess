@@ -21,6 +21,6 @@ A change to how `parse_info` reads scores, or to what Lichess reports, must chan
 with it; the test `a_registered_engines_report_reads_as_lines` holds the round trip.
 
 ## Where
-- `crates/kchess-core-engine/src/engine/analysis.rs`: `analyse_remote`, `info_line`,
+- `crates/kchess-core-engine/src/engine/analysis.rs`: `Asked::remotely`, `info_line`,
   `REMOTE_INFINITE_DEPTH`
 - `crates/kchess-domain/src/training/uci_info.rs`: `parse_info`

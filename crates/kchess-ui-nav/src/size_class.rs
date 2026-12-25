@@ -31,14 +31,6 @@ impl SizeClass {
         SizeClass::of(page_area(window).map_or(window.viewport_size().width, |area| area.width))
     }
 
-    pub fn of_measured(width: Pixels, window: &Window) -> SizeClass {
-        if width > px(0.) {
-            SizeClass::of(width)
-        } else {
-            SizeClass::of_page(window)
-        }
-    }
-
     pub fn is_compact(self) -> bool {
         self == SizeClass::Compact
     }

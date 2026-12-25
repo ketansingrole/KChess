@@ -179,7 +179,7 @@ impl PuzzlesPage {
                 cx,
             ))
             .into_any_element(),
-            Phase::NoDatabase => crate::puzzle_db::card(false, cx, palette).into_any_element(),
+            Phase::NoDatabase => crate::puzzle_db::card(cx, palette).into_any_element(),
             Phase::Exhausted if self.session.replay().is_some() => empty(
                 icon("check"),
                 text::puzzles::NO_MISTAKES_LEFT_TO_REPLAY.into(),

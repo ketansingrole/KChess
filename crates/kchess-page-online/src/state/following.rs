@@ -1,29 +1,7 @@
-use kchess_domain::online_game::server::{ChatLine, ServerEvent};
-
 use super::*;
 
 impl OnlineState {
-    pub(super) fn begin_following(&mut self, cx: &mut Context<Self>) {
-        if self.legacy.is_some() {
-            self.watch(cx);
-            self.check_begun(cx);
-        } else {
-            self.sync(cx);
-        }
-    }
-
-    pub(super) fn follow(&mut self, event: &CoreEvent, cx: &mut Context<Self>) {
-        if self.legacy.is_some() {
-            self.follow_on_own_model(event, cx);
-        } else {
-            self.sync(cx);
-        }
-        if let CoreEvent::OnlineEvent(ServerEvent::ChatLine(line)) = event {
-            self.hear(line, cx);
-        }
-    }
-
-    fn hear(&mut self, line: &ChatLine, cx: &mut Context<Self>) {
+    pub(super) fn hear(&mut self, line: &ChatLine, cx: &mut Context<Self>) {
         let other_game = line.id.as_deref().is_some_and(|id| id != self.id());
         if other_game || !Self::chat_enabled(cx) {
             return;
@@ -49,7 +27,7 @@ impl OnlineState {
         self.adopt(facts, cx);
     }
 
-    pub(super) fn adopt(&mut self, facts: GameFacts, cx: &mut Context<Self>) {
+    fn adopt(&mut self, facts: GameFacts, cx: &mut Context<Self>) {
         let (shown, berserked) = (self.game().shown.clone(), self.game().berserked);
         let effects = self.watched.told(facts);
         if self.game().berserked && !berserked && self.game().shown == shown {
@@ -73,20 +51,12 @@ impl OnlineState {
     }
 
     pub(super) fn check_begun(&mut self, cx: &mut Context<Self>) {
-        if self.legacy.is_some() {
-            self.check_on_own_model(cx);
-            return;
-        }
         self.watched.asked();
         self.sync_phase(cx);
         cx.notify();
     }
 
-    pub(super) fn check_answered(&mut self, reply: Reply, cx: &mut Context<Self>) {
-        if self.legacy.is_some() {
-            self.checked_on_own_model(reply, cx);
-            return;
-        }
+    pub(super) fn check_answered(&mut self, cx: &mut Context<Self>) {
         self.watched.answered();
         self.synced = None;
         self.sync(cx);
@@ -95,10 +65,6 @@ impl OnlineState {
     }
 
     pub(super) fn cut_off(&mut self, cx: &mut Context<Self>) {
-        if self.legacy.is_some() {
-            self.reconnect_own_model(cx);
-            return;
-        }
         self.synced = None;
         self.watched.cut_off();
         self.sync_phase(cx);
@@ -136,12 +102,6 @@ impl OnlineState {
             self.latency.clear();
             self.move_ack = None;
         }
-        if before == Phase::Playing && self.phase == Phase::Finished {
-            match self.game().result.and_then(GameResult::outcome) {
-                Some(outcome) => crate::sound::end_sound(outcome, Some(self.color()), cx),
-                None => crate::sound::play(crate::sound::Sound::GenericNotify, cx),
-            }
-        }
     }
 
     fn run(&mut self, effect: &Effect, cx: &mut Context<Self>) {
@@ -166,6 +126,10 @@ impl OnlineState {
                 self.chat.clear();
             }
             Effect::Started => open_the_page(cx),
+            Effect::Ended => match self.game().result.and_then(GameResult::outcome) {
+                Some(outcome) => crate::sound::end_sound(outcome, Some(self.color()), cx),
+                None => crate::sound::play(crate::sound::Sound::GenericNotify, cx),
+            },
             Effect::ConnectionChanged => self.presence_epoch.invalidate(),
             Effect::ClockPause => {
                 self.clock.pause(now());
@@ -188,7 +152,6 @@ impl OnlineState {
                 self.count_down();
             }
             Effect::LoadChat { id } => self.load_chat(id.clone(), cx),
-            Effect::Warn { .. } | Effect::MoveAcknowledged { .. } | Effect::Failed => {}
         }
     }
 

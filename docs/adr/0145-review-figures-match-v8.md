@@ -31,10 +31,11 @@ accuracy window.
 ## Consequences
 A change to this arithmetic must keep the `exp_matches_v8_bit_for_bit` table passing on every
 platform; reordering a sum, replacing `js_exp` with `f64::exp` or `madd` with `mul_add` changes
-stored figures. Every caller of the winning-chances curve uses `js_exp`.
+stored figures. The winning-chances curve is written once, in `review::winning_chances`, which
+every other caller goes through.
 
 ## Where
-- `crates/kchess-domain/src/review.rs`: `js_exp`, `madd`, `standard_deviation`, `rounded`
+- `crates/kchess-domain/src/review.rs`: `js_exp`, `madd`, `winning_chances`, `standard_deviation`,
+  `rounded`
 - `crates/kchess-domain/src/js.rs`: `round`, `max`, `min`
-- `crates/kchess-domain/src/training/guess.rs`: its winning-chances curve
 - `crates/kchess-domain/src/trainer/analysis_tree.rs`: `winning_chances`

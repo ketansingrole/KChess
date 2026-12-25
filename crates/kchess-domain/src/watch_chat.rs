@@ -93,10 +93,6 @@ impl<T> WatchChat<T> {
         &self.lines
     }
 
-    pub fn game(&self) -> Option<&str> {
-        self.game.as_deref()
-    }
-
     pub fn clear(&mut self) {
         self.game = None;
         self.finished = false;

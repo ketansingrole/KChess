@@ -2,7 +2,6 @@
 # German, machine-drafted: a draft awaiting native review.
 
 openings-train = { $name } trainieren
-openings-variations = { $open } Varianten von { $name }
 openings-search-openings = Eröffnungen suchen
 openings-recent = Zuletzt
 openings-popular = Beliebt

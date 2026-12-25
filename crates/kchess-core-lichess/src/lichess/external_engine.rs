@@ -164,83 +164,6 @@ impl EngineHost {
     pub fn new(client: LichessClient) -> EngineHost {
         EngineHost { client }
     }
-
-    pub async fn acquire(
-        &self,
-        provider_secret: &str,
-        cancel: &CancellationToken,
-    ) -> CoreResult<Option<Acquired>> {
-        let auth = self.client.anonymous(UsageKind::Analysis);
-        let text = self
-            .client
-            .post("/api/external-engine/work", &auth)
-            .json(&json!({ "providerSecret": provider_secret }))
-            .lane(Lane::Provide)
-            .cancel(cancel)
-            .read_text(None)
-            .await?;
-        if text.trim().is_empty() {
-            return Ok(None);
-        }
-        let raw: AcquiredRaw = serde_json::from_str(&text).map_err(|_| {
-            CoreError::new(kchess_contracts::said::LICHESS_SENT_AN_ANALYSIS_REQUEST_KCHESS_CANT)
-        })?;
-        Ok(Some(Acquired {
-            id: raw.id,
-            work: raw.work,
-            engine_id: raw.engine.id,
-        }))
-    }
-
-    pub(crate) async fn submit(
-        &self,
-        id: &str,
-        body: reqwest::Body,
-        cancel: &CancellationToken,
-    ) -> CoreResult<()> {
-        let auth = self.client.anonymous(UsageKind::Analysis);
-        self.client
-            .post(
-                &format!("/api/external-engine/work/{}", path_segment(id)),
-                &auth,
-            )
-            .text_stream(body)
-            .lane(Lane::Provide)
-            .cancel(cancel)
-            .send()
-            .await
-    }
-
-    pub(crate) async fn analyse(
-        &self,
-        id: &str,
-        client_secret: &str,
-        work: &Work,
-        cancel: &CancellationToken,
-        mut on_report: impl FnMut(Analysed),
-    ) -> CoreResult<()> {
-        let auth = self.client.anonymous(UsageKind::Analysis);
-        let body = json!({ "clientSecret": client_secret, "work": work });
-        self.client
-            .post(
-                &format!("/api/external-engine/{}/analyse", path_segment(id)),
-                &auth,
-            )
-            .json(&body)
-            .accept("application/x-ndjson")
-            .lane(Lane::Live)
-            .cancel(cancel)
-            .lines(
-                || {},
-                |line: &str| {
-                    if let Ok(report) = serde_json::from_str::<Analysed>(line) {
-                        on_report(report);
-                    }
-                    Ok(())
-                },
-            )
-            .await
-    }
 }
 
 impl ExternalEngineHost for EngineHost {
@@ -249,7 +172,28 @@ impl ExternalEngineHost for EngineHost {
         provider_secret: &'a str,
         cancel: &'a CancellationToken,
     ) -> BoxFuture<'a, CoreResult<Option<Acquired>>> {
-        Box::pin(EngineHost::acquire(self, provider_secret, cancel))
+        Box::pin(async move {
+            let auth = self.client.anonymous(UsageKind::Analysis);
+            let text = self
+                .client
+                .post("/api/external-engine/work", &auth)
+                .json(&json!({ "providerSecret": provider_secret }))
+                .lane(Lane::Provide)
+                .cancel(cancel)
+                .read_text(None)
+                .await?;
+            if text.trim().is_empty() {
+                return Ok(None);
+            }
+            let raw: AcquiredRaw = serde_json::from_str(&text).map_err(|_| {
+                CoreError::new(kchess_contracts::said::LICHESS_SENT_AN_ANALYSIS_REQUEST_KCHESS_CANT)
+            })?;
+            Ok(Some(Acquired {
+                id: raw.id,
+                work: raw.work,
+                engine_id: raw.engine.id,
+            }))
+        })
     }
 
     fn submit<'a>(
@@ -258,7 +202,19 @@ impl ExternalEngineHost for EngineHost {
         body: reqwest::Body,
         cancel: &'a CancellationToken,
     ) -> BoxFuture<'a, CoreResult<()>> {
-        Box::pin(EngineHost::submit(self, id, body, cancel))
+        Box::pin(async move {
+            let auth = self.client.anonymous(UsageKind::Analysis);
+            self.client
+                .post(
+                    &format!("/api/external-engine/work/{}", path_segment(id)),
+                    &auth,
+                )
+                .text_stream(body)
+                .lane(Lane::Provide)
+                .cancel(cancel)
+                .send()
+                .await
+        })
     }
 
     fn analyse<'a>(
@@ -269,14 +225,29 @@ impl ExternalEngineHost for EngineHost {
         cancel: &'a CancellationToken,
         on_report: &'a mut (dyn FnMut(Analysed) + Send),
     ) -> BoxFuture<'a, CoreResult<()>> {
-        Box::pin(EngineHost::analyse(
-            self,
-            id,
-            client_secret,
-            work,
-            cancel,
-            on_report,
-        ))
+        Box::pin(async move {
+            let auth = self.client.anonymous(UsageKind::Analysis);
+            let body = json!({ "clientSecret": client_secret, "work": work });
+            self.client
+                .post(
+                    &format!("/api/external-engine/{}/analyse", path_segment(id)),
+                    &auth,
+                )
+                .json(&body)
+                .accept("application/x-ndjson")
+                .lane(Lane::Live)
+                .cancel(cancel)
+                .lines(
+                    || {},
+                    |line: &str| {
+                        if let Ok(report) = serde_json::from_str::<Analysed>(line) {
+                            on_report(report);
+                        }
+                        Ok(())
+                    },
+                )
+                .await
+        })
     }
 
     fn request_timeout(&self) -> Duration {

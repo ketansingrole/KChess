@@ -163,19 +163,14 @@ fn a_scratch_profile_keeps_its_own_engine() {
 
 #[cfg(unix)]
 fn scripted_engine() -> std::path::PathBuf {
-    scripted_engine_in("quick")
-}
-
-#[cfg(unix)]
-fn scripted_engine_in(mode: &str) -> std::path::PathBuf {
     let fake = kchess_testkit::build::workspace_binary("kchess-core", "kchess-fake-uci")
         .expect("the scripted engine builds");
     let target = fake.path().parent().expect("target folder").to_path_buf();
     static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-    let folder = target.join(format!("cli-engine-{mode}-{}-{call}", std::process::id()));
+    let folder = target.join(format!("cli-engine-{}-{call}", std::process::id()));
     std::fs::create_dir_all(&folder).expect("engine folder");
-    let copy = folder.join(format!("engine-{mode}"));
+    let copy = folder.join("engine-quick");
     fake.copy_to(&copy).expect("copy the scripted engine");
     copy
 }
@@ -211,7 +206,7 @@ fn analyze_streams_until_its_search_ends() {
 #[test]
 fn a_resumed_game_is_still_played_by_its_opponent() {
     let profile = tempfile::tempdir().expect("profile");
-    let engine = scripted_engine_in("human");
+    let engine = scripted_engine();
     let saved = json!(["computer", {
         "moves": [], "ply": 0, "level": "club", "color": "black", "resigned": false,
         "setup": {

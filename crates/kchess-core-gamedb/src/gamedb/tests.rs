@@ -1191,11 +1191,11 @@ fn a_position_past_the_tree_is_found_in_every_game_that_reached_it() {
             let mut pos = rules::default_position(Variant::Chess);
             for m in moves {
                 reached
-                    .entry(gamedb_key(&pos))
+                    .entry(gamedb::position_key(&pos))
                     .or_default()
                     .insert(format!("P{game}"));
                 let counts = every
-                    .entry((gamedb_key(&pos), rules::make_uci(m)))
+                    .entry((gamedb::position_key(&pos), rules::make_uci(m)))
                     .or_default();
                 counts[match *result {
                     "1-0" => 0,
@@ -1223,7 +1223,7 @@ fn a_position_past_the_tree_is_found_in_every_game_that_reached_it() {
             for &m in &base[..rng.below(base.len())] {
                 pos.play_unchecked(m);
             }
-            fens.push((rules::make_fen(&pos), gamedb_key(&pos)));
+            fens.push((rules::make_fen(&pos), gamedb::position_key(&pos)));
         }
         let answers = || {
             let db = schema::open_read(&path).unwrap();
@@ -1406,10 +1406,6 @@ fn a_position_past_the_tree_is_found_in_every_game_that_reached_it() {
         assert_eq!(scores(), scored, "scored as the import scored them");
         assert_eq!(answers(), indexed);
     });
-}
-
-fn gamedb_key(pos: &shakmaty::variant::VariantPosition) -> u64 {
-    kchess_domain::gamedb::position_key(pos)
 }
 
 #[test]

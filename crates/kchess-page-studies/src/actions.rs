@@ -2,34 +2,6 @@ use super::*;
 use kchess_ui_board::game_pdf::{Chapter, Document};
 
 impl StudiesPage {
-    pub(super) fn run(
-        command: StudyCommandFields,
-        window: &mut Window,
-        cx: &mut App,
-        then: impl FnOnce(StudyCommandResult, &mut Window, &mut App) + 'static,
-    ) {
-        let library = Self::library(cx);
-        let answer = library.read(cx).command(command);
-        window
-            .spawn(cx, async move |cx| {
-                let result = answer.await;
-                cx.update(|window, cx| match result {
-                    Ok(result) => {
-                        library.update(cx, |library, cx| {
-                            library.apply(&result);
-                            cx.notify();
-                        });
-                        then(result, window, cx);
-                    }
-                    Err(cause) => {
-                        kchess_ui_app::notifications::error(None, text::said(&cause), window, cx)
-                    }
-                })
-                .ok();
-            })
-            .detach();
-    }
-
     pub(super) fn rename(study: &Study, window: &mut Window, cx: &mut App) {
         let id = study.id.clone();
         ask_name(
@@ -46,7 +18,7 @@ impl StudiesPage {
     }
 
     pub(super) fn remove(id: String, window: &mut Window, cx: &mut App) {
-        Self::run(
+        studies::run(
             StudyCommandFields::Remove { id },
             window,
             cx,
@@ -56,12 +28,11 @@ impl StudiesPage {
                 };
                 let name = removed.name.clone();
                 window.push_notice(
-                    widgets::action_notification(
-                        Notice::new().title(text::studies::deleted(&name)),
+                    Notice::new().title(text::studies::deleted(&name)).action(
                         "undo-delete",
                         text::studies::UNDO.as_str(),
                         move |window, cx| {
-                            Self::run(
+                            studies::run(
                                 StudyCommandFields::Restore {
                                     study: removed.clone(),
                                 },
@@ -172,7 +143,7 @@ impl StudiesPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(account) = crate::accounts::handle(cx).read(cx).active(cx) else {
+        let Some(account) = crate::accounts::active(cx) else {
             window.push_notice(
                 Notice::warning(text::studies::CONNECT_LICHESS_TO_UPLOAD_A_STUDY),
                 cx,
@@ -235,10 +206,7 @@ impl StudiesPage {
                     .map_err(|_| text::studies::THE_PAGE_CLOSED.to_string())?;
                 let result = marked.await.map_err(|cause| text::said(&cause))?;
                 this.update(cx, |_, cx| {
-                    library.update(cx, |library, cx| {
-                        library.apply(&result);
-                        cx.notify();
-                    })
+                    library.update(cx, |library, cx| library.apply(&result, cx))
                 })
                 .ok();
                 match unfinished {
@@ -335,7 +303,7 @@ impl StudiesPage {
                         PopupMenuItem::new(text::studies::DUPLICATE)
                             .icon(icon("copy"))
                             .on_click(move |_, window, cx| {
-                                Self::run(
+                                studies::run(
                                     StudyCommandFields::Duplicate {
                                         id: duplicate.clone(),
                                     },

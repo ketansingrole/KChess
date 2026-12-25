@@ -85,9 +85,9 @@ impl TournamentsPage {
             return !me.withdraw;
         }
         self.is_joined(
-            detail.summary.system.as_str(),
+            detail.summary.system,
             &detail.summary.id,
-            Self::account(cx).as_deref(),
+            kchess_ui_app::accounts::active(cx).as_deref(),
             cx,
         )
     }
@@ -148,7 +148,7 @@ impl TournamentsPage {
         palette: &Palette,
         cx: &mut Context<Self>,
     ) -> Div {
-        let account = Self::account(cx);
+        let account = kchess_ui_app::accounts::active(cx);
         let arena = detail.summary.system == TournamentSystem::Arena;
         if !joined {
             h_flex()
@@ -301,7 +301,9 @@ impl TournamentsPage {
         if results {
             pages = pages.min(super::MAX_RESULTS / RESULTS_PAGE);
         }
-        let me = Self::account(cx).unwrap_or_default().to_lowercase();
+        let me = kchess_ui_app::accounts::active(cx)
+            .unwrap_or_default()
+            .to_lowercase();
         let shown: &[kchess_contracts::types::TournamentStanding] = if results {
             open.and_then(|open| open.results.as_deref())
                 .map_or(&[], |rows| one_page(rows, page, per_page))

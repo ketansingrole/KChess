@@ -10,6 +10,7 @@ use crate::pages::Page;
 use crate::pages::PageExt as _;
 use kchess_contracts::calls;
 use kchess_domain::library::{MAX_ARCHIVED_GAMES, MAX_STUDIES};
+use kchess_domain::training::openings::RUY_LOPEZ_CHIGORIN;
 
 fn xorshift64(seed: &mut u64) -> u64 {
     *seed ^= *seed << 13;
@@ -55,8 +56,12 @@ fn fill_to_the_library_limits(app: &mut Harness) {
             })
         }));
     }
+    fill_studies(app, &mut seed);
+}
+
+fn fill_studies(app: &mut Harness, seed: &mut u64) {
     for n in 0..MAX_STUDIES {
-        let (_, pgn) = seeded_random_game(&mut seed, 60);
+        let (_, pgn) = seeded_random_game(seed, 60);
         let command = json!({ "op": "save", "name": format!("Study {n}"), "pgn": pgn });
         app.request(calls::StudyCommand {
             command: serde_json::from_value(command).expect("a study command"),
@@ -75,14 +80,11 @@ fn median(mut values: Vec<f64>) -> f64 {
     values[values.len() / 2]
 }
 
-fn resident_mib() -> f64 {
-    std::fs::read_to_string("/proc/self/status")
-        .ok()
-        .and_then(|status| {
-            let line = status.lines().find(|line| line.starts_with("VmRSS:"))?;
-            line.split_whitespace().nth(1)?.parse::<f64>().ok()
-        })
-        .map_or(0., |kib| kib / 1024.)
+pub(super) fn resident_mib() -> Option<f64> {
+    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    let line = status.lines().find(|line| line.starts_with("VmRSS:"))?;
+    let kib: f64 = line.split_whitespace().nth(1)?.parse().ok()?;
+    Some(kib / 1024.)
 }
 
 fn timed_start(
@@ -100,17 +102,7 @@ fn timed_start(
         cx.set_reduce_motion(true);
     });
     let started = Instant::now();
-    loop {
-        match cx.update(|cx| crate::core::start(dir.clone(), cx)) {
-            Ok(()) => break,
-            Err(cause)
-                if cause.contains("already running") && started.elapsed() < super::TIMEOUT =>
-            {
-                std::thread::sleep(Duration::from_millis(20))
-            }
-            Err(cause) => panic!("the core opens the profile: {cause:?}"),
-        }
-    }
+    super::open_profile_once_free(&mut cx, &dir, true);
     let core = started.elapsed();
     let started = Instant::now();
     cx.update(crate::startup::start);
@@ -204,25 +196,22 @@ fn start_and_open_every_page_over_a_full_profile(cx: &mut TestAppContext) {
         let (started, times) = timed_start(next, profile, lichess);
         app = started;
         starts.push(times);
-        {
-            app.settle();
-            let before = resident_mib();
-            let all =
-                kchess_host::env::var("KCHESS_PERF_PREWARM").is_some_and(|mode| mode == "all");
-            app.cx
-                .update_window(app.window, |_, window, cx| {
-                    crate::shell::prewarm(window, cx);
-                    if all {
-                        for (page, _) in &pages {
-                            crate::shell::prepare(*page, window, cx);
-                        }
+        app.settle();
+        let before = resident_mib().unwrap_or(0.);
+        let all = kchess_host::env::var("KCHESS_PERF_PREWARM").is_some_and(|mode| mode == "all");
+        app.cx
+            .update_window(app.window, |_, window, cx| {
+                crate::shell::prewarm(window, cx);
+                if all {
+                    for (page, _) in &pages {
+                        crate::shell::prepare(*page, window, cx);
                     }
-                    draw(window, cx);
-                })
-                .expect("the window is open");
-            app.settle();
-            grown.push(resident_mib() - before);
-        }
+                }
+                draw(window, cx);
+            })
+            .expect("the window is open");
+        app.settle();
+        grown.push(resident_mib().unwrap_or(0.) - before);
         for (n, (page, _)) in pages.iter().enumerate() {
             first[n].push(open_once_settled(&mut app, *page));
         }
@@ -231,12 +220,7 @@ fn start_and_open_every_page_over_a_full_profile(cx: &mut TestAppContext) {
             scrolls[n].extend(six_wheel_steps(&mut app));
         }
     }
-    if !grown.is_empty() {
-        println!(
-            "made ahead: resident memory +{:.1} MiB",
-            median(grown.clone())
-        );
-    }
+    println!("made ahead: resident memory +{:.1} MiB", median(grown));
     let phase = |n: usize| median(starts.iter().map(|times| times[n]).collect());
     println!(
         "start: core {:.1} ms, models and window {:.1} ms, first frame {:.1} ms",
@@ -276,15 +260,7 @@ fn redraws_of_a_reviewed_game_and_a_studies_search(cx: &mut TestAppContext) {
     for _ in 0..500 {
         redraws.push(redrawing(&mut app));
     }
-    for n in 0..MAX_STUDIES {
-        let (_, pgn) = seeded_random_game(&mut seed, 60);
-        let command = json!({ "op": "save", "name": format!("Study {n}"), "pgn": pgn });
-        app.request(calls::StudyCommand {
-            command: serde_json::from_value(command).expect("a study command"),
-            incremental: None,
-            based_on: None,
-        });
-    }
+    fill_studies(&mut app, &mut seed);
     app.changed_elsewhere(&[kchess_contracts::types::ProfileArea::Studies]);
     app.open("Studies");
     app.wait_for("the studies", |window, _| {
@@ -356,10 +332,6 @@ fn keystroke(
         .expect("the window is open");
     ms(started.elapsed())
 }
-
-const LINE: [&str; 12] = [
-    "e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6", "b5a4", "g8f6", "e1g1", "f8e7", "f1e1", "b7b5",
-];
 
 fn launched_window_ms(mut cx: TestAppContext) -> f64 {
     let profile = tempfile::tempdir().expect("a temporary profile");
@@ -489,7 +461,10 @@ fn launch_and_a_move_on_this_platform(cx: &mut TestAppContext) {
         })
         .expect("the window is open");
     app.settle();
-    let moves: Vec<f64> = LINE.iter().map(|uci| moving(&mut app, uci)).collect();
+    let moves: Vec<f64> = RUY_LOPEZ_CHIGORIN[..12]
+        .iter()
+        .map(|uci| moving(&mut app, uci))
+        .collect();
     app.wait_for_moves(&[
         "e4", "e5", "Nf3", "Nc6", "Bb5", "a6", "Ba4", "Nf6", "O-O", "Be7", "Re1", "b5",
     ]);

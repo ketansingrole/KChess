@@ -3,7 +3,7 @@ use std::net::TcpStream;
 use kchess_testkit::Request;
 use serde_json::{Value, json};
 
-use super::{Handle, ndjson_lines, not_found, now_ms, pgn, reply};
+use super::{not_found, now_ms, reply};
 
 pub(super) fn public_broadcasts(
     request: &Request,
@@ -18,36 +18,6 @@ pub(super) fn public_broadcasts(
                 _ => return Some(not_found(out)),
             };
             return Some(kchess_testkit::respond(out, 200, "image/png", cover));
-        }
-        ("GET", path) if path == format!("/api/broadcast/{BROADCAST_TOUR}") => {
-            return Some(reply(
-                out,
-                &json!({
-                    "tour": { "id": BROADCAST_TOUR, "name": "KChess Open", "teamTable": true },
-                    "rounds": [
-                        { "id": BROADCAST_ROUNDS[0], "name": "Round 1", "finished": true },
-                        { "id": BROADCAST_ROUNDS[1], "name": "Round 2", "ongoing": true },
-                    ],
-                    "defaultRoundId": BROADCAST_ROUNDS[1],
-                }),
-            ));
-        }
-        ("GET", path)
-            if BROADCAST_ROUNDS
-                .iter()
-                .any(|round| path == format!("/api/broadcast/-/-/{round}")) =>
-        {
-            let round = path.rsplit('/').next().unwrap_or_default();
-            return Some(reply(
-                out,
-                &json!({ "tour": { "id": BROADCAST_TOUR }, "round": { "id": round } }),
-            ));
-        }
-        ("GET", path) if path.starts_with("/api/stream/broadcast/round/") => {
-            if path.contains(BROADCAST_ROUNDS[0]) {
-                return Some(pgn(out, BROADCAST_BOARD));
-            }
-            return Some(pgn(out, ""));
         }
         _ => {}
     }
@@ -107,8 +77,8 @@ fn broadcast_listing() -> Value {
     .collect();
     json!({
         "active": [
-            entry(BROADCAST_TOUR, "KChess Open", Some("light.png"),
-                round(BROADCAST_ROUNDS[1], "Round 2", json!({ "ongoing": true, "startsAt": now - hour }))),
+            entry("kcTour01", "KChess Open", Some("light.png"),
+                round("kcRound2", "Round 2", json!({ "ongoing": true, "startsAt": now - hour }))),
             entry("kcTour02", "Lakeside Rapid", Some("dark.png"),
                 round("kcRound3", "Round 5", json!({ "ongoing": true, "startsAt": now - 2 * hour }))),
         ],
@@ -119,142 +89,5 @@ fn broadcast_listing() -> Value {
                 round("kcRound5", "Round 1", json!({ "startsAt": now + 26 * hour }))),
         ],
         "past": { "currentPageResults": past },
-    })
-}
-
-pub const BROADCAST_TOUR: &str = "kcTour01";
-pub const BROADCAST_ROUNDS: [&str; 2] = ["kcRound1", "kcRound2"];
-pub const BROADCAST_BOARD: &str = "[Event \"KChess Open\"]\n[White \"Ada\"]\n[Black \"Bo\"]\n\
-[Result \"*\"]\n[ChapterURL \"https://lichess.org/broadcast/kchess-open/round-1/kcRound1/kcBoard1\"]\n\n\
-1. e4 e5 2. Nf3 *\n\n\n";
-
-pub const OFFICIAL_TOUR: &str = "kcOfTour";
-pub const BROADCAST_CREATOR: &str = "kcCreator";
-pub const BROADCAST_PLAYER: &str = "1503014";
-
-pub(super) fn broadcast_public(
-    request: &Request,
-    out: &mut TcpStream,
-) -> Option<std::io::Result<()>> {
-    let path = request.path();
-    let tour = format!("/broadcast/{BROADCAST_TOUR}");
-    let answer = match (request.method.as_str(), path) {
-        ("GET", "/api/broadcast") => ndjson_lines(
-            out,
-            &[json!({
-                "tour": { "id": OFFICIAL_TOUR, "name": "KChess Official" },
-                "rounds": [{ "id": "kcOffR01", "name": "Round 1", "ongoing": true }],
-            })],
-        ),
-        ("GET", p) if p.starts_with("/api/broadcast/by/") => {
-            let page: u32 = request
-                .query("page")
-                .and_then(|page| page.parse().ok())
-                .unwrap_or(1);
-            let name = p.trim_start_matches("/api/broadcast/by/");
-            reply(
-                out,
-                &json!({
-                    "currentPage": page,
-                    "nbPages": 2,
-                    "currentPageResults": [
-                        { "tour": { "id": format!("kcByPg0{page}"), "name": format!("{name}'s Open {page}") } },
-                    ],
-                }),
-            )
-        }
-        ("GET", p) if p == format!("{tour}/players") => reply(
-            out,
-            &json!([
-                { "name": "Ada", "fideId": 1503014, "fed": "NOR", "rating": 2800, "title": "GM",
-                  "score": 1.5, "played": 2, "rank": 1 },
-                { "name": "Bo", "fed": "SWE", "rating": 2650, "score": 0.5, "played": 2, "rank": 2 },
-            ]),
-        ),
-        ("GET", p) if p == format!("{tour}/players/{BROADCAST_PLAYER}") => reply(
-            out,
-            &json!({
-                "name": "Ada", "fideId": 1503014, "title": "GM", "rating": 2800, "score": 1.5,
-                "played": 2,
-                "games": [
-                    { "round": BROADCAST_ROUNDS[0], "id": "kcBoard1",
-                      "opponent": { "name": "Bo", "rating": 2650 }, "color": "white",
-                      "points": "1" },
-                ],
-            }),
-        ),
-        ("GET", p) if p == format!("{tour}/teams/standings") => reply(
-            out,
-            &json!([
-                { "name": "KChess Club", "mp": 4, "gp": 6.5, "averageRating": 2400,
-                  "matches": [{}, {}] },
-            ]),
-        ),
-        ("GET", p)
-            if p == format!("/api/broadcast/{BROADCAST_TOUR}.pgn")
-                || BROADCAST_ROUNDS
-                    .iter()
-                    .any(|round| p == format!("/api/broadcast/round/{round}.pgn")) =>
-        {
-            pgn(out, BROADCAST_BOARD)
-        }
-        ("GET", p) if p.starts_with("/api/stream/broadcast/tour/") => pgn(
-            out,
-            &BROADCAST_BOARD.replacen(
-                "[Result",
-                &format!(
-                    "[BroadcastURL \"https://lichess.org/broadcast/kchess-open/round-2/{}\"]\n[Result",
-                    BROADCAST_ROUNDS[1]
-                ),
-                1,
-            ),
-        ),
-        _ => return None,
-    };
-    Some(answer)
-}
-
-pub(super) fn broadcast_write(
-    session: &Handle,
-    request: &Request,
-    out: &mut TcpStream,
-) -> Option<std::io::Result<()>> {
-    let path = request.path();
-    let round = |id: &str| {
-        json!({
-            "round": { "id": id, "name": "Round 2", "ongoing": true },
-            "tour": { "id": BROADCAST_TOUR, "name": "KChess Open" },
-            "study": { "writeable": true },
-        })
-    };
-    if request.method == "GET" && path == "/api/broadcast/my-rounds" {
-        session.lock().writes.push(format!("GET {path}"));
-        return Some(ndjson_lines(out, &[round(BROADCAST_ROUNDS[1])]));
-    }
-    let organised = path == "/broadcast/new"
-        || path.starts_with(&format!("/broadcast/{BROADCAST_TOUR}/"))
-        || path.starts_with("/broadcast/round/")
-        || path.starts_with("/api/broadcast/round/");
-    if request.method != "POST" || !organised {
-        return None;
-    }
-    session
-        .lock()
-        .writes
-        .push(format!("POST {path} {}", request.body.trim()));
-    Some(if path == "/broadcast/new" {
-        reply(
-            out,
-            &json!({ "tour": { "id": BROADCAST_TOUR, "name": "KChess Open" }, "rounds": [] }),
-        )
-    } else if path.ends_with("/edit") && !path.contains("/round/") || path.ends_with("/reset") {
-        reply(out, &json!({ "ok": true }))
-    } else if path.ends_with("/push") {
-        reply(
-            out,
-            &json!({ "games": [{ "tags": { "White": "White" }, "moves": 3 }] }),
-        )
-    } else {
-        reply(out, &round(BROADCAST_ROUNDS[1]))
     })
 }

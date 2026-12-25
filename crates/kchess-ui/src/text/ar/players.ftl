@@ -75,7 +75,6 @@ players-online-status = حالة الاتصال
 players-your-record = سجلك
 players-lichess-isnt-sending-this-players-rating = لا يرسل Lichess سجل تصنيف هذا اللاعب الآن
 players-all-players = كل اللاعبين
-players-titled = حاملو الألقاب ({ $titled })
 players-message-3 = مراسلة { $username }
 players-titled-2 = حاملو الألقاب ({ $titled })
 players-write-a-message = اكتب رسالة

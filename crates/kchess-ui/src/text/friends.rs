@@ -13,9 +13,6 @@ labels! {
     ASKING_LICHESS = "friends-asking-lichess";
     PLAYERS_YOUR_CONNECTED_ACCOUNTS_FOLLOW_ON = "friends-players-your-connected-accounts-follow-on";
     LICHESS_USERNAME = "friends-lichess-username";
-    THE_PLAYERS_FOLLOWED_CHANGED = "friends-the-players-followed-changed";
-    THE_PAGE_WAS_SHOWN = "friends-the-page-was-shown";
-    A_FOLLOW_ENDED = "friends-a-follow-ended";
     STOP_FOLLOWING_THIS_PLAYER = "friends-stop-following-this-player";
     REMOVE = "friends-remove";
     CLEAR_THIS_PLAYERS_SYNCED_DATA = "friends-clear-this-players-synced-data";
@@ -60,10 +57,6 @@ messages! {
     fn could_not_read_who_it_follows(account: impl Argument, message: impl Argument) = "friends-could-not-read-who-it-follows";
     fn could_not_reach_lichess(error: impl Argument) = "friends-could-not-reach-lichess";
     fn selected(value: impl Argument) = "friends-selected";
-    fn page_read(entity_id: impl Argument, reads_started: impl Argument) = "friends-page-read";
-    fn asks_for_the_saved_profile_of(value: impl Argument, name: impl Argument) = "friends-asks-for-the-saved-profile-of";
-    fn asks_lichess_for(value: impl Argument, chunk: impl Argument) = "friends-asks-lichess-for";
-    fn ends(value: impl Argument) = "friends-ends";
     fn deletes_s_stored_games_and_cached(name: impl Argument, games: Count, stored: impl Argument) = "friends-deletes-s-stored-games-and-cached";
     fn seen(f64: impl Argument) = "friends-seen";
     fn sync_all_new(value: impl Argument) = "friends-sync-all-new";

@@ -26,11 +26,14 @@ pub(crate) fn test_switches(cx: &App) -> Option<&TestSwitches> {
 }
 
 fn refusal(error: &ConnectError) -> String {
-    let ConnectError::Refused {
-        clients, message, ..
-    } = error
-    else {
-        return in_words(error);
+    let (clients, message) = match error {
+        ConnectError::NotRunning => {
+            return text::said(&kchess_contracts::said::NO_KCHESS_CORE_RUNS_FOR_THIS_PROFILE);
+        }
+        ConnectError::Failed(said) => return text::said(said),
+        ConnectError::Refused {
+            clients, message, ..
+        } => (clients, message),
     };
     let ours = kchess_client::protocol::release();
     let Some(other) = clients.first() else {
@@ -44,16 +47,6 @@ fn refusal(error: &ConnectError) -> String {
         text::app::kchess_is_open_on_this_profile(&other.release, app, &other.release)
     } else {
         text::app::kchess_is_open_on_this_profile_2(&other.release, app, &ours)
-    }
-}
-
-fn in_words(error: &ConnectError) -> String {
-    match error {
-        ConnectError::NotRunning => {
-            text::said(&kchess_contracts::said::NO_KCHESS_CORE_RUNS_FOR_THIS_PROFILE)
-        }
-        ConnectError::Refused { message, .. } => text::said(message),
-        ConnectError::Failed(said) => text::said(said),
     }
 }
 

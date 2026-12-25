@@ -13,15 +13,7 @@ pub fn username(s: &str) -> bool {
 }
 
 pub fn game_id(s: &str) -> bool {
-    ascii_run(s, 8, 12, alnum) || chesscom_game_id(s)
-}
-
-pub(crate) fn chesscom_game_id(s: &str) -> bool {
-    crate::chesscom::is_game_id(s)
-}
-
-pub fn chesscom_username(s: &str) -> bool {
-    crate::chesscom::is_username(s)
+    ascii_run(s, 8, 12, alnum) || crate::chesscom::is_game_id(s)
 }
 
 pub fn game_account(s: &str) -> bool {
@@ -259,8 +251,5 @@ mod tests {
         assert!(game_id("AbCd1234") && game_id("AbCd1234Ef56"));
         assert!(!game_id("AbCd123") && !game_id("AbCd1234Ef567") && !game_id("AbCd-234"));
         assert!(game_id("cc-l12345") && game_id("cc-d1"));
-        assert!(chesscom_game_id("cc-l12345") && !chesscom_game_id("AbCd1234"));
-        assert!(chesscom_username("abc") && chesscom_username("a_b-c"));
-        assert!(!chesscom_username("ab") && !chesscom_username("a b"));
     }
 }

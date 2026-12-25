@@ -37,7 +37,6 @@ computer-no-moves-yet = Nenhum lance ainda
 computer-switch-sides-play-2 = Trocar de lado (jogar de { $other })
 
 computer-variant = Variante
-computer-start = Início { $label }
 computer-paste-a-fen-or-set-up = Cole um FEN ou monte a posição no editor de tabuleiro
 computer-enter-a-number-from-0-to = Digite um número de 0 a 959
 computer-start-from = Começar de
@@ -54,7 +53,6 @@ computer-start-game = Começar partida
 computer-new-game-against-stockfish = Nova partida contra o Stockfish
 
 computer-the-saved-game-could-not-be = Não foi possível ler a partida salva: { $cause }
-computer-the-game-could-not-be-kept = Não foi possível guardar a partida em Suas partidas: { $cause }
 computer-as = { $level } como { $player }
 computer-stockfish-3 = Stockfish ({ $level })
 

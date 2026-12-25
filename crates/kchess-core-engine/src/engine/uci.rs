@@ -483,11 +483,6 @@ impl Inner {
 
     fn close(&self) {
         self.fail(search_cancelled());
-        self.clear_engine_options();
-    }
-
-    fn clear_engine_options(&self) {
-        lock(&self.options).clear();
     }
 
     async fn ensure_options(&self, options: &[(&str, &str)]) -> Result<()> {
@@ -511,10 +506,7 @@ impl Inner {
         for (name, value) in &pending {
             self.write(&format!("setoption name {name} value {value}"))?;
         }
-        if let Err(cause) = self.sync().await {
-            self.clear_engine_options();
-            return Err(cause);
-        }
+        self.sync().await?;
         let mut known = lock(&self.options);
         for (name, value) in pending {
             known.insert(name.to_string(), value.to_string());

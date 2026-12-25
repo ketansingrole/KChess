@@ -105,7 +105,6 @@ analysis-saved-as-the-study = Salvo como o estudo “{ $name }”
 analysis-could-not-save-the-analysis = Não foi possível salvar a análise
 analysis-could-not-open-the-game = Não foi possível abrir a partida: { $cause }
 analysis-could-not-open-the-study = Não foi possível abrir o estudo: { $cause }
-analysis-that-study-could-not-be-read = Não foi possível ler esse estudo
 analysis-the-analysis-board-cannot-open-this = O tabuleiro de análise não consegue abrir esta partida
 analysis-that-game-isnt-in-your-synced = Essa partida não está entre as suas sincronizadas do Chess.com
 analysis-add-player = Adicionar jogador

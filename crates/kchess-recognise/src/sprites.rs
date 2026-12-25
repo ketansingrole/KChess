@@ -445,7 +445,7 @@ struct Outline {
 
 impl Outline {
     fn of(shape: &Silhouette) -> Outline {
-        assert!(shape.size <= 128, "a row of {} pixels", shape.size);
+        assert!(shape.size < 128, "a row of {} pixels", shape.size);
         let rows = shape
             .inside
             .chunks(shape.size.max(1))
@@ -461,11 +461,7 @@ impl Outline {
 
 fn outline_apart(a: &Outline, b: &Outline) -> f32 {
     let size = a.rows.len();
-    let square = if size >= 128 {
-        u128::MAX
-    } else {
-        (1u128 << size) - 1
-    };
+    let square = (1u128 << size) - 1;
     let mut nearest = 1f32;
     for (dx, dy) in SHIFTS {
         let (mut both, mut either) = (0u32, 0u32);

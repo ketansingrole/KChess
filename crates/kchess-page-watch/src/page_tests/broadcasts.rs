@@ -263,7 +263,7 @@ fn a_cover_is_asked_of_the_core_once_and_shown(cx: &mut gpui_kit::TestAppContext
     page.tab(Tab::Broadcasts);
     page.tab(Tab::Tv);
     page.tab(Tab::Broadcasts);
-    assert_eq!(page.in_window(|_, cx| crate::covers_shown(cx)), 1);
+    assert_eq!(page.covers_shown(), 1);
     assert_eq!(
         page.script.calls::<calls::LichessPicture>(),
         [[json!(cover)], [json!(refused)]]
@@ -305,7 +305,7 @@ fn covers_wait_for_the_broadcasts_tab(cx: &mut gpui_kit::TestAppContext) {
     page.own_game(true);
     page.tab(Tab::Broadcasts);
     assert_eq!(page.script.count::<calls::LichessPicture>(), COVERS);
-    assert_eq!(page.in_window(|_, cx| crate::covers_shown(cx)), COVERS);
+    assert_eq!(page.covers_shown(), COVERS);
     assert_eq!(page.script.count::<calls::Broadcasts>(), 1);
 }
 
@@ -318,7 +318,7 @@ fn the_directory_behind_a_linked_broadcast_has_its_covers(cx: &mut gpui_kit::Tes
     assert!(page.read(|page| page.broadcasts.tour.is_some()));
     page.step_back();
     assert!(page.shows(("broadcast-card", 1usize)));
-    assert_eq!(page.in_window(|_, cx| crate::covers_shown(cx)), COVERS);
+    assert_eq!(page.covers_shown(), COVERS);
 }
 
 #[gpui_kit::test]

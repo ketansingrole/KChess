@@ -7,8 +7,8 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-# What the app's end-to-end tests read and write: the board's position, the page read, and books
-# of diagrams written as PDFs (`testing`).
+# What the app's end-to-end tests read and write: the board's position, and books of diagrams
+# written as PDFs (`testing`).
 test-support = ["kchess-ui-board/test-support", "dep:image"]
 
 [dependencies]

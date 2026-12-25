@@ -80,10 +80,7 @@ pub fn clock(
     palette: &Palette,
 ) -> impl IntoElement + use<> {
     let low = low_time(&text);
-    let owner = match side {
-        shakmaty::Color::White => text::SIDE_WHITE,
-        shakmaty::Color::Black => text::SIDE_BLACK,
-    };
+    let owner = text::side_title(side);
     div()
         .id(("clock", usize::from(side == shakmaty::Color::Black)))
         .test_support()

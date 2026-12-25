@@ -26,7 +26,6 @@ local-ready = Bereit
 local-shared-board = Gemeinsames Brett
 local-chess-clock = Schachuhr
 local-either-player-can-say-e-four = Beide Spieler können „E four“ oder „Knight F three“ sagen
-local-to-move = { $white } am Zug
 local-take-back = Zurücknehmen
 local-resume = Fortsetzen
 local-draw = Remis
@@ -59,8 +58,6 @@ local-enter-a-number-from-0-to = Gib eine Zahl von 0 bis 959 ein
 local-clock = Uhr
 local-blacks-minutes-odds = Minuten für Schwarz (Vorgabe)
 local-leave-empty-for-equal-time = Leer lassen für gleiche Zeit
-local-at = { $variant } { $join } bei { $ply }{ $review }
-local-reviewed = , ausgewertet
 local-black-to-move = Schwarz am Zug
 local-moves-count =
     { $count ->

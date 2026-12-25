@@ -2,7 +2,7 @@ use std::net::TcpStream;
 use std::sync::atomic::Ordering;
 
 use kchess_testkit::Request;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::account::account;
 use super::showcase::showcase_games;
@@ -24,24 +24,6 @@ pub(super) fn public_games(
         && request.body.trim() == LINKED_GAME
     {
         return Some(pgn(out, LINKED_PGN));
-    }
-    if (request.method.as_str(), request.path())
-        == ("GET", format!("/api/puzzle/{LINKED_PUZZLE}").as_str())
-    {
-        return Some(reply(
-            out,
-            &json!({
-                "game": { "id": LINKED_GAME },
-                "puzzle": {
-                    "id": LINKED_PUZZLE,
-                    "fen": "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4",
-                    "lastMove": "g8f6",
-                    "solution": ["h5f7"],
-                    "rating": 1100,
-                    "themes": ["mateIn1", "short"],
-                },
-            }),
-        ));
     }
     if (request.method.as_str(), request.path()) == ("GET", "/api/puzzle/next")
         && request
@@ -67,9 +49,6 @@ pub(super) fn public_games(
     None
 }
 
-pub const RACE: &str = "kcRace1";
-pub const REPLAYED: &str = TRAINED_THEME;
-
 pub const RIVAL: &str = "Rival";
 
 pub(super) fn social_public(request: &Request, out: &mut TcpStream) -> Option<std::io::Result<()>> {
@@ -81,18 +60,6 @@ pub(super) fn social_public(request: &Request, out: &mut TcpStream) -> Option<st
         .eq_ignore_ascii_case(&format!("/api/user/{RIVAL}"))
     {
         return Some(reply(out, &account(RIVAL)));
-    }
-    if request.path() == format!("/api/racer/{RACE}") {
-        return Some(reply(
-            out,
-            &json!({ "id": RACE, "owner": "racer1", "startsAt": 1_793_000_000_000i64,
-                     "finishesAt": 1_793_000_090_000i64, "puzzles": [{}, {}, {}],
-                     "players": [
-                         { "name": "Racer1", "id": "racer1", "score": 12 },
-                         { "name": "Anonymous fox", "score": 30 },
-                         { "name": "Tester", "id": "tester", "score": 21 },
-                     ] }),
-        ));
     }
     if request.path() == "/api/player" {
         let user = |name: &str, perf: &str, rating: u32| {
@@ -121,37 +88,11 @@ pub(super) fn social_signed(
         "GET" if path.starts_with("/api/puzzle/dashboard/") => Some(reply(
             out,
             &json!({ "days": 30, "global": { "nb": 12, "firstWins": 7, "performance": 1600 },
-                     "themes": { REPLAYED: { "theme": "Mate in 1", "results": {
+                     "themes": { TRAINED_THEME: { "theme": "Mate in 1", "results": {
                          "nb": 6, "firstWins": 2, "replayWins": 1, "performance": 1400 } } } }),
         )),
-        "GET" if path == format!("/api/puzzle/replay/30/{REPLAYED}") => Some(reply(
-            out,
-            &json!({ "replay": { "days": 30, "theme": REPLAYED, "nb": 1,
-                                 "remaining": [LINKED_PUZZLE] },
-                     "angle": { "key": REPLAYED, "name": "Mate in 1", "desc": "" } }),
-        )),
         "GET" if path == "/api/games/export/bookmarks" => {
-            let kept = bookmarks(session);
-            let games: Vec<Value> = showcase_games(&username)
-                .into_iter()
-                .filter(|game| kept.iter().any(|id| game["id"].as_str() == Some(id)))
-                .collect();
-            Some(ndjson_lines(out, &games))
-        }
-        "POST" if path.starts_with("/bookmark/") => {
-            let id = path.trim_start_matches("/bookmark/").to_string();
-            let on = request.query("v") == Some("true".into());
-            let mut kept = bookmarks(session);
-            kept.retain(|kept| *kept != id);
-            if on {
-                kept.insert(0, id);
-            }
-            let mut session = session.lock();
-            session.bookmarks = Some(kept);
-            session
-                .writes
-                .push(format!("POST {path}?{}", request.query_string()));
-            Some(reply(out, &json!({ "ok": true })))
+            Some(ndjson_lines(out, &showcase_games(&username)[..2]))
         }
         "GET" if path == "/api/games/export/imports" => Some(pgn(
             out,
@@ -180,21 +121,9 @@ pub(super) fn social_signed(
     }
 }
 
-fn bookmarks(session: &Handle) -> Vec<String> {
-    let username = session.lock().username.clone();
-    session.lock().bookmarks.clone().unwrap_or_else(|| {
-        showcase_games(&username)
-            .iter()
-            .take(2)
-            .filter_map(|game| game["id"].as_str().map(str::to_string))
-            .collect()
-    })
-}
-
 pub const LINKED_GAME: &str = "kchessE2";
 
 pub const TRAINED_THEME: &str = "mateIn1";
-pub const LINKED_PUZZLE: &str = "KcPz1";
 const SHOWCASE_PLAYER: &str = "Showcase";
 const LINKED_PGN: &str = "[Event \"Rated rapid game\"]\n[Site \"https://lichess.org/kchessE2\"]\n\
 [White \"alice\"]\n[Black \"Tester\"]\n[Result \"1-0\"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 1-0\n";

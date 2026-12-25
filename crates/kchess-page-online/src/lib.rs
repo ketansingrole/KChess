@@ -295,19 +295,6 @@ impl OnlinePage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        crate::state::handle(cx).update(cx, |online, cx| {
-            online.form.rated = rated;
-            cx.notify();
-        });
-        self.challenge_keeping_rated(username, window, cx);
-    }
-
-    pub(crate) fn challenge_keeping_rated(
-        &mut self,
-        username: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
         let online = crate::state::handle(cx);
         if online.read(cx).busy_with_game() {
             crate::state::notice(cx, text::online::FINISH_OR_CANCEL_YOUR_GAME_BEFORE);
@@ -321,6 +308,7 @@ impl OnlinePage {
                 form.minutes = 10.;
                 form.increment = 0.;
             }
+            form.rated = rated;
             form.correspondence = false;
             form.computer = false;
             form.color = ChallengeColor::Random;

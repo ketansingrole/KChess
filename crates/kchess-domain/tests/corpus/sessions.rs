@@ -8,6 +8,7 @@ use kchess_domain::color;
 use kchess_domain::games::archive::{self, Identity, Snapshot};
 use kchess_domain::games::computer::{self, ComputerGame, Effect};
 use kchess_domain::games::local::{self, LocalClock, LocalGame};
+use kchess_domain::games::session::{ComputerSession, LocalSession};
 use kchess_domain::games::{Board, Clock, Host, Setup};
 use kchess_domain::library::PlayedGame;
 
@@ -151,7 +152,6 @@ struct Done {
     value: Value,
     state: Option<Value>,
     runtime: Option<Value>,
-    written: Vec<&'static str>,
     effects: Vec<Value>,
 }
 
@@ -193,7 +193,6 @@ fn transition(
     if let Some(runtime) = done.runtime {
         out.insert("runtime".into(), runtime);
     }
-    out.insert("written".into(), json!(done.written));
     out.insert("effects".into(), Value::Array(done.effects));
     Ok(json!({ "done": out }))
 }
@@ -215,10 +214,21 @@ fn optional_arg<T: DeserializeOwned>(args: &[Value], i: usize) -> Result<Option<
     }
 }
 
+fn saved_session<T: Default + Serialize + DeserializeOwned>(args: &[Value]) -> Result<T, String> {
+    let mut session = to_value(&T::default());
+    let partial = args.first().and_then(Value::as_object);
+    for (field, value) in partial.into_iter().flatten() {
+        if field != "version" && !value.is_null() {
+            session[field] = value.clone();
+        }
+    }
+    serde_json::from_value(session).map_err(|error| error.to_string())
+}
+
 pub fn call(method: &str, args: &[Value]) -> Option<Out> {
     Some(match method {
-        "computerState" => optional_arg(args, 0)
-            .map(|saved| to_value(&computer::State::from_saved(saved.unwrap_or_default()))),
+        "computerState" => saved_session(args)
+            .map(|saved: ComputerSession| to_value(&computer::State::from(saved))),
         "computerInit" => transition(args, |_, reads| {
             let now = reads.now();
             let host = Host {
@@ -232,8 +242,7 @@ pub fn call(method: &str, args: &[Value]) -> Option<Out> {
             })
         }),
         "computerView" => transition(args, computer_view),
-        "computerAvailability" => computer_change(args, |game, _, reads| {
-            let had_times = game.state().times.is_some();
+        "computerAvailability" => computer_step(args, |game, _, reads| {
             let allowed = reads.allowed();
             let host = Host {
                 now: reads.now(),
@@ -241,14 +250,7 @@ pub fn call(method: &str, args: &[Value]) -> Option<Out> {
                 ready: false,
             };
             let effects = game.availability_changed(&host);
-            let mut written = Vec::new();
-            if !effects.is_empty() && had_times {
-                written.push("times");
-            }
-            if !effects.is_empty() {
-                written.extend(["epoch", "thinking"]);
-            }
-            Ok((Value::Null, effects, written))
+            Ok((Value::Null, effects))
         }),
         "computerExpire" => computer_step(args, |game, inputs, reads| {
             let at = reads.now_or(inputs.get(2).and_then(Value::as_f64));
@@ -276,7 +278,7 @@ pub fn call(method: &str, args: &[Value]) -> Option<Out> {
             let (played, effects) = game.play(&uci, &host);
             Ok((json!(played), effects))
         }),
-        "computerSearchStart" => computer_change(args, |game, _, reads| {
+        "computerSearchStart" => computer_step(args, |game, _, reads| {
             let mut host = unread_host();
             let state = game.state();
             if !game.runtime().disposed
@@ -292,13 +294,7 @@ pub fn call(method: &str, args: &[Value]) -> Option<Out> {
                     }
                 }
             }
-            let request = game.search_start(&host);
-            let written = if request.is_some() {
-                vec!["thinking"]
-            } else {
-                vec![]
-            };
-            Ok((to_value(&request), Vec::new(), written))
+            Ok((to_value(&game.search_start(&host)), Vec::new()))
         }),
         "computerSearchReply" => computer_step(args, |game, inputs, reads| {
             let reply: Reply = arg(inputs, 2, "reply")?;
@@ -316,21 +312,16 @@ pub fn call(method: &str, args: &[Value]) -> Option<Out> {
             let effects = game.reply(reply.epoch, reply.count, &reply.reply, &host);
             Ok((Value::Null, effects))
         }),
-        "computerSearchFailed" => computer_change(args, |game, inputs, _| {
+        "computerSearchFailed" => computer_step(args, |game, inputs, _| {
             let epoch = epoch_arg(inputs)?;
-            Ok((Value::Null, vec![game.failure(epoch)], Vec::new()))
+            Ok((Value::Null, vec![game.failure(epoch)]))
         }),
-        "computerSearchEnd" => computer_change(args, |game, inputs, _| {
+        "computerSearchEnd" => computer_step(args, |game, inputs, _| {
             let epoch = epoch_arg(inputs)?;
-            let written = if epoch == game.state().epoch {
-                vec!["thinking"]
-            } else {
-                vec![]
-            };
             game.search_end(epoch);
-            Ok((Value::Null, Vec::new(), written))
+            Ok((Value::Null, Vec::new()))
         }),
-        "computerStart" => computer_change(args, |game, inputs, reads| {
+        "computerStart" => computer_step(args, |game, inputs, reads| {
             let setup: Setup = arg(inputs, 2, "setup")?;
             let clock: Option<Clock> = optional_arg(inputs, 3)?;
             let mut host = unread_host();
@@ -343,29 +334,20 @@ pub fn call(method: &str, args: &[Value]) -> Option<Out> {
             let effects = game
                 .start(Some(setup), Some(clock), &host)
                 .map_err(|e| e.message())?;
-            let fields = [
-                "setup", "clock", "moves", "ply", "resigned", "flagged", "times",
-            ];
-            let written = after_cancel(&effects, &fields);
-            Ok((Value::Null, effects, written))
+            Ok((Value::Null, effects))
         }),
-        "computerTakeback" => computer_change(args, |game, _, reads| {
+        "computerTakeback" => computer_step(args, |game, _, reads| {
             let mut host = unread_host();
             let state = game.state();
             if !game.runtime().disposed && !state.moves.is_empty() && state.flagged.is_none() {
                 host.now = reads.now();
             }
-            let effects = game.takeback(&host);
-            let written = after_cancel(&effects, &["resigned", "flagged", "moves", "ply"]);
-            Ok((Value::Null, effects, written))
+            Ok((Value::Null, game.takeback(&host)))
         }),
-        "computerResign" => computer_change(args, |game, _, _| {
-            let effects = game.resign();
-            let written = after_cancel(&effects, &["resigned", "ply"]);
-            Ok((Value::Null, effects, written))
-        }),
-        "localState" => optional_arg(args, 0)
-            .map(|saved| to_value(&local::State::from_saved(saved.unwrap_or_default()))),
+        "computerResign" => computer_step(args, |game, _, _| Ok((Value::Null, game.resign()))),
+        "localState" => {
+            saved_session(args).map(|saved: LocalSession| to_value(&local::State::from(saved)))
+        }
         "localInit" => transition(args, |_, reads| {
             let runtime = local::Runtime {
                 turn_started: reads.now(),
@@ -400,7 +382,7 @@ pub fn call(method: &str, args: &[Value]) -> Option<Out> {
             game.takeback(at);
             Ok((Value::Null, false))
         }),
-        "localStart" => local_change(args, Method::Start, |game, inputs, reads| {
+        "localStart" => local_step(args, |game, inputs, reads| {
             let setup: Setup = arg(inputs, 2, "setup")?;
             let clock: Option<LocalClock> = optional_arg(inputs, 3)?;
             let legal = clock
@@ -444,25 +426,18 @@ pub fn call(method: &str, args: &[Value]) -> Option<Out> {
             }
             let (games, source) = reads.archive_reads()?;
             let effects = archive.init(resume, &reads.archive_host(&games, source.as_ref()));
-            let written = if resume { vec![] } else { vec!["identity"] };
             let base = reads.stored.first().cloned().flatten();
-            Ok((effects, written, Spread::over(base, &["finished"])))
+            Ok((effects, Spread::over(base, &["finished"])))
         }),
         "archiveSave" => archive_step(args, |archive, inputs, reads| {
             let finished: bool = arg(inputs, 1, "finished")?;
-            let had_play = archive.had_play;
             reads.save(archive);
             let (games, source) = reads.archive_reads()?;
             let effects = archive.save(finished, &reads.archive_host(&games, source.as_ref()));
             let base = reads.sources.first().cloned();
-            Ok((
-                effects,
-                save_written(had_play, reads, 0),
-                Spread::over(base, FRESH_SAVE_FIELDS),
-            ))
+            Ok((effects, Spread::over(base, FRESH_SAVE_FIELDS)))
         }),
         "archiveReset" => archive_step(args, |archive, _, reads| {
-            let had_play = archive.had_play;
             let previous = reads.stored(&archive.identity.id);
             let latest = reads.source();
             if !previous.is_some_and(|previous| previous.get("moves") == latest.get("moves")) {
@@ -477,18 +452,12 @@ pub fn call(method: &str, args: &[Value]) -> Option<Out> {
             let kept = previous
                 .as_ref()
                 .is_some_and(|previous| previous.get("moves") == latest.get("moves"));
-            let mut written = if kept {
-                Vec::new()
-            } else {
-                save_written(had_play, reads, 1)
-            };
-            written.extend(["hadPlay", "identity"]);
             let spread = if kept {
                 Spread::over(previous, &["result", "finished", "reason"])
             } else {
                 Spread::over(Some(latest), FRESH_SAVE_FIELDS)
             };
-            Ok((effects, written, spread))
+            Ok((effects, spread))
         }),
         _ => return None,
     })
@@ -525,67 +494,20 @@ fn computer_load(inputs: &[Value]) -> Result<ComputerGame, String> {
     Ok(ComputerGame::new(state, runtime)?)
 }
 
-fn written_by(before: &computer::State, effects: &[Effect]) -> Vec<&'static str> {
-    let mut written = Vec::new();
-    let mut i = 0;
-    while i < effects.len() {
-        match (&effects[i], effects.get(i + 1)) {
-            (Effect::StopEngine, Some(Effect::Flagged)) => {
-                written.extend(["times", "flagged", "epoch", "thinking"]);
-                i += 1;
-            }
-            (Effect::StopEngine, _) => written.extend(["epoch", "thinking"]),
-            (Effect::Moved { .. }, _) => {
-                if before.times.is_some() {
-                    written.push("times");
-                }
-                written.extend(["moves", "ply"]);
-            }
-            _ => {}
-        }
-        i += 1;
-    }
-    written
-}
-
-type Stepped = (Value, Vec<Effect>, Vec<&'static str>);
-
 fn computer_step(
     args: &[Value],
     body: impl FnOnce(&mut ComputerGame, &[Value], &mut Reads) -> Result<(Value, Vec<Effect>), String>,
 ) -> Out {
-    computer_change(args, |game, inputs, reads| {
-        let before = game.state().clone();
-        let (value, effects) = body(game, inputs, reads)?;
-        let written = written_by(&before, &effects);
-        Ok((value, effects, written))
-    })
-}
-
-fn computer_change(
-    args: &[Value],
-    body: impl FnOnce(&mut ComputerGame, &[Value], &mut Reads) -> Result<Stepped, String>,
-) -> Out {
     transition(args, |inputs, reads| {
         let mut game = computer_load(inputs)?;
-        let (value, effects, written) = body(&mut game, inputs, reads)?;
+        let (value, effects) = body(&mut game, inputs, reads)?;
         Ok(Done {
             value,
             state: Some(to_value(game.state())),
             runtime: Some(to_value(game.runtime())),
-            written,
             effects: effects.iter().map(to_value).collect(),
         })
     })
-}
-
-fn after_cancel(effects: &[Effect], fields: &[&'static str]) -> Vec<&'static str> {
-    if effects.is_empty() {
-        return Vec::new();
-    }
-    let mut written = vec!["epoch", "thinking"];
-    written.extend_from_slice(fields);
-    written
 }
 
 fn computer_view(inputs: &[Value], reads: &mut Reads) -> Result<Done, String> {
@@ -620,7 +542,8 @@ fn computer_view(inputs: &[Value], reads: &mut Reads) -> Result<Done, String> {
             json!(game.remaining(color, at))
         }
         "snapshot" => {
-            let mut saved = to_value(&game.snapshot(0.0));
+            let mut saved = to_value(&game.session(0.0));
+            saved["clock"] = to_value(&game.state().clock);
             if game.state().times.is_some() {
                 let white = game.remaining(color::Color::White, reads.now());
                 let black = game.remaining(color::Color::Black, reads.now());
@@ -643,64 +566,17 @@ fn local_load(inputs: &[Value]) -> Result<LocalGame, String> {
     Ok(LocalGame::new(state, runtime)?)
 }
 
-fn local_written(
-    method: Method,
-    before: &local::State,
-    after: &local::State,
-    flagged: bool,
-) -> Vec<&'static str> {
-    if flagged {
-        return vec!["times", "result"];
-    }
-    match method {
-        Method::Start => vec!["setup", "clock", "moves", "result", "paused", "times"],
-        _ if after.moves.len() > before.moves.len() => {
-            let mut written = if before.times.is_some() {
-                vec!["times"]
-            } else {
-                vec![]
-            };
-            written.extend(["paused", "moves"]);
-            written
-        }
-        _ if after.moves.len() < before.moves.len() => vec!["moves", "result"],
-        _ if before.paused != after.paused => {
-            let mut written = if before.paused { vec![] } else { vec!["times"] };
-            written.push("paused");
-            written
-        }
-        _ if before.result.is_none() && after.result.is_some() => vec!["result"],
-        _ => Vec::new(),
-    }
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum Method {
-    Start,
-    Other,
-}
-
 fn local_step(
     args: &[Value],
     body: impl FnOnce(&mut LocalGame, &[Value], &mut Reads) -> Result<(Value, bool), String>,
 ) -> Out {
-    local_change(args, Method::Other, body)
-}
-
-fn local_change(
-    args: &[Value],
-    method: Method,
-    body: impl FnOnce(&mut LocalGame, &[Value], &mut Reads) -> Result<(Value, bool), String>,
-) -> Out {
     transition(args, |inputs, reads| {
         let mut game = local_load(inputs)?;
-        let before = game.state().clone();
         let (value, flagged) = body(&mut game, inputs, reads)?;
         Ok(Done {
             value,
             state: Some(to_value(game.state())),
             runtime: Some(to_value(game.runtime())),
-            written: local_written(method, &before, game.state(), flagged),
             effects: if flagged {
                 vec![json!({ "type": "flagged" })]
             } else {
@@ -732,7 +608,8 @@ fn local_view(inputs: &[Value], reads: &mut Reads) -> Result<Done, String> {
             json!(game.remaining(color, at))
         }
         "snapshot" => {
-            let mut saved = to_value(&game.snapshot(0.0));
+            let mut saved = to_value(&game.session(0.0));
+            saved["clock"] = to_value(&game.state().clock);
             if game.state().times.is_some() {
                 let white = game.remaining(color::Color::White, reads.now());
                 let black = game.remaining(color::Color::Black, reads.now());
@@ -747,21 +624,6 @@ fn local_view(inputs: &[Value], reads: &mut Reads) -> Result<Done, String> {
         value,
         ..Done::default()
     })
-}
-
-fn save_written(had_play: bool, reads: &Reads, stored_read_index: usize) -> Vec<&'static str> {
-    let has_play = reads.has_play.first().copied().unwrap_or(false);
-    if has_play
-        && !had_play
-        && reads
-            .stored
-            .get(stored_read_index)
-            .is_some_and(Option::is_none)
-    {
-        vec!["identity", "hadPlay"]
-    } else {
-        vec!["hadPlay"]
-    }
 }
 
 const FRESH_SAVE_FIELDS: &[&str] = &["id", "startedAt", "reason", "updatedAt", "finished"];
@@ -797,11 +659,11 @@ fn archive_step(
         &mut archive::State,
         &[Value],
         &mut Reads,
-    ) -> Result<(Vec<archive::Effect>, Vec<&'static str>, Spread), String>,
+    ) -> Result<(Vec<archive::Effect>, Spread), String>,
 ) -> Out {
     transition(args, |inputs, reads| {
         let mut state: archive::State = arg(inputs, 0, "state")?;
-        let (effects, written, spread) = body(&mut state, inputs, reads)?;
+        let (effects, spread) = body(&mut state, inputs, reads)?;
         let effects = effects
             .into_iter()
             .map(|effect| match effect {
@@ -813,7 +675,6 @@ fn archive_step(
             .collect();
         Ok(Done {
             state: Some(to_value(&state)),
-            written,
             effects,
             ..Done::default()
         })
