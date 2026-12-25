@@ -279,7 +279,11 @@ mod tests {
     fn game_state_moves_are_checked_as_uci_or_drops() {
         let state =
             |moves: &str| json!({ "type": "gameState", "moves": moves, "status": "started" });
-        assert!(validate(&state("e2e4 e7e5 e7e8q P@e4")).unwrap().is_some());
+        assert!(
+            validate(&state("e2e4 e7e5 e7e8q a7a8k P@e4"))
+                .unwrap()
+                .is_some()
+        );
         assert!(validate(&state("")).unwrap().is_some());
         assert_eq!(validate(&state("e2e4 garbage")).unwrap_err(), INVALID_MOVES);
         assert_eq!(validate(&state("   ")).unwrap_err(), INVALID_MOVES);

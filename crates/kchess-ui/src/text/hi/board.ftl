@@ -35,6 +35,7 @@ board-queen = वज़ीर
 board-knight = घोड़ा
 board-rook = हाथी
 board-bishop = ऊँट
+board-king = बादशाह
 board-white = सफ़ेद{" "}
 board-black = काला{" "}
 board-legal-move = , वैध चाल

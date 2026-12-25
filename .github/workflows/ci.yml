@@ -444,7 +444,7 @@ jobs:
       - if: steps.tests.outputs.run == 'true'
         run: >-
           cargo test -p kchess-gpui --locked --bin KChess --
-          --ignored --exact e2e::screens::lessons e2e::screens::settings_reveal
+          --ignored --exact e2e::screens::training::lessons e2e::screens::settings::settings_reveal
         env:
           KCHESS_SCREENSHOTS: ${{ runner.temp }}/screenshots
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

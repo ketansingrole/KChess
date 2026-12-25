@@ -91,6 +91,10 @@ impl ChessBoard {
         }
     }
 
+    pub(in crate::board) fn promotions(&self) -> &'static [(Role, kchess_ui::text::Message)] {
+        keyboard::promotions(self.state.premove_rules)
+    }
+
     pub(in crate::board) fn promote(&mut self, role: Role, cx: &mut Context<Self>) {
         let Some((from, to)) = self.promotion.take() else {
             return;

@@ -551,7 +551,7 @@ fn changed_files(repo: &Path, base: &str, uncommitted: bool) -> Result<Vec<Strin
         format!("{base}..HEAD")
     };
     let git = |args: &[&str]| crate::util::git(repo, args, &[0]);
-    let mut files: Vec<String> = git(&["diff", "--name-only", &range])?
+    let mut files: Vec<String> = git(&["diff", "--name-only", "--no-renames", &range])?
         .lines()
         .map(str::to_string)
         .collect();
@@ -1439,6 +1439,11 @@ mod tests {
         assert_eq!(build(&base), "false");
         write("crates/domain/src/lib.rs", "fn rules() -> u8 { 1 }\n");
         commit("Rules beside it");
+        assert_eq!(build(&base), "true");
+        let base = git(&["rev-parse", "HEAD"]).trim().to_string();
+        std::fs::create_dir_all(repo.path().join("docs")).unwrap();
+        git(&["mv", "crates/domain/tests/games.pgn", "docs/games.pgn"]);
+        commit("A fixture leaves its crate");
         assert_eq!(build(&base), "true");
     }
 
