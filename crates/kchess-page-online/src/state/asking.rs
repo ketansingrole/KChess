@@ -122,7 +122,7 @@ impl OnlineState {
             let answer = answer.await;
             this.update(cx, |this, cx| match answer {
                 Ok(Reply::Chat(lines)) if id == this.id() => {
-                    this.chat.read(&heard, &lines);
+                    this.chat.read(&heard, &lines, now());
                     cx.notify();
                 }
                 Ok(_) => {}
