@@ -261,6 +261,7 @@ impl WatchPage {
         cx: &mut Context<Self>,
     ) {
         if self.tab != Tab::Broadcasts {
+            self.stop_following(cx);
             self.tab = Tab::Broadcasts;
             crate::prefs::set(cx, ViewPreference::WatchTab(Some(Tab::Broadcasts)));
             self.engine_changed(cx);

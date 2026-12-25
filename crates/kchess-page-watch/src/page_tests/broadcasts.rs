@@ -611,6 +611,24 @@ fn a_broadcast_link_opens_its_round_and_board(cx: &mut gpui_kit::TestAppContext)
 }
 
 #[gpui_kit::test]
+fn a_broadcast_link_stops_the_followed_players_games(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open_with(cx, &["dave"], |script| {
+        script
+            .fail::<calls::Presence>("not asked about")
+            .answer::<calls::WatchPlayersGames>(7)
+            .on::<calls::BroadcastTour>(|call| Ok(from(tour(call.id.as_str(), false))))
+            .answer::<calls::WatchBroadcast>(ROUND);
+    });
+    page.show();
+    page.tab(Tab::Friends);
+    let stopped = page.script.count::<calls::StopGames>();
+    page.on_page(|page, window, cx| {
+        page.open_broadcast(crate::game::BroadcastLink::Tour(TOUR.into()), window, cx)
+    });
+    assert_eq!(page.script.count::<calls::StopGames>(), stopped + 1);
+}
+
+#[gpui_kit::test]
 fn the_round_is_followed_again_after_a_reconnection(cx: &mut gpui_kit::TestAppContext) {
     let mut page = broadcasts(cx);
     open_tour(&mut page);
