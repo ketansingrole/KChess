@@ -5,6 +5,7 @@ use kchess_contracts::core_api::GamesApi;
 use kchess_contracts::types::{
     AppData, CachedProfile, ConnectedLichess, FollowingReport, GameLibraryOverview, GamePage,
     GamePageQuery, InsightsQuery, InsightsReport, LichessGame, LichessUser, RatingSeries,
+    SpeedRecord,
 };
 
 use crate::core::Core;
@@ -93,6 +94,12 @@ impl GamesApi for Core {
             .cache()
             .remember_insights(stamp, key, pinned.as_ref(), now, until, &report);
         Ok(report)
+    }
+
+    async fn games_by_speed(&self, account: GameAccount) -> Result<Vec<SpeedRecord>> {
+        self.database
+            .read_async(move |ctx| insights::games_by_speed(ctx.db, account.as_str()))
+            .await
     }
 
     async fn game_rating_history(&self, account: GameAccount) -> Result<Vec<RatingSeries>> {

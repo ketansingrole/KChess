@@ -32,6 +32,7 @@ board-queen = Queen
 board-knight = Knight
 board-rook = Rook
 board-bishop = Bishop
+board-king = King
 board-white = white{" "}
 board-black = black{" "}
 board-legal-move = , legal move

@@ -52,7 +52,7 @@ the old one's status `Superseded by NNNN`.
 | [0039](0039-kchess-page-friends-latest-answer-only.md) | Following shows only the latest presence poll's and record read's answers |
 | [0040](0040-kchess-page-friends-latest-profile-read.md) | A later profile read replaces the one under way |
 | [0041](0041-kchess-page-friends-order-kept.md) | Following keeps its list's order while you use it |
-| [0042](0042-kchess-page-friends-presence-poll.md) | Following polls presence every 20 seconds while it exists |
+| [0042](0042-kchess-page-friends-presence-poll.md) | Following polls presence every 20 seconds while it is shown |
 | [0043](0043-kchess-page-friends-profiles-reread.md) | Following reads every profile afresh every five minutes, to tell whose games are new |
 | [0044](0044-kchess-page-friends-search-lists-recent.md) | Following's search lists recent players, not the ones followed |
 | [0045](0045-kchess-page-friends-text-button-target.md) | A text button is at least a 24 px target |

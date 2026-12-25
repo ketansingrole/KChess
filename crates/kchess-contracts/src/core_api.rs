@@ -136,6 +136,9 @@ with_puzzles_api! { core_api! {
         GameLibraryOverview = "gameLibraryOverview" fn game_library_overview(
         ) -> crate::types::GameLibraryOverview;
         Insights = "insights" fn insights(query: InsightsQuery) -> InsightsReport;
+        GamesBySpeed = "gamesBySpeed" fn games_by_speed(
+            account: GameAccount
+        ) -> Vec<crate::types::SpeedRecord>;
         GameRatingHistory = "gameRatingHistory" fn game_rating_history(
             account: GameAccount
         ) -> Vec<RatingSeries>;

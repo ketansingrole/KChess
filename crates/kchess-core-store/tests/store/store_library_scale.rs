@@ -127,6 +127,14 @@ fn reads() -> Vec<(&'static str, Read)> {
             }),
         ),
         (
+            "gamesBySpeed",
+            Box::new(|store: &Store| {
+                store
+                    .read(|c| insights::games_by_speed(c.db, "Alice"))
+                    .expect("gamesBySpeed")
+            }),
+        ),
+        (
             "insights",
             Box::new(|store: &Store| {
                 let query = insights_query(&json!({ "account": "Alice" }));

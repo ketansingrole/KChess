@@ -448,6 +448,7 @@ fn promotion_letter(role: &str) -> Option<&'static str> {
         "rook" => "r",
         "bishop" => "b",
         "knight" => "n",
+        "king" => "k",
         _ => return None,
     })
 }
@@ -565,7 +566,7 @@ pub fn spoken_move(text: &str, pos: &VariantPosition) -> SpokenMove {
 
     let mut promotion: Option<&'static str> = None;
     if let Some(last) = words.last().and_then(|w| role_word(w))
-        && matches!(last, "queen" | "rook" | "bishop" | "knight")
+        && matches!(last, "queen" | "rook" | "bishop" | "knight" | "king")
     {
         promotion = Some(last);
         words.pop();
@@ -713,5 +714,18 @@ mod tests {
             assert_eq!(ucis(phrase, PROMOTION), ["e7e8q"], "{phrase}");
         }
         assert_eq!(ucis("e eight knight", PROMOTION), ["e7e8n"]);
+        assert!(matches!(
+            say("e eight king", PROMOTION),
+            super::SpokenMove::Invalid
+        ));
+        let antichess = crate::rules::setup_position(
+            shakmaty::variant::Variant::Antichess,
+            crate::rules::parse_fen("8/P7/8/8/8/8/8/K6k w - - 0 1").unwrap(),
+        )
+        .unwrap();
+        assert!(matches!(
+            super::spoken_move("a eight king", &antichess),
+            super::SpokenMove::Move { choices } if choices.len() == 1 && choices[0].uci == "a7a8k"
+        ));
     }
 }

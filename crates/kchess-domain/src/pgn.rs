@@ -437,18 +437,30 @@ pub(crate) fn study_content(pgn: &str) -> String {
         .join("\n\n")
 }
 
-pub fn parse_pgn(pgn: &str) -> Vec<Game> {
-    let mut parser = Parser::new();
+fn pgn_lines(pgn: &str) -> impl Iterator<Item = &str> {
     let mut lines = pgn.split('\n').peekable();
-    while let Some(line) = lines.next() {
-        let line = match lines.peek() {
+    std::iter::from_fn(move || {
+        let line = lines.next()?;
+        Some(match lines.peek() {
             Some(_) => line.strip_suffix('\r').unwrap_or(line),
             None => line,
-        };
+        })
+    })
+}
+
+pub fn parse_pgn(pgn: &str) -> Vec<Game> {
+    let mut parser = Parser::new();
+    for line in pgn_lines(pgn) {
         parser.handle_line(line);
     }
     parser.emit();
     parser.games
+}
+
+pub fn first_game_before_its_moves(pgn: &str) -> Option<Game> {
+    let mut parser = Parser::new();
+    let _moves = pgn_lines(pgn).find_map(|line| parser.read_headers(line));
+    parser.found.then_some(parser.game)
 }
 
 pub(crate) const MAX_GAME_BYTES: usize = 4 * 1024 * 1024;
@@ -898,6 +910,58 @@ mod tests {
         assert_eq!(e4.nags.as_deref(), Some(&[1][..]));
         assert_eq!(e4.comments.as_deref(), Some(&["best".to_string()][..]));
         assert_eq!(game.nodes[children[1]].san.as_str(), "d4");
+    }
+
+    #[test]
+    fn a_game_before_its_moves_has_the_headers_parse_pgn_gives_the_first_game() {
+        let fen = "[FEN \"8/8/8/4k3/8/4K3/4P3/8 w - - 0 1\"]";
+        let cases = [
+            String::new(),
+            "\u{FEFF}".to_string(),
+            " \n\n% only an escape\n".to_string(),
+            "1. e4 e5 *".to_string(),
+            format!("{fen}\n\n1. Kd3 *"),
+            format!("{fen}\r\n\r\n1. Kd3 *\r\n"),
+            format!("{fen}\r"),
+            format!("\u{FEFF}\n% escape\n\n{fen}\n% escape\n\n\n1. Kd3 *"),
+            format!("\u{FEFF}{fen}\n[Variant \"Crazyhouse\"]\n\n1. Kd3 *"),
+            format!("{fen} [Variant \"Atomic\"] 1. Kd3 *\n[Variant \"Horde\"]"),
+            format!("  {fen}  \n   \n\t1. Kd3 *"),
+            format!("{fen}\n[FEN \"\"]\n\n*"),
+            "[FEN \"\"]\n[Variant \"Chess960\"]\n\n{ [FEN \"x\"] } 1. e4".to_string(),
+            format!("{{ a comment\n\n{fen}\n}} 1. e4 *"),
+            format!("; a comment\n{fen}\n\n1. e4 *"),
+            format!("[Event \"a\"]\n\n{{ note }}\n\n{fen}\n\n1. Kd3 *"),
+            format!("[Event \"a\"]\n\n{fen}\n\n1. Kd3 *"),
+            format!("[Event \"unclosed]\n{fen}\n\n1. e4 *"),
+            format!("[Event unquoted]\n{fen}\n\n1. e4 *"),
+            format!("[White \"a \\\"b\\\" \\\\ ] c\"]\n{fen}\n\n1. Kd3 *"),
+            format!("{fen}\n\n1. e4 ((( }} {{ never closed"),
+            format!("{fen}\n\nnot chess at all"),
+            format!("[Variant \"Antichess\"]\n\n1. e3 *\n\n{fen}\n\n1. Kd3 *"),
+            format!("{fen}\n\n{fen}\n[Variant \"Horde\"]"),
+        ];
+        for pgn in &cases {
+            let parsed = parse_pgn(pgn).into_iter().next();
+            let read = first_game_before_its_moves(pgn);
+            assert_eq!(
+                read.as_ref().map(|game| &game.headers),
+                parsed.as_ref().map(|game| &game.headers),
+                "{pgn:?}"
+            );
+            assert!(
+                read.is_none_or(|game| game.nodes.len() == 1 && game.comments.is_none()),
+                "{pgn:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_game_before_its_moves_keeps_the_result_its_header_gives() {
+        let pgn = "[Result \"*\"]\n\n1. e4 1-0";
+        let read = first_game_before_its_moves(pgn).expect("a game");
+        assert_eq!(read.header("Result"), Some("*"));
+        assert_eq!(parse_pgn(pgn)[0].header("Result"), Some("1-0"));
     }
 
     #[test]

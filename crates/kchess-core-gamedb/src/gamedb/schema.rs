@@ -236,6 +236,16 @@ pub(crate) fn done(db: &Connection, step: &str) -> Result<bool> {
     .map(|built| built.flatten().unwrap_or(false))
 }
 
+pub(crate) fn replay_indexed(db: &Connection) -> Result<bool> {
+    db.query_row(
+        "SELECT EXISTS (SELECT 1 FROM sqlite_master
+         WHERE type = 'index' AND name = 'games_replay')",
+        [],
+        |row| row.get(0),
+    )
+    .sql()
+}
+
 pub(crate) fn finish(db: &Connection) -> Result<()> {
     db.execute_batch(INDEXES).sql()?;
     db.execute_batch("ANALYZE; PRAGMA journal_mode = WAL;")

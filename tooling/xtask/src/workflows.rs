@@ -74,6 +74,34 @@ fn workflow_files() -> Vec<std::path::PathBuf> {
     files
 }
 
+#[test]
+fn every_app_test_a_workflow_names_exists() {
+    let source = crate::util::root().join("apps/gpui/src");
+    let mut named = 0;
+    for file in workflow_files() {
+        let text = std::fs::read_to_string(&file).unwrap();
+        for path in text
+            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == ':'))
+            .filter(|word| word.starts_with("e2e::"))
+        {
+            let (module, test) = path.rsplit_once("::").unwrap();
+            let module = source.join(module.replace("::", "/"));
+            let defined = [module.with_extension("rs"), module.join("mod.rs")]
+                .iter()
+                .filter_map(|file| std::fs::read_to_string(file).ok())
+                .any(|code| code.contains(&format!("fn {test}(")));
+            assert!(
+                defined,
+                "{} names the test {path}, which is not there, so its step runs nothing: \
+                 name the test where it is now.",
+                file.display()
+            );
+            named += 1;
+        }
+    }
+    assert!(named > 0, "no workflow names an app test");
+}
+
 #[cfg(unix)]
 #[test]
 fn every_workflow_step_parses_in_bash() {

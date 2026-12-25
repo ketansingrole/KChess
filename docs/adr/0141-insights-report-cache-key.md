@@ -21,6 +21,10 @@ let go as soon as it is counted.
 The report's stamp and all its rows are read in one database call, so a game or review written
 while the report is computed makes the kept report stale.
 
+A replay plays the moves the game's row holds; its PGN is read only for the start, and only as far
+as the moves (`first_game_before_its_moves`), because reading the movetext of every game took more
+than half of the replay.
+
 ## Consequences
 A change to what a report depends on must enter `report_key`, or a stale report is shown. A
 change to replaying, time use or tactics must keep the computing free of the database connection,
@@ -39,6 +43,7 @@ database, which meanwhile serves every other call. That work runs on the core's 
 ## Where
 - `crates/kchess-core-store/src/store/insights.rs`: `report_key`, `counted`, `replay_rows`, `replay`
 - `crates/kchess-core-store/src/store/insights/trends.rs`: `trend_rows`, `TrendRows::reports`
+- `crates/kchess-domain/src/pgn.rs`: `first_game_before_its_moves`
 - `crates/kchess-core/src/facade/games.rs`: `insights`, `Insights`, `InsightsRead` (a report kept from
   before, or read with its games still to analyse and replay)
 - `crates/kchess-core-store/src/store/mod.rs`: `KeptInsights`, `StoreCache::remember_insights`

@@ -215,7 +215,7 @@ impl ChessBoard {
         let side = self.square_size();
         let unit = side / 64.;
         let pointed = chess::promotion_disc(unit, true);
-        let marked = self.promotion_choice % keyboard::PROMOTION.len();
+        let marked = self.promotion_choice % self.promotions().len();
         let dim = kchess_ui::theme::tint(cx.theme().background, kchess_ui::theme::Tint::Heavy);
         Some(
             div()
@@ -246,7 +246,7 @@ impl ChessBoard {
                         .aria_label(text::board::CHOOSE_PROMOTION_PIECE)
                         .absolute()
                         .inset_0()
-                        .children(keyboard::PROMOTION.into_iter().enumerate().map(
+                        .children(self.promotions().iter().copied().enumerate().map(
                             |(index, (role, label))| {
                                 let row = if from_top { index } else { 7 - index };
                                 let lit = focused && index == marked;
@@ -851,9 +851,10 @@ fn rounded<E: Styled>(element: E, corners: &Corners<Pixels>) -> E {
         .rounded_bl(corners.bottom_left)
 }
 
-const PROMOTION_GROUPS: [&str; 4] = [
+const PROMOTION_GROUPS: [&str; 5] = [
     "promotion-Queen",
     "promotion-Knight",
     "promotion-Rook",
     "promotion-Bishop",
+    "promotion-King",
 ];

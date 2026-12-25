@@ -184,6 +184,7 @@ pub fn legal_moves(pos: &VariantPosition) -> Vec<LegalMove> {
                     Some(Role::Rook),
                     Some(Role::Bishop),
                     Some(Role::Knight),
+                    Some(Role::King),
                 ]
             } else {
                 &[None]
@@ -615,6 +616,19 @@ mod tests {
         assert_eq!(sans.len(), 3 + 62, "{sans:?}");
         assert_eq!(sans.last().map(String::as_str), Some("N@h8"));
         assert!(sans[..3].iter().all(|san| san.starts_with('K')));
+    }
+
+    #[test]
+    fn a_pawn_becomes_a_king_only_in_antichess() {
+        let promotions = |variant| {
+            let setup = rules::parse_fen("8/P7/8/8/8/8/8/K6k w - - 0 1").unwrap();
+            legal_sans(&rules::setup_position(variant, setup).unwrap())
+                .into_iter()
+                .filter(|san| san.starts_with("a8=K"))
+                .count()
+        };
+        assert_eq!(promotions(shakmaty::variant::Variant::Antichess), 1);
+        assert_eq!(promotions(shakmaty::variant::Variant::Chess), 0);
     }
 
     #[test]

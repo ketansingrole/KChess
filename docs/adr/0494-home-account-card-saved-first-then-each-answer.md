@@ -19,8 +19,9 @@ of saved games means nothing while the read is still out.
   time of it, and never discards the other's answer.
 - A Chess.com player's card is the same card built from the games synced here
   (`local_profile`): each speed's latest rating from `gameRatingHistory`, and its games from
-  the `insights` report's `bySpeed`. Its chart hint (`CHESSCOM_HINT`) says the chart is built
-  from synced games; a Lichess account without rating history gets `LICHESS_HINT`.
+  `gamesBySpeed`, which counts the games the `insights` report's `bySpeed` does without building
+  the rest of that report. When that count fails, the ratings and games still show. Its chart
+  hint (`CHESSCOM_HINT`) says the chart is built from synced games; a Lichess account without rating history gets `LICHESS_HINT`.
 - The games, wins, losses and draws are Lichess's lifetime counts when the profile has them,
   else the synced games' record by account (`LichessActivity::counts`).
 - "No synced games yet" shows only once the saved games are known to be none, not while they
@@ -37,6 +38,8 @@ of saved games means nothing while the read is still out.
 The card can show an old profile until Lichess answers, and keeps it when Lichess fails. A
 change that merges the two Lichess reads must keep a failure of one from erasing the other. A
 change to what Chess.com offers (a profile KChess could read) would replace `local_profile`.
+Home does not build the Insights page's default report, so the first opening of that page does.
 
 ## Where
 - `crates/kchess-page-home/src/lichess.rs`: `LichessActivity::load`, `LichessActivity::show_lichess`, `LichessActivity::show_local`, `LichessActivity::counts`, `LichessActivity::shows_empty`, `LichessActivity::perf_card`, `local_profile`, `shown_perfs`, `PERFS`, `Source`
+- `crates/kchess-core-store/src/store/insights.rs`: `games_by_speed`

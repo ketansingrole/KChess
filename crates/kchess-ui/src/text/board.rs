@@ -27,6 +27,7 @@ labels! {
     KNIGHT = "board-knight";
     ROOK = "board-rook";
     BISHOP = "board-bishop";
+    KING = "board-king";
     WHITE = "board-white";
     BLACK = "board-black";
     LEGAL_MOVE = "board-legal-move";

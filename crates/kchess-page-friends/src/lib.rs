@@ -97,6 +97,7 @@ pub struct FriendsPage {
     profiles_asked: Option<std::time::Instant>,
     status: HashMap<String, UserPresence>,
     presence_polls: Epoch,
+    presence_awaited: usize,
     order: Option<Vec<String>>,
     loading: bool,
     profiles_work: Option<Task<()>>,
@@ -110,7 +111,7 @@ pub struct FriendsPage {
     timeline_shown: usize,
     focus: FocusHandle,
     rows: ListState,
-    _poll: Task<()>,
+    _poll: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -172,10 +173,6 @@ impl FriendsPage {
                 cx.notify();
             }),
         ];
-        let poll = timer::every(PRESENCE_EVERY, cx, |this, cx| {
-            this.refresh_status(cx);
-            true
-        });
         FriendsPage {
             input,
             names: Default::default(),
@@ -185,6 +182,7 @@ impl FriendsPage {
             profiles_everyone: false,
             status: HashMap::new(),
             presence_polls: Epoch::default(),
+            presence_awaited: 0,
             order: None,
             loading: false,
             versus: BTreeMap::new(),
@@ -196,7 +194,7 @@ impl FriendsPage {
             timeline_shown: TIMELINE_FIRST,
             focus: cx.focus_handle(),
             rows: widgets::long_list_state(),
-            _poll: poll,
+            _poll: None,
             _subscriptions: subscriptions,
         }
     }
@@ -225,14 +223,20 @@ impl FriendsPage {
 
     pub(crate) fn shown(&mut self, cx: &mut Context<Self>) {
         self.order = None;
-        if !self.status.is_empty() {
-            self.sort(cx);
-        }
         accounts::handle(cx).update(cx, |accounts, cx| accounts.refresh(cx));
         self.load_profiles(text::friends::THE_PAGE_WAS_SHOWN.as_str(), cx);
         self.refresh_status(cx);
         self.load_versus(cx);
         self.load_timeline(cx);
+        self._poll = Some(timer::every(PRESENCE_EVERY, cx, |this, cx| {
+            this.refresh_status(cx);
+            true
+        }));
+    }
+
+    pub(crate) fn hidden(&mut self) {
+        self._poll = None;
+        self.presence_polls.invalidate();
     }
 
     fn load_timeline(&mut self, cx: &mut Context<Self>) {
@@ -372,6 +376,7 @@ impl FriendsPage {
             .collect();
         let core = cx.global::<AppCore>().clone();
         let turn = self.presence_polls.start();
+        self.presence_awaited = names.chunks(PRESENCE_CHUNK).len();
         for chunk in names.chunks(PRESENCE_CHUNK) {
             let presence = core.request(calls::build(|| {
                 Ok(calls::Presence {
@@ -394,7 +399,8 @@ impl FriendsPage {
         for (name, presence) in users {
             self.status.insert(key(&name), presence);
         }
-        if self.order.is_none() {
+        self.presence_awaited = self.presence_awaited.saturating_sub(1);
+        if self.order.is_none() && self.presence_awaited == 0 {
             self.sort(cx);
         }
     }
@@ -579,6 +585,10 @@ impl PageView for FriendsPage {
         if !again {
             this.update(cx, |friends, cx| friends.shown(cx));
         }
+    }
+
+    fn hidden(this: &Entity<Self>, _window: &mut Window, cx: &mut App) {
+        this.update(cx, |friends, _| friends.hidden());
     }
 
     fn actions(&self, cx: &App) -> Vec<Action> {

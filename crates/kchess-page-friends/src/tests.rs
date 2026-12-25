@@ -11,9 +11,9 @@ use kchess_contracts::types::{
 };
 use kchess_ui_app::scripted::Script;
 use kchess_ui_board::testing::{PageWindow, Started};
-use kchess_ui_nav::page::PageView as _;
+use kchess_ui_nav::page::PageView;
 
-use super::{Action, FriendsPage};
+use super::{Action, FriendsPage, PRESENCE_EVERY};
 
 const ACCOUNT: &str = "alice";
 const DANA: &str = "dana";
@@ -374,4 +374,89 @@ fn import_adds_the_players_ticked(cx: &mut gpui_kit::TestAppContext) {
     assert_eq!(added[0][0], serde_json::json!(["fay"]));
     assert_eq!(friends.script.count::<calls::SyncGames>(), 0);
     assert_eq!(friends.names(2)[1], "@fay");
+}
+
+fn leave(friends: &mut Friends) {
+    let page = friends.page.clone();
+    friends.in_window(move |window, cx| <FriendsPage as PageView>::hidden(&page, window, cx));
+}
+
+fn plays(friends: &Friends, player: &'static str) {
+    friends
+        .script
+        .on::<calls::Presence>(move |call| Ok(report(call.usernames.as_slice(), &[], &[player])));
+}
+
+#[gpui_kit::test]
+fn a_hidden_page_asks_nobody_who_is_online(cx: &mut gpui_kit::TestAppContext) {
+    let names: Vec<String> = (0..60).map(|n| format!("player{n:03}")).collect();
+    let players: Vec<&str> = names.iter().map(String::as_str).collect();
+    let mut friends = open(cx, &players);
+    let opened = friends.script.count::<calls::Presence>();
+    friends.wait(PRESENCE_EVERY);
+    let shown = friends.script.count::<calls::Presence>();
+    assert_eq!(shown, opened + 2, "a shown page polls, 50 players a call");
+    leave(&mut friends);
+    for _ in 0..30 {
+        friends.wait(PRESENCE_EVERY);
+    }
+    assert_eq!(friends.script.count::<calls::Presence>(), shown);
+    friends.show();
+    assert_eq!(
+        friends.script.count::<calls::Presence>(),
+        shown + 2,
+        "asked at once on return"
+    );
+    friends.wait(PRESENCE_EVERY);
+    assert_eq!(friends.script.count::<calls::Presence>(), shown + 4);
+}
+
+#[gpui_kit::test]
+fn the_list_keeps_its_order_as_players_come_online(cx: &mut gpui_kit::TestAppContext) {
+    let mut friends = open(cx, &[ERIN, DANA]);
+    assert_eq!(friends.names(2), ["@dana", "@erin"]);
+    plays(&friends, ERIN);
+    friends.wait(PRESENCE_EVERY);
+    assert!(friends.read(|page| page.online(ERIN) && !page.online(DANA)));
+    assert_eq!(friends.names(2), ["@dana", "@erin"]);
+}
+
+#[gpui_kit::test]
+fn returning_orders_the_list_by_who_is_online_now(cx: &mut gpui_kit::TestAppContext) {
+    let mut friends = open(cx, &[ERIN, DANA]);
+    assert_eq!(friends.names(2), ["@dana", "@erin"]);
+    leave(&mut friends);
+    plays(&friends, ERIN);
+    friends.show();
+    assert_eq!(friends.names(2), ["@erin", "@dana"]);
+}
+
+#[gpui_kit::test]
+fn a_return_offline_keeps_the_last_known_order(cx: &mut gpui_kit::TestAppContext) {
+    let mut friends = open(cx, &[ERIN, DANA]);
+    leave(&mut friends);
+    friends
+        .script
+        .fail::<calls::Presence>("Lichess is not answering");
+    friends.show();
+    assert_eq!(friends.names(2), ["@dana", "@erin"]);
+    plays(&friends, ERIN);
+    friends.wait(PRESENCE_EVERY);
+    assert_eq!(friends.names(2), ["@erin", "@dana"], "the first answer");
+}
+
+#[gpui_kit::test]
+fn the_order_waits_for_every_part_of_a_long_list(cx: &mut gpui_kit::TestAppContext) {
+    let names: Vec<String> = (0..60).map(|n| format!("player{n:03}")).collect();
+    let players: Vec<&str> = names.iter().map(String::as_str).collect();
+    let mut friends = open(cx, &players);
+    leave(&mut friends);
+    plays(&friends, "player059");
+    let hold = friends.script.hold::<calls::Presence>();
+    friends.show();
+    hold.release_one(0);
+    friends.settle();
+    hold.release();
+    friends.settle();
+    assert_eq!(friends.names(1), ["@player059"]);
 }

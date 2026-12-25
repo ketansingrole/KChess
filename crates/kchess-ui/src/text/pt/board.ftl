@@ -29,6 +29,7 @@ board-queen = Dama
 board-knight = Cavalo
 board-rook = Torre
 board-bishop = Bispo
+board-king = Rei
 board-white = brancas:{" "}
 board-black = pretas:{" "}
 board-legal-move = , lance legal
