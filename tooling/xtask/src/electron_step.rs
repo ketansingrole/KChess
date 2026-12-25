@@ -219,14 +219,13 @@ mod tests {
                 )
             })
             .collect();
-        let digest = sha2::Sha256::digest(pins.join("\n").as_bytes());
-        let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
         assert_eq!(
             STEP.tag, "v2026.11.4",
             "the Electron step is frozen: never change STEP"
         );
         assert_eq!(
-            hex, "b693b6f10b7b8fc0537ca67b15b3cd0da8a1454393bf6820c8752566b76662b1",
+            kchess_delta::digest(pins.join("\n").as_bytes()),
+            "b693b6f10b7b8fc0537ca67b15b3cd0da8a1454393bf6820c8752566b76662b1",
             "the Electron step is frozen: never change STEP's files"
         );
     }
