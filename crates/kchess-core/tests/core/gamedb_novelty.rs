@@ -167,3 +167,40 @@ async fn an_unfinished_game_is_not_taken_off_the_moves_others_played() {
     assert_eq!(opened, none);
     core.close().await;
 }
+
+#[tokio::test]
+async fn a_novelty_its_own_game_played_twice_is_still_new() {
+    let (profile, files) = (
+        tempfile::tempdir().expect("profile"),
+        tempfile::tempdir().expect("files"),
+    );
+    let core =
+        Core::open(Config::new(profile.path().to_path_buf()), support::host()).expect("opens");
+    core.call("resumeOnline", vec![])
+        .await
+        .expect("no game is live");
+    import(
+        &core,
+        files.path(),
+        "Club",
+        &[
+            game("Ana", "Ben", "1. e4 e5 2. Nf3 Nc6 3. Bb5"),
+            game(
+                "Eve",
+                "Finn",
+                "1. e4 e5 2. Nf3 Nc6 3. Nc3 Nf6 4. Nb1 Ng8 5. Nc3 d6",
+            ),
+        ]
+        .concat(),
+    )
+    .await;
+    let found = novelty(
+        &core,
+        "e2e4 e7e5 g1f3 b8c6 b1c3 g8f6 c3b1 f6g8 b1c3 d7d6",
+        vec![json!("Eve"), json!("Finn")],
+    )
+    .await;
+    let bishop = json!([{ "san": "Bb5", "uci": "f1b5", "games": 1 }]);
+    assert_eq!(found, json!({ "ply": 4, "games": 1, "played": bishop }));
+    core.close().await;
+}
