@@ -273,6 +273,37 @@ mod scripted {
     }
 
     #[gpui_kit::test]
+    fn a_game_sounds_its_end_once_also_while_disconnected(cx: &mut gpui_kit::TestAppContext) {
+        use crate::sound::{Played, Sound};
+        for lost in [false, true] {
+            let (mut app, script, online) = open(cx);
+            start_game(&mut app, &script, "e2e4 e7e5");
+            if lost {
+                share(&mut app, &script, |game| game.unconfirmed(GAME, 0.));
+                assert_eq!(
+                    read(&mut app, &online, |online| online.phase()),
+                    Phase::Disconnected
+                );
+            }
+            app.with_window(|_, cx| cx.set_global(Played::default()));
+            for wtime in [1000, 900] {
+                stream(
+                    &mut app,
+                    &script,
+                    json!({ "type": "gameState", "id": GAME, "moves": "e2e4 e7e5",
+                        "wtime": wtime, "btime": 300_000, "status": "resign",
+                        "winner": "white" }),
+                );
+            }
+            assert_eq!(
+                app.with_window(|_, cx| cx.global::<Played>().0.clone()),
+                [Sound::Victory],
+                "lost: {lost}"
+            );
+        }
+    }
+
+    #[gpui_kit::test]
     fn no_move_is_sent_without_a_game_or_while_looking_back(cx: &mut gpui_kit::TestAppContext) {
         let (mut app, script, online) = open(cx);
         act(&mut app, &online, |online, cx| {

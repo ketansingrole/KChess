@@ -199,6 +199,7 @@ pub enum Effect {
     },
     ResetView,
     Started,
+    Ended,
     ConnectionChanged,
     ClockPause,
     ClockSet {

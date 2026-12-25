@@ -201,6 +201,94 @@ fn a_game_that_ends_after_a_move_was_lost_reads_its_chat_again() {
     assert!(effects.contains(&Effect::LoadChat { id: GAME.into() }));
 }
 
+fn over(moves: &str) -> ServerEvent {
+    event(state(
+        moves,
+        json!({ "status": "resign", "winner": "white" }),
+    ))
+}
+
+fn endings(effects: &[Effect]) -> (usize, usize) {
+    let count = |wanted: fn(&Effect) -> bool| effects.iter().filter(|e| wanted(e)).count();
+    (
+        count(|effect| *effect == Effect::Ended),
+        count(
+            |effect| matches!(effect, Effect::Notify { title, .. } if *title == said::YOU_WON_NOTICE),
+        ),
+    )
+}
+
+#[test]
+fn a_game_that_ends_while_its_window_is_disconnected_is_announced_once() {
+    type Lose = fn(&mut Shared) -> Option<(u64, GameFacts)>;
+    let losses: [Lose; 2] = [
+        |shared| shared.unconfirmed(GAME, 0.0),
+        |shared| shared.report(&report("disconnected", GAME), 0.0),
+    ];
+    for lose in losses {
+        let mut shared = playing("e2e4 e7e5");
+        let mut window = Watched::starting();
+        window.answered();
+        window.told(shared.at(0.0).1);
+        window.told(lose(&mut shared).unwrap().1);
+        assert_eq!(window.facts().phase, GamePhase::Disconnected);
+        let ended = window.told(shared.event(&over("e2e4 e7e5"), 0.0).unwrap().1);
+        assert_eq!(endings(&ended), (1, 1), "{ended:?}");
+        window.told(shared.report(&report("disconnected", GAME), 0.0).unwrap().1);
+        assert_eq!(window.facts().phase, GamePhase::Disconnected);
+        let again = window.told(shared.event(&over("e2e4 e7e5"), 0.0).unwrap().1);
+        assert_eq!(window.facts().phase, GamePhase::Finished);
+        assert_eq!(endings(&again), (0, 0), "{again:?}");
+    }
+}
+
+#[test]
+fn a_game_that_ends_while_the_core_restarts_is_announced_with_its_result() {
+    let finish = event(json!({ "type": "gameFinish", "game": {
+        "gameId": GAME, "color": "white", "winner": "white", "status": { "name": "resign" } } }));
+    for told in [finish, over("e2e4 e7e5")] {
+        let mut window = Watched::starting();
+        window.answered();
+        window.told(playing("e2e4 e7e5").at(0.0).1);
+        window.cut_off();
+        let mut restarted = Shared::new();
+        let game = Resumed {
+            id: GAME.into(),
+            account: "Alice".into(),
+        };
+        window.told(restarted.found(&game, 0.0).unwrap().1);
+        let ended = window.told(restarted.event(&told, 0.0).unwrap().1);
+        assert_eq!(endings(&ended), (1, 1), "{told:?}: {ended:?}");
+        assert!(window.facts().result.is_some());
+    }
+}
+
+#[test]
+fn a_game_already_over_when_it_is_opened_is_not_announced() {
+    let mut full = json!({ "type": "gameFull", "id": GAME, "speed": "blitz",
+        "white": { "id": "alice" }, "black": { "id": "bob", "name": "Bob" } });
+    full["state"] = state(
+        "e2e4 e7e5",
+        json!({ "status": "resign", "winner": "white" }),
+    );
+    let finish = json!({ "type": "gameFinish", "game": {
+        "gameId": GAME, "winner": "white", "status": { "name": "resign" } } });
+    for told in [event(full), event(finish)] {
+        let mut shared = Shared::new();
+        let mut window = Watched::starting();
+        window.answered();
+        window.told(shared.at(0.0).1);
+        let game = Resumed {
+            id: GAME.into(),
+            account: "Alice".into(),
+        };
+        window.told(shared.opening(&game, 0.0).unwrap().1);
+        let opened = window.told(shared.event(&told, 0.0).unwrap().1);
+        assert_eq!(window.facts().phase, GamePhase::Finished);
+        assert_eq!(endings(&opened), (0, 0), "{opened:?}");
+    }
+}
+
 #[test]
 fn the_clocks_start_once_both_sides_have_moved() {
     for (moves, ticking) in [

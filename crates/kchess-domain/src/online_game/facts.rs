@@ -139,6 +139,8 @@ impl GameFacts {
             failure: self.failure,
             lost: self.lost,
             account: self.account,
+            result: self.result.or(known.result),
+            ended_by: self.ended_by.or_else(|| known.ended_by.clone()),
             ..known.clone()
         }
     }
@@ -167,6 +169,10 @@ impl GameFacts {
                 id: self.id.clone(),
             });
         }
+        let announced = ended && before.result.is_none() && self.shown == self.id;
+        if announced {
+            effects.push(Effect::Ended);
+        }
         if same {
             self.played_since(before, &mut effects);
         }
@@ -181,11 +187,7 @@ impl GameFacts {
                 None => Effect::ClockPause,
             });
         }
-        if same
-            && before.phase == GamePhase::Playing
-            && self.phase == GamePhase::Finished
-            && let Some(reason) = &self.ended_by
-        {
+        if announced && let Some(reason) = &self.ended_by {
             let winner = self.result.and_then(GameResult::winner);
             let (title, body) = ending(winner, reason, self.color, &self.opponent);
             effects.push(Effect::Notify {

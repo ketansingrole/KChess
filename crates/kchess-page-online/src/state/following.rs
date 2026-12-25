@@ -102,12 +102,6 @@ impl OnlineState {
             self.latency.clear();
             self.move_ack = None;
         }
-        if before == Phase::Playing && self.phase == Phase::Finished {
-            match self.game().result.and_then(GameResult::outcome) {
-                Some(outcome) => crate::sound::end_sound(outcome, Some(self.color()), cx),
-                None => crate::sound::play(crate::sound::Sound::GenericNotify, cx),
-            }
-        }
     }
 
     fn run(&mut self, effect: &Effect, cx: &mut Context<Self>) {
@@ -132,6 +126,10 @@ impl OnlineState {
                 self.chat.clear();
             }
             Effect::Started => open_the_page(cx),
+            Effect::Ended => match self.game().result.and_then(GameResult::outcome) {
+                Some(outcome) => crate::sound::end_sound(outcome, Some(self.color()), cx),
+                None => crate::sound::play(crate::sound::Sound::GenericNotify, cx),
+            },
             Effect::ConnectionChanged => self.presence_epoch.invalidate(),
             Effect::ClockPause => {
                 self.clock.pause(now());
