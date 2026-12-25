@@ -133,7 +133,11 @@ puzzles-most-played = Meistgespielt
 puzzles-puzzle-rating-history-from-to = Aufgabenwertungsverlauf von { $round } bis { $round2 }
 puzzles-this-week = Diese Woche
 puzzles-this-month = Dieser Monat
-puzzles-runs = { $runs } Durchläufe
+puzzles-runs =
+    { $count ->
+        [one] { $count } Durchlauf
+       *[other] { $count } Durchläufe
+    }
 puzzles-your-results-on-lichess = Deine Ergebnisse auf Lichess
 puzzles-storm-high-scores = Storm-Bestenliste
 puzzles-storm-best = Storm-Bestwert

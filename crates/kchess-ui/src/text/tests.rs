@@ -397,3 +397,11 @@ fn one_move_of_an_endgame_is_not_said_as_moves() {
     );
     use_language_on_this_thread(None);
 }
+
+#[test]
+fn one_puzzle_run_is_not_said_as_runs() {
+    use_language_on_this_thread(Some(Language::English));
+    assert_eq!(puzzles::runs(Count(1)), "1 run");
+    assert_eq!(puzzles::runs(Count(4512)), "4,512 runs");
+    use_language_on_this_thread(None);
+}

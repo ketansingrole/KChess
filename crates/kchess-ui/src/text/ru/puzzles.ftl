@@ -153,7 +153,13 @@ puzzles-most-played = Самые частые
 puzzles-puzzle-rating-history-from-to = История рейтинга задач с { $round } по { $round2 }
 puzzles-this-week = Эта неделя
 puzzles-this-month = Этот месяц
-puzzles-runs = Серий: { $runs }
+puzzles-runs =
+    { $count ->
+        [one] { $count } серия
+        [few] { $count } серии
+        [many] { $count } серий
+       *[other] { $count } серии
+    }
 puzzles-your-results-on-lichess = Ваши результаты на Lichess
 puzzles-storm-high-scores = Рекорды Storm
 puzzles-storm-best = Рекорд Storm

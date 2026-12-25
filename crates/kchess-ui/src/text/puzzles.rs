@@ -209,7 +209,7 @@ messages! {
     fn not_saved(error: impl Argument) = "puzzles-not-saved";
     fn start(title: impl Argument) = "puzzles-start";
     fn puzzle_rating_history_from_to(round: impl Argument, round2: impl Argument) = "puzzles-puzzle-rating-history-from-to";
-    fn runs(runs: impl Argument) = "puzzles-runs";
+    fn runs(count: Count) = "puzzles-runs";
     fn where_you_are_strongest_and_weakest(days: impl Argument) = "puzzles-where-you-are-strongest-and-weakest";
     fn recently(prog: impl Argument, abs: impl Argument) = "puzzles-recently";
     fn last_days(days: impl Argument) = "puzzles-last-days";

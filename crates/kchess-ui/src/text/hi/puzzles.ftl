@@ -153,7 +153,11 @@ puzzles-most-played = सबसे ज़्यादा खेली
 puzzles-puzzle-rating-history-from-to = पहेली रेटिंग इतिहास { $round } से { $round2 }
 puzzles-this-week = इस हफ़्ते
 puzzles-this-month = इस महीने
-puzzles-runs = { $runs } रन
+puzzles-runs =
+    { $count ->
+        [one] { $count } रन
+       *[other] { $count } रन
+    }
 puzzles-your-results-on-lichess = Lichess पर आपके परिणाम
 puzzles-storm-high-scores = Storm के ऊँचे स्कोर
 puzzles-storm-best = Storm सर्वश्रेष्ठ

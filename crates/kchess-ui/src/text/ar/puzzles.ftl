@@ -133,7 +133,13 @@ puzzles-most-played = الأكثر لعباً
 puzzles-puzzle-rating-history-from-to = سجل تصنيف الألغاز من { $round } إلى { $round2 }
 puzzles-this-week = هذا الأسبوع
 puzzles-this-month = هذا الشهر
-puzzles-runs = { $runs } جولة
+puzzles-runs =
+    { $count ->
+        [one] جولة واحدة
+        [two] جولتان
+        [few] { $count } جولات
+       *[other] { $count } جولة
+    }
 puzzles-your-results-on-lichess = نتائجك على Lichess
 puzzles-storm-high-scores = أعلى نقاط Storm
 puzzles-storm-best = أفضل Storm

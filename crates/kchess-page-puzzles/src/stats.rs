@@ -391,7 +391,7 @@ pub(crate) fn storm_card(storm: &StormDashboard, profile: &LichessUser, palette:
         tile(
             text,
             perf.and_then(|perf| perf.score),
-            Some(text::puzzles::runs(widgets::format_count(runs)).into_any_element()),
+            Some(text::puzzles::runs(text::Count::of(runs)).into_any_element()),
         )
     };
     let days = &storm.days[..storm.days.len().min(8)];

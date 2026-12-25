@@ -139,7 +139,11 @@ puzzles-most-played = Mais jogados
 puzzles-puzzle-rating-history-from-to = Histórico de rating de problemas de { $round } a { $round2 }
 puzzles-this-week = Esta semana
 puzzles-this-month = Este mês
-puzzles-runs = { $runs } sequências
+puzzles-runs =
+    { $count ->
+        [one] { $count } sequência
+       *[other] { $count } sequências
+    }
 puzzles-your-results-on-lichess = Seus resultados no Lichess
 puzzles-storm-high-scores = Recordes do Storm
 puzzles-storm-best = Recorde Storm
