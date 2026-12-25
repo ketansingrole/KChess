@@ -53,6 +53,7 @@ labels! {
     EXPECTED_CONFIRM_OR_CANCEL = "computer-expected-confirm-or-cancel";
     SAY_CONFIRM_OR_CANCEL = "computer-say-confirm-or-cancel";
     TOOK_BACK_YOUR_LAST_MOVE = "computer-took-back-your-last-move";
+    NOTHING_TO_TAKE_BACK = "computer-nothing-to-take-back";
     START_A_NEW_GAME_SAY_CONFIRM = "computer-start-a-new-game-say-confirm";
     RESIGN_THIS_GAME_SAY_CONFIRM_OR = "computer-resign-this-game-say-confirm-or";
     SWITCH_SIDES_AND_RESTART_SAY_CONFIRM = "computer-switch-sides-and-restart-say-confirm";

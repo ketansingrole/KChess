@@ -80,6 +80,7 @@ computer-cancelled = Отменено
 computer-expected-confirm-or-cancel = ожидалось confirm или cancel
 computer-say-confirm-or-cancel = Скажите “confirm” или “cancel”
 computer-took-back-your-last-move = Ваш последний ход взят назад
+computer-nothing-to-take-back = Нечего брать назад
 computer-start-a-new-game-say-confirm = Начать новую партию? Скажите “confirm” или “cancel”.
 computer-resign-this-game-say-confirm-or = Сдать партию? Скажите “confirm” или “cancel”.
 computer-switch-sides-and-restart-say-confirm = Поменять цвет и начать заново? Скажите “confirm” или “cancel”.

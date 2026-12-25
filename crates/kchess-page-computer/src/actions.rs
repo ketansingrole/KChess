@@ -167,13 +167,16 @@ impl ComputerPage {
         self.after_change(cx);
     }
 
-    pub(crate) fn ask(&mut self, question: Question, window: &mut Window, cx: &mut Context<Self>) {
-        let needed = match question {
+    pub(crate) fn asks_first(&self, question: Question) -> bool {
+        match question {
             Question::NewGame | Question::Options => self.in_progress(),
             Question::Resign => true,
             Question::SwitchSides => !self.moves().is_empty(),
-        };
-        if !needed {
+        }
+    }
+
+    pub(crate) fn ask(&mut self, question: Question, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.asks_first(question) {
             return self.answer(question, window, cx);
         }
         self.ask_now(question, window, cx);

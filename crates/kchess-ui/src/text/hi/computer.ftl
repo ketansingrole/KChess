@@ -82,6 +82,7 @@ computer-cancelled = रद्द
 computer-expected-confirm-or-cancel = confirm या cancel की अपेक्षा थी
 computer-say-confirm-or-cancel = “confirm” या “cancel” कहें
 computer-took-back-your-last-move = आपकी पिछली चाल वापस ली
+computer-nothing-to-take-back = वापस लेने को कुछ नहीं
 computer-start-a-new-game-say-confirm = नया गेम शुरू करें? “confirm” या “cancel” कहें।
 computer-resign-this-game-say-confirm-or = इस गेम में हार मानें? “confirm” या “cancel” कहें।
 computer-switch-sides-and-restart-say-confirm = पक्ष बदलकर दोबारा शुरू करें? “confirm” या “cancel” कहें।

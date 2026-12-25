@@ -79,6 +79,7 @@ computer-cancelled = Cancelled
 computer-expected-confirm-or-cancel = expected confirm or cancel
 computer-say-confirm-or-cancel = Say “confirm” or “cancel”
 computer-took-back-your-last-move = Took back your last move
+computer-nothing-to-take-back = Nothing to take back
 computer-start-a-new-game-say-confirm = Start a new game? Say “confirm” or “cancel”.
 computer-resign-this-game-say-confirm-or = Resign this game? Say “confirm” or “cancel”.
 computer-switch-sides-and-restart-say-confirm = Switch sides and restart? Say “confirm” or “cancel”.

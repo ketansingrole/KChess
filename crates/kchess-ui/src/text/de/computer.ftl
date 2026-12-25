@@ -65,6 +65,7 @@ computer-cancelled = Abgebrochen
 computer-expected-confirm-or-cancel = erwartet bestätigen oder abbrechen
 computer-say-confirm-or-cancel = Sag „bestätigen“ oder „abbrechen“
 computer-took-back-your-last-move = Deinen letzten Zug zurückgenommen
+computer-nothing-to-take-back = Nichts zurückzunehmen
 computer-start-a-new-game-say-confirm = Neue Partie beginnen? Sag „bestätigen“ oder „abbrechen“.
 computer-resign-this-game-say-confirm-or = Diese Partie aufgeben? Sag „bestätigen“ oder „abbrechen“.
 computer-switch-sides-and-restart-say-confirm = Seiten wechseln und neu starten? Sag „bestätigen“ oder „abbrechen“.

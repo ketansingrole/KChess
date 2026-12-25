@@ -82,6 +82,7 @@ computer-cancelled = Annulé
 computer-expected-confirm-or-cancel = confirm ou cancel attendu
 computer-say-confirm-or-cancel = Dites « confirm » ou « cancel »
 computer-took-back-your-last-move = Votre dernier coup a été repris
+computer-nothing-to-take-back = Rien à reprendre
 computer-start-a-new-game-say-confirm = Nouvelle partie ? Dites « confirm » ou « cancel ».
 computer-resign-this-game-say-confirm-or = Abandonner ? Dites « confirm » ou « cancel ».
 computer-switch-sides-and-restart-say-confirm = Changer de camp et recommencer ? Dites « confirm » ou « cancel ».

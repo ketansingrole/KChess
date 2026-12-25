@@ -80,6 +80,7 @@ computer-cancelled = Cancelado
 computer-expected-confirm-or-cancel = se esperaba confirm o cancel
 computer-say-confirm-or-cancel = Di “confirm” o “cancel”
 computer-took-back-your-last-move = Se deshizo tu última jugada
+computer-nothing-to-take-back = Nada que deshacer
 computer-start-a-new-game-say-confirm = ¿Partida nueva? Di “confirm” o “cancel”.
 computer-resign-this-game-say-confirm-or = ¿Abandonar la partida? Di “confirm” o “cancel”.
 computer-switch-sides-and-restart-say-confirm = ¿Cambiar de bando y reiniciar? Di “confirm” o “cancel”.

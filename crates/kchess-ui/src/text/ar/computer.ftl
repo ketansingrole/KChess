@@ -65,6 +65,7 @@ computer-cancelled = أُلغي
 computer-expected-confirm-or-cancel = متوقَّع تأكيد أو إلغاء
 computer-say-confirm-or-cancel = قل «تأكيد» أو «إلغاء»
 computer-took-back-your-last-move = تراجعتَ عن نقلتك الأخيرة
+computer-nothing-to-take-back = لا شيء للتراجع عنه
 computer-start-a-new-game-say-confirm = بدء مباراة جديدة؟ قل «تأكيد» أو «إلغاء».
 computer-resign-this-game-say-confirm-or = الاستسلام في هذه المباراة؟ قل «تأكيد» أو «إلغاء».
 computer-switch-sides-and-restart-say-confirm = تبديل الجهة وإعادة البدء؟ قل «تأكيد» أو «إلغاء».
