@@ -27,7 +27,7 @@ use kchess_ui_audio::voice;
 use kchess_ui_audio::voice::control::Control;
 use kchess_ui_board::analysis;
 use kchess_ui_board::board::{BoardEvent, BoardState, ChessBoard, Circle, EditTool};
-use kchess_ui_board::game::{STANDARD_FEN, position_problem, setup_from_fen};
+use kchess_ui_board::game::{position_problem, setup_from_fen};
 use kchess_ui_nav::link::{Link, follow};
 use kchess_ui_nav::page::{ActionInfo, ActionRole, Page, PageAction, PageView};
 use kchess_ui_nav::play_layout::PlayLayout;
@@ -447,16 +447,8 @@ impl EditorPage {
     }
 
     fn redraw(&mut self, cx: &mut Context<Self>) {
-        let mut state = BoardState::of(
-            &kchess_domain::rules::setup_start(
-                kchess_domain::variant::Variant::Standard,
-                STANDARD_FEN,
-            )
-            .unwrap_or_default(),
-            self.orientation,
-            None,
-            None,
-        );
+        let mut state = BoardState::start();
+        state.orientation = self.orientation;
         state.fen = self.setup.fen();
         state.edit = Some(self.tool);
         state.circles = self.marked.iter().copied().map(Circle::yellow).collect();

@@ -574,15 +574,9 @@ impl HistoryPage {
     }
 
     pub(crate) fn show_game(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let game = cx
-            .global::<PlayedHandle>()
-            .0
-            .read(cx)
-            .games()
-            .iter()
-            .find(|game| game.id == id)
-            .cloned();
-        let Some(game) = game else { return };
+        let Some(game) = played_game(id, cx) else {
+            return;
+        };
         self.source = if game.source == HistoryKind::Computer {
             Source::Computer
         } else {

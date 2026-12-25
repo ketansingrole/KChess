@@ -332,13 +332,8 @@ impl KnightPaths {
             cx,
         );
         let fen = kchess_domain::training::board_vision::knight_fen(&self.knight);
-        let position = kchess_domain::rules::setup_start(
-            kchess_domain::variant::Variant::Standard,
-            crate::game::STANDARD_FEN,
-        )
-        .unwrap_or_default();
         let movable = running && self.knight != self.goal;
-        let mut state = BoardState::of(&position, Color::White, None, None);
+        let mut state = BoardState::start();
         state.fen = fen;
         if movable && let Ok(from) = self.knight.parse::<Square>() {
             state.movable = Some(Color::White);
