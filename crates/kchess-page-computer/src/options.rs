@@ -43,6 +43,13 @@ fn fairy_variants() -> impl Iterator<Item = Variant> {
         .filter(|variant| !variant.standard_rules())
 }
 
+pub(crate) fn variant_placeholder(variant: Option<Variant>) -> String {
+    variant.map_or_else(
+        || text::computer::VARIANT_START.into(),
+        new_game::start_label,
+    )
+}
+
 pub(crate) struct Chosen {
     pub setup: Setup,
     pub clock: Option<Clock>,
@@ -109,10 +116,8 @@ impl GameOptions {
         });
         let default_fen = variant.default_fen();
         let variant_fen = cx.new(|cx| {
-            let label = fairy_variants()
-                .nth(variant_row)
-                .map_or(text::computer::VARIANT.as_str(), Variant::label);
-            let mut input = InputState::new(window, cx).placeholder(text::computer::start(label));
+            let mut input = InputState::new(window, cx)
+                .placeholder(variant_placeholder(fairy_variants().nth(variant_row)));
             if start == Start::Variant && default_fen != fen {
                 input.set_value(fen.clone(), window, cx);
             }
@@ -456,10 +461,7 @@ fn subscribe(
             variant_select,
             window,
             |this, _, _: &SelectEvent<Vec<SharedString>>, window, cx| {
-                let label = this.chosen_variant(cx).map_or(
-                    text::computer::VARIANT_START.to_string(),
-                    new_game::start_label,
-                );
+                let label = variant_placeholder(this.chosen_variant(cx));
                 let old_variant_position = match (this.chosen_variant(cx), this.variant_fen(cx)) {
                     (Some(variant), Some(fen)) => {
                         kchess_domain::rules::setup_start(variant, &fen).is_none()
