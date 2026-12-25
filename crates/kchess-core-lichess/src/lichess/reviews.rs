@@ -11,7 +11,6 @@ use kchess_contracts::types::{
 };
 use kchess_domain::{js, records, replay, review as domain_review};
 
-const INITIAL_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 pub(crate) const MAX_REVIEW_IDS: usize = 300;
 
 #[derive(Default, Deserialize)]
@@ -95,7 +94,7 @@ pub fn review_from_lichess(raw: &Value) -> Option<StoredReview> {
     }
     let positions = replay::replay_positions(&fen, &moves);
     let mut evals: Vec<Option<ReviewEval>> = vec![None; moves.len() + 1];
-    if fen == INITIAL_FEN {
+    if fen == kchess_domain::rules::INITIAL_FEN {
         evals[0] = Some(ReviewEval {
             cp: Some(15.0),
             ..ReviewEval::default()

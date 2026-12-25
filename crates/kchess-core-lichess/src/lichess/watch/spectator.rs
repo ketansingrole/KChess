@@ -24,8 +24,6 @@ use kchess_contracts::types::{Named, UsageKind, WatchPhase, WatchSource};
 use kchess_domain::color::Color;
 use records::{Control, Featured, FeedMove, GameRecord, TvRecord};
 
-const STANDARD_START: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-
 const FEED_PANICKED: kchess_contracts::said::Said =
     kchess_contracts::said::THE_FEED_STOPPED_AFTER_AN_INTERNAL_ERROR;
 
@@ -803,7 +801,7 @@ impl Inner {
                         let Some(fen) = fen
                             .or_else(|| reached.map(|frame| frame.fen.clone()))
                             .or_else(|| display_fen(record.initial_fen.0.as_deref()?))
-                            .or_else(|| display_fen(STANDARD_START))
+                            .or_else(|| display_fen(kchess_domain::rules::INITIAL_FEN))
                         else {
                             return Ok(());
                         };

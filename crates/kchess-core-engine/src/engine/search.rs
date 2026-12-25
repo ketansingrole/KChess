@@ -28,7 +28,6 @@ use kchess_domain::training::uci_info::parse_info;
 
 pub const SUPERSEDED: kchess_contracts::said::Said =
     kchess_contracts::said::ENGINE_SEARCH_SUPERSEDED;
-const INITIAL_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const WARM_IDLE: Duration = Duration::from_secs(120);
 
 #[doc(hidden)]
@@ -290,7 +289,10 @@ fn prepare(
     strength: Strength,
 ) -> Result<Request> {
     let chess960 = options.chess960 == Some(true);
-    let start = options.fen.as_deref().unwrap_or(INITIAL_FEN);
+    let start = options
+        .fen
+        .as_deref()
+        .unwrap_or(kchess_domain::rules::INITIAL_FEN);
     let invalid =
         || CoreError::new(kchess_contracts::said::INVALID_COMPUTER_POSITION_OR_MOVE_HISTORY);
     let fairy = options
