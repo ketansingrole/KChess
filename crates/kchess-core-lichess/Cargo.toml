@@ -32,13 +32,8 @@ kchess-hack = { version = "0.1", path = "../kchess-hack" }
 [features]
 # Set by `cargo xtask package` through `kchess-core/packaged`: the development overrides are ignored.
 packaged = ["kchess-core-base/packaged", "kchess-core-store/packaged", "kchess-host/packaged"]
-# The hooks its tests and the core's drive it by (`lists_challenges`, the alert watches'
-# `look_now`); shipped builds leave them out.
-test-support = []
 
 [dev-dependencies]
-# Its own test hooks (`test-support`), for its integration tests.
-kchess-core-lichess = { workspace = true, features = ["test-support"] }
 # The test host (`kchess_core_base::test_host`), which shipped builds leave out.
 kchess-core-base = { workspace = true, features = ["test-support"] }
 # A clock the tests stop and move on (`#[tokio::test(start_paused = true)]`, `lichess/policy.rs`).

@@ -16,9 +16,7 @@ use crate::ai::{
 };
 use crate::core::Core;
 use crate::host::Level;
-use crate::lichess::oauth::{
-    Redirect, connection_page, look, new_pkce, new_state, wait_for_redirect,
-};
+use crate::lichess::oauth::{Redirect, connection_page, new_pkce, new_state, wait_for_redirect};
 use crate::time::now_ms;
 use kchess_contracts::error::{CoreError, Result};
 use kchess_delta::hex;
@@ -233,9 +231,8 @@ impl Core {
             nonce: &nonce,
             challenge: &pkce.challenge,
         })?;
-        let look = look();
         let page = |authorized: bool, accept_language: &str| {
-            connection_page(authorized, &look, "ChatGPT", accept_language)
+            connection_page(authorized, "ChatGPT", accept_language)
         };
         let opening = async {
             self.capabilities.open_external(&url).await?;

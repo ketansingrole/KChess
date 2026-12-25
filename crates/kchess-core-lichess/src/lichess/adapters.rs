@@ -7,7 +7,7 @@ use serde_json::Value;
 use super::accounts::{AccountRow, CachedValue, LichessStore};
 use super::client::TokenSource;
 use super::decode::{Loose, object};
-use super::lookups::{ExplorerLogin, LookupCache};
+use super::lookups::LookupCache;
 use crate::capabilities::Capabilities;
 use crate::store::{Database, games, lookups, reviews};
 use kchess_contracts::error::{CoreError, Result as CoreResult};
@@ -310,20 +310,16 @@ impl DbExplorerLogin {
     pub(crate) fn new(database: Arc<Database>, tokens: Arc<dyn TokenSource>) -> DbExplorerLogin {
         DbExplorerLogin { database, tokens }
     }
-}
 
-impl ExplorerLogin for DbExplorerLogin {
-    fn token(&self) -> BoxFuture<'_, CoreResult<Option<String>>> {
-        Box::pin(async move {
-            let account = self
-                .database
-                .read_async(|ctx| lookups::explorer_account(ctx.db))
-                .await?;
-            match account {
-                Some(account) => self.tokens.token(&account).await,
-                None => Ok(None),
-            }
-        })
+    pub(crate) async fn token(&self) -> CoreResult<Option<String>> {
+        let account = self
+            .database
+            .read_async(|ctx| lookups::explorer_account(ctx.db))
+            .await?;
+        match account {
+            Some(account) => self.tokens.token(&account).await,
+            None => Ok(None),
+        }
     }
 }
 

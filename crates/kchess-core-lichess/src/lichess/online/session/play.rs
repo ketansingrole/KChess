@@ -818,7 +818,7 @@ impl OnlineSession {
             st.accounts_unchecked = false;
             st.epoch
         };
-        self.emit_state(session, "", "", Lane::Game, OnlinePhase::Idle, None);
+        self.emit_state(session, "", "", OnlinePhase::Idle, None);
     }
 
     pub fn close(&self) {

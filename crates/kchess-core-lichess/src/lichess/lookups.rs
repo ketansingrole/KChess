@@ -8,11 +8,11 @@ use kchess_contracts::types::{
     PositionLookupKind as Kind, SavedLookup as Cached, Speed, TablebaseCategory, UsageKind,
 };
 
-use futures_util::future::BoxFuture;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
+use super::adapters::DbExplorerLogin;
 use super::client::{Auth, Lane, LichessClient, Request};
 use super::decode::{Loose, Text, read};
 use super::policy::{Clock, Policy, timed_out};
@@ -212,14 +212,9 @@ pub struct PositionLookups {
     cache: Arc<dyn LookupCache>,
     now: Clock,
     pending: SingleFlight<CoreResult<PositionLookup>>,
-    login: Option<Arc<dyn ExplorerLogin>>,
+    login: Option<DbExplorerLogin>,
     lifetime: CancellationToken,
     timeout: Duration,
-}
-
-#[doc(hidden)]
-pub trait ExplorerLogin: Send + Sync {
-    fn token(&self) -> BoxFuture<'_, CoreResult<Option<String>>>;
 }
 
 impl PositionLookups {
@@ -252,8 +247,7 @@ impl PositionLookups {
         }
     }
 
-    #[doc(hidden)]
-    pub fn with_login(mut self, login: Arc<dyn ExplorerLogin>) -> PositionLookups {
+    pub(crate) fn with_login(mut self, login: DbExplorerLogin) -> PositionLookups {
         self.login = Some(login);
         self
     }

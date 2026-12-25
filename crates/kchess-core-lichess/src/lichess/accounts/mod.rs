@@ -586,7 +586,7 @@ impl Lichess {
         F: FnOnce() -> Fut,
         Fut: Future<Output = CoreResult<Value>>,
     {
-        if let Some(value) = self.memory_value(key) {
+        if let Some(value) = self.profiles.get(key) {
             return Ok(value);
         }
         let epoch = self.account_epoch(account);
@@ -629,7 +629,7 @@ impl Lichess {
                         kchess_contracts::said::ACCOUNT_WAS_LOGGED_OUT,
                     ));
                 }
-                self.remember(key, &value);
+                self.profiles.insert(key.to_string(), value.clone());
                 Ok(value)
             }
             Err(failure) if failure.kind == Some(ErrorKind::NotFound) => Err(failure),
@@ -666,14 +666,6 @@ impl Lichess {
                 }
             }
         }
-    }
-
-    fn memory_value(&self, key: &str) -> Option<Value> {
-        self.profiles.get(key)
-    }
-
-    fn remember(&self, key: &str, value: &Value) {
-        self.profiles.insert(key.to_string(), value.clone());
     }
 
     pub async fn cached_profile(&self, username: &str) -> CoreResult<CachedProfile> {

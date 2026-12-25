@@ -64,16 +64,15 @@ kchess-hack = { version = "0.1", path = "../kchess-hack" }
 # Set by `cargo xtask package` for every shipped build: the development overrides (test switch,
 # engine and helper paths, update feed) are ignored (`kchess-host`).
 packaged = ["kchess-host/packaged", "kchess-core-base/packaged", "kchess-core-store/packaged", "kchess-core-lichess/packaged", "kchess-core-chesscom/packaged", "kchess-core-voice/packaged", "kchess-core-gamedb/packaged", "kchess-core-engine/packaged"]
-# The hooks its tests drive it by (`Core::*_for_tests`, `embedded_by`), and those of the services
-# they reach; shipped builds leave them out.
-test-support = ["kchess-core-gamedb/test-support", "kchess-core-lichess/test-support"]
+# The hooks its tests drive it by (`Core::*_for_tests`, `embedded_by`), and those of the game
+# databases they reach; shipped builds leave them out.
+test-support = ["kchess-core-gamedb/test-support"]
 
 [dev-dependencies]
 # Its own test hooks (`test-support`), for its integration tests.
 kchess-core = { workspace = true, features = ["test-support"] }
-# The services' hooks its own `test-support` turns on.
+# The game databases' hooks its own `test-support` turns on.
 kchess-core-gamedb = { workspace = true, features = ["test-support"] }
-kchess-core-lichess = { workspace = true, features = ["test-support"] }
 # The test host (`kchess_core_base::test_host`), which shipped builds leave out.
 kchess-core-base = { workspace = true, features = ["test-support"] }
 kchess-testkit.workspace = true
