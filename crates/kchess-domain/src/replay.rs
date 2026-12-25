@@ -216,7 +216,11 @@ pub fn fen_after_in<S: AsRef<str>>(
 }
 
 pub fn replay_positions_count<S: AsRef<str>>(fen: &str, moves: &[S]) -> usize {
-    let Some(mut pos) = rules::standard_from_fen(fen) else {
+    replay_positions_count_in(Variant::Standard, fen, moves)
+}
+
+pub fn replay_positions_count_in<S: AsRef<str>>(variant: Variant, fen: &str, moves: &[S]) -> usize {
+    let Some(mut pos) = rules::setup_start(variant, fen) else {
         return 0;
     };
     for (count, uci) in moves.iter().enumerate() {

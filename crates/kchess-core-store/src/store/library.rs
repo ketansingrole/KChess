@@ -352,13 +352,13 @@ fn game_review_key(game: &PlayedGame) -> Option<String> {
 
 fn line_review_key(variant: Variant, fen: &str, moves: &[String]) -> Option<String> {
     let start = kchess_domain::replay::fen_after_in(variant, fen, moves, 0)?;
-    let playable = kchess_domain::replay::replay_setup_count(variant, fen, moves)?;
-    if playable == 0 {
+    let positions = kchess_domain::replay::replay_positions_count_in(variant, fen, moves);
+    if positions < 2 {
         return None;
     }
     Some(kchess_domain::records::review::review_key(
         &start,
-        &moves[..playable],
+        &moves[..positions - 1],
         Some(variant),
     ))
 }
