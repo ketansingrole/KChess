@@ -873,6 +873,11 @@ impl PuzzleRush {
     }
 
     pub(crate) fn leave(&mut self, cx: &mut Context<Self>) {
+        if self.stage == Stage::Loading {
+            self.stop_timers();
+            self.stage = Stage::Menu;
+            cx.notify();
+        }
         self.step(RushInput::End, cx);
     }
 }

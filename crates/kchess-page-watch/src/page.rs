@@ -237,6 +237,14 @@ impl WatchPage {
         self.choose_tab(tab, window, cx);
     }
 
+    fn turn_to(&mut self, tab: Tab, cx: &mut Context<Self>) {
+        self.tab = tab;
+        crate::prefs::set(cx, ViewPreference::WatchTab(Some(tab)));
+        if tab == Tab::Broadcasts {
+            self.broadcasts.want_listed_covers(cx);
+        }
+    }
+
     pub(crate) fn choose_tab(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<Self>) {
         if tab == self.tab {
             return;
@@ -244,8 +252,7 @@ impl WatchPage {
         if self.tab == Tab::Friends {
             self.stop_following(cx);
         }
-        self.tab = tab;
-        crate::prefs::set(cx, ViewPreference::WatchTab(Some(tab)));
+        self.turn_to(tab, cx);
         self.error = None;
         self.stop(cx);
         self.resume(window, cx);
@@ -262,8 +269,7 @@ impl WatchPage {
     ) {
         if self.tab != Tab::Broadcasts {
             self.stop_following(cx);
-            self.tab = Tab::Broadcasts;
-            crate::prefs::set(cx, ViewPreference::WatchTab(Some(Tab::Broadcasts)));
+            self.turn_to(Tab::Broadcasts, cx);
             self.engine_changed(cx);
         }
         let (round, game) = match link {

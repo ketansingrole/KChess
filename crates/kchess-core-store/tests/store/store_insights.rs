@@ -103,6 +103,65 @@ fn the_last_days_filter_keeps_the_games_since_that_many_days_ago() {
     }
 }
 
+#[test]
+fn games_by_speed_counts_what_the_report_counts() {
+    let store = fresh();
+    let blitz = |id: &str, winner: Value| game(id, &[("winner", winner)]);
+    let rapid = |id: &str, winner: Value| {
+        game(
+            id,
+            &[
+                ("speed", json!("rapid")),
+                ("perf", json!("rapid")),
+                ("color", json!("black")),
+                ("winner", winner),
+            ],
+        )
+    };
+    save_games(
+        &store,
+        vec![
+            blitz("BlitzWon1", json!("white")),
+            blitz("BlitzLost", json!("black")),
+            blitz("BlitzDraw", Value::Null),
+            rapid("RapidWon1", json!("black")),
+            rapid("RapidLost", json!("white")),
+            game("Casual001", &[("rated", json!(false))]),
+            game("Nine60001", &[("perf", json!("chess960"))]),
+            game("Created01", &[("status", json!("created"))]),
+            game("Started01", &[("status", json!("started"))]),
+        ],
+    );
+    store.exec("INSERT INTO accounts (username, connected) VALUES ('Bob', 1)");
+    store
+        .write(|c| {
+            let theirs = json!([game("BobsGame1", &[("account", json!("Bob"))])]);
+            games::save_games(c.host, c.db, "Bob", list(&theirs), Some(1))
+        })
+        .expect("saveGames");
+
+    let by_speed = |account: &str| {
+        store
+            .db
+            .read(|c| insights::games_by_speed(c.db, account))
+            .expect("gamesBySpeed")
+    };
+    let counted = by_speed("Alice");
+    assert_eq!(
+        json!(counted),
+        json!([
+            { "speed": "blitz", "record": { "total": 4, "win": 2, "loss": 1, "draw": 1 } },
+            { "speed": "rapid", "record": { "total": 2, "win": 1, "loss": 1, "draw": 0 } },
+        ])
+    );
+    assert_eq!(
+        counted,
+        report(&store, json!({ "account": "Alice" })).by_speed
+    );
+    assert_eq!(by_speed("aLICE"), counted, "whatever the name's case");
+    assert_eq!(by_speed("Nobody"), []);
+}
+
 fn clocked_pgn(idle: bool) -> String {
     let shuffle = ["Nf3", "Nf6", "Ng1", "Ng8"];
     let mut pgn = String::from("[TimeControl \"200+0\"]\n\n");

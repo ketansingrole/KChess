@@ -636,6 +636,100 @@ async fn a_quick_pass_shows_first_then_the_deep_pass_completes_and_finds_the_blu
     rig.reviews.stop_reviews().await;
 }
 
+fn an_eighty_position_game_ending_in_mate() -> Vec<&'static str> {
+    let mut game = ["g1f3", "g8f6", "f3g1", "f6g8"].repeat(18);
+    game.extend(SCHOLARS_MATE);
+    game
+}
+
+fn searches(rig: &Rig) -> usize {
+    received(&rig.log)
+        .iter()
+        .filter(|line| line.starts_with("go "))
+        .count()
+}
+
+async fn review_ended(rig: &Rig) {
+    wait_until(WAIT, "the review to end", || {
+        let statuses = rig.host.statuses.lock().expect("statuses");
+        let ran = statuses.iter().any(|status| status.current.is_some());
+        let idle = statuses.last()?.current.is_none();
+        (ran && idle).then_some(())
+    })
+    .await;
+}
+
+fn forget_what_windows_were_told(rig: &Rig) {
+    rig.host.updates.lock().expect("updates").clear();
+    rig.host.statuses.lock().expect("statuses").clear();
+}
+
+#[tokio::test]
+async fn a_finished_review_asked_for_again_is_sent_only_as_it_starts_and_ends() {
+    let rig = rig("review", "finished-again", false, "off", true);
+    let game = an_eighty_position_game_ending_in_mate();
+    rig.reviews
+        .request_review(asked(&game, |_| {}))
+        .await
+        .expect("the request");
+    review_ended(&rig).await;
+    let finished = rig.host.complete_updates().pop().expect("the review");
+    assert_eq!(finished.evals.len(), 80);
+    let searched = searches(&rig);
+    forget_what_windows_were_told(&rig);
+
+    rig.reviews
+        .request_review(asked(&game, |_| {}))
+        .await
+        .expect("the request");
+    review_ended(&rig).await;
+    let again = updates_of(&rig);
+    assert_eq!(searches(&rig), searched, "nothing was left to search");
+    assert!(
+        again
+            .iter()
+            .all(|review| review.complete && review.evals == finished.evals)
+    );
+    assert_eq!(again.len(), 2, "one update as it starts and one as it ends");
+    rig.reviews.stop_reviews().await;
+}
+
+#[tokio::test]
+async fn a_resumed_review_sends_its_stored_scores_before_it_finds_a_new_one() {
+    let rig = rig("stall", "resumed", false, "off", true);
+    let key = key_of(START, &SCHOLARS_MATE);
+    rig.reviews
+        .request_review(asked(&SCHOLARS_MATE, |_| {}))
+        .await
+        .expect("the request");
+    wait_until(WAIT, "the quick pass", || {
+        updates_of(&rig)
+            .into_iter()
+            .find(|review| review.evals.iter().all(Option::is_some))
+    })
+    .await;
+    rig.reviews.cancel_review(&key);
+    review_ended(&rig).await;
+    let searched = searches(&rig);
+    forget_what_windows_were_told(&rig);
+
+    rig.reviews
+        .request_review(asked(&SCHOLARS_MATE, |_| {}))
+        .await
+        .expect("the request");
+    wait_until(WAIT, "the resumed review to search", || {
+        (searches(&rig) > searched).then_some(())
+    })
+    .await;
+    let resumed = updates_of(&rig)
+        .into_iter()
+        .next()
+        .expect("the stored scores reach the windows before the search");
+    assert!(!resumed.complete);
+    assert!(resumed.evals.iter().all(Option::is_some));
+    rig.reviews.stop_reviews().await;
+}
+
 #[tokio::test]
 async fn the_tablebases_judge_a_reviews_endgame() {
     const WON: &str = "8/8/8/8/8/8/1k6/R3K3 w - - 0 1";

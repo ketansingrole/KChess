@@ -577,6 +577,7 @@ fn no_match(cx: &Context<HistoryPage>) -> impl IntoElement + use<> {
                 .label(text::history::SHOW_ALL_GAMES)
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.clear_search(window, cx);
+                    this.choose_period(Period::Any, cx);
                     this.choose_filter(Filter::All, cx)
                 })),
         )

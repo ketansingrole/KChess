@@ -17,6 +17,11 @@ Lichess, which is cheaper to ask for than to compute.
   show within seconds, then a deep one (`FULL_DEPTH`, `FULL_MS`), which is the review that is
   kept. Automatic reviews run the deep pass only. Progress is saved every `SAVE_EVERY` positions,
   so an interrupted review keeps what was done.
+- During a pass the review is saved and sent to the windows only when a score changed since it was
+  last sent (`unpublished` in `run_job`): opening a finished review again has nothing new at each
+  position, and each send is the whole review. The flag starts set, since a review saved during a
+  live game was sent to no window, and the save that ends a review is always sent, since it says
+  whether the review is complete.
 - Each request carries a sequence number (`Job::requested`, 0 for automatic reviews). A running
   review gives way only to a request made after it, so two requests never yield to each other in
   turn; the one that gave way carries on afterwards.
@@ -112,7 +117,8 @@ field's type; `games_to_review_rows_parse_as_the_queue_expects` holds this.
 ## Where
 - `crates/kchess-core-engine/src/engine/review/mod.rs`: `ReviewHost`, `Job`, `State`, `Shared`,
   `PendingReview`, `QUICK_DEPTH`, `FULL_DEPTH`, `RECHECK_MS`, `RECENT_MS`
-- `crates/kchess-core-engine/src/engine/review/run.rs`: `should_yield`, `run`, `publish`
+- `crates/kchess-core-engine/src/engine/review/run.rs`: `should_yield`, `run`, `run_job`,
+  `publish`
 - `crates/kchess-core-engine/src/engine/review/background.rs`: `synced_variant`,
   `next_background_job`, `reviewable_games`
 - `crates/kchess-core-engine/src/engine/review/pump.rs`: `pump`, `pump_loop`, `after_pass`,

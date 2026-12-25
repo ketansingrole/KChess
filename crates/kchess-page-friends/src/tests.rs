@@ -11,9 +11,9 @@ use kchess_contracts::types::{
 };
 use kchess_ui_app::scripted::Script;
 use kchess_ui_board::testing::{PageWindow, Started};
-use kchess_ui_nav::page::PageView as _;
+use kchess_ui_nav::page::PageView;
 
-use super::{Action, FriendsPage};
+use super::{Action, FriendsPage, PRESENCE_EVERY};
 
 const ACCOUNT: &str = "alice";
 const DANA: &str = "dana";
@@ -221,13 +221,13 @@ impl std::ops::DerefMut for Friends {
 }
 
 fn open(cx: &mut gpui_kit::TestAppContext, players: &[&str]) -> Friends {
-    open_with(cx, players, |_, _| {})
+    open_with(cx, players, |_| {})
 }
 
 fn open_with(
     cx: &mut gpui_kit::TestAppContext,
     players: &[&str],
-    change: impl FnOnce(&Script, &mut gpui_kit::App),
+    change: impl FnOnce(&mut gpui_kit::App),
 ) -> Friends {
     let (mut app, script) = Started::scripted(cx);
     let kept = Kept::default();
@@ -240,7 +240,7 @@ fn open_with(
     }
     script_core(&script, &kept);
     app.with_window(|_, cx| {
-        change(&script, cx);
+        change(cx);
         kchess_ui_app::accounts::handle(cx).update(cx, |accounts, cx| accounts.refresh(cx))
     });
     app.cx().run_until_parked();
@@ -302,50 +302,8 @@ fn a_long_list_of_followed_players_draws_only_the_rows_in_view(cx: &mut gpui_kit
 }
 
 #[gpui_kit::test]
-fn a_player_past_the_first_presence_answer_is_put_first_when_playing(
-    cx: &mut gpui_kit::TestAppContext,
-) {
-    let names: Vec<String> = (0..60).map(|n| format!("player{n:03}")).collect();
-    let players: Vec<&str> = names.iter().map(String::as_str).collect();
-    let mut friends = open_with(cx, &players, |script, _| {
-        script.on::<calls::Presence>(|call| {
-            Ok(report(call.usernames.as_slice(), &[], &["player055"]))
-        });
-    });
-    assert_eq!(friends.names(2), ["@player055", "@player000"]);
-
-    friends
-        .script
-        .on::<calls::Presence>(|call| Ok(report(call.usernames.as_slice(), &["player003"], &[])));
-    friends.on_page(|page, _, cx| page.refresh_status(cx));
-    assert!(friends.read(|page| page.online("player003")));
-    assert_eq!(friends.names(2), ["@player055", "@player000"]);
-}
-
-#[gpui_kit::test]
-fn the_players_still_reached_are_put_first_when_one_presence_answer_fails(
-    cx: &mut gpui_kit::TestAppContext,
-) {
-    let names: Vec<String> = (0..60).map(|n| format!("player{n:03}")).collect();
-    let players: Vec<&str> = names.iter().map(String::as_str).collect();
-    let mut friends = open_with(cx, &players, |script, _| {
-        script.on::<calls::Presence>(|call| {
-            let names = call.usernames.as_slice();
-            if names.len() == super::PRESENCE_CHUNK {
-                return Err(kchess_contracts::CoreError::new(
-                    kchess_contracts::said::Said::data("busy"),
-                ));
-            }
-            Ok(report(names, &[], &["player055"]))
-        });
-    });
-    assert_eq!(friends.names(2), ["@player055", "@player000"]);
-    assert!(friends.read(|page| page.order.is_some()));
-}
-
-#[gpui_kit::test]
 fn the_timeline_is_read_once_the_network_is_back(cx: &mut gpui_kit::TestAppContext) {
-    let mut friends = open_with(cx, &[DANA], |_, cx| kchess_ui_app::network::go_offline(cx));
+    let mut friends = open_with(cx, &[DANA], |cx| kchess_ui_app::network::go_offline(cx));
     assert_eq!(friends.script.count::<calls::Timeline>(), 0);
     friends.in_window(|_, cx| {
         let network = cx
@@ -446,4 +404,89 @@ fn import_adds_the_players_ticked(cx: &mut gpui_kit::TestAppContext) {
     assert_eq!(added[0][0], serde_json::json!(["fay"]));
     assert_eq!(friends.script.count::<calls::SyncGames>(), 0);
     assert_eq!(friends.names(2)[1], "@fay");
+}
+
+fn leave(friends: &mut Friends) {
+    let page = friends.page.clone();
+    friends.in_window(move |window, cx| <FriendsPage as PageView>::hidden(&page, window, cx));
+}
+
+fn plays(friends: &Friends, player: &'static str) {
+    friends
+        .script
+        .on::<calls::Presence>(move |call| Ok(report(call.usernames.as_slice(), &[], &[player])));
+}
+
+#[gpui_kit::test]
+fn a_hidden_page_asks_nobody_who_is_online(cx: &mut gpui_kit::TestAppContext) {
+    let names: Vec<String> = (0..60).map(|n| format!("player{n:03}")).collect();
+    let players: Vec<&str> = names.iter().map(String::as_str).collect();
+    let mut friends = open(cx, &players);
+    let opened = friends.script.count::<calls::Presence>();
+    friends.wait(PRESENCE_EVERY);
+    let shown = friends.script.count::<calls::Presence>();
+    assert_eq!(shown, opened + 2, "a shown page polls, 50 players a call");
+    leave(&mut friends);
+    for _ in 0..30 {
+        friends.wait(PRESENCE_EVERY);
+    }
+    assert_eq!(friends.script.count::<calls::Presence>(), shown);
+    friends.show();
+    assert_eq!(
+        friends.script.count::<calls::Presence>(),
+        shown + 2,
+        "asked at once on return"
+    );
+    friends.wait(PRESENCE_EVERY);
+    assert_eq!(friends.script.count::<calls::Presence>(), shown + 4);
+}
+
+#[gpui_kit::test]
+fn the_list_keeps_its_order_as_players_come_online(cx: &mut gpui_kit::TestAppContext) {
+    let mut friends = open(cx, &[ERIN, DANA]);
+    assert_eq!(friends.names(2), ["@dana", "@erin"]);
+    plays(&friends, ERIN);
+    friends.wait(PRESENCE_EVERY);
+    assert!(friends.read(|page| page.online(ERIN) && !page.online(DANA)));
+    assert_eq!(friends.names(2), ["@dana", "@erin"]);
+}
+
+#[gpui_kit::test]
+fn returning_orders_the_list_by_who_is_online_now(cx: &mut gpui_kit::TestAppContext) {
+    let mut friends = open(cx, &[ERIN, DANA]);
+    assert_eq!(friends.names(2), ["@dana", "@erin"]);
+    leave(&mut friends);
+    plays(&friends, ERIN);
+    friends.show();
+    assert_eq!(friends.names(2), ["@erin", "@dana"]);
+}
+
+#[gpui_kit::test]
+fn a_return_offline_keeps_the_last_known_order(cx: &mut gpui_kit::TestAppContext) {
+    let mut friends = open(cx, &[ERIN, DANA]);
+    leave(&mut friends);
+    friends
+        .script
+        .fail::<calls::Presence>("Lichess is not answering");
+    friends.show();
+    assert_eq!(friends.names(2), ["@dana", "@erin"]);
+    plays(&friends, ERIN);
+    friends.wait(PRESENCE_EVERY);
+    assert_eq!(friends.names(2), ["@erin", "@dana"], "the first answer");
+}
+
+#[gpui_kit::test]
+fn the_order_waits_for_every_part_of_a_long_list(cx: &mut gpui_kit::TestAppContext) {
+    let names: Vec<String> = (0..60).map(|n| format!("player{n:03}")).collect();
+    let players: Vec<&str> = names.iter().map(String::as_str).collect();
+    let mut friends = open(cx, &players);
+    leave(&mut friends);
+    plays(&friends, "player059");
+    let hold = friends.script.hold::<calls::Presence>();
+    friends.show();
+    hold.release_one(0);
+    friends.settle();
+    hold.release();
+    friends.settle();
+    assert_eq!(friends.names(1), ["@player059"]);
 }

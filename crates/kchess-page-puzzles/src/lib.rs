@@ -250,7 +250,7 @@ impl PuzzlesPage {
                 |this, _, event: &SelectEvent<ThemeChoices>, cx| {
                     if let SelectEvent::Confirm(Some(key)) = event {
                         crate::prefs::set(cx, ViewPreference::PuzzleAngle(Some(key.to_string())));
-                        this.load_next(cx);
+                        this.stop_replay(cx);
                     }
                 },
             ),

@@ -947,6 +947,13 @@
       "events": [],
       "replaySafe": true
     },
+    "gamesBySpeed": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
     "humanChances": {
       "authority": "engine",
       "effect": "query",

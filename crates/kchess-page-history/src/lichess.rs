@@ -385,8 +385,7 @@ impl HistoryPage {
 
     #[doc(hidden)]
     pub fn close_lichess(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.lichess.opening.invalidate();
-        self.lichess.open = None;
+        self.drop_lichess_game();
         self.redo = None;
         window.focus(&self.focus, cx);
         cx.notify();
@@ -530,7 +529,7 @@ impl HistoryPage {
             (
                 usize::try_from(accounts.game_count()).unwrap_or_default(),
                 accounts.can_sync(),
-                accounts.busy,
+                accounts.working(),
             )
         };
         let sync = Button::new("lichess-sync")

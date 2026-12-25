@@ -24,8 +24,8 @@ use gpui_kit::*;
 use kchess_ui::direction::h_flex;
 use shakmaty::Color;
 
-use super::WatchPage;
 use super::broadcast_engine::BroadcastEngine;
+use super::{Tab, WatchPage};
 use crate::board::{BoardState, ChessBoard};
 use crate::core::AppCore;
 use crate::game::view;
@@ -390,6 +390,10 @@ impl Broadcasts {
         self.previews.board(game.id.clone(), state, cx)
     }
 
+    pub(crate) fn want_listed_covers(&self, cx: &mut App) {
+        want_covers(self.list.as_deref().unwrap_or_default(), cx);
+    }
+
     pub(crate) fn load(&mut self, cx: &mut Context<WatchPage>) {
         if self.loading.busy() {
             return;
@@ -404,8 +408,10 @@ impl Broadcasts {
             call,
             |this, answer, cx| {
                 if let Ok(list) = answer {
-                    want_covers(&list, cx);
                     this.broadcasts.list = Some(list);
+                    if this.tab == Tab::Broadcasts {
+                        this.broadcasts.want_listed_covers(cx);
+                    }
                 }
             },
         );

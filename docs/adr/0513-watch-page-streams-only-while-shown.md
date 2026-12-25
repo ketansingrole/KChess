@@ -15,6 +15,9 @@ game depend on whether the player's own game is on.
 - `PageView::shown` for `WatchPage` starts the page's streams and reads on a first showing, not on
   a repeated one (`again`); `WatchPage::shown` loads channels, presence, broadcasts and alerts
   afresh and resumes the tab's feed (one at a time, ADR 0171).
+- The broadcasts' covers are drawn by the Broadcasts tab alone, so the list is read with the page
+  but its covers are asked for only on that tab: when the list arrives there, or when the page
+  turns to it (`WatchPage::turn_to`).
 - `WatchPage::hidden` stops the clock tick, the watched game, the followed players' games and the
   boards, and lets the engine know.
 - On `ClientEvent::Reconnected`, while the page is shown, `WatchPage::reconnected` retries the
@@ -30,9 +33,12 @@ game depend on whether the player's own game is on.
 Leaving Watch and coming back reopens every stream and reads the lists again; a game watched
 behind another page is not followed. A new stream the page opens must be stopped in `hidden`,
 resumed in `shown` and opened again in `reconnected`, or it keeps downloading off screen or stays
-dead after a reconnect.
+dead after a reconnect. Covers fill in just after the Broadcasts tab is first chosen, and
+someone who never opens it downloads none.
 
 ## Where
 - `crates/kchess-page-watch/src/lib.rs`: `WatchPage` (`PageView::shown`, `PageView::hidden`)
 - `crates/kchess-page-watch/src/page.rs`: `WatchPage::subscribe`, `WatchPage::shown`,
-  `WatchPage::hidden`, `WatchPage::reconnected`, `WatchPage::choose_tab`
+  `WatchPage::hidden`, `WatchPage::reconnected`, `WatchPage::choose_tab`, `WatchPage::turn_to`
+- `crates/kchess-page-watch/src/broadcasts.rs`: `Broadcasts::load`,
+  `Broadcasts::want_listed_covers`
