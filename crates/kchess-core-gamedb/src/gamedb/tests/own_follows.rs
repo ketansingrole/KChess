@@ -29,9 +29,9 @@ fn put(db: &Connection, account: &str, id: usize, created: i64, pgn: &str, moves
     db.execute(
         "INSERT INTO games (account, id, createdAt, lastMoveAt, rated, speed, perf, status,
            winner, color, opponent, moves, pgn)
-         VALUES (?1, ?2, ?3, ?3, 1, 'blitz', 'blitz', 'mate', 'white', 'white', 'X', ?4, ?5)
+         VALUES (?1, ?2, ?3, abs(random() % 1000000000), 1, 'blitz', 'blitz', 'mate', 'white', 'white', 'X', ?4, ?5)
          ON CONFLICT (account, id) DO UPDATE SET pgn = excluded.pgn, moves = excluded.moves,
-           createdAt = excluded.createdAt",
+           createdAt = excluded.createdAt, lastMoveAt = excluded.lastMoveAt",
         rusqlite::params![account, format!("g{id}"), created, moves, pgn],
     )
     .unwrap();
@@ -103,7 +103,7 @@ fn contents(file: &Path) -> Vec<(&'static str, Vec<Vec<Sql>>)> {
             "sources",
             rows(
                 &db,
-                "SELECT played, account, id, at, mark, text, games, skipped FROM own_sources
+                "SELECT played, account, id, at, mark, games, skipped FROM own_sources
                  ORDER BY 1, 2, 3",
             ),
         ),
@@ -190,16 +190,18 @@ impl Own {
     }
 
     async fn assert_as_written_afresh(&self, step: &str) {
+        self.assert_written_afresh_gives(&self.file(), step).await;
+    }
+
+    async fn assert_written_afresh_gives(&self, file: &Path, step: &str) {
         let other = tempfile::tempdir().unwrap();
         let afresh = GameDbService::new(&Config::new(other.path().to_path_buf()), TestHost::new());
         afresh.keep_own_after(Arc::clone(&self.database), NEVER_QUIET);
-        afresh.settle_own().await;
+        assert_eq!(afresh.settle_own().await.passes, 1);
         let expected = afresh.inner.file(own::OWN_ID);
-        assert_eq!(self.file().is_file(), expected.is_file(), "{step}");
+        assert_eq!(file.is_file(), expected.is_file(), "{step}");
         if expected.is_file() {
-            for ((table, now), (_, afresh)) in
-                contents(&self.file()).iter().zip(&contents(&expected))
-            {
+            for ((table, now), (_, afresh)) in contents(file).iter().zip(&contents(&expected)) {
                 assert!(now == afresh, "{step}: {table}\n{now:?}\n{afresh:?}");
             }
         }
@@ -214,7 +216,7 @@ impl Own {
 
 #[test]
 fn your_games_changed_at_random_are_what_writing_them_afresh_gives() {
-    random::check(6, |rng| {
+    random::check(8, |rng| {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .enable_all()
@@ -422,6 +424,13 @@ async fn a_file_that_cannot_be_followed_is_written_from_every_game() {
         "UPDATE imports SET file = 'the hash an earlier release kept'",
         "DROP TABLE own_sources",
         "DROP TABLE tree",
+        "UPDATE imports SET started_at = started_at - 8 * 24 * 60 * 60 * 1000;
+         DELETE FROM tree; DELETE FROM lone_games; DELETE FROM deep;",
+        "UPDATE imports SET started_at = started_at + 60 * 60 * 1000",
+        "DELETE FROM games WHERE id = (SELECT MIN(id) FROM games)",
+        "UPDATE own_sources SET games = 2 WHERE id = 'g0001'",
+        "UPDATE imports SET file = NULL; UPDATE interest SET game = game + 3000000000;
+         UPDATE games SET id = id + 3000000000",
     ];
     for (n, spoil) in (0..).zip(spoil) {
         Connection::open(own.file())
@@ -437,8 +446,82 @@ async fn a_file_that_cannot_be_followed_is_written_from_every_game() {
     }
     std::fs::write(own.file(), b"not a database").unwrap();
     own.play("won", true).await;
-    assert_eq!(own.games.settle_own().await.from_every_game, 5);
+    assert_eq!(own.games.settle_own().await.from_every_game, 10);
     own.assert_as_written_afresh("damaged").await;
+    own.games.close().await;
+}
+
+#[tokio::test]
+async fn more_games_changed_than_are_followed_are_written_from_every_game() {
+    let own = Own::new(tempfile::tempdir().unwrap()).await;
+    own.sync(many(own_write::MOST_CHANGED * 2 + 3)).await;
+    own.play("won", true).await;
+    own.keep(NEVER_QUIET);
+    own.games.settle_own().await;
+    for (oldest, from_every_game) in [
+        (own_write::MOST_CHANGED, 1),
+        (own_write::MOST_CHANGED + 1, 2),
+    ] {
+        own.change(move |db| {
+            db.execute(
+                "DELETE FROM games WHERE rowid IN
+                   (SELECT rowid FROM games ORDER BY createdAt LIMIT ?1)",
+                [oldest as i64],
+            )
+            .unwrap();
+        })
+        .await;
+        let report = own.games.settle_own().await;
+        assert_eq!(report.from_every_game, from_every_game, "{oldest} fewer");
+        own.assert_as_written_afresh(&format!("{oldest} fewer"))
+            .await;
+    }
+    own.games.close().await;
+}
+
+#[tokio::test]
+async fn a_power_cut_at_any_point_of_a_pass_is_followed_by_the_next_start() {
+    let own = Own::new(tempfile::tempdir().unwrap()).await;
+    own.sync(many(60)).await;
+    own.play("won", true).await;
+    own.keep(NEVER_QUIET);
+    own.games.settle_own().await;
+    let held_open = schema::open_read(&own.file()).unwrap();
+    rows(&held_open, "SELECT COUNT(*) FROM games");
+    own.change(|db| {
+        db.execute("DELETE FROM games WHERE id IN ('g0000', 'g0007')", [])
+            .unwrap();
+    })
+    .await;
+    own.sync(vec![synced("new", &["d4", "d5"], true)]).await;
+    assert_eq!(own.games.settle_own().await.from_every_game, 1);
+    let mut log = own.file().into_os_string();
+    log.push("-wal");
+    let log = std::fs::read(log).unwrap();
+    assert!(!log.is_empty());
+    let parts = 12;
+    for part in 0..=parts {
+        let other = tempfile::tempdir().unwrap();
+        let (games, _) = service(other.path());
+        let file = games.inner.file(own::OWN_ID);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::copy(own.file(), &file).unwrap();
+        let mut name = file.clone().into_os_string();
+        name.push("-wal");
+        std::fs::write(name, &log[..log.len() * part / parts]).unwrap();
+        games.keep_own_after(Arc::clone(&own.database), NEVER_QUIET);
+        let report = games.settle_own().await;
+        let already = u64::from(part == parts);
+        assert_eq!(
+            (report.rebuilds, report.from_every_game),
+            (1 - already, 0),
+            "{part} of {parts} written"
+        );
+        own.assert_written_afresh_gives(&file, &format!("{part} of {parts} written"))
+            .await;
+        games.close().await;
+    }
+    drop(held_open);
     own.games.close().await;
 }
 
@@ -457,7 +540,7 @@ async fn games_squeezed_between_two_others_are_kept_in_their_order() {
             .await;
     }
     let written = own.games.settle_own().await.from_every_game;
-    assert!((2..6).contains(&written), "{written}");
+    assert!((2..8).contains(&written), "{written}");
     own.games.close().await;
 }
 

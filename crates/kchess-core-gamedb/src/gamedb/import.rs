@@ -659,7 +659,23 @@ pub(super) fn write_into(
         return Err(undone(error, db, target));
     }
     drop(db);
-    if let Target::New { file, partial, .. } = target {
+    if let Target::New {
+        file,
+        partial,
+        source,
+        ..
+    } = target
+    {
+        if *source == DatabaseSource::Own {
+            File::options()
+                .write(true)
+                .open(partial)
+                .and_then(|written| written.sync_all())
+                .map_err(|cause| {
+                    remove_files(partial);
+                    CoreError::caused_by(kchess_contracts::said::COULD_NOT_SAVE_THE_DATABASE, cause)
+                })?;
+        }
         std::fs::rename(partial, file).map_err(|e| {
             remove_files(partial);
             CoreError::caused_by(kchess_contracts::said::COULD_NOT_SAVE_THE_DATABASE, e)

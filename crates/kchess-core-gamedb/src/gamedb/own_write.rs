@@ -8,7 +8,7 @@ use super::import::{self, Count, Filled, Names, Target, Watch};
 use super::prepare::{self, Ready};
 use super::tree::TreeBuilder;
 use super::{FEW_ROWS, edit, recount, schema, search};
-use crate::store::own_games::{self, Key, Source, Version};
+use crate::store::own_games::{Key, Source, Version};
 use crate::store::sql::{self, Sql as _, batched};
 use kchess_contracts::error::{CoreError, Result};
 
@@ -16,6 +16,8 @@ const WRITTEN_AS: &str = "own-games 3";
 const GAMES_PER_COMMIT: u64 = 5_000;
 const TREE_ROWS: usize = 229_376;
 pub(super) const MOST_CHANGED: usize = recount::FEW_GAMES;
+
+const WRITTEN_AFRESH_EVERY_MS: i64 = 7 * 24 * 60 * 60 * 1_000;
 
 const ID_STEP: i64 = 16;
 const ROOM_FOR_EARLIER_GAMES: i64 = 1 << 20;
@@ -29,7 +31,6 @@ const TABLES: &str = "
     id TEXT NOT NULL,
     at INTEGER NOT NULL,
     mark INTEGER NOT NULL,
-    text INTEGER NOT NULL,
     first INTEGER NOT NULL,
     games INTEGER NOT NULL,
     skipped INTEGER NOT NULL,
@@ -42,7 +43,6 @@ const TABLES: &str = "
 struct Kept {
     key: Key,
     version: Version,
-    text: i64,
     first: i64,
     games: i64,
     skipped: i64,
@@ -51,7 +51,7 @@ struct Kept {
 impl Kept {
     fn put(&self, db: &Connection) -> Result<()> {
         db.prepare_cached(
-            "INSERT OR REPLACE INTO own_sources VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            "INSERT OR REPLACE INTO own_sources VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
         )
         .sql()?
         .execute(params![
@@ -60,7 +60,6 @@ impl Kept {
             self.key.id,
             self.version.at,
             self.version.mark,
-            self.text,
             self.first,
             self.games,
             self.skipped,
@@ -71,7 +70,7 @@ impl Kept {
 
     fn of(db: &Connection, key: &Key) -> Result<Option<Kept>> {
         db.prepare_cached(
-            "SELECT at, mark, text, first, games, skipped FROM own_sources
+            "SELECT at, mark, first, games, skipped FROM own_sources
              WHERE played = ?1 AND account = ?2 AND id = ?3",
         )
         .sql()?
@@ -82,10 +81,9 @@ impl Kept {
                     at: row.get(0)?,
                     mark: row.get(1)?,
                 },
-                text: row.get(2)?,
-                first: row.get(3)?,
-                games: row.get(4)?,
-                skipped: row.get(5)?,
+                first: row.get(2)?,
+                games: row.get(3)?,
+                skipped: row.get(4)?,
             })
         })
         .optional()
@@ -110,7 +108,6 @@ impl Parsed {
         }
         Parsed {
             kept: Kept {
-                text: own_games::digest(&source.text),
                 key: source.key,
                 version: source.version,
                 first: 0,
@@ -156,16 +153,13 @@ pub(super) fn versions(file: &Path) -> Result<Option<HashMap<Key, Version>>> {
         .map(Some)
 }
 
-pub(super) fn can_follow(file: &Path) -> Result<bool> {
-    follows(&schema::open_read(file)?)
-}
-
 fn follows(db: &Connection) -> Result<bool> {
+    let now = crate::time::now_ms();
     db.query_row(
         "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'own_sources_in_order')
-           AND (SELECT file FROM imports WHERE finished_at IS NOT NULL ORDER BY id DESC LIMIT 1)
-             IS ?1",
-        [WRITTEN_AS],
+           AND (SELECT file IS ?1 AND started_at BETWEEN ?2 AND ?3 FROM imports
+             WHERE finished_at IS NOT NULL ORDER BY id DESC LIMIT 1) IS 1",
+        params![WRITTEN_AS, now - WRITTEN_AFRESH_EVERY_MS, now],
         |row| row.get(0),
     )
     .sql()
@@ -260,11 +254,9 @@ fn first_id(db: &Connection) -> Result<i64> {
     })
 }
 
-#[derive(Debug, PartialEq, Eq)]
 pub(super) enum Followed {
-    Same,
     Changed { games: u64 },
-    NoRoom,
+    Unable,
 }
 
 pub(super) fn follow(
@@ -282,26 +274,9 @@ pub(super) fn follow(
         .sql()?;
     let mut gone: Vec<Kept> = Vec::new();
     let mut read: Vec<Source> = Vec::new();
-    let mut moved: Vec<Kept> = Vec::new();
     for (key, source) in changed {
-        let kept = Kept::of(&db, &key)?;
-        match (kept, source) {
-            (Some(kept), Some(source)) if kept.text == own_games::digest(&source.text) => {
-                if kept.version != source.version {
-                    moved.push(Kept {
-                        version: source.version,
-                        ..kept
-                    });
-                }
-            }
-            (kept, source) => {
-                gone.extend(kept);
-                read.extend(source);
-            }
-        }
-    }
-    if gone.is_empty() && read.is_empty() && moved.is_empty() {
-        return Ok(Followed::Same);
+        gone.extend(Kept::of(&db, &key)?);
+        read.extend(source);
     }
     let mut new: Vec<Parsed> = Vec::with_capacity(read.len());
     prepare::in_order(
@@ -312,82 +287,57 @@ pub(super) fn follow(
             Ok(())
         },
     )?;
-    let mut room = true;
+    let mut able = true;
     let followed = sql::transaction(&db, || {
-        let mut out_of_order = false;
-        for source in &moved {
-            source.put(&db)?;
-        }
-        for source in &moved {
-            out_of_order |= source.games > 0 && !in_its_place(&db, source)?;
-        }
-        if out_of_order {
-            room = false;
+        take_out(&db, dir, import, &gone, watch)?;
+        able = place(&db, &mut new)? && {
+            add(&db, dir, import, &new, watch)?;
+            adds_up(&db, import)?
+        };
+        if !able || watch.cancelled() {
             return Err(stopped());
         }
-        let touched = gone.iter().chain(new.iter().map(|new| &new.kept));
-        if touched.map(|source| source.games).sum::<i64>() == 0 {
-            replace_sources(&db, import, &gone, &new)?;
-            return Ok(Followed::Same);
-        }
-        let ids: Vec<i64> = gone
-            .iter()
-            .flat_map(|source| source.first..source.first + source.games)
-            .collect();
-        if !ids.is_empty() {
-            edit::remove_within(&db, dir, &ids, TREE_ROWS, watch)?;
-        }
-        for source in &gone {
-            forget(&db, &source.key)?;
-        }
-        if !place(&db, &mut new)? {
-            room = false;
-            return Err(stopped());
-        }
-        add(&db, dir, import, &new, watch)?;
-        replace_sources(&db, import, &gone, &new)?;
-        let games: i64 = db
-            .query_row("SELECT games FROM imports WHERE id = ?1", [import], |row| {
-                row.get(0)
-            })
-            .sql()?;
         db.execute(
             "UPDATE meta SET updated_at = ?1 WHERE id = 1",
             [crate::time::now_ms()],
         )
         .sql()?;
-        if watch.cancelled() {
-            return Err(stopped());
-        }
+        let games: i64 = db
+            .query_row("SELECT COUNT(*) FROM games", [], |row| row.get(0))
+            .sql()?;
         Ok(Followed::Changed {
             games: games.max(0) as u64,
         })
     });
-    if room { followed } else { Ok(Followed::NoRoom) }
+    if able { followed } else { Ok(Followed::Unable) }
 }
 
-fn forget(db: &Connection, key: &Key) -> Result<()> {
-    db.prepare_cached("DELETE FROM own_sources WHERE played = ?1 AND account = ?2 AND id = ?3")
-        .sql()?
-        .execute(params![key.played, key.account, key.id])
+fn take_out(
+    db: &Connection,
+    dir: &Path,
+    import: i64,
+    gone: &[Kept],
+    watch: &mut dyn Watch,
+) -> Result<()> {
+    let ids: Vec<i64> = gone
+        .iter()
+        .flat_map(|source| source.first..source.first + source.games)
+        .collect();
+    if !ids.is_empty() {
+        edit::remove_within(db, dir, &ids, TREE_ROWS, watch)?;
+    }
+    let mut forget = db
+        .prepare("DELETE FROM own_sources WHERE played = ?1 AND account = ?2 AND id = ?3")
         .sql()?;
-    Ok(())
-}
-
-fn replace_sources(db: &Connection, import: i64, gone: &[Kept], new: &[Parsed]) -> Result<()> {
-    let skipped = |sources: &mut dyn Iterator<Item = &Kept>| -> i64 {
-        sources.map(|source| source.skipped).sum()
-    };
-    for source in gone {
-        forget(db, &source.key)?;
+    for Kept { key, .. } in gone {
+        forget
+            .execute(params![key.played, key.account, key.id])
+            .sql()?;
     }
-    for source in new {
-        source.kept.put(db)?;
-    }
-    let more = skipped(&mut new.iter().map(|new| &new.kept)) - skipped(&mut gone.iter());
+    let skipped: i64 = gone.iter().map(|source| source.skipped).sum();
     db.execute(
-        "UPDATE imports SET skipped = skipped + ?2 WHERE id = ?1",
-        [import, more],
+        "UPDATE imports SET skipped = skipped - ?2 WHERE id = ?1",
+        [import, skipped],
     )
     .sql()?;
     Ok(())
@@ -403,46 +353,35 @@ fn add(
     let mut tree = TreeBuilder::new(dir, FEW_ROWS)?;
     let mut deep = DeepBuilder::new(dir, deep::CAPACITY)?;
     let (mut players, mut events) = (Names::players(), Names::events());
-    let mut added = 0;
+    let (mut added, mut skipped) = (0, 0);
     for Parsed { kept, games } in new {
         for (id, ready) in (kept.first..).zip(games) {
             let stats =
                 import::insert_game(db, (import, Some(id)), ready, &mut players, &mut events)?;
             ready.passed.index(&mut tree, &mut deep, id, &stats)?;
-            added += 1;
         }
-    }
-    if added == 0 {
-        return Ok(());
+        added += kept.games;
+        skipped += kept.skipped;
     }
     tree.write(db, true, &|| watch.cancelled())?;
     deep.write(db, &|| watch.cancelled())?;
     db.execute(
-        "UPDATE imports SET games = games + ?2 WHERE id = ?1",
-        [import, added],
+        "UPDATE imports SET games = games + ?2, skipped = skipped + ?3 WHERE id = ?1",
+        [import, added, skipped],
     )
     .sql()?;
     Ok(())
 }
 
-fn before(db: &Connection, source: &Kept) -> Result<Option<i64>> {
-    neighbour(
-        db,
-        source,
-        "SELECT first + games - 1 FROM own_sources
-         WHERE games > 0 AND (played, at, account, id) < (?1, ?2, ?3, ?4)
-         ORDER BY played DESC, at DESC, account DESC, id DESC LIMIT 1",
+fn adds_up(db: &Connection, import: i64) -> Result<bool> {
+    db.query_row(
+        "SELECT (SELECT COUNT(*) FROM games) = games
+             AND (SELECT TOTAL(games) FROM own_sources WHERE games > 0) = games
+           FROM imports WHERE id = ?1",
+        [import],
+        |row| row.get(0),
     )
-}
-
-fn after(db: &Connection, source: &Kept) -> Result<Option<i64>> {
-    neighbour(
-        db,
-        source,
-        "SELECT first FROM own_sources
-         WHERE games > 0 AND (played, at, account, id) > (?1, ?2, ?3, ?4)
-         ORDER BY played, at, account, id LIMIT 1",
-    )
+    .sql()
 }
 
 fn neighbour(db: &Connection, source: &Kept, sql: &str) -> Result<Option<i64>> {
@@ -460,50 +399,42 @@ fn neighbour(db: &Connection, source: &Kept, sql: &str) -> Result<Option<i64>> {
         .sql()
 }
 
-fn in_its_place(db: &Connection, source: &Kept) -> Result<bool> {
-    let last = source.first + source.games - 1;
-    Ok(
-        before(db, source)?.is_none_or(|before| before < source.first)
-            && after(db, source)?.is_none_or(|after| last < after),
-    )
-}
-
 fn place(db: &Connection, new: &mut [Parsed]) -> Result<bool> {
-    new.sort_unstable_by(|a, b| {
-        let order = |parsed: &Parsed| (parsed.kept.key.played, parsed.kept.version.at);
-        order(a)
-            .cmp(&order(b))
-            .then_with(|| a.kept.key.cmp(&b.kept.key))
+    new.sort_by_cached_key(|parsed| {
+        let Kept { key, version, .. } = &parsed.kept;
+        (key.played, version.at, key.clone())
     });
-    let mut placed: Vec<(Option<i64>, &mut Kept)> = Vec::with_capacity(new.len());
-    for parsed in new.iter_mut().filter(|parsed| parsed.kept.games > 0) {
-        placed.push((after(db, &parsed.kept)?, &mut parsed.kept));
-    }
-    for together in placed.chunk_by_mut(|a, b| a.0 == b.0) {
-        let Some((next, first)) = together.first() else {
-            continue;
-        };
-        let (previous, next) = (before(db, first)?, *next);
-        let games: i64 = together.iter().map(|(_, kept)| kept.games).sum();
-        let gaps = together.len() as i64 + 1;
-        let step = |room: i64| (room / gaps).min(ID_STEP - 1);
-        let (mut at, step) = match (previous, next) {
-            (Some(previous), Some(next)) => (previous, step(next - previous - 1 - games)),
-            (Some(previous), None) => (previous, ID_STEP - 1),
-            (None, Some(next)) => {
-                let step = step(next - 1 - games);
-                (next - games - gaps * step - 1, step)
+    for Parsed { kept, .. } in new {
+        if kept.games > 0 {
+            let before = neighbour(
+                db,
+                kept,
+                "SELECT first + games - 1 FROM own_sources
+                 WHERE games > 0 AND (played, at, account, id) < (?1, ?2, ?3, ?4)
+                 ORDER BY played DESC, at DESC, account DESC, id DESC LIMIT 1",
+            )?;
+            let after = neighbour(
+                db,
+                kept,
+                "SELECT first FROM own_sources
+                 WHERE games > 0 AND (played, at, account, id) > (?1, ?2, ?3, ?4)
+                 ORDER BY played, at, account, id LIMIT 1",
+            )?;
+            kept.first = match (before, after) {
+                (Some(before), Some(after)) => before + ID_STEP.min((after - before) / 2),
+                (Some(before), None) => before + ID_STEP,
+                (None, Some(after)) => after - ID_STEP - kept.games,
+                (None, None) => ROOM_FOR_EARLIER_GAMES,
+            };
+            let last = kept.first + kept.games - 1;
+            if kept.first <= before.unwrap_or(0)
+                || after.is_some_and(|after| after <= last)
+                || u32::try_from(last).is_err()
+            {
+                return Ok(false);
             }
-            (None, None) => (ROOM_FOR_EARLIER_GAMES, ID_STEP - 1),
-        };
-        let fits = next.is_none_or(|next| next - at > games);
-        for (_, kept) in together {
-            kept.first = at + 1 + step;
-            at = kept.first + kept.games - 1;
         }
-        if !fits || step < 0 || u32::try_from(at).is_err() {
-            return Ok(false);
-        }
+        kept.put(db)?;
     }
     Ok(true)
 }

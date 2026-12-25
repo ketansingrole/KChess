@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -12,7 +12,7 @@ use super::own_write::{self, Followed};
 use super::{Inner, import};
 use crate::host::Level;
 use crate::store::Database;
-use crate::store::own_games::{self, Changed, Key, Source, Version, Versions};
+use crate::store::own_games::{self, Key, Source, Version, Versions};
 use crate::tasks::lock;
 use kchess_contracts::CoreEvent;
 use kchess_contracts::error::{CoreError, Result};
@@ -156,26 +156,11 @@ enum Written {
     EveryGame,
 }
 
-enum Unread {
-    Everything,
-    Games(BTreeSet<Key>),
-}
-
-impl Unread {
-    fn and(&mut self, changed: Changed) {
-        match (&mut *self, changed) {
-            (Unread::Games(known), Changed::Games(more)) => known.extend(more),
-            _ => *self = Unread::Everything,
-        }
-    }
-}
-
 async fn keep(inner: Arc<Inner>, database: Arc<Database>, quiet: Duration) {
     let own = &inner.own;
     let mut changes = database.own_games_changes();
     let asked = || own.asked.load(Ordering::SeqCst) > own.report.borrow().served;
     let mut due = true;
-    let mut unread = Unread::Everything;
     loop {
         if !due {
             tokio::select! {
@@ -194,11 +179,8 @@ async fn keep(inner: Arc<Inner>, database: Arc<Database>, quiet: Duration) {
         }
         let serving = own.asked.load(Ordering::SeqCst);
         changes.borrow_and_update();
-        let written = match pass(&inner, &database, &mut unread).await {
-            Ok(Pass::Done(written)) => {
-                unread = Unread::Games(BTreeSet::new());
-                written
-            }
+        let written = match pass(&inner, &database).await {
+            Ok(Pass::Done(written)) => written,
             Ok(Pass::Interrupted) => {
                 due = true;
                 continue;
@@ -210,7 +192,6 @@ async fn keep(inner: Arc<Inner>, database: Arc<Database>, quiet: Duration) {
                     "gamedb",
                     &format!("Your games not updated: {}", cause.message),
                 );
-                unread = Unread::Everything;
                 Written::Nothing
             }
         };
@@ -260,16 +241,12 @@ async fn claim(inner: &Inner) -> Option<(CancellationToken, Building<'_>)> {
     }
 }
 
-async fn pass(inner: &Arc<Inner>, database: &Arc<Database>, unread: &mut Unread) -> Result<Pass> {
+async fn pass(inner: &Arc<Inner>, database: &Arc<Database>) -> Result<Pass> {
     let Some((token, _building)) = claim(inner).await else {
         return Ok(Pass::Closed);
     };
     held_here(&inner.own).await;
-    let changed = database
-        .read_async(|ctx| own_games::changed_since_read(ctx.db))
-        .await?;
-    unread.and(changed);
-    let written = match differing(inner, database, unread).await? {
+    let written = match differing(inner, database).await? {
         Some(keys) if keys.is_empty() => return Ok(Pass::Done(Written::Nothing)),
         Some(keys) => follow(inner, database, keys, &token).await,
         None => Ok(None),
@@ -295,41 +272,21 @@ async fn pass(inner: &Arc<Inner>, database: &Arc<Database>, unread: &mut Unread)
     }
 }
 
-async fn differing(
-    inner: &Inner,
-    database: &Arc<Database>,
-    unread: &Unread,
-) -> Result<Option<Vec<Key>>> {
+async fn differing(inner: &Inner, database: &Arc<Database>) -> Result<Option<Vec<Key>>> {
     let file = inner.file(OWN_ID);
     if !file.is_file() {
         return Ok(None);
     }
-    match unread {
-        Unread::Games(keys) if keys.len() > own_write::MOST_CHANGED => Ok(None),
-        Unread::Games(keys) => {
-            let follows = looked_at(inner, move || own_write::can_follow(&file)).await;
-            Ok((follows == Some(true)).then(|| keys.iter().cloned().collect()))
-        }
-        Unread::Everything => match looked_at(inner, move || own_write::versions(&file)).await {
-            Some(Some(written)) => compared(database, written).await,
-            _ => Ok(None),
-        },
-    }
-}
-
-async fn looked_at<T: Send + 'static>(
-    inner: &Inner,
-    look: impl FnOnce() -> Result<T> + Send + 'static,
-) -> Option<T> {
-    match blocking(look).await {
-        Ok(found) => Some(found),
+    match blocking(move || own_write::versions(&file)).await {
+        Ok(Some(written)) => compared(database, written).await,
+        Ok(None) => Ok(None),
         Err(cause) => {
             inner.host.log(
                 Level::Debug,
                 "gamedb",
                 &format!("Your games unread: {}", cause.message),
             );
-            None
+            Ok(None)
         }
     }
 }
@@ -402,12 +359,11 @@ async fn follow(
     let (file, dir, mut watch) = (inner.file(OWN_ID), inner.dir.clone(), Quiet(token.clone()));
     let followed = blocking(move || own_write::follow(&file, &dir, changed, &mut watch)).await?;
     Ok(match followed {
-        Followed::Same => Some(Written::Nothing),
         Followed::Changed { games } => {
             written(inner, games).await;
             Some(Written::Changes)
         }
-        Followed::NoRoom => None,
+        Followed::Unable => None,
     })
 }
 

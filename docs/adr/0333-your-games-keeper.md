@@ -19,22 +19,29 @@ one import at a time. Tests need to hold a pass as a long one would be held.
   player no longer has for those two seconds and the pass, or until a player's import that holds
   the slot ends.
 - **Only what changed.** The database keeps a row for each source game (`own_sources`: account
-  and id, or the played game's id, with its version, a digest of its text, and the ids of the
-  stored games it gave). A pass reads the text of the games that differ and, in one transaction,
-  removes those that changed or went (`edit::remove_within`, ADR 0106) and adds those that changed
+  and id, or the played game's id, with its version and the ids of the stored games it gave). A
+  pass reads the text of the games that differ and, in one transaction, removes those that changed or went (`edit::remove_within`, ADR 0106) and adds those that changed
   or came (`own_write::follow`). A search reads the old games or the new ones, never a mix, and a
   cancel or a crash leaves the file as it was. The table is in the own database alone: it is
   neither a migration of `kchess.db` nor of the other game databases.
-- **Which games differ.** Each connection names the games its writes changed
-  (`changed_since_read`), so a pass looks at those alone. The first pass after the core starts, a
-  connection opened again, more than `MOST_CHANGES_NAMED` writes, or a pass that failed compares
-  every game's version with the file's instead (`compared`), which also repairs a change that was
-  written to `kchess.db` and never followed. A pass that was stopped keeps its names for the next.
+- **Which games differ.** Every pass compares every game's version with the one in the file
+  (`compared`), so a change that was written to `kchess.db` and never followed, by a crash or an
+  earlier release, is found by the next pass. Having each connection name the games it changed
+  would save that read (20 ms of 5,000 games, 360 ms of 100,000), but a name lost would leave the
+  file wrong.
 - **From every game.** A file without the table or with another `WRITTEN_AS` (an earlier
   release's, or one an earlier release wrote again), a damaged file, no file, or more than
   `MOST_CHANGED` changed games is written from every game (`own_write::write_afresh`): a new file
   the first time, in place after that. `WRITTEN_AS` is raised when the PGN the own games are
   written as, or what is stored of it, changes.
+- **A mistake does not stay.** Before a pass commits, the games stored, the games its rows name
+  and the count of the import must agree (`adds_up`); where they do not, the pass is undone and
+  the file written from every game. So is a file last written that way more than
+  `WRITTEN_AFRESH_EVERY_MS` (a week) ago, at the next pass, which bounds how long a fault
+  that adds up, or a disk's, could last.
+- **A new file is on the disk before it has its name.** It is written without a journal, so a
+  power cut could leave a renamed file with parts missing. Later writes go through SQLite's log,
+  where a cut loses the pass whole and the next start follows again.
 - **Ids keep the order.** Games of the same day are listed by id, and the tree breaks ties by id,
   so the ids must run in the order of writing afresh. That writes them `ID_STEP` apart, with room
   after the synced games for new ones to come before the played games, and a new game takes an id
@@ -44,7 +51,7 @@ one import at a time. Tests need to hold a pass as a long one would be held.
   `LAST_ID_TO_COUNT_ON_FROM`.
 - **Short reads.** Texts are read `SOURCES_AT_ONCE` games at a time and versions
   `VERSIONS_AT_ONCE`, so other work on `kchess.db`'s one connection goes between them. A game
-  that changes between two reads is named for the next pass.
+  that changes between two reads is found by the next pass.
 - **No games, no database.** With no own games, or none that could be stored (a variant's,
   say), the file is removed rather than listed empty. Every change re-reads the list of
   databases in every window and forgets cached position searches.
@@ -65,20 +72,17 @@ one import at a time. Tests need to hold a pass as a long one would be held.
   finished; `Held` (`Core::own_hold_for_tests`) holds passes once they hold the import slot.
 
 When an import ends, dropping `Importing` wakes a rebuild of "Your games" waiting for it (`own.idle.notify_waiters`).
-- **Counted by the connection.** The count and the names live in temporary tables
-  (`own_games_changes`, `own_games_changed`) that temporary triggers on `games` and
-  `archived_games` keep, created per connection by `watch`, so every store function's write is
-  counted without calling anything. Nothing of it is stored: the tables and triggers live with
-  the connection. `take_changes` reads and resets the count, `changed_since_read` the names. The tables
-  keep their rowids: SQLite's update hook is not told of a write to a table without them, and the
-  store's cache would take it for a change of everything it keeps (`Changes::stamp`).
+- **Counted by the connection.** The count lives in a temporary table (`own_games_changes`)
+  that temporary triggers on `games` and `archived_games` keep, created per connection by
+  `watch`, so every store function's write is counted without calling anything. Nothing of it
+  is stored: the table and triggers live with the connection. `take_changes` reads and resets
+  the count.
 - **Only finished played games.** A game of Game history still being played changes with every
   move, so it is neither counted nor read until it ends (`FINISHED`). A body that is not JSON
   counts as unfinished rather than failing the write that stores it.
 - **What a version covers.** It is a cheap read, not of the game's text: a synced game's times,
   status, result, players and ratings and the lengths of its PGN and moves, and a finished played
-  game's save sequence. A named game is read whole and compared by the digest of its text, so a
-  game a sync saves again unchanged writes nothing.
+  game's save sequence. A game a sync saves again unchanged writes nothing.
 - **Each game alone.** Each source's text is read as its own PGN, so a damaged one cannot take in
   the game after it, and one that gives no game keeps a row that says so.
 - **One text, oldest first.** The synced games are read oldest first and the finished played
@@ -90,16 +94,14 @@ A new writer of the own games needs nothing more: the count makes the keeper fol
 import path must take the import slot so it cancels a pass, and a new write to a database
 must refuse `OWN_ID`, or `own_sources` would no longer tell what the file holds. A new column that
 the games' text is written from belongs in a version (`LIGHT`). Removing a game reads the other
-games' openings once (ADR 0106), so that part still grows with the number of games. Measured on
-four cores: a game added takes 10 ms of any number of games; one added with the oldest gone takes
-20 ms of 5,000 and 110 ms of 100,000, where writing every game took 0.7 s and 10 s.
+games' openings once (ADR 0106), so that part still grows with the number of games. MEASURED
 
 ## Where
 - `crates/kchess-core-gamedb/src/gamedb/own.rs`: `keep`, `pass`, `claim`, `differing`, `compared`, `follow`, `build`, `refuse`, `QUIET`
-- `crates/kchess-core-gamedb/src/gamedb/own_write.rs`: `follow`, `write_afresh`, `place`, `WRITTEN_AS`, `MOST_CHANGED`, `ID_STEP`, `TREE_ROWS`
+- `crates/kchess-core-gamedb/src/gamedb/own_write.rs`: `follow`, `write_afresh`, `place`, `adds_up`, `WRITTEN_AS`, `WRITTEN_AFRESH_EVERY_MS`, `MOST_CHANGED`, `ID_STEP`, `TREE_ROWS`
 - `crates/kchess-core-store/src/store/mod.rs`: `Database::own_games_changes`
 - `crates/kchess-core-gamedb/src/gamedb/mod.rs`: `Importing`, `GameDbService::keep_own`, `GameDbService::stop`, `GameDbService::close`
-- `crates/kchess-core-store/src/store/own_games.rs`: `watch`, `take_changes`, `changed_since_read`, `FINISHED`, `LIGHT`, `source`, `pgn_from_columns`
+- `crates/kchess-core-store/src/store/own_games.rs`: `watch`, `take_changes`, `FINISHED`, `LIGHT`, `source`, `pgn_from_columns`
 - `crates/kchess-ui-data/src/database_target.rs`: `targets` (Your games is never offered as a
   target to copy games into: it holds only the player's own games)
 - `crates/kchess-core-gamedb/src/gamedb/databases.rs`: `GameDbService::claim` (claiming the import

@@ -8,49 +8,24 @@ use kchess_domain::result::GameResult;
 
 const FINISHED: &str = "CASE WHEN json_valid(body) THEN json_extract(body, '$.finished') END";
 
-pub const MOST_CHANGES_NAMED: u32 = 2_000;
-
 pub(crate) fn watch(db: &Connection) -> Result<()> {
     let finished = |row: &str| FINISHED.replace("body", &format!("{row}.body"));
-    let count = "UPDATE own_games_changes SET n = n + 1, since_read = since_read + 1;";
-    let name = |played: u8, account: &str, id: &str| {
-        format!(
-            "INSERT INTO own_games_changed (played, account, id)
-               SELECT {played}, {account}, {id}
-               WHERE (SELECT since_read FROM own_games_changes) <= {MOST_CHANGES_NAMED}
-                 AND NOT EXISTS (SELECT 1 FROM own_games_changed
-                   WHERE played = {played} AND account = {account} AND id = {id});"
-        )
-    };
-    let synced = |row: &str| name(0, &format!("lower({row}.account)"), &format!("{row}.id"));
-    let played = |row: &str| name(1, "''", &format!("{row}.id"));
+    let bump = "BEGIN UPDATE own_games_changes SET n = n + 1; END;";
     db.execute_batch(&format!(
-        "CREATE TEMP TABLE IF NOT EXISTS own_games_changes (
-           n INTEGER NOT NULL, since_read INTEGER NOT NULL, complete INTEGER NOT NULL);
-         CREATE TEMP TABLE IF NOT EXISTS own_games_changed (
-           played INTEGER NOT NULL, account TEXT NOT NULL, id TEXT NOT NULL,
-           PRIMARY KEY (played, account, id));
+        "CREATE TEMP TABLE IF NOT EXISTS own_games_changes (n INTEGER NOT NULL);
          DELETE FROM own_games_changes;
-         DELETE FROM own_games_changed;
-         INSERT INTO own_games_changes VALUES (0, 0, 0);
-         CREATE TEMP TRIGGER IF NOT EXISTS own_games_added AFTER INSERT ON main.games
-           BEGIN {count} {synced_new} END;
-         CREATE TEMP TRIGGER IF NOT EXISTS own_games_changed AFTER UPDATE ON main.games
-           BEGIN {count} {synced_old} {synced_new} END;
-         CREATE TEMP TRIGGER IF NOT EXISTS own_games_removed AFTER DELETE ON main.games
-           BEGIN {count} {synced_old} END;
+         INSERT INTO own_games_changes VALUES (0);
+         CREATE TEMP TRIGGER IF NOT EXISTS own_games_added AFTER INSERT ON main.games {bump}
+         CREATE TEMP TRIGGER IF NOT EXISTS own_games_changed AFTER UPDATE ON main.games {bump}
+         CREATE TEMP TRIGGER IF NOT EXISTS own_games_removed AFTER DELETE ON main.games {bump}
          CREATE TEMP TRIGGER IF NOT EXISTS own_played_added AFTER INSERT ON main.archived_games
-           WHEN {new} BEGIN {count} {played_new} END;
+           WHEN {new} {bump}
          CREATE TEMP TRIGGER IF NOT EXISTS own_played_changed AFTER UPDATE ON main.archived_games
-           WHEN {new} OR {old} BEGIN {count} {played_old} {played_new} END;
+           WHEN {new} OR {old} {bump}
          CREATE TEMP TRIGGER IF NOT EXISTS own_played_removed AFTER DELETE ON main.archived_games
-           WHEN {old} BEGIN {count} {played_old} END;",
+           WHEN {old} {bump}",
         new = finished("NEW"),
         old = finished("OLD"),
-        synced_new = synced("NEW"),
-        synced_old = synced("OLD"),
-        played_new = played("NEW"),
-        played_old = played("OLD"),
     ))
     .sql()
 }
@@ -67,48 +42,6 @@ pub struct Key {
     pub played: bool,
     pub account: String,
     pub id: String,
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub enum Changed {
-    Unknown,
-    Games(Vec<Key>),
-}
-
-pub fn changed_since_read(db: &Connection) -> Result<Changed> {
-    let named: bool = db
-        .query_row(
-            "SELECT complete AND since_read <= ?1 FROM own_games_changes",
-            [MOST_CHANGES_NAMED],
-            |row| row.get(0),
-        )
-        .sql()?;
-    let games = if named {
-        db.prepare_cached("SELECT played, account, id FROM own_games_changed")
-            .sql()?
-            .query_map([], |row| {
-                Ok(Key {
-                    played: row.get(0)?,
-                    account: row.get(1)?,
-                    id: row.get(2)?,
-                })
-            })
-            .sql()?
-            .collect::<rusqlite::Result<Vec<_>>>()
-            .sql()?
-    } else {
-        Vec::new()
-    };
-    db.execute_batch(
-        "UPDATE own_games_changes SET since_read = 0, complete = 1;
-         DELETE FROM own_games_changed;",
-    )
-    .sql()?;
-    Ok(if named {
-        Changed::Games(games)
-    } else {
-        Changed::Unknown
-    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -159,23 +92,13 @@ fn light(row: &Row<'_>) -> rusqlite::Result<(Key, Version)> {
     }
     let version = Version {
         at: row.get(3)?,
-        mark: short(hasher),
+        mark: hasher
+            .finalize()
+            .iter()
+            .take(8)
+            .fold(0u64, |sum, byte| sum << 8 | u64::from(*byte)) as i64,
     };
     Ok((key, version))
-}
-
-fn short(hasher: Sha256) -> i64 {
-    let digest = hasher.finalize();
-    digest
-        .iter()
-        .take(8)
-        .fold(0u64, |sum, byte| sum << 8 | u64::from(*byte)) as i64
-}
-
-pub fn digest(text: &str) -> i64 {
-    let mut hasher = Sha256::new();
-    hasher.update(text.as_bytes());
-    short(hasher)
 }
 
 pub fn synced_versions(db: &Connection, after: i64, most: u32) -> Result<(Versions, Option<i64>)> {
@@ -355,7 +278,6 @@ mod tests {
     fn database() -> Connection {
         let db = Connection::open_in_memory().unwrap();
         crate::store::migrations::migrate(&db).unwrap();
-        watch(&db).unwrap();
         db
     }
 
@@ -368,48 +290,6 @@ mod tests {
             [account, id, pgn],
         )
         .unwrap();
-    }
-
-    fn named(db: &Connection) -> Vec<String> {
-        match changed_since_read(db).unwrap() {
-            Changed::Unknown => vec!["unknown".to_string()],
-            Changed::Games(mut keys) => {
-                keys.sort();
-                keys.into_iter()
-                    .map(|key| format!("{}{}/{}", u8::from(key.played), key.account, key.id))
-                    .collect()
-            }
-        }
-    }
-
-    #[test]
-    fn a_connection_names_each_game_changed_since_it_was_last_asked() {
-        let db = database();
-        assert_eq!(named(&db), ["unknown"], "what changed before is not known");
-        assert_eq!(named(&db), [""; 0]);
-        put(&db, "Alice", "a", "1. e4 *");
-        put(&db, "ALICE", "a", "1. d4 *");
-        put(&db, "Bob", "b", "1. e4 *");
-        assert_eq!(named(&db), ["0alice/a", "0bob/b"]);
-        db.execute("UPDATE games SET id = 'c' WHERE id = 'b'", [])
-            .unwrap();
-        db.execute("DELETE FROM games WHERE id = 'a'", []).unwrap();
-        assert_eq!(named(&db), ["0alice/a", "0bob/b", "0bob/c"]);
-        db.execute_batch(
-            r#"INSERT INTO archived_games VALUES ('going', '{"finished":false}', 1),
-                 ('over', '{"finished":true}', 2), ('damaged', 'x', 3);"#,
-        )
-        .unwrap();
-        assert_eq!(named(&db), ["1/over"]);
-        db.execute_batch("BEGIN; DELETE FROM archived_games; ROLLBACK;")
-            .unwrap();
-        assert_eq!(named(&db), [""; 0]);
-        for _ in 0..=MOST_CHANGES_NAMED {
-            put(&db, "Alice", "a", "1. e4 *");
-        }
-        assert_eq!(named(&db), ["unknown"], "too many to name");
-        put(&db, "Alice", "a", "1. e4 *");
-        assert_eq!(named(&db), ["0alice/a"]);
     }
 
     #[test]
