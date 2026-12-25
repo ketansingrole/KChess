@@ -1,7 +1,7 @@
 use crate::support;
 
 use kchess_contracts::types::{InsightsQueryFields, InsightsReport};
-use kchess_core_store::store::{games, insights};
+use kchess_core_store::store::{games, insights, reviews};
 use serde_json::{Value, json};
 use support::store::{Store, game, insights_query, list, profile};
 
@@ -219,6 +219,74 @@ fn time_use_averages_seconds_per_move_and_clocks_over_the_games() {
         .collect();
     assert_eq!(clocks, [(20, 2, 80.0, 90.0), (40, 2, 60.0, 80.0)]);
     assert_eq!(time.blunders, None);
+}
+
+fn write_review(store: &Store, key: &str, games: &[&str]) {
+    let evals: Vec<_> = (0..=82).map(|_| json!({ "cp": 0 })).collect();
+    let shuffle = ["g1f3", "g8f6", "f3g1", "f6g8"];
+    let moves: Vec<_> = (0..82).map(|ply| shuffle[ply % 4]).collect();
+    for id in games {
+        let review = serde_json::from_value(json!({
+            "key": key,
+            "gameId": id,
+            "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            "moves": moves,
+            "source": "local",
+            "complete": true,
+            "depth": 18,
+            "updatedAt": 1,
+            "evals": evals,
+        }))
+        .expect("a stored review");
+        store
+            .write(|c| reviews::write_review(c.host, c.db, review))
+            .expect("writeReview");
+    }
+}
+
+#[test]
+fn a_review_is_read_once_for_each_report_that_counts_its_games() {
+    let store = fresh();
+    let pgn = json!(clocked_pgn(false));
+    let by_mail = ("speed", json!("correspondence"));
+    save_games(
+        &store,
+        vec![
+            game("Clocked01", &[("pgn", pgn.clone())]),
+            game("Clocked02", &[("pgn", pgn.clone())]),
+            game("Clocked03", &[("pgn", pgn.clone())]),
+            game("Clocked04", &[("pgn", pgn.clone())]),
+            game("Unclocked", &[]),
+            game("ByMail001", &[("pgn", pgn), by_mail]),
+        ],
+    );
+    write_review(&store, "shared", &["Clocked01", "Clocked02", "Unclocked"]);
+    write_review(&store, "by-mail", &["ByMail001"]);
+    write_review(&store, "damaged", &["Clocked03"]);
+    store.exec("UPDATE reviews SET data = '{' WHERE key = 'damaged'");
+
+    let report = report(&store, json!({ "account": "Alice" }));
+
+    let time = report.time_use.expect("time use");
+    assert_eq!(
+        time.games, 4,
+        "neither the unclocked game nor the one by mail"
+    );
+    let blunders = time.blunders.expect("reviewed games");
+    assert_eq!(
+        (blunders.games, blunders.spare.moves),
+        (2, 82),
+        "the two clocked games of one review, not the damaged one"
+    );
+    let tactics = report.tactics.expect("tactics");
+    assert_eq!(tactics.games, 4, "every game with a readable review");
+    let left_out = store
+        .host()
+        .logs()
+        .iter()
+        .filter(|line| line.contains("Review left out"))
+        .count();
+    assert_eq!(left_out, 1, "the damaged review is named once");
 }
 
 #[test]
