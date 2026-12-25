@@ -29,7 +29,6 @@ fixed_decimal = "0.7"
 # The interface's words, as Fluent messages with CLDR plurals, from the catalog compiled in
 # (`src/text.rs`, docs/adr/0087-fluent-message-catalog-and-pseudo-locale.md).
 fluent-bundle = "0.16"
-fluent-syntax = "0.12"
 unic-langid = "0.9"
 kchess-hack = { version = "0.1", path = "../kchess-hack" }
 
@@ -52,6 +51,8 @@ windows-sys = { version = "0.61", features = ["Win32_Globalization", "Win32_Syst
 [dev-dependencies]
 # Headless windows and app contexts for the tests (`#[gpui_kit::test]`).
 gpui-kit = { version = "=1.0.0", features = ["test-support"] }
+# The catalogs, parsed as the tests check them (`src/text/tests.rs`).
+fluent-syntax = "0.12"
 
 [lints]
 workspace = true

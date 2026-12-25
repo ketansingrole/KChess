@@ -35,19 +35,10 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"
 # `gzip`: API answers (JSON, NDJSON, PGN) arrive compressed; byte-exact downloads and live
 # streams opt out (`no_gzip`, `policy::is_live_stream`).
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "stream", "json", "form", "http2", "gzip"] }
-futures-util = "0.3"
-# The chunks `download::Resumable` hands on, as reqwest reads them (already in Cargo.lock).
-bytes = "1"
-# Pure-Rust zstd decoder for the puzzle database (no C library to build).
-ruzstd = "0.9"
 # Random study and chapter ids (already in Cargo.lock through rustls and tempfile).
 getrandom = "0.4"
-# Engine download: SHA-256 digest check (`sha2`), archive extraction (`flate2` inflates gzip,
-# `zip` with deflate only, no symlinks), and a private staging directory (`tempfile`).
+# The key an AI answer is kept under (`facade::ai`).
 sha2 = { version = "0.11", default-features = false }
-flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
-zip = { version = "9", default-features = false, features = ["deflate"] }
-tempfile = "3"
 # Offline endgame tablebases (`tablebase`): probes the Syzygy tables of up to five pieces
 # (GPL-3.0-or-later, as KChess is; no memory map, so a table read is an ordinary file read).
 shakmaty-syzygy = "0.28"
@@ -83,6 +74,14 @@ kchess-testkit.workspace = true
 kchess-core-testkit = { workspace = true, features = ["lichess", "engine"] }
 # A clock the tests stop and move on (`#[tokio::test(start_paused = true)]`, `time.rs`).
 tokio = { version = "1", features = ["test-util"] }
+futures-util = "0.3"
+bytes = "1"
+tempfile = "3"
+# The archives the tests' servers send: a compressed puzzle database, databases and voice models.
+ruzstd = "0.9"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+# A gzip-compressed answer, for the compression benchmark (`examples/http_compression.rs`).
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 
 # A scripted UCI engine for the core's tests, the app's and the command line's: the engine
 # service's (`kchess-core-engine/tests/support/fake_uci.rs`), whose tests run its own tests.
