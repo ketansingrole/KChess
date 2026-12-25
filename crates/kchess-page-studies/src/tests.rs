@@ -1431,6 +1431,32 @@ fn keeping_every_study_offline_saves_the_board_first_and_shows_it_the_new_moves(
 }
 
 #[gpui_kit::test]
+fn keeping_every_study_offline_says_whose_edits_were_kept(cx: &mut gpui_kit::TestAppContext) {
+    let copy = cloud_copy("copy", "Endgames", ALICE, "endgame1");
+    let mut page = open(cx, vec![copy], &[ALICE]);
+    page.script
+        .answer::<calls::LichessStudies>(Reply::Done(vec![lichess_study("endgame1", "Endgames")]))
+        .answer::<calls::LichessStudiesExport>(Reply::Done(vec![LichessStudyCopy {
+            id: "endgame1".into(),
+            name: "Endgames".into(),
+            chapters: vec![ChapterInput {
+                name: "Endgames".into(),
+                pgn: CLUB.into(),
+            }],
+            modified: None,
+        }]));
+    *lock(&page.core.conflict) = true;
+    page.show_lichess_tab();
+    page.click("lichess-studies-download-all");
+    let status = page.status().expect("what happened");
+    assert!(
+        status.starts_with("1 study available offline · Your offline edits were kept"),
+        "{status}"
+    );
+    assert_eq!(lock(&page.core.studies).len(), 2);
+}
+
+#[gpui_kit::test]
 fn the_analysis_board_is_sent_to_a_lichess_study(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx, three(), &[ALICE]);
     page.script
