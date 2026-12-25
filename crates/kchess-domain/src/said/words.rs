@@ -290,7 +290,6 @@ said! {
     const CONNECTION_INTERRUPTED_RECONNECTING = "core-connection-interrupted-reconnecting";
     const CORE_CLOSED = "core-core-closed";
     const COULD_NOT_ANSWER_THE_CORE = "core-could-not-answer-the-core";
-    const COULD_NOT_CHECK_THE_GAME = "core-could-not-check-the-game";
     const COULD_NOT_CHECK_THE_VOICE_MODEL = "core-could-not-check-the-voice-model";
     const COULD_NOT_COPY_THE_GAMES = "core-could-not-copy-the-games";
     const COULD_NOT_CREATE_A_STAGING_FOLDER = "core-could-not-create-a-staging-folder";

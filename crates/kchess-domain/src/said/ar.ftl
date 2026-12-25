@@ -453,7 +453,6 @@ core-core-closed = أُغلقت النواة.
 core-could-not-answer-the-core = تعذّر الرد على النواة.
 core-could-not-be-loaded-check-your-connection = تعذّر تحميل { $what }. تحقق من اتصالك.
 core-could-not-be-loaded-try-again-shortly = تعذّر تحميل { $what }. حاول مرة أخرى بعد قليل.
-core-could-not-check-the-game = تعذّر التحقق من المباراة.
 core-could-not-check-the-voice-model = تعذّر التحقق من نموذج الصوت.
 core-could-not-copy-the-games = تعذّر نسخ المباريات.
 core-could-not-create-a-staging-folder = تعذّر إنشاء مجلد مؤقت.

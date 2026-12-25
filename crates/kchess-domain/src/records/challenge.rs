@@ -7,7 +7,7 @@ use crate::named::Named;
 use crate::perf::Speed;
 use crate::variant::Variant;
 
-crate::wire_enum!(#[doc = "Which color the challenger requests."] ChallengeColor, CHALLENGE_COLORS {
+crate::union!(#[doc = "Which color the challenger requests."] ChallengeColor {
     Random = "random",
     White = "white",
     Black = "black",

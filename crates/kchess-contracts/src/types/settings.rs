@@ -1,13 +1,13 @@
 use super::*;
 
-wire_enum!(#[doc = "Where board coordinates are shown."] CoordinateMode, COORDINATE_MODES {
+union!(#[doc = "Where board coordinates are shown."] CoordinateMode {
     None = "none",
     Inside = "inside",
     Outside = "outside",
     Squares = "squares",
 });
 
-wire_enum!(#[doc = "How a pawn reaching the last rank is promoted: always ask, always to a queen, or a queen only when premoving."] PromotionMode, PROMOTION_MODES {
+union!(#[doc = "How a pawn reaching the last rank is promoted: always ask, always to a queen, or a queen only when premoving."] PromotionMode {
     Ask = "ask",
     Queen = "queen",
     Premove = "premove",
@@ -44,27 +44,27 @@ wire_enum!(#[doc = "The language KChess speaks."] SpeechLanguage, SPEECH_LANGUAG
     Hindi = "hi",
 });
 
-wire_enum!(#[doc = "How long a piece takes to slide to its square."] PieceAnimation, PIECE_ANIMATIONS {
+union!(#[doc = "How long a piece takes to slide to its square."] PieceAnimation {
     None = "none",
     Fast = "fast",
     Normal = "normal",
     Slow = "slow",
 });
 
-wire_enum!(#[doc = "What closing KChess's last window does: `default` as the platform's apps do (keep running on macOS, quit elsewhere), `background` keeps it running for notifications, `quit` quits."] CloseAction, CLOSE_ACTIONS {
+union!(#[doc = "What closing KChess's last window does: `default` as the platform's apps do (keep running on macOS, quit elsewhere), `background` keeps it running for notifications, `quit` quits."] CloseAction {
     Default = "default",
     Background = "background",
     Quit = "quit",
 });
 
-wire_enum!(#[doc = "Which games are reviewed automatically."] ReviewAuto, REVIEW_AUTO {
+union!(#[doc = "Which games are reviewed automatically."] ReviewAuto {
     Off = "off",
     Recent = "recent",
     All = "all",
 });
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, schemars::JsonSchema)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", expecting = "an object")]
 pub struct ThemePalette {
     pub bg: String,
     pub text: String,

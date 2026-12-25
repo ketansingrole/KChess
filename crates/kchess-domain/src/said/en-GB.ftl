@@ -439,7 +439,6 @@ core-core-closed = Core closed.
 core-could-not-answer-the-core = Could not answer the core.
 core-could-not-be-loaded-check-your-connection = { $what } could not be loaded. Check your connection.
 core-could-not-be-loaded-try-again-shortly = { $what } could not be loaded. Try again shortly.
-core-could-not-check-the-game = Could not check the game.
 core-could-not-check-the-voice-model = Could not check the voice model.
 core-could-not-copy-the-games = Could not copy the games.
 core-could-not-create-a-staging-folder = Could not create a staging folder.

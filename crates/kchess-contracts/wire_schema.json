@@ -10230,6 +10230,7 @@
     },
     "GameDbQuery": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "database": {
           "type": "string"
@@ -12635,6 +12636,7 @@
     },
     "LichessGames": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "month": {
           "type": [
@@ -14979,6 +14981,7 @@
     },
     "PlayerGames": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "site": {
           "$ref": "#/$defs/GameSite"
@@ -24826,6 +24829,7 @@
       },
       "PlayerGames": {
         "type": "object",
+        "additionalProperties": false,
         "properties": {
           "site": {
             "$ref": "#/$defs/GameSite"

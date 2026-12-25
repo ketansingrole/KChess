@@ -442,7 +442,6 @@ core-core-closed = Núcleo cerrado.
 core-could-not-answer-the-core = No se pudo responder al núcleo.
 core-could-not-be-loaded-check-your-connection = No se pudo cargar { $what }. Comprueba tu conexión.
 core-could-not-be-loaded-try-again-shortly = No se pudo cargar { $what }. Inténtalo en un momento.
-core-could-not-check-the-game = No se pudo comprobar la partida.
 core-could-not-check-the-voice-model = No se pudo comprobar el modelo de voz.
 core-could-not-copy-the-games = No se pudieron copiar las partidas.
 core-could-not-create-a-staging-folder = No se pudo crear una carpeta temporal.

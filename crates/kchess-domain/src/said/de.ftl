@@ -441,7 +441,6 @@ core-core-closed = Der Kern wurde geschlossen.
 core-could-not-answer-the-core = Der Kern konnte nicht beantwortet werden.
 core-could-not-be-loaded-check-your-connection = { $what } konnte nicht geladen werden. Prüfe deine Verbindung.
 core-could-not-be-loaded-try-again-shortly = { $what } konnte nicht geladen werden. Versuche es gleich erneut.
-core-could-not-check-the-game = Die Partie konnte nicht geprüft werden.
 core-could-not-check-the-voice-model = Das Sprachmodell konnte nicht geprüft werden.
 core-could-not-copy-the-games = Die Partien konnten nicht kopiert werden.
 core-could-not-create-a-staging-folder = Ein Zwischenordner konnte nicht angelegt werden.

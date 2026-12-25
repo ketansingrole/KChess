@@ -14,8 +14,8 @@ union!(#[doc = "Where a player's games are downloaded from."] GameSite {
     Chesscom = "chesscom",
 });
 
-#[derive(Serialize, Debug, Clone, PartialEq, Eq, schemars::JsonSchema)]
-#[serde(rename_all = "camelCase")]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schemars(rename = "PlayerGames")]
 pub struct PlayerGamesFields {
     pub site: GameSite,
@@ -32,8 +32,8 @@ pub struct PlayerGamesFields {
 #[serde(transparent)]
 pub struct PlayerGames(pub(crate) PlayerGamesFields);
 
-#[derive(Serialize, Debug, Clone, PartialEq, Eq, schemars::JsonSchema)]
-#[serde(rename_all = "camelCase")]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schemars(rename = "LichessGames")]
 pub struct LichessGamesFields {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -458,8 +458,8 @@ union!(#[doc = "The order a search lists games in."] GameDbSort {
 pub use kchess_domain::gamedb::patterns::Structure as GameDbStructure;
 pub use kchess_domain::gamedb::themes::Theme as GameDbTheme;
 
-#[derive(Serialize, Debug, Clone, PartialEq, Default, schemars::JsonSchema)]
-#[serde(rename_all = "camelCase")]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schemars(rename = "GameDbQuery")]
 pub struct GameDbQueryFields {
     pub database: String,

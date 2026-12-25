@@ -442,7 +442,6 @@ core-core-closed = कोर बंद है।
 core-could-not-answer-the-core = कोर को जवाब नहीं दे सके।
 core-could-not-be-loaded-check-your-connection = { $what } लोड नहीं हो सका। अपना कनेक्शन जाँचें।
 core-could-not-be-loaded-try-again-shortly = { $what } लोड नहीं हो सका। थोड़ी देर में फिर कोशिश करें।
-core-could-not-check-the-game = गेम जाँचा नहीं जा सका।
 core-could-not-check-the-voice-model = आवाज़ मॉडल जाँचा नहीं जा सका।
 core-could-not-copy-the-games = गेम कॉपी नहीं हो सके।
 core-could-not-create-a-staging-folder = अस्थायी तैयारी फ़ोल्डर नहीं बन सका।

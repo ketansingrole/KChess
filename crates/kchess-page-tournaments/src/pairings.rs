@@ -895,7 +895,7 @@ fn form_switch(
 
 fn rule_switch(rule: BulkRule, on: bool, cx: &Context<BulkPairings>) -> Div {
     widgets::switch_row(
-        format!("bulk-rule-{}", rule.key()),
+        format!("bulk-rule-{}", rule.as_str()),
         rule_label(rule),
         on,
         false,

@@ -1,6 +1,7 @@
 use super::*;
 
-wire_enum!(#[doc = "How hard the model thinks; `auto` leaves it to the model."] AiEffort, AI_EFFORTS refused crate::said::CHECK_INVALID_EFFORT {
+wire_enum!(#[doc = "How hard the model thinks; `auto` leaves it to the model."] #[derive(Default)] AiEffort, AI_EFFORTS refused crate::said::CHECK_INVALID_EFFORT {
+    #[default]
     Auto = "auto",
     Low = "low",
     Medium = "medium",
@@ -23,7 +24,7 @@ union!(#[doc = "What an explanation is about: a played move, a hint, a puzzle's 
     Wrong = "wrong",
 });
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, schemars::JsonSchema)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AiConnection {
     pub connected: bool,
@@ -32,19 +33,6 @@ pub struct AiConnection {
     pub model: Option<String>,
     pub effort: AiEffort,
     pub effort_refused: bool,
-}
-
-impl Default for AiConnection {
-    fn default() -> AiConnection {
-        AiConnection {
-            connected: false,
-            registered: false,
-            email: None,
-            model: None,
-            effort: AiEffort::Auto,
-            effort_refused: false,
-        }
-    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, schemars::JsonSchema)]

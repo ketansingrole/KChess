@@ -347,7 +347,6 @@ core-core-closed = Ядро закрыто.
 core-could-not-answer-the-core = Не удалось ответить ядру.
 core-could-not-be-loaded-check-your-connection = Не удалось загрузить { $what }. Проверьте сеть.
 core-could-not-be-loaded-try-again-shortly = Не удалось загрузить { $what }. Повторите чуть позже.
-core-could-not-check-the-game = Не удалось проверить партию.
 core-could-not-check-the-voice-model = Не удалось проверить модель голоса.
 core-could-not-copy-the-games = Не удалось скопировать партии.
 core-could-not-create-a-staging-folder = Не удалось создать временную папку.

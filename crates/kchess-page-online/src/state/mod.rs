@@ -352,7 +352,7 @@ impl OnlineState {
             wanted.rematch(rematch);
         }
         let options = match typed::<OnlineGameOptions>(&wanted) {
-            Ok(options) => options.into_options(),
+            Ok(options) => options.into_inner(),
             Err(refused) => {
                 notice(cx, kchess_ui_app::loading::failure("online-game", &refused));
                 return;

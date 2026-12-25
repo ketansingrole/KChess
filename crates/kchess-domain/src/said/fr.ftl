@@ -442,7 +442,6 @@ core-core-closed = Cœur fermé.
 core-could-not-answer-the-core = Impossible de répondre au cœur.
 core-could-not-be-loaded-check-your-connection = Chargement impossible : { $what }. Vérifiez votre connexion.
 core-could-not-be-loaded-try-again-shortly = Chargement impossible : { $what }. Réessayez bientôt.
-core-could-not-check-the-game = Impossible de vérifier la partie.
 core-could-not-check-the-voice-model = Impossible de vérifier le modèle vocal.
 core-could-not-copy-the-games = Impossible de copier les parties.
 core-could-not-create-a-staging-folder = Impossible de créer un dossier temporaire.

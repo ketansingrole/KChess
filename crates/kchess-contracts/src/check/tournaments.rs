@@ -1,7 +1,6 @@
 use serde::{Deserialize, Serialize};
 
 use kchess_domain::misc::patterns;
-use kchess_domain::variant::{VARIANTS, Variant};
 
 use super::*;
 use crate::types::{NewSwiss, NewSwissFields};
@@ -87,7 +86,8 @@ struct SentSwiss {
     nb_rounds: u32,
     starts_at: Option<f64>,
     round_interval: Option<i64>,
-    variant: String,
+    #[serde(deserialize_with = "Variant::deserialize")]
+    variant: Variant,
     rated: bool,
     password: Option<String>,
     description: Option<String>,
@@ -157,13 +157,6 @@ impl TryFrom<Value> for NewSwiss {
             let ok = start.is_finite() && start.fract() == 0.0 && start >= 0.0;
             ensure(ok, None, "startsAt", || "a time in milliseconds".into())?;
         }
-        one_of(
-            &sent.variant,
-            VARIANTS,
-            Some(crate::said::CHECK_INVALID_VARIANT),
-            "variant",
-        )?;
-        let variant = Variant::from_key(&sent.variant).ok_or(crate::said::CHECK_INVALID_VARIANT)?;
         if let Some(password) = &sent.password {
             max_chars(password, 60, None, "password")?;
         }
@@ -177,7 +170,7 @@ impl TryFrom<Value> for NewSwiss {
             nb_rounds: sent.nb_rounds,
             starts_at: sent.starts_at.map(|start| start as i64),
             round_interval: sent.round_interval,
-            variant,
+            variant: sent.variant,
             rated: sent.rated,
             password: sent.password.filter(|password| !password.is_empty()),
             description: sent.description.filter(|text| !text.is_empty()),
