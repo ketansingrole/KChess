@@ -144,6 +144,8 @@ fn an_organiser_makes_and_runs_a_broadcast(cx: &mut gpui_kit::TestAppContext) {
     assert_eq!(made.len(), 1);
     assert_eq!(made[0][0], json!("me"));
     assert_eq!(made[0][1]["name"], json!("My Open"));
+    assert_eq!(made[0][1]["showScores"], json!(true));
+    assert_eq!(made[0][1]["showRatingDiffs"], json!(true));
     assert!(page.read(|page| page.broadcasts.tour.is_some()));
     assert!(page.read_with(|page, cx| page.organises_broadcast(cx)));
 
@@ -209,6 +211,18 @@ fn an_organiser_edits_the_event(cx: &mut gpui_kit::TestAppContext) {
         page.press("down");
     }
     page.press("enter");
+    assert_eq!(
+        page.disabled("broadcast-event-save"),
+        Some(true),
+        "Lichess does not tell whether the event shows scores"
+    );
+    for (setting, downs) in [("Show scores", 2), ("Show rating changes", 1)] {
+        page.click_label(setting);
+        for _ in 0..downs {
+            page.press("down");
+        }
+        page.press("enter");
+    }
     page.click_label("Location");
     page.type_text("Wijk aan Zee");
     page.click("broadcast-event-save");
@@ -217,6 +231,8 @@ fn an_organiser_edits_the_event(cx: &mut gpui_kit::TestAppContext) {
     assert_eq!(sent[0][1], json!(TOUR));
     assert_eq!(sent[0][2]["info"]["location"], json!("Wijk aan Zee"));
     assert_eq!(sent[0][2]["visibility"], json!("private"));
+    assert_eq!(sent[0][2]["showScores"], json!(false));
+    assert_eq!(sent[0][2]["showRatingDiffs"], json!(true));
     assert!(page.shows("broadcast-event-reconnect"));
     page.click("broadcast-event-cancel");
     assert!(!dialog_open(&mut page));
