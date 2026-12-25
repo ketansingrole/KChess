@@ -104,17 +104,7 @@ impl Harness {
     }
 
     pub(crate) fn connect(&mut self, username: &str, game: bool) -> fake_lichess::Handle {
-        self.connect_with(username, game, |_| {})
-    }
-
-    pub(crate) fn connect_with(
-        &mut self,
-        username: &str,
-        game: bool,
-        prepare: impl FnOnce(&mut fake_lichess::Session),
-    ) -> fake_lichess::Handle {
         let (code, session) = self.lichess().session(username, game);
-        prepare(&mut session.lock());
         let opened = self
             .profile
             .as_ref()

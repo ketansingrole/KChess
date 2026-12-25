@@ -5697,15 +5697,11 @@ name = "kchess-standin"
 version = "2026.12.2"
 dependencies = [
  "jiff 1.1.1",
- "kchess-delta",
  "kchess-domain",
  "kchess-hack",
  "kchess-host",
  "kchess-testkit",
- "ruzstd",
  "serde_json",
- "sha2",
- "zip",
 ]
 
 [[package]]

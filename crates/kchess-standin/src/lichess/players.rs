@@ -3,42 +3,11 @@ use std::net::TcpStream;
 use kchess_testkit::Request;
 use serde_json::{Value, json};
 
-use super::account::hold_games;
 use super::showcase::{
     Showcase, showcase_account, showcase_games, showcase_history, showcase_public,
 };
 use super::watch::WATCHED_PLAYER;
 use super::{Handle, ndjson, ndjson_lines, not_found, reply};
-
-pub const FIDE_PLAYER: u64 = 35009192;
-
-fn fide(request: &Request) -> Option<Value> {
-    let arjun = json!({
-        "id": FIDE_PLAYER, "name": "Erigaisi Arjun", "federation": "IND", "year": 2003,
-        "title": "GM", "standard": 2746, "rapid": 2740, "blitz": 2766, "gender": "M",
-    });
-    let path = request.path().strip_prefix("/api/fide/player")?;
-    match path {
-        "" => {
-            let query = request.query("q").unwrap_or_default().to_lowercase();
-            Some(if query.contains("erigaisi") {
-                json!([arjun, {
-                    "id": 35009060, "name": "Erigaisi Keerthana", "federation": "IND",
-                    "year": 2002, "gender": "F", "inactive": 1,
-                }])
-            } else {
-                json!([])
-            })
-        }
-        "/35009192" => Some(arjun),
-        "/35009192/ratings" => Some(json!({
-            "standard": [2026032745, 2026042751, 2026062761, 2026072757, 2026082759, 2026102746],
-            "rapid": [2026012746, 2026022741, 2026062741, 2026072745, 2026082745, 2026102740],
-            "blitz": [2025122749, 2026012777, 2026022776, 2026062776, 2026072766, 2026102766],
-        })),
-        _ => None,
-    }
-}
 
 pub(super) fn public_players(
     request: &Request,
@@ -101,9 +70,6 @@ pub(super) fn public_players(
             ] }),
         ));
     }
-    if let Some(reply_to) = fide(request) {
-        return Some(reply(out, &reply_to));
-    }
     None
 }
 
@@ -153,7 +119,6 @@ pub(super) fn public_rankings(
             Showcase::Games(name) => {
                 let mut games = showcase_games(&name);
                 if let Some(session) = &session {
-                    hold_games(session);
                     games.extend(session.lock().synced.clone());
                 }
                 ndjson_lines(out, &games)

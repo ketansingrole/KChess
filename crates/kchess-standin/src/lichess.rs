@@ -9,11 +9,9 @@ use kchess_testkit::Request;
 use serde_json::{Value, json};
 
 mod account;
-mod archives;
 mod bench;
 mod board;
 mod broadcasts;
-mod engines;
 mod players;
 mod showcase;
 mod social;
@@ -22,15 +20,10 @@ mod teams;
 mod tournaments;
 mod watch;
 
-pub use archives::{MASTER_GAMES, MASTER_MONTH, STANDARD_MONTHS, TCEC_GAME};
 pub use bench::{BENCH_USERNAME, LINE_MOVE_EVERY, Script, bench};
-pub use broadcasts::{
-    BROADCAST_BOARD, BROADCAST_CREATOR, BROADCAST_PLAYER, BROADCAST_ROUNDS, BROADCAST_TOUR,
-    OFFICIAL_TOUR,
-};
-pub use players::{FIDE_PLAYER, SCOUTED, SCOUTED_GAMES};
+pub use players::{SCOUTED, SCOUTED_GAMES};
 pub use showcase::set_up;
-pub use social::{LINKED_GAME, LINKED_PUZZLE, RACE, REPLAYED, RIVAL, TRAINED_THEME};
+pub use social::{LINKED_GAME, RIVAL, TRAINED_THEME};
 pub use studies::{OWN_STUDIES, STUDY, STUDY_CHAPTER, VARIANT_STUDY};
 pub use teams::{HOPEFUL, MEMBERS, OPEN_TEAM, QUIET_TEAM, TEAM};
 pub use tournaments::{ARENA, BATTLE, DONE_ARENA, ORGANISER, SWISS, SWISS_TRF};
@@ -41,21 +34,18 @@ pub use watch::{
 };
 
 use account::{account, own_account, public_accounts};
-use archives::public_archives;
-use board::{own_challenges, own_games, summary};
-use broadcasts::{broadcast_write, public_broadcasts};
-use engines::{engine_host, external_engines};
+use board::own_games;
+use broadcasts::public_broadcasts;
 use players::{public_players, public_rankings};
-use showcase::{showcase_account, showcase_games, showcase_history};
-use social::{public_games, social_signed};
+use showcase::showcase_account;
+use social::{public_games, social_public, social_signed};
 use studies::own_studies;
-use teams::team_signed;
-use tournaments::{bulk_pairings, organiser_write, public_events};
+use teams::{team_public, team_signed};
+use tournaments::{bulk_pairings, organiser_write, public_events, tournament_public};
+use watch::{tv, watching};
 
 const OPPONENT: &str = "Opponent";
 const GAME: &str = "E2eGame1";
-pub const GAME_LINK: &str = "E2eLink1";
-pub const CORRESPONDENCE_GAME: &str = "E2eCorr1";
 const START_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
 const KEEP_ALIVE: Duration = Duration::from_secs(5);
@@ -63,48 +53,19 @@ const KEEP_ALIVE: Duration = Duration::from_secs(5);
 #[derive(Default)]
 pub struct Session {
     pub username: String,
-    pub streams: usize,
-    pub listening: usize,
-    pub revoked: bool,
-    pub old_login: bool,
     pub game: bool,
-    pub correspondence_turn: bool,
-    pub correspondence_moves: String,
-    pub elsewhere: bool,
     pub showcase: bool,
-    pub board_refused: bool,
-    pub refusals: usize,
-    pub board_streams: usize,
     pub moves: Vec<String>,
-    pub variant: Option<&'static str>,
-    pub tournament: Option<&'static str>,
-    pub berserked: bool,
-    pub ai: Option<u8>,
-    pub correspondence: bool,
     pub finished: Option<&'static str>,
     pub winner: Option<&'static str>,
     pub draw_offered: bool,
-    pub takeback_offered: bool,
-    pub chat: Vec<(String, String)>,
     pub writes: Vec<String>,
-    pub bookmarks: Option<Vec<String>>,
     pub notes: Vec<Value>,
-    pub events: Vec<Value>,
-    pub inbox: Vec<Value>,
-    pub hold_games: bool,
-    pub hold_study_deletes: bool,
     pub synced: Vec<Value>,
-    pub hold_playing: bool,
-    pub fail_check: bool,
-    pub checked: bool,
-    pub hold_solves: bool,
-    pub engines: Vec<Value>,
-    pub teams: bool,
     pub joined_teams: Vec<String>,
     pub requested_teams: Vec<String>,
     pub kid: bool,
     pub bulks: Vec<Value>,
-    pub studies_edited: u32,
     pub autoplay: Option<&'static [&'static str]>,
     version: usize,
 }
@@ -122,20 +83,6 @@ impl Handle {
     pub fn lock(&self) -> MutexGuard<'_, Session> {
         kchess_host::lock(&self.0)
     }
-
-    pub fn start_game(&self) {
-        let mut session = self.lock();
-        session.game = true;
-        session
-            .events
-            .push(json!({ "type": "gameStart", "game": summary(false, None) }));
-        session.changed();
-    }
-
-    pub fn say(&self, user: &str, text: &str) {
-        let mut session = self.lock();
-        session.chat.push((user.to_string(), text.to_string()));
-    }
 }
 
 pub struct Lichess {
@@ -149,7 +96,6 @@ struct Stand {
     played: Mutex<HashMap<String, u64>>,
     every_scope: String,
     unknown: Mutex<BTreeSet<String>>,
-    batches_drawn: AtomicUsize,
     puzzles_drawn: AtomicUsize,
     tv_line: Mutex<Option<&'static [(&'static str, &'static str)]>>,
 }
@@ -162,7 +108,6 @@ impl Lichess {
             played: Mutex::new(HashMap::new()),
             every_scope: every_scope.join(","),
             unknown: Mutex::new(BTreeSet::new()),
-            batches_drawn: AtomicUsize::new(0),
             puzzles_drawn: AtomicUsize::new(0),
             tv_line: Mutex::new(None),
         });
@@ -258,9 +203,6 @@ fn serve(stand: &Stand, request: Request, out: &mut TcpStream) -> std::io::Resul
     if let Some(answer) = token(&request, out) {
         return answer;
     }
-    if let Some(answer) = engine_host(out, &request) {
-        return answer;
-    }
     let session = login(&request).and_then(|login| {
         let sessions = kchess_host::lock(&stand.sessions);
         sessions.get(&login).cloned()
@@ -269,7 +211,11 @@ fn serve(stand: &Stand, request: Request, out: &mut TcpStream) -> std::io::Resul
         .or_else(|| public_players(&request, session.as_ref(), out))
         .or_else(|| public_rankings(stand, &request, session.as_ref(), out))
         .or_else(|| public_games(stand, &request, out))
-        .or_else(|| public_archives(stand, &request, session.as_ref(), out))
+        .or_else(|| tv(stand, out, &request))
+        .or_else(|| social_public(&request, out))
+        .or_else(|| tournament_public(&request, out))
+        .or_else(|| team_public(&request, session.as_ref(), out))
+        .or_else(|| watching(stand, out, &request))
         .or_else(|| public_broadcasts(&request, out))
         .or_else(|| public_events(&request, out))
     {
@@ -303,62 +249,13 @@ fn signed_in(
     session: &Handle,
     out: &mut TcpStream,
 ) -> std::io::Result<()> {
-    if session.lock().revoked {
-        return unauthorized(out);
-    }
-    if let Some(answer) = external_engines(out, request, session) {
-        return answer;
-    }
     if let Some(answer) = bulk_pairings(stand, out, request, session) {
         return answer;
     }
     let path = request.path();
-    if session.lock().showcase {
+    if path == "/api/account" && session.lock().showcase {
         let username = session.lock().username.clone();
-        let name = username.to_lowercase();
-        let user = format!("/api/user/{name}");
-        if path == "/api/account" || path.to_lowercase() == user {
-            return reply(out, &showcase_account(&username));
-        }
-        if path.to_lowercase() == format!("{user}/rating-history") {
-            return reply(out, &showcase_history());
-        }
-        if path.to_lowercase() == format!("/api/games/user/{name}") {
-            let mut games = showcase_games(&username);
-            games.extend(session.lock().synced.clone());
-            return ndjson_lines(out, &games);
-        }
-    }
-    if path == format!("/api/puzzle/batch/{TRAINED_THEME}") {
-        if request.method == "POST" {
-            while session.lock().hold_solves {
-                std::thread::sleep(Duration::from_millis(5));
-            }
-            let sent: Value = serde_json::from_str(&request.body).unwrap_or_default();
-            let id = sent["solutions"][0]["id"].clone();
-            return reply(
-                out,
-                &json!({ "rounds": [{ "id": id, "win": true, "ratingDiff": 7 }] }),
-            );
-        }
-        let drawn = stand.batches_drawn.fetch_add(1, Ordering::Relaxed);
-        return reply(
-            out,
-            &json!({
-                "puzzles": [{
-                    "game": { "id": LINKED_GAME },
-                    "puzzle": {
-                        "id": format!("KcRa{drawn}"),
-                        "fen": "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4",
-                        "lastMove": "g8f6",
-                        "solution": ["h5f7"],
-                        "rating": 1100,
-                        "themes": [TRAINED_THEME],
-                    },
-                }],
-                "glicko": { "rating": 1500.0, "deviation": 60.0 },
-            }),
-        );
+        return reply(out, &showcase_account(&username));
     }
     if let Some(answered) = own_studies(session, request.method.as_str(), path, out) {
         return answered;
@@ -371,16 +268,14 @@ fn signed_in(
     if request.method == "GET" && path.to_lowercase() == format!("{own}/rating-history") {
         return reply(out, &json!([]));
     }
-    if let Some(answer) = own_games(request, session, out)
-        .or_else(|| own_challenges(request, session, out))
-        .or_else(|| own_account(request, session, out))
+    if let Some(answer) =
+        own_games(request, session, out).or_else(|| own_account(request, session, out))
     {
         return answer;
     }
     social_signed(session, request, out)
         .or_else(|| organiser_write(session, request, out))
         .or_else(|| team_signed(session, request, out))
-        .or_else(|| broadcast_write(session, request, out))
         .unwrap_or_else(|| {
             stand.unknown_path(request);
             not_found(out)
@@ -389,14 +284,6 @@ fn signed_in(
 
 fn reply(out: &mut TcpStream, body: &Value) -> std::io::Result<()> {
     kchess_testkit::json(out, 200, body)
-}
-
-fn refuse(out: &mut TcpStream, body: &Value) -> std::io::Result<()> {
-    kchess_testkit::json(out, 400, body)
-}
-
-fn unauthorized(out: &mut TcpStream) -> std::io::Result<()> {
-    kchess_testkit::json(out, 401, &json!({ "error": "No such token" }))
 }
 
 impl Stand {

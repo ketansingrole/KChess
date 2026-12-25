@@ -1,5 +1,5 @@
 use std::net::TcpStream;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use kchess_testkit::Request;
 use serde_json::{Value, json};
@@ -7,10 +7,7 @@ use serde_json::{Value, json};
 use super::account::account;
 use super::bench::line_game_next;
 use super::tournaments::ARENA;
-use super::{
-    CORRESPONDENCE_GAME, GAME, GAME_LINK, Handle, OPPONENT, START_FEN, Session, ndjson_lines,
-    refuse, reply, stream,
-};
+use super::{GAME, Handle, OPPONENT, START_FEN, Session, reply, stream};
 
 const BLACK_REPLIES: [(&str, &str); 3] = [("e2e4", "e7e5"), ("g1f3", "b8c6"), ("f1c4", "g8f6")];
 
@@ -26,21 +23,7 @@ pub(super) fn own_games(
             let username = session.lock().username.clone();
             reply(out, &account(&username))
         }
-        ("GET", "/api/account/playing") => playing(request, session, out),
-        ("GET", p) if p == format!("/api/board/game/stream/{CORRESPONDENCE_GAME}") => {
-            let moves = session.lock().correspondence_moves.clone();
-            ndjson_lines(
-                out,
-                &[json!({
-                    "type": "gameFull",
-                    "id": CORRESPONDENCE_GAME,
-                    "white": {},
-                    "black": {},
-                    "speed": "correspondence",
-                    "state": { "type": "gameState", "moves": moves, "status": "started" },
-                })],
-            )
-        }
+        ("GET", "/api/account/playing") => playing(session, out),
         ("GET", "/api/stream/event") => event_stream(session, out),
         ("GET", p) if p == stream_path => board_stream(session, out),
         ("POST", p) if p == format!("/api/tournament/{ARENA}/join") => {
@@ -52,243 +35,57 @@ pub(super) fn own_games(
             write_game(session, p);
             reply(out, &json!({ "ok": true }))
         }
-        ("POST", "/api/board/seek") => {
-            session
-                .lock()
-                .writes
-                .push(format!("POST /api/board/seek {}", request.body));
-            let open = move || !session.lock().revoked;
-            stream(out, Vec::new(), open, |_| None)
-        }
+        ("GET", "/api/challenge") => reply(out, &json!({ "in": [], "out": [] })),
         _ => return None,
     })
 }
 
-fn playing(request: &Request, session: &Handle, out: &mut TcpStream) -> std::io::Result<()> {
-    while session.lock().hold_playing {
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    if request.query_string().is_empty() {
-        session.lock().checked = true;
-        if session.lock().fail_check {
-            return kchess_testkit::json(out, 503, &json!({ "error": "Unavailable" }));
-        }
-    }
+fn game_under_way(session: &Handle) -> Vec<Value> {
     let session = session.lock();
-    let mut playing: Vec<Value> = session
-        .game
-        .then(|| summary(session.elsewhere, session.variant))
-        .filter(|_| session.finished.is_none())
+    (session.game && session.finished.is_none())
+        .then(summary)
         .into_iter()
-        .collect();
-    if session.correspondence_turn {
-        let mut game = summary(false, None);
-        game["gameId"] = json!(CORRESPONDENCE_GAME);
-        game["fullId"] = json!(format!("{CORRESPONDENCE_GAME}abcd"));
-        game["speed"] = json!("correspondence");
-        game["perf"] = json!("correspondence");
-        game["secondsLeft"] = json!(259_200);
-        playing.push(game);
-    }
-    reply(out, &json!({ "nowPlaying": playing }))
+        .collect()
+}
+
+fn playing(session: &Handle, out: &mut TcpStream) -> std::io::Result<()> {
+    reply(out, &json!({ "nowPlaying": game_under_way(session) }))
 }
 
 fn event_stream(session: &Handle, out: &mut TcpStream) -> std::io::Result<()> {
-    let (start, elsewhere, variant) = {
-        let mut session = session.lock();
-        session.streams += 1;
-        session.listening += 1;
-        (
-            session.game && session.finished.is_none(),
-            session.elsewhere,
-            session.variant,
-        )
-    };
-    let first: Vec<Value> = start
-        .then(|| json!({ "type": "gameStart", "game": summary(elsewhere, variant) }))
+    let started = game_under_way(session)
         .into_iter()
-        .chain(session.lock().inbox.iter().cloned())
+        .map(|game| json!({ "type": "gameStart", "game": game }))
         .collect();
-    let listening = session.clone();
-    wait_for_board_refusal(session);
-    let open = {
-        let session = session.clone();
-        move || !session.lock().revoked
-    };
-    let queued = session.clone();
-    let ended = stream(out, first, open, move |_| {
-        let mut session = queued.lock();
-        let event = (!session.events.is_empty()).then(|| session.events.remove(0))?;
-        if event["type"] == "challenge" {
-            session.inbox.push(event.clone());
-        }
-        Some(event)
-    });
-    listening.lock().listening -= 1;
-    ended
-}
-
-fn wait_for_board_refusal(session: &Handle) {
-    let waited = Instant::now();
-    while session.lock().board_refused
-        && session.lock().refusals == 0
-        && waited.elapsed() < Duration::from_secs(5)
-    {
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    stream(out, started, || true, |_| None)
 }
 
 fn board_stream(session: &Handle, out: &mut TcpStream) -> std::io::Result<()> {
-    let (first, seen, heard, elsewhere) = {
-        let mut session = session.lock();
-        session.board_streams += 1;
-        let refused = session.elsewhere || session.board_refused;
-        (full(&session), session.version, session.chat.len(), refused)
+    let (first, mut seen, autoplay) = {
+        let session = session.lock();
+        (full(&session), session.version, session.autoplay)
     };
-    if elsewhere {
-        session.lock().refusals += 1;
-        return refuse(
-            out,
-            &json!({ "error": "This game cannot be played with the Board API." }),
-        );
-    }
-    let autoplay = session.lock().autoplay;
     if let Some(line) = autoplay {
         let since = Instant::now();
-        let watched = session.clone();
         return stream(
             out,
             vec![first],
-            move || !watched.lock().board_refused,
+            || true,
             move |sent| line_game_next(line, sent, since),
         );
     }
-    let (mut seen, mut heard) = (seen, heard);
-    let watched = session.clone();
     stream(
         out,
         vec![first],
-        move || !watched.lock().board_refused,
+        || true,
         move |_| {
             let session = session.lock();
-            if let Some((user, text)) = session.chat.get(heard) {
-                heard += 1;
-                return Some(json!({
-                    "type": "chatLine", "room": "player", "username": user, "text": text,
-                }));
-            }
             (session.version != seen).then(|| {
                 seen = session.version;
                 state(&session)
             })
         },
     )
-}
-
-pub(super) fn own_challenges(
-    request: &Request,
-    session: &Handle,
-    out: &mut TcpStream,
-) -> Option<std::io::Result<()>> {
-    let path = request.path();
-    Some(match (request.method.as_str(), path) {
-        ("GET", "/api/challenge") => {
-            let inbox: Vec<Value> = session
-                .lock()
-                .inbox
-                .iter()
-                .map(|event| event["challenge"].clone())
-                .collect();
-            reply(out, &json!({ "in": inbox, "out": [] }))
-        }
-        ("POST", "/api/challenge/ai") => {
-            let mut session = session.lock();
-            session
-                .writes
-                .push(format!("POST /api/challenge/ai {}", request.body));
-            session.game = true;
-            let level = request
-                .body
-                .split('&')
-                .find_map(|pair| pair.strip_prefix("level="))
-                .and_then(|level| level.parse().ok());
-            session.ai = level;
-            let mut game = summary(false, None);
-            game["opponent"] = json!({
-                "id": null,
-                "username": format!("A.I. level {}", level.unwrap_or(1)),
-                "ai": level,
-            });
-            session
-                .events
-                .push(json!({ "type": "gameStart", "game": game }));
-            session.changed();
-            kchess_testkit::json(
-                out,
-                201,
-                &json!({ "id": GAME, "speed": "rapid", "rated": false, "player": "white",
-                         "fullId": format!("{GAME}abcd") }),
-            )
-        }
-        ("POST", "/api/challenge/open") => {
-            session
-                .lock()
-                .writes
-                .push(format!("POST /api/challenge/open {}", request.body));
-            let url = format!("https://lichess.org/{GAME_LINK}");
-            reply(
-                out,
-                &json!({
-                    "id": GAME_LINK, "url": url, "status": "created",
-                    "challenger": null, "destUser": null,
-                    "urlWhite": format!("{url}?color=white"), "urlBlack": format!("{url}?color=black"),
-                }),
-            )
-        }
-        ("GET", p) if p.starts_with("/api/challenge/") && p.ends_with("/show") => {
-            let id = p
-                .trim_start_matches("/api/challenge/")
-                .trim_end_matches("/show")
-                .to_string();
-            let username = session.lock().username.clone();
-            reply(
-                out,
-                &json!({
-                    "id": id,
-                    "url": format!("https://lichess.org/{id}"),
-                    "status": "created",
-                    "challenger": { "id": "bob", "name": "Bob", "rating": 1700 },
-                    "destUser": { "id": username.to_lowercase(), "name": username, "rating": 1500 },
-                    "variant": { "key": "standard", "name": "Standard" },
-                    "rated": false,
-                    "speed": "rapid",
-                    "timeControl": { "type": "clock", "limit": 600, "increment": 5 },
-                    "color": "white",
-                    "perf": { "icon": "", "name": "Rapid" },
-                    "direction": "in",
-                }),
-            )
-        }
-        ("POST", p) if p.starts_with("/api/round/") => {
-            session.lock().writes.push(format!("POST {p}"));
-            reply(out, &json!({ "ok": true }))
-        }
-        ("POST", p) if p.starts_with("/api/challenge/") => {
-            let mut answered = session.lock();
-            answered.writes.push(format!("POST {p}"));
-            if let Some(id) = p
-                .strip_prefix("/api/challenge/")
-                .and_then(|rest| rest.split('/').next())
-            {
-                answered
-                    .inbox
-                    .retain(|event| event["challenge"]["id"] != id);
-            }
-            drop(answered);
-            reply(out, &json!({ "ok": true }))
-        }
-        _ => return None,
-    })
 }
 
 fn write_game(session: &Handle, path: &str) {
@@ -308,24 +105,17 @@ fn write_game(session: &Handle, path: &str) {
             session.winner = Some("black");
         }
         ["abort"] => session.finished = Some("aborted"),
-        ["berserk"] if session.tournament.is_some() => session.berserked = true,
         ["draw", "yes"] if session.draw_offered => {
             session.draw_offered = false;
             session.finished = Some("draw");
         }
         ["draw", "no" | "false"] => session.draw_offered = false,
-        ["takeback", "yes"] if session.takeback_offered => {
-            session.takeback_offered = false;
-            let kept = session.moves.len().saturating_sub(1);
-            session.moves.truncate(kept);
-        }
-        ["takeback", "no" | "false"] => session.takeback_offered = false,
         _ => {}
     }
     session.changed();
 }
 
-pub(super) fn summary(elsewhere: bool, variant: Option<&str>) -> Value {
+fn summary() -> Value {
     json!({
         "gameId": GAME,
         "fullId": format!("{GAME}abcd"),
@@ -340,17 +130,17 @@ pub(super) fn summary(elsewhere: bool, variant: Option<&str>) -> Value {
         "secondsLeft": 600,
         "source": "lobby",
         "speed": "rapid",
-        "variant": { "key": variant.unwrap_or("standard") },
-        "compat": { "bot": false, "board": !elsewhere }
+        "variant": { "key": "standard" },
+        "compat": { "bot": false, "board": true }
     })
 }
 
 fn full(session: &Session) -> Value {
-    let mut full = json!({
+    json!({
         "type": "gameFull",
         "id": GAME,
         "rated": false,
-        "variant": { "key": session.variant.unwrap_or("standard") },
+        "variant": { "key": "standard" },
         "clock": { "initial": 600_000, "increment": 5_000 },
         "speed": "rapid",
         "perf": { "name": "Rapid" },
@@ -359,33 +149,19 @@ fn full(session: &Session) -> Value {
         "black": { "id": OPPONENT.to_lowercase(), "name": OPPONENT, "rating": 1700 },
         "initialFen": "startpos",
         "state": state(session)
-    });
-    if let Some(tournament) = session.tournament {
-        full["tournamentId"] = json!(tournament);
-    }
-    if let Some(level) = session.ai {
-        full["black"] = json!({ "aiLevel": level });
-    }
-    if session.correspondence {
-        full["clock"] = Value::Null;
-        full["daysPerTurn"] = json!(3);
-        full["speed"] = json!("correspondence");
-        full["perf"] = json!({ "name": "Correspondence" });
-    }
-    full
+    })
 }
 
 fn state(session: &Session) -> Value {
     let mut state = json!({
         "type": "gameState",
         "moves": session.moves.join(" "),
-        "wtime": if session.berserked { 300_000 } else { 600_000 },
+        "wtime": 600_000,
         "btime": 600_000,
         "winc": 5_000,
         "binc": 5_000,
         "status": session.finished.unwrap_or("started"),
         "bdraw": session.draw_offered,
-        "btakeback": session.takeback_offered,
     });
     if let Some(winner) = session.winner {
         state["winner"] = json!(winner);

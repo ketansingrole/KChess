@@ -29,12 +29,7 @@ fn team(id: &str, session: Option<&Handle>) -> Value {
     });
     if let Some(session) = session {
         let session = session.lock();
-        let joined = if id == TEAM {
-            session.teams
-        } else {
-            session.joined_teams.iter().any(|joined| joined == id)
-        };
-        team["joined"] = json!(joined);
+        team["joined"] = json!(session.joined_teams.iter().any(|joined| joined == id));
         team["requested"] = json!(session.requested_teams.iter().any(|asked| asked == id));
     }
     team
@@ -114,22 +109,8 @@ pub(super) fn team_signed(
     };
     if request.method == "GET" {
         return Some(match path {
-            p if p.starts_with("/api/team/of/") => {
-                let teams = if session.lock().teams {
-                    vec![team(TEAM, Some(session))]
-                } else {
-                    Vec::new()
-                };
-                reply(out, &json!(teams))
-            }
-            "/team/updates" => {
-                let mine = if session.lock().teams {
-                    vec![message]
-                } else {
-                    Vec::new()
-                };
-                reply(out, &updates(mine))
-            }
+            p if p.starts_with("/api/team/of/") => reply(out, &json!([])),
+            "/team/updates" => reply(out, &updates(Vec::new())),
             p if p == format!("/team/updates/{TEAM}") => reply(out, &updates(vec![message])),
             p if p == format!("/api/team/{TEAM}/requests") => reply(
                 out,
@@ -163,9 +144,6 @@ pub(super) fn team_signed(
         }
     } else if path.ends_with("/quit") {
         session.joined_teams.retain(|joined| *joined != id);
-        if id == TEAM {
-            session.teams = false;
-        }
     }
     Some(reply(out, &json!({ "ok": true })))
 }

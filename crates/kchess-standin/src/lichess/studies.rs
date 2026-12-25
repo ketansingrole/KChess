@@ -1,20 +1,11 @@
 use std::io::Write;
 use std::net::TcpStream;
-use std::time::Duration;
 
 use serde_json::json;
 
-use super::{Handle, Session, ndjson_lines, pgn};
+use super::{Handle, ndjson_lines, pgn};
 
-fn studies_modified(session: &Session) -> String {
-    let seconds = session.studies_edited;
-    format!(
-        "Wed, 01 Jan 2020 {:02}:{:02}:{:02} GMT",
-        seconds / 3600,
-        seconds / 60 % 60,
-        seconds % 60
-    )
-}
+const STUDIES_MODIFIED: &str = "Wed, 01 Jan 2020 00:00:00 GMT";
 
 pub(super) fn own_studies(
     session: &Handle,
@@ -40,18 +31,14 @@ pub(super) fn own_studies(
                 .iter()
                 .any(|id| p == format!("/api/study/{id}.pgn")) =>
         {
-            let modified = {
-                let mut session = session.lock();
-                session.writes.push(format!("GET {p}"));
-                studies_modified(&session)
-            };
+            session.lock().writes.push(format!("GET {p}"));
             let index = usize::from(p.contains(OWN_STUDIES[1]));
             let body = own_study(index);
             let head = kchess_testkit::sized_head(
                 200,
                 &[
                     ("Content-Type", "application/x-chess-pgn"),
-                    ("Last-Modified", &modified),
+                    ("Last-Modified", STUDIES_MODIFIED),
                 ],
                 body.len(),
             );
@@ -64,20 +51,13 @@ pub(super) fn own_studies(
                 .iter()
                 .any(|id| p == format!("/api/study/{id}.pgn")) =>
         {
-            let modified = {
-                let mut session = session.lock();
-                session.writes.push(format!("HEAD {p}"));
-                studies_modified(&session)
-            };
-            let head = kchess_testkit::sized_head(200, &[("Last-Modified", &modified)], 0);
+            session.lock().writes.push(format!("HEAD {p}"));
+            let head = kchess_testkit::sized_head(200, &[("Last-Modified", STUDIES_MODIFIED)], 0);
             out.write_all(head.as_bytes())
                 .and_then(|()| kchess_testkit::answered(out))
         }
         ("DELETE", p) if p.starts_with("/api/study/") => {
             session.lock().writes.push(format!("DELETE {p}"));
-            while session.lock().hold_study_deletes {
-                std::thread::sleep(Duration::from_millis(5));
-            }
             kchess_testkit::respond(out, 204, "text/plain", b"")
         }
         _ => return None,
