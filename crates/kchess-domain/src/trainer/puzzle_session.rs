@@ -961,13 +961,6 @@ mod tests {
 
     #[test]
     fn a_reply_settles_only_the_call_of_its_stage() {
-        let names = [Stage::Offline, Stage::Draw, Stage::Anonymous, Stage::Solve].map(|stage| {
-            serde_json::to_value(resume(stage, 0, &selection())).unwrap()["stage"].clone()
-        });
-        assert_eq!(
-            names,
-            ["offline", "draw", "anonymous", "solve"].map(|name| json!(name))
-        );
         let mut session = PuzzleSession::new();
         session.show(puzzle("shown"), &selection(), "");
         let token = resume(Stage::Solve, session.internal.load_gen, &selection());

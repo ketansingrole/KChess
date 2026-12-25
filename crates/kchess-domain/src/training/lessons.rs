@@ -214,17 +214,14 @@ fn mate_distance(pos: &Chess, limit: u32) -> Option<u32> {
 }
 
 fn successors(pos: &Chess) -> Vec<(String, Chess)> {
-    let mut out: Vec<(String, Chess)> = pos
-        .legal_moves()
+    sorted_moves(pos)
         .into_iter()
-        .map(|m| {
+        .map(|(uci, m)| {
             let mut next = pos.clone();
             next.play_unchecked(m);
-            (uci_of(&m), next)
+            (uci, next)
         })
-        .collect();
-    out.sort_by(|a, b| a.0.cmp(&b.0));
-    out
+        .collect()
 }
 
 fn best_defence(pos: &Chess, limit: u32) -> Option<String> {

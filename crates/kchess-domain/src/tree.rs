@@ -350,7 +350,7 @@ pub(crate) fn numbered<'a>(
         .into_iter()
         .enumerate()
         .map(|(index, (ply, san))| {
-            let number = move_number(ply, index == 0);
+            let number = analysis_tree::move_number(f64::from(ply), index == 0);
             ((!number.is_empty()).then_some(number), san)
         })
         .collect()
@@ -367,17 +367,6 @@ pub fn numbered_line<'a>(moves: impl IntoIterator<Item = (u32, &'a str)>) -> Str
         .join(" ")
 }
 
-fn move_number(ply: u32, starts_line: bool) -> String {
-    let number = ply / 2 + 1;
-    if ply.is_multiple_of(2) {
-        format!("{number}.")
-    } else if starts_line {
-        format!("{number}…")
-    } else {
-        String::new()
-    }
-}
-
 pub fn pv_san<S: AsRef<str>>(fen: &str, pv: &[S], max: usize, variant: Variant) -> Vec<PvMove> {
     let Some(mut pos) = rules::setup_start(variant, fen) else {
         return Vec::new();
@@ -388,7 +377,7 @@ pub fn pv_san<S: AsRef<str>>(fen: &str, pv: &[S], max: usize, variant: Variant) 
         let Some(m) = rules::parse_uci(uci).and_then(|u| rules::legal_move(&pos, u)) else {
             break;
         };
-        let number = move_number(ply, moves.is_empty());
+        let number = analysis_tree::move_number(f64::from(ply), moves.is_empty());
         let san = rules::san_and_play(&mut pos, m);
         let label = if number.is_empty() {
             san.clone()
@@ -634,25 +623,18 @@ impl TreeNode {
     }
 
     pub fn promote_one_level(&mut self, path: &str) {
-        let moves = moves_of(path);
-        let Some((depth, from)) = analysis_tree::promote_plan(&self.indices_along(path))
-            .last()
-            .copied()
-        else {
-            return;
-        };
-        let from = from as usize;
-        let holder = self.node_at_mut(&path_of(&moves[..depth.min(moves.len())]));
-        if from < holder.children.len() {
-            let child = holder.children.remove(from);
-            holder.children.insert(0, child);
-            continues_line(&mut holder.children);
-        }
+        let plan = analysis_tree::promote_plan(&self.indices_along(path));
+        self.move_first(path, &plan[plan.len().saturating_sub(1)..]);
     }
 
     pub fn promote(&mut self, path: &str) {
+        let plan = analysis_tree::promote_plan(&self.indices_along(path));
+        self.move_first(path, &plan);
+    }
+
+    fn move_first(&mut self, path: &str, plan: &[(usize, u64)]) {
         let moves = moves_of(path);
-        for (depth, from) in analysis_tree::promote_plan(&self.indices_along(path)) {
+        for &(depth, from) in plan {
             let from = from as usize;
             let holder = self.node_at_mut(&path_of(&moves[..depth.min(moves.len())]));
             if from < holder.children.len() {
@@ -792,6 +774,24 @@ mod tests {
         let saved = tree_to_pgn(&tree, None);
         let reopened = TreeNode::from_pgn(&saved).unwrap();
         assert_eq!(reopened.children[0].comments, None, "{saved}");
+    }
+
+    #[test]
+    fn promoting_one_level_leaves_the_outer_variation_where_it_was() {
+        let written = "1. e4 e5 ( 1... c5 2. Nf3 ( 2. c3 ) ) *";
+        let first = |tree: &TreeNode| {
+            let black = &tree.children[0].children;
+            let sicilian = black.iter().find(|reply| reply.uci == "c7c5").unwrap();
+            [black[0].uci.clone(), sicilian.children[0].uci.clone()]
+        };
+        let mut tree = TreeNode::from_pgn(written).unwrap();
+        tree.promote_one_level("e2e4 c7c5 c2c3");
+        assert_eq!(first(&tree), ["e7e5", "c2c3"]);
+        tree.promote_one_level("e2e4 c7c5 c2c3");
+        assert_eq!(first(&tree), ["c7c5", "c2c3"]);
+        let mut tree = TreeNode::from_pgn(written).unwrap();
+        tree.promote("e2e4 c7c5 c2c3");
+        assert_eq!(first(&tree), ["c7c5", "c2c3"]);
     }
 
     #[test]

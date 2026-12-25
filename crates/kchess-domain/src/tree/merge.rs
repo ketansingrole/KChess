@@ -20,6 +20,7 @@ struct Slot {
     children: Vec<usize>,
 }
 
+#[derive(Default)]
 pub struct Merger {
     slots: Vec<Slot>,
     start: Option<(Variant, String)>,
@@ -28,23 +29,7 @@ pub struct Merger {
     no_room: usize,
 }
 
-impl Default for Merger {
-    fn default() -> Self {
-        Merger::new()
-    }
-}
-
 impl Merger {
-    pub fn new() -> Merger {
-        Merger {
-            slots: Vec::new(),
-            start: None,
-            merged: 0,
-            elsewhere: 0,
-            no_room: 0,
-        }
-    }
-
     pub fn full(&self) -> bool {
         self.merged >= MAX_GAMES
     }
@@ -198,7 +183,7 @@ impl Merger {
 }
 
 pub fn merge_games<'a>(games: impl IntoIterator<Item = &'a Game>) -> Option<Merged> {
-    let mut merger = Merger::new();
+    let mut merger = Merger::default();
     for game in games {
         merger.add(game);
     }

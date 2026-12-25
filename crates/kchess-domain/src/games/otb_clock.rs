@@ -148,15 +148,10 @@ impl OtbClock {
     }
 
     pub fn reset(&mut self) {
-        self.paused = None;
-        self.running = None;
-        self.flagged = None;
-        self.moves = Faces { top: 0, bottom: 0 };
-        self.left = Faces {
-            top: self.config.minutes * 60_000.,
-            bottom: self.config.bottom_minutes * 60_000.,
+        *self = OtbClock {
+            started: self.started,
+            ..OtbClock::new(self.config)
         };
-        self.shown_start = self.left;
     }
 
     pub fn start(&mut self, at: f64) -> bool {
