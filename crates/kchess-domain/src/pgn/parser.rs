@@ -268,40 +268,48 @@ impl Parser {
         self.comment_buf.clear();
     }
 
+    pub(super) fn read_headers<'a>(&mut self, line: &'a str) -> Option<(&'a str, bool)> {
+        let mut fresh_line = true;
+        let mut line = line;
+        if self.state == State::Bom {
+            line = line.strip_prefix('\u{FEFF}').unwrap_or(line);
+            self.state = State::Pre;
+        }
+        if self.state == State::Pre {
+            if js::is_blank(line) || line.starts_with('%') {
+                return None;
+            }
+            self.found = true;
+            self.state = State::Headers;
+        }
+        if line.starts_with('%') {
+            return None;
+        }
+        while let Some((name, raw, rest)) =
+            match_header(line).filter(|header| header.2.len() < line.len())
+        {
+            let value = raw.replace("\\\"", "\"").replace("\\\\", "\\");
+            self.game.set_header(name, value);
+            line = rest;
+            fresh_line = false;
+        }
+        if js::is_blank(line) {
+            return None;
+        }
+        self.state = State::Moves;
+        Some((line, fresh_line))
+    }
+
     pub(super) fn handle_line(&mut self, line: &str) {
         let mut fresh_line = true;
         let mut line = line;
         loop {
             match self.state {
-                State::Bom => {
-                    if let Some(rest) = line.strip_prefix('\u{FEFF}') {
-                        line = rest;
-                    }
-                    self.state = State::Pre;
-                }
-                State::Pre => {
-                    if js::is_blank(line) || line.starts_with('%') {
+                State::Bom | State::Pre | State::Headers => {
+                    let Some(moves) = self.read_headers(line) else {
                         return;
-                    }
-                    self.found = true;
-                    self.state = State::Headers;
-                }
-                State::Headers => {
-                    if line.starts_with('%') {
-                        return;
-                    }
-                    while let Some((name, raw, rest)) =
-                        match_header(line).filter(|header| header.2.len() < line.len())
-                    {
-                        let value = raw.replace("\\\"", "\"").replace("\\\\", "\\");
-                        self.game.set_header(name, value);
-                        line = rest;
-                        fresh_line = false;
-                    }
-                    if js::is_blank(line) {
-                        return;
-                    }
-                    self.state = State::Moves;
+                    };
+                    (line, fresh_line) = moves;
                 }
                 State::Moves => {
                     if fresh_line {
