@@ -254,6 +254,57 @@ fn a_cover_is_asked_of_the_core_once_and_shown(cx: &mut gpui_kit::TestAppContext
     );
 }
 
+const COVERS: usize = 40;
+
+fn covered_broadcasts(cx: &mut gpui_kit::TestAppContext) -> Watch {
+    let covered: Vec<Value> = (0..COVERS)
+        .map(|index| {
+            let mut item = summary(&format!("tour{index:04}"), "Open", "active", true);
+            item["image"] = json!(format!(
+                "https://image.lichess.org/display?path={index}.png"
+            ));
+            item
+        })
+        .collect();
+    let mut page = open_with(cx, &[], |scripted| {
+        scripted
+            .answer::<calls::Broadcasts>(from(json!(covered)))
+            .on::<calls::BroadcastTour>(|call| Ok(from(tour(call.id.as_str(), false))))
+            .answer::<calls::WatchBroadcast>(FEED_SESSION)
+            .answer::<calls::LichessPicture>(from(
+                json!({ "format": "png", "base64": "iVBORw0KGgo=" }),
+            ));
+    });
+    page.show();
+    page
+}
+
+#[gpui_kit::test]
+fn covers_wait_for_the_broadcasts_tab(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = covered_broadcasts(cx);
+    assert_eq!(page.read(|page| page.tab), Tab::Tv);
+    assert_eq!(page.script.count::<calls::Broadcasts>(), 1);
+    assert_eq!(page.script.count::<calls::LichessPicture>(), 0);
+
+    page.own_game(true);
+    page.tab(Tab::Broadcasts);
+    assert_eq!(page.script.count::<calls::LichessPicture>(), COVERS);
+    assert_eq!(page.in_window(|_, cx| crate::covers_shown(cx)), COVERS);
+    assert_eq!(page.script.count::<calls::Broadcasts>(), 1);
+}
+
+#[gpui_kit::test]
+fn the_directory_behind_a_linked_broadcast_has_its_covers(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = covered_broadcasts(cx);
+    page.on_page(|page, window, cx| {
+        page.open_broadcast(crate::game::BroadcastLink::Tour(TOUR.into()), window, cx)
+    });
+    assert!(page.read(|page| page.broadcasts.tour.is_some()));
+    page.step_back();
+    assert!(page.shows(("broadcast-card", 1usize)));
+    assert_eq!(page.in_window(|_, cx| crate::covers_shown(cx)), COVERS);
+}
+
 #[gpui_kit::test]
 fn leaving_a_broadcast_discards_late_presence_analysis_and_round_updates(
     cx: &mut gpui_kit::TestAppContext,
