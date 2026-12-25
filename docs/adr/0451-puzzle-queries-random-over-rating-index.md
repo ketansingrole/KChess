@@ -15,20 +15,27 @@ thin at the ends of the rating scale.
 - The caller supplies the randomness as `random`, a function returning values in `[0, 1)`: the
   puzzle service a real one (`random`), tests a seeded one (`seeded`). No SQL `RANDOM()` is used,
   so the indexed plans stay the same.
-- `query_puzzles` reads at most `CANDIDATE_CAP` rows of the rating range straight off the index,
-  without a sort, and shuffles them in Rust (`take_random`, a partial Fisher-Yates).
-- A theme is prefiltered in SQLite by matching the space-padded `ANGLES` with `LIKE`; `has_theme`
-  then decides exact whole tokens. When a rare theme in a wide range leaves fewer than `count`,
-  `query_puzzles` tops up with pivot seeks: a random rating splits the range into two index-range
-  scans of at most 8 rows each.
-- `pick_window` picks a ladder step the same way, from one rating window with a random pivot.
-  `query_ladder` widens the window (30, 80, 200, then 500 points) until it finds a puzzle the
-  ladder has not used yet.
+- `query_puzzles` reads only the `rowid`s of the whole rating range, which `idx_puzzles_rating`
+  covers, draws from them at random in Rust without repeats (`take_random`), and reads the drawn
+  rows one by one until `count` match. Until 2026-12-25 it read at most 5,000 full rows
+  (`CANDIDATE_CAP`) in rating order and picked among those, so a range holding more only ever gave
+  its easiest puzzles. A random starting rating is no substitute: many puzzles share a rating.
+- A theme is prefiltered in SQLite, on each drawn row, by matching the space-padded `ANGLES` with
+  `LIKE`; `has_theme` then decides exact whole tokens. A theme with fewer than `count` matches
+  reads every row of the range once and returns them all.
+- The draw runs in one read transaction: the rows come from the snapshot the `rowid`s came from,
+  and thousands of draws for a rare theme do not each take and release the database's lock.
+- `pick_window` picks a ladder step from one rating window: a random pivot splits it into two
+  index-range scans of at most 8 rows each. `query_ladder` widens the window (30, 80, 200, then
+  500 points) until it finds a puzzle the ladder has not used yet.
 
 ## Consequences
-A query added here must keep to index seeks on `rating`: no `ORDER BY`, `COUNT`, `OFFSET` or
+The `rowid`s of the whole range are held in memory while drawing: 8 bytes a puzzle, so
+under 1 MB for each 100,000 puzzles.
+
+A query added here must keep to seeks on `rating` or `rowid`: no `ORDER BY`, `COUNT`, `OFFSET` or
 `RANDOM()`. `has_theme` must stay the authority on theme matches, since `LIKE` over-matches.
 
 ## Where
-- `crates/kchess-core/src/puzzles/queries.rs`: `query_puzzles`, `query_ladder`, `pick_window`, `take_random`, `has_theme`, `ANGLES`, `CANDIDATE_CAP`
+- `crates/kchess-core/src/puzzles/queries.rs`: `query_puzzles`, `query_ladder`, `pick_window`, `take_random`, `has_theme`, `ANGLES`
 - `crates/kchess-core/src/puzzles/mod.rs`: `random`
