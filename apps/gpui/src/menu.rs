@@ -34,15 +34,6 @@ mod actions {
             ToggleSidebar,
             ShowNotifications,
             Find,
-            GoToPage1,
-            GoToPage2,
-            GoToPage3,
-            GoToPage4,
-            GoToPage5,
-            GoToPage6,
-            GoToPage7,
-            GoToPage8,
-            GoToPage9,
             OpenFileMenu,
             OpenEditMenu,
             OpenViewMenu,
@@ -73,26 +64,19 @@ fn on_main_window(cx: &mut App, change: impl FnOnce(&mut Window, &mut App) + 'st
     });
 }
 
-pub(crate) fn numbered_pages() -> impl Iterator<Item = (crate::pages::Page, Box<dyn Action>)> {
+pub(crate) fn numbered_pages() -> [crate::pages::Page; 9] {
     use crate::pages::Page;
-    let destinations: [(Page, Box<dyn Action>); 9] = [
-        (Page::Dashboard, Box::new(GoToPage1)),
-        (Page::Computer, Box::new(GoToPage2)),
-        (Page::Local, Box::new(GoToPage3)),
-        (Page::Puzzles, Box::new(GoToPage4)),
-        (Page::Practice, Box::new(GoToPage5)),
-        (Page::Openings, Box::new(GoToPage6)),
-        (Page::Analysis, Box::new(GoToPage7)),
-        (Page::History, Box::new(GoToPage8)),
-        (Page::Studies, Box::new(GoToPage9)),
-    ];
-    destinations.into_iter()
-}
-
-fn go_to_page(index: usize, cx: &mut App) {
-    if let Some((page, _)) = numbered_pages().nth(index) {
-        on_main_window(cx, move |window, cx| crate::shell::open(page, window, cx));
-    }
+    [
+        Page::Dashboard,
+        Page::Computer,
+        Page::Local,
+        Page::Puzzles,
+        Page::Practice,
+        Page::Openings,
+        Page::Analysis,
+        Page::History,
+        Page::Studies,
+    ]
 }
 
 fn open_menu(name: text::Message, cx: &mut App) {
@@ -233,16 +217,8 @@ fn bind_keys(cx: &mut App) {
         bind("secondary-c", Copy, cx),
     ];
     cx.bind_keys(bindings);
-    for (number, (_, action)) in (1..).zip(numbered_pages()) {
-        cx.bind_keys([KeyBinding::load(
-            &format!("secondary-{number}"),
-            action,
-            None,
-            false,
-            None,
-            cx,
-        )
-        .unwrap_or_else(|error| panic!("page {number}: {error:?}"))]);
+    for (number, page) in (1..).zip(numbered_pages()) {
+        cx.bind_keys([bind(&format!("secondary-{number}"), GoTo(page), cx)]);
     }
     cx.bind_keys(if cfg!(target_os = "macos") {
         [bind("cmd-[", GoBack, cx), bind("cmd-]", GoForward, cx)]
@@ -324,15 +300,6 @@ fn handle_actions(cx: &mut App) {
     cx.on_action(|_: &ShowNotifications, cx| {
         on_main_window(cx, crate::notifications::centre::toggle_panel)
     });
-    cx.on_action(|_: &GoToPage1, cx| go_to_page(0, cx));
-    cx.on_action(|_: &GoToPage2, cx| go_to_page(1, cx));
-    cx.on_action(|_: &GoToPage3, cx| go_to_page(2, cx));
-    cx.on_action(|_: &GoToPage4, cx| go_to_page(3, cx));
-    cx.on_action(|_: &GoToPage5, cx| go_to_page(4, cx));
-    cx.on_action(|_: &GoToPage6, cx| go_to_page(5, cx));
-    cx.on_action(|_: &GoToPage7, cx| go_to_page(6, cx));
-    cx.on_action(|_: &GoToPage8, cx| go_to_page(7, cx));
-    cx.on_action(|_: &GoToPage9, cx| go_to_page(8, cx));
     cx.on_action(|_: &GoBack, cx| go(-1, cx));
     cx.on_action(|_: &GoForward, cx| go(1, cx));
     cx.on_action(|_: &ZoomIn, cx| zoom(1, cx));
@@ -568,7 +535,6 @@ fn view_menu(state: &MenuState) -> Menu {
 }
 
 fn go_menu(state: &MenuState) -> Menu {
-    let mut numbered: std::collections::HashMap<_, _> = numbered_pages().collect();
     Menu::new(text::app::GO).items(
         [
             MenuItem::action(text::GO_BACK, GoBack).disabled(!state.can_go_back),
@@ -577,16 +543,7 @@ fn go_menu(state: &MenuState) -> Menu {
         ]
         .into_iter()
         .chain(crate::pages::Page::in_sidebar().map(|page| {
-            let action = numbered
-                .remove(&page)
-                .unwrap_or_else(|| Box::new(GoTo(page)));
-            MenuItem::Action {
-                name: page.info().label.into(),
-                action,
-                os_action: None,
-                checked: state.page == Some(page),
-                disabled: false,
-            }
+            MenuItem::action(page.info().label, GoTo(page)).checked(state.page == Some(page))
         })),
     )
 }
