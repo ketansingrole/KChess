@@ -10,6 +10,7 @@ use kchess_contracts::types::{
     Account, AppData, ChesscomAccount, GamePage, GamePageQuery, Keyed, Library, LichessGame,
     ProfileArea, Reply, ReviewSummary, UsageReport,
 };
+use kchess_ui_app::fixtures::{account, app_data};
 use kchess_ui_app::played::PlayedHandle;
 use kchess_ui_board::testing::{Opened, PageWindow, RecordingBoard, Started};
 use kchess_ui_nav::page::PageView as _;
@@ -89,16 +90,6 @@ fn lichess(id: &str, account: &str, opponent: &str, winner: Option<&str>) -> Lic
 
 const LICHESS_PGN: &str = "[White \"alice\"]\n[Black \"bob\"]\n\n1. e4 e5 2. Nf3 Nc6 *";
 
-fn account(username: &str, connected: bool) -> Account {
-    Account {
-        username: username.into(),
-        connected,
-        last_synced_at: None,
-        synced_play_time: None,
-        game_alerts: true,
-    }
-}
-
 #[derive(Clone, Default)]
 struct Core {
     accounts: Arc<Mutex<Vec<Account>>>,
@@ -113,9 +104,8 @@ struct Core {
 impl Core {
     fn data(&self) -> AppData {
         AppData {
-            settings: kchess_contracts::defaults::default_settings().core(),
-            accounts: self.accounts.lock().expect("the accounts").clone(),
             game_count: self.synced.lock().expect("the games").len() as i64,
+            ..app_data(self.accounts.lock().expect("the accounts").clone())
         }
     }
 

@@ -1,7 +1,5 @@
 use super::Section;
 use super::Settings;
-use super::account;
-use super::app_data;
 use super::engine_status;
 use super::open_with;
 use kchess_contracts::calls;
@@ -11,6 +9,7 @@ use kchess_contracts::types::EngineStatus;
 use kchess_contracts::types::LichessEngine;
 use kchess_contracts::types::Reply;
 use kchess_contracts::types::ReviewAuto;
+use kchess_ui_app::fixtures::{account, app_data};
 use std::sync::Arc;
 use std::sync::Mutex;
 

@@ -18,10 +18,11 @@ use std::time::Duration;
 use gpui_kit::test::TestQueryExt as _;
 use kchess_contracts::calls;
 use kchess_contracts::types::{
-    Account, AppData, CachedProfile, ChesscomPlayer, Crosstable, FidePlayer, FideRatingHistory,
-    FideRatingPoint, LeaderboardEntry, LichessRelation, LichessUser, MessageSent, PerfStats,
-    PerfType, PlayedTournament, PresenceReport, RatingSeries, Reply, TopList, UserPresence,
+    CachedProfile, ChesscomPlayer, Crosstable, FidePlayer, FideRatingHistory, FideRatingPoint,
+    LeaderboardEntry, LichessRelation, LichessUser, MessageSent, PerfStats, PerfType,
+    PlayedTournament, PresenceReport, RatingSeries, Reply, TopList, UserPresence,
 };
+use kchess_ui_app::fixtures::signed_in;
 use kchess_ui_app::scripted::Script;
 use kchess_ui_board::testing::{PageWindow, Started};
 use serde_json::json;
@@ -131,24 +132,10 @@ fn fide_player() -> FidePlayer {
     }
 }
 
-fn app_data() -> AppData {
-    AppData {
-        settings: kchess_contracts::defaults::default_settings().core(),
-        accounts: vec![Account {
-            username: ACCOUNT.into(),
-            connected: true,
-            last_synced_at: None,
-            synced_play_time: None,
-            game_alerts: true,
-        }],
-        game_count: 0,
-    }
-}
-
 fn script_core(script: &Script, kid: &Arc<AtomicBool>) {
     let kid = kid.clone();
     script
-        .answer::<calls::LoadData>(app_data())
+        .answer::<calls::LoadData>(signed_in(&[ACCOUNT]))
         .answer::<calls::ChesscomAccounts>(Vec::new())
         .answer::<calls::SearchPlayers>(Vec::new())
         .answer::<calls::CachedProfile>(CachedProfile {
@@ -206,7 +193,7 @@ fn script_core(script: &Script, kid: &Arc<AtomicBool>) {
         .answer::<calls::AddPlayerNote>(Reply::Done(true))
         .answer::<calls::SendMessage>(Reply::Done(MessageSent { sent: true }))
         .answer::<calls::SetRelation>(Reply::Done(true))
-        .answer::<calls::AddAccount>(app_data())
+        .answer::<calls::AddAccount>(signed_in(&[ACCOUNT]))
         .on::<calls::ChesscomPlayer>(|call| Ok(chesscom_player(call.username.as_str())))
         .answer::<calls::FidePlayer>(fide_player())
         .answer::<calls::FideRatings>(FideRatingHistory {
@@ -405,15 +392,6 @@ fn forward_restores_the_player_from_each_directory(cx: &mut gpui_kit::TestAppCon
     );
 }
 
-fn board() -> Vec<LeaderboardEntry> {
-    vec![
-        entry("GrandA", Some("GM"), 3100.),
-        entry("Plain", None, 3000.),
-        entry("Intl", Some("IM"), 2950.),
-        entry("GrandB", Some("GM"), 2900.),
-    ]
-}
-
 #[gpui_kit::test]
 fn the_leaderboard_lists_the_speed_kept(cx: &mut gpui_kit::TestAppContext) {
     let mut players = open(cx);
@@ -506,7 +484,9 @@ fn a_failed_leaderboard_can_be_tried_again(cx: &mut gpui_kit::TestAppContext) {
     });
     assert!(players.shows("players-board-retry"));
     assert!(!players.shows(("players-board-row", 0usize)));
-    players.script.answer::<calls::Leaderboard>(board());
+    players
+        .script
+        .answer::<calls::Leaderboard>(blitz_leaderboard());
     players.click("players-board-retry");
     assert!(players.shows(("players-board-row", 0usize)));
 }

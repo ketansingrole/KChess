@@ -29,8 +29,6 @@ use gpui_kit::component::input::InputState;
 use kchess_contracts::CoreError;
 use kchess_contracts::ErrorKind;
 use kchess_contracts::calls;
-use kchess_contracts::types::Account;
-use kchess_contracts::types::AppData;
 use kchess_contracts::types::DatabaseInfo;
 use kchess_contracts::types::DatabaseSource;
 use kchess_contracts::types::ExplorerGame;
@@ -41,6 +39,7 @@ use kchess_contracts::types::ProfileArea;
 use kchess_contracts::types::SavedLookup;
 use kchess_contracts::types::{PositionLookupKind, Speed};
 use kchess_domain::variant::Variant;
+use kchess_ui_app::fixtures::{database, hold_accounts, signed_in};
 use kchess_ui_board::testing::Opened;
 use kchess_ui_board::testing::PageWindow;
 use kchess_ui_board::testing::RecordingBoard;
@@ -495,18 +494,7 @@ impl PageView for Host {
 }
 
 fn info(id: &str, name: &str) -> DatabaseInfo {
-    DatabaseInfo {
-        id: id.into(),
-        name: name.into(),
-        source: DatabaseSource::Imported,
-        games: 3,
-        bytes: 3072,
-        updated_at: 0,
-        index_depth: 0,
-        attribution: None,
-        player: None,
-        lichess_rating: None,
-    }
+    database(id, name, DatabaseSource::Imported, 3)
 }
 
 fn counted(uci: &str, san: &str, [white, draws, black]: [i64; 3]) -> LookupMove {
@@ -619,21 +607,7 @@ fn panel(
     let core = Core::default();
     *core.databases.lock().unwrap() = databases;
     let (asked_core, listed) = (core.clone(), core.clone());
-    let settings = kchess_contracts::defaults::default_settings().core();
-    let data = AppData {
-        settings,
-        accounts: accounts
-            .iter()
-            .map(|name| Account {
-                username: (*name).into(),
-                connected: true,
-                last_synced_at: None,
-                synced_play_time: None,
-                game_alerts: true,
-            })
-            .collect(),
-        game_count: 0,
-    };
+    let data = signed_in(accounts);
     script
         .on::<calls::PositionLookup>(answering(&asked_core))
         .on::<calls::GameDbStatus>(move |_| {
@@ -1057,23 +1031,7 @@ fn a_lookup_needing_an_account_is_made_again_once_one_connects(cx: &mut gpui_kit
     assert!(panel.shows("explorer-connect"));
     let core = panel.core.clone();
     panel.script.on::<calls::PositionLookup>(answering(&core));
-    panel.in_window(|_, cx| {
-        let settings = kchess_contracts::defaults::default_settings().core();
-        crate::accounts::handle(cx).update(cx, |accounts, cx| {
-            accounts.data = Some(AppData {
-                settings,
-                accounts: vec![Account {
-                    username: "alice".into(),
-                    connected: true,
-                    last_synced_at: None,
-                    synced_play_time: None,
-                    game_alerts: true,
-                }],
-                game_count: 0,
-            });
-            cx.notify();
-        });
-    });
+    panel.in_window(|_, cx| hold_accounts(signed_in(&["alice"]), cx));
     assert_eq!(panel.lookups().len(), 1, "looked up again");
     assert_eq!(panel.shown_kind(), Some(PositionLookupKind::Opening));
     assert!(!panel.shows("explorer-connect"));

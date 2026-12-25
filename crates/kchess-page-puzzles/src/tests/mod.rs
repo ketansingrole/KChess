@@ -17,9 +17,7 @@ mod train;
 
 use gpui_kit::Pixels;
 use kchess_contracts::calls;
-use kchess_contracts::types::{
-    Account, AppData, Puzzle, PuzzleDbStatus, PuzzleDraw, PuzzleProgress, Reply,
-};
+use kchess_contracts::types::{Puzzle, PuzzleDbStatus, PuzzleDraw, PuzzleProgress, Reply};
 use kchess_ui_app::scripted::Script;
 use kchess_ui_board::testing::{PageWindow, Started};
 use kchess_ui_nav::page::PageTab as _;
@@ -28,6 +26,7 @@ use serde_json::{Value, json};
 use super::train::as_contract;
 use super::{PuzzlesPage, Tab};
 use kchess_contracts::types::LocalLadderQuery;
+use kchess_ui_app::fixtures::app_data;
 
 pub(super) struct Page {
     driver: PageWindow<PuzzlesPage>,
@@ -82,23 +81,6 @@ pub(super) fn drawn(puzzle: Puzzle) -> Reply<PuzzleDraw> {
     })
 }
 
-pub(super) fn data(accounts: &[&str]) -> AppData {
-    AppData {
-        settings: kchess_contracts::defaults::default_settings().core(),
-        accounts: accounts
-            .iter()
-            .map(|username| Account {
-                username: (*username).into(),
-                connected: true,
-                last_synced_at: None,
-                synced_play_time: None,
-                game_alerts: true,
-            })
-            .collect(),
-        game_count: 0,
-    }
-}
-
 pub(super) fn database(installed: bool) -> PuzzleDbStatus {
     PuzzleDbStatus {
         installed,
@@ -116,7 +98,7 @@ pub(super) fn open(
 ) -> Page {
     let (mut app, core) = Started::scripted(cx);
     core.answer::<calls::SetViewPreference>(())
-        .answer::<calls::LoadData>(data(&[]))
+        .answer::<calls::LoadData>(app_data(Vec::new()))
         .answer::<calls::PuzzleDbStatus>(database(false))
         .answer::<calls::PuzzleProgress>(PuzzleProgress::default())
         .answer::<calls::RecordPuzzleAttempt>(PuzzleProgress::default());

@@ -1,5 +1,4 @@
 use super::args;
-use super::data;
 use super::drawn;
 use super::puzzle;
 use super::train::deal;
@@ -15,6 +14,7 @@ use kchess_contracts::types::PuzzleReplay;
 use kchess_contracts::types::PuzzleSolveResult;
 use kchess_contracts::types::PuzzleTrainMode;
 use kchess_contracts::types::Reply;
+use kchess_ui_app::fixtures::signed_in;
 use serde_json::json;
 
 fn practice(cx: &mut gpui_kit::TestAppContext) -> Page {
@@ -222,7 +222,7 @@ fn reset_starts_the_tally_again(cx: &mut gpui_kit::TestAppContext) {
 #[gpui_kit::test]
 fn rated_puzzles_go_to_the_account_chosen(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx, Tab::Train, |core| {
-        core.answer::<calls::LoadData>(data(&["alice", "bob"]))
+        core.answer::<calls::LoadData>(signed_in(&["alice", "bob"]))
             .answer::<calls::PuzzleNext>(drawn(mate_in_one("Puz01")));
     });
     page.click(("puzzle-mode", 2usize));
@@ -250,7 +250,7 @@ fn rated_puzzles_go_to_the_account_chosen(cx: &mut gpui_kit::TestAppContext) {
 #[gpui_kit::test]
 fn mistakes_failed_on_lichess_are_replayed(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx, Tab::Train, |core| {
-        core.answer::<calls::LoadData>(data(&["alice"]))
+        core.answer::<calls::LoadData>(signed_in(&["alice"]))
             .answer::<calls::PuzzleNext>(drawn(mate_in_one("Puz01")))
             .answer::<calls::PuzzleSolve>(Reply::Done(PuzzleSolveResult { rating_diff: None }))
             .answer::<calls::PuzzleReplay>(Reply::Done(PuzzleReplay {
@@ -297,7 +297,7 @@ fn mistakes_failed_on_lichess_are_replayed(cx: &mut gpui_kit::TestAppContext) {
 #[gpui_kit::test]
 fn training_the_theme_already_chosen_ends_a_replay(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx, Tab::Train, |core| {
-        core.answer::<calls::LoadData>(data(&["alice"]))
+        core.answer::<calls::LoadData>(signed_in(&["alice"]))
             .answer::<calls::PuzzleNext>(drawn(mate_in_one("Puz01")))
             .answer::<calls::PuzzleReplay>(Reply::Done(PuzzleReplay {
                 days: 30,

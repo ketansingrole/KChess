@@ -9,6 +9,7 @@ use kchess_contracts::types::{
     FollowingReport, GameLibraryOverview, GameRecord, LichessUser, PresenceReport, Reply,
     TimelineEntry, UsageReport, UserPresence,
 };
+use kchess_ui_app::fixtures::{account, app_data};
 use kchess_ui_app::scripted::Script;
 use kchess_ui_board::testing::{PageWindow, Started};
 use kchess_ui_nav::page::PageView;
@@ -20,26 +21,12 @@ const DANA: &str = "dana";
 const ERIN: &str = "erin";
 const DAY: f64 = 1_761_600_000_000.0;
 
-fn account(username: &str, connected: bool) -> Account {
-    Account {
-        username: username.into(),
-        connected,
-        last_synced_at: None,
-        synced_play_time: None,
-        game_alerts: true,
-    }
-}
-
 #[derive(Clone, Default)]
 struct Kept(Arc<Mutex<Vec<Account>>>);
 
 impl Kept {
     fn data(&self) -> AppData {
-        AppData {
-            settings: kchess_contracts::defaults::default_settings().core(),
-            accounts: self.0.lock().expect("the accounts").clone(),
-            game_count: 0,
-        }
+        app_data(self.0.lock().expect("the accounts").clone())
     }
 
     fn add(&self, username: &str) {

@@ -2,6 +2,7 @@ use gpui_kit::ElementId;
 use gpui_kit::test::TestWindowExt as _;
 use kchess_contracts::calls;
 use kchess_contracts::types::{DescriptionBlock, OpeningDescription, PopularityMonth};
+use kchess_ui_app::fixtures::{hold_accounts, signed_in};
 use kchess_ui_board::testing::{Opened, PageWindow, RecordingBoard, Started};
 use kchess_ui_nav::link::Link;
 
@@ -230,23 +231,9 @@ fn a_line_whose_lookups_fail_is_shown_without_them(cx: &mut gpui_kit::TestAppCon
         .fail::<calls::OpeningDescription>("Wikibooks is unreachable.")
         .fail::<calls::OpeningPopularity>("Lichess is unreachable.")
         .fail::<calls::PositionLookup>("Lichess is unreachable.");
-    openings.app.with_window(|_, cx| {
-        let settings = kchess_contracts::defaults::default_settings().core();
-        kchess_ui_app::accounts::handle(cx).update(cx, |accounts, cx| {
-            accounts.data = Some(kchess_contracts::types::AppData {
-                settings,
-                accounts: vec![kchess_contracts::types::Account {
-                    username: "alice".into(),
-                    connected: true,
-                    last_synced_at: None,
-                    synced_play_time: None,
-                    game_alerts: true,
-                }],
-                game_count: 0,
-            });
-            cx.notify();
-        });
-    });
+    openings
+        .app
+        .with_window(|_, cx| hold_accounts(signed_in(&["alice"]), cx));
     openings.open_kieseritzky();
     assert!(openings.visible(("opening-move", 8usize)));
     assert!(!openings.visible("description-more"));

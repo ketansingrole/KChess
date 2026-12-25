@@ -1,8 +1,8 @@
 use gpui_kit::Pixels;
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use kchess_contracts::calls;
-use kchess_contracts::types::{EngineManaged, EngineStatus};
 use kchess_domain::variant::Setup;
+use kchess_ui_app::fixtures::engine_status;
 use kchess_ui_board::live_game::Pause;
 use kchess_ui_board::testing::{Opened, PageWindow, RecordingBoard, Started};
 use kchess_ui_nav::link::Link;
@@ -13,22 +13,6 @@ use super::testing::{BACK_RANK, ENDING, ITALIAN, book};
 use super::{BooksPage, diagram_id};
 
 const START_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-
-fn engine_status(ready: bool) -> EngineStatus {
-    EngineStatus {
-        ready,
-        path: String::new(),
-        bundled: true,
-        managed: EngineManaged {
-            installed: false,
-            path: String::new(),
-            version: None,
-            bytes: 0,
-        },
-        can_download: false,
-        identity: ready.then(|| "stockfish".into()),
-    }
-}
 
 struct Books {
     driver: PageWindow<BooksPage>,

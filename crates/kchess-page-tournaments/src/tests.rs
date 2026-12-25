@@ -7,6 +7,7 @@ use kchess_contracts::types::{
     BulkPairing, Reply, TeamStanding, TournamentDetail, TournamentList, TournamentStanding,
     TournamentSummary,
 };
+use kchess_ui_app::fixtures::{hold_accounts, signed_in};
 use kchess_ui_app::scripted::Script;
 use kchess_ui_board::testing::{PageWindow, Started};
 use kchess_ui_nav::link::Link;
@@ -187,27 +188,7 @@ fn open_with(
     change(&script);
     app.cx().run_until_parked();
     if !accounts.is_empty() {
-        let accounts: Vec<_> = accounts
-            .iter()
-            .map(|name| kchess_contracts::types::Account {
-                username: name.to_string(),
-                connected: true,
-                last_synced_at: None,
-                synced_play_time: None,
-                game_alerts: true,
-            })
-            .collect();
-        app.with_window(|_, cx| {
-            let settings = kchess_contracts::defaults::default_settings().core();
-            kchess_ui_app::accounts::handle(cx).update(cx, |data, cx| {
-                data.data = Some(kchess_contracts::types::AppData {
-                    settings,
-                    accounts,
-                    game_count: 0,
-                });
-                cx.notify();
-            });
-        });
+        app.with_window(|_, cx| hold_accounts(signed_in(accounts), cx));
     }
     let size = gpui_kit::size(gpui_kit::px(1200.), gpui_kit::px(3000.));
     let mut tournaments =

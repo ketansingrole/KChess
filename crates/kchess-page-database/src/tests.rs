@@ -32,26 +32,12 @@ use kchess_contracts::types::{
     GameDbStatus, GameDbStyle, GameDbTheme, GameDbTrait, GameResult, GameSite, PlayerGames,
     PlayerGamesFields, ProfileArea, Speed,
 };
+use kchess_ui_app::fixtures::database;
 use kchess_ui_board::testing::{PageWindow, RecordingBoard, Started};
 
 use super::DatabasePage;
 
 const TATA: &str = "tata";
-
-fn database(id: &str, name: &str, source: DatabaseSource, games: u64) -> DatabaseInfo {
-    DatabaseInfo {
-        id: id.into(),
-        name: name.into(),
-        source,
-        games,
-        bytes: games * 1024,
-        updated_at: 0,
-        index_depth: 0,
-        attribution: None,
-        player: None,
-        lichess_rating: None,
-    }
-}
 
 fn tata() -> DatabaseInfo {
     database(TATA, "Tata Steel", DatabaseSource::Imported, 3)

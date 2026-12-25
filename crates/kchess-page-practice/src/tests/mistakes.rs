@@ -1,5 +1,5 @@
 use kchess_contracts::calls;
-use kchess_contracts::types::{Account, AppData, Drill, MistakeGame};
+use kchess_contracts::types::{Drill, MistakeGame};
 use kchess_ui_board::testing::Opened;
 use kchess_ui_board::testing::RecordingBoard;
 use kchess_ui_nav::page::PageView as _;
@@ -27,20 +27,6 @@ fn game(key: &str, opponent: &str) -> MistakeGame {
     .expect("a game")
 }
 
-fn app_data() -> AppData {
-    AppData {
-        settings: kchess_contracts::defaults::default_settings().core(),
-        accounts: vec![Account {
-            username: "alice".into(),
-            connected: true,
-            last_synced_at: None,
-            synced_play_time: None,
-            game_alerts: true,
-        }],
-        game_count: 0,
-    }
-}
-
 const LATER: i64 = 4_000_000_000_000;
 
 fn mistakes(
@@ -53,7 +39,7 @@ fn mistakes(
         script
             .answer::<calls::Mistakes>(drills)
             .answer::<calls::MistakeGames>(games)
-            .answer::<calls::LoadData>(app_data())
+            .answer::<calls::LoadData>(kchess_ui_app::fixtures::signed_in(&["alice"]))
             .on::<calls::AnswerMistake>(move |_| {
                 Ok(answered
                     .iter()

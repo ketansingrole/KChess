@@ -10,8 +10,8 @@ use gpui_kit::component::WindowExt as _;
 use kchess_contracts::CoreError;
 use kchess_contracts::calls;
 use kchess_contracts::types::{
-    Account, AppData, ChapterInput, Library, LichessStudy, LichessStudyDownload, ProfileArea,
-    Reply, Study, StudyChapter, StudyCloud, StudyCommandFields, StudyCommandResult, StudyExport,
+    AppData, ChapterInput, Library, LichessStudy, LichessStudyDownload, ProfileArea, Reply, Study,
+    StudyChapter, StudyCloud, StudyCommandFields, StudyCommandResult, StudyExport,
 };
 use kchess_ui_board::testing::{Opened, PageWindow, RecordingBoard, Started};
 
@@ -233,20 +233,7 @@ impl Core {
     }
 
     fn app_data(&self) -> AppData {
-        AppData {
-            settings: kchess_contracts::defaults::default_settings().core(),
-            accounts: lock(&self.accounts)
-                .iter()
-                .map(|username| Account {
-                    username: username.clone(),
-                    connected: true,
-                    last_synced_at: None,
-                    synced_play_time: None,
-                    game_alerts: true,
-                })
-                .collect(),
-            game_count: 0,
-        }
+        kchess_ui_app::fixtures::signed_in(&lock(&self.accounts))
     }
 
     fn commands(&self) -> Vec<StudyCommandFields> {

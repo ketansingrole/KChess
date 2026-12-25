@@ -1,10 +1,9 @@
 use super::{Practice, open};
 use crate::Tab;
 use kchess_contracts::calls;
-use kchess_contracts::types::{
-    DatabaseInfo, DatabaseSource, GameDbStatus, ProfileArea, RunKind, YourEndgames,
-};
+use kchess_contracts::types::{DatabaseSource, GameDbStatus, ProfileArea, RunKind, YourEndgames};
 use kchess_domain::training::lessons::ENDGAME_GROUPS;
+use kchess_ui_app::fixtures::database;
 use kchess_ui_app::scripted::Script;
 use serde_json::json;
 
@@ -23,18 +22,7 @@ fn yours(tables: bool) -> YourEndgames {
 
 fn own_games() -> GameDbStatus {
     GameDbStatus {
-        databases: vec![DatabaseInfo {
-            id: "own".into(),
-            name: "My games".into(),
-            source: DatabaseSource::Own,
-            games: 1,
-            bytes: 1024,
-            updated_at: 0,
-            index_depth: 0,
-            attribution: None,
-            player: None,
-            lichess_rating: None,
-        }],
+        databases: vec![database("own", "My games", DatabaseSource::Own, 1)],
         busy: false,
     }
 }

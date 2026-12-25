@@ -2,7 +2,6 @@ use super::Board;
 use super::Page;
 use super::Tab;
 use super::args;
-use super::data;
 use super::mate_in_one;
 use super::open;
 use super::train::deal;
@@ -15,6 +14,7 @@ use kchess_contracts::types::PuzzleDashboard;
 use kchess_contracts::types::PuzzleProgress;
 use kchess_contracts::types::PuzzleTrainMode;
 use kchess_contracts::types::Reply;
+use kchess_ui_app::fixtures::signed_in;
 use kchess_ui_nav::page::PageTab as _;
 use kchess_ui_nav::page::PageView as _;
 use serde_json::json;
@@ -193,7 +193,7 @@ fn history_adds_what_lichess_recorded(cx: &mut gpui_kit::TestAppContext) {
     .expect("an entry");
     let mut page = open(cx, Tab::History, |core| {
         deal(core, vec![mate_in_one("Puz01")]);
-        core.answer::<calls::LoadData>(data(&["alice"]))
+        core.answer::<calls::LoadData>(signed_in(&["alice"]))
             .answer::<calls::PuzzleActivity>(Reply::Done(vec![entry]));
     });
     assert!(page.shows(("puzzle-retry", 0usize)));
@@ -229,7 +229,7 @@ fn stats_show_the_accounts_numbers_and_lead_to_training(cx: &mut gpui_kit::TestA
     .expect("a dashboard");
     let mut page = open(cx, Tab::Stats, |core| {
         deal(core, vec![mate_in_one("Puz01")]);
-        core.answer::<calls::LoadData>(data(&["alice"]))
+        core.answer::<calls::LoadData>(signed_in(&["alice"]))
             .answer::<calls::Profile>(
                 serde_json::from_value(json!({
                     "username": "alice",
@@ -297,7 +297,7 @@ fn stats_show_the_accounts_numbers_and_lead_to_training(cx: &mut gpui_kit::TestA
 #[gpui_kit::test]
 fn stats_without_the_permission_offer_reconnect(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx, Tab::Stats, |core| {
-        core.answer::<calls::LoadData>(data(&["alice", "bob"]))
+        core.answer::<calls::LoadData>(signed_in(&["alice", "bob"]))
             .fail::<calls::Profile>("Lichess is unreachable")
             .fail::<calls::RatingHistory>("Lichess is unreachable")
             .fail::<calls::StormDashboard>("Lichess is unreachable")

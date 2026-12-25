@@ -6,6 +6,7 @@ use kchess_contracts::types::{
     LichessTeam, Reply, TeamJoinRequest, TeamList, TeamMember, TeamUpdate, TeamUpdatePage,
     TournamentSummary,
 };
+use kchess_ui_app::fixtures::{hold_accounts, signed_in};
 use kchess_ui_app::scripted::Script;
 use kchess_ui_board::testing::{PageWindow, Started};
 use kchess_ui_nav::link::Link;
@@ -138,33 +139,12 @@ impl std::ops::DerefMut for Teams {
     }
 }
 
-fn connect(accounts: &[&str], cx: &mut gpui_kit::App) {
-    let accounts = accounts
-        .iter()
-        .map(|username| kchess_contracts::types::Account {
-            username: (*username).into(),
-            connected: true,
-            last_synced_at: None,
-            synced_play_time: None,
-            game_alerts: true,
-        })
-        .collect();
-    kchess_ui_app::accounts::handle(cx).update(cx, |known, cx| {
-        known.data = Some(kchess_contracts::types::AppData {
-            settings: kchess_contracts::defaults::default_settings().core(),
-            accounts,
-            game_count: 0,
-        });
-        cx.notify();
-    });
-}
-
 fn open(cx: &mut gpui_kit::TestAppContext, account: bool, leader: bool) -> Teams {
     let (mut app, script) = Started::scripted(cx);
     script_lichess(&script, leader);
     app.cx().run_until_parked();
     if account {
-        app.with_window(|_, cx| connect(&[ACCOUNT], cx));
+        app.with_window(|_, cx| hold_accounts(signed_in(&[ACCOUNT]), cx));
     }
     let size = gpui_kit::size(gpui_kit::px(1200.), gpui_kit::px(3000.));
     let mut teams = Teams(PageWindow::open(app, script, size, TeamsPage::new));
@@ -181,7 +161,7 @@ impl Teams {
 #[gpui_kit::test]
 fn an_account_connected_on_the_page_loads_its_teams(cx: &mut gpui_kit::TestAppContext) {
     let mut teams = open(cx, false, false);
-    teams.in_window(|_, cx| connect(&[ACCOUNT], cx));
+    teams.in_window(|_, cx| hold_accounts(signed_in(&[ACCOUNT]), cx));
     assert_eq!(teams.script.count::<calls::TeamsOf>(), 1);
     assert_eq!(teams.script.count::<calls::TeamUpdates>(), 1);
     assert!(teams.shows(("teams-mine", 0usize)));
@@ -191,7 +171,7 @@ fn an_account_connected_on_the_page_loads_its_teams(cx: &mut gpui_kit::TestAppCo
 #[gpui_kit::test]
 fn switching_the_account_reads_the_open_team_again(cx: &mut gpui_kit::TestAppContext) {
     let mut teams = open(cx, true, false);
-    teams.in_window(|_, cx| connect(&[ACCOUNT, "bob"], cx));
+    teams.in_window(|_, cx| hold_accounts(signed_in(&[ACCOUNT, "bob"]), cx));
     teams.open_team(CLUB);
     assert!(teams.shows("teams-leave"));
     teams

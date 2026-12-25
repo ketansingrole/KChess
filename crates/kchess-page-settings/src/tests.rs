@@ -24,7 +24,8 @@ use gpui_kit::{
     MouseUpEvent, WindowHandle,
 };
 use kchess_contracts::calls;
-use kchess_contracts::types::{EngineManaged, EngineStatus, LichessServer, TablebaseStatus};
+use kchess_contracts::types::{EngineStatus, LichessServer, TablebaseStatus};
+use kchess_ui_app::fixtures::{app_data, database};
 use kchess_ui_app::scripted::Script;
 use kchess_ui_board::testing::Started;
 use kchess_ui_nav::testing::OnlyPage;
@@ -42,17 +43,8 @@ const TABLEBASE_BYTES: u64 = 938 * 1024 * 1024;
 
 fn engine_status(bundled: bool) -> EngineStatus {
     EngineStatus {
-        ready: true,
-        path: String::new(),
         bundled,
-        managed: EngineManaged {
-            installed: false,
-            path: String::new(),
-            version: None,
-            bytes: 0,
-        },
-        can_download: false,
-        identity: Some("stockfish".into()),
+        ..kchess_ui_app::fixtures::engine_status(true)
     }
 }
 
@@ -105,24 +97,6 @@ fn script_core(script: &Script) {
         .answer::<calls::Usage>(Default::default())
         .answer::<calls::ChesscomAccounts>(Vec::new())
         .answer::<calls::LoginChecks>(Vec::new());
-}
-
-fn account(username: &str, connected: bool) -> kchess_contracts::types::Account {
-    kchess_contracts::types::Account {
-        username: username.into(),
-        connected,
-        last_synced_at: None,
-        synced_play_time: None,
-        game_alerts: true,
-    }
-}
-
-fn app_data(accounts: Vec<kchess_contracts::types::Account>) -> kchess_contracts::types::AppData {
-    kchess_contracts::types::AppData {
-        settings: kchess_contracts::defaults::default_settings().core(),
-        accounts,
-        game_count: 0,
-    }
 }
 
 struct Settings {
@@ -588,16 +562,8 @@ fn storage_lists_every_download_and_opens_the_databases(cx: &mut gpui_kit::TestA
     let mut settings = open_with(&mut settings.app.cx().clone(), |script| {
         script.answer::<calls::GameDbStatus>(kchess_contracts::types::GameDbStatus {
             databases: vec![DatabaseInfo {
-                id: "own".into(),
-                name: "Your games".into(),
-                source: DatabaseSource::Own,
-                games: 12,
                 bytes: 2 * 1024 * 1024,
-                updated_at: 0,
-                index_depth: 0,
-                attribution: None,
-                player: None,
-                lichess_rating: None,
+                ..database("own", "Your games", DatabaseSource::Own, 12)
             }],
             busy: false,
         });
