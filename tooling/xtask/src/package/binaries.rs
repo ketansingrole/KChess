@@ -139,4 +139,21 @@ mod tests {
             assert_eq!(program.last(), Some(&b'x'));
         }
     }
+
+    #[test]
+    fn an_archive_without_stockfish_replaces_nothing() {
+        let folder = tempfile::tempdir().unwrap();
+        let archive = folder.path().join("executables.tar");
+        let mut partial = tar::Builder::new(File::create(&archive).unwrap());
+        for name in names() {
+            let program = folder.path().join(&name);
+            fs::write(&program, "program").unwrap();
+            partial.append_path_with_name(program, name).unwrap();
+        }
+        partial.into_inner().unwrap();
+        let target = folder.path().join("target");
+        let refused = restore(File::open(&archive).unwrap(), &target).unwrap_err();
+        assert!(refused.to_string().contains("missing"), "{refused}");
+        assert!(!target.join("release").exists());
+    }
 }

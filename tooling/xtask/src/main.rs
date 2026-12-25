@@ -211,7 +211,8 @@ const COMMANDS: &[Command] = &[
         forms: &[(
             "",
             "Keep the owner's pull requests in the merge queue: merge main into each that \
-             conflicts with it when only the ADR index conflicts (else ask for a person once, labelled `needs-merge`), and queue again once one dequeued \
+             conflicts with it when only the ADR index conflicts (else ask for a person once, \
+             labelled `needs-merge`), and queue again once one dequeued \
              for checks not shown to be its own while its CI is green (the Keep queued workflow)",
         )],
         run: keep_queued::run,

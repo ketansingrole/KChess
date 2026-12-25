@@ -11,7 +11,8 @@ tampered with.
 ## Decision
 `download` runs curl so that it gives up on a server that does not answer in 30 s or sends under
 1 KB/s for 60 s, which a slow but working connection never does, and retries each try up to three
-times whatever the failure (`--retry-all-errors`). `pinned` keeps a cached copy whose SHA-256 matches the pin, fetches anything else, and removes and refuses a fetched file
+times whatever the failure (`--retry-all-errors`). `pinned` keeps a cached copy whose SHA-256
+matches the pin, fetches anything else, and removes and refuses a fetched file
 that does not match, so a changed or tampered upstream file is never used.
 
 ## Consequences

@@ -19,10 +19,10 @@ into it or queued it again. Of 36 dequeues among the last 60 pull requests (2026
 request that the repository's owner opened from a branch of this repository onto `main`, that is
 not a draft and is not labelled `hold`:
 - It merges main into one that conflicts with it (`git merge-tree`), as a merge commit on top of
-  the branch, never a rebase or a forced push, when only the ADR index
-  conflicts. The index keeps both sides' rows, ordered by their file name (so by number), each row
-  merged three ways by its link: a row changed on both sides, or a change to the text around the
-  table on both sides, is left to a person.
+  the branch, never a rebase or a forced push, when only the ADR index conflicts. The index keeps
+  both sides' rows, ordered by their file name (so by number), each row merged three ways by its
+  link: a row changed on both sides, or a change to the text around the table on both sides, is
+  left to a person.
   It pushes the merge with the workflow's token, which starts no `pull_request` run, so it
   approves a held CI run if GitHub made one and otherwise starts `ci.yml` on the branch with
   `base`, as the Dependabot hack workflow does. `ci-passed` then reports on the new head, and
@@ -50,13 +50,13 @@ The index keeps both rows.
 ### Trust
 The workflow runs main's copy of itself and builds main's xtask, never a pull request's. It only
 reads the branches as files: git's merge takes no merge driver, filter or hook from the tree. It
-touches only the owner's own branches of this repository, which the owner could push to anyway; a fork's branch is never
-fetched. The token can push to every branch of this repository, but `main` takes only the merge
+touches only the owner's own branches of this repository, which the owner could push to anyway; a
+fork's branch is never fetched. The token can push to every branch of this repository, but `main` takes only the merge
 queue's merges, and only the owner's pull request branches are pushed to.
 
 ## Consequences
-A conflict in the ADR index no longer needs a person. A pull request that needs one carries `needs-merge` and one comment naming the files. A new file that is written by a
-tool, or only appended to, and often conflicts gets its own merge in `merge_in`. A pull request
+A conflict in the ADR index no longer needs a person. A pull request that needs one carries
+`needs-merge` and one comment naming the files. A new file that is written by a tool, or only appended to, and often conflicts gets its own merge in `merge_in`. A pull request
 dequeued twice on one commit for a batch's failure needs a person the second time.
 
 ## Where
