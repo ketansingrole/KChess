@@ -241,7 +241,7 @@ impl Tournaments {
         self.wait(std::time::Duration::from_secs(1));
     }
 
-    fn open_event(&mut self, system: &str, id: &str) {
+    fn open_event(&mut self, system: TournamentSystem, id: &str) {
         self.on_page(|page, _, cx| page.show_event(system, id, cx));
     }
 
@@ -261,7 +261,7 @@ impl Tournaments {
 #[gpui_kit::test]
 fn the_entry_code_joins_and_pause_leaves(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx, &[ACCOUNT], false);
-    page.open_event("arena", ARENA);
+    page.open_event(TournamentSystem::Arena, ARENA);
     page.click_label("Tournament entry code");
     page.type_text("open-sesame");
     page.press("escape");
@@ -291,10 +291,10 @@ fn the_entry_code_joins_and_pause_leaves(cx: &mut gpui_kit::TestAppContext) {
 #[gpui_kit::test]
 fn an_organiser_edits_and_cancels_their_arena(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx, &[ACCOUNT], false);
-    page.open_event("arena", ARENA);
+    page.open_event(TournamentSystem::Arena, ARENA);
     assert!(!page.shows("tournament-edit"));
     assert!(!page.shows("tournament-end"));
-    page.open_event("arena", BATTLE);
+    page.open_event(TournamentSystem::Arena, BATTLE);
     page.click("tournament-edit");
     page.fill_in("Name", "Renamed Club");
     page.click("arena-create");
@@ -350,7 +350,7 @@ fn bulk_pairings_cancel_and_schedule(cx: &mut gpui_kit::TestAppContext) {
 #[gpui_kit::test]
 fn a_finished_arena_draws_one_page_of_results_after_a_later_one(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx, &[ACCOUNT], false);
-    page.open_event("arena", DONE);
+    page.open_event(TournamentSystem::Arena, DONE);
     assert!(page.shows(("standing", 24usize)));
     assert!(!page.shows(("standing", 25usize)));
     page.on_page(|page, _, cx| page.go_to_page(2, cx));
@@ -399,14 +399,14 @@ fn scrolling_the_schedule_keeps_the_legend_in_place(cx: &mut gpui_kit::TestAppCo
 fn forward_restores_the_event_and_its_system(cx: &mut gpui_kit::TestAppContext) {
     use kchess_ui_nav::page::PageView as _;
     let mut tournaments = open(cx, &[ACCOUNT], false);
-    tournaments.open_event("swiss", SWISS);
+    tournaments.open_event(TournamentSystem::Swiss, SWISS);
     tournaments.on_page(|page, window, cx| {
         page.step(-1, window, cx);
         assert!(page.open.is_none());
         page.step(1, window, cx);
         let event = page.open.as_ref().expect("restored tournament");
         assert_eq!(event.id, SWISS);
-        assert_eq!(event.system, "swiss");
+        assert_eq!(event.system, TournamentSystem::Swiss);
     });
 }
 
@@ -517,7 +517,7 @@ fn an_arena_opens_from_the_schedule_and_escape_goes_back(cx: &mut gpui_kit::Test
     page.press("escape");
     assert!(!page.shows("tournament-join"));
     assert!(page.shows(("tournaments-filter", 0usize)));
-    page.open_event("arena", ARENA);
+    page.open_event(TournamentSystem::Arena, ARENA);
     page.step_back();
     assert!(page.shows(("tournaments-filter", 0usize)));
 }
@@ -525,7 +525,7 @@ fn an_arena_opens_from_the_schedule_and_escape_goes_back(cx: &mut gpui_kit::Test
 #[gpui_kit::test]
 fn the_entry_code_shows_and_hides(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx, &[ACCOUNT], false);
-    page.open_event("arena", ARENA);
+    page.open_event(TournamentSystem::Arena, ARENA);
     let role = |page: &mut Tournaments| {
         page.drawn(|window, _| window.find_by_label("Tournament entry code").role())
     };
@@ -563,7 +563,7 @@ fn your_game_and_the_top_game_open_by_links(cx: &mut gpui_kit::TestAppContext) {
         );
         Ok(detail)
     });
-    page.open_event("arena", ARENA);
+    page.open_event(TournamentSystem::Arena, ARENA);
     page.click("tournament-game");
     page.click("featured-board");
     assert_eq!(
@@ -578,7 +578,7 @@ fn your_game_and_the_top_game_open_by_links(cx: &mut gpui_kit::TestAppContext) {
 #[gpui_kit::test]
 fn a_team_battle_shows_its_teams_and_joins_with_the_chosen_one(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx, &[ACCOUNT], false);
-    page.open_event("arena", BATTLE);
+    page.open_event(TournamentSystem::Arena, BATTLE);
     assert_eq!(page.label(("team", 0usize)).as_deref(), Some("KChess Club"));
     assert_eq!(page.label(("team", 1usize)).as_deref(), Some("Rivals"));
     assert_eq!(
@@ -595,7 +595,7 @@ fn a_team_battle_shows_its_teams_and_joins_with_the_chosen_one(cx: &mut gpui_kit
 #[gpui_kit::test]
 fn a_finished_arena_shows_its_results_by_page(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx, &[], false);
-    page.open_event("arena", DONE);
+    page.open_event(TournamentSystem::Arena, DONE);
     assert_eq!(
         page.label(("standing", 0usize)).as_deref(),
         Some("Finisher1")
@@ -633,7 +633,7 @@ fn results_that_fail_can_be_asked_again(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx, &[], false);
     page.script
         .fail::<calls::TournamentResults>("Lichess could not be reached.");
-    page.open_event("arena", DONE);
+    page.open_event(TournamentSystem::Arena, DONE);
     assert!(page.shows("tournament-results-retry"));
     assert!(!page.shows(("standing", 0usize)));
     page.script
@@ -651,7 +651,7 @@ fn an_event_that_fails_to_load_says_why(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx, &[ACCOUNT], false);
     page.script
         .fail::<calls::Tournament>("Lichess could not be reached.");
-    page.open_event("arena", ARENA);
+    page.open_event(TournamentSystem::Arena, ARENA);
     let error = page.read(|page| page.open.as_ref().and_then(|open| open.error.clone()));
     assert!(error.is_some());
     assert!(!page.shows("tournament-event-loading"));
@@ -663,8 +663,8 @@ fn an_event_that_fails_to_load_says_why(cx: &mut gpui_kit::TestAppContext) {
 fn a_late_reply_for_another_tournament_is_not_shown(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx, &[], false);
     let held = page.script.hold::<calls::Tournament>();
-    page.open_event("arena", "late0001");
-    page.open_event("arena", "second01");
+    page.open_event(TournamentSystem::Arena, "late0001");
+    page.open_event(TournamentSystem::Arena, "second01");
     assert_eq!(held.held(), 2);
     held.release_one(0);
     page.drawn(|_, _| ());
@@ -752,7 +752,7 @@ fn an_edited_swiss_event_keeps_a_clock_and_rounds_the_form_does_not_list(
     });
     page.script
         .answer::<calls::UpdateSwiss>(Reply::Done(created(SWISS, "swiss", "Renamed Swiss")));
-    page.open_event("swiss", SWISS);
+    page.open_event(TournamentSystem::Swiss, SWISS);
     page.click("tournament-edit");
     page.fill_in("Name", "Renamed Swiss");
     page.click(("swiss", 2usize));
@@ -794,7 +794,7 @@ fn a_refused_join_asks_to_connect_again(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx, &[ACCOUNT], false);
     page.script
         .answer::<calls::JoinTournament>(Reply::NeedsReconnect);
-    page.open_event("arena", ARENA);
+    page.open_event(TournamentSystem::Arena, ARENA);
     page.click("tournament-join");
     assert!(page.shows("tournaments-reconnect"));
     assert!(page.shows("tournament-join"));
@@ -805,7 +805,7 @@ fn a_failed_join_can_be_tried_again(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx, &[ACCOUNT], false);
     page.script
         .fail::<calls::JoinTournament>("Lichess could not be reached.");
-    page.open_event("arena", ARENA);
+    page.open_event(TournamentSystem::Arena, ARENA);
     page.click("tournament-join");
     let error = page.read(|page| page.acting.error());
     assert!(error.is_some());
@@ -835,7 +835,7 @@ fn a_team_battles_teams_and_leaders_are_changed(cx: &mut gpui_kit::TestAppContex
     let mut page = open_with(cx, &[ACCOUNT], false, |script| {
         script.fail::<calls::UpdateTeamBattle>("That team does not exist");
     });
-    page.open_event("arena", BATTLE);
+    page.open_event(TournamentSystem::Arena, BATTLE);
     page.click("tournament-teams");
     page.fill_in("Team ids", "kc-club, kc-rivals\nkc-third");
     page.click(("team-battle", 2usize));
@@ -862,7 +862,7 @@ fn a_swiss_round_is_scheduled_only_in_the_future(cx: &mut gpui_kit::TestAppConte
     let mut page = open_with(cx, &[ACCOUNT], false, |script| {
         script.answer::<calls::ScheduleSwissRound>(Reply::Done(true));
     });
-    page.open_event("swiss", SWISS);
+    page.open_event(TournamentSystem::Swiss, SWISS);
     page.click("tournament-next-round");
     page.fill_in("Next round starts", "2001-01-01 10:00");
     assert!(!page.enabled(("next-round", 2usize)), "long past");
@@ -882,7 +882,7 @@ fn a_swiss_report_is_saved_where_chosen(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open_with(cx, &[ACCOUNT], false, |script| {
         script.answer::<calls::SwissTrf>("012 Club Swiss".into());
     });
-    page.open_event("swiss", SWISS);
+    page.open_event(TournamentSystem::Swiss, SWISS);
     page.click("tournament-trf");
     let place = chosen.clone();
     page.app
@@ -904,9 +904,9 @@ fn a_swiss_report_is_saved_where_chosen(cx: &mut gpui_kit::TestAppContext) {
 #[gpui_kit::test]
 fn an_events_games_are_downloaded_into_a_database(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx, &[ACCOUNT], false);
-    page.open_event("arena", BATTLE);
+    page.open_event(TournamentSystem::Arena, BATTLE);
     assert!(!page.shows("tournament-download"), "nothing played yet");
-    page.open_event("arena", DONE);
+    page.open_event(TournamentSystem::Arena, DONE);
     page.click("tournament-download");
     assert_eq!(page.script.count::<calls::GameDbTournamentInstall>(), 0);
     page.click("target-confirm");

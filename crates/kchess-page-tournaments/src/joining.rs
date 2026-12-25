@@ -213,7 +213,7 @@ impl TournamentsPage {
     ) {
         window.push_notice(text::tournaments::created(&created.name), cx);
         self.refresh(cx);
-        self.show_event(created.system.as_str(), &created.id, cx);
+        self.show_event(created.system, &created.id, cx);
     }
 
     pub(super) fn edited(&mut self, window: &mut Window, cx: &mut Context<Self>) {

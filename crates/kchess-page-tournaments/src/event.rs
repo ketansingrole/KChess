@@ -85,7 +85,7 @@ impl TournamentsPage {
             return !me.withdraw;
         }
         self.is_joined(
-            detail.summary.system.as_str(),
+            detail.summary.system,
             &detail.summary.id,
             Self::account(cx).as_deref(),
             cx,

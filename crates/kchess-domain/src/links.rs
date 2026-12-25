@@ -1,3 +1,5 @@
+use crate::misc::constants::TournamentSystem;
+
 #[derive(Debug, PartialEq)]
 pub struct GameLink {
     pub id: String,
@@ -108,12 +110,12 @@ pub(crate) fn racer_link(text: &str) -> Option<String> {
 
 const TOURNAMENT_LIST_PAGES: [&str; 2] = ["calendar", "featured"];
 
-pub(crate) fn tournament_link(text: &str) -> Option<(&'static str, String)> {
+pub(crate) fn tournament_link(text: &str) -> Option<(TournamentSystem, String)> {
     let path = lichess_path(text)?;
     let (system, rest) = if let Some(rest) = path.strip_prefix("tournament/") {
-        ("arena", rest)
+        (TournamentSystem::Arena, rest)
     } else {
-        ("swiss", path.strip_prefix("swiss/")?)
+        (TournamentSystem::Swiss, path.strip_prefix("swiss/")?)
     };
     let id = rest.split(['?', '#']).next().unwrap_or_default();
     let id = id.strip_suffix('/').unwrap_or(id);
@@ -297,15 +299,15 @@ mod link_tests {
 
     #[test]
     fn a_tournament_link_names_its_system_and_event() {
-        use super::tournament_link;
+        use super::{TournamentSystem, tournament_link};
         let event = |system, id: &str| Some((system, id.to_string()));
         assert_eq!(
             tournament_link("https://lichess.org/tournament/Hb3sLw0T"),
-            event("arena", "Hb3sLw0T")
+            event(TournamentSystem::Arena, "Hb3sLw0T")
         );
         assert_eq!(
             tournament_link("lichess.org/swiss/j8rtJ5GL/?page=2#x"),
-            event("swiss", "j8rtJ5GL")
+            event(TournamentSystem::Swiss, "j8rtJ5GL")
         );
         for other in [
             "https://lichess.org/tournament/calendar",
