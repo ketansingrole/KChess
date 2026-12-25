@@ -1,7 +1,7 @@
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use kchess_contracts::types::{GameDbRow, GameDbTheme};
+use kchess_contracts::types::{GameDbRow, GameDbStructure, GameDbTheme};
 use kchess_ui::direction::LogicalEdges as _;
 use kchess_ui::direction::h_flex;
 use kchess_ui::space;
@@ -26,6 +26,16 @@ pub const fn theme_name(theme: GameDbTheme) -> text::Message {
         GameDbTheme::OppositeCastling => text::database::OPPOSITE_CASTLING,
         GameDbTheme::OppositeBishops => text::database::OPPOSITE_COLOURED_BISHOPS,
         GameDbTheme::QueenlessMiddlegame => text::database::QUEENLESS_MIDDLEGAME,
+    }
+}
+
+pub const fn structure_name(structure: GameDbStructure) -> text::Message {
+    match structure {
+        GameDbStructure::IsolatedQueenPawn => text::database::ISOLATED_QUEEN_PAWN,
+        GameDbStructure::HangingPawns => text::database::HANGING_PAWNS,
+        GameDbStructure::Carlsbad => text::database::CARLSBAD,
+        GameDbStructure::MaroczyBind => text::database::MAROCZY_BIND,
+        GameDbStructure::Stonewall => text::database::STONEWALL,
     }
 }
 

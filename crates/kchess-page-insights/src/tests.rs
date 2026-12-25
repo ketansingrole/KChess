@@ -375,3 +375,19 @@ fn a_losing_streak_is_counted_in_the_chosen_language() {
         ]
     );
 }
+
+#[gpui_kit::test]
+fn pawn_structures_are_named_in_the_chosen_language(cx: &mut gpui_kit::TestAppContext) {
+    use kchess_ui::text::{Language, use_language_on_this_thread};
+    let mut report = report();
+    if let Some(structures) = &mut report.structures {
+        structures.yours[0].structure = GameDbStructure::IsolatedQueenPawn;
+    }
+    use_language_on_this_thread(Some(Language::German));
+    let (mut app, _script, window, _page, _shell) = open(cx, report);
+    let shown = drawn(&mut app, window, |window, _| {
+        window.try_find_by_label("Isolierter Damenbauer").is_some()
+    });
+    use_language_on_this_thread(None);
+    assert!(shown);
+}
