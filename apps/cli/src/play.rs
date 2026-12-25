@@ -461,15 +461,25 @@ pub fn take_fen(words: &[String]) -> Result<(Option<String>, Vec<String>), Strin
         3 => word == "-" || (word.len() == 2 && word.as_bytes()[1].is_ascii_digit()),
         _ => word.parse::<u32>().is_ok(),
     };
+    let checks = |word: &str| {
+        word.strip_prefix('+')
+            .unwrap_or(word)
+            .split_once('+')
+            .is_some_and(|counts| [counts.0, counts.1].iter().all(|n| n.parse::<u8>().is_ok()))
+    };
     let mut fields: Vec<&str> = Vec::new();
     let mut taken = 1;
     for word in &words[at + 1..] {
         if fields.is_empty() {
             fields.extend(word.split_whitespace());
-        } else if fields.len() < 6 && field(fields.len(), word) {
-            fields.push(word);
         } else {
-            break;
+            let counts_checks = fields.iter().any(|field| checks(field));
+            let more_checks = fields.len() >= 4 && !counts_checks && checks(word);
+            let plain = fields.len() - usize::from(counts_checks);
+            if !more_checks && (plain >= 6 || !field(plain, word)) {
+                break;
+            }
+            fields.push(word);
         }
         taken += 1;
     }
