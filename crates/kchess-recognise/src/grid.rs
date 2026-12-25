@@ -243,13 +243,7 @@ fn follow(axes: &Axes, first: Lines) -> Vec<(Lines, Lines)> {
         .first()
         {
             let again = refine(&along, again);
-            found.push((
-                again,
-                Lines {
-                    score: second.score,
-                    ..second
-                },
-            ));
+            found.push((again, second));
         }
     }
     found

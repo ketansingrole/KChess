@@ -10,7 +10,6 @@ static RECOGNISER: LazyLock<Recogniser> = LazyLock::new(|| {
     let sets = looks::piece_sets()
         .iter()
         .map(|set| PieceSet {
-            name: set.id.clone(),
             pieces: Color::ALL
                 .into_iter()
                 .flat_map(|color| Role::ALL.into_iter().map(move |role| Piece { color, role }))
