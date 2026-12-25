@@ -164,10 +164,6 @@ impl OnlineState {
     pub fn accept(&mut self, challenge: &ChallengeInfo, cx: &mut Context<Self>) -> Task<bool> {
         let id = challenge.id.clone();
         let live = matches!(challenge.time_control, ChallengeTimeControl::Clock { .. });
-        let prepare = live && !self.live_game_on();
-        let before = prepare
-            .then(|| self.prepare_own_model(&challenge.account, &id))
-            .flatten();
         let opponent = challenge.opponent.name.clone();
         let call = cx.global::<AppCore>().request(calls::build(|| {
             Ok(calls::AcceptChallenge {
@@ -177,10 +173,6 @@ impl OnlineState {
         let done = self.challenge_act(id.clone(), call, cx);
         cx.spawn(async move |this, cx| {
             let done = done.await;
-            if let (false, Some(before)) = (done, before) {
-                this.update(cx, |this, _| this.unprepare_own_model(before))
-                    .ok();
-            }
             if done && !live {
                 this.update(cx, |this, cx| {
                     notice(

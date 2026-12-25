@@ -698,7 +698,6 @@ core-no-engine-here-plays = Здесь ни один движок не игра�
 core-no-fide-player-has-the-id = Нет игрока FIDE с id { $id }.
 core-no-game-could-be-read-from-that = Из этого PGN не удалось прочитать ни одной партии.
 core-no-game-in-progress = Нет идущей партии.
-core-no-game-in-progress-find-another = Нет идущей партии. Можно найти другую.
 core-no-games-to-merge = Нет партий для объединения.
 core-no-kchess-core-runs-for-this-profile = Для этого профиля не запущено ядро KChess.
 core-no-kchess-window-can-answer-now = Сейчас ни одно окно KChess не может ответить на { $kind }.

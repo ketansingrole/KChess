@@ -208,7 +208,6 @@ online-challenges-you-2 = { $name } challenges you
 
 ## State
 
-online-starting-the-game = Starting the game…
 online-low-on-time = Low on time
 online-left-against = { $left } left against { $opponent }
 online-could-not-check-the-game = Could not check the game.

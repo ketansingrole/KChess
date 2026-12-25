@@ -794,7 +794,6 @@ core-no-engine-here-plays = यहाँ कोई इंजन { $variant } न
 core-no-fide-player-has-the-id = { $id } आईडी वाला कोई FIDE खिलाड़ी नहीं।
 core-no-game-could-be-read-from-that = उस PGN से कोई गेम नहीं पढ़ा जा सका।
 core-no-game-in-progress = कोई गेम जारी नहीं।
-core-no-game-in-progress-find-another = कोई गेम जारी नहीं। आप दूसरा गेम खोज सकते हैं।
 core-no-games-to-merge = मिलाने के लिए कोई गेम नहीं।
 core-no-kchess-core-runs-for-this-profile = इस प्रोफ़ाइल के लिए कोई KChess कोर नहीं चल रहा।
 core-no-kchess-window-can-answer-now = अभी कोई KChess विंडो { $kind } का जवाब नहीं दे सकती।

@@ -189,7 +189,6 @@ online-accepted-your-game-against-is-under = Aceito. Sua partida contra { $oppon
 online-challenges-you = { $name } ({ $rating }) desafia você
 online-challenges-you-2 = { $name } desafia você
 
-online-starting-the-game = Começando a partida…
 online-low-on-time = Pouco tempo
 online-left-against = { $left } restante contra { $opponent }
 online-could-not-check-the-game = Não foi possível verificar a partida.

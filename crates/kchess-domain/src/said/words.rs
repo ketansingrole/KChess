@@ -566,7 +566,6 @@ said! {
     const NO_DATABASES_FOLDER = "core-no-databases-folder";
     const NO_GAME_COULD_BE_READ_FROM_THAT = "core-no-game-could-be-read-from-that";
     const NO_GAME_IN_PROGRESS = "core-no-game-in-progress";
-    const NO_GAME_IN_PROGRESS_FIND_ANOTHER = "core-no-game-in-progress-find-another";
     const NO_GAMES_TO_MERGE = "core-no-games-to-merge";
     const NO_KCHESS_CORE_RUNS_FOR_THIS_PROFILE = "core-no-kchess-core-runs-for-this-profile";
     const NO_MOVES_GUESSED = "core-no-moves-guessed";

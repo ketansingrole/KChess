@@ -179,7 +179,6 @@ online-waiting-for-opponent = Warte auf Gegner
 online-accepted-your-game-against-is-under = Angenommen. Deine Partie gegen { $opponent } steht unter Fernschach.
 online-challenges-you = { $name } ({ $rating }) fordert dich heraus
 online-challenges-you-2 = { $name } fordert dich heraus
-online-starting-the-game = Partie wird gestartet…
 online-low-on-time = Wenig Zeit
 online-left-against = Noch { $left } gegen { $opponent }
 online-could-not-check-the-game = Die Partie konnte nicht geprüft werden.

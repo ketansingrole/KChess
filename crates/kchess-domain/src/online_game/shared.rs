@@ -46,7 +46,6 @@ impl Shared {
         let ctx = Ctx {
             now,
             active_account: self.account.clone(),
-            chat_enabled: false,
         };
         step(&mut self.model, &ctx);
         let after = self.model.facts(now);

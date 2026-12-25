@@ -805,7 +805,6 @@ core-no-engine-here-plays = لا يوجد محرك هنا يلعب { $variant }.
 core-no-fide-player-has-the-id = لا يوجد لاعب FIDE بالمعرّف { $id }.
 core-no-game-could-be-read-from-that = تعذّرت قراءة أي مباراة من ملف PGN هذا.
 core-no-game-in-progress = لا توجد مباراة جارية.
-core-no-game-in-progress-find-another = لا توجد مباراة جارية. يمكنك البحث عن مباراة أخرى.
 core-no-games-to-merge = لا توجد مباريات للدمج.
 core-no-kchess-core-runs-for-this-profile = لا تعمل أي نواة KChess لهذا الملف الشخصي.
 core-no-kchess-window-can-answer-now = لا توجد نافذة KChess تستطيع الإجابة عن { $kind } الآن.

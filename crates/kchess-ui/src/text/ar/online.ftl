@@ -179,7 +179,6 @@ online-waiting-for-opponent = في انتظار الخصم
 online-accepted-your-game-against-is-under = قُبل. مباراتك ضد { $opponent } ضمن المراسلة.
 online-challenges-you = يتحداك { $name } ({ $rating })
 online-challenges-you-2 = يتحداك { $name }
-online-starting-the-game = يجري بدء المباراة…
 online-low-on-time = وقت قليل
 online-left-against = بقي { $left } ضد { $opponent }
 online-could-not-check-the-game = تعذّر التحقق من المباراة.

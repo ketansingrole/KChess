@@ -211,7 +211,6 @@ online-challenges-you-2 = { $name } vous défie
 
 ## State
 
-online-starting-the-game = Démarrage de la partie…
 online-low-on-time = Peu de temps
 online-left-against = { $left } restant contre { $opponent }
 online-could-not-check-the-game = Impossible de vérifier la partie.

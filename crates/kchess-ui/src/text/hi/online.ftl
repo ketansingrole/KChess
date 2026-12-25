@@ -211,7 +211,6 @@ online-challenges-you-2 = { $name } आपको चुनौती देते
 
 ## State
 
-online-starting-the-game = गेम शुरू हो रहा है…
 online-low-on-time = समय कम है
 online-left-against = { $opponent } के खिलाफ़ { $left } बाकी
 online-could-not-check-the-game = गेम जाँचा नहीं जा सका।

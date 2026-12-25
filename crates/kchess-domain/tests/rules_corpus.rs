@@ -23,6 +23,9 @@ const RETIRED: &[&str] = &[
     "mergeRatingHistories",
     "nearestEngineLevel",
     "oauthLook",
+    "onlineGameBegin",
+    "onlineGameSettle",
+    "onlineGameView",
     "pgnFromMoves",
     "playMove",
     "puzzleFromDb",
@@ -94,7 +97,7 @@ fn check_the_corpus() {
     }
     assert_eq!(
         checked + superseded,
-        29_135,
+        28_535,
         "the corpus checks {checked} cases"
     );
     assert_eq!(

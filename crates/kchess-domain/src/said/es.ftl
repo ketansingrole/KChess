@@ -794,7 +794,6 @@ core-no-engine-here-plays = Aquí ningún motor juega a { $variant }.
 core-no-fide-player-has-the-id = Ningún jugador FIDE tiene el ID { $id }.
 core-no-game-could-be-read-from-that = No se pudo leer ninguna partida de ese PGN.
 core-no-game-in-progress = No hay partida en curso.
-core-no-game-in-progress-find-another = No hay partida en curso. Puedes buscar otra.
 core-no-games-to-merge = No hay partidas que unir.
 core-no-kchess-core-runs-for-this-profile = No hay ningún núcleo de KChess en marcha para este perfil.
 core-no-kchess-window-can-answer-now = Ahora ninguna ventana de KChess puede responder { $kind }.
