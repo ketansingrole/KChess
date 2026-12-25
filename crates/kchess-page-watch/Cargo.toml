@@ -7,7 +7,7 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-# What the app's end-to-end tests read: TV's channels and a broadcast's round.
+# What the page's tests read: a broadcast's round and whether the account organises it.
 test-support = ["kchess-ui-board/test-support"]
 
 [dependencies]

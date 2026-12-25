@@ -1,7 +1,6 @@
 use super::organise::Filter;
 use super::{
-    CARD_MIN, GRID_GAP, ROW_GAP, ROW_MIN, Section, THUMB_WIDTH, organise, shows_load_error,
-    status_line, timing,
+    CARD_MIN, GRID_GAP, ROW_GAP, ROW_MIN, Section, THUMB_WIDTH, organise, status_line, timing,
 };
 use crate::WatchPage;
 use crate::theme::{Palette, radii};
@@ -175,7 +174,8 @@ impl WatchPage {
             }))
             .when(
                 broadcasts.directory.filter == Filter::Top
-                    && shows_load_error(searching, broadcasts.loading.error().is_some()),
+                    && !searching
+                    && broadcasts.loading.error().is_some(),
                 |body| {
                     body.child(widgets::retry_line(
                         "broadcasts-retry",
