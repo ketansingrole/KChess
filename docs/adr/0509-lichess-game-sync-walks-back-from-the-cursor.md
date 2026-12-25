@@ -9,13 +9,19 @@ silently lose games after a long gap between syncs. The clocks of KChess and Lic
 so a cursor taken from KChess's clock can sit a little after a game Lichess dates earlier. A game
 still being played when it is exported is saved later, when it ends, but its creation time may
 then lie before the next sync's window. Lichess analyses a finished game only when asked, often
-soon after it ends.
+soon after it ends. A page of 1000 games is several megabytes, and a link that keeps dropping may
+never carry a whole one. Lichess's `until` leaves out the games created in that very millisecond.
 
 ## Decision
 - `run_sync` asks from the account's cursor less `SYNC_OVERLAP_MS` (60 s), in pages of
   `SYNC_PAGE` (1000) games, and walks back with `until` set to the oldest game of the page before.
-  It stops at a short page, at a page whose oldest game is not older than the bound, or at
+  It stops at a whole page that is short or holds no game older than the page before, or at
   `MAX_GAMES`. The cursor saved afterwards is the time the sync started.
+- A page whose connection drops or goes silent keeps the games received whole
+  (`Request::records_until_dropped`). They are saved, and after a pause (`Backoff`) the same sync
+  asks again with `until` one millisecond after the oldest of them, so games created together are
+  not lost. Such a page never ends the walk, however short it is. A sync that has received no game,
+  or none older after going on `DROPS_WITHOUT_NEW_GAMES` (4) times in a row, fails as before.
 - Unfinished games are kept in `pending_game_sync`, and every sync first re-reads them by ID
   (`refresh_pending_games`, `/api/games/export/_ids`, 300 to a request). An ID Lichess does not
   return stays pending; a failed request fails the sync before its cursor moves.
@@ -27,12 +33,14 @@ soon after it ends.
   (`kchess_domain::records::games::is_game_in_progress`).
 
 ## Consequences
-The overlap downloads a few games twice; saving them is an upsert. A sync stopped part way moves no
-cursor, so the next one walks the same window again. A change to the page walk must still reach
+The overlap downloads a few games twice; saving them is an upsert. A sync that fails moves no
+cursor, so the next one walks the same window again from the newest game: where a failed walk
+stopped is not kept between syncs. A change to the page walk must still reach
 every game since the cursor, up to `MAX_GAMES`.
 
 ## Where
-- `crates/kchess-core-lichess/src/lichess/accounts/sync.rs`: `SYNC_PAGE`, `SYNC_OVERLAP_MS`, `ANALYSIS_SETTLED_MS`, `Lichess::run_sync`, `Lichess::fetch_games_page`, `Lichess::refresh_pending_games`, `is_game_in_progress`
+- `crates/kchess-core-lichess/src/lichess/accounts/sync.rs`: `SYNC_PAGE`, `SYNC_OVERLAP_MS`, `ANALYSIS_SETTLED_MS`, `Lichess::run_sync`, `Lichess::fetch_games_page`, `Lichess::refresh_pending_games`, `is_game_in_progress`, `DROPS_WITHOUT_NEW_GAMES`
+- `crates/kchess-core-lichess/src/lichess/client.rs`: `Request::records_until_dropped`
 - `crates/kchess-core-store/src/store/games.rs`: `pending_game_ids`, `keep_pending`
 - `crates/kchess-core-store/src/store/reviews.rs`: `mark_checked`
 - `crates/kchess-core-lichess/src/lichess/reviews.rs`: `MAX_REVIEW_IDS`, `fetch_lichess_reviews`
