@@ -12,7 +12,7 @@ use super::search::{open_engine, search};
 use super::service::cancel_key;
 use super::{
     FULL_DEPTH, FULL_MS, Job, Pause, QUICK_DEPTH, QUICK_MS, ReviewFailure, ReviewProgress,
-    SAVE_EVERY, Shared, StoredReview,
+    Reviewer, SAVE_EVERY, Shared, StoredReview,
 };
 use crate::host::Level;
 use crate::jobs::Ticket;
@@ -187,6 +187,23 @@ async fn review(s: &Arc<Shared>, job: &Arc<Job>) -> Ended {
     ended
 }
 
+fn reviewer_of(job: &Job) -> Reviewer {
+    Reviewer::of(job.variant.unwrap_or_default())
+}
+
+fn noted(s: &Shared, job: &Job, failure: Option<&kchess_contracts::CoreError>) {
+    let mut state = lock(&s.state);
+    match failure {
+        None => {
+            state.not_starting.remove(&reviewer_of(job));
+        }
+        Some(cause) if cause.aborted || job.cancelled.load(Ordering::SeqCst) => {}
+        Some(_) => {
+            state.not_starting.insert(reviewer_of(job));
+        }
+    }
+}
+
 async fn interrupted_or_failed(
     s: &Arc<Shared>,
     job: &Arc<Job>,
@@ -230,9 +247,12 @@ async fn interrupted_or_failed(
                 job.game_id.clone().unwrap_or_default()
             ),
         );
-        lock(&s.state)
-            .skipped
-            .insert(job.game_id.clone().unwrap_or_else(|| job.key.clone()));
+        {
+            let mut state = lock(&s.state);
+            if !state.not_starting.contains(&reviewer_of(job)) {
+                state.skipped.insert(job.skipped_as().clone());
+            }
+        }
         if !job.background.load(Ordering::SeqCst) {
             lock(&s.state).failed = Some(ReviewFailure {
                 key: job.key.clone(),
@@ -281,7 +301,9 @@ pub(super) async fn run_job(
     if let Some(variant) = job.variant {
         review.variant = Some(variant.into());
     }
-    let target = open_engine(s, &settings.engine_path, job.variant, &job.cancelled).await?;
+    let opened = open_engine(s, &settings.engine_path, job.variant, &job.cancelled).await;
+    noted(s, job, opened.as_ref().err());
+    let target = opened?;
     if review.engine.as_deref() != Some(target.key.as_str()) {
         review.engine = Some(target.key.clone());
         review.complete = false;
@@ -376,9 +398,7 @@ pub(super) async fn lichess_analysis(s: &Shared, job: &Job) -> Option<StoredRevi
 
 pub(super) fn left_incomplete(s: &Shared, job: &Job) {
     let mut state = lock(&s.state);
-    state
-        .skipped
-        .insert(job.game_id.clone().unwrap_or_else(|| job.key.clone()));
+    state.skipped.insert(job.skipped_as().clone());
     if !job.background.load(Ordering::SeqCst) {
         state.failed = Some(ReviewFailure {
             key: job.key.clone(),

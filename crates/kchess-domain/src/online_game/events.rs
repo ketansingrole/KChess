@@ -287,7 +287,7 @@ impl Run<'_> {
             text: event.text.clone(),
             room,
         };
-        self.m.chat.line(line);
+        self.m.chat.line(line, self.ctx.now);
     }
 
     fn game_full(&mut self, full: &GameFull) {

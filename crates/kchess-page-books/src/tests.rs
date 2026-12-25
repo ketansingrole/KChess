@@ -132,6 +132,16 @@ impl Books {
         assert_eq!(self.fen(), fen);
     }
 
+    fn wait_for_placement(&mut self, fen: &str) {
+        let placement = |fen: &str| fen.split(' ').next().unwrap_or_default().to_string();
+        for _ in 0..20 {
+            if placement(&self.fen()) == placement(fen) {
+                return;
+            }
+        }
+        assert_eq!(placement(&self.fen()), placement(fen));
+    }
+
     fn page_read(&mut self) -> usize {
         self.read(|page| page.page)
     }
@@ -229,6 +239,36 @@ fn a_book_s_diagrams_are_set_up_on_the_board(cx: &mut gpui_kit::TestAppContext) 
     books.click("books-restart");
     books.wait_for_fen(BACK_RANK);
     assert!(!books.shows(("move", 0usize)));
+}
+
+#[gpui_kit::test]
+fn a_diagram_that_is_no_chess_position_is_stepped_past(cx: &mut gpui_kit::TestAppContext) {
+    const WITHOUT_A_KING: &str = "6k1/pp3ppp/8/3p4/3P4/8/PP3PPP/8 w - - 0 1";
+    const ANOTHER_WITHOUT_A_KING: &str = "6k1/p4ppp/8/8/8/8/P4PPP/8 w - - 0 1";
+    let mut books = open(cx);
+    let path = books.write(
+        "Structures.pdf",
+        &[
+            &[ITALIAN, WITHOUT_A_KING],
+            &[ANOTHER_WITHOUT_A_KING],
+            &[BACK_RANK],
+        ],
+    );
+    books.open_book(&path);
+    books.wait_for_label("Diagram 2 on page 1");
+    books.click(diagram_id(0, 0));
+    books.wait_for_fen(ITALIAN);
+    for (step, placement) in [
+        ("books-next-diagram", WITHOUT_A_KING),
+        ("books-next-diagram", ANOTHER_WITHOUT_A_KING),
+        ("books-next-diagram", BACK_RANK),
+        ("books-previous-diagram", ANOTHER_WITHOUT_A_KING),
+        ("books-previous-diagram", WITHOUT_A_KING),
+        ("books-previous-diagram", ITALIAN),
+    ] {
+        books.click(step);
+        books.wait_for_placement(placement);
+    }
 }
 
 #[gpui_kit::test]

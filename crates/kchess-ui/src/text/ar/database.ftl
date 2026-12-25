@@ -158,6 +158,7 @@ database-remove = إزالة { $f64 }؟
 database-games-with-the-same-players-date = مباريات بنفس اللاعبين والتاريخ والنتيجة والنقلات. تبقى الأولى من كل منها في { $name }.
 database-remove-2 = إزالة
 database-merge-player-names-2 = دمج أسماء اللاعبين
+database-could-not-merge-the-player-names = تعذّر دمج أسماء اللاعبين
 database-merge-into = الدمج في { $kept }
 database-finding-names = يجري البحث عن الأسماء…
 database-no-names-to-merge = لا أسماء للدمج

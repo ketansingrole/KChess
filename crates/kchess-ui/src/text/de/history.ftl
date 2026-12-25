@@ -12,6 +12,7 @@ history-connect-again-to-see-your = Verbinde @{ $account } erneut, um deine { $w
 history-loading = Wird geladen…
 history-on = { $none } bei @{ $account }
 history-games-you-mark-on-lichess-are = Partien, die du auf Lichess markierst, erscheinen hier.
+history-games-you-import-on-lichess-are = Partien, die du auf Lichess importierst, erscheinen hier.
 history-online = Online
 history-bookmarks = Lesezeichen
 history-imported = Importiert

@@ -192,6 +192,10 @@ impl Database {
         self.wait(Duration::from_secs(1));
     }
 
+    fn notices(&mut self) -> usize {
+        self.in_window(|window, cx| window.notifications(cx).len())
+    }
+
     fn dialog_open(&mut self) -> bool {
         self.in_window(|window, cx| window.has_active_dialog(cx))
     }
@@ -771,6 +775,51 @@ fn player_names_are_merged_into_the_one_chosen(cx: &mut gpui_kit::TestAppContext
     page.click_label("Merge into Smith");
     assert!(page.shows("names-error"));
     assert!(page.shows_label("Merge into Smith"), "the group stays");
+}
+
+fn merging_three_players(cx: &mut gpui_kit::TestAppContext) -> Database {
+    let mut page = open(cx, vec![tata()]);
+    page.script
+        .answer::<calls::GameDbNameGroups>(vec![
+            names(&[("Carlsen, Magnus", 10), ("Carlsen, M", 2)]),
+            names(&[("Ding, Liren", 5), ("Ding L", 1)]),
+            names(&[("Gukesh D", 4), ("Gukesh, D", 1)]),
+        ])
+        .answer::<calls::GameDbMergeNames>(1);
+    page.click("database-tidy");
+    page.click_label("Merge player names…");
+    page
+}
+
+#[gpui_kit::test]
+fn every_name_is_merged_though_the_dialog_closes(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = merging_three_players(cx);
+    let merge = page.script.hold::<calls::GameDbMergeNames>();
+    page.click("names-merge-all");
+    page.click("names-done");
+    page.after_animations();
+    assert!(!page.dialog_open());
+    let reads = page.script.count::<calls::GameDbStatus>();
+    merge.release();
+    page.settle();
+    assert_eq!(page.script.count::<calls::GameDbMergeNames>(), 3);
+    assert!(page.script.count::<calls::GameDbStatus>() > reads);
+}
+
+#[gpui_kit::test]
+fn a_merge_that_fails_after_the_dialog_closes_is_told(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = merging_three_players(cx);
+    page.script
+        .fail::<calls::GameDbMergeNames>("the database is locked");
+    let merge = page.script.hold::<calls::GameDbMergeNames>();
+    page.click("names-merge-all");
+    page.click("names-done");
+    page.after_animations();
+    let notices = page.notices();
+    merge.release();
+    page.settle();
+    assert_eq!(page.script.count::<calls::GameDbMergeNames>(), 1);
+    assert_eq!(page.notices(), notices + 1);
 }
 
 fn record(games: u64, wins: u64, draws: u64, losses: u64) -> GameDbRecord {

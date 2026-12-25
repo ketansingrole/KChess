@@ -28,11 +28,12 @@ impl OnlineState {
         if other_game || !Self::chat_enabled(cx) {
             return;
         }
-        self.chat.line(ChatEntry {
+        let line = ChatEntry {
             user: line.username.clone(),
             text: line.text.clone(),
             room: line.room.unwrap_or(ChatRoom::Player),
-        });
+        };
+        self.chat.line(line, now());
         cx.notify();
     }
 
@@ -122,7 +123,7 @@ impl OnlineState {
             return;
         }
         if matches!(self.phase, Phase::Playing | Phase::Idle) {
-            self.sought = false;
+            self.sought = None;
         }
         self.presence_epoch.invalidate();
         if self.phase == Phase::Playing {
