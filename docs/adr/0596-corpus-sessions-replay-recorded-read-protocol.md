@@ -33,7 +33,8 @@ replaced (`Spread`, `FRESH_SAVE_FIELDS`), not the typed `PlayedGame` written who
 
 ## Consequences
 A change to the order in which a session reads its host changes which read the corpus asks for
-first, and the recorded answers then disagree. Should a recorded case ever answer one read kind differently on two asks, the first-answer host would no longer match it.
+first, and the recorded answers then disagree. Should a recorded case ever answer
+one read kind differently on two asks, the first-answer host would no longer match it.
 
 ## Where
 - `crates/kchess-domain/tests/corpus/sessions.rs`: `Reads`, `transition`, `Spread`,
