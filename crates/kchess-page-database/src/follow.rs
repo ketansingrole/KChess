@@ -1,12 +1,13 @@
-use super::search::{sort_key, sort_of, speed_of, structure_of, theme_of};
 use super::{DatabasePage, store};
-use crate::game_db::{GameDbEvent, GameDbHandle};
+use crate::game_db::{GameDbEvent, GameDbHandle, follow_databases};
 use crate::live_game::Refused;
 use crate::widgets::Choice;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::select::{SelectEvent, SelectState};
 use gpui_kit::*;
-use kchess_contracts::types::{DatabaseInfo, GameDbSide};
+use kchess_contracts::types::{
+    DatabaseInfo, GameDbSide, GameDbSort, GameDbStructure, GameDbTheme, Speed,
+};
 use kchess_ui::notice::Notice;
 use kchess_ui::notice::PushNotice as _;
 use kchess_ui::text;
@@ -29,7 +30,7 @@ impl DatabasePage {
             &self.theme_select,
             |this, _, event: &SelectEvent<Vec<Choice>>, cx| {
                 if let SelectEvent::Confirm(Some(value)) = event {
-                    this.theme = theme_of(value);
+                    this.theme = GameDbTheme::from_key(value);
                     this.reload(cx);
                 }
             },
@@ -40,19 +41,7 @@ impl DatabasePage {
             cx,
         ));
         subscriptions.extend(Self::subscribe_inputs(
-            [
-                &self.player_input,
-                &self.event_input,
-                &self.from_input,
-                &self.to_input,
-                &self.min_moves_input,
-                &self.max_moves_input,
-                &self.material_input,
-                &self.pieces_input,
-                &self.manoeuvre_input,
-                &self.annotator_input,
-                &self.comment_input,
-            ],
+            self.filter_inputs().map(|(_, input)| input),
             cx,
         ));
         subscriptions.extend(Self::follow_databases(window, cx));
@@ -75,11 +64,7 @@ impl DatabasePage {
             }),
             cx.subscribe(side, |this, _, event: &SelectEvent<Vec<Choice>>, cx| {
                 if let SelectEvent::Confirm(Some(value)) = event {
-                    this.side = match value.as_ref() {
-                        "white" => GameDbSide::White,
-                        "black" => GameDbSide::Black,
-                        _ => GameDbSide::Either,
-                    };
+                    this.side = GameDbSide::from_key(value).unwrap_or(GameDbSide::Either);
                     this.reload(cx);
                 }
             }),
@@ -91,7 +76,7 @@ impl DatabasePage {
             }),
             cx.subscribe(speed, |this, _, event: &SelectEvent<Vec<Choice>>, cx| {
                 if let SelectEvent::Confirm(Some(value)) = event {
-                    this.speed = speed_of(value);
+                    this.speed = Speed::from_key(value);
                     this.reload(cx);
                 }
             }),
@@ -99,7 +84,7 @@ impl DatabasePage {
                 structure,
                 |this, _, event: &SelectEvent<Vec<Choice>>, cx| {
                     if let SelectEvent::Confirm(Some(value)) = event {
-                        this.structure = structure_of(value);
+                        this.structure = GameDbStructure::from_key(value);
                         this.reload(cx);
                     }
                 },
@@ -115,8 +100,8 @@ impl DatabasePage {
         vec![
             cx.subscribe(sort, |this, _, event: &SelectEvent<Vec<Choice>>, cx| {
                 if let SelectEvent::Confirm(Some(value)) = event {
-                    this.sort = sort_of(value);
-                    let key = sort_key(this.sort);
+                    this.sort = GameDbSort::from_key(value).unwrap_or(GameDbSort::Newest);
+                    let key = this.sort.as_str();
                     store(cx, |kept| kept.sort = Some(key.to_string()));
                     this.reload(cx);
                 }
@@ -223,34 +208,18 @@ impl DatabasePage {
     }
 
     pub(super) fn sync_databases(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let listed: Vec<(String, String)> = self
-            .databases(cx)
-            .iter()
-            .map(|info| (info.id.clone(), info.name.clone()))
-            .collect();
-        if listed == self.listed {
+        if !follow_databases(
+            &self.database_select,
+            &mut self.listed,
+            &mut self.database,
+            window,
+            cx,
+        ) {
             if self.edited(cx) != self.read_from {
                 self.load(cx);
             }
             return;
         }
-        self.listed = listed.clone();
-        let chosen = self
-            .database
-            .clone()
-            .filter(|id| listed.iter().any(|(listed, _)| listed == id))
-            .or_else(|| listed.first().map(|(id, _)| id.clone()));
-        let items: Vec<Choice> = listed
-            .iter()
-            .map(|(id, name)| Choice::new(id.clone(), name.clone()))
-            .collect();
-        self.database_select.update(cx, |state, cx| {
-            state.set_items(items, window, cx);
-            if let Some(id) = &chosen {
-                state.set_selected_value(&SharedString::from(id.clone()), window, cx);
-            }
-        });
-        self.database = chosen;
         self.reload(cx);
     }
 
