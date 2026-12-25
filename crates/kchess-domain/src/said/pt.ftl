@@ -997,7 +997,6 @@ core-the-host-answered-with-something-other-than = O host respondeu com algo que
 core-the-host-closed-before-answering = O host fechou antes de responder.
 core-the-host-did-not-answer = O host não respondeu { $kind }.
 core-the-import-stopped-try-again = A importação parou. Tente de novo.
-core-the-kchess-core-could-not-say-it-started = O núcleo do KChess não conseguiu avisar que iniciou.
 core-the-kchess-core-could-not-start = O núcleo do KChess não iniciou: { $reason }
 core-the-kchess-core-did-not-answer = O núcleo do KChess não respondeu.
 core-the-kchess-core-did-not-say-whether-it-started = O núcleo do KChess não disse se iniciou: { $line }

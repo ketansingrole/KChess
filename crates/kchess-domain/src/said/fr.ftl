@@ -1007,7 +1007,6 @@ core-the-host-answered-with-something-other-than = L’hôte a répondu autre ch
 core-the-host-closed-before-answering = L’hôte s’est fermé avant de répondre.
 core-the-host-did-not-answer = L’hôte n’a pas répondu à { $kind }.
 core-the-import-stopped-try-again = L’importation s’est arrêtée. Réessayez.
-core-the-kchess-core-could-not-say-it-started = Le cœur KChess n’a pas pu signaler son démarrage.
 core-the-kchess-core-could-not-start = Le cœur KChess n’a pas pu démarrer : { $reason }
 core-the-kchess-core-did-not-answer = Le cœur KChess n’a pas répondu.
 core-the-kchess-core-did-not-say-whether-it-started = Le cœur KChess n’a pas dit s’il avait démarré : { $line }

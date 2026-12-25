@@ -1004,7 +1004,6 @@ core-the-host-answered-with-something-other-than = The host answered with someth
 core-the-host-closed-before-answering = The host closed before answering.
 core-the-host-did-not-answer = The host did not answer { $kind }.
 core-the-import-stopped-try-again = The import stopped. Try again.
-core-the-kchess-core-could-not-say-it-started = The KChess core could not say it started.
 core-the-kchess-core-could-not-start = The KChess core could not start: { $reason }
 core-the-kchess-core-did-not-answer = The KChess core did not answer.
 core-the-kchess-core-did-not-say-whether-it-started = The KChess core did not say whether it started: { $line }

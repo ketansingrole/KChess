@@ -1013,7 +1013,6 @@ core-the-host-answered-with-something-other-than = होस्ट ने पा
 core-the-host-closed-before-answering = होस्ट जवाब देने से पहले बंद हो गया।
 core-the-host-did-not-answer = होस्ट ने { $kind } का जवाब नहीं दिया।
 core-the-import-stopped-try-again = इंपोर्ट रुक गया। फिर कोशिश करें।
-core-the-kchess-core-could-not-say-it-started = KChess कोर बता नहीं सका कि वह शुरू हुआ।
 core-the-kchess-core-could-not-start = KChess कोर शुरू नहीं हो सका: { $reason }
 core-the-kchess-core-did-not-answer = KChess कोर ने जवाब नहीं दिया।
 core-the-kchess-core-did-not-say-whether-it-started = KChess कोर ने नहीं बताया कि वह शुरू हुआ या नहीं: { $line }

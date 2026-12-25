@@ -754,7 +754,6 @@ said! {
     const THE_HOST_ANSWERED_WITH_SOMETHING_OTHER_THAN = "core-the-host-answered-with-something-other-than";
     const THE_HOST_CLOSED_BEFORE_ANSWERING = "core-the-host-closed-before-answering";
     const THE_IMPORT_STOPPED_TRY_AGAIN = "core-the-import-stopped-try-again";
-    const THE_KCHESS_CORE_COULD_NOT_SAY_IT_STARTED = "core-the-kchess-core-could-not-say-it-started";
     const THE_KCHESS_CORE_DID_NOT_ANSWER = "core-the-kchess-core-did-not-answer";
     const THE_KCHESS_CORE_DID_NOT_START_IN_TIME = "core-the-kchess-core-did-not-start-in-time";
     const THE_KCHESS_CORE_IS_CLOSED = "core-the-kchess-core-is-closed";

@@ -911,7 +911,6 @@ core-the-host-answered-with-something-other-than = Хост ответил не 
 core-the-host-closed-before-answering = Хост закрылся, не ответив.
 core-the-host-did-not-answer = Хост не ответил на { $kind }.
 core-the-import-stopped-try-again = Импорт остановился. Повторите.
-core-the-kchess-core-could-not-say-it-started = Ядро KChess не смогло сообщить о запуске.
 core-the-kchess-core-could-not-start = Ядро KChess не запустилось: { $reason }
 core-the-kchess-core-did-not-answer = Ядро KChess не ответило.
 core-the-kchess-core-did-not-say-whether-it-started = Ядро KChess не сообщило, запустилось ли: { $line }

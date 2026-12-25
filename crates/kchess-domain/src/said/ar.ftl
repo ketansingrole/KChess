@@ -1018,7 +1018,6 @@ core-the-host-answered-with-something-other-than = أجاب المضيف بشي�
 core-the-host-closed-before-answering = أُغلق المضيف قبل الإجابة.
 core-the-host-did-not-answer = لم يُجب المضيف عن { $kind }.
 core-the-import-stopped-try-again = توقف الاستيراد. حاول مرة أخرى.
-core-the-kchess-core-could-not-say-it-started = تعذّر على نواة KChess الإبلاغ عن بدء تشغيلها.
 core-the-kchess-core-could-not-start = تعذّر بدء نواة KChess: { $reason }
 core-the-kchess-core-did-not-answer = لم تُجب نواة KChess.
 core-the-kchess-core-did-not-say-whether-it-started = لم تُبلغ نواة KChess هل بدأت أم لا: { $line }
