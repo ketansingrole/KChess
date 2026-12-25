@@ -720,13 +720,8 @@ pub(crate) fn games_at(
         .sorted(db, &games)?;
     let start = (query.offset as usize).min(order.len());
     let end = start.saturating_add(query.limit as usize).min(order.len());
-    let mut select = db.prepare_cached(&search::one_game()).sql()?;
-    let mut rows = Vec::with_capacity(end - start);
-    for game in &order[start..end] {
-        rows.extend(select.query_row([game], search::row).optional().sql()?);
-    }
     Ok(GameDbPage {
-        games: rows,
+        games: search::rows(db, &order[start..end])?,
         total: order.len() as u64,
         offset: query.offset,
     })
