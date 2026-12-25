@@ -1,29 +1,40 @@
-# 0382. The analysis board searches afresh each time it asks, and releases the engine only when analysis is turned off
+# 0382. The analysis board keeps a search running until its request changes, and releases the engine only when analysis is turned off
 
-Status: Accepted. Recorded from code comments, 2026-12-11.
+Status: Accepted. Recorded from code comments, 2026-12-11; changed 2026-12-25 to keep the running search.
 
 ## Context
-The analysis board's search runs through `PositionEngine`, which offers `search` (the same request
-again changes nothing) and `restart` (search from the start even when it is the search running).
-The board asks for a search only when what it shows changed (another position, engine, number of
-lines, infinite analysis) or to retry. Between searches the engine may be stopped for many
+The analysis board's search runs through `PositionEngine`. The board asks after every edit of the
+game, because an edit may have changed the position. Until 2026-12-25 every ask searched from the
+start, so a note, an arrow or a `!?` threw away the search of the position it was about: 21 typed
+characters started 21 searches. Between searches the engine may be stopped for many
 reasons: the game is over, engine help is paused, a review or a computer game is under way, or
 the person turned analysis off. Starting an engine process costs more than a search.
 
 ## Decision
-- `AnalysisPage::analyse` calls `PositionEngine::restart`, never `search`: every ask searches
-  again, since it is made only when something shown changed or a retry is wanted.
+- `AnalysisPage::analyse` calls `PositionEngine::search_unless_running`: a request equal to the one
+  running changes nothing; one that failed or was interrupted is searched again. While the first
+  engine searches, or has answered and the second still searches, the search counts as running.
+- `PositionEngine::restart` is private, so no page can restart an equal, running search by
+  accident. The ways to do it on purpose are `retry` and `disown` before the next ask.
+- `AnalysisPage` disowns its search where the request can look the same but the search behind it may
+  be gone or stale: settings changed (the engine's path is not in the request), the core
+  reconnected, the live-game pause changed, another game was loaded. The core may already have
+  stopped the search in the first three, and its interrupted report can arrive after the ask.
+- `PositionEngine::search`, which Books, Broadcasts and guess-the-move use, is stricter: the same
+  request is never searched again, even after a failure, because those pages offer a retry.
 - When it cannot search, `AnalysisPage::analyse` stops with `release` only when analysis is
   turned off (`!engine_on`); every other pause, and a finished search already known
   (`Evaluations::settled`), stops the search but keeps the engine warm.
 
 ## Consequences
-A new caller of `AnalysisPage::analyse` must call it only when the board's request changed or a
-retry is meant, or it restarts a search that was running fine. A change that releases the engine
-on a pause pays an engine start each time the pause ends.
+`AnalysisPage::analyse` may be called after any change. A new event that can stop or outdate a search
+without changing its request must call `analyse_afresh`, or the board can be left on an
+interrupted search. A second engine that failed is not tried again while the first still searches.
+A change that releases the engine on a pause pays an engine start each time the pause ends.
 
 ## Where
 - `crates/kchess-page-analysis/src/engine.rs`: `AnalysisPage::analyse`
-- `crates/kchess-ui-board/src/position_engine.rs`: `PositionEngine::restart`, `PositionEngine::stop`
+- `crates/kchess-ui-board/src/position_engine.rs`: `PositionEngine::search_unless_running`,
+  `PositionEngine::disown`, `PositionEngine::retry`, `PositionEngine::stop`
 - `crates/kchess-page-analysis/src/follow.rs`: `AnalysisPage::follow_app` (the engine pauses
   while this game is reviewed and `analyse` runs only when `paused_for_review` flips)

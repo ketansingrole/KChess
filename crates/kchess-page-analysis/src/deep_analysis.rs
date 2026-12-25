@@ -152,7 +152,7 @@ impl AnalysisPage {
                 deep.asked = path;
                 let long = Duration::from_secs(u64::from(deep.seconds));
                 deep.look.start(long, Self::deep_look_ended, cx);
-                self.deep_engine.restart(
+                self.deep_engine.search_unless_running(
                     Some(request),
                     |page: &mut Self| &mut page.deep_engine,
                     cx,

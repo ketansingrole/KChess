@@ -1,5 +1,7 @@
 use kchess_contracts::calls;
-use kchess_contracts::types::{AnalysisRequest, AnalysisRequestFields, AnalysisUpdate, EngineLine};
+use kchess_contracts::types::{
+    AnalysisReason, AnalysisRequest, AnalysisRequestFields, AnalysisUpdate, EngineLine,
+};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
@@ -94,6 +96,33 @@ impl PositionEngine {
         self.restart(request, engine, cx);
     }
 
+    pub fn search_unless_running<V: 'static>(
+        &mut self,
+        request: Option<AnalysisRequestFields>,
+        engine: fn(&mut V) -> &mut PositionEngine,
+        cx: &mut Context<V>,
+    ) {
+        if self.running() && request == self.wanted {
+            return;
+        }
+        self.restart(request, engine, cx);
+    }
+
+    fn running(&self) -> bool {
+        self.wanted.is_some() && (self.busy || (self.beside.busy && self.completed()))
+    }
+
+    fn completed(&self) -> bool {
+        self.update
+            .as_ref()
+            .is_some_and(|update| update.reason == Some(AnalysisReason::Completed))
+    }
+
+    pub fn disown(&mut self) {
+        self.wanted = None;
+        self.update = None;
+    }
+
     pub fn retry<V: 'static>(
         &mut self,
         engine: fn(&mut V) -> &mut PositionEngine,
@@ -102,7 +131,7 @@ impl PositionEngine {
         self.restart(self.wanted.clone(), engine, cx);
     }
 
-    pub fn restart<V: 'static>(
+    fn restart<V: 'static>(
         &mut self,
         request: Option<AnalysisRequestFields>,
         engine: fn(&mut V) -> &mut PositionEngine,
@@ -256,7 +285,7 @@ impl EngineLook {
 
 #[cfg(test)]
 mod tests {
-    use kchess_contracts::types::{AnalysisRequestFields, AnalysisUpdate};
+    use kchess_contracts::types::{AnalysisReason, AnalysisRequestFields, AnalysisUpdate};
 
     use gpui_kit::AppContext as _;
     use kchess_contracts::calls;
@@ -405,5 +434,43 @@ mod tests {
         app.with_window(|_, cx| page.update(cx, |page, cx| page.engine.retry(engine_of, cx)));
         app.cx().run_until_parked();
         assert_eq!(script.count::<calls::StartAnalysis>(), 2);
+    }
+
+    #[test]
+    fn a_search_runs_until_the_first_engine_ends_badly_or_both_have_answered() {
+        let wanted = AnalysisRequestFields {
+            beside: Some(true),
+            ..request(START, &[])
+        };
+        let after = |first: Option<AnalysisReason>, second: Option<AnalysisReason>| {
+            let mut engine = PositionEngine::default();
+            assert!(!engine.running());
+            let client = engine.forget(Some(&wanted));
+            assert!(engine.running(), "before its first report");
+            for (beside, reason) in [(false, first), (true, second)] {
+                let report = AnalysisUpdate {
+                    beside,
+                    reason,
+                    done: reason.is_some(),
+                    error: (reason == Some(AnalysisReason::Failed))
+                        .then(|| kchess_contracts::said::Said::data("It stopped")),
+                    ..update(&engine, client, &wanted, 1, false)
+                };
+                assert!(engine.receive(&report));
+            }
+            engine.running()
+        };
+        let [completed, interrupted, failed] = [
+            AnalysisReason::Completed,
+            AnalysisReason::Interrupted,
+            AnalysisReason::Failed,
+        ]
+        .map(Some);
+        assert!(after(None, None));
+        assert!(after(None, failed));
+        assert!(after(completed, None));
+        assert!(!after(completed, completed));
+        assert!(!after(interrupted, None));
+        assert!(!after(failed, None));
     }
 }
