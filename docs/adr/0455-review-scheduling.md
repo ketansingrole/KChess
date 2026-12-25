@@ -92,9 +92,8 @@ Lichess, which is cheaper to ask for than to compute.
   is not reviewed again: `next_background_job` links that review to the game (`game_id`) and moves
   on.
 - A synced game is reviewed automatically only in a variant an engine can review
-  (`synced_variant`): standard chess at any speed, Chess960
-  by Stockfish, and the variants with a `fairy_name` by Fairy-Stockfish; any other is left out of
-  `reviewable_games`.
+  (`synced_variant`): standard chess at any speed, Chess960 by Stockfish, and
+  the variants with a `fairy_name` by Fairy-Stockfish; any other is left out of `reviewable_games`.
 - A review's search threads follow its job, read before each position: one thread while the job
   runs in the background (`Job::background`), the engine budget (`Scheduler::search_threads`) once
   someone asks for it, so a job promoted mid-review speeds up from its next position. Unlike the

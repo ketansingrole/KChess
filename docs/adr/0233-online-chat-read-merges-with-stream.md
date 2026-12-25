@@ -28,11 +28,12 @@ them; with no line heard in the game yet, any of the answer's lines may be ahead
 lacks keeps the lines shown. Each room keeps its own latest lines (`chat::KEPT`), so a busy
 spectators' room never pushes the players' lines out.
 
-A game that ends, also while disconnected after a lost move, reads its chat again, so the players see the spectators' room. A
-line the stream brings that is in `Chat::ahead` is not shown again, and that room's lines
-ahead of it are dropped. Lichess gives a line no id and no time, so a repeat and a line still on
-its way look the same: only within `STREAM_CATCHES_UP_WITHIN` (10 s) of the answer is a line taken
-for one on its way. Later, the same words from the same player are a new line and are shown.
+A game that ends, also while disconnected after a lost move, reads its chat again, so the players
+see the spectators' room. A line the stream brings that is in `Chat::ahead` is not shown again, and
+that room's lines ahead of it are dropped. Lichess gives a line no id and no time, so a repeat and a
+line still on its way look the same: only within `STREAM_CATCHES_UP_WITHIN` (10 s) of the answer is
+a line taken for one on its way. Later, the same words from the same player are a new line and are
+shown.
 
 ## Consequences
 A change to how the stream adds chat lines must keep `Chat::heard` and `Chat::ahead` in

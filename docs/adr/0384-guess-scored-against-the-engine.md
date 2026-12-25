@@ -26,13 +26,14 @@ shallower search can find a move better than its own best.
   White's side and `Eval::for_side` turns them to the guessing side's; every `Evals` field is from
   the guessing side's point of view.
 - `judge` compares the guess and the move played as text, both written by
-  `position::canonical_uci` in the position they are played from. Comparing the squares alone took a rook's move from e1 to h1 for castling short.
+  `position::canonical_uci` in the position they are played from. Comparing the squares alone took a
+  rook's move from e1 to h1 for castling short.
 
 ## Consequences
-Callers of `judge` must pass canonical UCI and evaluations turned to the guessing
-side. Lowering `WENT_WRONG` to an inaccuracy would let search noise take the move played's points
-away. A change to the curve or the flaw thresholds must keep them Lichess's, so a game's flaws read
-as Lichess marks them; the `a_rook_move_is_not_castling` test holds the canonical comparison.
+Callers of `judge` must pass canonical UCI and evaluations turned to the guessing side. Lowering
+`WENT_WRONG` to an inaccuracy would let search noise take the move played's points away. A change to
+the curve or the flaw thresholds must keep them Lichess's, so a game's flaws read as Lichess marks
+them; the `a_rook_move_is_not_castling` test holds the canonical comparison.
 
 ## Where
 - `crates/kchess-domain/src/training/guess.rs`: `judge`, `loss`, `flaw`, `WENT_WRONG`, `FLAWS`,

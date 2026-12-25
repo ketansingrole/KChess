@@ -443,6 +443,38 @@ mod scripted {
     }
 
     #[gpui_kit::test]
+    fn a_game_refused_after_a_check_that_found_one_leaves_the_found_game(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        let found = Resumed {
+            id: "Other123".into(),
+            account: ME.into(),
+        };
+        let mut held = None;
+        let (mut app, script, online) = open_with(cx, |script| {
+            script.answer::<calls::ResumeOnline>(Some(found.clone()));
+            script.fail::<calls::OpenGame>("Finish the live game");
+            held = Some(script.hold::<calls::ResumeOnline>());
+        });
+        act(&mut app, &online, |online, cx| online.open(ME, GAME, cx));
+        share(&mut app, &script, |game| game.found(&found, 0.));
+        assert_eq!(script.count::<calls::OpenGame>(), 0);
+        held.expect("the check is held").release_one(0);
+        app.cx().run_until_parked();
+        assert_eq!(
+            script.calls::<calls::OpenGame>(),
+            [vec![json!(ME), json!(GAME)]]
+        );
+        assert_eq!(
+            read(&mut app, &online, |online| (
+                online.id().to_string(),
+                online.phase()
+            )),
+            (found.id, Phase::Disconnected)
+        );
+    }
+
+    #[gpui_kit::test]
     fn a_window_paints_the_clock_and_chat_of_the_shared_game(cx: &mut gpui_kit::TestAppContext) {
         let (mut app, script, online) = open(cx);
         start_game(&mut app, &script, "e2e4 e7e5");

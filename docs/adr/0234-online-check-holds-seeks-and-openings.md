@@ -22,9 +22,10 @@ it (`KCHESS_TEST_JITTER=20`, 2026-12-02, `a_seek_is_cancelled_from_quick_pick`).
 `GameFacts::may_start`): this window waits for its check's answer, or the core says it is checking.
 A checking report left over once the phase moved on (a finished game, idle) does not refuse. A game
 asked for during the check is kept in `OnlineState::opening` and makes no call;
-`OnlineState::open_once_checked` opens it once the check answers, whatever the answer. A seek made after the core reported the check over but before its answer came stays
-seeking when the answer arrives. When the check found a game, the game asked for is still asked
-for, and the core's refusal of it leaves the found game on the board.
+`OnlineState::open_once_checked` opens it once the check answers, whatever the answer. A seek made
+after the core reported the check over but before its answer came stays seeking when the answer
+arrives. When the check found a game, the game asked for is still asked for, and the core's refusal
+of it leaves the found game on the board.
 
 `Run::read_connection` leaves a seek standing when an idle report ends a check; an idle report
 ending anything else (a sign-out) still ends the seek. A `Disconnected` report for the game lane
@@ -39,7 +40,7 @@ for is taken out of `OnlineState::opening` when it is opened.
 ## Where
 - `crates/kchess-page-online/src/state/asking.rs`: `OnlineState::admitted`
 - `crates/kchess-page-online/src/state/following.rs`: `OnlineState::open_once_checked`
-- `crates/kchess-page-online/src/state/tests.rs`: `a_game_opened_during_the_check_opens_once_it_answers`, `a_game_opened_during_a_check_that_fails_still_opens`
+- `crates/kchess-page-online/src/state/tests.rs`: `a_game_opened_during_the_check_opens_once_it_answers`, `a_game_opened_during_a_check_that_fails_still_opens`, `a_game_refused_after_a_check_that_found_one_leaves_the_found_game`
 - `crates/kchess-domain/src/online_game/facts.rs`: `Watched::checking`, `GameFacts::may_start`
 - `crates/kchess-domain/src/online_game/shared.rs`: `Shared::checked`, `a_check_that_finds_nothing_ends_idle_and_a_failed_one_keeps_a_lost_game`
 - `crates/kchess-domain/src/online_game/events.rs`: `Run::read_connection`, `Run::checking`, `a_failed_check_with_no_game_leaves_the_page_idle`, `a_checks_late_report_leaves_a_seek_begun_after_its_answer`
