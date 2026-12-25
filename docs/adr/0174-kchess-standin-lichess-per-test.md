@@ -44,9 +44,9 @@ whoever starts it names from the core's list (`stand_in` in the e2e harness). `L
 makes a `Session` per sign-in, keyed by a code counted up in `Stand`; `token` makes the login
 `lip_e2e_<code>` from it, and `login` reads the code back. A request that no public page answers
 and that carries no known login is dropped unanswered (`serve`), so to a test that does not sign
-in Lichess cannot be reached, as if nothing listened. `Session`
-holds what a test or the benchmark sets and what the app's own requests change. A page no test or
-benchmark opens has no answers here: `unknown` names its requests once one does.
+in Lichess cannot be reached, as if nothing listened. `Session` holds what a test or the benchmark
+sets and what the app's own requests change. A page no test or benchmark opens has no answers here:
+`unknown` names its requests once one does.
 
 Without the benchmark's TV line, a channel the stand-in has no game for, Top rated (`best`) among
 them, is left unanswered, though the Watch page opens `best` first: the tests expect it to fail.
