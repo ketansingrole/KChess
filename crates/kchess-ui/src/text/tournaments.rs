@@ -133,7 +133,6 @@ messages! {
     fn next_round_in_min(m: impl Argument) = "tournaments-next-round-in-min";
     fn rounds(rounds: impl Argument) = "tournaments-rounds";
     fn rank(rank: impl Argument) = "tournaments-rank";
-    fn players(as_f64: impl Argument) = "tournaments-players";
     fn watch_against(name: impl Argument, name2: impl Argument) = "tournaments-watch-against";
     fn perf(performance: impl Argument) = "tournaments-perf";
     fn pts(score: impl Argument) = "tournaments-pts";

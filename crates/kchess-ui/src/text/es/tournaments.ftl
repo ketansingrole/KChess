@@ -41,7 +41,6 @@ tournaments-rank = Puesto { $rank }
 tournaments-go-to-your-game = Ir a tu partida
 tournaments-pause = Pausar
 tournaments-withdraw = Retirarse
-tournaments-players = {" "}· { $as_f64 } jugadores ·{" "}
 tournaments-results = Resultados
 tournaments-standings = Clasificación
 tournaments-no-players-yet = Aún no hay jugadores

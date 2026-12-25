@@ -36,7 +36,6 @@ tournaments-rank = المرتبة { $rank }
 tournaments-go-to-your-game = الذهاب إلى مباراتك
 tournaments-pause = إيقاف مؤقت
 tournaments-withdraw = انسحاب
-tournaments-players = {" "}· { $as_f64 } لاعب ·{" "}
 tournaments-results = النتائج
 tournaments-standings = الترتيب
 tournaments-no-players-yet = لا لاعبين بعد
