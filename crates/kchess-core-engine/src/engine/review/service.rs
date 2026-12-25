@@ -202,6 +202,8 @@ impl Reviews {
                 running.cancelled.store(true, Ordering::SeqCst);
             });
             close_engine_locked(&self.shared, &state);
+            state.skipped.clear();
+            state.not_starting.clear();
             let asked = stopped.filter(|job| !job.background.load(Ordering::SeqCst));
             if let Some(job) = &asked {
                 state.cancelled = Some(job.key.clone());

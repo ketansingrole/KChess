@@ -361,13 +361,13 @@ async fn a_failed_review_closes_the_engine_left_open() {
     rig.reviews.stop_reviews().await;
 }
 
-fn synced(rig: &Rig, id: &str, moves: &str) {
+fn synced(rig: &Rig, id: &str, perf: &str, moves: &str) {
     rig.store.add_game(GameRow {
         id: id.into(),
         account: "tester".into(),
         moves: moves.into(),
         pgn: None,
-        perf: "blitz".into(),
+        perf: perf.into(),
         created_at: now_ms(),
     });
 }
@@ -381,9 +381,40 @@ async fn queue_at_rest(rig: &Rig) {
 }
 
 #[tokio::test]
+async fn games_an_engine_that_cannot_start_left_are_reviewed_by_the_next_one() {
+    let rig = rig("review", "broken-engine", false, "all", true);
+    synced(&rig, "Game0001", "blitz", "e4 e5");
+    synced(&rig, "Game0002", "blitz", "d4 d5");
+    synced(&rig, "Game0003", "atomic", "Nf3 Nf6");
+    let working = std::mem::replace(
+        &mut rig.host.settings.lock().expect("settings").engine_path,
+        "/no/such/engine".into(),
+    );
+    rig.reviews.reviews_changed();
+    wait_until(WAIT, "the failed review", || {
+        rig.recording.logged("Review failed").then_some(())
+    })
+    .await;
+    queue_at_rest(&rig).await;
+    assert_eq!(
+        rig.host.complete_updates().len(),
+        1,
+        "the other engine still reviewed the variant game"
+    );
+    rig.host.settings.lock().expect("settings").engine_path = working;
+    rig.reviews.restart_review_engine();
+    wait_until(WAIT, "every game reviewed", || {
+        rig.reviews.reviews_changed();
+        (rig.host.complete_updates().len() == 3).then_some(())
+    })
+    .await;
+    rig.reviews.stop_reviews().await;
+}
+
+#[tokio::test]
 async fn asking_for_a_skipped_game_puts_it_back_in_the_automatic_queue() {
     let rig = rig("scoreless", "asked-skipped", false, "all", true);
-    synced(&rig, "Game0001", "e4 e5");
+    synced(&rig, "Game0001", "blitz", "e4 e5");
     let searches = || {
         received(&rig.log)
             .iter()
