@@ -188,7 +188,7 @@ impl Resumes for LocalPage {
                     ),
                 }
             }
-            let (source, has_play) = (self.game().archive_snapshot(), self.has_play());
+            let (source, has_play) = (self.game().archive_snapshot(), self.game().has_play());
             self.history = Some(HistoryPlace::new(
                 HistoryKind::Board,
                 saved.take_identity(HistoryKind::Board),
@@ -416,10 +416,6 @@ impl LocalPage {
 
     fn at_live(&self) -> bool {
         self.shown_ply() == self.moves().len()
-    }
-
-    fn has_play(&self) -> bool {
-        !self.moves().is_empty() || self.game().result().is_some()
     }
 
     fn mode(&self, cx: &App) -> Mode {
@@ -846,16 +842,6 @@ impl LocalPage {
             Action::Analyse => self.analyse(window, cx),
         }
     }
-
-    fn timed_out(&self) -> bool {
-        timed_out(self.game())
-    }
-}
-
-fn timed_out(game: &LocalGame) -> bool {
-    game.state()
-        .times
-        .is_some_and(|times| times.white == 0. || times.black == 0.)
 }
 
 fn shown_ply(shown: Option<usize>, count: usize) -> usize {
@@ -871,7 +857,7 @@ fn board_actions(game: &LocalGame) -> Vec<Action> {
     let over = game.over();
     let played = !game.moves().is_empty();
     let mut actions = Vec::new();
-    if played && !timed_out(game) {
+    if played && !game.timed_out() {
         actions.push(Action::TakeBack);
     }
     if game.can_redo() {
@@ -993,13 +979,11 @@ mod tests {
     use super::board_actions;
     use super::looking_back;
     use super::shown_ply;
-    use super::timed_out;
     use kchess_domain::games::Clock;
     use kchess_domain::games::local::LocalClock;
     use kchess_domain::games::local::LocalGame;
     use kchess_domain::variant::Setup;
 
-    use kchess_ui_nav::page::PageView as _;
     use shakmaty::Color;
 
     pub(crate) fn page(
@@ -1021,43 +1005,6 @@ mod tests {
         (app, script, page)
     }
 
-    #[gpui_kit::test]
-    fn moves_are_played_looked_back_at_and_taken_back(cx: &mut gpui_kit::TestAppContext) {
-        let (mut app, _script, page) = page(cx);
-        app.with_window(|window, cx| {
-            page.update(cx, |page, cx| {
-                assert!(page.interactive());
-                assert_eq!(page.actions(cx), [Action::NewGame, Action::Flip]);
-                page.play("e2e4", cx);
-                page.play("e7e5", cx);
-                page.play("e1e3", cx);
-                assert_eq!(page.moves(), ["e2e4", "e7e5"], "an illegal move is refused");
-                assert_eq!(page.turn(), Color::White);
-                page.show_ply(1, cx);
-                assert_eq!(page.shown_ply(), 1);
-                assert!(!page.interactive(), "looking back");
-                page.play("g1f3", cx);
-                assert_eq!(page.moves().len(), 2, "no move while looking back");
-                page.show_ply(9, cx);
-                assert!(page.at_live());
-                page.act(Action::TakeBack, window, cx);
-                assert_eq!(page.moves(), ["e2e4"]);
-                assert_eq!(page.turn(), Color::Black);
-                page.act(Action::Draw, window, cx);
-                assert!(page.game().over());
-                assert!(!page.interactive());
-                page.play("e7e5", cx);
-                assert_eq!(page.moves(), ["e2e4"], "the game is over");
-                assert!(!page.actions(cx).contains(&Action::Draw));
-                assert_eq!(
-                    page.played_game(cx).moves,
-                    ["e2e4"],
-                    "the game as Analyse opens it"
-                );
-            })
-        });
-    }
-
     fn new_game() -> LocalGame {
         match LocalGame::resume(None, 0.) {
             Ok(game) => game,
@@ -1076,65 +1023,6 @@ mod tests {
             assert!(game.play(uci, 0.).0.is_some(), "{uci} is legal");
         }
         game
-    }
-
-    #[gpui_kit::test]
-    fn the_board_turns_by_hand_or_with_the_side_to_move(cx: &mut gpui_kit::TestAppContext) {
-        let (mut app, _script, page) = page(cx);
-        app.with_window(|window, cx| {
-            page.update(cx, |page, cx| {
-                assert_eq!(page.orientation(cx), Color::White);
-                page.act(Action::Flip, window, cx);
-                assert_eq!(page.orientation(cx), Color::Black);
-                page.set_auto_flip(true, cx);
-                assert_eq!(page.orientation(cx), Color::White, "White to move");
-                page.play("e2e4", cx);
-                assert_eq!(page.orientation(cx), Color::Black, "Black to move");
-                page.set_auto_flip(false, cx);
-                assert_eq!(page.orientation(cx), Color::Black, "as it faced");
-                page.play("e7e5", cx);
-                assert_eq!(page.orientation(cx), Color::Black, "no longer turning");
-                page.act(Action::Flip, window, cx);
-                assert_eq!(page.orientation(cx), Color::White);
-                assert!(!page.auto_flip(cx));
-            })
-        });
-    }
-
-    #[gpui_kit::test]
-    fn a_timed_game_pauses_and_a_new_one_replaces_it(cx: &mut gpui_kit::TestAppContext) {
-        let (mut app, _script, page) = page(cx);
-        let clock = LocalClock::even(Clock {
-            minutes: 1.,
-            increment: 0.,
-        });
-        app.with_window(|window, cx| {
-            page.update(cx, |page, cx| {
-                page.start(Setup::standard(), Some(clock), cx);
-                assert!(page.game().timed());
-                page.play("e2e4", cx);
-                assert!(page.ticker.is_some(), "the clocks tick");
-                page.act(Action::Pause, window, cx);
-                assert!(page.game().paused());
-                assert!(page.actions(cx).contains(&Action::Resume));
-                page.act(Action::Resume, window, cx);
-                assert!(!page.game().paused());
-                page.resign(Color::White, cx);
-                assert!(page.game().over());
-                assert!(page.ticker.is_none(), "a game over stops the clocks");
-                let after_e4 = Setup::standard_at(
-                    "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
-                );
-                page.start_from(after_e4, window, cx);
-            })
-        });
-        app.cx().run_until_parked();
-        app.with_window(|_, cx| {
-            let page = page.read(cx);
-            assert!(!page.game().timed(), "untimed");
-            assert!(page.moves().is_empty());
-            assert_eq!(page.turn(), Color::Black);
-        });
     }
 
     #[test]
@@ -1200,9 +1088,9 @@ mod tests {
     #[test]
     fn a_game_lost_on_time_cannot_be_taken_back() {
         let mut game = timed(&["e2e4"]);
-        assert!(!timed_out(&game));
+        assert!(!game.timed_out());
         assert!(game.expire(60_001.));
-        assert!(timed_out(&game));
+        assert!(game.timed_out());
         assert_eq!(
             board_actions(&game),
             [

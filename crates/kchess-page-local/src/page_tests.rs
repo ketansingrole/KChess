@@ -160,6 +160,13 @@ impl Local {
         self.wait(crate::timer::TICK * 2);
     }
 
+    fn act(&mut self, action: Action) {
+        let page = self.page.clone();
+        self.in_window(move |window, cx| {
+            <LocalPage as kchess_ui_nav::page::PageView>::act(&page, action, window, cx)
+        });
+    }
+
     fn mode(&mut self) -> LocalMode {
         self.read_with(|page, cx| page.mode(cx))
     }
@@ -413,8 +420,6 @@ fn a_saved_game_goes_on_from_its_last_legal_move(cx: &mut gpui_kit::TestAppConte
     );
 }
 
-const ENDGAME: &str = "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1";
-
 const SCHOLARS_MATE: [&str; 7] = ["e4", "e5", "Qh5", "Nc6", "Bc4", "Nf6", "Qxf7#"];
 
 fn even(minutes: f64, increment: f64) -> Option<LocalClock> {
@@ -477,10 +482,7 @@ fn take_back_undoes_the_last_move(cx: &mut gpui_kit::TestAppContext) {
     page.click("local-takeback");
     assert_eq!(page.moves(), ["e4", "e5"]);
     assert_eq!(page.side_to_move(), "White");
-    let entity = page.page.clone();
-    page.in_window(move |window, cx| {
-        <LocalPage as kchess_ui_nav::page::PageView>::act(&entity, Action::TakeBack, window, cx)
-    });
+    page.act(Action::TakeBack);
     assert_eq!(page.moves(), ["e4"]);
     page.click("local-takeback");
     assert!(page.moves().is_empty());
@@ -501,6 +503,8 @@ fn an_earlier_position_can_be_looked_at_but_not_played_on(cx: &mut gpui_kit::Tes
         !page.read(LocalPage::interactive),
         "no move while looking back"
     );
+    page.update(|page, _, cx| page.play("b8c6", cx));
+    assert_eq!(page.moves(), ["e4", "e5", "Nf3"]);
     page.click("skip-back");
     assert!(!page.enabled("skip-back"));
     page.click("back-to-game");
@@ -517,7 +521,7 @@ fn an_earlier_position_can_be_looked_at_but_not_played_on(cx: &mut gpui_kit::Tes
 fn a_draw_by_agreement_ends_the_game(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx);
     page.type_moves(&["d4", "d5"]);
-    page.click("local-draw");
+    page.act(Action::Draw);
     let (title, _) = page.status().expect("the result");
     assert_eq!(title, "Draw");
     assert!(!page.shows("local-draw"));
@@ -602,6 +606,10 @@ fn a_timed_game_pauses_and_resumes(cx: &mut gpui_kit::TestAppContext) {
     page.click("local-pause");
     assert!(!page.read(|page| page.game().paused()));
     assert!(page.status().is_none());
+    page.act(Action::Pause);
+    assert!(page.read(|page| page.game().paused()));
+    page.act(Action::Resume);
+    assert!(!page.read(|page| page.game().paused()));
     page.click("local-draw");
     assert!(page.read(|page| page.ticker.is_none()), "the clocks stop");
     assert!(!page.shows("local-pause"));
@@ -619,23 +627,6 @@ fn a_flag_falls_and_the_game_is_lost_on_time(cx: &mut gpui_kit::TestAppContext) 
     assert_eq!(page.game_clock(Color::Black), "Black clock, 0 seconds");
     assert!(!page.enabled("local-takeback"));
     assert!(page.read(|page| page.ticker.is_none()));
-}
-
-#[gpui_kit::test]
-fn a_saved_game_resumes(cx: &mut gpui_kit::TestAppContext) {
-    let mut game = LocalGame::resume(None, 0.).expect("a new game");
-    for uci in ["e2e4", "c7c5", "g1f3"] {
-        game.play(uci, 0.);
-    }
-    let saved = SessionDocument::Local(game.session(0.));
-    let mut page = open_sized(cx, size(), move |script| {
-        script.on::<calls::Session>(move |call| {
-            Ok((call.kind == SessionKind::Local).then(|| saved.clone()))
-        });
-    });
-    assert_eq!(page.moves(), ["e4", "c5", "Nf3"]);
-    assert_eq!(page.side_to_move(), "Black");
-    page.type_moves(&["d6"]);
 }
 
 #[gpui_kit::test]
@@ -657,10 +648,7 @@ fn a_save_that_failed_is_said_on_the_page(cx: &mut gpui_kit::TestAppContext) {
 fn the_board_turns_by_hand_or_after_each_move(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx);
     page.type_moves(&["e4"]);
-    let entity = page.page.clone();
-    page.in_window(move |window, cx| {
-        <LocalPage as kchess_ui_nav::page::PageView>::act(&entity, Action::Flip, window, cx)
-    });
+    page.act(Action::Flip);
     assert_eq!(
         page.read_with(|page, cx| page.orientation(cx)),
         Color::Black
@@ -683,11 +671,18 @@ fn the_board_turns_by_hand_or_after_each_move(cx: &mut gpui_kit::TestAppContext)
         Color::White,
         "as it faced"
     );
+    page.type_moves(&["Nf3"]);
+    assert_eq!(
+        page.read_with(|page, cx| page.orientation(cx)),
+        Color::White,
+        "no longer turning"
+    );
 }
 
 #[gpui_kit::test]
 fn a_position_from_another_page_starts_a_game(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx);
+    page.start(Setup::standard(), even(5., 3.));
     page.update(|_, _, cx| {
         crate::prefs::set(
             cx,
@@ -698,10 +693,14 @@ fn a_position_from_another_page_starts_a_game(cx: &mut gpui_kit::TestAppContext)
     page.on_page(|page, window, cx| page.follow(Link::PlayFriendFrom(unplayable), window, cx));
     assert_eq!(page.read(|page| page.setup().clone()), Setup::standard());
     assert_eq!(page.mode(), LocalMode::Clock, "only opened");
-    let endgame = Setup::standard_at(ENDGAME);
+    let endgame = Setup::standard_at(KING_AND_PAWN_ENDGAME);
     page.on_page(|page, window, cx| page.follow(Link::PlayFriendFrom(endgame.clone()), window, cx));
     assert_eq!(page.mode(), LocalMode::Board);
-    assert_eq!(page.read(|page| page.setup().fen.clone()), ENDGAME);
+    assert_eq!(
+        page.read(|page| page.setup().fen.clone()),
+        KING_AND_PAWN_ENDGAME
+    );
+    assert!(!page.read(|page| page.game().timed()));
     page.type_moves(&["Kd2"]);
 }
 
