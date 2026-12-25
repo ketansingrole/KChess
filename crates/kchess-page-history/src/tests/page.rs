@@ -1439,3 +1439,13 @@ fn the_games_listed_are_deleted_together_and_undone(cx: &mut gpui_kit::TestAppCo
     page.click("undo-delete-games");
     assert_eq!(page.played_ids(), ["won", "lost", "drawn", "left", "on"]);
 }
+
+#[gpui_kit::test]
+fn show_all_games_leaves_the_period_too(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, computer_games(), Vec::new(), Vec::new());
+    page.click("history-period");
+    page.click_label("Today");
+    assert!(page.listed().is_empty());
+    page.click("show-all");
+    assert_eq!(page.listed().len(), 5);
+}
