@@ -79,9 +79,8 @@ jobs:
       build: ${{ steps.docs.outputs.build }}
       release: ${{ steps.docs.outputs.release }}
       release-profile: ${{ steps.docs.outputs.release-profile }}
-      # Whether this run tests a pull request (or a branch dispatched as one), and onto which commit.
+      # Whether this run tests a pull request (or a branch dispatched as one).
       pr: ${{ steps.docs.outputs.pr }}
-      base: ${{ steps.docs.outputs.base }}
       packaging: ${{ steps.diff.outputs.packaging }}
       rust-caches: ${{ steps.docs.outputs.rust-caches }}
       macos: ${{ steps.macos.outputs.macos }}
@@ -657,8 +656,6 @@ jobs:
         env:
           # Stockfish's release check; shared runners hit GitHub's anonymous rate limit.
           GH_TOKEN: ${{ github.token }}
-          # Release packages are made by the Release workflow; CI's are ad hoc signed.
-          KCHESS_SIGN_IDENTITY: ''
       - if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.release == 'true'
         uses: ./.github/actions/publish-release-binaries
       # xtask's program for this runner's image, which the release tag's jobs run
