@@ -464,7 +464,6 @@ impl OnlinePage {
             .map(text::said)
             .filter(|status| !status.is_empty())
             .unwrap_or_else(|| text::online::LOOKING_FOR_AN_OPPONENT.to_string());
-        let label = Some(text::variant_named(online.form.variant).as_str());
         h_flex().flex_1().items_center().justify_center().child(
             widgets::card(palette)
                 .w(px(420.))
@@ -472,8 +471,9 @@ impl OnlinePage {
                 .gap(space::M)
                 .child(widgets::spinner(widgets::SpinnerSize::Page).color(palette.primary))
                 .child(widgets::heading(status, palette))
-                .when(online.sought(), |card| {
-                    card.child(widgets::hint(summary(&online.form, label), palette))
+                .when_some(online.sought(), |card, form| {
+                    let label = Some(text::variant_named(form.variant).as_str());
+                    card.child(widgets::hint(summary(form, label), palette))
                 })
                 .child(
                     Button::new("online-cancel")

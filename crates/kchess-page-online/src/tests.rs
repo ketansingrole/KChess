@@ -13,6 +13,7 @@ use kchess_contracts::types::{
     Account, AppData, OnlineConnection, PresenceReport, StartResult, UsageReport,
 };
 use kchess_domain::online_game::server::ServerEvent;
+use kchess_domain::variant::Variant;
 use kchess_ui_app::core::AppCore;
 use kchess_ui_app::core::ClientEvent;
 use kchess_ui_app::scripted::Script;
@@ -318,7 +319,6 @@ fn ongoing(id: &str, playable: bool) -> OngoingGame {
 #[test]
 fn the_summary_names_the_game() {
     use crate::state::Form;
-    use kchess_domain::variant::Variant;
     let mut form = Form::default();
     assert_eq!(
         crate::summary(&form, Some("Standard")),
@@ -606,6 +606,50 @@ fn a_finished_game_offers_a_rematch(cx: &mut gpui_kit::TestAppContext) {
         (&rematch["target"], &rematch["color"]),
         (&json!("bob"), &json!("black"))
     );
+}
+
+fn finish_a_game(page: &mut Page) {
+    start_game(page, "", false);
+    state(
+        page,
+        "e2e4 e7e5 d1h5 b8c6 f1c4 g8f6 h5f7",
+        json!({ "status": "mate", "winner": "white" }),
+    );
+}
+
+fn asked_for(page: &mut Page) -> Option<String> {
+    let script = page.script.clone();
+    page.in_window(|_, cx| script.share_online(cx, |game| game.seeking(1, Some(ME), 0.)));
+    online(page, |online| {
+        online
+            .sought()
+            .map(|form| crate::summary(form, Some(form.variant.as_str())))
+    })
+}
+
+#[gpui_kit::test]
+fn waiting_names_the_rematch_and_not_the_form(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, &[ME], |_| {});
+    finish_a_game(&mut page);
+    page.click("online-rematch");
+    assert_eq!(
+        asked_for(&mut page).as_deref(),
+        Some("5+3 · Blitz · Casual")
+    );
+}
+
+#[gpui_kit::test]
+fn waiting_names_the_new_opponents_game_and_not_the_form(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, &[ME], |_| {});
+    finish_a_game(&mut page);
+    page.in_window(|_, cx| {
+        crate::state::handle(cx).update(cx, |online, cx| online.new_opponent(cx))
+    });
+    assert_eq!(
+        asked_for(&mut page).as_deref(),
+        Some("5+3 · Blitz · Casual")
+    );
+    assert_eq!(online(&mut page, |online| online.form.minutes), 15.);
 }
 
 #[gpui_kit::test]

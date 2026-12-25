@@ -123,7 +123,7 @@ impl OnlineState {
             return;
         }
         if matches!(self.phase, Phase::Playing | Phase::Idle) {
-            self.sought = false;
+            self.sought = None;
         }
         self.presence_epoch.invalidate();
         if self.phase == Phase::Playing {
