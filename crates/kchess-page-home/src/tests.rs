@@ -530,7 +530,7 @@ fn a_failed_read_of_the_games_shows_why(cx: &mut gpui_kit::TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn a_launch_and_a_sync_count_downloads_without_measuring_the_games(
+fn a_launch_and_a_sync_count_downloads_and_measure_the_games_later(
     cx: &mut gpui_kit::TestAppContext,
 ) {
     use std::sync::Arc;
@@ -573,4 +573,8 @@ fn a_launch_and_a_sync_count_downloads_without_measuring_the_games(
     assert_eq!(home.script.count::<calls::SyncGames>(), 1);
     assert_eq!(downloaded(&mut home), 4096.);
     assert_eq!(home.script.count::<calls::AccountsStorage>(), 0);
+    let wait = kchess_ui_app::accounts::MEASURED_UNSEEN_AFTER;
+    home.app.cx().executor().advance_clock(wait);
+    home.settle();
+    assert_eq!(home.script.count::<calls::AccountsStorage>(), 1);
 }

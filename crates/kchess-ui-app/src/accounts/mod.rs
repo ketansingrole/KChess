@@ -12,7 +12,7 @@ mod usage;
 
 pub use online::set_active_account;
 pub use picker::{account_choices, account_label, fill_account_select};
-pub use usage::StorageShown;
+pub use usage::{MEASURED_UNSEEN_AFTER, StorageShown};
 
 use kchess_ui::notice::PushNotice as _;
 use std::collections::HashMap;

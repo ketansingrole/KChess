@@ -55,7 +55,7 @@ impl Accounts {
                 if let Some(chesscom) = chesscom.warn_on_err() {
                     this.chesscom = chesscom;
                 }
-                this.read_storage_if_shown(cx);
+                this.follow_storage(cx);
                 cx.notify();
             })
             .ok();

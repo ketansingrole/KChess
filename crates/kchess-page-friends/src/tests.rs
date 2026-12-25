@@ -566,10 +566,9 @@ fn the_order_waits_for_every_part_of_a_long_list(cx: &mut gpui_kit::TestAppConte
 }
 
 #[gpui_kit::test]
-fn sizes_are_read_after_the_saved_profiles_and_only_while_shown(cx: &mut gpui_kit::TestAppContext) {
+fn sizes_are_known_on_return_and_read_at_once_only_while_shown(cx: &mut gpui_kit::TestAppContext) {
     let mut friends = open(cx, &[DANA]);
-    let kept = friends.read_with(|_, cx| kchess_ui_app::accounts::handle(cx).read(cx).stored(DANA));
-    assert_eq!(kept, Some((12., 4608.)));
+    assert_eq!(stored(&mut friends), Some((12., 4608.)));
     leave(&mut friends);
     let left = friends.script.count::<calls::AccountsStorage>();
     let sync = |friends: &mut Friends| {
@@ -579,20 +578,48 @@ fn sizes_are_read_after_the_saved_profiles_and_only_while_shown(cx: &mut gpui_ki
         });
     };
     sync(&mut friends);
+    sync(&mut friends);
     assert_eq!(friends.script.count::<calls::AccountsStorage>(), left);
-    friends.show();
+    friends
+        .app
+        .cx()
+        .executor()
+        .advance_clock(kchess_ui_app::accounts::MEASURED_UNSEEN_AFTER);
     friends.settle();
-    let returned = friends.script.count::<calls::AccountsStorage>();
-    assert!(returned > left, "read again though no profile is due");
-    leave(&mut friends);
-    friends.on_page(|page, _, _| page.profiles_asked = None);
-    let profiles = friends.script.hold::<calls::CachedProfile>();
+    assert_eq!(
+        friends.script.count::<calls::AccountsStorage>(),
+        left + 1,
+        "measured once, unseen, after the last sync"
+    );
+    let held = friends.script.hold::<calls::AccountsStorage>();
     friends.show();
-    assert_eq!(friends.script.count::<calls::AccountsStorage>(), returned);
-    profiles.release();
+    assert_eq!(
+        stored(&mut friends),
+        Some((12., 4608.)),
+        "the sizes known stay while they are read again"
+    );
+    held.release();
     friends.settle();
     let shown = friends.script.count::<calls::AccountsStorage>();
-    assert!(shown > returned);
+    assert!(shown > left + 1, "read again though no profile is due");
     sync(&mut friends);
     assert!(friends.script.count::<calls::AccountsStorage>() > shown);
+}
+
+fn stored(friends: &mut Friends) -> Option<(f64, f64)> {
+    friends.read_with(|_, cx| kchess_ui_app::accounts::handle(cx).read(cx).stored(DANA))
+}
+
+#[gpui_kit::test]
+fn a_delete_updates_the_sizes_on_screen(cx: &mut gpui_kit::TestAppContext) {
+    let mut friends = open(cx, &[DANA]);
+    assert_eq!(stored(&mut friends), Some((12., 4608.)));
+    friends
+        .script
+        .answer::<calls::AccountsStorage>(Keyed(Vec::new()));
+    friends.click(("friend-more", 0usize));
+    friends.click_label("Clear data");
+    assert_eq!(stored(&mut friends), Some((12., 4608.)), "not cleared yet");
+    friends.click("ok");
+    assert_eq!(stored(&mut friends), Some((0., 0.)));
 }
