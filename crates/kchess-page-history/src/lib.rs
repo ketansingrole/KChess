@@ -124,7 +124,7 @@ impl Period {
 trait FilterExt: Sized {
     fn kept(source: Source, cx: &App) -> Option<Self>;
     fn shows(self, outcome: &str) -> bool;
-    fn count(self, outcomes: &[String]) -> usize;
+    fn count(self, outcomes: &[&str]) -> usize;
 }
 
 impl FilterExt for Filter {
@@ -140,7 +140,7 @@ impl FilterExt for Filter {
         self == Filter::All || filter_of(outcome) == Some(self)
     }
 
-    fn count(self, outcomes: &[String]) -> usize {
+    fn count(self, outcomes: &[&str]) -> usize {
         outcomes
             .iter()
             .filter(|outcome| self.shows(outcome))
@@ -281,7 +281,6 @@ pub struct HistoryPage {
     search: String,
     search_input: Entity<InputState>,
     openings: std::cell::RefCell<std::collections::HashMap<(String, usize), Option<String>>>,
-    outcomes: std::cell::RefCell<(u64, std::collections::HashMap<String, String>)>,
     lichess: lichess::LichessTab,
     bookmarks: account_games::AccountGames<LichessGame>,
     bookmarking: std::collections::HashSet<String>,
@@ -355,7 +354,6 @@ impl HistoryPage {
             search: String::new(),
             search_input,
             openings: Default::default(),
-            outcomes: Default::default(),
             lichess,
             bookmarks: Default::default(),
             bookmarking: Default::default(),
@@ -376,18 +374,6 @@ impl HistoryPage {
             page.filter = filter;
         }
         page
-    }
-
-    fn outcome_of(&self, game: &PlayedGame, cx: &App) -> String {
-        let revision = cx.global::<PlayedHandle>().0.read(cx).revision();
-        let mut kept = self.outcomes.borrow_mut();
-        if kept.0 != revision {
-            *kept = (revision, std::collections::HashMap::new());
-        }
-        kept.1
-            .entry(game.id.as_str().to_string())
-            .or_insert_with(|| game.outcome().to_string())
-            .clone()
     }
 
     fn opening(&self, game: &PlayedGame) -> Option<String> {
@@ -446,7 +432,7 @@ impl HistoryPage {
     fn listed<'a>(&self, cx: &'a App) -> Vec<&'a PlayedGame> {
         self.games(cx)
             .into_iter()
-            .filter(|game| self.filter.shows(&self.outcome_of(game, cx)))
+            .filter(|game| self.filter.shows(game.outcome()))
             .collect()
     }
 
@@ -496,10 +482,6 @@ impl HistoryPage {
         self.lichess.search = text.to_string();
         self.lichess.page = 0;
         self.load_lichess(cx);
-    }
-
-    pub(crate) fn show_lichess(&mut self, cx: &mut Context<Self>) {
-        self.choose_source(Source::Lichess, cx);
     }
 
     pub(crate) fn show_lichess_game(
@@ -715,7 +697,7 @@ impl Render for HistoryPage {
                 .into_any_element();
         }
         let body = match self.source {
-            Source::Lichess => self.render_lichess(window, cx, &palette),
+            Source::Lichess => self.render_lichess(cx, &palette),
             Source::Bookmarks => self.render_bookmarks(cx, &palette),
             Source::Imported => self.render_imported(cx, &palette),
             _ => self.render_list(cx, &palette),
@@ -811,7 +793,7 @@ impl PageView for HistoryPage {
     fn follow(&mut self, link: Link, window: &mut Window, cx: &mut Context<Self>) {
         match link {
             Link::PlayedGame(id) => self.show_game(&id, window, cx),
-            Link::LichessGames => self.show_lichess(cx),
+            Link::LichessGames => self.choose_source(Source::Lichess, cx),
             Link::LichessAccount(account) => self.show_lichess_account(account, window, cx),
             Link::LichessGame(game) => self.show_lichess_game(*game, window, cx),
             _ => {}

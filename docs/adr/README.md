@@ -335,7 +335,7 @@ the old one's status `Superseded by NNNN`.
 | [0324](0324-kchess-ui-board-keys-and-screen-reader.md) | The board takes the keys only by Tab, and a screen reader hears what it shows |
 | [0325](0325-puzzles-daily-checked-when-shown.md) | The puzzle of the day is checked again whenever Puzzles is shown |
 | [0326](0326-puzzles-latest-progress-read.md) | Puzzles keeps only the latest progress read or recorded attempt |
-| [0327](0327-history-list-reads-played-games-by-reference.md) | The History list borrows the played games and caches each game's outcome by revision |
+| [0327](0327-history-list-reads-played-games-by-reference.md) | The History list borrows the played games and keeps each game's opening |
 | [0328](0328-challenge-inbox-first-sighting-and-newer-word.md) | The challenge inbox keeps a challenge's first sighting, and the newest word on it wins over a listing |
 | [0329](0329-core-downloads-retried-resumed-and-counted.md) | Core downloads retry a brief server failure, resume only what is provably the same file, and count all their traffic |
 | [0330](0330-tournament-simulation-finds-arena-fixes.md) | The tournament simulation finds each arena help-lock fix within its first hundred seeds |
