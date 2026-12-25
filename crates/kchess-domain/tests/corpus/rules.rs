@@ -33,8 +33,8 @@ fn setup(args: &[Value], i: usize) -> Result<(Variant, &str), String> {
     ))
 }
 
-fn setup_position(args: &[Value]) -> Result<VariantPosition, String> {
-    let (variant, fen) = setup(args, 0)?;
+pub(super) fn setup_position(args: &[Value], i: usize) -> Result<VariantPosition, String> {
+    let (variant, fen) = setup(args, i)?;
     rules::setup_start(variant, fen).ok_or_else(|| "setup is not a legal position".to_string())
 }
 
@@ -152,7 +152,7 @@ fn answer(method: &str, args: &[Value]) -> Result<Option<Value>, String> {
             to_value(rules::setup_start(variant, fen).map(|pos| position::info(&pos)))?
         }
         "dests" => {
-            let pos = setup_position(args)?;
+            let pos = setup_position(args, 0)?;
             let mode = match arg(args, 1).and_then(Value::as_str) {
                 Some("board") => DestMode::Board,
                 _ => DestMode::Rules,
@@ -169,13 +169,13 @@ fn answer(method: &str, args: &[Value]) -> Result<Option<Value>, String> {
                     .collect(),
             )
         }
-        "legalMoves" => to_value(position::legal_moves(&setup_position(args)?))?,
+        "legalMoves" => to_value(position::legal_moves(&setup_position(args, 0)?))?,
         "play" => to_value(position::play_uci(
-            &setup_position(args)?,
+            &setup_position(args, 0)?,
             text(args, 1, "uci")?,
         ))?,
         "playSan" => to_value(position::play_san(
-            &setup_position(args)?,
+            &setup_position(args, 0)?,
             text(args, 1, "san")?,
         ))?,
         "line" => {
