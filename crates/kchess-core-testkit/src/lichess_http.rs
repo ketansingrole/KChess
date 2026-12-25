@@ -14,7 +14,7 @@ use kchess_core_lichess::lichess::client::TokenSource;
 use serde_json::Value;
 
 pub use kchess_testkit::loopback::{Fixture, REQUEST_WAIT, Reply, Request, Step, serve};
-pub use kchess_testkit::sized_head;
+pub use kchess_testkit::random;
 
 pub fn ndjson(lines: &[Value]) -> String {
     lines.iter().map(|line| format!("{line}\n")).collect()

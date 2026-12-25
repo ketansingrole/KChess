@@ -5,6 +5,7 @@ use crate::lichess::stream::Backoff;
 const SYNC_PAGE: usize = 1000;
 const SYNC_OVERLAP_MS: i64 = 60_000;
 const DROPS_WITHOUT_NEW_GAMES: u32 = 4;
+const MOST_RESUMES: u32 = 100;
 
 struct GamesPage {
     games: Vec<LichessGame>,
@@ -102,6 +103,7 @@ impl Lichess {
             let mut oldest: Option<i64> = None;
             let mut until: Option<i64> = None;
             let mut drops = DROPS_WITHOUT_NEW_GAMES;
+            let mut resumes = 0;
             let mut downgraded = false;
             while fetched < MAX_GAMES {
                 let page = self.fetch_games_page(name, since, until).await?;
@@ -135,7 +137,9 @@ impl Lichess {
                     until = oldest;
                     continue;
                 };
-                if drops == DROPS_WITHOUT_NEW_GAMES {
+                let newest_first =
+                    games.is_sorted_by(|newer, older| newer.created_at >= older.created_at);
+                if drops == DROPS_WITHOUT_NEW_GAMES || resumes == MOST_RESUMES || !newest_first {
                     return Err(cause);
                 }
                 self.host.log(
@@ -146,11 +150,15 @@ impl Lichess {
                         cause.message
                     ),
                 );
-                tokio::time::sleep(Backoff::default().after(drops)).await;
+                tokio::select! {
+                    () = tokio::time::sleep(Backoff::default().after(drops)) => {}
+                    () = self.lifetime().cancelled() => return Err(sync_cancelled()),
+                }
                 if !current() {
                     return Err(sync_cancelled());
                 }
                 drops += 1;
+                resumes += 1;
                 until = oldest.map(|at| at + 1);
             }
             if !downgraded || !row.connected {

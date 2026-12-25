@@ -21,7 +21,10 @@ never carry a whole one. Lichess's `until` leaves out the games created in that 
   (`Request::records_until_dropped`). They are saved, and after a pause (`Backoff`) the same sync
   asks again with `until` one millisecond after the oldest of them, so games created together are
   not lost. Such a page never ends the walk, however short it is. A sync that has received no game,
-  or none older after going on `DROPS_WITHOUT_NEW_GAMES` (4) times in a row, fails as before.
+  or none older after going on `DROPS_WITHOUT_NEW_GAMES` (4) times in a row, fails as before, and
+  so does one that has gone on `MOST_RESUMES` (100) times. Going on rests on Lichess sending the
+  newest games first, so a dropped page in any other order fails the sync too. Quitting, logging
+  out or removing the account ends the pause, and any refusal (429, 5xx) ends the sync.
 - Unfinished games are kept in `pending_game_sync`, and every sync first re-reads them by ID
   (`refresh_pending_games`, `/api/games/export/_ids`, 300 to a request). An ID Lichess does not
   return stays pending; a failed request fails the sync before its cursor moves.
@@ -39,8 +42,9 @@ stopped is not kept between syncs. A change to the page walk must still reach
 every game since the cursor, up to `MAX_GAMES`.
 
 ## Where
-- `crates/kchess-core-lichess/src/lichess/accounts/sync.rs`: `SYNC_PAGE`, `SYNC_OVERLAP_MS`, `ANALYSIS_SETTLED_MS`, `Lichess::run_sync`, `Lichess::fetch_games_page`, `Lichess::refresh_pending_games`, `is_game_in_progress`, `DROPS_WITHOUT_NEW_GAMES`
+- `crates/kchess-core-lichess/src/lichess/accounts/sync.rs`: `SYNC_PAGE`, `SYNC_OVERLAP_MS`, `ANALYSIS_SETTLED_MS`, `Lichess::run_sync`, `Lichess::fetch_games_page`, `Lichess::refresh_pending_games`, `is_game_in_progress`, `DROPS_WITHOUT_NEW_GAMES`, `MOST_RESUMES`
 - `crates/kchess-core-lichess/src/lichess/client.rs`: `Request::records_until_dropped`
+- `crates/kchess-core-lichess/tests/lichess/lichess_dropped_sync.rs`: `a_moved_cursor_means_every_game_is_stored_once_whatever_the_link_and_quits`
 - `crates/kchess-core-store/src/store/games.rs`: `pending_game_ids`, `keep_pending`
 - `crates/kchess-core-store/src/store/reviews.rs`: `mark_checked`
 - `crates/kchess-core-lichess/src/lichess/reviews.rs`: `MAX_REVIEW_IDS`, `fetch_lichess_reviews`
