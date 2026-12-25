@@ -292,6 +292,63 @@ fn a_language_is_read_from_a_locale_tag() {
     assert_eq!(Language::of_tag("nl-NL"), None);
 }
 
+fn phrases_to_say(value: &ast::Pattern<&'static str>) -> Vec<String> {
+    value
+        .elements
+        .iter()
+        .filter_map(|element| match element {
+            ast::PatternElement::TextElement { value } => Some(*value),
+            ast::PatternElement::Placeable { .. } => None,
+        })
+        .flat_map(|text| text.split('“').skip(1))
+        .filter_map(|rest| rest.split_once('”'))
+        .map(|(phrase, _)| phrase.to_lowercase())
+        .collect()
+}
+
+#[test]
+fn every_language_gives_the_english_words_that_voice_control_hears() {
+    let patterns = |source: &'static str| {
+        fluent_syntax::parser::parse(source)
+            .expect("the catalog parses")
+            .body
+            .into_iter()
+            .filter_map(|entry| match entry {
+                ast::Entry::Message(message) => Some((message.id.name, message.value?)),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let mut wrong = Vec::new();
+    for language in Language::TRANSLATED {
+        for area in AREAS {
+            let translated: std::collections::HashMap<_, _> =
+                patterns(area.translation(language).unwrap_or_default())
+                    .into_iter()
+                    .collect();
+            for (id, english) in patterns(area.catalog) {
+                let said = translated.get(id).map_or_else(String::new, |value| {
+                    value
+                        .elements
+                        .iter()
+                        .filter_map(|element| match element {
+                            ast::PatternElement::TextElement { value } => Some(*value),
+                            ast::PatternElement::Placeable { .. } => None,
+                        })
+                        .collect::<String>()
+                        .to_lowercase()
+                });
+                for phrase in phrases_to_say(&english) {
+                    if !said.contains(&phrase) {
+                        wrong.push(format!("{}: {id} leaves out {phrase:?}", language.tag()));
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 #[test]
 fn a_table_heading_is_the_translated_label_in_capitals() {
     use_language_on_this_thread(Some(Language::German));
