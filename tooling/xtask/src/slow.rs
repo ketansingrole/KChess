@@ -36,14 +36,14 @@ const CORES: &str = "2";
 
 const JITTER: &str = "20";
 
-pub fn command(args: &[String]) -> Command {
+pub fn command(program: &Path, args: &[String]) -> Command {
     let mut command = match held() {
         Some(prefix) => {
             let mut command = Command::new(prefix[0]);
-            command.args(&prefix[1..]).arg("cargo");
+            command.args(&prefix[1..]).arg(program);
             command
         }
-        None => Command::new("cargo"),
+        None => Command::new(program),
     };
     command
         .args(args)
