@@ -7,9 +7,7 @@ use futures_util::future::BoxFuture;
 use kchess_contracts::check::check;
 use kchess_contracts::error::{CoreError, Result};
 use kchess_contracts::types::{AnalysisReason as Reason, AnalysisRequest};
-use kchess_core_base::external_engine::{
-    Acquired, Analysed, AnalysedPv, ExternalEngineHost, Work,
-};
+use kchess_core_base::external_engine::{Acquired, Analysed, AnalysedPv, ExternalEngineHost, Work};
 use kchess_core_engine::engine::analysis::{Analysis, AnalysisUpdate, Configured, Remote};
 use serde_json::json;
 use support::{context, log_path, scheduler};
@@ -170,7 +168,11 @@ async fn a_burst_of_lines_then_silence_is_sent_whole_at_the_end_of_one_window() 
     sleep(LONG_AFTER).await;
     let seen = bench.seen();
     let sizes: Vec<usize> = seen.iter().map(|(_, update)| update.lines.len()).collect();
-    assert_eq!(sizes, [1, 5], "one update at once, one for all it held back");
+    assert_eq!(
+        sizes,
+        [1, 5],
+        "one update at once, one for all it held back"
+    );
     let waited = seen[1].0 - seen[0].0;
     assert!(
         waited >= WINDOW && waited <= WINDOW + TIMER_STEP,
