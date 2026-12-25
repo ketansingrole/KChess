@@ -23,19 +23,18 @@ transition makes in the order it makes them; the first one missing is answered a
 and a malformed one is an error. The host each typed call receives is built from the first answer
 of each read taken (`Reads::archive_host`).
 
-The written fields are not reported by the typed sessions, so the adapter works them out from what
-the transition did: from a computer game's effects (`written_by`, `after_cancel`), from the change
-between a local game's states (`local_written`), and from the archive's reads (`save_written`).
+An answer leaves out the written fields, which the typed sessions do not report. Until 2026-12-25
+the adapter worked them out from the state and effects the same answer already holds, so they
+checked the adapter and not the sessions; the 2,784 session digests were then rewritten without
+them, straight after a green run and with nothing else in an answer changed.
 
 A saved game's JSON is the source object it was read from with only the fields the archive set
 replaced (`Spread`, `FRESH_SAVE_FIELDS`), not the typed `PlayedGame` written whole.
 
 ## Consequences
 A change to the order in which a session reads its host changes which read the corpus asks for
-first, and the recorded answers then disagree. A change to which fields a transition assigns must
-be mirrored in the adapter's derivation, or the corpus fails on `written`. Should a recorded case
-ever answer one read kind differently on two asks, the first-answer host would no longer match it.
+first, and the recorded answers then disagree. Should a recorded case ever answer one read kind differently on two asks, the first-answer host would no longer match it.
 
 ## Where
-- `crates/kchess-domain/tests/corpus/sessions.rs`: `Reads`, `transition`, `written_by`,
-  `after_cancel`, `local_written`, `save_written`, `Spread`, `FRESH_SAVE_FIELDS`
+- `crates/kchess-domain/tests/corpus/sessions.rs`: `Reads`, `transition`, `Spread`,
+  `FRESH_SAVE_FIELDS`
