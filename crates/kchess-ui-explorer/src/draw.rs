@@ -404,21 +404,13 @@ impl PositionExplorer {
             total,
             tile,
         };
-        let tiles: Vec<AnyElement> = moves
+        let tiles = moves
             .iter()
             .enumerate()
-            .map(|(index, entry)| self.move_tile(index, entry, &grid, cx, palette))
-            .collect();
-        let mut rows = Vec::new();
-        let mut tiles = tiles.into_iter().peekable();
-        while tiles.peek().is_some() {
-            rows.push(
-                h_flex()
-                    .gap(TILE_GAP)
-                    .items_start()
-                    .children(tiles.by_ref().take(columns)),
-            );
-        }
+            .map(|(index, entry)| self.move_tile(index, entry, &grid, cx, palette));
+        let rows = widgets::rows(tiles, columns, TILE_GAP)
+            .into_iter()
+            .map(|row| row.items_start());
         v_flex()
             .w_full()
             .gap(TILE_GAP)

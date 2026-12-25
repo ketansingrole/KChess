@@ -831,17 +831,12 @@ impl WatchPage {
         let width = self.layout.width(window) - side_padding(window) * 2.;
         let (count, cell_width) = widgets::columns(width, BOARD_MIN_WIDTH, BOARD_GAP);
         let picked = self.games.picked.clone();
-        let cells: Vec<AnyElement> = picked
+        let cells = picked
             .iter()
             .enumerate()
-            .map(|(index, id)| self.picked_board(index, id, cell_width, palette, cx))
-            .collect();
-        let mut cells = cells.into_iter().peekable();
-        let mut rows = Vec::new();
-        while cells.peek().is_some() {
-            rows.push(h_flex().gap(BOARD_GAP).children(cells.by_ref().take(count)));
-        }
-        body.children(rows).into_any_element()
+            .map(|(index, id)| self.picked_board(index, id, cell_width, palette, cx));
+        body.children(widgets::rows(cells, count, BOARD_GAP))
+            .into_any_element()
     }
 }
 

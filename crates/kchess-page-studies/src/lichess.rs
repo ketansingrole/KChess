@@ -742,20 +742,12 @@ impl StudiesPage {
         let items = items.unwrap_or_default();
         let (count, card_width) = widgets::columns(width, CARD_MIN, CARD_GAP);
         let at = now_ms() as f64;
-        let cards: Vec<AnyElement> = items
+        let cards = items
             .iter()
-            .map(|item| self.lichess_card(item, busy, card_width, at, cx))
-            .collect();
-        let mut rows = Vec::new();
-        let mut cards = cards.into_iter().peekable();
-        while cards.peek().is_some() {
-            rows.push(
-                h_flex()
-                    .gap(CARD_GAP)
-                    .items_start()
-                    .children(cards.by_ref().take(count)),
-            );
-        }
+            .map(|item| self.lichess_card(item, busy, card_width, at, cx));
+        let rows = widgets::rows(cards, count, CARD_GAP)
+            .into_iter()
+            .map(|row| row.items_start());
         v_flex()
             .gap(space::L)
             .child(toolbar)

@@ -200,14 +200,7 @@ impl WatchPage {
                     palette,
                 ))
             })
-            .children({
-                let mut cells = cells.into_iter().peekable();
-                let mut rows = Vec::new();
-                while cells.peek().is_some() {
-                    rows.push(h_flex().gap(GRID_GAP).children(cells.by_ref().take(count)));
-                }
-                rows
-            })
+            .children(widgets::rows(cells, count, GRID_GAP))
             .into_any_element()
     }
 
