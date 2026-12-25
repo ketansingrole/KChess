@@ -322,10 +322,6 @@ impl Inner {
         };
         let live = Arc::new(Mutex::new(TvLive::default()));
         loop {
-            let live_for_lines = Arc::clone(&live);
-            let token_for_lines = token.clone();
-            let inner = Arc::clone(self);
-            let channel_owned = channel.to_string();
             let followed = self
                 .lichess
                 .client()
@@ -334,18 +330,11 @@ impl Inner {
                 .cancel(token)
                 .follow(
                     || {},
-                    move |line| {
-                        if token_for_lines.is_cancelled() {
+                    |line| {
+                        if token.is_cancelled() {
                             return Ok(());
                         }
-                        inner.handle_tv_line(
-                            &channel_owned,
-                            session,
-                            &token_for_lines,
-                            &live_for_lines,
-                            line,
-                        )?;
-                        Ok(())
+                        self.handle_tv_line(channel, session, token, &live, line)
                     },
                 )
                 .await;
@@ -860,12 +849,7 @@ impl Inner {
                         });
                     }
                     if let Some(frame) = current.clone() {
-                        self.sink.state(WatchState {
-                            session,
-                            phase: WatchPhase::Connected,
-                            message: None,
-                            kind: None,
-                        });
+                        self.report_connected(session);
                         self.sink.frame(frame);
                     }
                     Ok(())

@@ -60,6 +60,14 @@ pub fn is_drop_text(token: &str) -> bool {
     matches!(*token.as_bytes(), [role, b'@', file, rank] if b"PNBRQ".contains(&role) && is_square_text(file, rank))
 }
 
+pub fn is_uci_move(token: &str) -> bool {
+    is_uci_text(token)
+        || is_drop_text(token)
+        || token
+            .strip_suffix('k')
+            .is_some_and(|from_to| from_to.len() == 4 && is_uci_text(from_to))
+}
+
 pub(crate) fn pgn_variant(name: Option<&str>) -> Option<Variant> {
     Some(match name.unwrap_or("chess").to_lowercase().as_str() {
         "chess" | "chess960" | "chess 960" | "standard" | "from position" | "classical"

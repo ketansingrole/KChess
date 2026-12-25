@@ -18,7 +18,7 @@ use kchess_contracts::types::{
     TimelineEntry, TopList, UploadedGame, UsageKind,
 };
 use kchess_domain::perf::Perf;
-use kchess_domain::records::RATING_DISPLAY_NAMES;
+use kchess_domain::records::ratings::perf_label;
 use kchess_domain::result::GameResult;
 
 const USERS_PER_REQUEST: usize = 300;
@@ -527,31 +527,26 @@ impl Lichess {
     }
 
     pub async fn bookmarked_games(&self, account: &str) -> CoreResult<Reply<Vec<LichessGame>>> {
-        let reply = self
-            .as_account(account, UsageKind::Profile, |auth| async move {
-                self.client()
-                    .get("/api/games/export/bookmarks", &auth)
-                    .query(&[
-                        ("max", BOOKMARKS_MAX.to_string()),
-                        ("moves", "false".to_string()),
-                        ("opening", "true".to_string()),
-                    ])
-                    .lane(Lane::Export)
-                    .records("game", BOOKMARKS_MAX, |raw: GameJson| {
-                        Some(normalize_game(&raw, account))
-                    })
-                    .await
-            })
-            .await?;
-        Ok(reply)
+        self.as_account(account, UsageKind::Profile, |auth| async move {
+            self.client()
+                .get("/api/games/export/bookmarks", &auth)
+                .query(&[
+                    ("max", BOOKMARKS_MAX.to_string()),
+                    ("moves", "false".to_string()),
+                    ("opening", "true".to_string()),
+                ])
+                .lane(Lane::Export)
+                .records("game", BOOKMARKS_MAX, |raw: GameJson| {
+                    Some(normalize_game(&raw, account))
+                })
+                .await
+        })
+        .await
     }
 }
 
 fn label(perf: &str) -> String {
-    RATING_DISPLAY_NAMES
-        .iter()
-        .find(|(key, _)| *key == perf)
-        .map_or_else(|| perf.to_string(), |(_, name)| (*name).to_string())
+    perf_label(perf).unwrap_or(perf).to_string()
 }
 
 fn item(kind: ActivityKind, text: Said) -> ActivityItem {
