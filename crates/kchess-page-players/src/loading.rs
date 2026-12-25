@@ -12,7 +12,11 @@ impl PlayersPage {
             return self.lookup_chesscom(name, window, cx);
         }
         if !kchess_ui_board::game::is_username(&name) {
-            self.profile_loading.refuse(if name.is_empty() {
+            if self.profile_loading.busy() {
+                self.profile_loading.stop();
+                self.profile = None;
+            }
+            self.profile_loading.show_error(if name.is_empty() {
                 text::players::ENTER_A_LICHESS_USERNAME
             } else {
                 text::players::LICHESS_USERNAMES_ARE_230_LETTERS_DIGITS

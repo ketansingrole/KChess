@@ -818,6 +818,7 @@ core-opponent = Rival
 core-opponent-disconnected = Rival desconectado…
 core-opponent-moved = { $opponent } ha movido
 core-opponent-offers-a-draw = { $opponent } ofrece tablas.
+core-opponent-ran-out-of-time = Al rival se le acabó el tiempo
 core-os-credential-encryption-is-unavailable = El cifrado de credenciales del sistema no está disponible.
 core-os-credential-storage-is-unavailable-unlock-the = El almacén de credenciales del sistema no está disponible. Desbloquea el llavero y reintenta.
 core-piece-black-bishop = Alfil negro

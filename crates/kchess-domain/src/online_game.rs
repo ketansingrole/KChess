@@ -406,7 +406,7 @@ fn settle_chat(mut run: Run, id: &str, heard: &ChatHeard, reply: Reply) -> Outco
         _ => Vec::new(),
     };
     if run.m.online_id == id {
-        run.m.chat.read(heard, &answer);
+        run.m.chat.read(heard, &answer, run.ctx.now);
     }
     run.done()
 }
@@ -613,8 +613,8 @@ mod tests {
             room,
         };
         let mut model = playing();
-        model.chat.line(line("old", ChatRoom::Player));
-        model.chat.line(line("watching", ChatRoom::Spectator));
+        model.chat.line(line("old", ChatRoom::Player), 0.0);
+        model.chat.line(line("watching", ChatRoom::Spectator), 0.0);
         let begun = model.begin(Op::Chat("AbCd1234".into()), &ctx(0.0));
         let reply = Reply::Chat(vec![ChatEntry {
             user: Some("Bob".into()),
@@ -767,6 +767,25 @@ mod tests {
             model.chat[..],
             [line("earlier"), line("hello"), line("next")]
         );
+    }
+
+    #[test]
+    fn a_line_said_again_later_is_shown_again() {
+        let line = ChatEntry {
+            user: Some("Bob".into()),
+            text: Some("hi".into()),
+            room: ChatRoom::Player,
+        };
+        let said_again = ServerEvent::read(&json!({
+            "type": "chatLine", "room": "player", "username": "Bob", "text": "hi",
+        }))
+        .for_game("AbCd1234");
+        let mut model = playing();
+        let begun = model.begin(Op::Chat("AbCd1234".into()), &ctx(0.0));
+        let reply = Reply::Chat(vec![line.clone()]);
+        model.settle(&begun.pending.unwrap(), reply, &ctx(100.0));
+        model.event(&said_again, &ctx(60_000.0));
+        assert_eq!(model.chat[..], [line.clone(), line]);
     }
 
     #[test]

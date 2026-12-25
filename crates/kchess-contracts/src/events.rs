@@ -142,6 +142,7 @@ impl CoreEvent {
     pub(crate) fn is_terminal(&self) -> bool {
         match self {
             CoreEvent::Analysis(update) => update.done,
+            CoreEvent::WatchFrame(frame) => frame.finished,
             CoreEvent::PuzzleDbProgress(progress) => progress.phase.is_terminal(),
             CoreEvent::GameDbProgress(progress) => progress.phase.is_terminal(),
             CoreEvent::TablebaseProgress(progress) => progress.phase.is_terminal(),
@@ -197,11 +198,13 @@ mod tests {
             assert!(puzzle_db(phase).is_terminal());
             assert!(!puzzle_db(phase).coalesced());
         }
-        let frame: WatchFrame = serde_json::from_str(
+        let mut frame: WatchFrame = serde_json::from_str(
             r#"{"session":1,"source":"game","gameId":"g","white":{"name":"A"},"black":{"name":"B"},"orientation":"white","fen":"f","variant":"standard","finished":false}"#,
         )
         .unwrap();
-        assert!(CoreEvent::WatchFrame(Box::new(frame)).coalesced());
+        assert!(CoreEvent::WatchFrame(Box::new(frame.clone())).coalesced());
+        frame.finished = true;
+        assert!(!CoreEvent::WatchFrame(Box::new(frame)).coalesced());
         assert!(
             CoreEvent::VoiceModelProgress(crate::voice::Progress {
                 phase: crate::voice::Phase::Checking,
