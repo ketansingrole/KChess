@@ -83,10 +83,7 @@ const RESULTS: [kchess_ui::text::Message; 4] = [
 ];
 const SPEEDS: [(&str, kchess_ui::text::Message); 7] = [
     ("any", text::database::ANY_SPEED),
-    (
-        "ultraBullet",
-        kchess_ui::text::Message::verbatim("UltraBullet"),
-    ),
+    ("ultraBullet", text::SPEED_ULTRABULLET),
     ("bullet", text::SPEED_BULLET),
     ("blitz", text::SPEED_BLITZ),
     ("rapid", text::SPEED_RAPID),
