@@ -20,8 +20,11 @@ draw **icons with the drawing made for their size** (see below).
 - Positions handed back to the platform are converted the other way: IME caret and candidate
   bounds (`PlatformInputHandler::bounds_for_range`, `invalidate_character_coordinates`) and the
   point lookups (`character_index_for_point`) in `src/platform.rs`, and the client-side frame's
-  inset and corner radii (`Window::set_client_inset`, `set_client_corner_radii`) and the window
-  menu's place (`show_window_menu`) in `src/window.rs`.
+  corner radii (`Window::set_client_corner_radii`) and the window menu's place
+  (`show_window_menu`) in `src/window.rs`.
+- The client-side frame's inset (`Window::set_client_inset`) is the same number of window points at
+  every zoom: Wayland turns the compositor's sizes into the window's with it, so an inset that
+  followed the zoom would resize the window. `Window::client_inset` answers in zoomed pixels.
 - `bounds_changed` keeps the zoom when the window is resized or moves to another display.
   Like upstream's change of display scale (0.3.15), a change of zoom clears the layout cache,
   whose layouts are in device pixels.

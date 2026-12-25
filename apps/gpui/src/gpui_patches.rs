@@ -55,7 +55,8 @@ fn a_zoomed_window_is_resized_at_the_edges_it_shows(cx: &mut TestAppContext) {
     cx.simulate_window_resize(window, size(width, height));
     let tiling = Tiling::default();
     cx.simulate_window_decorations_change(window, Decorations::Client { tiling });
-    for zoom in [0.5, 1., 2.] {
+    let mut frame = None;
+    for zoom in [1., 0.5, 2.] {
         let (inset, before) = cx
             .update_window(window, |_, window, cx| {
                 window.set_zoom(zoom);
@@ -64,6 +65,7 @@ fn a_zoomed_window_is_resized_at_the_edges_it_shows(cx: &mut TestAppContext) {
                 let inset = requests.inset.expect("the invisible frame's width");
                 let shown = gpui_kit::component::window_paddings(window).right;
                 assert_eq!(inset, shown * zoom, "at {zoom}");
+                assert_eq!(inset, *frame.get_or_insert(inset), "at {zoom}");
                 (inset, requests.resizes.len())
             })
             .unwrap();

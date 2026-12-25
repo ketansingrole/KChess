@@ -32,7 +32,8 @@ and pointer are in zoomed pixels while `Window::window_bounds` stays in window p
 `WindowBorder` (`src/window_border.rs`) and `PopupMenu`'s height (`src/menu/popup_menu.rs`) took
 the window's size from there, so at any size but 100% the right and bottom resize edges and the
 shadow of a client-decorated window (GNOME on Wayland) were in the wrong place. They now use
-`Window::viewport_size`. `apps/gpui/src/gpui_patches.rs` checks the edges.
+`Window::viewport_size`, and the shadow keeps its size in window points, so the compositor is told
+one frame width at every zoom. `apps/gpui/src/gpui_patches.rs` checks the edges.
 
 ## A spinner the window turns
 
