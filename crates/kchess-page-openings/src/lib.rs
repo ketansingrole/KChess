@@ -306,7 +306,7 @@ impl OpeningsPage {
             }));
         }
         if !line.is_empty() {
-            let months = cx.global::<AppCore>().request(calls::build(|| {
+            let months = cx.global::<AppCore>().lookup(calls::build(|| {
                 Ok(calls::OpeningPopularity {
                     moves: Moves::new(line.clone())?,
                 })
