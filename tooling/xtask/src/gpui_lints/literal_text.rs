@@ -87,7 +87,8 @@ const QUIET_MACROS: [&str; 26] = [
 
 const DATA_FIELDS: [&str; 7] = ["keywords", "pgn", "fen", "players", "san", "uci", "url"];
 
-const QUIET_METHODS: [&str; 15] = [
+const ABBREVIATIONS: [&str; 4] = ["ECO", "FEN", "FIDE", "PGN"];
+const QUIET_METHODS: [&str; 16] = [
     "expect",
     "context",
     "with_context",
@@ -101,6 +102,7 @@ const QUIET_METHODS: [&str; 15] = [
     "strip_suffix",
     "starts_with",
     "ends_with",
+    "eq_ignore_ascii_case",
     "keywords",
     "get_string",
 ];

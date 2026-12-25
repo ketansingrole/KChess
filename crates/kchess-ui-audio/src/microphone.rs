@@ -1,5 +1,3 @@
-use kchess_ui::text;
-
 use gpui_kit::App;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -133,9 +131,8 @@ fn status() -> Access {
     allow(dead_code, reason = "only Windows keeps these switches")
 )]
 fn windows_access(machine: Option<&str>, user: Option<&str>, desktop: Option<&str>) -> Access {
-    let denies = |value: Option<&str>| {
-        value.is_some_and(|value| value.eq_ignore_ascii_case(text::audio::DENY.as_str()))
-    };
+    let denies =
+        |value: Option<&str>| value.is_some_and(|value| value.eq_ignore_ascii_case("Deny"));
     if denies(machine) {
         Access::Restricted
     } else if denies(user) || denies(desktop) {
@@ -278,6 +275,17 @@ mod tests {
         assert_eq!(windows_access(on, on, off), Access::Denied);
         assert_eq!(windows_access(off, on, on), Access::Restricted);
         assert_eq!(windows_access(off, off, off), Access::Restricted);
+    }
+
+    #[test]
+    fn a_blocked_microphone_is_seen_in_every_language() {
+        use kchess_ui::text::{Language, use_language_on_this_thread};
+        let access = Language::CHOOSABLE.map(|language| {
+            use_language_on_this_thread(Some(language));
+            windows_access(Some("Allow"), Some("Deny"), Some("Allow"))
+        });
+        use_language_on_this_thread(None);
+        assert_eq!(access, [Access::Denied; Language::CHOOSABLE.len()]);
     }
 
     #[cfg(target_os = "windows")]
