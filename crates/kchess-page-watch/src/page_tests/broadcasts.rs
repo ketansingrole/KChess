@@ -970,6 +970,30 @@ fn a_reconnection_keeps_the_line_explored(cx: &mut gpui_kit::TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_player_or_game_opened_by_a_link_stops_the_broadcasts_engine(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut page = exploring_a_line(cx);
+    page.script.fail::<calls::CurrentGame>("No game");
+    for link in ["game", "player"] {
+        page.tab(Tab::Broadcasts);
+        page.emit(round_update(FEED_SESSION, "round002", boards(), None));
+        assert!(page.read(|page| page.broadcasts.engine.engine.busy));
+        let stops = page.script.count::<calls::StopAnalysis>();
+        page.on_page(|page, _, cx| match link {
+            "game" => page.watch_game("abcdefgh", cx),
+            _ => page.watch_player("Carlsen", cx),
+        });
+        assert_eq!(page.read(|page| page.tab), Tab::Friends);
+        assert_eq!(
+            page.script.count::<calls::StopAnalysis>(),
+            stops + 1,
+            "a {link} opened"
+        );
+    }
+}
+
+#[gpui_kit::test]
 fn the_engines_settings_change_its_search(cx: &mut gpui_kit::TestAppContext) {
     let mut page = broadcasts(cx);
     open_tour(&mut page);
