@@ -93,6 +93,12 @@ struct Job {
     listing: Mutex<Option<run::Listing>>,
 }
 
+impl Job {
+    fn skipped_as(&self) -> &String {
+        self.game_id.as_ref().unwrap_or(&self.key)
+    }
+}
+
 #[derive(Default)]
 struct State {
     host: Option<Arc<dyn ReviewHost>>,

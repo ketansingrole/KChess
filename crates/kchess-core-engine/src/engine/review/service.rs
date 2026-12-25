@@ -143,7 +143,7 @@ impl Reviews {
             }
             listed(s, &job);
             state.asked.insert(0, Arc::clone(&job));
-            state.skipped.remove(&key);
+            state.skipped.remove(job.skipped_as());
             if state.cancelled.as_ref() == Some(&key) {
                 state.cancelled = None;
             }

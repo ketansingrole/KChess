@@ -29,7 +29,8 @@ Lichess, which is cheaper to ask for than to compute.
 - A Lichess game is first looked up on Lichess, a batch per account (`ReviewHost::fetch_lichess`);
   the host marks the games asked about as checked (`GameToReview::checked`), and a failed lookup
   marks them checked too so they are reviewed locally rather than waited on. Games the engine
-  cannot review are skipped for the rest of the session (`State::skipped`).
+  cannot review are skipped for the rest of the session (`State::skipped`), or until
+  someone asks for the game's review.
 - A job keeps the `position` suffix of each ply (`Job::prefixes`) worked out once, so the search
   loop does not join the moves again for every position; the suffix holds the whole history so
   the engine sees repetitions. `Job::variant` is set only for a variant Fairy-Stockfish reviews,

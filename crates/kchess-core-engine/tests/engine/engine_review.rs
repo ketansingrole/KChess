@@ -361,6 +361,60 @@ async fn a_failed_review_closes_the_engine_left_open() {
     rig.reviews.stop_reviews().await;
 }
 
+fn synced(rig: &Rig, id: &str, moves: &str) {
+    rig.store.add_game(GameRow {
+        id: id.into(),
+        account: "tester".into(),
+        moves: moves.into(),
+        pgn: None,
+        perf: "blitz".into(),
+        created_at: now_ms(),
+    });
+}
+
+async fn queue_at_rest(rig: &Rig) {
+    wait_until(WAIT, "the queue to rest", || {
+        let status = rig.reviews.review_status();
+        (status.current.is_none() && status.waiting == 0).then_some(())
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn asking_for_a_skipped_game_puts_it_back_in_the_automatic_queue() {
+    let rig = rig("scoreless", "asked-skipped", false, "all", true);
+    synced(&rig, "Game0001", "e4 e5");
+    let searches = || {
+        received(&rig.log)
+            .iter()
+            .filter(|line| line.starts_with("go "))
+            .count()
+    };
+    rig.reviews.reviews_changed();
+    wait_until(WAIT, "the automatic review", || {
+        (searches() > 0).then_some(())
+    })
+    .await;
+    queue_at_rest(&rig).await;
+    let before = searches();
+
+    *rig.host.busy.lock().expect("busy") = Some(Pause::Online);
+    rig.reviews
+        .request_review(asked(&["e2e4", "e7e5"], |asking| {
+            asking.game_id = Some("Game0001".into());
+        }))
+        .await
+        .expect("the request");
+    rig.reviews.cancel_review(&key_of(START, &["e2e4", "e7e5"]));
+    *rig.host.busy.lock().expect("busy") = None;
+    wait_until(WAIT, "the automatic review again", || {
+        rig.reviews.reviews_changed();
+        (searches() > before).then_some(())
+    })
+    .await;
+    rig.reviews.stop_reviews().await;
+}
+
 #[tokio::test]
 async fn a_review_that_panicked_runs_when_asked_for_again() {
     let rig = rig("review", "panicked-review", false, "off", true);

@@ -230,9 +230,7 @@ async fn interrupted_or_failed(
                 job.game_id.clone().unwrap_or_default()
             ),
         );
-        lock(&s.state)
-            .skipped
-            .insert(job.game_id.clone().unwrap_or_else(|| job.key.clone()));
+        lock(&s.state).skipped.insert(job.skipped_as().clone());
         if !job.background.load(Ordering::SeqCst) {
             lock(&s.state).failed = Some(ReviewFailure {
                 key: job.key.clone(),
@@ -372,9 +370,7 @@ pub(super) async fn lichess_analysis(s: &Shared, job: &Job) -> Option<StoredRevi
 
 pub(super) fn left_incomplete(s: &Shared, job: &Job) {
     let mut state = lock(&s.state);
-    state
-        .skipped
-        .insert(job.game_id.clone().unwrap_or_else(|| job.key.clone()));
+    state.skipped.insert(job.skipped_as().clone());
     if !job.background.load(Ordering::SeqCst) {
         state.failed = Some(ReviewFailure {
             key: job.key.clone(),
