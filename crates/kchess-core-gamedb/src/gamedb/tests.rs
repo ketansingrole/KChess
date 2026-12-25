@@ -1904,6 +1904,169 @@ async fn a_rebuild_waits_for_the_import_running() {
     own.games.close().await;
 }
 
+fn write_games_that_tie(profile: &Path) -> rusqlite::Connection {
+    let openings = [
+        ("1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7# 1-0", "1-0"),
+        ("1. d4 d5 2. c4 1/2-1/2", "1/2-1/2"),
+        (
+            "1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 6. Re1 b5 7. Bb3 d6
+             8. c3 O-O 9. h3 Bb7 10. d4 Re8 11. Nbd2 Bf8 0-1",
+            "0-1",
+        ),
+        (
+            "1. e4 e5 2. f4 exf4 3. Bc4 Qh4+ 4. Kf1 b5 5. Bxb5 Nf6 6. Nf3 Qh6 7. d3 Nh5
+             8. Nh4 Qg5 9. Nf5 c6 10. g4 Nf6 11. Rg1 cxb5 12. h4 Qg6 13. h5 Qg5 14. Qf3 Ng8 1-0",
+            "1-0",
+        ),
+    ];
+    let pgn: String = (0..90)
+        .map(|n| {
+            let (moves, result) = openings[n % openings.len()];
+            let rival = ["Karpov, A", "Kasparov, G", "Short, N"][n % 3];
+            let (white, black) = if n % 2 == 0 {
+                ("Kamsky, G", rival)
+            } else {
+                (rival, "Kamsky, G")
+            };
+            let rated = if n % 5 == 0 {
+                String::new()
+            } else {
+                let elo = 2400 + 100 * (n % 3);
+                format!("[WhiteElo \"{elo}\"]\n[BlackElo \"{elo}\"]\n")
+            };
+            format!(
+                "[Event \"Open {}\"]\n[Date \"{}.01.0{}\"]\n[White \"{white}\"]
+[Black \"{black}\"]\n[Round \"{n}\"]\n[Result \"{result}\"]\n{rated}\n{moves}\n\n",
+                n % 4,
+                2020 + n % 4,
+                1 + n % 2,
+            )
+        })
+        .collect();
+    let id = write_database(profile, "Ties", &pgn).unwrap();
+    schema::open_read(&profile.join("databases").join(format!("{id}.kdb"))).unwrap()
+}
+
+#[test]
+fn pages_follow_the_whole_order_across_sorts_filters_and_ties() {
+    let profile = tempfile::tempdir().unwrap();
+    let db = write_games_that_tie(profile.path());
+    let all = GameDbQueryFields::default();
+    let filters = [
+        all.clone(),
+        GameDbQueryFields {
+            player: Some("kamsky".into()),
+            ..all.clone()
+        },
+        GameDbQueryFields {
+            player: Some("ka".into()),
+            side: Some(GameDbSide::White),
+            ..all.clone()
+        },
+        GameDbQueryFields {
+            player: Some("kamsky".into()),
+            opponent: Some("short".into()),
+            event: Some("open 1".into()),
+            ..all.clone()
+        },
+        GameDbQueryFields {
+            year_from: Some(2022),
+            min_elo: Some(2500),
+            result: Some(GameDbResult::White),
+            ..all.clone()
+        },
+        GameDbQueryFields {
+            max_moves: Some(5),
+            ..all.clone()
+        },
+        GameDbQueryFields {
+            player: Some("nobody".into()),
+            ..all
+        },
+    ];
+    for filter in filters {
+        for sort in [
+            GameDbSort::Newest,
+            GameDbSort::Oldest,
+            GameDbSort::Rating,
+            GameDbSort::Interest,
+        ] {
+            let column = match sort {
+                GameDbSort::Newest | GameDbSort::Oldest => "date_key",
+                GameDbSort::Rating => "rating",
+                GameDbSort::Interest => "(SELECT score FROM interest WHERE game = games.id)",
+            };
+            let mut whole: Vec<(Option<i64>, i64)> = search::ids(&db, &filter)
+                .unwrap()
+                .into_iter()
+                .map(|id| {
+                    let select = format!("SELECT {column} FROM games WHERE id = ?1");
+                    (db.query_row(&select, [id], |row| row.get(0)).unwrap(), id)
+                })
+                .collect();
+            whole.sort_unstable();
+            if !matches!(sort, GameDbSort::Oldest) {
+                whole.reverse();
+            }
+            let whole: Vec<u64> = whole.into_iter().map(|(_, id)| id as u64).collect();
+            for limit in [1, 7, 200] {
+                let mut paged = Vec::new();
+                loop {
+                    let page = search::games(
+                        &db,
+                        &GameDbQueryFields {
+                            sort: Some(sort),
+                            offset: paged.len() as u32,
+                            limit,
+                            ..filter.clone()
+                        },
+                    )
+                    .unwrap();
+                    assert_eq!(page.total as usize, whole.len(), "{filter:?}");
+                    if page.games.is_empty() {
+                        break;
+                    }
+                    paged.extend(page.games.iter().map(|row| row.id));
+                }
+                assert_eq!(paged, whole, "{sort:?} by {limit}: {filter:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_most_exciting_games_are_read_best_first_without_scanning_players_or_sorting() {
+    let profile = tempfile::tempdir().unwrap();
+    let db = write_games_that_tie(profile.path());
+    for player in [None, Some("kamsky".to_string())] {
+        let query = GameDbQueryFields {
+            sort: Some(GameDbSort::Interest),
+            limit: 50,
+            player,
+            ..GameDbQueryFields::default()
+        };
+        let matches = search::games(&db, &query).unwrap().total;
+        assert_eq!(matches, 90);
+        let (clauses, mut args) = search::filters(&query, 1, true);
+        let page = search::page_sql(&db, &query, matches, &clauses, &mut args).unwrap();
+        let plan: Vec<String> = db
+            .prepare(&format!("EXPLAIN QUERY PLAN {page}"))
+            .unwrap()
+            .query_map(rusqlite::params_from_iter(args), |row| row.get(3))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(
+            plan[0], "SCAN i USING COVERING INDEX interest_score",
+            "{plan:?}"
+        );
+        assert!(plan[1].starts_with("SEARCH g USING "), "{plan:?}");
+        for unwanted in ["SCAN players", "SCAN w", "SCAN b", "SCAN g", "FOR ORDER BY"] {
+            assert!(!plan.iter().any(|step| step.contains(unwanted)), "{plan:?}");
+        }
+    }
+}
+
 fn interest_of(db: &rusqlite::Connection, game: u64) -> i64 {
     db.query_row(
         "SELECT score FROM interest WHERE game = ?1",
