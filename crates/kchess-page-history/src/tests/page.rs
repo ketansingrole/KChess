@@ -886,6 +886,25 @@ fn a_swipe_back_closes_the_game_and_forward_reopens_it(cx: &mut gpui_kit::TestAp
 #[gpui_kit::test]
 fn other_pages_open_history_at_what_they_asked(cx: &mut gpui_kit::TestAppContext) {
     use kchess_ui_nav::link::follow;
+#[gpui_kit::test]
+fn a_game_followed_from_an_open_online_game_leaves_one_step_back(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    use kchess_ui_nav::link::follow;
+    let online = lichess("synced01", "alice", "bob", Some("white"));
+    let accounts = vec![account("alice", false)];
+    let mut page = open(cx, computer_games(), accounts, vec![online.clone()]);
+    page.in_window(|window, cx| follow(Link::LichessGame(Box::new(online)), window, cx));
+    assert_eq!(page.open_lichess().as_deref(), Some("synced01"));
+    page.in_window(|window, cx| follow(Link::PlayedGame("won".into()), window, cx));
+    assert_eq!(page.open_game().as_deref(), Some("won"));
+    page.on_page(|page, window, cx| page.step(-1, window, cx));
+    assert_eq!(page.open_game(), None);
+    assert!(!page.read_with(|page, cx| page.can_step(-1, cx)));
+    page.on_page(|page, window, cx| page.step(1, window, cx));
+    assert_eq!(page.open_game().as_deref(), Some("won"));
+}
+
     let mut games = board_games();
     games.extend(computer_games());
     let mut page = open(cx, games, Vec::new(), Vec::new());

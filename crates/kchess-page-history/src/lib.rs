@@ -527,9 +527,8 @@ impl HistoryPage {
         self.page = 0;
         self.open = None;
         self.redo = None;
+        self.drop_lichess_game();
         if source == Source::Lichess {
-            self.lichess.opening.invalidate();
-            self.lichess.open = None;
             self.load_lichess(cx);
         }
         if source == Source::Bookmarks {
@@ -539,6 +538,11 @@ impl HistoryPage {
             self.load_imported(cx);
         }
         cx.notify();
+    }
+
+    pub(crate) fn drop_lichess_game(&mut self) {
+        self.lichess.opening.invalidate();
+        self.lichess.open = None;
     }
 
     fn clear_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -604,6 +608,7 @@ impl HistoryPage {
         };
         self.filter = Filter::All;
         self.page = 0;
+        self.drop_lichess_game();
         if game.source != HistoryKind::Clock {
             self.open_game(game, window, cx);
         }
