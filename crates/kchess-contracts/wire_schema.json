@@ -56,6 +56,15 @@
         ]
       }
     },
+    "accountsStorage": {
+      "params": [],
+      "answer": {
+        "type": "object",
+        "additionalProperties": {
+          "$ref": "#/$defs/AccountStorage"
+        }
+      }
+    },
     "activity": {
       "params": [
         {
@@ -19943,12 +19952,6 @@
             "$ref": "#/$defs/AccountUsage"
           }
         },
-        "storage": {
-          "type": "object",
-          "additionalProperties": {
-            "$ref": "#/$defs/AccountStorage"
-          }
-        },
         "since": {
           "type": [
             "number",
@@ -19964,7 +19967,6 @@
       },
       "required": [
         "accounts",
-        "storage",
         "dbBytes"
       ]
     },

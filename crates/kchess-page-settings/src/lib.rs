@@ -315,6 +315,7 @@ pub struct SettingsPage {
     app_bytes: Option<u64>,
     leftover_bytes: Option<u64>,
     size_reads: crate::loading::Epoch,
+    account_sizes: storage::AccountSizes,
     leftovers_busy: bool,
     leftovers_error: Option<kchess_contracts::said::Said>,
     runs_note: Option<kchess_contracts::said::Said>,
@@ -679,6 +680,7 @@ impl SettingsPage {
             app_bytes: None,
             leftover_bytes: None,
             size_reads: crate::loading::Epoch::default(),
+            account_sizes: storage::AccountSizes::default(),
             leftovers_busy: false,
             leftovers_error: None,
             runs_note: None,
@@ -769,6 +771,7 @@ impl SettingsPage {
         if matches!(section, Section::Accounts | Section::Storage) {
             kchess_ui_app::accounts::handle(cx).update(cx, |accounts, cx| accounts.refresh(cx));
         }
+        self.follow_account_sizes(cx);
         if section == Section::Ai {
             kchess_ui_board::ai::handle(cx).update(cx, |ai, cx| ai.refresh(cx));
         }
@@ -791,12 +794,6 @@ impl SettingsPage {
     fn engine_changed(&mut self, cx: &mut Context<Self>) {
         if matches!(self.section, Section::Engine | Section::Storage) {
             self.refresh_engine(cx);
-        }
-    }
-
-    fn voice_history_changed(&mut self, cx: &mut Context<Self>) {
-        if let Some(history) = &self.voice_history {
-            history.update(cx, |history, cx| history.load(cx));
         }
     }
 
@@ -955,8 +952,15 @@ impl PageView for SettingsPage {
         Some(self.section().label().into())
     }
 
+    fn shown(this: &Entity<Self>, _again: bool, _window: &mut Window, cx: &mut App) {
+        this.update(cx, |settings, cx| settings.put_on_screen(true, cx));
+    }
+
     fn hidden(this: &Entity<Self>, _window: &mut Window, cx: &mut App) {
-        this.update(cx, |settings, cx| settings.stop_mic_test(cx));
+        this.update(cx, |settings, cx| {
+            settings.stop_mic_test(cx);
+            settings.put_on_screen(false, cx);
+        });
     }
 
     fn opened_by() -> Option<Box<dyn gpui_kit::Action>> {

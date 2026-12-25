@@ -166,7 +166,6 @@ pub struct AccountStorage {
 #[serde(rename_all = "camelCase")]
 pub struct UsageReport {
     pub accounts: Keyed<AccountUsage>,
-    pub storage: Keyed<AccountStorage>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since: Option<f64>,
     pub db_bytes: u64,

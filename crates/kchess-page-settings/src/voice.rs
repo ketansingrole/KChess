@@ -27,6 +27,12 @@ pub(super) struct MicTest {
 }
 
 impl SettingsPage {
+    pub(super) fn voice_history_changed(&mut self, cx: &mut Context<Self>) {
+        if let Some(history) = &self.voice_history {
+            history.update(cx, |history, cx| history.load(cx));
+        }
+    }
+
     pub(super) fn toggle_mic_test(&mut self, cx: &mut Context<Self>) {
         if self.mic_test.is_some() || self.mic_opening.is_some() {
             return self.stop_mic_test(cx);

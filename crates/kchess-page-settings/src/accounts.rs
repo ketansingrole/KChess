@@ -234,6 +234,13 @@ fn account_actions(
         )
 }
 
+pub(crate) fn kept(accounts: &Accounts, username: &str) -> (String, String) {
+    accounts.stored(username).map_or_else(
+        || ("…".into(), "…".into()),
+        |(games, stored)| (widgets::format_count(games), widgets::format_bytes(stored)),
+    )
+}
+
 fn account_row(
     account: &Account,
     accounts: &Accounts,
@@ -246,10 +253,10 @@ fn account_row(
     let plays = several && active == Some(username.as_str());
     let synced = synced_line(account.last_synced_at);
     let reconnect = connected && accounts.needs_reconnect(&username);
-    let (games, stored) = accounts.stored(&username);
+    let (games, stored) = kept(accounts, &username);
     let usage = text::settings::games_stored_downloaded(
-        widgets::format_count(games),
-        widgets::format_bytes(stored),
+        games,
+        stored,
         widgets::format_bytes(accounts.downloaded(&username)),
     );
     h_flex()
@@ -358,14 +365,9 @@ impl SettingsPage {
             .iter()
             .map(|player| {
                 let username = player.username.clone();
-                let (games, stored) = accounts.stored(&format!(
-                    "{username}{}",
-                    kchess_domain::chesscom::ACCOUNT_SUFFIX
-                ));
-                let usage = text::settings::games_stored(
-                    widgets::format_count(games),
-                    widgets::format_bytes(stored),
-                );
+                let account = format!("{username}{}", kchess_domain::chesscom::ACCOUNT_SUFFIX);
+                let (games, stored) = kept(accounts, &account);
+                let usage = text::settings::games_stored(games, stored);
                 let (sync_name, remove_name) = (username.clone(), username.clone());
                 h_flex()
                     .flex_wrap()

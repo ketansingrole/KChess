@@ -12,6 +12,7 @@ mod usage;
 
 pub use online::set_active_account;
 pub use picker::{account_choices, account_label, fill_account_select};
+pub use usage::StorageShown;
 
 use kchess_ui::notice::PushNotice as _;
 use std::collections::HashMap;
@@ -36,6 +37,7 @@ pub struct Accounts {
     reads: Reads,
     refreshing: Option<gpui_kit::Task<()>>,
     usage_reads: Epoch,
+    storage: usage::Storage,
     login_reads: Epoch,
     kid_writes: HashMap<String, Epoch>,
 }
@@ -65,6 +67,7 @@ pub fn init(cx: &mut App) {
             reads: Reads::default(),
             refreshing: None,
             usage_reads: Epoch::default(),
+            storage: usage::Storage::default(),
             login_reads: Epoch::default(),
             kid_writes: HashMap::new(),
         }

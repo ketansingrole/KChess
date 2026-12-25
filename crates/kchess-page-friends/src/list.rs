@@ -11,7 +11,7 @@ impl FriendsPage {
         let name = friend.username.clone();
         let profile = self.profiles.get(&key(&name)).cloned().unwrap_or_default();
         let presence = self.status.get(&key(&name)).cloned();
-        let (games, stored) = accounts.stored(&name);
+        let kept = accounts.stored(&name);
         let rating = |perf: &str| {
             profile
                 .perfs
@@ -61,8 +61,7 @@ impl FriendsPage {
             )
             .child(cell(100.).child(versus.unwrap_or_else(|| "—".into())))
             .child(synced_column(
-                games,
-                stored,
+                kept,
                 synced,
                 new_badge.map(IntoElement::into_any_element),
                 palette,
@@ -71,7 +70,7 @@ impl FriendsPage {
                 friend,
                 index,
                 playing,
-                (games, stored),
+                kept,
                 accounts.syncing(),
             ))
             .into_any_element()
@@ -202,15 +201,11 @@ impl FriendsPage {
             .iter()
             .filter(|friend| rank(&friend.username, &self.status) < 2)
             .count();
-        let (stored, downloaded) = friends
-            .iter()
-            .fold((0., 0.), |(stored, downloaded), friend| {
-                let name = friend.username.as_str();
-                (
-                    stored + accounts.stored(name).1,
-                    downloaded + accounts.downloaded(name),
-                )
-            });
+        let names = || friends.iter().map(|friend| friend.username.as_str());
+        let stored = names()
+            .map(|name| accounts.stored(name).map(|(_, stored)| stored))
+            .sum::<Option<f64>>();
+        let downloaded = names().map(|name| accounts.downloaded(name)).sum::<f64>();
         let head_cell =
             |text: &'static str, width: f32| div().w(px(width)).text_center().child(text);
         v_flex()
@@ -223,7 +218,7 @@ impl FriendsPage {
                     .child(text::friends::players_summary(
                         text::Count::from(friends.len()),
                         online_count,
-                        widgets::format_bytes(stored),
+                        stored.map_or_else(|| "…".into(), widgets::format_bytes),
                         widgets::format_bytes(downloaded),
                     ))
                     .when(self.loading, |row| {
@@ -421,14 +416,21 @@ impl FriendsPage {
 }
 
 pub(super) fn synced_column(
-    games: f64,
-    stored: f64,
+    kept: Option<(f64, f64)>,
     synced: Option<f64>,
     mut new_badge: Option<AnyElement>,
     palette: &Palette,
 ) -> Div {
-    v_flex()
-        .w(px(130.))
+    let column = v_flex().w(px(130.));
+    let Some((games, stored)) = kept else {
+        return column.child(
+            h_flex()
+                .gap(space::S_NUDGE)
+                .child(widgets::caption(text::friends::LOADING, palette))
+                .children(new_badge),
+        );
+    };
+    column
         .when(games > 0., |column| {
             column
                 .child(
@@ -462,7 +464,7 @@ pub(super) fn friend_actions(
     friend: &Account,
     index: usize,
     playing: bool,
-    (games, stored): (f64, f64),
+    kept: Option<(f64, f64)>,
     syncing: bool,
 ) -> Div {
     let name = friend.username.clone();
@@ -519,7 +521,7 @@ pub(super) fn friend_actions(
                 .ghost()
                 .icon(icon("history"))
                 .label(text::GAMES)
-                .disabled(games <= 0.)
+                .disabled(kept.is_some_and(|(games, _)| games <= 0.))
                 .on_click(move |_, window, cx| {
                     follow(Link::LichessAccount(games_name.clone()), window, cx)
                 }),
@@ -531,18 +533,17 @@ pub(super) fn friend_actions(
                 .ghost()
                 .icon(icon("ellipsis"))
                 .accessibility_label(text::friends::MORE_ACTIONS)
-                .dropdown_menu(move |menu, _, _| {
-                    more_menu(menu, &more_name, (games, stored), syncing)
-                }),
+                .dropdown_menu(move |menu, _, _| more_menu(menu, &more_name, kept, syncing)),
         )
 }
 
 pub(super) fn more_menu(
     menu: PopupMenu,
     name: &str,
-    (games, stored): (f64, f64),
+    kept: Option<(f64, f64)>,
     syncing: bool,
 ) -> PopupMenu {
+    let (games, stored) = kept.unwrap_or_default();
     let (sync_name, clear_name, remove_name) =
         (name.to_string(), name.to_string(), name.to_string());
     menu.item(
@@ -567,6 +568,7 @@ pub(super) fn more_menu(
     .item(
         PopupMenuItem::new(text::friends::REMOVE)
             .icon(icon("user-minus"))
+            .disabled(kept.is_none())
             .on_click(move |_, window, cx| {
                 FriendsPage::ask_remove(remove_name.clone(), games, stored, window, cx)
             }),

@@ -103,6 +103,7 @@ fn script_core(script: &Script) {
         .answer::<calls::RecordNotification>(Vec::new())
         .answer::<calls::LoadData>(app_data(Vec::new()))
         .answer::<calls::Usage>(Default::default())
+        .answer::<calls::AccountsStorage>(Default::default())
         .answer::<calls::ChesscomAccounts>(Vec::new())
         .answer::<calls::LoginChecks>(Vec::new());
 }
@@ -334,6 +335,11 @@ fn open_with(cx: &mut gpui_kit::TestAppContext, change: impl FnOnce(&Script)) ->
         .expect("the window's root");
     let shell = Rc::new(OnlyPage::of(page.clone()));
     app.with_window(|_, cx| cx.set_global(kchess_ui_nav::shell::Navigator(shell.clone())));
+    app.cx()
+        .update_window(window.into(), |_, window, cx| {
+            <SettingsPage as kchess_ui_nav::page::PageView>::shown(&page, false, window, cx);
+        })
+        .expect("the window");
     app.cx().run_until_parked();
     let mut settings = Settings {
         app,

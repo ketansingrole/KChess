@@ -84,6 +84,7 @@ pub(super) fn with_player(
         reads: Reads::default(),
         refreshing: None,
         usage_reads: Epoch::default(),
+        storage: Default::default(),
         login_reads: Epoch::default(),
         kid_writes: HashMap::new(),
     });

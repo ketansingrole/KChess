@@ -33,6 +33,7 @@ impl Accounts {
             this.update_in(cx, |this, window, cx| {
                 this.syncs -= 1;
                 this.adopt_usage(usage_read, usage);
+                this.read_storage_if_shown(cx);
                 match result {
                     Ok(data) => {
                         this.answered(sent, data, cx);

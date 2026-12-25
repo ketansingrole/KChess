@@ -45,6 +45,11 @@ kept read.
 The storage figures (`game_storage`) are kept in `StoreCache` (`StoreCache::storage`,
 `StoreCache::remember_storage`) until the games change, and are summed with SQLite's
 `octet_length`, which reads each value's size from its row header instead of decoding the text.
+With a cold file cache they still read a page for every game while every other read waits on the
+lane, so they have a call of their own, `accountsStorage`, apart from the download counters
+(`usage`) every launch and sync reads. A frontend asks for them only while a place that shows
+them is open: the accounts model reads them while a page holds a `StorageShown`, and again after
+a sync or a delete.
 
 `with_library` answers a part of the library (its games, its studies) from the kept snapshot
 without copying the rest, and `cached_library` clones it. A snapshot read afresh is remembered
@@ -61,4 +66,5 @@ this one holds the connection is not seen; a connection opened afresh reads anew
 - `crates/kchess-core-store/src/store/mod.rs`: `Database`, `StoreCache`, `StoreCache::watch`, `Changes`, `Stamp`, `Database::write_admitted`
 - `crates/kchess-core-store/src/store/library_import.rs`: `cached_library`, `with_library`
 - `crates/kchess-core-store/src/store/insights.rs`: `REPLAY_LIMIT`
-- `crates/kchess-core-store/src/store/usage.rs`: `game_storage`
+- `crates/kchess-core-store/src/store/usage.rs`: `game_storage`, `accounts_storage`
+- `crates/kchess-ui-app/src/accounts/usage.rs`: `StorageShown`, `Accounts::show_storage`

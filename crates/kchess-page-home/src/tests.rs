@@ -528,3 +528,49 @@ fn a_failed_read_of_the_games_shows_why(cx: &mut gpui_kit::TestAppContext) {
     assert!(!home.shows("home-lichess-error"));
     assert!(home.shows(("home-lichess-game", 0usize)));
 }
+
+#[gpui_kit::test]
+fn a_launch_and_a_sync_count_downloads_without_measuring_the_games(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let synced = Arc::new(AtomicBool::new(false));
+    let mut home = open(cx, Vec::new(), |script| {
+        signed_in(script);
+        lichess_activity(script, vec![lichess_game("g1", "alice", "bob")]);
+        let (done, counted) = (synced.clone(), synced.clone());
+        script
+            .on::<calls::SyncGames>(move |_| {
+                done.store(true, Ordering::SeqCst);
+                Ok(app_data(&[("alice", true)]))
+            })
+            .on::<calls::Usage>(move |_| {
+                let bytes = if counted.load(Ordering::SeqCst) {
+                    4096
+                } else {
+                    1024
+                };
+                Ok(serde_json::from_value(json!({
+                    "accounts": {
+                        "alice": { "total": { "requests": 1, "bytesIn": bytes }, "byKind": {} }
+                    },
+                    "dbBytes": 0,
+                }))
+                .expect("the counters"))
+            });
+    });
+    let downloaded = |home: &mut Home| {
+        home.read_with(|_, cx| {
+            kchess_ui_app::accounts::handle(cx)
+                .read(cx)
+                .downloaded("alice")
+        })
+    };
+    assert!(home.shows(("home-lichess-game", 0usize)));
+    assert_eq!(downloaded(&mut home), 1024.);
+    home.click("home-sync");
+    assert_eq!(home.script.count::<calls::SyncGames>(), 1);
+    assert_eq!(downloaded(&mut home), 4096.);
+    assert_eq!(home.script.count::<calls::AccountsStorage>(), 0);
+}

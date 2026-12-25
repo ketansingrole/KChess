@@ -179,6 +179,14 @@ fn reads() -> Vec<(&'static str, Read)> {
             "usageReport",
             Box::new(|store: &Store| store.read(usage::usage_report).expect("usageReport")),
         ),
+        (
+            "accountsStorage",
+            Box::new(|store: &Store| {
+                store
+                    .read(usage::accounts_storage)
+                    .expect("accountsStorage")
+            }),
+        ),
     ]
 }
 

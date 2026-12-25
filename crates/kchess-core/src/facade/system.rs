@@ -1,7 +1,9 @@
 use std::sync::Arc;
 
 use kchess_contracts::core_api::{AiApi as _, SystemApi};
-use kchess_contracts::types::{CustomThemeReport, NetworkState, Revised, UsageReport};
+use kchess_contracts::types::{
+    AccountStorage, CustomThemeReport, Keyed, NetworkState, Revised, UsageReport,
+};
 
 use crate::core::Core;
 use crate::host::Level;
@@ -10,6 +12,10 @@ use kchess_contracts::error::{CoreError, Result};
 impl SystemApi for Core {
     async fn usage(&self) -> Result<UsageReport> {
         self.usage.report().await
+    }
+
+    async fn accounts_storage(&self) -> Result<Keyed<AccountStorage>> {
+        self.usage.accounts_storage().await
     }
 
     async fn free_space(&self) -> Result<Option<u64>> {

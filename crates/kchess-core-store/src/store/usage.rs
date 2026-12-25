@@ -1,4 +1,4 @@
-use kchess_contracts::types::{AccountStorage, UsageCell, UsageReport};
+use kchess_contracts::types::{AccountStorage, Keyed, UsageCell, UsageReport};
 use rusqlite::{Connection, params};
 
 use super::StoreContext;
@@ -62,16 +62,22 @@ pub fn usage_report(ctx: &StoreContext) -> Result<UsageReport> {
         let started = started as f64;
         report.since = Some(report.since.map_or(started, |since| since.min(started)));
     }
+    Ok(report)
+}
 
+#[doc(hidden)]
+pub fn accounts_storage(ctx: &StoreContext) -> Result<Keyed<AccountStorage>> {
+    let mut storage = Keyed::<AccountStorage>::default();
     for (account, games, bytes) in game_storage(ctx)? {
-        *report.storage.entry(&account.to_lowercase()) = AccountStorage {
+        *storage.entry(&account.to_lowercase()) = AccountStorage {
             games,
             bytes,
             cache_bytes: 0,
         };
     }
 
-    let mut statement = db
+    let mut statement = ctx
+        .db
         .prepare("SELECT key, LENGTH(value) AS bytes FROM api_cache")
         .sql()?;
     let rows = statement
@@ -82,9 +88,9 @@ pub fn usage_report(ctx: &StoreContext) -> Result<UsageReport> {
     for row in rows {
         let (key, bytes) = row.sql()?;
         let account = key.split(':').next().unwrap_or_default();
-        report.storage.entry(account).cache_bytes += bytes;
+        storage.entry(account).cache_bytes += bytes;
     }
-    Ok(report)
+    Ok(storage)
 }
 
 fn game_storage(ctx: &StoreContext) -> Result<Vec<(String, i64, i64)>> {

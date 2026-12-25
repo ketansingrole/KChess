@@ -778,6 +778,20 @@ mod tests {
     }
 
     #[test]
+    fn counting_downloads_does_not_measure_the_games() {
+        let dir = tempfile::tempdir().expect("profile");
+        let database = Database::new(
+            Config::new(dir.path().to_path_buf()),
+            crate::test_host::TestHost::quiet(),
+        );
+        let measured = |ctx: &StoreContext| Ok(ctx.cache.storage(ctx.db).is_some());
+        database.read(usage::usage_report).expect("the counters");
+        assert!(!database.read(measured).expect("read"));
+        database.read(usage::accounts_storage).expect("the sizes");
+        assert!(database.read(measured).expect("read"));
+    }
+
+    #[test]
     fn a_kept_read_lasts_until_a_table_it_came_from_changes() {
         type Change = fn(&StoreContext) -> Result<()>;
         let changes: [(&str, Change, (bool, bool)); 7] = [

@@ -111,6 +111,8 @@ pub struct FriendsPage {
     timeline_shown: usize,
     focus: FocusHandle,
     rows: ListState,
+    on_screen: bool,
+    storage_shown: Option<accounts::StorageShown>,
     _poll: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
@@ -194,6 +196,8 @@ impl FriendsPage {
             timeline_shown: TIMELINE_FIRST,
             focus: cx.focus_handle(),
             rows: widgets::long_list_state(),
+            on_screen: false,
+            storage_shown: None,
             _poll: None,
             _subscriptions: subscriptions,
         }
@@ -222,6 +226,7 @@ impl FriendsPage {
     }
 
     pub(crate) fn shown(&mut self, cx: &mut Context<Self>) {
+        self.on_screen = true;
         self.order = None;
         accounts::handle(cx).update(cx, |accounts, cx| accounts.refresh(cx));
         self.load_profiles(text::friends::THE_PAGE_WAS_SHOWN.as_str(), cx);
@@ -236,7 +241,16 @@ impl FriendsPage {
 
     pub(crate) fn hidden(&mut self) {
         self._poll = None;
+        self.on_screen = false;
+        self.storage_shown = None;
         self.presence_polls.invalidate();
+    }
+
+    fn show_storage(&mut self, cx: &mut Context<Self>) {
+        if self.on_screen && self.storage_shown.is_none() {
+            self.storage_shown =
+                Some(accounts::handle(cx).update(cx, |accounts, cx| accounts.show_storage(cx)));
+        }
     }
 
     fn load_timeline(&mut self, cx: &mut Context<Self>) {
@@ -332,6 +346,7 @@ impl FriendsPage {
                     .ok();
                 }
             }
+            this.update(cx, |this, cx| this.show_storage(cx)).ok();
             let stale: Vec<String> = names
                 .iter()
                 .filter(|name| !fresh.contains(&key(name)))

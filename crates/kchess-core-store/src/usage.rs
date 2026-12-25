@@ -9,7 +9,7 @@ use tokio::task::JoinHandle;
 use crate::host::{Host, Level};
 use crate::store::{self, Database, usage::UsageRow};
 use kchess_contracts::error::Result;
-use kchess_contracts::types::UsageReport;
+use kchess_contracts::types::{AccountStorage, Keyed, UsageReport};
 
 pub(crate) const FLUSH_EVERY: Duration = Duration::from_secs(5);
 
@@ -147,6 +147,12 @@ impl UsageBatch {
                 )
             })?;
         Ok(report)
+    }
+
+    pub async fn accounts_storage(&self) -> Result<Keyed<AccountStorage>> {
+        self.database
+            .read_async(store::usage::accounts_storage)
+            .await
     }
 
     pub async fn reset(&self) -> Result<()> {
