@@ -287,12 +287,10 @@ pub(super) fn seed_played(cx: &mut HeadlessAppContext, unfinished: bool) {
         allowed: true,
         ready: false,
     };
-    let saved = kchess_domain::games::computer::Saved {
-        moves: Some(
-            ["e2e4", "e7e5", "g1f3", "b8c6", "f1c4"]
-                .map(str::to_string)
-                .to_vec(),
-        ),
+    let saved = kchess_contracts::types::ComputerSession {
+        moves: ["e2e4", "e7e5", "g1f3", "b8c6", "f1c4"]
+            .map(str::to_string)
+            .to_vec(),
         ..Default::default()
     };
     let session = kchess_contracts::types::SessionDocument::Computer(

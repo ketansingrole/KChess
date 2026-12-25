@@ -152,9 +152,10 @@ fn unfinished(moves: &[&str]) -> SessionDocument {
         allowed: true,
         ready: false,
     };
-    let saved =
-        serde_json::from_value(json!({ "moves": moves, "level": "club", "color": "white" }))
-            .expect("a saved game");
+    let saved = kchess_contracts::types::ComputerSession {
+        moves: moves.iter().map(ToString::to_string).collect(),
+        ..Default::default()
+    };
     let game =
         kchess_domain::games::computer::ComputerGame::resume(Some(saved), &host).expect("a game");
     SessionDocument::Computer(game.session(0.))

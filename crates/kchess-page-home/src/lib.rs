@@ -106,7 +106,7 @@ fn continue_line(session: &ComputerSession) -> Option<Unfinished> {
         allowed: true,
         ready: false,
     };
-    let game = ComputerGame::resume(Some(session.clone().into()), &host).ok()?;
+    let game = ComputerGame::resume(Some(session.clone()), &host).ok()?;
     let moves = game.moves();
     if moves.is_empty() || game.over() {
         return None;

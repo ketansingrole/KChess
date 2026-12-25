@@ -22,7 +22,7 @@ pub(crate) const ENDINGS: [crate::said::Said; 3] = [
     crate::said::CLOCK_SESSION,
 ];
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Faces<T> {
     pub top: T,
     pub bottom: T,
@@ -44,7 +44,7 @@ impl<T: Copy> Faces<T> {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Config {
     pub minutes: f64,
@@ -52,7 +52,7 @@ pub struct Config {
     pub increment: f64,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OtbClock {
     pub config: Config,

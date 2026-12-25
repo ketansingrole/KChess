@@ -8,6 +8,7 @@ use kchess_domain::color;
 use kchess_domain::games::archive::{self, Identity, Snapshot};
 use kchess_domain::games::computer::{self, ComputerGame, Effect};
 use kchess_domain::games::local::{self, LocalClock, LocalGame};
+use kchess_domain::games::session::{ComputerSession, LocalSession};
 use kchess_domain::games::{Board, Clock, Host, Setup};
 use kchess_domain::library::PlayedGame;
 
@@ -215,10 +216,21 @@ fn optional_arg<T: DeserializeOwned>(args: &[Value], i: usize) -> Result<Option<
     }
 }
 
+fn saved_session<T: Default + Serialize + DeserializeOwned>(args: &[Value]) -> Result<T, String> {
+    let mut session = to_value(&T::default());
+    let partial = args.first().and_then(Value::as_object);
+    for (field, value) in partial.into_iter().flatten() {
+        if field != "version" && !value.is_null() {
+            session[field] = value.clone();
+        }
+    }
+    serde_json::from_value(session).map_err(|error| error.to_string())
+}
+
 pub fn call(method: &str, args: &[Value]) -> Option<Out> {
     Some(match method {
-        "computerState" => optional_arg(args, 0)
-            .map(|saved| to_value(&computer::State::from_saved(saved.unwrap_or_default()))),
+        "computerState" => saved_session(args)
+            .map(|saved: ComputerSession| to_value(&computer::State::from(saved))),
         "computerInit" => transition(args, |_, reads| {
             let now = reads.now();
             let host = Host {
@@ -364,8 +376,9 @@ pub fn call(method: &str, args: &[Value]) -> Option<Out> {
             let written = after_cancel(&effects, &["resigned", "ply"]);
             Ok((Value::Null, effects, written))
         }),
-        "localState" => optional_arg(args, 0)
-            .map(|saved| to_value(&local::State::from_saved(saved.unwrap_or_default()))),
+        "localState" => {
+            saved_session(args).map(|saved: LocalSession| to_value(&local::State::from(saved)))
+        }
         "localInit" => transition(args, |_, reads| {
             let runtime = local::Runtime {
                 turn_started: reads.now(),
@@ -620,7 +633,8 @@ fn computer_view(inputs: &[Value], reads: &mut Reads) -> Result<Done, String> {
             json!(game.remaining(color, at))
         }
         "snapshot" => {
-            let mut saved = to_value(&game.snapshot(0.0));
+            let mut saved = to_value(&game.session(0.0));
+            saved["clock"] = to_value(&game.state().clock);
             if game.state().times.is_some() {
                 let white = game.remaining(color::Color::White, reads.now());
                 let black = game.remaining(color::Color::Black, reads.now());
@@ -732,7 +746,8 @@ fn local_view(inputs: &[Value], reads: &mut Reads) -> Result<Done, String> {
             json!(game.remaining(color, at))
         }
         "snapshot" => {
-            let mut saved = to_value(&game.snapshot(0.0));
+            let mut saved = to_value(&game.session(0.0));
+            saved["clock"] = to_value(&game.state().clock);
             if game.state().times.is_some() {
                 let white = game.remaining(color::Color::White, reads.now());
                 let black = game.remaining(color::Color::Black, reads.now());

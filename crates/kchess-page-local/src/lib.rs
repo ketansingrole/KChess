@@ -175,7 +175,7 @@ impl Resumes for LocalPage {
     fn resume(&mut self, saved: Option<Sessions>, _: &mut Window, cx: &mut Context<Self>) {
         if let Some(mut saved) = saved {
             if let Some(game) = saved.local.take() {
-                match LocalGame::resume(Some(game.into()), self.now()) {
+                match LocalGame::resume(Some(game), self.now()) {
                     Ok(game) => {
                         self.end_sound = sound::EndSound::opened(game.over());
                         self.driver = self.driver.replaced(game);

@@ -12,7 +12,7 @@ pub(crate) const MOVETIME: f64 = 1000.;
 
 const BEST_LOSS: u32 = 20;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Rating {
     Best,
