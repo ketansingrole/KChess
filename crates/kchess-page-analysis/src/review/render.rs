@@ -72,10 +72,7 @@ impl AnalysisPage {
                             false,
                             palette,
                         ))
-                        .child(kchess_ui_nav::engine_setup::actions(
-                            "review-engine-setup",
-                            None,
-                        ))
+                        .child(kchess_ui_nav::engine_setup::actions("review-engine-setup"))
                 },
             )
             .into_any_element()

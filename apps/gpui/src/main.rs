@@ -282,17 +282,17 @@ fn log_unless_open<V: 'static>(
 }
 
 fn main_window_options(cx: &mut App) -> WindowOptions {
-    main_window_options_at(window_state::bounds(cx).0)
+    main_window_options_at(window_state::bounds_for(window_state::read(cx), cx))
 }
 
-fn main_window_options_at(window_bounds: Option<WindowBounds>) -> WindowOptions {
+fn main_window_options_at(window_bounds: WindowBounds) -> WindowOptions {
     WindowOptions {
         titlebar: Some(TitlebarOptions {
             title: Some(profile::APP_NAME.into()),
             appears_transparent: true,
             traffic_light_position: Some(point(px(12.), px(21.))),
         }),
-        window_bounds,
+        window_bounds: Some(window_bounds),
         window_min_size: Some(size(
             px(window_state::MIN_SIZE.0),
             px(window_state::MIN_SIZE.1),

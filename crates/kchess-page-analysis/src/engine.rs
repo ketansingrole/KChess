@@ -648,7 +648,7 @@ fn setup_stockfish(palette: &Palette) -> AnyElement {
         .child(kchess_ui_nav::engine_setup::detail(
             text::analysis::TO_SEE_EVALUATIONS.as_str(),
         ))
-        .child(kchess_ui_nav::engine_setup::actions("engine-setup", None))
+        .child(kchess_ui_nav::engine_setup::actions("engine-setup"))
         .into_any_element()
 }
 

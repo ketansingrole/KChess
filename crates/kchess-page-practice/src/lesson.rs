@@ -759,7 +759,7 @@ impl Lesson {
                 banner.detail(value)
             })
             .when(status.engine && missing && !status.over, |banner| {
-                banner.extra(kchess_ui_nav::engine_setup::actions("engine-setup", None))
+                banner.extra(kchess_ui_nav::engine_setup::actions("engine-setup"))
             })
     }
 
