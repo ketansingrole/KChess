@@ -37,7 +37,6 @@ tournaments-rank = Posição { $rank }
 tournaments-go-to-your-game = Ir à sua partida
 tournaments-pause = Pausar
 tournaments-withdraw = Sair
-tournaments-players = {" "}· { $as_f64 } jogadores ·{" "}
 tournaments-results = Resultados
 tournaments-standings = Classificação
 tournaments-no-players-yet = Nenhum jogador ainda
@@ -119,9 +118,12 @@ tournaments-clocks-started = Relógios iniciados
 tournaments-bulk-pairing = Emparceiramento em lote { $f64 }
 tournaments-saved-the-games-to = Partidas salvas em { $name }
 tournaments-min-2 = { $m } min
-tournaments-days = { $d } dias
 tournaments-the-usual-start = O início usual
-tournaments-scheduled-games = { $max } partidas agendadas
+tournaments-scheduled-games =
+    { $count ->
+        [one] { $count } partida agendada
+       *[other] { $count } partidas agendadas
+    }
 tournaments-connect-again-to-allow-bulk-pairings = Conecte @{ $account } de novo para permitir emparceiramentos em lote
 tournaments-start-clocks = Iniciar relógios
 tournaments-save-games = Salvar partidas

@@ -25,6 +25,21 @@ board-best = Meilleur
 board-excellent = Excellent
 board-good = Bon
 board-inaccuracy = Imprécision
+board-inaccuracies-count =
+    { $count ->
+        [one] { $count } imprécision
+       *[other] { $count } imprécisions
+    }
+board-mistakes-count =
+    { $count ->
+        [one] { $count } erreur
+       *[other] { $count } erreurs
+    }
+board-blunders-count =
+    { $count ->
+        [one] { $count } gaffe
+       *[other] { $count } gaffes
+    }
 board-mistake = Erreur
 board-blunder = Gaffe
 board-could-not-open-the-game = Impossible d’ouvrir la partie
@@ -87,6 +102,7 @@ board-black-mates-in = Les Noirs matent en { $moves }
 board-white-mates-in = Les Blancs matent en { $moves }
 board-white-is-better = Les Blancs sont mieux
 board-black-is-better = Les Noirs sont mieux
+board-equal = égal
 board-evaluation = Évaluation
 board-play-line = Jouer la ligne { $line }
 board-line-still-calculating = Ligne en cours de calcul

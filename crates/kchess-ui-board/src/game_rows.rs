@@ -216,7 +216,7 @@ pub fn game_row(
         .on_click(move |_, window, cx| select(window, cx))
         .child(
             div()
-                .w(px(if detailed { 64. } else { 52. }))
+                .w(px(if detailed { 72. } else { 52. }))
                 .flex_none()
                 .child(badge(outcome, Some(px(52.)), palette)),
         )
@@ -241,7 +241,7 @@ pub fn game_row(
         .when(detailed, |row| {
             row.child(
                 div()
-                    .w(px(60.))
+                    .w(px(80.))
                     .text_color(match diff {
                         Some(diff) if diff > 0 => palette.win,
                         Some(_) => palette.loss,

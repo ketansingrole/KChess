@@ -22,6 +22,21 @@ board-best = Best
 board-excellent = Excellent
 board-good = Good
 board-inaccuracy = Inaccuracy
+board-inaccuracies-count =
+    { $count ->
+        [one] { $count } inaccuracy
+       *[other] { $count } inaccuracies
+    }
+board-mistakes-count =
+    { $count ->
+        [one] { $count } mistake
+       *[other] { $count } mistakes
+    }
+board-blunders-count =
+    { $count ->
+        [one] { $count } blunder
+       *[other] { $count } blunders
+    }
 board-mistake = Mistake
 board-blunder = Blunder
 board-could-not-open-the-game = Could not open the game
@@ -84,6 +99,7 @@ board-black-mates-in = Black mates in { $moves }
 board-white-mates-in = White mates in { $moves }
 board-white-is-better = White is better
 board-black-is-better = Black is better
+board-equal = equal
 board-evaluation = Evaluation
 board-play-line = Play line { $line }
 board-line-still-calculating = Line still calculating

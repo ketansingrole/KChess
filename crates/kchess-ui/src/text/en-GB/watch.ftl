@@ -27,7 +27,11 @@ watch-finished = Finished
 watch-upcoming = Upcoming
 watch-starting-soon = Starting soon
 watch-in-min = in { $minutes } min
-watch-in-hours = in { $ceil } hours
+watch-in-hours =
+    { $count ->
+        [one] in { $count } hour
+       *[other] in { $count } hours
+    }
 watch-searching = Searching…
 watch-loading-broadcasts = Loading broadcasts…
 watch-no-broadcasts-found = No broadcasts found

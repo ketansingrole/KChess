@@ -241,6 +241,7 @@ speed-classical = كلاسيكية
 speed-correspondence = بالمراسلة
 speed-puzzles = الألغاز
 speed-ultrabullet = UltraBullet
+speed-daily-960 = يومية 960
 variant-standard = قياسي
 variant-chess960 = Chess960
 variant-king-of-the-hill = ملك التل

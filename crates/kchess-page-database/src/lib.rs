@@ -83,23 +83,19 @@ const RESULTS: [kchess_ui::text::Message; 4] = [
 ];
 const SPEEDS: [(&str, kchess_ui::text::Message); 7] = [
     ("any", text::database::ANY_SPEED),
-    (
-        "ultraBullet",
-        kchess_ui::text::Message::verbatim("UltraBullet"),
-    ),
+    ("ultraBullet", text::SPEED_ULTRABULLET),
     ("bullet", text::SPEED_BULLET),
     ("blitz", text::SPEED_BLITZ),
     ("rapid", text::SPEED_RAPID),
     ("classical", text::SPEED_CLASSICAL),
     ("correspondence", text::SPEED_CORRESPONDENCE),
 ];
-const STRUCTURES: [(&str, kchess_ui::text::Message); 6] = [
-    ("any", text::database::ANY_STRUCTURE),
-    ("isolatedQueenPawn", text::database::ISOLATED_QUEEN_PAWN),
-    ("hangingPawns", text::database::HANGING_PAWNS),
-    ("carlsbad", text::database::CARLSBAD),
-    ("maroczyBind", text::database::MAROCZY_BIND),
-    ("stonewall", text::database::STONEWALL),
+const STRUCTURES: [GameDbStructure; 5] = [
+    GameDbStructure::IsolatedQueenPawn,
+    GameDbStructure::HangingPawns,
+    GameDbStructure::Carlsbad,
+    GameDbStructure::MaroczyBind,
+    GameDbStructure::Stonewall,
 ];
 const THEMES: [GameDbTheme; 11] = [
     GameDbTheme::SpaceAdvantage,
@@ -183,6 +179,17 @@ fn size_choices(_: &App) -> Vec<Choice> {
         .collect()
 }
 
+fn structure_choices(_: &App) -> Vec<Choice> {
+    std::iter::once(Choice::new("any", text::database::ANY_STRUCTURE.text()))
+        .chain(STRUCTURES.into_iter().map(|structure| {
+            Choice::new(
+                structure.as_str(),
+                kchess_ui_data::game_db_list::structure_name(structure).text(),
+            )
+        }))
+        .collect()
+}
+
 fn theme_choices(_: &App) -> Vec<Choice> {
     std::iter::once(Choice::new("any", text::database::ANY_THEME.text()))
         .chain(THEMES.into_iter().map(|theme| {
@@ -213,7 +220,7 @@ impl DatabasePage {
         let speed_select =
             cx.new(|cx| kchess_ui::relabel::select(|_| choices(&SPEEDS), None, window, cx));
         let structure_select =
-            cx.new(|cx| kchess_ui::relabel::select(|_| choices(&STRUCTURES), None, window, cx));
+            cx.new(|cx| kchess_ui::relabel::select(structure_choices, None, window, cx));
         let theme_select = cx.new(|cx| kchess_ui::relabel::select(theme_choices, None, window, cx));
         for (select, value) in [
             (&side_select, "either".to_string()),

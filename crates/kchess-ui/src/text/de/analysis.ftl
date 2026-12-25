@@ -244,7 +244,7 @@ analysis-nothing-to-review-yet = Noch nichts auszuwerten
 analysis-make-some-moves-or-import-a = Mach einige Züge oder importiere eine Partie, um sie auszuwerten.
 analysis-hidden-while-you-practise = Ausgeblendet, während du übst
 analysis-shown-once-you-find-the-move = Angezeigt, sobald du den Zug findest
-analysis-say-a-move-like-knight-f = Sag einen Zug wie „Springer F drei“ oder „zurück“, „weiter“, „bester Zug“
+analysis-say-a-move-like-knight-f = Sag einen Zug wie „Knight F three“ oder „back“, „next“, „best move“
 analysis-played-judged = , { $judgment ->
     [inaccuracy] eine Ungenauigkeit
     [mistake] ein Fehler

@@ -82,11 +82,10 @@ impl ComputerPage {
 
     #[doc(hidden)]
     pub fn opponent_name(&self) -> SharedString {
-        match self.game().opponent() {
-            Opponent::Player(sparring) => sparring.player.into(),
-            Opponent::People(band) => human::name(band).into(),
-            Opponent::Engine => text::computer::STOCKFISH.text(),
-        }
+        self.game()
+            .opponent()
+            .name()
+            .map_or_else(|| text::computer::STOCKFISH.text(), SharedString::from)
     }
 
     #[doc(hidden)]

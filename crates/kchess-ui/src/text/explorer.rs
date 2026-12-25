@@ -39,7 +39,6 @@ messages! {
     fn white_draw_black(counts: impl Argument, counts2: impl Argument, counts3: impl Argument) = "explorer-white-draw-black";
     fn play(san: impl Argument) = "explorer-play";
     fn for_the_current_player(category: impl Argument) = "explorer-for-the-current-player";
-    fn games(f64: impl Argument) = "explorer-games";
     fn dtz(dtz: impl Argument) = "explorer-dtz";
     fn tablebase_for_the_side_to_move(category: impl Argument) = "explorer-tablebase-for-the-side-to-move";
     fn games_of_as(player: impl Argument, color: impl Argument) = "explorer-games-of-as";

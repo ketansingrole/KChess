@@ -20,9 +20,11 @@ game depend on whether the player's own game is on.
   turns to it (`WatchPage::turn_to`).
 - `WatchPage::hidden` stops the clock tick, the watched game, the followed players' games and the
   boards, and lets the engine know.
-- On `ClientEvent::Reconnected`, `WatchPage::reconnected` retries the engine's search, follows the
-  players' games again on the Friends tab, starts the boards, and watches the target or opens the
-  resumable round again.
+- On `ClientEvent::Reconnected`, while the page is shown, `WatchPage::reconnected` retries the
+  engine's search, follows the players' games again on the Friends tab, starts the boards, and
+  watches the target or opens the resumable round again. A hidden page opens nothing.
+- Leaving the Friends tab, by hand (`choose_tab`) or by a broadcast link (`open_broadcast`), stops
+  the followed players' games.
 - `WatchPage::choose_tab` clears the page's error: a failure belongs to the tab it happened on.
 - A change to the player's own game redraws the page, since the lists offer games to watch only
   while none of the player's own is on.

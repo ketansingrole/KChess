@@ -974,6 +974,26 @@ mod tests {
     }
 
     #[test]
+    fn an_unquoted_position_keeps_its_counts_of_checks() {
+        const START: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -";
+        let taken = |line: String| {
+            let words: Vec<String> = line.split(' ').map(str::to_string).collect();
+            play::take_fen(&words).unwrap()
+        };
+        for counts in ["0 1", "3+3 0 1", "0 1 +0+0"] {
+            let fen = format!("{START} {counts}");
+            assert_eq!(
+                taken(format!("threeCheck --fen {fen} white")),
+                (Some(fen), strings(&["threeCheck", "white"]))
+            );
+        }
+        assert_eq!(
+            taken(format!("--fen {START} club 3")),
+            (Some(START.to_string()), strings(&["club", "3"]))
+        );
+    }
+
+    #[test]
     fn analyze_reads_a_variant_by_its_own_rules() {
         let request = analysis_fields(
             "analyze",

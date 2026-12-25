@@ -20,6 +20,8 @@ practice-kasparov-versus-the-world = कास्पारोव बनाम �
 
 practice-say-one-square-such-as-e = कोई एक खाना बोलें, जैसे “E four” या “Echo four”
 practice-try-again = फिर कोशिश करें
+practice-right = सही
+practice-not-right = गलत
 practice-mode = मोड
 practice-board-from-the-side-of = बोर्ड किसकी ओर से
 practice-say-e-four-or-echo-four = “E four” या “Echo four” कहें
@@ -62,7 +64,11 @@ practice-drill-restarted = ड्रिल फिर शुरू हुई
 practice-nothing-to-restart = फिर शुरू करने के लिए कुछ नहीं
 practice-checkmate-within-50-moves = 50 चालों में मात दें।
 practice-hold-the-draw = ड्रॉ बचाएँ।
-practice-moves = { $div_ceil } चालें · { $join }
+practice-moves =
+    { $count ->
+        [one] { $count } चाल · { $join }
+       *[other] { $count } चालें · { $join }
+    }
 practice-say-e-four-hint-or-retry = “E four”, “hint” या “retry” कहें
 practice-to-use-the-drills = ड्रिल इस्तेमाल करने के लिए
 practice-stockfish-is-thinking = Stockfish सोच रहा है…
@@ -73,7 +79,8 @@ practice-restart = फिर शुरू करें
 
 practice-wins-let-go = गँवाई जीत
 practice-draws-let-go = गँवाए ड्रॉ
-practice-only-draws = केवल ड्रॉ
+practice-only-draws = केवल ड्रॉ कराती है
+practice-loses = हार जाती है
 practice-against-you-played-here-which = { $opponent } के खिलाफ़ आपने यहाँ { $number }{ $dots } { $san } चली, जो { $outcome }।
 practice-your-endgames = आपके एंडगेम
 practice-the-endgame-tablebases-find-the-endgames = एंडगेम टेबलबेस आपके गेम में हाथ से निकले एंडगेम खोजते हैं
