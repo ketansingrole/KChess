@@ -1,4 +1,5 @@
 use super::*;
+use kchess_domain::position::LineMove;
 use kchess_ui::direction::LogicalEdges as _;
 use kchess_ui::space;
 use kchess_ui::text;
@@ -57,6 +58,13 @@ impl OpeningsPage {
         .into_any_element()
     }
 
+    fn toggle(&mut self, name: &str, cx: &mut Context<Self>) {
+        if !self.expanded.remove(name) {
+            self.expanded.insert(name.to_string());
+        }
+        cx.notify();
+    }
+
     pub(super) fn render_node(
         &self,
         node: &OpeningNode,
@@ -67,14 +75,7 @@ impl OpeningsPage {
         let name = node.name.clone();
         let toggle = {
             let name = name.clone();
-            cx.listener(
-                move |this: &mut Self, _: &ClickEvent, _: &mut Window, cx: &mut Context<Self>| {
-                    if !this.expanded.remove(&name) {
-                        this.expanded.insert(name.clone());
-                    }
-                    cx.notify();
-                },
-            )
+            cx.listener(move |this, _: &ClickEvent, _, cx| this.toggle(&name, cx))
         };
         let row = h_flex()
             .gap(space::S)
@@ -122,12 +123,7 @@ impl OpeningsPage {
                     }
                     None => {
                         let name = name.clone();
-                        link.on_click(cx.listener(move |this, _, _, cx| {
-                            if !this.expanded.remove(&name) {
-                                this.expanded.insert(name.clone());
-                            }
-                            cx.notify();
-                        }))
+                        link.on_click(cx.listener(move |this, _, _, cx| this.toggle(&name, cx)))
                     }
                 }
             })
@@ -197,40 +193,27 @@ impl OpeningsPage {
         let catalog = self.catalog.clone();
         if !recent.is_empty() {
             let (count, item) = widgets::columns(width, px(220.), px(8.));
-            let mut rows = Vec::new();
-            let items: Vec<AnyElement> = recent
+            let items = recent
                 .iter()
-                .map(|recent| self.recent_item(recent, item, palette, cx))
-                .collect();
-            let mut items = items.into_iter().peekable();
-            while items.peek().is_some() {
-                rows.push(h_flex().gap(space::S).children(items.by_ref().take(count)));
-            }
+                .map(|recent| self.recent_item(recent, item, palette, cx));
+            let rows = widgets::rows(items, count, space::S);
             body = body.child(
                 v_flex()
-                    .child(section_title(text::openings::RECENT.as_str(), palette))
+                    .child(widgets::heading(text::openings::RECENT, palette).mb(space::S))
                     .child(v_flex().gap(space::S).children(rows)),
             );
         }
         let (count, card_width) = widgets::columns(width, CARD_MIN, CARD_GAP);
-        let cards: Vec<AnyElement> = catalog
+        let cards = catalog
             .popular
             .iter()
-            .map(|item| self.render_card(item, card_width, cx))
-            .collect();
-        let mut rows = Vec::new();
-        let mut cards = cards.into_iter().peekable();
-        while cards.peek().is_some() {
-            rows.push(
-                h_flex()
-                    .items_stretch()
-                    .gap(CARD_GAP)
-                    .children(cards.by_ref().take(count)),
-            );
-        }
+            .map(|item| self.render_card(item, card_width, cx));
+        let rows = widgets::rows(cards, count, CARD_GAP)
+            .into_iter()
+            .map(|row| row.items_stretch());
         body = body.child(
             v_flex()
-                .child(section_title(text::openings::POPULAR.as_str(), palette))
+                .child(widgets::heading(text::openings::POPULAR, palette).mb(space::S))
                 .child(v_flex().gap(CARD_GAP).children(rows)),
         );
         body = body.child(self.render_all_openings(&catalog, palette, cx));
@@ -360,10 +343,7 @@ impl OpeningsPage {
             .map(|node| self.render_node(node, cx, palette))
             .collect();
         v_flex()
-            .child(section_title(
-                text::openings::ALL_OPENINGS.as_str(),
-                palette,
-            ))
+            .child(widgets::heading(text::openings::ALL_OPENINGS, palette).mb(space::S))
             .child(
                 div().mb(space::M).child(widgets::header_pills(
                     "openings-group",
@@ -467,7 +447,7 @@ impl OpeningsPage {
     fn render_moves(
         &self,
         line: &[String],
-        steps: &[(String, String, String)],
+        steps: &[LineMove],
         palette: &Palette,
         cx: &Context<Self>,
     ) -> Div {
@@ -477,7 +457,7 @@ impl OpeningsPage {
             .gap_x(space::S)
             .gap_y(space::XXS)
             .text_size(font::LARGE)
-            .children(steps.iter().enumerate().map(|(index, (_, san, _))| {
+            .children(steps.iter().enumerate().map(|(index, step)| {
                 let upto = line[..=index].to_vec();
                 let current = index + 1 == steps.len();
                 h_flex()
@@ -495,7 +475,7 @@ impl OpeningsPage {
                             .test_support()
                             .role(Role::Button)
                             .keyboard_focus(palette.primary)
-                            .aria_label(san.clone())
+                            .aria_label(step.san.clone())
                             .px(space::XS)
                             .rounded(radii::SMALL)
                             .cursor_pointer()
@@ -504,7 +484,7 @@ impl OpeningsPage {
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.show_line(Some(upto.clone()), window, cx)
                             }))
-                            .child(crate::notation::shown(san, &figurine)),
+                            .child(crate::notation::shown(&step.san, &figurine)),
                     )
             }))
     }
@@ -672,12 +652,4 @@ fn detail_actions(
                     kchess_ui_nav::link::follow(Link::OpeningPuzzles(name.clone()), window, cx)
                 })
         }))
-}
-
-fn section_title(title: &'static str, palette: &Palette) -> Div {
-    div()
-        .mb(space::S)
-        .text_title()
-        .text_color(palette.highlighted)
-        .child(title)
 }
