@@ -24,7 +24,7 @@ platform's renderer on macOS, Linux and Windows, GPU or not (on Linux without on
 `mesa-vulkan-drivers` for a software Vulkan):
 
 ```bash
-KCHESS_SCREENSHOTS=/tmp/kchess-shots cargo test -p kchess-gpui --bin KChess e2e::screens::lessons -- --ignored
+KCHESS_SCREENSHOTS=/tmp/kchess-shots cargo test -p kchess-gpui --bin KChess e2e::screens::training::lessons -- --ignored
 ```
 
 `apps/gpui/src/e2e/screens.rs` lists the others: every page at three sizes, every tab in both
