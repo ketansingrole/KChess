@@ -143,10 +143,6 @@ fn legal(pos: &Chess, uci: &str) -> Option<Move> {
     rules::legal_move(&VariantPosition::Chess(pos.clone()), parsed)
 }
 
-fn uci_of(m: &Move) -> String {
-    rules::make_uci(m)
-}
-
 fn bare_king_against_major(pos: &Chess, color: Color) -> bool {
     let board = pos.board();
     let theirs = board.by_color(color);
@@ -473,7 +469,7 @@ fn sorted_moves(pos: &Chess) -> Vec<(String, Move)> {
     let mut moves: Vec<(String, Move)> = pos
         .legal_moves()
         .into_iter()
-        .map(|m| (uci_of(&m), m))
+        .map(|m| (rules::make_uci(&m), m))
         .collect();
     moves.sort_by(|a, b| a.0.cmp(&b.0));
     moves
@@ -593,7 +589,7 @@ pub fn try_move<S: AsRef<str>>(
     let Some(m) = legal(&r.pos, uci) else {
         return Ok(rejected);
     };
-    let played = uci_of(&m);
+    let played = rules::make_uci(&m);
     let mut next = r.pos.clone();
     next.play_unchecked(m);
     let accepted = match task {
@@ -602,7 +598,7 @@ pub fn try_move<S: AsRef<str>>(
             let expected = line
                 .get(moves.len())
                 .and_then(|e| legal(&r.pos, e))
-                .map(|e| uci_of(&e));
+                .map(|e| rules::make_uci(&e));
             let last = moves.len() + 1 >= line.len();
             expected.as_deref() == Some(played.as_str()) || (last && next.is_checkmate())
         }
@@ -1067,24 +1063,20 @@ mod tests {
         }
     }
 
-    fn found(step: &Step) -> Vec<String> {
-        step_problems(step)
-    }
-
     #[test]
     fn a_line_has_an_odd_number_of_legal_moves() {
         let fen = "6k1/8/6K1/8/8/8/8/R7 w - - 0 1";
         let line = |moves: &[&str]| step(fen, Task::Line { moves: m(moves) });
-        assert!(found(&line(&["a1a8"])).is_empty());
+        assert!(step_problems(&line(&["a1a8"])).is_empty());
         let ends = |s: &Step| {
-            found(s)
+            step_problems(s)
                 .iter()
                 .any(|p| p.contains("must end with your move"))
         };
         assert!(!ends(&line(&["a1a8"])));
         assert!(ends(&line(&["a1a7", "g8f8"])));
         assert!(ends(&line(&[])));
-        let illegal = found(&line(&["a1a9"]));
+        let illegal = step_problems(&line(&["a1a9"]));
         assert_eq!(illegal, ["a1a9 is not a legal move in this line"]);
         let castle_as_king_move = step(
             "4k3/8/8/8/8/8/8/4K2R w K - 0 1",
@@ -1092,25 +1084,25 @@ mod tests {
                 moves: m(&["e1g1"]),
             },
         );
-        assert_eq!(found(&castle_as_king_move).len(), 1);
+        assert_eq!(step_problems(&castle_as_king_move).len(), 1);
     }
 
     #[test]
     fn a_mate_task_must_be_solvable_in_exactly_its_moves() {
         let fen = "6k1/8/6K1/8/8/8/8/R7 w - - 0 1";
         let mate = |within| step(fen, Task::Mate { within });
-        assert!(found(&mate(1)).is_empty());
-        assert_eq!(found(&mate(2)), ["mates sooner than in 2"]);
-        assert_eq!(found(&mate(3)), ["mates sooner than in 3"]);
+        assert!(step_problems(&mate(1)).is_empty());
+        assert_eq!(step_problems(&mate(2)), ["mates sooner than in 2"]);
+        assert_eq!(step_problems(&mate(3)), ["mates sooner than in 3"]);
         assert_eq!(
-            found(&mate(4)),
+            step_problems(&mate(4)),
             ["mate tasks are solved within 1 to 3 moves"]
         );
         assert_eq!(
-            found(&mate(0)),
+            step_problems(&mate(0)),
             ["mate tasks are solved within 1 to 3 moves"]
         );
         let none = step("4k3/8/8/8/8/8/8/K6R w - - 0 1", Task::Mate { within: 1 });
-        assert_eq!(found(&none), ["no forced mate in 1"]);
+        assert_eq!(step_problems(&none), ["no forced mate in 1"]);
     }
 }

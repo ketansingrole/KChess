@@ -25,8 +25,6 @@ puzzles-counted-in-your-lichess-puzzle-rating = आपकी Lichess पहे�
 puzzles-tried-again-not-counted = दोबारा आज़माई: नहीं गिनी
 puzzles-recorded-by-lichess-only-the-result = Lichess द्वारा दर्ज: केवल परिणाम पता है
 puzzles-lichess-puzzle-unrated = Lichess पहेली, अनरेटेड
-puzzles-moves = { $found }/{ $total } चालें{ $new }
-puzzles-wrong = {" "}· { $wrong } गलत
 puzzles-yesterday = कल { $time }
 puzzles-today = आज
 puzzles-solved-moves = { $hinted } हल · { $moves_found }/{ $moves_tried } चालें
@@ -109,7 +107,6 @@ puzzles-makes-this-puzzle-unrated = इससे यह पहेली अन�
 ## Race
 
 puzzles-loading = लोड हो रहा है…
-puzzles-puzzles = { $puzzles } पहेलियाँ{ $running }
 puzzles-nobody-raced = किसी ने रेस नहीं की
 
 ## Rush

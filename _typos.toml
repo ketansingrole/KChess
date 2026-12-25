@@ -34,11 +34,10 @@ extend-exclude = [
 ]
 
 [default.extend-words]
-# Product, library and API names: Canva, flate2, the scap crate, NSIS's CPY, `libgcc_s_seh`,
+# Product, library and API names: Canva, flate2, NSIS's CPY, `libgcc_s_seh`,
 # PNG, image's `from_numer_denom_ms`.
 Canva = "Canva"
 flate = "flate"
-scap = "scap"
 Cpy = "Cpy"
 seh = "seh"
 PN = "PN"
@@ -59,8 +58,6 @@ ths = "ths"
 alikes = "alikes"
 repositorys = "repositorys"
 librarys = "librarys"
-# Test data: a partial speech result, a near-miss secret, misspelled commands the CLI must catch.
+# Test data: a partial speech result, a near-miss secret.
 fo = "fo"
 abd = "abd"
-positon = "positon"
-anaylze = "anaylze"

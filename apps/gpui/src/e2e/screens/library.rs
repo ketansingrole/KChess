@@ -3,13 +3,8 @@ use super::*;
 #[test]
 #[ignore = "writes screenshots to KCHESS_SCREENSHOTS"]
 pub(super) fn home() {
-    let out =
-        kchess_host::env::var_os("KCHESS_SCREENSHOTS").expect("KCHESS_SCREENSHOTS names a folder");
-    let out = Path::new(&out).join("home");
-    std::fs::create_dir_all(&out).expect("the screenshot folder");
+    let out = folder("home");
     let only = kchess_host::env::var("KCHESS_HOME_STATES").unwrap_or_default();
-    let rail = kchess_host::env::var_os("KCHESS_HOME_RAIL").is_some();
-    let turn = kchess_host::env::var_os("KCHESS_HOME_TURN").is_some();
     for state in ["new", "finished", "played", "practice", "lichess"] {
         if !only.is_empty() && !only.split(',').any(|wanted| wanted == state) {
             continue;
@@ -30,43 +25,16 @@ pub(super) fn home() {
                 if state == "lichess" {
                     connect_showcase(&mut cx, window, profile.path(), "Rattiestword5");
                 }
-                cx.update_window(window, |_, window, cx| {
-                    crate::shell::open(Page::Dashboard, window, cx);
-                    if turn {
-                        crate::online::handle(cx).update(cx, |online, cx| {
-                            online.ongoing = vec![
-                                serde_json::from_value(serde_json::json!({
-                                    "gameId": "corr1",
-                                    "account": "",
-                                    "opponent": { "name": "" },
-                                    "color": "white",
-                                    "fen": "",
-                                    "variant": "standard",
-                                    "speed": "correspondence",
-                                    "rated": false,
-                                    "isMyTurn": true,
-                                }))
-                                .expect("a game in progress"),
-                            ];
-                            cx.notify();
-                        });
-                    }
-                    if rail {
-                        crate::shell::toggle_sidebar(window, cx);
-                    }
-                })
-                .expect("the window");
+                open(&mut cx, window, Page::Dashboard);
                 for _ in 0..6 {
                     settle(&mut cx, window);
                 }
-                let suffix = if rail { "-rail" } else { "" };
-                cx.capture_screenshot(window)
-                    .expect("a screenshot")
-                    .save(out.join(format!("{state}-{name}-{width}{suffix}.png")))
-                    .expect("the screenshot saves");
-                let quit = cx.update(crate::quit::quit);
-                cx.foreground_executor().block_test(quit);
-                crate::profile::TEST_DATA_DIR.set(None);
+                shoot(
+                    &mut cx,
+                    window,
+                    out.join(format!("{state}-{name}-{width}.png")),
+                );
+                finish(&mut cx);
             }
         }
     }
@@ -75,11 +43,7 @@ pub(super) fn home() {
 #[test]
 #[ignore = "writes screenshots to KCHESS_SCREENSHOTS"]
 pub(super) fn players_search() {
-    use gpui_kit::test::TestWindowExt as _;
-    let out =
-        kchess_host::env::var_os("KCHESS_SCREENSHOTS").expect("KCHESS_SCREENSHOTS names a folder");
-    let out = Path::new(&out).join("players-search");
-    std::fs::create_dir_all(&out).expect("the screenshot folder");
+    let out = folder("players-search");
     for state in ["first", "recent", "typing", "invalid", "player"] {
         for (appearance, name) in [(Appearance::Dark, "dark"), (Appearance::Light, "light")] {
             for (width, height) in [(1320., 900.), (760., 900.)] {
@@ -97,10 +61,7 @@ pub(super) fn players_search() {
                         );
                     }
                 });
-                cx.update_window(window, |_, window, cx| {
-                    crate::shell::open(Page::Players, window, cx)
-                })
-                .expect("the window");
+                open(&mut cx, window, Page::Players);
                 settle(&mut cx, window);
                 let typed = match state {
                     "typing" => Some("mag"),
@@ -154,13 +115,12 @@ pub(super) fn players_search() {
                     std::thread::sleep(Duration::from_millis(60));
                     settle(&mut cx, window);
                 }
-                cx.capture_screenshot(window)
-                    .expect("a screenshot")
-                    .save(out.join(format!("{state}-{name}-{width}.png")))
-                    .expect("the screenshot saves");
-                let quit = cx.update(crate::quit::quit);
-                cx.foreground_executor().block_test(quit);
-                crate::profile::TEST_DATA_DIR.set(None);
+                shoot(
+                    &mut cx,
+                    window,
+                    out.join(format!("{state}-{name}-{width}.png")),
+                );
+                finish(&mut cx);
             }
         }
     }
@@ -169,10 +129,7 @@ pub(super) fn players_search() {
 #[test]
 #[ignore = "writes screenshots to KCHESS_SCREENSHOTS"]
 pub(super) fn lichess_history_search() {
-    let out =
-        kchess_host::env::var_os("KCHESS_SCREENSHOTS").expect("KCHESS_SCREENSHOTS names a folder");
-    let out = Path::new(&out).join("lichess-history");
-    std::fs::create_dir_all(&out).expect("the screenshot folder");
+    let out = folder("lichess-history");
     for (state, search) in [("all", ""), ("searched", "najdorf"), ("none", "nobody")] {
         for (appearance, name) in [(Appearance::Dark, "dark"), (Appearance::Light, "light")] {
             for (width, height) in [(1320., 900.), (760., 900.)] {
@@ -194,13 +151,12 @@ pub(super) fn lichess_history_search() {
                     std::thread::sleep(Duration::from_millis(60));
                     settle(&mut cx, window);
                 }
-                cx.capture_screenshot(window)
-                    .expect("a screenshot")
-                    .save(out.join(format!("{state}-{name}-{width}.png")))
-                    .expect("the screenshot saves");
-                let quit = cx.update(crate::quit::quit);
-                cx.foreground_executor().block_test(quit);
-                crate::profile::TEST_DATA_DIR.set(None);
+                shoot(
+                    &mut cx,
+                    window,
+                    out.join(format!("{state}-{name}-{width}.png")),
+                );
+                finish(&mut cx);
             }
         }
     }
@@ -224,23 +180,7 @@ pub(super) fn home_sizes() -> Vec<(f32, f32)> {
 
 pub(super) fn seed_due(cx: &mut HeadlessAppContext) {
     use kchess_contracts::check::{RepertoireKey, RepertoireLine};
-    let save = cx.update(|cx| {
-        cx.global::<crate::studies::StudyHandle>()
-            .0
-            .read(cx)
-            .command(kchess_contracts::types::StudyCommandFields::Save {
-                name: "Open games".into(),
-                pgn: "1. e4 e5 2. Nf3 Nc6 (2... d6) 3. Bb5 *".into(),
-                id: None,
-                chapter_id: None,
-            })
-    });
-    let study = cx
-        .foreground_executor()
-        .block_test(save)
-        .expect("the study is saved")
-        .id
-        .expect("its id");
+    let study = save_study(cx, "Open games", "1. e4 e5 2. Nf3 Nc6 (2... d6) 3. Bb5 *");
     for line in ["e2e4 e7e5 g1f3 b8c6 f1b5", "e2e4 e7e5 g1f3 d7d6"] {
         let answered = cx.update(|cx| {
             cx.global::<crate::core::AppCore>()

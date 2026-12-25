@@ -28,8 +28,7 @@ impl RowHeights {
     }
 }
 
-#[doc(hidden)]
-pub fn estimated_row(card_width: Pixels) -> Pixels {
+pub(super) fn estimated_row(card_width: Pixels) -> Pixels {
     card_width + px(150.)
 }
 

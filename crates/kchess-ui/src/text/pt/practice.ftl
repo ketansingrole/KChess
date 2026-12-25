@@ -99,7 +99,6 @@ practice-you-guess = Você adivinha
 practice-open-file = Abrir arquivo…
 practice-played = Jogado { $played }
 practice-your-is-better = Seu { $san } é melhor: { $verdict } · { $points }
-practice-your = { $format }Seu { $san }: { $grade } · { $points }
 practice-not-the-move-played = Não foi o lance jogado
 practice-say-e-four-or-knight-f = Diga “E four” ou “Knight F three”
 practice-no-moves-yet = Nenhum lance ainda
@@ -138,8 +137,6 @@ practice-shortest-paths = caminhos mínimos
 practice-so-far = { $jumps } até agora
 practice-skip = Pular
 practice-shortest-paths-reached = { $optimal } caminhos mínimos · { $reached } alcançados
-practice-best-so-far-2 = Melhor até agora: { $optimal }
-practice-best-2 = Melhor ({ $level }, { $length }): { $best }
 
 practice-well-done = Muito bem
 practice-every-square-reached = Todas as casas alcançadas
@@ -286,7 +283,6 @@ practice-too-few-of-games-as = { $whose ->
        *[other] Poucas partidas de { $whose } com as { $side }
     }
 practice-could-not-make-the-repertoire = Não foi possível criar o repertório
-practice-as-2 = { $name } de { $side }
 practice-your-games-as = Suas partidas de { $side }
 practice-saved-to-studies = Salvo em Estudos
 practice-could-not-save-the-study = Não foi possível salvar o estudo
@@ -296,7 +292,6 @@ practice-mistakes-forgotten = Erros esquecidos
 practice-undo = Desfazer
 practice-restoring-repertoire-misses = restaurando erros de repertório
 
-practice-expected-nothing-line-ended = Nada esperado (a linha acabou)
 practice-expected = Esperado { $join }
 practice-or = {" "}ou{" "}
 practice-lines-from = Linhas de

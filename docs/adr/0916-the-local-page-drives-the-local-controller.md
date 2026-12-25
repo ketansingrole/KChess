@@ -1,4 +1,4 @@
-# 0916. The local page drives the local controller; the old path stays one switch away
+# 0916. The local page drives the local controller
 
 Status: Accepted. 2026-12-13.
 
@@ -7,21 +7,22 @@ ADR 0913 added `LocalController`, and ADR 0915 gave it a simulator, but
 no window used it. The plan's vertical slice asks for one real page driven by a controller,
 with the old adapter still selectable between sessions while the new path proves itself.
 
+The controller path shipped as the default in 2026.12.0 and 2026.12.1 (both 2026-12-16) and in
+2026.12.2 (2026-12-19), and `LocalController` has needed no fix since. The legacy path and its
+switch were removed on 2026-12-25.
+
 ## Decision
-- The Over the board page plays through `driver::Driver`. By default it drives a
-  `LocalController`: each move carries the revision the page last drew, and the page performs
-  the effects the controller issues (sounds, session save, history reset and save) in order.
-- Setting `KCHESS_LOCAL_LEGACY` when KChess starts selects the legacy path for that session:
-  the page plays on `LocalGame` directly and saves after every action, as before.
-- A resumed or replaced game keeps the path chosen and, on the controller path, gets a new
-  session id.
-- A test plays the same game through both paths and requires the same position, clock, result,
-  saves and move sounds.
+- The Over the board page drives a `LocalController`: each move carries the revision the page
+  last drew, and the page performs the effects the controller issues (sounds, session save,
+  history reset and save) in order.
+- A resumed game gets a controller with a new session id (`driver::controlled`).
+- Until 2026-12-25, setting `KCHESS_LOCAL_LEGACY` when KChess started selected the legacy path,
+  which played on `LocalGame` directly and saved after every action.
 
 ## Consequences
-On the controller path a move from a board that has since changed is refused and logged, and
-an action that changes nothing saves nothing. The legacy path and the switch are removed once
-the controller path has shipped through a release without a regression.
+A move from a board that has since changed is refused and logged, and an action that changes
+nothing saves nothing. Setting `KCHESS_LOCAL_LEGACY` does nothing; going back means an earlier
+release.
 
 ## Where
 - `crates/kchess-page-local/src/driver.rs`

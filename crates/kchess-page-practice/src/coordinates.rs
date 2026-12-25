@@ -478,12 +478,8 @@ impl Coordinates {
                 ColorChoice::Random => self.orientation,
             }
         };
-        let position = kchess_domain::rules::setup_start(
-            kchess_domain::variant::Variant::Standard,
-            STANDARD_FEN,
-        )
-        .unwrap_or_default();
-        let mut state = BoardState::of(&position, orientation, None, None);
+        let mut state = BoardState::start();
+        state.orientation = orientation;
         state.fen = fen.to_string();
         let show = crate::prefs::get(cx).coordinates_show.unwrap_or(false);
         let on_squares = crate::prefs::get(cx)

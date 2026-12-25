@@ -164,6 +164,10 @@ fn numbers(value: Option<&Value>) -> Vec<f64> {
         .unwrap_or_default()
 }
 
+fn nags(value: Option<&Value>) -> Vec<u32> {
+    numbers(value).into_iter().map(|nag| nag as u32).collect()
+}
+
 fn texts(value: Option<&Value>) -> Vec<String> {
     value
         .and_then(Value::as_array)
@@ -216,11 +220,13 @@ fn analysis_tree(method: &str, args: &[Value]) -> Option<Out> {
     let arg = |i: usize| arg(args, i);
     let score = |i: usize| arg(i).and_then(score_of_line);
     let result = match method {
-        "moveGlyph" => Ok(json!(tree::move_glyph(&numbers(arg(0))))),
-        "setMoveGlyph" => Ok(json!(tree::set_move_glyph(
-            &numbers(arg(0)),
-            number(arg(1))
-        ))),
+        "moveGlyph" => Ok(json!(tree::move_glyph(&nags(arg(0))).map(|glyph| {
+            json!({ "nag": f64::from(glyph.nag), "glyph": glyph.glyph, "label": glyph.label })
+        }))),
+        "setMoveGlyph" => Ok(json!(
+            tree::set_move_glyph(&nags(arg(0)), number(arg(1)).map(|nag| nag as u32))
+                .map(|nags| nags.into_iter().map(f64::from).collect::<Vec<_>>())
+        )),
         "pathOf" => Ok(json!(tree::path_of(&texts(arg(0))))),
         "movesOf" => Ok(json!(tree::moves_of(text(arg(0))))),
         "moveNumber" => Ok(json!(tree::move_number(

@@ -15,8 +15,8 @@ use kchess_ui::theme::font::TextRole as _;
 use kchess_ui::theme::icon_size;
 use shakmaty::{Color, Square};
 
-use super::AnalysisPage;
-use super::review::{classification_look, eval_chart};
+use super::review::classification_look;
+use super::{AnalysisPage, now_square};
 use crate::core::AppCore;
 use crate::game::tree::path_of;
 use crate::theme::{Palette, judgment_color, radii};
@@ -45,7 +45,7 @@ pub(crate) struct Practice {
     tried_san: String,
     hinted: bool,
     helped: bool,
-    found_unhelped: Vec<bool>,
+    found: usize,
     orientation_before: Color,
 }
 
@@ -99,7 +99,7 @@ impl AnalysisPage {
             tried_san: String::new(),
             hinted: false,
             helped: false,
-            found_unhelped: Vec::new(),
+            found: 0,
             orientation_before: orientation,
         });
         self.begin_position(cx);
@@ -135,12 +135,7 @@ impl AnalysisPage {
         let (ply, item) = self.practice.as_ref()?.current()?;
         let uci = self.mainline().get(*ply)?.clone();
         let fen = item.fen.as_str();
-        let mut fields = fen.split(' ');
-        let color = if fields.nth(1) == Some("b") {
-            Color::Black
-        } else {
-            Color::White
-        };
+        let color = kchess_domain::rules::fen_turn(fen);
         let number = fen.split(' ').nth(5).unwrap_or("1");
         let label = format!(
             "{number}{} {}",
@@ -172,15 +167,14 @@ impl AnalysisPage {
                 hint: None,
             });
         }
-        let square = |uci: &str, range: std::ops::Range<usize>| uci.get(range)?.parse().ok();
         let played = self
             .played()
-            .and_then(|(uci, ..)| Some((square(&uci, 0..2)?, square(&uci, 2..4)?)));
+            .and_then(|(uci, ..)| Some((now_square(&uci, 0..2)?, now_square(&uci, 2..4)?)));
         let hint = practice
             .hinted
             .then(|| practice.answer())
             .flatten()
-            .and_then(|answer| square(&answer, 0..2));
+            .and_then(|answer| now_square(&answer, 0..2));
         Some(PracticeShapes { played, hint })
     }
 
@@ -221,11 +215,7 @@ impl AnalysisPage {
         let (_, item) = practice.current()?.clone();
         if Some(uci.to_string()) == practice.answer() {
             let clean = !practice.helped;
-            let index = practice.index;
-            if practice.found_unhelped.len() <= index {
-                practice.found_unhelped.resize(index + 1, false);
-            }
-            practice.found_unhelped[index] = clean;
+            practice.found += usize::from(clean);
             practice.status = Status::Solved;
             self.answer_mistake(&item, clean, cx);
             return Some(self.play_move(uci, cx));
@@ -284,11 +274,6 @@ impl AnalysisPage {
         else {
             return;
         };
-        let index = practice.index;
-        if practice.found_unhelped.len() <= index {
-            practice.found_unhelped.resize(index + 1, false);
-        }
-        practice.found_unhelped[index] = false;
         practice.status = Status::Revealed;
         self.answer_mistake(&item, false, cx);
         self.show_position(cx);
@@ -356,12 +341,7 @@ impl AnalysisPage {
         } else {
             self.practice_ongoing(practice, player, &answer_san, palette, cx)
         };
-        let chart = self.review_chart(cx).map(|(points, judgments)| {
-            let current = self
-                .review(cx)
-                .and_then(|review| self.review_ply(self.reviewed_plies(&review)));
-            eval_chart(points, judgments, current, cx.entity().downgrade(), palette)
-        });
+        let chart = self.render_eval_chart(self.review(cx).as_deref(), cx, palette);
         v_flex()
             .gap(space::S)
             .child(head)
@@ -528,14 +508,9 @@ fn practice_done(
     palette: &Palette,
     cx: &Context<AnalysisPage>,
 ) -> Vec<AnyElement> {
-    let found = practice
-        .found_unhelped
-        .iter()
-        .filter(|found| **found)
-        .count();
     vec![
         status_line(
-            text::analysis::you_found_of(found, count).into_any_element(),
+            text::analysis::you_found_of(practice.found, count).into_any_element(),
             palette.text,
         )
         .into_any_element(),

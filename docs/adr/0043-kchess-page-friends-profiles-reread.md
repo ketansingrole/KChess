@@ -6,7 +6,7 @@ Status: Accepted. Recorded from code comments, 2026-12-09.
 A followed player's profile tells whether they have games the last sync did not download: a play time that grew shows as new games. Saved profiles answer at once; the rest are asked of Lichess in one request per thousand players (`PROFILES_CHUNK`).
 
 ## Decision
-`load_profiles` takes saved profiles first and asks Lichess only for those older than `PROFILE_FRESH_MS` (an hour), except every `PROFILES_EVERY` (300 s), when it asks for everyone. `cause` records why each read started, for the tests.
+`load_profiles` takes saved profiles first and asks Lichess only for those older than `PROFILE_FRESH_MS` (an hour), except every `PROFILES_EVERY` (300 s), when it asks for everyone.
 
 A grown play time means new games: `LichessUser::has_games_since` compares Lichess's `played_seconds`, which grows with every finished game, with the play time the last sync saw.
 

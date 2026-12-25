@@ -168,7 +168,7 @@ impl PlayersPage {
             return;
         }
         let name = self.username().unwrap_or_default();
-        let account = Self::active_account(cx).unwrap_or_default();
+        let account = kchess_ui_app::accounts::active(cx).unwrap_or_default();
         kchess_ui_board::widgets::confirm_danger(
             window,
             cx,
@@ -213,7 +213,7 @@ impl PlayersPage {
         let Some(username) = self.username() else {
             return;
         };
-        let now = Self::active_account(cx);
+        let now = kchess_ui_app::accounts::active(cx);
         let same = match (&now, &self.extras_account) {
             (Some(now), Some(before)) => now.eq_ignore_ascii_case(before),
             (None, None) => true,
@@ -230,7 +230,7 @@ impl PlayersPage {
         self.relation = None;
         self.extras_failed
             .retain(|failed| *failed != text::players::YOUR_RECORD);
-        self.extras_account = Self::active_account(cx);
+        self.extras_account = kchess_ui_app::accounts::active(cx);
         self.notes = None;
         self.notes_loading.stop();
         let Some(me) = self

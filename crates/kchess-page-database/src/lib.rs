@@ -53,7 +53,7 @@ use crate::live_game::Refused;
 use crate::loading::Loading;
 use crate::theme::{Palette, radii};
 use crate::widgets::Choice;
-use search::{choices, sort_key, sort_of};
+use search::choices;
 
 const PAGE_SIZES: [usize; 4] = [20, 50, 100, 200];
 const SIDES: [(&str, kchess_ui::text::Message); 3] = [
@@ -89,26 +89,6 @@ const SPEEDS: [(&str, kchess_ui::text::Message); 7] = [
     ("rapid", text::SPEED_RAPID),
     ("classical", text::SPEED_CLASSICAL),
     ("correspondence", text::SPEED_CORRESPONDENCE),
-];
-const STRUCTURES: [GameDbStructure; 5] = [
-    GameDbStructure::IsolatedQueenPawn,
-    GameDbStructure::HangingPawns,
-    GameDbStructure::Carlsbad,
-    GameDbStructure::MaroczyBind,
-    GameDbStructure::Stonewall,
-];
-const THEMES: [GameDbTheme; 11] = [
-    GameDbTheme::SpaceAdvantage,
-    GameDbTheme::StrongSquare,
-    GameDbTheme::PassedPawn,
-    GameDbTheme::BishopPair,
-    GameDbTheme::OpenFile,
-    GameDbTheme::RookOnSeventh,
-    GameDbTheme::KingAttack,
-    GameDbTheme::ExchangeDown,
-    GameDbTheme::OppositeCastling,
-    GameDbTheme::OppositeBishops,
-    GameDbTheme::QueenlessMiddlegame,
 ];
 const MOST_MOVES: u32 = 600;
 const MASTERS_LABEL: kchess_ui::text::Message = text::database::BROADCAST_GAMES_770_MB;
@@ -181,7 +161,7 @@ fn size_choices(_: &App) -> Vec<Choice> {
 
 fn structure_choices(_: &App) -> Vec<Choice> {
     std::iter::once(Choice::new("any", text::database::ANY_STRUCTURE.text()))
-        .chain(STRUCTURES.into_iter().map(|structure| {
+        .chain(GameDbStructure::ALL.iter().copied().map(|structure| {
             Choice::new(
                 structure.as_str(),
                 kchess_ui_data::game_db_list::structure_name(structure).text(),
@@ -192,7 +172,7 @@ fn structure_choices(_: &App) -> Vec<Choice> {
 
 fn theme_choices(_: &App) -> Vec<Choice> {
     std::iter::once(Choice::new("any", text::database::ANY_THEME.text()))
-        .chain(THEMES.into_iter().map(|theme| {
+        .chain(GameDbTheme::ALL.iter().copied().map(|theme| {
             Choice::new(
                 theme.as_str(),
                 kchess_ui_data::game_db_list::theme_name(theme).text(),
@@ -204,7 +184,8 @@ fn theme_choices(_: &App) -> Vec<Choice> {
 impl DatabasePage {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let kept = stored(cx);
-        let sort = sort_of(kept.sort.as_deref().unwrap_or("newest"));
+        let sort = kept.sort.as_deref().unwrap_or_default();
+        let sort = GameDbSort::from_key(sort).unwrap_or(GameDbSort::Newest);
         let page_size = kept
             .page_size
             .filter(|size| PAGE_SIZES.contains(size))
@@ -228,7 +209,7 @@ impl DatabasePage {
             (&speed_select, "any".to_string()),
             (&structure_select, "any".to_string()),
             (&theme_select, "any".to_string()),
-            (&sort_select, sort_key(sort).to_string()),
+            (&sort_select, sort.as_str().to_string()),
             (&size_select, page_size.to_string()),
         ] {
             select.update(cx, |state, cx| {
@@ -519,28 +500,6 @@ impl PageView for DatabasePage {
             }
         }
     }
-}
-
-pub(crate) fn open_game(database: String, row: &GameDbRow, window: &mut Window, cx: &mut App) {
-    open_game_by_id(
-        database,
-        row.id,
-        row.white.clone(),
-        row.black.clone(),
-        window,
-        cx,
-    );
-}
-
-fn open_game_by_id(
-    database: String,
-    game: u64,
-    white: String,
-    black: String,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    kchess_ui_board::analysis::open_database_game(database, game, white, black, window, cx);
 }
 
 #[cfg(feature = "test-support")]

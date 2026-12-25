@@ -1,6 +1,5 @@
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{Sizable as _, v_flex};
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use kchess_contracts::calls;
 use kchess_ui::direction::h_flex;
@@ -377,7 +376,7 @@ fn installed(handle: &Entity<PuzzleDb>, line: String, palette: &Palette) -> AnyE
         .into_any_element()
 }
 
-pub fn card(compact: bool, cx: &App, palette: &Palette) -> impl IntoElement + use<> {
+pub fn card(cx: &App, palette: &Palette) -> impl IntoElement + use<> {
     let handle = cx.global::<PuzzleDbHandle>().0.clone();
     let this = handle.read(cx);
     let act = |run| act(&handle, run);
@@ -420,23 +419,21 @@ pub fn card(compact: bool, cx: &App, palette: &Palette) -> impl IntoElement + us
         .w_full()
         .max_w(px(440.))
         .gap(space::XS)
-        .when(!compact, |card| {
-            card.p(space::L)
-                .border_1()
-                .border_color(palette.border)
-                .rounded(radii::BOX)
-                .bg(palette.bg)
-                .child(
-                    div()
-                        .text_label()
-                        .text_color(palette.highlighted)
-                        .child(text::data::PUZZLE_DATABASE),
-                )
-                .child(hint(
-                    text::data::FOR_OFFLINE_PUZZLES_STORM_STREAK_AND.into(),
-                ))
-        })
-        .child(div().when(!compact, |body| body.mt(space::S)).child(body))
+        .p(space::L)
+        .border_1()
+        .border_color(palette.border)
+        .rounded(radii::BOX)
+        .bg(palette.bg)
+        .child(
+            div()
+                .text_label()
+                .text_color(palette.highlighted)
+                .child(text::data::PUZZLE_DATABASE),
+        )
+        .child(hint(
+            text::data::FOR_OFFLINE_PUZZLES_STORM_STREAK_AND.into(),
+        ))
+        .child(div().mt(space::S).child(body))
         .children(this.shown_error(cx).map(|error| {
             div()
                 .text_size(font::SMALL)

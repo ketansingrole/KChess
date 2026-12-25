@@ -25,8 +25,6 @@ puzzles-counted-in-your-lichess-puzzle-rating = Cuenta en tu puntuación de prob
 puzzles-tried-again-not-counted = Reintento: no cuenta
 puzzles-recorded-by-lichess-only-the-result = Registrado por Lichess: solo se sabe el resultado
 puzzles-lichess-puzzle-unrated = Problema de Lichess, sin puntuar
-puzzles-moves = { $found }/{ $total } jugadas{ $new }
-puzzles-wrong = {" "}· { $wrong } fallos
 puzzles-yesterday = Ayer { $time }
 puzzles-today = Hoy
 puzzles-solved-moves = { $hinted } resueltos · { $moves_found }/{ $moves_tried } jugadas
@@ -109,7 +107,6 @@ puzzles-makes-this-puzzle-unrated = El problema dejará de puntuar
 ## Race
 
 puzzles-loading = Cargando…
-puzzles-puzzles = { $puzzles } problemas{ $running }
 puzzles-nobody-raced = Nadie corrió
 
 ## Rush

@@ -211,7 +211,6 @@ missed-puzzles = ألغاز فاتتك
 your-games = مبارياتك
 recent-games = المباريات الأخيرة
 no-games-yet = لا مباريات بعد
-no-games-yet-detail = تُدرج هنا المباريات التي تلعبها مع نتائجها.
 start-here = ابدأ من هنا
 start-computer-detail = بأي مستوى، دون حساب أو اتصال.
 solve-puzzles = حُلَّ الألغاز

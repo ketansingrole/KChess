@@ -90,7 +90,7 @@ impl FriendsPage {
             .as_ref()
             .filter(|presence| !presence.online)
             .and(profile.seen_at)
-            .map(|seen| text::friends::seen(ago(seen as f64)));
+            .map(|seen| text::friends::seen(widgets::time_since(seen as f64)));
         h_flex()
             .flex_1()
             .min_w(px(180.))
@@ -439,7 +439,11 @@ pub(super) fn synced_column(
                 )
                 .child(widgets::caption(
                     match synced {
-                        Some(at) => format!("{} · {}", widgets::format_bytes(stored), ago(at)),
+                        Some(at) => format!(
+                            "{} · {}",
+                            widgets::format_bytes(stored),
+                            widgets::time_since(at)
+                        ),
                         None => widgets::format_bytes(stored),
                     },
                     palette,
@@ -453,7 +457,7 @@ pub(super) fn synced_column(
                         .child(text::friends::NO_GAMES)
                         .children(new_badge.take()),
                 )
-                .child(widgets::caption(ago(at), palette)),
+                .child(widgets::caption(widgets::time_since(at), palette)),
             None => column.child(widgets::caption(text::friends::NOT_SYNCED, palette)),
         })
 }

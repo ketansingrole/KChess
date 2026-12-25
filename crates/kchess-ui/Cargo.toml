@@ -17,19 +17,17 @@ gpui-kit = "=1.0.0"
 serde_json.workspace = true
 # Dates and times in local time and UTC (`src/dates.rs`), as the app's.
 jiff = "1.0"
-# Dates, times, numbers and plural forms in the system's formats (`src/locale.rs`), with CLDR's
-# data compiled in (docs/adr/0084-system-locale-formats-through-icu4x.md).
+# Dates, times and numbers in the system's formats (`src/locale.rs`), with CLDR's data compiled in
+# (docs/adr/0084-system-locale-formats-through-icu4x.md).
 icu_calendar = "2"
 icu_datetime = "2"
 icu_decimal = "2"
 icu_locale_core = "2"
-icu_plurals = "2"
 icu_time = "2"
 fixed_decimal = "0.7"
 # The interface's words, as Fluent messages with CLDR plurals, from the catalog compiled in
 # (`src/text.rs`, docs/adr/0900-fluent-message-catalog-and-pseudo-locale.md).
 fluent-bundle = "0.16"
-fluent-syntax = "0.12"
 unic-langid = "0.9"
 kchess-hack = { version = "0.1", path = "../kchess-hack" }
 
@@ -52,6 +50,8 @@ windows-sys = { version = "0.61", features = ["Win32_Globalization", "Win32_Syst
 [dev-dependencies]
 # Headless windows and app contexts for the tests (`#[gpui_kit::test]`).
 gpui-kit = { version = "=1.0.0", features = ["test-support"] }
+# The catalogs, parsed as the tests check them (`src/text/tests.rs`).
+fluent-syntax = "0.12"
 
 [lints]
 workspace = true

@@ -23,7 +23,6 @@ tokio-util = { version = "0.7", features = ["rt"] }
 sha2 = { version = "0.11", default-features = false }
 base64 = "0.23"
 getrandom = "0.4"
-tempfile = "3"
 serde.workspace = true
 serde_json.workspace = true
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "io-util", "process", "net"] }
@@ -38,6 +37,7 @@ packaged = ["kchess-core-base/packaged", "kchess-core-store/packaged", "kchess-h
 kchess-core-base = { workspace = true, features = ["test-support"] }
 # A clock the tests stop and move on (`#[tokio::test(start_paused = true)]`, `lichess/policy.rs`).
 tokio = { version = "1", features = ["test-util"] }
+tempfile = "3"
 # The Lichess fixtures (`lichess_http`), the waits and the wire recordings' check.
 kchess-core-testkit = { workspace = true, features = ["lichess"] }
 # A gzip-compressed answer, as Lichess sends one (`tests/lichess/lichess_policy.rs`).

@@ -52,8 +52,6 @@ app-the-gallery = La galerie
 
 ## Help
 
-app-export-diagnostics = Exporter le diagnostic…
-app-diagnostics = Diagnostic
 app-close = Fermer
 app-kchess-help = Aide de KChess
 app-articles = Articles
@@ -169,10 +167,6 @@ app-was-not-played = { $san } n’a pas été joué
 app-play-against = Jouer { $san } contre { $opponent } ?
 app-play = Jouer { $san }
 app-played-against = { $san } joué contre { $opponent }
-
-## Windows shortcuts
-
-
 
 ## Actions
 

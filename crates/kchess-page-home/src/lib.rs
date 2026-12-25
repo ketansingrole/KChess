@@ -42,9 +42,7 @@ use crate::played::PlayedHandle;
 use crate::theme::{Palette, radii};
 use crate::widgets::KeyboardFocus as _;
 use crate::widgets::Pressable as _;
-use cards::{
-    connect_card, no_recent_games, play_button, recent_card, start_card, tiles, today_card,
-};
+use cards::{connect_card, play_button, recent_card, start_card, tiles, today_card};
 use kchess_domain::games::Host;
 use kchess_domain::games::computer::ComputerGame;
 use kchess_domain::training::today::{Due, Today};
@@ -53,10 +51,6 @@ use kchess_ui_nav::link::Link;
 use kchess_ui_nav::page::Page;
 use kchess_ui_nav::play_layout::{Measured, PAGE_BOTTOM, PAGE_TOP, column_width, side_padding};
 
-#[cfg_attr(
-    not(feature = "test-support"),
-    allow(unreachable_pub, reason = "public for the end-to-end tests")
-)]
 mod cards;
 mod lichess;
 
@@ -116,7 +110,7 @@ fn continue_line(session: &ComputerSession) -> Option<Unfinished> {
     } else {
         text::YOU_PLAY_WHITE
     };
-    let (to_move, number) = turn_and_move_number_reached(game.setup(), moves);
+    let reached = game.board().position();
     let level = kchess_domain::training::engine_levels::info(game.level());
     let name = level.label.as_str();
     let strength = Some(match level.elo {
@@ -131,9 +125,9 @@ fn continue_line(session: &ComputerSession) -> Option<Unfinished> {
         state: variant
             .into_iter()
             .chain([
-                text::move_number(number),
+                text::move_number(reached.fullmoves().get() as usize),
                 you_play.to_string(),
-                if to_move == game.color() {
+                if reached.turn() == game.color() {
                     text::YOUR_MOVE
                 } else {
                     text::STOCKFISH_TO_MOVE
@@ -142,16 +136,6 @@ fn continue_line(session: &ComputerSession) -> Option<Unfinished> {
             ])
             .collect(),
     })
-}
-
-fn turn_and_move_number_reached(setup: &Setup, moves: &[String]) -> (Color, usize) {
-    view::position_at(setup, moves, moves.len()).map_or_else(
-        || {
-            let white_on_even_plies = moves.len().is_multiple_of(2);
-            (Color::from_white(white_on_even_plies), moves.len() / 2 + 1)
-        },
-        |reached| (reached.turn(), reached.fullmoves().get() as usize),
-    )
 }
 
 fn short_date(millis: f64) -> String {
@@ -506,12 +490,6 @@ impl HomePage {
         }
     }
 
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn board_fen(&self, cx: &App) -> Option<String> {
-        let (_, board) = self.board.as_ref()?;
-        Some(board.read(cx).state().fen.clone())
-    }
-
     pub(crate) fn refresh(&mut self, cx: &mut Context<Self>) {
         crate::accounts::handle(cx).update(cx, |accounts, cx| accounts.refresh(cx));
         if let Some((account, activity)) = &self.activity {
@@ -619,15 +597,9 @@ impl Render for HomePage {
         let (stacked, per_row) = arrangement(width);
         let tiles = tiles(per_row, &palette);
 
-        let mut games = self.with_recent(cx, <[PlayedGame]>::to_vec);
+        let games = self.with_recent(cx, <[PlayedGame]>::to_vec);
         let has_games = !games.is_empty();
         let now = self.now_card(games.first(), stacked, &palette, cx);
-        games.truncate(RECENT);
-        let recent = if games.is_empty() {
-            no_recent_games(&palette)
-        } else {
-            recent_card(games, &palette)
-        };
         let today = (!self.today.is_empty()).then(|| today_card(&self.today, &palette));
         let activity = self.activity.as_ref().map(|(_, view)| view.clone());
         let new_profile = !has_games && activity.is_none();
@@ -638,7 +610,9 @@ impl Render for HomePage {
             .gap(space::L)
             .child(tiles)
             .children(today)
-            .when(has_games, |starts| starts.child(recent))
+            .when(has_games, |starts| {
+                starts.child(recent_card(games, &palette))
+            })
             .when(new_profile, |starts| starts.child(start_card(cx, &palette)));
         let section_gap = match (connect.is_some(), stacked) {
             (true, true) => px(16.),

@@ -31,7 +31,6 @@ local-ready = Prêt
 local-shared-board = Échiquier partagé
 local-chess-clock = Pendule d’échecs
 local-either-player-can-say-e-four = Chaque joueur peut dire « E four » ou « Knight F three »
-local-to-move = Trait aux { $white }
 local-take-back = Reprendre
 local-resume = Reprendre la partie
 local-draw = Nulle
@@ -73,8 +72,6 @@ local-leave-empty-for-equal-time = Vide : temps égal
 
 ## Page tests
 
-local-at = { $variant } { $join } au { $ply }{ $review }
-local-reviewed = , analysée
 local-black-to-move = Trait aux Noirs
 
 ## Counts

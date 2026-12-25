@@ -250,7 +250,6 @@ impl TournamentsPage {
 
     pub(super) fn schedule_view(
         &mut self,
-        _: &mut Window,
         cx: &mut Context<Self>,
         palette: &Palette,
     ) -> AnyElement {
@@ -268,14 +267,12 @@ impl TournamentsPage {
         }
         let Some(list) = &self.list else {
             return body
-                .when(self.loading.error().is_none(), |body| {
-                    body.child(widgets::loading_rows(
-                        "tournaments-loading",
-                        text::tournaments::LOADING,
-                        5,
-                        palette,
-                    ))
-                })
+                .child(widgets::loading_rows(
+                    "tournaments-loading",
+                    text::tournaments::LOADING,
+                    5,
+                    palette,
+                ))
                 .into_any_element();
         };
         let arenas = self.shown_arenas();
@@ -296,7 +293,7 @@ impl TournamentsPage {
         let x = move |time: f64| ((minute_of(time) - start) / MINUTE * per_minute) as f32;
         let width = x(end);
         let lanes = rows(&arenas, (start, end));
-        let account = Self::account(cx);
+        let account = kchess_ui_app::accounts::active(cx);
         let ticks = ticks((start, end), x);
         let height = AXIS + 8. + lanes.len() as f32 * (ROW + ROW_GAP) + 10.;
         let scrolled = f32::from(-self.schedule.offset().x).max(0.);
@@ -311,7 +308,12 @@ impl TournamentsPage {
                         index += 1;
                         let left = x(start_of(arena)).max(0.);
                         let right = x(end_of(arena).min(end));
-                        let joined = self.is_joined("arena", &arena.id, account.as_deref(), cx);
+                        let joined = self.is_joined(
+                            TournamentSystem::Arena,
+                            &arena.id,
+                            account.as_deref(),
+                            cx,
+                        );
                         let (pinned, visible) = visible_span(left, right, scrolled, viewport);
                         self.schedule_bar(
                             arena,
@@ -442,7 +444,11 @@ impl TournamentsPage {
                     gpui_kit::component::tooltip::Tooltip::new(text.clone()).build(window, cx)
                 }
             })
-            .on_click(cx.listener(move |this, _, _, cx| this.show_event("arena", &id, cx)))
+            .on_click(
+                cx.listener(move |this, _, _, cx| {
+                    this.show_event(TournamentSystem::Arena, &id, cx)
+                }),
+            )
             .when(visible >= 44., |bar| {
                 bar.child(
                     h_flex()
@@ -500,8 +506,10 @@ impl TournamentsPage {
                         event,
                         detail,
                         move |_, cx| {
-                            page.update(cx, |page, cx| page.show_event("swiss", &id, cx))
-                                .ok();
+                            page.update(cx, |page, cx| {
+                                page.show_event(TournamentSystem::Swiss, &id, cx)
+                            })
+                            .ok();
                         },
                         palette,
                     )

@@ -51,23 +51,21 @@ mod tests {
 
     const READ_LESS_WELL: [&str; 5] = ["maple2", "horsey", "canvas", "blue-marble", "newspaper"];
 
-    fn cases(sizes: &[u32], changes: &[Change], per: u64) -> Vec<Case> {
+    fn cases(sizes: &[u32], changes: &[Change]) -> Vec<Case> {
         let mut cases = Vec::new();
         let mut seed = 0;
         for set in kchess_ui_board::board::looks::piece_sets() {
             for board in kchess_ui_board::board::looks::boards() {
                 for &size in sizes {
                     for &change in changes {
-                        for _ in 0..per {
-                            seed += 1;
-                            cases.push(Case {
-                                set: set.id.clone(),
-                                board: board.id.clone(),
-                                size,
-                                change,
-                                seed,
-                            });
-                        }
+                        seed += 1;
+                        cases.push(Case {
+                            set: set.id.clone(),
+                            board: board.id.clone(),
+                            size,
+                            change,
+                            seed,
+                        });
                     }
                 }
             }
@@ -127,7 +125,7 @@ mod tests {
     fn every_set_and_every_board_is_read() {
         let boards = kchess_ui_board::board::looks::boards().len();
         let outcomes = run_all(
-            cases(&[240], &[Change::None], 1)
+            cases(&[240], &[Change::None])
                 .into_iter()
                 .enumerate()
                 .filter(|(at, case)| {
@@ -151,7 +149,7 @@ mod tests {
         let only = kchess_host::env::var("KCHESS_RECOGNISE_SET");
         let case = kchess_host::env::var("KCHESS_RECOGNISE_CASE");
         let outcomes = run_all(
-            cases(&[240, 400, 640], &CHANGES, 1)
+            cases(&[240, 400, 640], &CHANGES)
                 .into_iter()
                 .filter(|case| only.as_ref().is_none_or(|set| *set == case.set))
                 .filter(|it| {

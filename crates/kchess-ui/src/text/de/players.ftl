@@ -75,7 +75,6 @@ players-online-status = Online-Status
 players-your-record = deine Bilanz
 players-lichess-isnt-sending-this-players-rating = Lichess sendet den Wertungsverlauf dieses Spielers gerade nicht
 players-all-players = Alle Spieler
-players-titled = Mit Titel ({ $titled })
 players-message-3 = Nachricht an { $username }
 players-titled-2 = Mit Titel ({ $titled })
 players-write-a-message = Nachricht schreiben

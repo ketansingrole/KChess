@@ -5454,7 +5454,6 @@ dependencies = [
  "kchess-domain",
  "kchess-games",
  "kchess-hack",
- "kchess-host",
  "kchess-ui",
  "kchess-ui-app",
  "kchess-ui-board",
@@ -5600,7 +5599,6 @@ version = "2026.12.2"
 dependencies = [
  "gpui-kit",
  "kchess-contracts",
- "kchess-games",
  "kchess-hack",
  "kchess-ui",
  "kchess-ui-app",
@@ -5728,7 +5726,6 @@ dependencies = [
  "icu_datetime",
  "icu_decimal",
  "icu_locale_core",
- "icu_plurals",
  "icu_time",
  "jiff 1.1.1",
  "kchess-contracts",
