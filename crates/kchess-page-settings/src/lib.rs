@@ -180,7 +180,12 @@ fn other_rows(section: Section) -> &'static [text::Message] {
             text::settings::DARK_MODE_THEME,
             text::settings::YOUR_OWN_THEMES,
         ],
-        Section::Sound => &[text::settings::VOLUME],
+        Section::Sound => &[
+            text::settings::SOUND_THEME,
+            text::settings::VOLUME,
+            text::settings::SPEAK_MOVES,
+            text::settings::SPEECH_SPEED,
+        ],
         Section::Notifications => &[
             text::settings::TRY_IT,
             text::settings::WHEN_YOU_CLOSE_THE_WINDOW,

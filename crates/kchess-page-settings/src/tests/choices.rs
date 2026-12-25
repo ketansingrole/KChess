@@ -7,6 +7,7 @@ use kchess_contracts::types::CloseAction;
 use kchess_contracts::types::CoordinateMode;
 use kchess_contracts::types::PieceAnimation;
 use kchess_contracts::types::{AiConnection, AiEffort, AiModel, AiModelList};
+use kchess_ui::text;
 use std::sync::Arc;
 use std::sync::Mutex;
 
@@ -356,4 +357,17 @@ fn the_language_picker_sets_the_language_and_follows_another_windows_choice(
         .with_window(|_, cx| interface_language::choose(Some(Language::Hindi), cx));
     settings.app.cx().run_until_parked();
     assert_eq!(shown(&mut settings), Some(8));
+}
+
+#[test]
+fn every_sound_row_can_be_searched_for() {
+    let rows = crate::section_rows(Section::Sound);
+    for row in [
+        text::settings::SOUND_THEME,
+        text::settings::VOLUME,
+        text::settings::SPEAK_MOVES,
+        text::settings::SPEECH_SPEED,
+    ] {
+        assert!(rows.contains(&row), "{row}");
+    }
 }
