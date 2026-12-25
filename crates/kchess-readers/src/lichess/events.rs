@@ -264,7 +264,7 @@ fn moves_are_valid(moves: &str) -> bool {
         && trimmed
             .split(js::is_space)
             .filter(|token| !token.is_empty())
-            .all(|token| rules::is_uci_text(token) || rules::is_drop_text(token))
+            .all(rules::is_uci_move)
 }
 
 #[cfg(test)]
