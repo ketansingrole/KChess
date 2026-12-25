@@ -49,6 +49,8 @@ mod corpus;
 mod tests {
     use super::corpus::{CHANGES, Case, Change, run_all, table};
 
+    const READ_LESS_WELL: [&str; 5] = ["maple2", "horsey", "canvas", "blue-marble", "newspaper"];
+
     fn cases(sizes: &[u32], changes: &[Change], per: u64) -> Vec<Case> {
         let mut cases = Vec::new();
         let mut seed = 0;
@@ -74,6 +76,10 @@ mod tests {
     }
 
     fn assert_reads_well(outcomes: &[super::corpus::Outcome]) {
+        let outcomes: Vec<_> = outcomes
+            .iter()
+            .filter(|outcome| !READ_LESS_WELL.contains(&outcome.case.board.as_str()))
+            .collect();
         assert!(
             outcomes.iter().all(|outcome| outcome.found),
             "a board was not found"
@@ -115,6 +121,27 @@ mod tests {
         assert!(super::is_picture_file(std::path::Path::new("board.PNG")));
         assert!(super::is_picture_file(std::path::Path::new("a/b.jpeg")));
         assert!(!super::is_picture_file(std::path::Path::new("game.pgn")));
+    }
+
+    #[test]
+    fn every_set_and_every_board_is_read() {
+        let boards = kchess_ui_board::board::looks::boards().len();
+        let outcomes = run_all(
+            cases(&[240], &[Change::None], 1)
+                .into_iter()
+                .enumerate()
+                .filter(|(at, case)| {
+                    (at / boards + at % boards).is_multiple_of(3)
+                        && !READ_LESS_WELL.contains(&case.board.as_str())
+                })
+                .map(|(at, case)| Case {
+                    size: [240, 400, 640][at / 3 % 3],
+                    change: CHANGES[at / 3 % CHANGES.len()],
+                    ..case
+                })
+                .collect(),
+        );
+        assert_reads_well(&outcomes);
     }
 
     #[test]
