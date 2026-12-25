@@ -168,11 +168,7 @@ pub(crate) fn status_panel(
 
 fn status_look(shown: &PuzzleBoard, player: Color) -> (Tone, Icon, String) {
     let (outcome, feedback, waiting) = (shown.outcome(), shown.feedback(), shown.waiting());
-    let color = if player == Color::White {
-        text::SIDE_WHITE
-    } else {
-        text::SIDE_BLACK
-    };
+    let color = text::side_title(player);
     match shown.status() {
         PuzzleStatus::Revealed => (
             Tone::Loss,

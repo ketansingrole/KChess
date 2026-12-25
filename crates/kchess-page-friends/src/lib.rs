@@ -122,10 +122,6 @@ fn rank(name: &str, status: &HashMap<String, UserPresence>) -> u8 {
     }
 }
 
-fn ago(millis: f64) -> String {
-    widgets::time_ago(millis, kchess_games::now_ms() as f64)
-}
-
 impl FriendsPage {
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> FriendsPage {
         kchess_ui_app::prefs::observe(cx, |prefs| prefs.players_recent.clone());
@@ -406,7 +402,7 @@ impl FriendsPage {
     }
 
     fn ask_remove(name: String, games: f64, stored: f64, window: &mut Window, cx: &mut App) {
-        let account = accounts::handle(cx).read(cx).active(cx);
+        let account = accounts::active(cx);
         let (count, size) = (text::Count::of(games), widgets::format_bytes(stored));
         let description = match account.as_ref() {
             Some(account) => {

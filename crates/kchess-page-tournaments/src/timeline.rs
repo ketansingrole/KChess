@@ -293,7 +293,7 @@ impl TournamentsPage {
         let x = move |time: f64| ((minute_of(time) - start) / MINUTE * per_minute) as f32;
         let width = x(end);
         let lanes = rows(&arenas, (start, end));
-        let account = Self::account(cx);
+        let account = kchess_ui_app::accounts::active(cx);
         let ticks = ticks((start, end), x);
         let height = AXIS + 8. + lanes.len() as f32 * (ROW + ROW_GAP) + 10.;
         let scrolled = f32::from(-self.schedule.offset().x).max(0.);

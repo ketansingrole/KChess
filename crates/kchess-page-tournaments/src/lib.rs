@@ -288,12 +288,8 @@ impl TournamentsPage {
         })
     }
 
-    fn account(cx: &App) -> Option<String> {
-        kchess_ui_app::accounts::handle(cx).read(cx).active(cx)
-    }
-
     fn account_arg(cx: &App) -> Result<OptionalAccount, kchess_contracts::CoreError> {
-        OptionalAccount::new(Self::account(cx).unwrap_or_default())
+        OptionalAccount::new(kchess_ui_app::accounts::active(cx).unwrap_or_default())
     }
 
     fn refresh(&mut self, cx: &mut Context<Self>) {

@@ -33,6 +33,10 @@ pub fn format_bytes(bytes: f64) -> String {
     units[exponent](text::Decimal::new(value, digits))
 }
 
+pub fn time_since(timestamp: f64) -> String {
+    time_ago(timestamp, kchess_host::now_ms() as f64)
+}
+
 pub fn time_ago(timestamp: f64, now: f64) -> String {
     if timestamp <= 0. {
         return text::TIME_NEVER.text().into();

@@ -261,10 +261,7 @@ pub(crate) fn open_exported(
 }
 
 pub fn open_linked(link: &crate::game::GameLink, window: &mut Window, cx: &mut App) {
-    let connected = crate::accounts::handle(cx)
-        .read(cx)
-        .active(cx)
-        .is_some_and(|account| !account.is_empty());
+    let connected = crate::accounts::active(cx).is_some_and(|account| !account.is_empty());
     let challenge =
         (connected && link.ply.is_none() && link.id.len() == 8).then(|| link.id.clone());
     open_exported_at(

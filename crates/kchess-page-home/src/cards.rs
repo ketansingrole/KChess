@@ -118,11 +118,7 @@ pub(super) fn today_card(today: &Today, palette: &Palette) -> Div {
     };
     let repertoires = today.repertoires.iter().enumerate().map(|(index, due)| {
         let (study, color) = (due.study.clone(), due.color);
-        let side = if color == Color::White {
-            text::SIDE_WHITE
-        } else {
-            text::SIDE_BLACK
-        };
+        let side = text::side_title(color);
         row(
             ("home-due-repertoire", index).into(),
             format!("{} · {side}", due.name),

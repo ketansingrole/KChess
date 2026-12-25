@@ -194,6 +194,13 @@ pub fn variant_key_named(key: &str) -> SharedString {
     )
 }
 
+pub fn side_title(color: kchess_domain::color::Color) -> Message {
+    match color {
+        kchess_domain::color::Color::White => SIDE_WHITE,
+        kchess_domain::color::Color::Black => SIDE_BLACK,
+    }
+}
+
 pub fn side_named(color: kchess_domain::color::Color) -> Message {
     match color {
         kchess_domain::color::Color::White => SIDE_WHITE_LOWER,

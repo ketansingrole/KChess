@@ -19,7 +19,7 @@ use kchess_contracts::types::{
 use kchess_ui::direction::h_flex;
 
 use super::dialogs::{JoinDialog, MessageMembersDialog};
-use super::{TeamsPage, ago, members, update_row};
+use super::{TeamsPage, members, update_row};
 use crate::core::AppCore;
 use crate::loading::Loading;
 use crate::theme::Palette;
@@ -96,7 +96,7 @@ fn shown_description(text: &str) -> String {
 impl TeamsPage {
     pub(super) fn load_team(&mut self, id: &str, cx: &mut Context<Self>) {
         let core = cx.global::<AppCore>().clone();
-        let account = OptionalAccount::new(Self::account(cx).unwrap_or_default());
+        let account = OptionalAccount::new(kchess_ui_app::accounts::active(cx).unwrap_or_default());
         let team = core.lookup(calls::build(|| {
             Ok(calls::Team {
                 id: TeamId::new(id.to_string())?,
@@ -137,7 +137,9 @@ impl TeamsPage {
         let members = cx.global::<AppCore>().lookup(calls::build(|| {
             Ok(calls::TeamMembers {
                 id: TeamId::new(id)?,
-                account: OptionalAccount::new(Self::account(cx).unwrap_or_default())?,
+                account: OptionalAccount::new(
+                    kchess_ui_app::accounts::active(cx).unwrap_or_default(),
+                )?,
             })
         }));
         self.view.members_loading.load(
@@ -154,7 +156,9 @@ impl TeamsPage {
     }
 
     fn load_member_parts(&mut self, cx: &mut Context<Self>) {
-        let (Some(team), Some(account)) = (self.view.team.clone(), Self::account(cx)) else {
+        let (Some(team), Some(account)) =
+            (self.view.team.clone(), kchess_ui_app::accounts::active(cx))
+        else {
             return;
         };
         if team.joined == Some(true) {
@@ -188,7 +192,8 @@ impl TeamsPage {
     }
 
     fn load_team_updates(&mut self, page: usize, cx: &mut Context<Self>) {
-        let (Some(id), Some(account)) = (self.view.id.clone(), Self::account(cx)) else {
+        let (Some(id), Some(account)) = (self.view.id.clone(), kchess_ui_app::accounts::active(cx))
+        else {
             return;
         };
         self.view.updates_page = page;
@@ -253,7 +258,9 @@ impl TeamsPage {
     }
 
     fn join(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (Some(team), Some(account)) = (self.view.team.clone(), Self::account(cx)) else {
+        let (Some(team), Some(account)) =
+            (self.view.team.clone(), kchess_ui_app::accounts::active(cx))
+        else {
             return;
         };
         if !team.open {
@@ -334,7 +341,9 @@ impl TeamsPage {
     }
 
     fn ask_leave(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (Some(team), Some(account)) = (self.view.team.clone(), Self::account(cx)) else {
+        let (Some(team), Some(account)) =
+            (self.view.team.clone(), kchess_ui_app::accounts::active(cx))
+        else {
             return;
         };
         let page = cx.entity().downgrade();
@@ -351,7 +360,8 @@ impl TeamsPage {
     }
 
     fn leave(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (Some(id), Some(account)) = (self.view.id.clone(), Self::account(cx)) else {
+        let (Some(id), Some(account)) = (self.view.id.clone(), kchess_ui_app::accounts::active(cx))
+        else {
             return;
         };
         let leave = cx.global::<AppCore>().request(calls::build(|| {
@@ -382,7 +392,8 @@ impl TeamsPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let (Some(id), Some(account)) = (self.view.id.clone(), Self::account(cx)) else {
+        let (Some(id), Some(account)) = (self.view.id.clone(), kchess_ui_app::accounts::active(cx))
+        else {
             return;
         };
         let answer = cx.global::<AppCore>().request(calls::build(|| {
@@ -423,7 +434,8 @@ impl TeamsPage {
     }
 
     fn kick(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {
-        let (Some(id), Some(account)) = (self.view.id.clone(), Self::account(cx)) else {
+        let (Some(id), Some(account)) = (self.view.id.clone(), kchess_ui_app::accounts::active(cx))
+        else {
             return;
         };
         let kick = cx.global::<AppCore>().request(calls::build(|| {
@@ -445,7 +457,9 @@ impl TeamsPage {
     }
 
     fn open_message(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (Some(team), Some(account)) = (self.view.team.clone(), Self::account(cx)) else {
+        let (Some(team), Some(account)) =
+            (self.view.team.clone(), kchess_ui_app::accounts::active(cx))
+        else {
             return;
         };
         let dialog = cx.new(|cx| MessageMembersDialog::new(account, team, window, cx));
@@ -462,7 +476,7 @@ impl TeamsPage {
     }
 
     pub(super) fn team_view(&mut self, cx: &mut Context<Self>, palette: &Palette) -> AnyElement {
-        let account = Self::account(cx);
+        let account = kchess_ui_app::accounts::active(cx);
         let reconnect = self.view.needs_reconnect().then(|| {
             crate::widgets::reconnect_banner(
                 "teams-reconnect",
@@ -664,7 +678,7 @@ impl TeamsPage {
                             .text_size(font::SMALL)
                             .text_color(palette.text_muted)
                             .truncate()
-                            .child(ago(request.date)),
+                            .child(widgets::time_since(request.date as f64)),
                     )
                     .child(
                         Button::new(("teams-accept", index))
@@ -871,7 +885,11 @@ impl TeamsPage {
                     .text_size(font::SMALL)
                     .text_color(palette.text_muted)
                     .truncate()
-                    .children(member.joined_at.map(|at| text::teams::joined(ago(at)))),
+                    .children(
+                        member
+                            .joined_at
+                            .map(|at| text::teams::joined(widgets::time_since(at as f64))),
+                    ),
             )
             .when(removable, |row| {
                 row.child(

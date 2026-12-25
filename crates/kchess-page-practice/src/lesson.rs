@@ -697,16 +697,8 @@ impl Lesson {
         let thinking = self.engine.thinking;
         let your_turn = self.your_turn();
         let missing = self.engine.ready == Some(false);
-        let side = if self.player() == Color::White {
-            text::SIDE_WHITE
-        } else {
-            text::SIDE_BLACK
-        };
-        let other = if side == text::SIDE_WHITE {
-            text::SIDE_BLACK
-        } else {
-            text::SIDE_WHITE
-        };
+        let side = text::side_title(self.player());
+        let other = text::side_title(self.player().other());
         let step = self.step();
         let mut busy = false;
         let (tone, glyph, title, detail) = if over {

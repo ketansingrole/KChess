@@ -696,11 +696,7 @@ impl LocalPage {
 
     fn ask_resign(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let color = self.turn();
-        let name = if color == Color::White {
-            text::SIDE_WHITE
-        } else {
-            text::SIDE_BLACK
-        };
+        let name = text::side_title(color);
         let page = cx.entity().downgrade();
         crate::widgets::confirm_danger(
             window,

@@ -64,11 +64,7 @@ impl Render for LocalPage {
         ];
         let mut line =
             |color: Color, middle: Option<AnyElement>| {
-                let name = if color == Color::White {
-                    text::SIDE_WHITE
-                } else {
-                    text::SIDE_BLACK
-                };
+                let name = text::side_title(color);
                 let active = live && display_turn == color;
                 widgets::player_line(
                     h_flex()

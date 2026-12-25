@@ -5602,7 +5602,6 @@ version = "2026.12.2"
 dependencies = [
  "gpui-kit",
  "kchess-contracts",
- "kchess-games",
  "kchess-hack",
  "kchess-ui",
  "kchess-ui-app",
