@@ -303,7 +303,7 @@ fn a_long_list_of_followed_players_draws_only_the_rows_in_view(cx: &mut gpui_kit
 
 #[gpui_kit::test]
 fn the_timeline_is_read_once_the_network_is_back(cx: &mut gpui_kit::TestAppContext) {
-    let mut friends = open_with(cx, &[DANA], |cx| kchess_ui_app::network::go_offline(cx));
+    let mut friends = open_with(cx, &[DANA], kchess_ui_app::network::go_offline);
     assert_eq!(friends.script.count::<calls::Timeline>(), 0);
     friends.in_window(|_, cx| {
         let network = cx
