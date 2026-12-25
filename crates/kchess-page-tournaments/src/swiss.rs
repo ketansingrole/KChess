@@ -41,6 +41,14 @@ const WAITS: [i64; 12] = [
     ROUNDS_STARTED_BY_HAND,
 ];
 
+fn listed(choices: &[u32], own: Option<i64>) -> Vec<u32> {
+    let own = own.and_then(|own| u32::try_from(own).ok());
+    let mut listed: Vec<u32> = choices.iter().copied().chain(own).collect();
+    listed.sort_unstable();
+    listed.dedup();
+    listed
+}
+
 fn clock_label(seconds: u32) -> String {
     text::tournaments::min_3(kchess_ui_board::widgets::clock_minutes(
         f64::from(seconds) / 60.,
@@ -139,33 +147,32 @@ impl SwissForm {
                 .collect(),
             first_team,
         );
+        let own_limit = summary.map(|summary| whole(&summary.clock.limit));
         let clock = select(
-            SWISS_CLOCK_SECONDS
-                .iter()
-                .filter(|seconds| **seconds > 0)
-                .map(|seconds| Choice::new(seconds.to_string(), clock_label(*seconds)))
+            listed(&SWISS_CLOCK_SECONDS, own_limit)
+                .into_iter()
+                .filter(|seconds| *seconds > 0 || own_limit == Some(0))
+                .map(|seconds| Choice::new(seconds.to_string(), clock_label(seconds)))
                 .collect(),
-            summary.map_or("600".into(), |summary| {
-                whole(&summary.clock.limit).to_string()
-            }),
+            own_limit.unwrap_or(600).to_string(),
         );
+        let own_increment = summary.map(|summary| whole(&summary.clock.increment));
         let increment = select(
-            INCREMENT_SECONDS
-                .iter()
+            listed(&INCREMENT_SECONDS, own_increment)
+                .into_iter()
                 .map(|s| Choice::new(s.to_string(), format!("+{s} s")))
                 .collect(),
-            summary.map_or("5".into(), |summary| {
-                whole(&summary.clock.increment).to_string()
-            }),
+            own_increment.unwrap_or(5).to_string(),
         );
+        let own_rounds = summary
+            .and_then(|summary| summary.nb_rounds.as_ref())
+            .map(whole);
         let rounds = select(
-            ROUNDS
-                .iter()
+            listed(&ROUNDS, own_rounds)
+                .into_iter()
                 .map(|n| Choice::new(n.to_string(), n.to_string()))
                 .collect(),
-            summary
-                .and_then(|summary| summary.nb_rounds.as_ref())
-                .map_or("7".into(), |rounds| whole(rounds).to_string()),
+            own_rounds.unwrap_or(7).to_string(),
         );
         let wait = select(
             WAITS
