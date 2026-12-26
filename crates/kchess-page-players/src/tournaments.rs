@@ -144,20 +144,14 @@ impl PlayersPage {
             })
             .ok();
         };
-        let pill = |label: &'static str| Pill {
-            icon: None,
-            label: SharedString::new_static(label),
-            badge: None,
-            disabled: false,
-        };
         let card = widgets::card(palette)
             .gap(space::S)
             .child(widgets::heading(text::PAGE_TOURNAMENTS, palette))
             .child(widgets::pills(
                 "players-events-tab",
                 vec![
-                    pill(text::players::PLAYED.as_str()),
-                    pill(text::players::ORGANISED.as_str()),
+                    Pill::labelled(text::players::PLAYED),
+                    Pill::labelled(text::players::ORGANISED),
                 ],
                 usize::from(tab == EventsTab::Organised),
                 choose,

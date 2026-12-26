@@ -45,8 +45,6 @@ services-connect-again-to-allow-lichess-engines = Подключите @{ $accou
 
 ## Loading
 
-services-epoch = Эпоха
-services-loading = Загрузка
 
 ## Played
 

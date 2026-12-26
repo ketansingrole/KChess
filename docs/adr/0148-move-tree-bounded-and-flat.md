@@ -53,4 +53,3 @@ child's `uci` must be written by `rules::make_uci`, or one move gets two paths.
 - `crates/kchess-domain/src/trainer/analysis_tree.rs`: `path_of`, `moves_of`, `on_mainline`,
   `add_move_plan`, `MoveInput`, `AddedMove`, `DeletePlan`, `delete_at_plan`, `promote_plan`
 - `crates/kchess-domain/src/records/studies.rs`
-- `crates/kchess-ui-board/src/game/tree.rs`: `the_deepest_tree_reads_on_a_small_stack`

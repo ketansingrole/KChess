@@ -33,8 +33,8 @@ whatever the list's order.
   `Expected` and `Partial` are shared with the TCEC and Lichess archive downloads.
 - **Downloads removed however they end.** A month is downloaded to a `.partial` file in the
   databases folder held by `Partial`, which removes it on drop (already gone when the download
-  never started; `Inner::sweep` removes what is left over). `fetch_file` flushes and closes the
-  file before it returns any error, so a failed or cancelled month's file can be removed at once,
+  never started; `Inner::sweep` removes what is left over). `fetch_file` saves it with
+  `Body::save_to`, which flushes and closes the file before it returns any error, so a failed or cancelled month's file can be removed at once,
   Windows included. A failure or cancellation keeps the months already in.
 - **Attribution.** The database is made with `ATTRIBUTION` as its source line; its `NAME` is only
   the first one listed, and the person may rename it.
@@ -42,12 +42,13 @@ whatever the list's order.
 ## Consequences
 Taking a link from `list.txt` would let the list send KChess anywhere. A change to the digest
 comparison must keep both sides lowercase hex. Raising a bound needs a new measurement. Any new
-early return in `fetch_file` must still close the file first, or Windows keeps the `.partial`
+early return in `Body::save_to` must still close the file first, or Windows keeps the `.partial`
 file. Months are only ever recognised by the file name the import recorded, so renaming the
 archive's files would bring every month again.
 
 ## Where
 - `crates/kchess-core-gamedb/src/gamedb/master.rs`: `archive_months`, `months`, `month_of`, `Month`, `installed`, `fetch_text`, `fetch_file`, `Expected`, `Partial`, `SILENCE`, `MAX_MONTH`, `MAX_INDEX`, `INDEX_TIMEOUT`, `ATTRIBUTION`, `NAME`, `GameDbService::master_install`
+- `crates/kchess-core-base/src/download.rs`: `Body::save_to`
 - `crates/kchess-core-gamedb/src/gamedb/tcec.rs`
 - `crates/kchess-core-gamedb/src/gamedb/lichess.rs`
 - `crates/kchess-core-gamedb/src/gamedb/mod.rs`: `Inner::sweep`

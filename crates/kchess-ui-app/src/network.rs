@@ -1,10 +1,10 @@
-use gpui_kit::{App, AppContext as _, Entity, Global};
+use gpui_kit::{App, AppContext as _, Context, Entity, Global};
 use kchess_contracts::CoreEvent;
 use kchess_contracts::calls;
-use kchess_contracts::subscription::{Follow, Followed};
+use kchess_contracts::subscription::Follow;
 use kchess_contracts::types::{NetworkState, Revised};
 
-use crate::core::{AppCore, ClientEvent};
+use crate::follow::Follows;
 
 pub struct Network {
     pub online: bool,
@@ -21,44 +21,30 @@ pub fn online(cx: &App) -> bool {
         .is_none_or(|network| network.0.read(cx).online)
 }
 
-fn set(network: &Entity<Network>, online: bool, cx: &mut App) {
-    network.update(cx, |network, cx| {
-        if network.online != online {
-            network.online = online;
+impl Follows for Network {
+    type Value = NetworkState;
+    type Call = calls::WatchNetwork;
+
+    const CALL: calls::WatchNetwork = calls::WatchNetwork {};
+
+    fn follow(&mut self) -> &mut Follow<NetworkState> {
+        &mut self.follow
+    }
+
+    fn revised(event: &CoreEvent) -> Option<Revised<NetworkState>> {
+        match event {
+            CoreEvent::NetworkRevised(revised) => Some(*revised),
+            _ => None,
+        }
+    }
+
+    fn changed(&mut self, cx: &mut Context<Self>) {
+        let online = self.follow.value().is_none_or(|state| state.online);
+        if self.online != online {
+            self.online = online;
             cx.notify();
         }
-    });
-}
-
-fn followed(
-    network: &Entity<Network>,
-    step: impl FnOnce(&mut Follow<NetworkState>) -> Followed,
-    cx: &mut App,
-) {
-    let (followed, online) = network.update(cx, |network, _| {
-        let followed = step(&mut network.follow);
-        (followed, network.follow.value().map(|state| state.online))
-    });
-    match (followed, online) {
-        (Followed::Changed, Some(online)) => set(network, online, cx),
-        (Followed::Resync, _) => subscribe(network.clone(), cx),
-        _ => {}
     }
-}
-
-fn subscribe(network: Entity<Network>, cx: &mut App) {
-    let attempt = network.update(cx, |network, _| network.follow.subscribing());
-    cx.global::<AppCore>().clone().snapshot(
-        network,
-        || calls::WatchNetwork {},
-        move |view| view.follow.waiting_for(attempt),
-        move |view, snapshot, cx| followed(view, |follow| follow.snapshot(attempt, snapshot), cx),
-        cx,
-    );
-}
-
-fn revised(network: &Entity<Network>, revised: Revised<NetworkState>, cx: &mut App) {
-    followed(network, |follow| follow.revised(revised), cx);
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -76,22 +62,13 @@ pub fn init(cx: &mut App) {
         follow: Follow::new(),
     });
     cx.set_global(NetworkHandle(network.clone()));
-    let events = cx.global::<AppCore>().events.clone();
-    subscribe(network.clone(), cx);
-    cx.subscribe(&events, move |_, event: &ClientEvent, cx| match event {
-        ClientEvent::Event(CoreEvent::NetworkRevised(state)) => revised(&network, *state, cx),
-        ClientEvent::Reconnected => {
-            network.update(cx, |network, _| network.follow.reset());
-            subscribe(network.clone(), cx);
-        }
-        _ => {}
-    })
-    .detach();
+    crate::follow::start(network, cx);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::{AppCore, ClientEvent};
 
     fn at(revision: u64, online: bool) -> Revised<NetworkState> {
         Revised {

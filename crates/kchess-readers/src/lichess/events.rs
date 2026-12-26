@@ -1,5 +1,6 @@
 use serde_json::{Map, Value};
 
+use kchess_domain::records::challenge::is_game_id;
 use kchess_domain::said::{self, Said};
 use kchess_domain::{js, rules};
 
@@ -263,11 +264,7 @@ fn moves_are_valid(moves: &str) -> bool {
         && trimmed
             .split(js::is_space)
             .filter(|token| !token.is_empty())
-            .all(|token| rules::is_uci_text(token) || rules::is_drop_text(token))
-}
-
-fn is_game_id(text: &str) -> bool {
-    (8..=12).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_alphanumeric())
+            .all(rules::is_uci_move)
 }
 
 #[cfg(test)]

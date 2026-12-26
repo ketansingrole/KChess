@@ -1,10 +1,10 @@
 use gpui_kit::{App, AppContext as _, Entity, Global};
 use kchess_contracts::CoreEvent;
 use kchess_contracts::calls;
-use kchess_contracts::subscription::{Follow, Followed};
+use kchess_contracts::subscription::Follow;
 use kchess_contracts::types::{GameFacts, Revised};
 
-use crate::core::{AppCore, ClientEvent};
+use crate::follow::Follows;
 
 pub struct OnlineGame {
     follow: Follow<GameFacts>,
@@ -36,32 +36,22 @@ pub fn facts(cx: &App) -> Option<&GameFacts> {
         .and_then(|game| game.0.read(cx).facts())
 }
 
-fn followed(
-    game: &Entity<OnlineGame>,
-    step: impl FnOnce(&mut Follow<GameFacts>) -> Followed,
-    cx: &mut App,
-) {
-    let followed = game.update(cx, |game, cx| {
-        let followed = step(&mut game.follow);
-        if followed == Followed::Changed {
-            cx.notify();
-        }
-        followed
-    });
-    if followed == Followed::Resync {
-        subscribe(game.clone(), cx);
-    }
-}
+impl Follows for OnlineGame {
+    type Value = GameFacts;
+    type Call = calls::WatchOnlineGame;
 
-fn subscribe(game: Entity<OnlineGame>, cx: &mut App) {
-    let attempt = game.update(cx, |game, _| game.follow.subscribing());
-    cx.global::<AppCore>().clone().snapshot(
-        game,
-        || calls::WatchOnlineGame {},
-        move |view| view.follow.waiting_for(attempt),
-        move |view, snapshot, cx| followed(view, |follow| follow.snapshot(attempt, snapshot), cx),
-        cx,
-    );
+    const CALL: calls::WatchOnlineGame = calls::WatchOnlineGame {};
+
+    fn follow(&mut self) -> &mut Follow<GameFacts> {
+        &mut self.follow
+    }
+
+    fn revised(event: &CoreEvent) -> Option<Revised<GameFacts>> {
+        match event {
+            CoreEvent::OnlineGameRevised(revised) => Some(Revised::clone(revised)),
+            _ => None,
+        }
+    }
 }
 
 pub fn init(cx: &mut App) {
@@ -69,20 +59,7 @@ pub fn init(cx: &mut App) {
         follow: Follow::new(),
     });
     cx.set_global(OnlineGameHandle(game.clone()));
-    subscribe(game.clone(), cx);
-    let events = cx.global::<AppCore>().events.clone();
-    cx.subscribe(&events, move |_, event: &ClientEvent, cx| match event {
-        ClientEvent::Event(CoreEvent::OnlineGameRevised(revised)) => {
-            let revised = Revised::clone(revised);
-            followed(&game, |follow| follow.revised(revised), cx);
-        }
-        ClientEvent::Reconnected => {
-            game.update(cx, |game, _| game.follow.reset());
-            subscribe(game.clone(), cx);
-        }
-        _ => {}
-    })
-    .detach();
+    crate::follow::start(game, cx);
 }
 
 #[cfg(test)]

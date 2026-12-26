@@ -1,5 +1,7 @@
 use serde_json::{Value, json};
 
+use crate::fixtures::form_field;
+
 fn failed(status: u16, error: &str) -> (u16, Value) {
     (status, json!({ "error": error }))
 }
@@ -55,14 +57,6 @@ fn light_user(name: &str) -> Value {
     json!({ "name": name, "id": name.to_lowercase() })
 }
 
-pub fn field(text: &str, key: &str) -> Option<String> {
-    reqwest::Url::parse(&format!("https://lichess.test/?{text}"))
-        .expect("a form")
-        .query_pairs()
-        .find(|(name, _)| name == key)
-        .map(|(_, value)| value.into_owned())
-}
-
 impl Teams {
     pub fn team(&self, id: &str) -> Option<&Team> {
         self.teams.iter().find(|team| team.id == id)
@@ -113,7 +107,7 @@ impl Teams {
                     return failed(404, "Not found");
                 };
                 if team.open {
-                    let password = field(body, "password").unwrap_or_default();
+                    let password = form_field(body, "password").unwrap_or_default();
                     if team.password.as_deref().unwrap_or("") != password {
                         return failed(400, "This team requires a password.");
                     }
@@ -122,7 +116,7 @@ impl Teams {
                     }
                     return ok();
                 }
-                if field(body, "message").is_none() {
+                if form_field(body, "message").is_none() {
                     return failed(400, "This team requires confirmation.");
                 }
                 let asked = team.requests.iter().any(|request| request.user == user);

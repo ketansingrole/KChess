@@ -17,10 +17,9 @@ getrandom = "0.4"
 kchess-hack = { version = "0.1", path = "../kchess-hack" }
 
 [dev-dependencies]
+# The seeded generator the controller simulator replays by (`sim`).
+kchess-testkit.workspace = true
 serde_json.workspace = true
-
-[features]
-test-support = []
 
 [lints]
 workspace = true

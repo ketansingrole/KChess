@@ -28,7 +28,7 @@ pub use standings::*;
 pub fn speed_label(speed: kchess_contracts::types::Speed) -> &'static str {
     match speed {
         kchess_contracts::types::Speed::Correspondence => text::board::CORR.as_str(),
-        speed => text::speed_named(speed.label()).as_str(),
+        speed => text::speed_of(speed).as_str(),
     }
 }
 

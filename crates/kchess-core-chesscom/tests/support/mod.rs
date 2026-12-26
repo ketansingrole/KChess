@@ -1,16 +1,36 @@
+use std::sync::Arc;
+
+use kchess_core_base::host::Config;
 use kchess_core_base::test_host::TestHost;
+use kchess_core_chesscom::chesscom::Chesscom;
+use kchess_core_store::store::Database;
+use tokio_util::sync::CancellationToken;
 
-pub type Recording = TestHost;
+use crate::fixtures::Fixture;
 
-pub mod store {
-    use kchess_contracts::CoreError;
-    use kchess_contracts::check::check;
-    use kchess_contracts::types::GamePageQuery;
-    use kchess_core_store::store::{StoreContext, games};
-    use serde_json::Value;
+pub struct Profile {
+    _dir: tempfile::TempDir,
+    pub database: Arc<Database>,
+    pub chesscom: Chesscom,
+}
 
-    pub fn game_page(c: &StoreContext, query: &Value) -> Result<Value, CoreError> {
-        let query = check::<GamePageQuery>(query.clone()).map_err(CoreError::new)?;
-        Ok(serde_json::to_value(games::game_page(c, &query)?).expect("a page"))
+pub fn profile(fixture: &Fixture) -> Profile {
+    let dir = tempfile::tempdir().unwrap();
+    let host = Arc::new(TestHost::default());
+    let database = Arc::new(Database::new(
+        Config::new(dir.path().to_path_buf()),
+        host.clone(),
+    ));
+    let chesscom = Chesscom::new(
+        Arc::clone(&database),
+        host,
+        Some(fixture.base.clone()),
+        CancellationToken::new(),
+    )
+    .unwrap();
+    Profile {
+        _dir: dir,
+        database,
+        chesscom,
     }
 }

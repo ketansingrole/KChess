@@ -6,7 +6,7 @@ use serde_json::{Number, Value};
 use crate::{Perf, Variant};
 use kchess_domain::color::Color;
 
-use kchess_domain::{union, wire_enum};
+use kchess_domain::union;
 
 pub use kchess_domain::color::ColorName;
 pub use kchess_domain::games::session::{
@@ -16,17 +16,14 @@ pub use kchess_domain::js::number as js_number;
 pub use kchess_domain::keyed::Keyed;
 pub use kchess_domain::library::{Drill, PlayedGame, Study, StudyChapter, StudyCloud};
 pub use kchess_domain::misc::constants::{
-    APPEARANCES, Appearance, ENGINE_LEVELS, EngineLevel, HistoryKind, NotificationKind,
-    SESSION_KINDS, SessionKind, TournamentSystem,
+    Appearance, EngineLevel, HistoryKind, NotificationKind, SessionKind, TournamentSystem,
 };
 pub use kchess_domain::misc::documents::JoinedTournament;
 pub use kchess_domain::named::Named;
 pub use kchess_domain::online_game::connection::{Lane, OnlineConnection, OnlinePhase};
-pub use kchess_domain::online_game::model::{
-    CHAT_ROOMS, ChatRoom, GameFacts, ONLINE_ACTIONS, OnlineAction, Resumed,
-};
+pub use kchess_domain::online_game::model::{ChatRoom, GameFacts, OnlineAction, Resumed};
 pub use kchess_domain::records::challenge::{
-    CHALLENGE_COLORS, ChallengeColor, ChallengeDirection, ChallengeInfo, OnlineOptions, PlayerRef,
+    ChallengeColor, ChallengeDirection, ChallengeInfo, OnlineOptions, PlayerRef,
     TimeControl as ChallengeTimeControl,
 };
 pub use kchess_domain::records::games::GameStatus;
@@ -38,9 +35,7 @@ pub use kchess_domain::result::GameResult;
 pub use kchess_domain::tactics::MissedTactic;
 pub use kchess_domain::trainer::puzzle_progress::PuzzleAttemptOutcome;
 pub use kchess_domain::training::endgames::{EndgameGoal, SlippedTo};
-pub use kchess_domain::training::puzzle::{
-    PUZZLE_DIFFICULTIES, PUZZLE_TRAIN_MODES, Puzzle, PuzzleColor, PuzzleDifficulty, PuzzleTrainMode,
-};
+pub use kchess_domain::training::puzzle::{Puzzle, PuzzleColor, PuzzleDifficulty, PuzzleTrainMode};
 pub use kchess_domain::training::repetition::{RepertoireMisses, RepertoireSchedule};
 
 mod accounts;
@@ -232,7 +227,9 @@ pub struct NetworkState {
     pub online: bool,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, schemars::JsonSchema)]
+#[derive(
+    Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq, schemars::JsonSchema,
+)]
 #[serde(rename_all = "camelCase")]
 #[schemars(rename = "Revised{T}")]
 pub struct Revised<T> {

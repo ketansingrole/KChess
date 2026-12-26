@@ -1,12 +1,10 @@
 use std::sync::Arc;
 
 use futures_util::future::BoxFuture;
-use serde::Deserialize;
 use serde_json::Value;
 
 use super::accounts::{AccountRow, CachedValue, LichessStore};
 use super::client::TokenSource;
-use super::decode::{Loose, object};
 use super::lookups::LookupCache;
 use crate::capabilities::Capabilities;
 use crate::store::{Database, games, lookups, reviews};
@@ -22,21 +20,6 @@ impl DbLichessStore {
     pub fn new(database: Arc<Database>) -> DbLichessStore {
         DbLichessStore { database }
     }
-}
-
-#[derive(Default, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-struct CachedRow {
-    value: Option<Value>,
-    fetched_at: Loose<i64>,
-}
-
-fn cached_value(row: &Value) -> Option<CachedValue> {
-    let row: CachedRow = object(row)?;
-    Some(CachedValue {
-        value: row.value.unwrap_or(Value::Null),
-        fetched_at: row.fetched_at.0.unwrap_or(0),
-    })
 }
 
 fn unless_cancelled(current: &(dyn Fn() -> bool + Sync)) -> CoreResult<()> {
@@ -97,7 +80,7 @@ impl LichessStore for DbLichessStore {
     ) -> futures_util::future::BoxFuture<'a, CoreResult<()>> {
         Box::pin(async move {
             let account = account.to_string();
-            let games = games_json(games)?;
+            let games = games.to_vec();
             let reviews = reviews.to_vec();
             self.database
                 .write_admitted(|| {
@@ -158,7 +141,7 @@ impl LichessStore for DbLichessStore {
                 .database
                 .read_async(move |ctx| games::read_api_cache(ctx.host, ctx.db, &key))
                 .await?;
-            Ok(cached_value(&row))
+            Ok(row.map(|(value, fetched_at)| CachedValue { value, fetched_at }))
         })
     }
 
@@ -258,17 +241,6 @@ impl LichessStore for DbLichessStore {
                 .await
         })
     }
-}
-
-fn games_json(games: &[LichessGame]) -> CoreResult<Vec<Value>> {
-    games
-        .iter()
-        .map(|game| {
-            serde_json::to_value(game).map_err(|cause| {
-                CoreError::caused_by(kchess_contracts::said::COULD_NOT_READ_A_LICHESS_GAME, cause)
-            })
-        })
-        .collect()
 }
 
 pub(crate) struct DbTokens {
@@ -394,6 +366,27 @@ mod tests {
         assert_eq!(refused.message, "Sync was cancelled.");
         let accounts = store.accounts().await.expect("accounts");
         assert_eq!(accounts[0].last_synced_at, None);
+        database.close_async().await;
+    }
+
+    #[tokio::test]
+    async fn a_login_a_logout_overtook_saves_neither_token_nor_account() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let database = Arc::new(Database::new(
+            Config::new(dir.path().to_path_buf()),
+            TestHost::quiet(),
+        ));
+        let store = DbLichessStore::new(Arc::clone(&database));
+        let refused = store
+            .save_login("Alice", "ciphertext", &|| false)
+            .await
+            .expect_err("logged out");
+        assert_eq!(refused.message, "Login was cancelled by logout.");
+        assert!(store.accounts().await.expect("accounts").is_empty());
+        let token = database
+            .read(|ctx| games::token_ciphertext(ctx.db, "Alice"))
+            .expect("read");
+        assert_eq!(token, None);
         database.close_async().await;
     }
 

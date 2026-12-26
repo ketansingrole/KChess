@@ -340,13 +340,7 @@ impl PositionExplorer {
     fn needs_database(&self, cx: &App) -> bool {
         let prefs = self.shown_prefs(cx);
         prefs.kind == PositionLookupKind::Database
-            && !cx
-                .global::<GameDbHandle>()
-                .0
-                .read(cx)
-                .databases(cx)
-                .iter()
-                .any(|database| database.id == prefs.database)
+            && Self::database_name(&prefs.database, cx).is_none()
     }
 
     fn database_name(id: &str, cx: &App) -> Option<String> {

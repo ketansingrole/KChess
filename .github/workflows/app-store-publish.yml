@@ -122,19 +122,15 @@ jobs:
         if: steps.review.outputs.skip != 'true'
         env:
           VERSION: ${{ steps.build.outputs.version }}
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
         run: |
           metadata="$RUNNER_TEMP/metadata"
           mkdir -p "$metadata/version/$VERSION"
           cp -R app-store/app-info "$metadata/"
-          asc versions list --app "$ASC_APP_ID" --platform MAC_OS --paginate --output json > "$RUNNER_TEMP/versions.json"
           python3 - "$metadata/version/$VERSION/en-US.json" <<'PY'
           import json, os, sys
           temp = os.environ["RUNNER_TEMP"]
           listing = json.load(open("app-store/listing/en-US.json"))
-          versions = json.load(open(f"{temp}/versions.json")).get("data", [])
+          versions = json.load(open(f"{temp}/states.json")).get("data", [])
           live = any(v["attributes"].get("appStoreState") == "READY_FOR_SALE" for v in versions)
           if live:
               listing["whatsNew"] = open(f"{temp}/notes.txt").read()

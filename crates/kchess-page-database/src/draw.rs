@@ -74,12 +74,7 @@ impl DatabasePage {
             "database-result",
             RESULTS
                 .iter()
-                .map(|label| Pill {
-                    icon: None,
-                    label: label.text(),
-                    badge: None,
-                    disabled: false,
-                })
+                .map(|label| Pill::labelled(label.text()))
                 .collect(),
             chosen,
             {

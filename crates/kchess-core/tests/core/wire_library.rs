@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use kchess_core::puzzles::queries::DbPuzzle;
 use kchess_core::{Config, Core};
+use kchess_domain::puzzle::DbPuzzle;
 use serde_json::{Value, json};
 
 use crate::fixtures::{Reply, serve};
@@ -84,7 +84,7 @@ fn puzzle_rows() -> Vec<DbPuzzle> {
             fen: START.into(),
             moves: "e2e4 e7e5 g1f3".into(),
             rating: 1500.0,
-            plays: Some(10.0),
+            plays: 10.0,
             themes: "fork short".into(),
             openings: String::new(),
             game_id: "abcdefgh".into(),
@@ -94,7 +94,7 @@ fn puzzle_rows() -> Vec<DbPuzzle> {
             fen: START.into(),
             moves: "d2d4 d7d5 c2c4".into(),
             rating: 1800.0,
-            plays: None,
+            plays: 0.0,
             themes: "mateIn2".into(),
             openings: String::new(),
             game_id: String::new(),

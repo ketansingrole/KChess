@@ -19,4 +19,6 @@ the player downloads the database again. Adding a column twice must stay harmles
 runs at every open.
 
 ## Where
-- `crates/kchess-core/src/puzzles/queries.rs`: `create_schema`, `DbPuzzle`, `puzzle_from_db`
+- `crates/kchess-core/src/puzzles/queries.rs`: `create_schema`, `puzzle_from_db`
+- `crates/kchess-core/src/puzzles/mod.rs`: `add_missing_column`
+- `crates/kchess-domain/src/puzzle.rs`: `DbPuzzle`

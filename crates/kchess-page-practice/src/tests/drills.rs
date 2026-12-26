@@ -24,14 +24,7 @@ impl Practice {
     }
 
     fn result(&mut self) -> (String, String) {
-        self.drawn(|window, _| {
-            use gpui_kit::test::TestWindowExt as _;
-            let banner = window.find("status-banner");
-            (
-                banner.label().unwrap_or_default().to_string(),
-                banner.description().unwrap_or_default().to_string(),
-            )
-        })
+        self.banner().expect("the result")
     }
 }
 

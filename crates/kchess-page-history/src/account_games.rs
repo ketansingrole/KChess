@@ -1,9 +1,6 @@
 use super::*;
 use kchess_contracts::check::LichessId;
 use kchess_contracts::types::UploadedGame;
-use kchess_ui::space;
-use kchess_ui::text;
-use kchess_ui::theme::font;
 
 pub(crate) struct AccountGames<T> {
     pub games: Option<Vec<T>>,

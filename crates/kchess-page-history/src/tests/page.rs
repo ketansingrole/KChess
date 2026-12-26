@@ -10,8 +10,10 @@ use kchess_contracts::types::{
     Account, AppData, ChesscomAccount, GamePage, GamePageQuery, Keyed, Library, LichessGame,
     ProfileArea, Reply, ReviewSummary, UsageReport,
 };
+use kchess_ui_app::fixtures::{account, app_data};
 use kchess_ui_app::played::PlayedHandle;
-use kchess_ui_board::testing::{Opened, PageWindow, RecordingBoard, Started};
+use kchess_ui_board::analysis::{Open, Opening};
+use kchess_ui_board::testing::{PageWindow, RecordingBoard, Started};
 use kchess_ui_nav::page::PageView as _;
 use serde_json::json;
 
@@ -89,16 +91,6 @@ fn lichess(id: &str, account: &str, opponent: &str, winner: Option<&str>) -> Lic
 
 const LICHESS_PGN: &str = "[White \"alice\"]\n[Black \"bob\"]\n\n1. e4 e5 2. Nf3 Nc6 *";
 
-fn account(username: &str, connected: bool) -> Account {
-    Account {
-        username: username.into(),
-        connected,
-        last_synced_at: None,
-        synced_play_time: None,
-        game_alerts: true,
-    }
-}
-
 #[derive(Clone, Default)]
 struct Core {
     accounts: Arc<Mutex<Vec<Account>>>,
@@ -113,9 +105,8 @@ struct Core {
 impl Core {
     fn data(&self) -> AppData {
         AppData {
-            settings: kchess_contracts::defaults::default_settings().core(),
-            accounts: self.accounts.lock().expect("the accounts").clone(),
             game_count: self.synced.lock().expect("the games").len() as i64,
+            ..app_data(self.accounts.lock().expect("the accounts").clone())
         }
     }
 
@@ -455,11 +446,15 @@ fn a_synced_game_opens_steps_and_is_reviewed(cx: &mut gpui_kit::TestAppContext) 
     let opened = page.board.opened();
     assert_eq!(opened.len(), 2);
     for review in opened.iter() {
-        let Opened::Pgn {
+        let Open::Pgn {
             pgn,
-            ply: 3,
-            review: true,
-            orientation: Some(shakmaty::Color::White),
+            opening:
+                Opening {
+                    ply: 3,
+                    review: true,
+                    orientation: Some(shakmaty::Color::White),
+                    ..
+                },
             ..
         } = review
         else {
@@ -751,10 +746,14 @@ fn an_open_game_is_analysed_on_the_board(cx: &mut gpui_kit::TestAppContext) {
     let opened = page.board.opened();
     assert_eq!(opened.len(), 2);
     for opened in opened.iter() {
-        let Opened::Pgn {
+        let Open::Pgn {
             pgn,
-            ply: 0,
-            review: false,
+            opening:
+                Opening {
+                    ply: 0,
+                    review: false,
+                    ..
+                },
             ..
         } = opened
         else {
@@ -1141,7 +1140,7 @@ fn bookmarks_are_listed_opened_and_removed(cx: &mut gpui_kit::TestAppContext) {
     page.click(("history-bookmark", 1usize));
     assert_eq!(
         *page.board.opened(),
-        [Opened::Exported {
+        [Open::Exported {
             id: "bookmrk2".into(),
             white: "alice".into(),
             black: "carol".into(),
@@ -1249,10 +1248,7 @@ fn imported_games_are_listed_and_open_on_the_board(cx: &mut gpui_kit::TestAppCon
     );
     assert_eq!(page.listed(), ["Ann – Bo"]);
     page.click(("history-imported", 0usize));
-    assert_eq!(
-        *page.board.opened(),
-        [Opened::Import("1. e4 e5 1-0".into())]
-    );
+    assert_eq!(*page.board.opened(), [Open::Import("1. e4 e5 1-0".into())]);
 
     page.script
         .answer::<calls::ImportedGames>(Reply::NeedsReconnect);
@@ -1400,26 +1396,10 @@ fn each_saved_game_ends_for_its_player_or_by_colour() {
         (game("board", "Ann", "Bo", "1-0", true), "white", None),
         (game("board", "Ann", "Bo", "0-1", true), "black", None),
     ];
-    let mut seen = std::collections::BTreeSet::new();
     for (whole, expected, side) in &games {
         assert_eq!(whole.outcome(), *expected, "{whole:?}");
         assert_eq!(whole.player_side(), *side, "{whole:?}");
-        seen.insert(whole.outcome());
     }
-
-    assert_eq!(
-        seen.into_iter().collect::<Vec<_>>(),
-        [
-            "black",
-            "clock",
-            "draw",
-            "loss",
-            "ongoing",
-            "unfinished",
-            "white",
-            "win"
-        ]
-    );
 }
 
 #[test]

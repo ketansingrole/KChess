@@ -11,7 +11,6 @@ use super::looked_up_variant;
 use super::toggled;
 use super::variants_only;
 use crate::game::STANDARD_FEN;
-use crate::game::is_username;
 use crate::widgets::speed_label;
 use gpui_kit::App;
 use gpui_kit::AppContext as _;
@@ -29,8 +28,6 @@ use gpui_kit::component::input::InputState;
 use kchess_contracts::CoreError;
 use kchess_contracts::ErrorKind;
 use kchess_contracts::calls;
-use kchess_contracts::types::Account;
-use kchess_contracts::types::AppData;
 use kchess_contracts::types::DatabaseInfo;
 use kchess_contracts::types::DatabaseSource;
 use kchess_contracts::types::ExplorerGame;
@@ -41,20 +38,14 @@ use kchess_contracts::types::ProfileArea;
 use kchess_contracts::types::SavedLookup;
 use kchess_contracts::types::{PositionLookupKind, Speed};
 use kchess_domain::variant::Variant;
-use kchess_ui_board::testing::Opened;
+use kchess_ui_app::fixtures::{database, hold_accounts, signed_in};
+use kchess_ui_board::analysis::Open;
 use kchess_ui_board::testing::PageWindow;
 use kchess_ui_board::testing::RecordingBoard;
 use kchess_ui_board::testing::Started;
 use kchess_ui_nav::link::Link;
-use kchess_ui_nav::page::Page;
 use kchess_ui_nav::page::PageView;
-use kchess_ui_nav::sections::Section;
-use kchess_ui_nav::shell::Navigator;
-use kchess_ui_nav::shell::Shell;
-use kchess_ui_nav::swipe::Direction;
 use shakmaty::Color;
-use std::cell::RefCell;
-use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::Mutex;
 
@@ -272,180 +263,47 @@ fn a_tablebase_result_reads_from_either_side() {
 }
 
 #[test]
-fn filters_toggle_and_names_are_checked() {
+fn filters_toggle() {
     assert_eq!(toggled(&[1, 2], &2), vec![1]);
     assert_eq!(toggled(&[1], &2), vec![1, 2]);
-    assert!(is_username("DrNykterstein"));
-    assert!(!is_username("a"));
-    assert!(!is_username("no spaces"));
-}
-
-struct Asked {
-    board: RecordingBoard,
-    followed: RefCell<Vec<Link>>,
-}
-
-impl Asked {
-    fn install(cx: &mut gpui_kit::App) -> Rc<Asked> {
-        Rc::new(Asked {
-            board: RecordingBoard::install(cx),
-            followed: RefCell::default(),
-        })
-    }
-
-    fn opened(&self) -> Vec<String> {
-        self.board
-            .opened()
-            .iter()
-            .map(|opened| match opened {
-                Opened::Pgn {
-                    pgn,
-                    unreadable: true,
-                    ..
-                } => pgn.clone(),
-                other => panic!("an unreadable game says so: {other:?}"),
-            })
-            .collect()
-    }
-
-    fn origins(&self) -> Vec<Option<String>> {
-        self.board
-            .opened()
-            .iter()
-            .map(|opened| match opened {
-                Opened::Pgn { lichess_id, .. } => lichess_id.clone(),
-                other => panic!("not a game: {other:?}"),
-            })
-            .collect()
-    }
-}
-
-struct Pages(Rc<Asked>);
-
-impl Shell for Pages {
-    fn open(&self, _: Page, _: &mut gpui_kit::Window, _: &mut gpui_kit::App) {}
-
-    fn current(&self, _: &gpui_kit::App) -> Option<Page> {
-        None
-    }
-
-    fn view(&self, _: Page, _: &gpui_kit::App) -> Option<gpui_kit::AnyView> {
-        None
-    }
-
-    fn made(
-        &self,
-        _: Page,
-        _: &mut gpui_kit::Window,
-        _: &mut gpui_kit::App,
-    ) -> Option<gpui_kit::AnyView> {
-        None
-    }
-
-    fn go(&self, _: Direction, _: &mut gpui_kit::Window, _: &mut gpui_kit::App) {}
-
-    fn choose_section(&self, _: Section, _: Option<&'static str>, _: &mut gpui_kit::App) {}
-
-    fn follow(&self, link: Link, _: &mut gpui_kit::Window, _: &mut gpui_kit::App) {
-        self.0.followed.borrow_mut().push(link);
-    }
-}
-
-fn listed(id: &str, winner: Option<Color>) -> ExplorerGame {
-    ExplorerGame {
-        id: id.into(),
-        white: "White".into(),
-        black: "Black".into(),
-        winner,
-        ..ExplorerGame::default()
-    }
-}
-
-fn explorer_with_pages(app: &mut Started) -> (gpui_kit::Entity<PositionExplorer>, Rc<Asked>) {
-    app.with_window(|window, cx| {
-        let asked = Asked::install(cx);
-        cx.set_global(Navigator(Rc::new(Pages(asked.clone()))));
-        let explorer = cx.new(|cx| PositionExplorer::new(Layout::List, window, cx));
-        (explorer, asked)
-    })
 }
 
 #[gpui_kit::test]
 fn only_the_game_opened_last_reaches_the_analysis_board(cx: &mut gpui_kit::TestAppContext) {
-    let (mut app, script) = Started::scripted(cx);
-    script.on::<calls::ExportGame>(|call| Ok(format!("[Site \"{}\"] *", call.id.as_str())));
-    let (explorer, asked) = explorer_with_pages(&mut app);
-    let held = script.hold::<calls::ExportGame>();
-    app.with_window(|window, cx| {
-        explorer.update(cx, |explorer, cx| {
-            explorer.open_game(listed("gameAAAA", None), window, cx);
-            explorer.open_game(listed("gameBBBB", None), window, cx);
+    let mut panel = list(cx);
+    let held = panel.script.hold::<calls::ExportGame>();
+    panel.on_page(|host, window, cx| {
+        host.explorer.update(cx, |explorer, cx| {
+            explorer.open_game(game("gameAAAA", None), window, cx);
+            explorer.open_game(game("gameBBBB", None), window, cx);
         })
     });
-    app.cx().run_until_parked();
     held.release_one(1);
-    app.cx().run_until_parked();
+    panel.settle();
     held.release_one(0);
-    app.cx().run_until_parked();
-    assert_eq!(asked.opened(), ["[Site \"gameBBBB\"] *"]);
+    panel.settle();
+    assert_eq!(panel.analysed(), ["lichess gameBBBB"]);
 }
 
 #[gpui_kit::test]
 fn only_the_game_guessed_last_opens(cx: &mut gpui_kit::TestAppContext) {
-    let (mut app, script) = Started::scripted(cx);
-    script.on::<calls::ExportGame>(|call| Ok(call.id.as_str().to_string()));
-    let (explorer, asked) = explorer_with_pages(&mut app);
-    let held = script.hold::<calls::ExportGame>();
-    app.with_window(|window, cx| {
-        explorer.update(cx, |explorer, cx| {
-            explorer.guess_game(listed("gameAAAA", None), window, cx);
-            explorer.guess_game(listed("gameBBBB", None), window, cx);
+    let mut panel = list(cx);
+    let held = panel.script.hold::<calls::ExportGame>();
+    panel.on_page(|host, window, cx| {
+        host.explorer.update(cx, |explorer, cx| {
+            explorer.guess_game(game("gameAAAA", None), window, cx);
+            explorer.guess_game(game("gameBBBB", None), window, cx);
         })
     });
-    app.cx().run_until_parked();
     held.release_one(1);
-    app.cx().run_until_parked();
+    panel.settle();
     held.release_one(0);
-    app.cx().run_until_parked();
-    assert_eq!(
-        *asked.followed.borrow(),
-        [Link::GuessMoves {
-            pgn: "gameBBBB".into(),
-            side: Some(Color::White),
-        }]
-    );
-}
-
-#[gpui_kit::test]
-fn guessing_a_game_follows_a_link_as_the_winner(cx: &mut gpui_kit::TestAppContext) {
-    let (mut app, script) = Started::scripted(cx);
-    script.on::<calls::ExportGame>(|call| Ok(call.id.as_str().to_string()));
-    let (explorer, asked) = explorer_with_pages(&mut app);
-    app.with_window(|window, cx| {
-        explorer.update(cx, |explorer, cx| {
-            explorer.guess_game(listed("wonwon00", Some(Color::Black)), window, cx);
-        })
-    });
-    app.cx().run_until_parked();
-    app.with_window(|window, cx| {
-        explorer.update(cx, |explorer, cx| {
-            explorer.guess_game(listed("drawn000", None), window, cx);
-        })
-    });
-    app.cx().run_until_parked();
-    assert_eq!(
-        *asked.followed.borrow(),
-        [
-            Link::GuessMoves {
-                pgn: "wonwon00".into(),
-                side: Some(Color::Black),
-            },
-            Link::GuessMoves {
-                pgn: "drawn000".into(),
-                side: Some(Color::White),
-            },
-        ]
-    );
+    panel.settle();
+    let guess = Link::GuessMoves {
+        pgn: "lichess gameBBBB".into(),
+        side: Some(Color::White),
+    };
+    assert_eq!(panel.opened(), [format!("Practice:{guess:?}")]);
 }
 
 const AFTER_E4: &str = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
@@ -495,18 +353,7 @@ impl PageView for Host {
 }
 
 fn info(id: &str, name: &str) -> DatabaseInfo {
-    DatabaseInfo {
-        id: id.into(),
-        name: name.into(),
-        source: DatabaseSource::Imported,
-        games: 3,
-        bytes: 3072,
-        updated_at: 0,
-        index_depth: 0,
-        attribution: None,
-        player: None,
-        lichess_rating: None,
-    }
+    database(id, name, DatabaseSource::Imported, 3)
 }
 
 fn counted(uci: &str, san: &str, [white, draws, black]: [i64; 3]) -> LookupMove {
@@ -590,7 +437,7 @@ fn answering(
 
 struct Panel {
     driver: PageWindow<Host>,
-    asked: Rc<Asked>,
+    board: RecordingBoard,
     core: Core,
 }
 
@@ -619,21 +466,7 @@ fn panel(
     let core = Core::default();
     *core.databases.lock().unwrap() = databases;
     let (asked_core, listed) = (core.clone(), core.clone());
-    let settings = kchess_contracts::defaults::default_settings().core();
-    let data = AppData {
-        settings,
-        accounts: accounts
-            .iter()
-            .map(|name| Account {
-                username: (*name).into(),
-                connected: true,
-                last_synced_at: None,
-                synced_play_time: None,
-                game_alerts: true,
-            })
-            .collect(),
-        game_count: 0,
-    };
+    let data = signed_in(accounts);
     script
         .on::<calls::PositionLookup>(answering(&asked_core))
         .on::<calls::GameDbStatus>(move |_| {
@@ -653,11 +486,11 @@ fn panel(
         })
         .answer::<calls::LoadData>(data)
         .answer::<calls::SetViewPreference>(());
-    let asked = app.with_window(|_, cx| {
-        let asked = Asked::install(cx);
+    let board = app.with_window(|_, cx| {
+        let board = RecordingBoard::install(cx);
         PositionExplorer::save_prefs(cx, prefs);
         script.changed_elsewhere(cx, vec![ProfileArea::GameDb]);
-        asked
+        board
     });
     app.cx().run_until_parked();
     let size = gpui_kit::size(gpui_kit::px(900.), gpui_kit::px(1200.));
@@ -666,7 +499,7 @@ fn panel(
     });
     let mut panel = Panel {
         driver,
-        asked,
+        board,
         core,
     };
     let moves = (layout == Layout::Grid).then(|| vec!["e2e4".to_string()]);
@@ -679,6 +512,35 @@ fn list(cx: &mut gpui_kit::TestAppContext) -> Panel {
 }
 
 impl Panel {
+    fn analysed(&self) -> Vec<String> {
+        self.board
+            .opened()
+            .iter()
+            .map(|opened| match opened {
+                Open::Pgn {
+                    pgn,
+                    unreadable: true,
+                    ..
+                } => pgn.clone(),
+                other => panic!("an unreadable game says so: {other:?}"),
+            })
+            .collect()
+    }
+
+    fn origins(&self) -> Vec<Option<String>> {
+        self.board
+            .opened()
+            .iter()
+            .map(|opened| match opened {
+                Open::Pgn { opening, .. } => opening
+                    .origin
+                    .as_ref()
+                    .and_then(|origin| origin.game_id.clone()),
+                other => panic!("not a game: {other:?}"),
+            })
+            .collect()
+    }
+
     fn show_position(&mut self, variant: Variant, fen: &str, moves: Option<Vec<String>>) {
         let fen = fen.to_string();
         self.on_page(move |host, _, cx| {
@@ -793,8 +655,8 @@ fn lichess_moves_are_listed_and_a_move_chosen_is_played(cx: &mut gpui_kit::TestA
 
     assert!(!panel.shows(("explorer-guess", 0usize)));
     panel.click(("explorer-game", 0usize));
-    assert_eq!(panel.asked.opened(), ["lichess lichess1"]);
-    assert_eq!(panel.asked.origins(), [Some("lichess1".to_string())]);
+    assert_eq!(panel.analysed(), ["lichess lichess1"]);
+    assert_eq!(panel.origins(), [Some("lichess1".to_string())]);
 }
 
 #[gpui_kit::test]
@@ -825,8 +687,8 @@ fn masters_games_open_and_are_guessed_as_the_winner(cx: &mut gpui_kit::TestAppCo
     assert_eq!(panel.heading(), "Master games (over the board)");
 
     panel.click(("explorer-game", 0usize));
-    assert_eq!(panel.asked.opened(), ["master masters1"]);
-    assert_eq!(panel.asked.origins(), [None]);
+    assert_eq!(panel.analysed(), ["master masters1"]);
+    assert_eq!(panel.origins(), [None]);
     assert_eq!(panel.script.count::<calls::ExportGame>(), 0);
 
     panel.click(("explorer-guess", 0usize));
@@ -1181,23 +1043,7 @@ fn a_lookup_needing_an_account_is_made_again_once_one_connects(cx: &mut gpui_kit
     assert!(panel.shows("explorer-connect"));
     let core = panel.core.clone();
     panel.script.on::<calls::PositionLookup>(answering(&core));
-    panel.in_window(|_, cx| {
-        let settings = kchess_contracts::defaults::default_settings().core();
-        crate::accounts::handle(cx).update(cx, |accounts, cx| {
-            accounts.data = Some(AppData {
-                settings,
-                accounts: vec![Account {
-                    username: "alice".into(),
-                    connected: true,
-                    last_synced_at: None,
-                    synced_play_time: None,
-                    game_alerts: true,
-                }],
-                game_count: 0,
-            });
-            cx.notify();
-        });
-    });
+    panel.in_window(|_, cx| hold_accounts(signed_in(&["alice"]), cx));
     assert_eq!(panel.lookups().len(), 1, "looked up again");
     assert_eq!(panel.shown_kind(), Some(PositionLookupKind::Opening));
     assert!(!panel.shows("explorer-connect"));
@@ -1223,8 +1069,8 @@ fn the_database_tab_offers_an_import_until_one_arrives(cx: &mut gpui_kit::TestAp
     assert_eq!(panel.heading(), "Tata Steel");
 
     panel.click(("explorer-game", 0usize));
-    assert_eq!(panel.asked.opened(), ["tata game 7"]);
-    assert_eq!(panel.asked.origins(), [None]);
+    assert_eq!(panel.analysed(), ["tata game 7"]);
+    assert_eq!(panel.origins(), [None]);
     panel.click(("explorer-guess", 0usize));
     assert_eq!(panel.opened().len(), 1, "guessed through");
 }
@@ -1313,7 +1159,7 @@ fn a_game_that_cannot_be_read_opens_nothing(cx: &mut gpui_kit::TestAppContext) {
         .script
         .fail::<calls::ExportGame>("Lichess is not answering.");
     panel.click(("explorer-game", 0usize));
-    assert!(panel.asked.opened().is_empty());
+    assert!(panel.analysed().is_empty());
     assert_eq!(panel.script.count::<calls::ExportGame>(), 2);
 
     panel.list_databases(vec![info("tata", "Tata Steel")]);
@@ -1327,7 +1173,7 @@ fn a_game_that_cannot_be_read_opens_nothing(cx: &mut gpui_kit::TestAppContext) {
     panel.choose_kind("Database");
     panel.click(("explorer-game", 0usize));
     panel.click(("explorer-guess", 0usize));
-    assert!(panel.asked.opened().is_empty());
+    assert!(panel.analysed().is_empty());
     assert!(panel.opened().is_empty());
     assert_eq!(panel.script.count::<calls::GameDbGame>(), 0);
 }

@@ -6,7 +6,6 @@ use std::sync::Arc;
 use kchess_core_base::test_host::TestHost;
 use kchess_core_voice::voice::{Archive, Status, VoiceModel, VoiceModelCache};
 use kchess_testkit::loopback::{Reply, serve};
-use sha2::{Digest, Sha256};
 
 const NAME: &str = "test-model";
 
@@ -29,17 +28,10 @@ fn zip_of(entries: &[(&str, &[u8])], stored: bool) -> Vec<u8> {
     writer.finish().expect("finish").into_inner()
 }
 
-fn sha256(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
-}
-
 fn model_for(zip: &[u8]) -> VoiceModel {
     VoiceModel {
         name: NAME.into(),
-        sha256: sha256(zip),
+        sha256: kchess_delta::digest(zip),
     }
 }
 

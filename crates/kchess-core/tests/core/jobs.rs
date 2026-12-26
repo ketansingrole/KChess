@@ -1,11 +1,11 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use kchess_core::{Config, Core, TestSwitches};
+use kchess_core::{Config, Core};
 use serde_json::{Value, json};
 
 use crate::fixtures::{self, Reply};
-use crate::support;
+use crate::support::{self, open_against, until};
 
 async fn job(core: &Core, kind: &str) -> Option<Value> {
     let jobs = core
@@ -24,25 +24,12 @@ async fn job(core: &Core, kind: &str) -> Option<Value> {
 async fn a_puzzle_download_is_a_job_that_stops_when_cancelled_by_its_id() {
     let profile = tempfile::tempdir().unwrap();
     let lichess = fixtures::serve(|_| Reply::Hang).await;
-    let config = Config {
-        test: Some(TestSwitches {
-            lichess_origin: Some(lichess.base.clone()),
-            ..TestSwitches::default()
-        }),
-        ..Config::new(profile.path().to_path_buf())
-    };
-    let core = Arc::new(Core::open(config, support::host()).expect("opens"));
+    let (core, _) = open_against(profile.path(), &lichess.base);
     let installing = {
         let core = Arc::clone(&core);
         tokio::spawn(async move { core.call("puzzleDbInstall", vec![]).await })
     };
-    tokio::time::timeout(Duration::from_secs(10), async {
-        while lichess.requests().is_empty() {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-    })
-    .await
-    .expect("the download starts");
+    until("the download to start", || !lichess.requests().is_empty()).await;
     let running = job(&core, "puzzleDbDownload").await.expect("listed");
     assert_eq!(running["phase"]["state"], "running");
     assert_eq!(running["cancellable"], json!(true));

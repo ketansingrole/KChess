@@ -3,6 +3,7 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use kchess_host::disk::IoResultExt as _;
 use notify::Watcher as _;
 
 use crate::util::{Result, modified, root, say};
@@ -381,10 +382,8 @@ impl SetAside {
 }
 
 fn remove_quietly(path: &Path) {
-    match std::fs::remove_file(path) {
-        Ok(()) => {}
-        Err(cause) if cause.kind() == std::io::ErrorKind::NotFound => {}
-        Err(cause) => say(&format!("Could not remove {}: {cause}", path.display())),
+    if let Err(cause) = std::fs::remove_file(path).ok_if_missing() {
+        say(&format!("Could not remove {}: {cause}", path.display()));
     }
 }
 
