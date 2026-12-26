@@ -289,18 +289,9 @@ impl SettingsPage {
     fn export_diagnostics(&mut self, cx: &mut Context<Self>) {
         self.exports.exporting = true;
         self.exports.diagnostics_note = None;
-        let version = crate::host::version(cx);
-        let composing = cx.background_spawn(async move { crate::log::diagnostics(&version, None) });
-        let chosen = crate::export::choose_new_path(&crate::log::diagnostics_file_name(), cx);
-        let executor = cx.background_executor().clone();
+        let saving = crate::export::save_diagnostics(crate::host::version(cx), None, cx);
         cx.spawn(async move |this, cx| {
-            let saved = match chosen.await {
-                Some(Ok(path)) => {
-                    let text = composing.await;
-                    Some(crate::export::write_file(&executor, path, text.into_bytes()).await)
-                }
-                other => other,
-            };
+            let saved = saving.await;
             this.update(cx, |this, cx| {
                 this.exports.exporting = false;
                 this.exports.diagnostics_note = match saved {

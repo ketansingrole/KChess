@@ -51,13 +51,7 @@ impl EngineApi for Core {
     }
 
     async fn install_engine(&self) -> Result<EngineInstalled> {
-        let installed =
-            install_managed_engine(self.host.as_ref(), &self.managed_location()).await?;
-        Ok(EngineInstalled {
-            path: installed.path.to_string_lossy().into_owned(),
-            version: installed.version,
-            updated: installed.updated,
-        })
+        install_managed_engine(self.host.as_ref(), &self.managed_location()).await
     }
 
     async fn delete_engine(&self) -> Result<()> {

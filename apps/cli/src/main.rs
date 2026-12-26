@@ -171,7 +171,6 @@ fn command(word: &str) -> Option<Command> {
 
 const MAX_INPUT_BYTES: u64 = 2_000_000;
 
-#[cfg_attr(test, derive(Debug, PartialEq))]
 struct Cli {
     options: Options,
     args: Vec<String>,
@@ -540,7 +539,6 @@ async fn linked_pgn(core: &CoreClient, link: &str) -> Result<String, String> {
     }
 }
 
-#[derive(Debug, PartialEq)]
 enum Change {
     Read,
     Clear,
@@ -566,7 +564,6 @@ fn notifications_change(
     }
 }
 
-#[derive(Debug, PartialEq)]
 enum Watched {
     Feed(WatchTargetFields),
     Round(String),
@@ -880,21 +877,17 @@ fn explore_request(
     }
     let fen = request.fen;
     if let Some(variant) = request.variant {
+        let options = LookupOptionsFields {
+            variant: Some(variant),
+            ..LookupOptionsFields::default()
+        };
         return match named {
             None | Some(PositionLookupKind::Opening) => {
-                let options = LookupOptionsFields {
-                    variant: Some(variant),
-                    ..LookupOptionsFields::default()
-                };
                 Ok((PositionLookupKind::Opening, fen, options))
             }
             Some(PositionLookupKind::Tablebase)
                 if matches!(variant, Variant::Atomic | Variant::Antichess) =>
             {
-                let options = LookupOptionsFields {
-                    variant: Some(variant),
-                    ..LookupOptionsFields::default()
-                };
                 Ok((PositionLookupKind::Tablebase, fen, options))
             }
             Some(PositionLookupKind::Tablebase) => {

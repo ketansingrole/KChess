@@ -107,8 +107,7 @@ fn the_speech_model_row_follows_a_download_from_any_window(cx: &mut gpui_kit::Te
     use kchess_contracts::events::CoreEvent;
     use kchess_contracts::types::ProfileArea;
     use kchess_contracts::voice::{Phase, Progress};
-    use kchess_ui_app::core::{AppCore, ClientEvent};
-    let mut settings = open_with(cx, |_| {});
+    let mut settings = open(cx);
     settings.show(Section::Storage);
     let asked = settings.script.count::<calls::VoiceModelStatus>();
     let progress = Progress {
@@ -116,15 +115,7 @@ fn the_speech_model_row_follows_a_download_from_any_window(cx: &mut gpui_kit::Te
         received: 5,
         total: Some(10),
     };
-    settings.app.cx().update(|cx| {
-        let events = cx.global::<AppCore>().events.clone();
-        events.update(cx, |_, cx| {
-            cx.emit(ClientEvent::Event(CoreEvent::VoiceModelProgress(
-                progress.clone(),
-            )))
-        });
-    });
-    settings.drawn(|_, _| ());
+    settings.core_sends(CoreEvent::VoiceModelProgress(progress.clone()));
     let page = settings.page.clone();
     let shown = settings
         .app
@@ -134,12 +125,7 @@ fn the_speech_model_row_follows_a_download_from_any_window(cx: &mut gpui_kit::Te
     assert!(shown.busy);
     assert_eq!(shown.progress, Some(progress));
 
-    settings
-        .app
-        .cx()
-        .executor()
-        .advance_clock(std::time::Duration::from_secs(30));
-    settings.drawn(|_, _| ());
+    settings.wait(std::time::Duration::from_secs(30));
     assert_eq!(
         settings.script.count::<calls::VoiceModelStatus>(),
         asked,
@@ -351,12 +337,7 @@ fn a_speech_model_download_from_voice_input_shows_app_wide_until_the_model_is_re
     assert_eq!(share, Some(0.5));
     assert!(text.starts_with("Downloading… "), "{text}");
     let asked = script.count::<calls::VoiceModelStatus>();
-    settings
-        .app
-        .cx()
-        .executor()
-        .advance_clock(std::time::Duration::from_secs(30));
-    settings.drawn(|_, _| ());
+    settings.wait(std::time::Duration::from_secs(30));
     assert!(downloads(&mut settings, |downloads| downloads
         .speech()
         .is_some()));
@@ -617,7 +598,7 @@ fn account_line(settings: &mut super::Settings) -> (String, String) {
 
 #[gpui_kit::test]
 fn stored_sizes_are_read_only_while_settings_shows_them(cx: &mut gpui_kit::TestAppContext) {
-    let data = super::app_data(vec![super::account("alice", true)]);
+    let data = super::app_data(vec![kchess_ui_app::fixtures::account("alice", true)]);
     let mut settings = open_with(cx, |script| {
         script
             .answer::<calls::LoadData>(data.clone())
@@ -669,8 +650,8 @@ fn stored_sizes_are_read_only_while_settings_shows_them(cx: &mut gpui_kit::TestA
 #[gpui_kit::test]
 fn a_delete_updates_the_sizes_settings_shows(cx: &mut gpui_kit::TestAppContext) {
     let accounts = super::app_data(vec![
-        super::account("alice", true),
-        super::account("bob", false),
+        kchess_ui_app::fixtures::account("alice", true),
+        kchess_ui_app::fixtures::account("bob", false),
     ]);
     let mut settings = open_with(cx, |script| {
         script

@@ -107,20 +107,11 @@ impl Report {
     fn save(&mut self, cx: &mut Context<Self>) {
         self.saving = true;
         self.error = None;
-        let version = crate::updates::current_version();
         let problem = self.problem_text(cx);
-        let composing =
-            cx.background_spawn(async move { crate::log::diagnostics(&version, Some(&problem)) });
-        let chosen = crate::export::choose_new_path(&crate::log::diagnostics_file_name(), cx);
-        let executor = cx.background_executor().clone();
+        let version = crate::updates::current_version();
+        let saving = crate::export::save_diagnostics(version, Some(problem), cx);
         cx.spawn(async move |this, cx| {
-            let saved = match chosen.await {
-                Some(Ok(path)) => {
-                    let text = composing.await;
-                    Some(crate::export::write_file(&executor, path, text.into_bytes()).await)
-                }
-                other => other,
-            };
+            let saved = saving.await;
             this.update(cx, |this, cx| {
                 this.saving = false;
                 match saved {

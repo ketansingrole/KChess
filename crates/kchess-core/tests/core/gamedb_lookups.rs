@@ -1,7 +1,7 @@
 use kchess_core::{Config, Core};
-use serde_json::{Value, json};
+use serde_json::json;
 
-use crate::support;
+use crate::support::{self, check_no_game_is_live, import};
 
 const AFTER_NC6: &str = "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3";
 const RUY: &str =
@@ -23,25 +23,16 @@ async fn trends_similar_games_and_style_are_read_once_no_game_is_live() {
     );
     let core =
         Core::open(Config::new(profile.path().to_path_buf()), support::host()).expect("opens");
-    let path = files.path().join("club.pgn");
     let pgn = [
         game("Ana", 2001, RUY),
         game("Ana", 2003, ITALIAN),
         game("Eve", 2003, ITALIAN),
     ];
-    std::fs::write(&path, pgn.concat()).expect("writes");
-    let imported = core
-        .call(
-            "gameDbImport",
-            vec![json!(path.to_string_lossy()), Value::Null, json!("Club")],
-        )
-        .await
-        .expect("imports");
-    let club = imported["database"]["id"].clone();
+    let club = import(&core, files.path(), "Club", &pgn.concat()).await;
     let asked = [
         ("gameDbOpeningTrends", vec![json!(AFTER_NC6)]),
         ("gameDbSimilar", vec![json!(AFTER_NC6)]),
-        ("gameDbStyle", vec![club, json!("Ana")]),
+        ("gameDbStyle", vec![json!(club), json!("Ana")]),
     ];
     for (method, args) in &asked {
         let refused = core
@@ -54,9 +45,7 @@ async fn trends_similar_games_and_style_are_read_once_no_game_is_live() {
             "{method}"
         );
     }
-    core.call("resumeOnline", vec![])
-        .await
-        .expect("no game is live");
+    check_no_game_is_live(&core).await;
     let mut answers = Vec::new();
     for (method, args) in asked {
         answers.push(core.call(method, args).await.expect(method));

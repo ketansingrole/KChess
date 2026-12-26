@@ -92,7 +92,7 @@ pub fn call(method: &str, args: &[Value]) -> Option<Out> {
         "ratingDisplayName" => Ok(json!(ratings::rating_display_name(str_or_empty(args, 0)))),
         "isPuzzleHistory" => Ok(json!(ratings::is_puzzle_history(str_or_empty(args, 0)))),
         "ratingDisplayNames" => Ok(Value::Object(
-            kchess_domain::records::RATING_DISPLAY_NAMES
+            ratings::DISPLAY_NAMES
                 .iter()
                 .map(|(key, label)| ((*key).to_string(), json!(label)))
                 .collect(),

@@ -14,7 +14,7 @@ use kchess_hack as _;
 use kchess_ui::text;
 use kchess_ui::{dates, theme};
 use kchess_ui_app::prefs::{ViewPreference, ViewPreferences};
-use kchess_ui_app::{accounts, core, loading, log, prefs, settings, timer};
+use kchess_ui_app::{accounts, core, loading, prefs, settings, timer};
 use kchess_ui_board::{board, engine_view, game, live_game, notation, position_engine, widgets};
 
 use crate::loading::Epoch;

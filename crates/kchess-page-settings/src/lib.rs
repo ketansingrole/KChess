@@ -125,6 +125,13 @@ fn name_of<T: PartialEq>(named: &[(T, text::Message)], value: T) -> SharedString
         .unwrap_or_default()
 }
 
+fn row_of<T: PartialEq>(choices: &[(T, text::Message)], chosen: T) -> Option<IndexPath> {
+    choices
+        .iter()
+        .position(|(choice, _)| *choice == chosen)
+        .map(IndexPath::new)
+}
+
 fn zoom_hint(cx: &App) -> String {
     let (Some(bigger), Some(smaller)) = (
         kchess_ui::keys::keys(&crate::interface_zoom::ZoomIn, cx),
@@ -251,27 +258,13 @@ const POLL_MINUTES: [(f64, kchess_ui::text::Message); 6] = [
     (60., text::settings::N1_HOUR),
 ];
 
-fn poll_row(minutes: f64) -> Option<IndexPath> {
-    POLL_MINUTES
-        .iter()
-        .position(|(choice, _)| *choice == minutes)
-        .map(IndexPath::new)
-}
-
 const OPTION_MIN: Pixels = px(92.);
 const APP_THEME_MIN: Pixels = px(112.);
 const OPTION_GAP: Pixels = px(8.);
 const CARD_PADDING_AND_BORDER: Pixels = px(42.);
 const ROW_PADDING: Pixels = px(8.);
 
-struct Rung {
-    id: EngineLevel,
-    label: String,
-    elo: Option<f64>,
-}
-
 fn levels_in_ladder_order_keeping_one(
-    ladder: &[EngineLevel],
     levels: &[EngineLevel],
     toggled: EngineLevel,
     on: bool,
@@ -281,13 +274,7 @@ fn levels_in_ladder_order_keeping_one(
     if on {
         next.push(toggled);
     }
-    (!next.is_empty()).then(|| {
-        ladder
-            .iter()
-            .copied()
-            .filter(|level| next.contains(level))
-            .collect()
-    })
+    (!next.is_empty()).then(|| engine_levels::normalize(&next))
 }
 
 pub struct SettingsPage {
@@ -305,7 +292,6 @@ pub struct SettingsPage {
     ai_model: Entity<SelectState<Vec<SharedString>>>,
     ai_effort: Entity<SelectState<Vec<SharedString>>>,
     ai_shown: Option<ai::Shown>,
-    ladder: Vec<Rung>,
     engine: Option<EngineStatus>,
     engine_busy: bool,
     test_note: Option<SharedString>,
@@ -363,30 +349,12 @@ const SOUND_THEMES: [(SoundTheme, kchess_ui::text::Message); 5] = [
     (SoundTheme::Futuristic, text::settings::SOUND_FUTURISTIC),
 ];
 
-fn sound_theme_row(theme: SoundTheme) -> Option<IndexPath> {
-    SOUND_THEMES
-        .iter()
-        .position(|(choice, _)| *choice == theme)
-        .map(IndexPath::new)
-}
-
 fn volume_slider(volume: f64) -> SliderState {
     SliderState::new()
         .min(0.)
         .max(1.)
         .step(0.05)
         .default_value(volume as f32)
-}
-
-fn level_ladder() -> Vec<Rung> {
-    engine_levels::ladder()
-        .iter()
-        .map(|rung| Rung {
-            id: rung.id,
-            label: rung.label.clone(),
-            elo: rung.elo,
-        })
-        .collect()
 }
 
 impl SettingsPage {
@@ -451,14 +419,14 @@ impl SettingsPage {
             }
         });
         self.sound_theme.update(cx, |state, cx| {
-            if state.selected_index(cx) != sound_theme_row(sound_theme) {
-                state.set_selected_index(sound_theme_row(sound_theme), window, cx);
+            if state.selected_index(cx) != row_of(&SOUND_THEMES, sound_theme) {
+                state.set_selected_index(row_of(&SOUND_THEMES, sound_theme), window, cx);
             }
         });
         self.speech.clone().follow(handle, window, cx);
         self.poll.update(cx, |state, cx| {
-            if state.selected_index(cx) != poll_row(poll) {
-                state.set_selected_index(poll_row(poll), window, cx);
+            if state.selected_index(cx) != row_of(&POLL_MINUTES, poll) {
+                state.set_selected_index(row_of(&POLL_MINUTES, poll), window, cx);
             }
         });
         cx.notify();
@@ -593,11 +561,12 @@ impl SettingsPage {
         };
         let volume = cx.new(|_| volume_slider(volume_now));
         let sound_theme = cx.new(|cx| {
-            let row = sound_theme_row(sound_theme_now);
+            let row = row_of(&SOUND_THEMES, sound_theme_now);
             kchess_ui::relabel::select(labels_of(&SOUND_THEMES), row, window, cx)
         });
         let poll = cx.new(|cx| {
-            kchess_ui::relabel::select(labels_of(&POLL_MINUTES), poll_row(poll_now), window, cx)
+            let row = row_of(&POLL_MINUTES, poll_now);
+            kchess_ui::relabel::select(labels_of(&POLL_MINUTES), row, window, cx)
         });
         (volume, sound_theme, poll)
     }
@@ -638,7 +607,6 @@ impl SettingsPage {
         subscriptions.extend(Self::follow_spoken_moves(&speech, cx));
         subscriptions.extend(Self::follow_app(&handle, window, cx));
         subscriptions.extend(Self::follow_pickers(window, cx));
-        let ladder = level_ladder();
         let mut page = SettingsPage {
             section: Section::Appearance,
             area: Measured::default(),
@@ -654,7 +622,6 @@ impl SettingsPage {
             ai_model,
             ai_effort,
             ai_shown: None,
-            ladder,
             engine: None,
             engine_busy: false,
             test_note: None,

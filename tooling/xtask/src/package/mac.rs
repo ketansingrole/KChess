@@ -5,16 +5,10 @@ use std::path::{Path, PathBuf};
 use kchess_delta::Asset;
 
 use super::{Built, Identity, copy_licenses, copy_program, copy_voice};
-use crate::util::{Result, root, run, run_redacted, say};
+use crate::util::{Result, escape_markup, root, run, run_redacted, say};
 
 const MICROPHONE: &str =
     "KChess uses your microphone to recognize spoken chess moves and square names on this device.";
-
-fn escape(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-}
 
 #[derive(Clone, Copy)]
 pub enum Value<'a> {
@@ -30,7 +24,9 @@ pub fn plist(entries: &[(&str, Value)]) -> String {
     for (key, value) in entries {
         out.push_str(&format!("  <key>{key}</key>\n"));
         match value {
-            Value::Text(text) => out.push_str(&format!("  <string>{}</string>\n", escape(text))),
+            Value::Text(text) => {
+                out.push_str(&format!("  <string>{}</string>\n", escape_markup(text)))
+            }
             Value::True => out.push_str("  <true/>\n"),
             Value::False => out.push_str("  <false/>\n"),
         }

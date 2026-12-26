@@ -1,7 +1,6 @@
 use super::*;
-use serde::de::{self, Visitor};
 
-wire_enum!(#[doc = "Everything the runs table (local scores) records."] RunKind, RUN_KINDS refused crate::said::CHECK_INVALID_KIND_OF_RUN {
+union!(#[doc = "Everything the runs table (local scores) records."] RunKind refused crate::said::CHECK_INVALID_KIND_OF_RUN {
     Storm = "storm",
     Streak = "streak",
     Rush = "rush",
@@ -32,50 +31,16 @@ pub struct RunCard {
 
 pub type RunDetail = Keyed<RunDetailValue>;
 
-#[derive(Debug, Clone, PartialEq, schemars::JsonSchema)]
-#[schemars(untagged)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, schemars::JsonSchema)]
+#[serde(untagged, expecting = "a string, number or boolean")]
 pub enum RunDetailValue {
     Flag(bool),
-    Number(f64),
+    Number(
+        #[serde(with = "js_number")]
+        #[schemars(with = "f64")]
+        f64,
+    ),
     Text(String),
-}
-
-impl<'de> Deserialize<'de> for RunDetailValue {
-    fn deserialize<D: de::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        struct Scalar;
-        impl Visitor<'_> for Scalar {
-            type Value = RunDetailValue;
-            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                f.write_str("a string, number or boolean")
-            }
-            fn visit_bool<E: de::Error>(self, b: bool) -> Result<RunDetailValue, E> {
-                Ok(RunDetailValue::Flag(b))
-            }
-            fn visit_i64<E: de::Error>(self, n: i64) -> Result<RunDetailValue, E> {
-                Ok(RunDetailValue::Number(n as f64))
-            }
-            fn visit_u64<E: de::Error>(self, n: u64) -> Result<RunDetailValue, E> {
-                Ok(RunDetailValue::Number(n as f64))
-            }
-            fn visit_f64<E: de::Error>(self, n: f64) -> Result<RunDetailValue, E> {
-                Ok(RunDetailValue::Number(n))
-            }
-            fn visit_str<E: de::Error>(self, text: &str) -> Result<RunDetailValue, E> {
-                Ok(RunDetailValue::Text(text.to_owned()))
-            }
-        }
-        deserializer.deserialize_any(Scalar)
-    }
-}
-
-impl Serialize for RunDetailValue {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        match self {
-            RunDetailValue::Flag(flag) => serializer.serialize_bool(*flag),
-            RunDetailValue::Number(number) => js_number::serialize(number, serializer),
-            RunDetailValue::Text(text) => serializer.serialize_str(text),
-        }
-    }
 }
 
 impl RunDetailValue {

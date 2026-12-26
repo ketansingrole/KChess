@@ -7,7 +7,7 @@ use crate::named::Named;
 use crate::perf::Speed;
 use crate::variant::Variant;
 
-crate::wire_enum!(#[doc = "Which color the challenger requests."] ChallengeColor, CHALLENGE_COLORS {
+crate::union!(#[doc = "Which color the challenger requests."] ChallengeColor {
     Random = "random",
     White = "white",
     Black = "black",
@@ -34,7 +34,7 @@ pub struct OnlineOptions {
     pub ai_level: Option<u8>,
 }
 
-fn is_game_id(text: &str) -> bool {
+pub fn is_game_id(text: &str) -> bool {
     (8..=12).contains(&text.len()) && text.bytes().all(|byte| byte.is_ascii_alphanumeric())
 }
 

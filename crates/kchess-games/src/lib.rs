@@ -21,7 +21,7 @@ pub mod history;
 pub mod local;
 pub mod puzzle;
 pub mod rush;
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(test)]
 pub mod sim;
 pub mod watch;
 

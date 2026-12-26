@@ -47,7 +47,7 @@ const SIZED_PREFIXES: [(&str, &str); 6] = [
 ];
 
 pub(crate) fn applies_to(path: &str) -> bool {
-    super::literal_text::migrated(path)
+    !super::literal_text::supports_tests(path)
         && !LEFT_TO_RIGHT_ONLY
             .iter()
             .any(|exempt| path.starts_with(exempt))
