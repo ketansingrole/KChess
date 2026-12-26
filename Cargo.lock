@@ -5712,6 +5712,7 @@ dependencies = [
  "kchess-host",
  "serde_json",
  "sha2",
+ "tempfile",
  "tokio",
 ]
 
