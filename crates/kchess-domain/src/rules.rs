@@ -337,6 +337,10 @@ pub fn setup_start(variant: crate::variant::Variant, fen: &str) -> Option<Varian
     setup_position(variant.rules(), parse_fen(fen)?)
 }
 
+pub fn lines_possible(variant: crate::variant::Variant, fen: &str, wanted: usize) -> usize {
+    setup_start(variant, fen).map_or(wanted, |position| position.legal_moves().len().min(wanted))
+}
+
 pub fn standard_from_fen(fen: &str) -> Option<VariantPosition> {
     setup_position(Variant::Chess, parse_fen(fen)?)
 }

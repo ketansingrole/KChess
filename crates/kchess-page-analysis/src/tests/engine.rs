@@ -308,3 +308,45 @@ fn a_second_engine_is_shown_beside_the_first(cx: &mut gpui_kit::TestAppContext) 
     let asked = board.script.calls::<calls::StartAnalysis>();
     assert_ne!(asked.last().expect("a search")[0]["beside"], true);
 }
+
+const ONE_REPLY: &str = "4k3/8/8/8/8/8/3PP2P/r3K3 w - - 0 1";
+
+fn waiting_rows(board: &mut Board) -> usize {
+    (0..5usize)
+        .filter(|row| board.shows(("pv-pending", *row)))
+        .count()
+}
+
+fn at_one_reply(board: &mut Board) {
+    board.on_page(|page, window, cx| page.import_text(ONE_REPLY.into(), window, cx));
+    board.settle();
+    assert_eq!(board.read(|page| page.node().fen.clone()), ONE_REPLY);
+}
+
+#[gpui_kit::test]
+fn no_more_lines_are_awaited_than_the_position_has_moves(cx: &mut gpui_kit::TestAppContext) {
+    let mut board = open(cx);
+    assert_eq!(waiting_rows(&mut board), 3);
+    at_one_reply(&mut board);
+    assert_eq!(waiting_rows(&mut board), 1);
+    answer(&mut board, vec![line(1, -900., &["e1f2"])], false, None);
+    assert_eq!(waiting_rows(&mut board), 0, "still searching, deeper");
+}
+
+#[gpui_kit::test]
+fn nothing_is_awaited_once_the_search_is_over(cx: &mut gpui_kit::TestAppContext) {
+    let height = |board: &mut Board| {
+        use gpui_kit::test::TestWindowExt as _;
+        board.drawn(|window, _| window.find("engine-lines").bounds().size.height)
+    };
+    let mut board = open(cx);
+    let searching = height(&mut board);
+    answer(&mut board, vec![line(1, 30., &["e2e4"])], false, None);
+    assert_eq!(waiting_rows(&mut board), 2);
+    answer(&mut board, vec![line(1, 30., &["e2e4"])], true, None);
+    assert_eq!(waiting_rows(&mut board), 0);
+    assert_eq!(height(&mut board), searching);
+    answer(&mut board, Vec::new(), false, Some("The engine stopped"));
+    assert_eq!(waiting_rows(&mut board), 0);
+    assert_eq!(height(&mut board), searching);
+}

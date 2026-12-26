@@ -154,7 +154,8 @@ impl BooksPage {
                     variant: Variant::Standard,
                     orientation: study.orientation,
                     lines: self.engine.lines(),
-                    pending: LINES as usize,
+                    wanted: LINES as usize,
+                    searching: self.engine.searching(),
                     ended: ended
                         .map(|_| text::books::NOTHING_TO_ANALYSE)
                         .map(kchess_ui::text::Message::as_str),

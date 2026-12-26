@@ -3,6 +3,7 @@ use kchess_contracts::types::{
     AnalysisRequestFields, AnalysisUpdate, CloudEval, EngineLine, EngineStatus, LichessEngineChoice,
 };
 use kchess_domain::records::context::analysis_context;
+use kchess_domain::rules::lines_possible;
 use kchess_domain::variant::Variant;
 
 use crate::evaluations::Evaluations;
@@ -40,7 +41,7 @@ pub struct Wanted {
     pub infinite: bool,
     pub allowed: bool,
     pub beside: bool,
-    pub legal_moves: usize,
+    pub over: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -116,16 +117,17 @@ impl AnalysisEngine {
     }
 
     pub fn plan(&self, subject: &Subject, wanted: &Wanted) -> Plan {
-        if !wanted.engine_on || !wanted.allowed || !self.ready() || wanted.legal_moves == 0 {
+        if !wanted.engine_on || !wanted.allowed || !self.ready() || wanted.over {
             return Plan::Rest {
                 release_engine: !wanted.engine_on,
             };
         }
         let lines = wanted.lines.clamp(1, 5);
-        let possible = match subject.threat_fen {
-            Some(_) => lines,
-            None => lines.min(wanted.legal_moves),
-        };
+        let possible = lines_possible(
+            subject.variant.unwrap_or_default(),
+            subject.searched_fen(),
+            lines,
+        );
         let settled =
             self.evaluations
                 .settled(&subject.context(), self.current().as_deref(), possible)

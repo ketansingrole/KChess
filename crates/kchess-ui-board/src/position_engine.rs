@@ -196,6 +196,10 @@ impl PositionEngine {
         true
     }
 
+    pub fn searching(&self) -> bool {
+        self.busy && self.error.is_none()
+    }
+
     pub fn best(&self) -> Option<&EngineLine> {
         self.update.as_ref()?.lines.first()
     }

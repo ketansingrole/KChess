@@ -117,7 +117,8 @@ impl AnalysisPage {
                     variant: self.root.variant(),
                     orientation: self.orientation,
                     lines,
-                    pending: prefs_lines(cx),
+                    wanted: prefs_lines(cx),
+                    searching: beside.busy,
                     ended: None,
                 },
                 std::rc::Rc::new(move |pv: &[String], at, _: &mut Window, cx: &mut App| {

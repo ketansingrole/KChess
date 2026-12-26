@@ -32,6 +32,30 @@ mod chess960_tests {
     }
 }
 
+mod lines_possible_tests {
+    use super::lines_possible;
+    use crate::variant::Variant;
+
+    #[test]
+    fn a_position_has_no_more_lines_than_moves() {
+        let in_check = "4k3/8/8/8/8/8/3PP2P/r3K3 w - - 0 1";
+        assert_eq!(lines_possible(Variant::Standard, in_check, 5), 1);
+        assert_eq!(
+            lines_possible(Variant::Standard, super::INITIAL_FEN, 5),
+            5,
+            "twenty moves"
+        );
+        let mated = "rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3";
+        assert_eq!(lines_possible(Variant::Standard, mated, 3), 0);
+    }
+
+    #[test]
+    fn a_drop_is_a_move_a_line_can_start_with() {
+        let blocks = "4k3/8/8/8/8/8/3PP2P/r3K3[N] w - - 0 1";
+        assert_eq!(lines_possible(Variant::Crazyhouse, blocks, 5), 4);
+    }
+}
+
 mod drop_tests {
     use super::{parse_san, san_and_play};
     use shakmaty::fen::Fen;

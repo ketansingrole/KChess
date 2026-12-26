@@ -18,6 +18,7 @@ use crate::game::tree::{format_eval, pv_san, winning_chances};
 use crate::theme::{Palette, Tint, radii, tint};
 use crate::widgets::KeyboardFocus as _;
 use crate::widgets::Pressable as _;
+use kchess_domain::rules::lines_possible;
 use kchess_domain::tree::PvMove;
 use kchess_ui::theme::elevation::{Elevate as _, Elevation};
 use kchess_ui::theme::font::TextRole as _;
@@ -158,7 +159,8 @@ pub struct EngineLines<'a> {
     pub variant: kchess_domain::variant::Variant,
     pub orientation: Color,
     pub lines: &'a [EngineLine],
-    pub pending: usize,
+    pub wanted: usize,
+    pub searching: bool,
     pub ended: Option<&'static str>,
 }
 
@@ -173,17 +175,24 @@ pub fn engine_lines(
         fen,
         variant,
         lines,
-        pending,
+        wanted,
+        searching,
         ended,
         orientation,
     } = shown;
+    let awaited = if searching {
+        lines_possible(variant, fen, wanted)
+    } else {
+        0
+    };
     LinesView {
         beside,
         fen: fen.to_string(),
         variant,
         orientation,
         lines: lines.to_vec(),
-        pending,
+        wanted,
+        awaited,
         ended,
         on_play,
         palette: *palette,
@@ -234,7 +243,8 @@ struct LinesView {
     variant: kchess_domain::variant::Variant,
     orientation: Color,
     lines: Vec<EngineLine>,
-    pending: usize,
+    wanted: usize,
+    awaited: usize,
     ended: Option<&'static str>,
     on_play: PlayLine,
     palette: Palette,
@@ -252,7 +262,7 @@ impl LinesView {
         if let Some(ended) = self.ended {
             rows.push(
                 h_flex()
-                    .h(PV_ROW * self.pending.max(1) as f32)
+                    .h(PV_ROW * self.wanted.max(1) as f32)
                     .justify_center()
                     .text_color(palette.text_muted)
                     .child(ended)
@@ -262,8 +272,12 @@ impl LinesView {
             for (index, line) in self.lines.iter().enumerate() {
                 rows.push(self.line_row(index, line, previewed, preview));
             }
-            for index in self.lines.len()..self.pending {
+            for index in self.lines.len()..self.awaited {
                 rows.push(pending_row(index, palette));
+            }
+            if rows.len() < self.wanted {
+                let empty = self.wanted - rows.len();
+                rows.push(div().h(PV_ROW * empty as f32).into_any_element());
             }
         }
         rows
@@ -449,7 +463,12 @@ impl RenderOnce for LinesView {
             .flex_none()
             .child(
                 v_flex()
-                    .id("engine-lines")
+                    .id(if self.beside {
+                        "second-engine-lines"
+                    } else {
+                        "engine-lines"
+                    })
+                    .test_support()
                     .text_size(font::BODY)
                     .border_1()
                     .border_color(palette.border)

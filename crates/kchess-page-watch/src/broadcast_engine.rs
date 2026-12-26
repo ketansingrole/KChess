@@ -555,10 +555,11 @@ impl WatchPage {
                         variant: kchess_domain::variant::Variant::Standard,
                         orientation: broadcasts.orientation,
                         lines: broadcasts.engine.engine.lines(),
-                        pending: crate::prefs::get(cx)
+                        wanted: crate::prefs::get(cx)
                             .broadcast_engine_lines
                             .map_or(3, |lines| lines as usize)
                             .clamp(1, 5),
+                        searching: broadcasts.engine.engine.searching(),
                         ended: terminal
                             .map(|_| text::watch::NOTHING_TO_ANALYSE)
                             .map(kchess_ui::text::Message::as_str),
