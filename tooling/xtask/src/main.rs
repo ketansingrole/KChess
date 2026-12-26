@@ -28,6 +28,7 @@ mod licenses;
 #[cfg(test)]
 mod logs;
 mod members;
+mod nextest;
 mod package;
 mod pinned;
 mod pins;
