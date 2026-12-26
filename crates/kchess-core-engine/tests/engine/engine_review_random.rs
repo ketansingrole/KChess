@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use futures_util::future::BoxFuture;
 use kchess_contracts::error::{CoreError, Result};
-use kchess_contracts::types::ReviewSource;
+use kchess_contracts::types::{JobId, ReviewSource};
 use kchess_core_base::jobs::Jobs;
 use kchess_core_base::time::now_ms;
 use kchess_core_engine::engine::review::{
@@ -329,6 +329,7 @@ struct Run {
     mode: Arc<Mutex<&'static str>>,
     synced: HashSet<usize>,
     quiet: HashMap<String, usize>,
+    job_of: HashMap<String, JobId>,
     trace: Vec<String>,
 }
 
@@ -383,6 +384,7 @@ impl Run {
             mode,
             synced: HashSet::new(),
             quiet: HashMap::new(),
+            job_of: HashMap::new(),
             trace: Vec::new(),
         }
     }
@@ -457,7 +459,12 @@ impl Run {
         self.trace.push(format!("ask {}", game.san));
         self.quiet.remove(&game.key());
         self.wanted_again(index);
+        let listed: Vec<JobId> = self.unfinished().iter().map(|job| job.id).collect();
         let ahead = self.reviews.request_review(game.request()).await;
+        let unfinished = self.unfinished();
+        if let Some(new) = unfinished.iter().find(|job| !listed.contains(&job.id)) {
+            self.job_of.insert(game.key(), new.id);
+        }
         let stored = ahead.expect("the request");
         !stored.is_some_and(|review| review.complete)
     }
@@ -468,8 +475,8 @@ impl Run {
         self.reviews.cancel_review(&key);
         if game.id.is_none() {
             let running = || {
-                let current = self.reviews.review_status().current;
-                current.is_some_and(|current| current.key == key)
+                let job = self.job_of.get(&key);
+                job.is_some_and(|id| self.unfinished().iter().any(|job| job.id == *id))
             };
             let cancelled = tokio::time::Instant::now();
             self.passes(
