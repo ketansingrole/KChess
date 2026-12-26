@@ -140,8 +140,9 @@ impl AnalysisPage {
             return;
         }
         self.follow_lichess_engine(cx);
-        let position = self.position();
-        let over = game_over(position.as_ref()).is_some();
+        let over = self.position().is_none_or(|position| {
+            game_over(Some(&position)).is_some() || position.legal_moves().is_empty()
+        });
         let second = self.second_engine(cx);
         self.engine
             .choose_second(second.as_deref().unwrap_or_default());
@@ -157,9 +158,7 @@ impl AnalysisPage {
                     .quiz
                     .as_ref()
                     .is_some_and(questions::Quiz::hides_answer),
-            legal_moves: position
-                .filter(|_| !over)
-                .map_or(0, |position| position.legal_moves().len()),
+            over,
         };
         match self.engine.plan(&self.subject(), &wanted) {
             Plan::Search(asked) => {
@@ -416,7 +415,8 @@ impl AnalysisPage {
                             variant: self.root.variant(),
                             orientation: self.orientation,
                             lines,
-                            pending: if using_cloud { 0 } else { prefs_lines(cx) },
+                            wanted: if using_cloud { 0 } else { prefs_lines(cx) },
+                            searching: self.search.searching(),
                             ended: over
                                 .map(|_| text::analysis::NOTHING_TO_ANALYSE)
                                 .map(kchess_ui::text::Message::as_str),
