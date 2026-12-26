@@ -32,6 +32,7 @@ use gpui_kit::{
     MouseDownEvent, MouseUpEvent, Pixels, Point, TestAppContext, Window,
 };
 use kchess_standin::lichess as fake_lichess;
+use kchess_ui_board::testing::square_center;
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -71,6 +72,29 @@ pub(crate) fn waiting_for_other_threads_until_started(cx: &mut TestAppContext) -
         waited += asleep.elapsed();
     }
 }
+
+fn open_profile_once_free(cx: &mut TestAppContext, dir: &Path, owns_app: bool) {
+    let started = Instant::now();
+    loop {
+        match cx.update(|cx| crate::core::start(dir.to_path_buf(), cx)) {
+            Ok(()) => return,
+            Err(cause)
+                if owns_app && cause.contains("already running") && started.elapsed() < TIMEOUT =>
+            {
+                std::thread::sleep(POLL * 4)
+            }
+            Err(cause) => panic!("the core opens the profile: {cause:?}"),
+        }
+    }
+}
+
+fn sidebar_row(found: impl Fn(&crate::pages::Page) -> bool) -> Option<(usize, usize)> {
+    crate::shell::nav_groups()
+        .iter()
+        .enumerate()
+        .find_map(|(group, (_, pages))| Some((group, pages.iter().position(&found)?)))
+}
+
 const POLL: Duration = Duration::from_millis(5);
 
 const ROOMY: u64 = 1024 * 1024 * 1024 * 1024;
@@ -104,17 +128,7 @@ impl Harness {
     }
 
     pub(crate) fn connect(&mut self, username: &str, game: bool) -> fake_lichess::Handle {
-        self.connect_with(username, game, |_| {})
-    }
-
-    pub(crate) fn connect_with(
-        &mut self,
-        username: &str,
-        game: bool,
-        prepare: impl FnOnce(&mut fake_lichess::Session),
-    ) -> fake_lichess::Handle {
         let (code, session) = self.lichess().session(username, game);
-        prepare(&mut session.lock());
         let opened = self
             .profile
             .as_ref()
@@ -195,20 +209,7 @@ impl Harness {
             cx.set_reduce_motion(true);
             cx.set_global(kchess_ui_data::room::PinnedFreeSpace(ROOMY));
         });
-        let started = Instant::now();
-        loop {
-            match cx.update(|cx| crate::core::start(dir.clone(), cx)) {
-                Ok(()) => break,
-                Err(cause)
-                    if owns_app
-                        && cause.contains("already running")
-                        && started.elapsed() < TIMEOUT =>
-                {
-                    std::thread::sleep(POLL * 10)
-                }
-                Err(cause) => panic!("the core opens the profile: {cause:?}"),
-            }
-        }
+        open_profile_once_free(&mut cx, &dir, owns_app);
         cx.update(crate::startup::start);
         self::started(&mut cx);
         let window = cx
@@ -379,6 +380,29 @@ impl Harness {
         });
     }
 
+    pub(crate) fn wait_for_label(&mut self, id: impl Into<ElementId>, label: &str) {
+        let id = id.into();
+        self.wait_for(&format!("{id:?} to read {label:?}"), |window, _| {
+            window
+                .try_find(id.clone())
+                .is_some_and(|element| element.label() == Some(label))
+        });
+    }
+
+    pub(crate) fn tab_to(&mut self, id: impl Into<ElementId>, most: usize) {
+        let id = id.into();
+        let reached = (0..most).any(|_| {
+            self.press("tab");
+            self.with_window(|window, _| {
+                window
+                    .try_find(id.clone())
+                    .and_then(|found| found.focused())
+                    == Some(true)
+            })
+        });
+        assert!(reached, "Tab never reached {id:?}");
+    }
+
     pub(crate) fn find(&mut self, id: impl Into<ElementId>) -> ElementSnapshot {
         let id = id.into();
         let mut found = None;
@@ -436,16 +460,7 @@ impl Harness {
             use gpui_kit::component::WindowExt as _;
             !window.has_active_dialog(cx)
         });
-        let groups = crate::shell::nav_groups();
-        let (group, row) = groups
-            .iter()
-            .enumerate()
-            .find_map(|(group, (_, pages))| {
-                let row = pages
-                    .iter()
-                    .position(|page| page.info().label.text() == label)?;
-                Some((group, row))
-            })
+        let (group, row) = sidebar_row(|page| page.info().label.text() == label)
             .unwrap_or_else(|| panic!("no sidebar page {label:?}"));
         self.click(format!("{group}-{row}"));
     }
@@ -498,15 +513,7 @@ impl Harness {
 
     fn square(&mut self, square: &str, white_at_bottom: bool) -> Point<Pixels> {
         let board = self.find("chess-board").bounds();
-        let side = board.size.width / 8.;
-        let file = f32::from(square.as_bytes()[0] - b'a');
-        let rank = f32::from(square.as_bytes()[1] - b'1');
-        let (column, row) = if white_at_bottom {
-            (file, 7. - rank)
-        } else {
-            (7. - file, rank)
-        };
-        board.origin + gpui_kit::point(side * (column + 0.5), side * (row + 0.5))
+        square_center(board, square, white_at_bottom)
     }
 
     pub(crate) fn click_square(&mut self, square: &str, white_at_bottom: bool) {

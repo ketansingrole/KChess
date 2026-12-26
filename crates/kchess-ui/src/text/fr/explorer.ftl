@@ -20,7 +20,6 @@ explorer-guess-the-moves = Deviner les coups
 explorer-from-a-game-database-on-this = D’après une base de parties sur cet ordinateur. Les statistiques décrivent des parties, pas la qualité des coups.
 explorer-sends-this-position-to-lichess-results = Envoie cette position à Lichess ; les résultats déjà vus restent disponibles hors ligne. Les statistiques décrivent des parties, pas la qualité des coups.
 explorer-explorer-filters = Filtres de l’explorateur
-explorer-games = · { $f64 } parties
 explorer-plies-to-a-pawn-move-or = Demi-coups avant un coup de pion ou une prise ; pas la distance au mat. Les gains maudits et pertes bénies tiennent compte de la règle des cinquante coups.
 explorer-dtz = DTZ { $dtz }
 explorer-saved-lookup = Recherche enregistrée

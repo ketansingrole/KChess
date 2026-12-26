@@ -102,6 +102,17 @@ pub(crate) struct BulkPairings {
     _subscriptions: Vec<Subscription>,
 }
 
+fn day_choices() -> Vec<Choice> {
+    DAYS.iter()
+        .map(|d| {
+            Choice::new(
+                d.to_string(),
+                text::tournaments::wait_days(text::Count::from(*d)),
+            )
+        })
+        .collect()
+}
+
 impl BulkPairings {
     pub(crate) fn open(account: String, window: &mut Window, cx: &mut App) {
         let view = cx.new(|cx| {
@@ -286,13 +297,7 @@ impl BulkPairings {
             "0".into(),
             cx,
         );
-        let days = select(
-            DAYS.iter()
-                .map(|d| Choice::new(d.to_string(), text::tournaments::days(d)))
-                .collect(),
-            "3".into(),
-            cx,
-        );
+        let days = select(day_choices(), "3".into(), cx);
         let variant = select(
             kchess_domain::variant::Variant::ALL
                 .iter()
@@ -441,7 +446,7 @@ impl BulkPairings {
             |this, created, window, cx| {
                 this.form = None;
                 window.push_notice(
-                    text::tournaments::scheduled_games(created.games.len().max(1)),
+                    text::tournaments::scheduled_games(created.games.len().max(1).into()),
                     cx,
                 );
             },
@@ -905,4 +910,19 @@ fn rule_switch(rule: BulkRule, on: bool, cx: &Context<BulkPairings>) -> Div {
         }),
     )
     .text_size(font::LARGE)
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::component::select::SelectItem as _;
+
+    #[test]
+    fn the_first_choice_of_days_is_one_day() {
+        let shown: Vec<_> = super::day_choices()
+            .iter()
+            .take(2)
+            .map(|choice| choice.title())
+            .collect();
+        assert_eq!(shown, ["1 day", "2 days"]);
+    }
 }

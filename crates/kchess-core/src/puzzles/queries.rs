@@ -185,9 +185,7 @@ fn puzzle_from_db(row: &DbPuzzle) -> Option<Puzzle> {
     let mut tokens = row.moves.split(' ').filter(|token| !token.is_empty());
     let first = tokens.next()?;
     let solution: Vec<String> = tokens.map(str::to_string).collect();
-    let start = rules::standard_from_fen(&row.fen)?;
-    let normalized = rules::make_fen(&start);
-    let position = rules::standard_from_fen(&normalized)?;
+    let position = rules::standard_from_fen(&row.fen)?;
     let played = position::play_uci(&position, first)?;
     if solution.is_empty() {
         return None;
@@ -259,31 +257,20 @@ fn pick_window(
     used: &HashSet<String>,
     random: &mut dyn FnMut() -> f64,
 ) -> Result<Vec<Puzzle>> {
-    if min > max {
-        return Ok(Vec::new());
-    }
     let pivot = min + random() * (max - min);
-    let rows = fetch(
+    let mut rows = fetch(
         db,
         &format!("{COLUMNS} WHERE rating BETWEEN ? AND ? AND rating >= ? LIMIT 8"),
         params![min, max, pivot],
     )?;
-    let extra = if rows.len() < 8 {
-        let below = fetch(
+    if rows.len() < 8 {
+        rows.extend(fetch(
             db,
             &format!("{COLUMNS} WHERE rating BETWEEN ? AND ? AND rating < ? LIMIT 8"),
             params![min, max, pivot],
-        )?;
-        below
-            .into_iter()
-            .filter(|row| !rows.iter().any(|other| other.id == row.id))
-            .collect()
-    } else {
-        Vec::new()
-    };
-    let mut combined = rows;
-    combined.extend(extra);
-    Ok(to_puzzles(&combined)
+        )?);
+    }
+    Ok(to_puzzles(&rows)
         .into_iter()
         .filter(|puzzle| !used.contains(&puzzle.id))
         .collect())
@@ -298,9 +285,6 @@ pub(crate) fn query_puzzles(
     let min = query.min_rating.map_or(0.0, f64::from);
     let max = query.max_rating.map_or(4000.0, f64::from);
     let count = f64::from(query.count);
-    if count == 0.0 {
-        return Ok(Vec::new());
-    }
     let theme = query
         .theme
         .as_deref()
@@ -347,7 +331,7 @@ pub(crate) fn query_ladder(
         for reach in [30.0, 80.0, 200.0, 500.0] {
             let pick = pick_window(db, target - reach, target + reach, &used, random)?
                 .into_iter()
-                .find(|puzzle| !used.contains(&puzzle.id));
+                .next();
             if let Some(pick) = pick {
                 used.insert(pick.id.clone());
                 ladder.push(pick);

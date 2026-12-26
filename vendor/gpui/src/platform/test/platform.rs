@@ -435,6 +435,7 @@ impl TestPlatform {
         self.quit_requests.get()
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn set_idle_sleep_prevention_fails(&self, fails: bool) {
         self.idle_sleep_prevention_fails.set(fails);
     }

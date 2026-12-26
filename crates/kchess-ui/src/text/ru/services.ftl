@@ -39,9 +39,6 @@ services-lichess-games-synced = Партии Lichess синхронизиров�
 services-the-core-did-not-close-within = Ядро не закрылось за { $as_secs } с
 services-the-kchess-core-stopped = Ядро KChess остановилось
 
-## Crashes
-
-
 ## Lichess engines
 
 services-connect-again-to-allow-lichess-engines = Подключите @{ $account } снова, чтобы разрешить движки Lichess

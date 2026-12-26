@@ -14,8 +14,8 @@ rust-cache's key is `v0-rust-<shared-key>-<system>-<processor>-<environment>-<lo
 it restores by the key without its last part (`src/config.ts` at the pinned commit). The
 lockfiles part hashes Cargo.lock, the manifests, `rust-toolchain.toml` and `.cargo/config.toml`.
 The environment part hashes the compiler's version and every variable whose name starts with
-`CARGO`, `CC`, `CFLAGS`, `CXX`, `CMAKE`, `RUST` or a name in `env-vars`, which here are
-`KCHESS_VENDORED_GPUI`, the hash of `vendor/**`, and `KCHESS_PACKAGE_CACHE`.
+`CARGO`, `CC`, `CFLAGS`, `CXX`, `CMAKE`, `RUST` or a name in `env-vars`, which here is
+`KCHESS_VENDORED_GPUI`, the hash of `vendor/**`.
 
 In 110 green CI runs from 2026-12-11 to 12-16, a packaging job that restored a cache compiled 53
 to 88 crates, and no differently when only the lockfiles part was new (57 to 88). On 2026-12-15

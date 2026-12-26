@@ -20,6 +20,8 @@ practice-kasparov-versus-the-world = Каспаров против всего м
 
 practice-say-one-square-such-as-e = Назовите одно поле, например “E four” или “Echo four”
 practice-try-again = ещё раз
+practice-right = верно
+practice-not-right = неверно
 practice-mode = Режим
 practice-board-from-the-side-of = Доска со стороны
 practice-say-e-four-or-echo-four = Скажите “E four” или “Echo four”
@@ -62,7 +64,13 @@ practice-drill-restarted = Упражнение начато заново
 practice-nothing-to-restart = Нечего начинать заново
 practice-checkmate-within-50-moves = Поставьте мат за 50 ходов.
 practice-hold-the-draw = Удержите ничью.
-practice-moves = Ходов: { $div_ceil } · { $join }
+practice-moves =
+    { $count ->
+        [one] { $count } ход · { $join }
+        [few] { $count } хода · { $join }
+        [many] { $count } ходов · { $join }
+       *[other] { $count } хода · { $join }
+    }
 practice-say-e-four-hint-or-retry = Скажите “E four”, “hint” или “retry”
 practice-to-use-the-drills = чтобы делать упражнения
 practice-stockfish-is-thinking = Stockfish думает…
@@ -73,7 +81,8 @@ practice-restart = Заново
 
 practice-wins-let-go = Упущенные победы
 practice-draws-let-go = Упущенные ничьи
-practice-only-draws = только ничья
+practice-only-draws = ведёт лишь к ничьей
+practice-loses = проигрывает
 practice-against-you-played-here-which = Против { $opponent } вы здесь сыграли { $number }{ $dots } { $san }, что { $outcome }.
 practice-your-endgames = Ваши эндшпили
 practice-the-endgame-tablebases-find-the-endgames = Эндшпильные таблицы находят окончания, упущенные в ваших партиях
@@ -106,7 +115,6 @@ practice-you-guess = Вы угадываете
 practice-open-file = Открыть файл…
 practice-played = Сыграно { $played }
 practice-your-is-better = Ваш ход { $san } лучше: { $verdict } · { $points }
-practice-your = { $format }Ваш ход { $san }: { $grade } · { $points }
 practice-not-the-move-played = Не ход из партии
 practice-say-e-four-or-knight-f = Скажите “E four” или “Knight F three”
 practice-no-moves-yet = Ходов пока нет
@@ -151,8 +159,6 @@ practice-shortest-paths = кратчайших путей
 practice-so-far = Пока { $jumps }
 practice-skip = Пропустить
 practice-shortest-paths-reached = Кратчайших путей: { $optimal } · достигнуто: { $reached }
-practice-best-so-far-2 = Рекорд: { $optimal }
-practice-best-2 = Рекорд ({ $level }, { $length }): { $best }
 
 ## Lesson
 
@@ -319,7 +325,6 @@ practice-too-few-of-games-as = { $whose ->
        *[other] Слишком мало партий { $whose } ({ $side })
     }
 practice-could-not-make-the-repertoire = Не удалось составить репертуар
-practice-as-2 = { $name }: { $side }
 practice-your-games-as = Ваши партии: { $side }
 practice-saved-to-studies = Сохранено в студии
 practice-could-not-save-the-study = Не удалось сохранить студию
@@ -333,7 +338,6 @@ practice-restoring-repertoire-misses = восстановление ошибок
 
 ## Repertoire
 
-practice-expected-nothing-line-ended = Ход не ожидался (вариант кончился)
 practice-expected = Ожидался { $join }
 practice-or = {" "}или{" "}
 practice-lines-from = Варианты из

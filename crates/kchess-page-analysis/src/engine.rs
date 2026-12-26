@@ -14,13 +14,13 @@ use shakmaty::Position as _;
 
 impl AnalysisPage {
     #[cfg(any(test, feature = "test-support"))]
-    pub fn engine_text(&self, cx: &App) -> String {
-        self.engine_status(cx)
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
     pub fn engine_target(&self) -> (String, String) {
         (self.engine_fen(), self.subject().context())
+    }
+
+    fn cloud_on(cx: &App) -> bool {
+        let settings = &cx.global::<SettingsHandle>().0.read(cx).settings;
+        settings.core.cloud_eval
     }
 
     pub fn engine_on(cx: &App) -> bool {
@@ -202,15 +202,8 @@ impl AnalysisPage {
 
     pub(super) fn ask_cloud(&mut self, cx: &mut Context<Self>) {
         self.cloud_task = None;
-        let cloud_on = cx
-            .global::<SettingsHandle>()
-            .0
-            .read(cx)
-            .settings
-            .core
-            .cloud_eval;
         if !self.attached
-            || !cloud_on
+            || !Self::cloud_on(cx)
             || !self.standard_rules()
             || !Self::assistance_allowed(cx)
             || game_over(self.position().as_ref()).is_some()
@@ -367,8 +360,7 @@ impl AnalysisPage {
                 .map(|result| crate::engine_view::result_score(result).to_string())
                 .unwrap_or_else(|| format_eval(lines.first()))
         };
-        let settings = cx.global::<SettingsHandle>().0.read(cx).settings.clone();
-        let cloud_on = settings.core.cloud_eval;
+        let cloud_on = Self::cloud_on(cx);
         let lines_choice = self.lines_choice.clone();
         let page = cx.entity().downgrade();
         let settings_button = Popover::new("engine-settings")
@@ -516,13 +508,7 @@ fn engine_settings(
     let engine_on = AnalysisPage::engine_on(cx);
     let infinite = crate::prefs::get(cx).analysis_infinite.unwrap_or(false);
     let arrows = crate::prefs::get(cx).analysis_arrows.unwrap_or(true);
-    let cloud_on = cx
-        .global::<SettingsHandle>()
-        .0
-        .read(cx)
-        .settings
-        .core
-        .cloud_eval;
+    let cloud_on = AnalysisPage::cloud_on(cx);
     let allowed = AnalysisPage::assistance_allowed(cx);
     let palette = *cx.global::<Palette>();
     let (on_infinite, on_arrows, on_threat) = (page.clone(), page.clone(), page.clone());
@@ -549,11 +535,33 @@ fn engine_settings(
                 text::analysis::INFINITE_ANALYSIS.as_str(),
                 Some(text::analysis::KEEP_SEARCHING_PAST_DEPTH_26.as_str()),
             ),
-            infinite_switch(on_infinite.clone(), infinite, engine_on),
+            undoable_switch(
+                "infinite",
+                text::analysis::INFINITE_ANALYSIS,
+                text::analysis::INFINITE_ANALYSIS,
+                infinite,
+                engine_on,
+                move |on, cx| {
+                    crate::prefs::set(cx, ViewPreference::AnalysisInfinite(Some(on)));
+                    on_infinite
+                        .update(cx, |page, cx| page.engine_changed(cx))
+                        .ok();
+                },
+            ),
         ))
         .child(crate::widgets::setting_row(
             described(text::analysis::SHOW_ENGINE_ARROWS.as_str(), None),
-            arrows_switch(on_arrows.clone(), arrows, engine_on),
+            undoable_switch(
+                "arrows",
+                text::analysis::SHOW_ENGINE_ARROWS,
+                text::analysis::ENGINE_ARROWS,
+                arrows,
+                engine_on,
+                move |on, cx| {
+                    crate::prefs::set(cx, ViewPreference::AnalysisArrows(Some(on)));
+                    on_arrows.update(cx, |page, cx| page.redraw(cx)).ok();
+                },
+            ),
         ))
         .child(crate::widgets::setting_row(
             described(
@@ -595,49 +603,25 @@ fn engine_settings(
         ))
 }
 
-fn infinite_switch(page: WeakEntity<AnalysisPage>, infinite: bool, engine_on: bool) -> Switch {
-    Switch::new("infinite")
+fn undoable_switch(
+    id: &'static str,
+    label: text::Message,
+    notice: text::Message,
+    checked: bool,
+    engine_on: bool,
+    set: impl Fn(bool, &mut App) + Clone + 'static,
+) -> Switch {
+    Switch::new(id)
         .large()
-        .checked(infinite)
+        .checked(checked)
         .disabled(!engine_on)
-        .accessibility_label(text::analysis::INFINITE_ANALYSIS)
+        .accessibility_label(label)
         .on_click(move |on, window, cx| {
             let on = *on;
-            let set = {
-                let page = page.clone();
-                move |on: bool, cx: &mut App| {
-                    crate::prefs::set(cx, ViewPreference::AnalysisInfinite(Some(on)));
-                    page.update(cx, |page, cx| page.engine_changed(cx)).ok();
-                }
-            };
+            let set = set.clone();
             set(on, cx);
             crate::setting_notice::offer(
-                crate::setting_notice::switched(text::analysis::INFINITE_ANALYSIS.as_str(), on),
-                move |_, cx| set(!on, cx),
-                window,
-                cx,
-            );
-        })
-}
-
-fn arrows_switch(page: WeakEntity<AnalysisPage>, arrows: bool, engine_on: bool) -> Switch {
-    Switch::new("arrows")
-        .large()
-        .checked(arrows)
-        .disabled(!engine_on)
-        .accessibility_label(text::analysis::SHOW_ENGINE_ARROWS)
-        .on_click(move |on, window, cx| {
-            let on = *on;
-            let set = {
-                let page = page.clone();
-                move |on: bool, cx: &mut App| {
-                    crate::prefs::set(cx, ViewPreference::AnalysisArrows(Some(on)));
-                    page.update(cx, |page, cx| page.redraw(cx)).ok();
-                }
-            };
-            set(on, cx);
-            crate::setting_notice::offer(
-                crate::setting_notice::switched(text::analysis::ENGINE_ARROWS.as_str(), on),
+                crate::setting_notice::switched(notice.as_str(), on),
                 move |_, cx| set(!on, cx),
                 window,
                 cx,
@@ -653,7 +637,7 @@ fn setup_stockfish(palette: &Palette) -> AnyElement {
         .child(kchess_ui_nav::engine_setup::detail(
             text::analysis::TO_SEE_EVALUATIONS.as_str(),
         ))
-        .child(kchess_ui_nav::engine_setup::actions("engine-setup", None))
+        .child(kchess_ui_nav::engine_setup::actions("engine-setup"))
         .into_any_element()
 }
 

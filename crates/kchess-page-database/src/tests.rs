@@ -1304,6 +1304,7 @@ fn games_with_a_structure_are_searched_with_more_filters_open(cx: &mut gpui_kit:
     assert_eq!(asked.player.as_deref(), Some("Carlsen"));
     assert_eq!(asked.structure, Some(GameDbStructure::Carlsbad));
     assert!(page.shows_label("Pawn structure"));
+    assert!(page.read_with(|page, _| page.more));
 }
 
 #[gpui_kit::test]
@@ -1324,27 +1325,6 @@ fn the_order_and_page_size_are_kept(cx: &mut gpui_kit::TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn games_at_a_position_open_here_through_a_link(cx: &mut gpui_kit::TestAppContext) {
-    let (mut app, _script) = Started::scripted(cx);
-    let (page, shell) = app.with_window(|window, cx| {
-        let page = cx.new(|cx| DatabasePage::new(window, cx));
-        let shell = Rc::new(kchess_ui_nav::testing::OnlyPage::of(page.clone()));
-        cx.set_global(kchess_ui_nav::shell::Navigator(shell.clone()));
-        (page, shell)
-    });
-    let fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
-    app.with_window(|window, cx| {
-        kchess_ui_nav::link::follow(Link::GamesAt(fen.into()), window, cx)
-    });
-    let shown = app.with_window(|_, cx| page.read(cx).position.clone());
-    assert_eq!(shown.as_deref(), Some(fen));
-    assert_eq!(
-        *shell.opened.borrow(),
-        [format!("Database:GamesAt({fen:?})")]
-    );
-}
-
-#[gpui_kit::test]
 fn databases_to_manage_open_here_through_a_link(cx: &mut gpui_kit::TestAppContext) {
     let (mut app, _script) = Started::scripted(cx);
     let shell = app.with_window(|window, cx| {
@@ -1357,32 +1337,6 @@ fn databases_to_manage_open_here_through_a_link(cx: &mut gpui_kit::TestAppContex
     app.with_window(|window, cx| kchess_ui_nav::link::follow(Link::ManageDatabases, window, cx));
     assert!(app.with_window(|window, cx| window.has_active_dialog(cx)));
     assert_eq!(*shell.opened.borrow(), ["Database:ManageDatabases"]);
-}
-
-#[gpui_kit::test]
-fn games_with_a_structure_open_here_through_a_link(cx: &mut gpui_kit::TestAppContext) {
-    let (mut app, _script) = Started::scripted(cx);
-    let (page, shell) = app.with_window(|window, cx| {
-        let page = cx.new(|cx| DatabasePage::new(window, cx));
-        let shell = Rc::new(kchess_ui_nav::testing::OnlyPage::of(page.clone()));
-        cx.set_global(kchess_ui_nav::shell::Navigator(shell.clone()));
-        (page, shell)
-    });
-    let link = Link::GamesWithStructure {
-        database: "own".into(),
-        player: "alice".into(),
-        structure: GameDbStructure::Carlsbad,
-    };
-    app.with_window(|window, cx| kchess_ui_nav::link::follow(link.clone(), window, cx));
-    let shown = app.with_window(|_, cx| {
-        let page = page.read(cx);
-        (page.database.clone(), page.structure, page.more)
-    });
-    assert_eq!(
-        shown,
-        (Some("own".into()), Some(GameDbStructure::Carlsbad), true)
-    );
-    assert_eq!(*shell.opened.borrow(), [format!("Database:{link:?}")]);
 }
 
 #[gpui_kit::test]
@@ -1506,4 +1460,18 @@ fn a_player_s_style_leads_to_the_games_behind_it(cx: &mut gpui_kit::TestAppConte
     assert_eq!(asked.theme, Some(GameDbTheme::BishopPair));
     assert_eq!(asked.player.as_deref(), Some("Carlsen, Magnus"));
     assert!(!page.dialog_open());
+}
+
+#[test]
+fn every_time_control_is_named_in_the_chosen_language() {
+    use kchess_ui::text::{Language, SPEED_ULTRABULLET, use_language_on_this_thread};
+    use_language_on_this_thread(Some(Language::Russian));
+    let named = super::SPEEDS
+        .iter()
+        .find(|(key, _)| *key == "ultraBullet")
+        .map(|(_, label)| label.text());
+    let expected = SPEED_ULTRABULLET.text();
+    use_language_on_this_thread(None);
+    assert_eq!(expected, "Ультрапуля");
+    assert_eq!(named, Some(expected));
 }

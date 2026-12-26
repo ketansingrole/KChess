@@ -298,7 +298,7 @@ pub fn run(args: &[String]) -> Result {
     let packages = windows::package(&identity, &built, &stage, &out)?;
     #[cfg(all(unix, not(target_os = "macos")))]
     let packages = if snap {
-        linux::package_snap(&identity, &built, &stage, &out)?
+        vec![linux::snap(&identity, &built, &stage, &out)?]
     } else {
         linux::package(&identity, &built, &stage, &out)?
     };

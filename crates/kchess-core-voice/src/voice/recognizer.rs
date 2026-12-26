@@ -198,7 +198,7 @@ impl VoiceRecognizer {
         let payload = serde_json::to_vec(&grammar).unwrap_or_default();
         if payload.len() > MAX_PAYLOAD {
             return Err(CoreError::new(
-                kchess_contracts::said::INVALID_VOICE_GRAMMAR,
+                kchess_contracts::said::CHECK_INVALID_VOICE_GRAMMAR,
             ));
         }
         match self
@@ -213,9 +213,9 @@ impl VoiceRecognizer {
     pub async fn accept(&self, audio: &str) -> Result<Heard> {
         let pcm = STANDARD
             .decode(audio)
-            .map_err(|_| CoreError::new(kchess_contracts::said::INVALID_AUDIO))?;
+            .map_err(|_| CoreError::new(kchess_contracts::said::CHECK_INVALID_AUDIO))?;
         if pcm.len() % 2 != 0 || pcm.len() > MAX_PAYLOAD {
-            return Err(CoreError::new(kchess_contracts::said::INVALID_AUDIO));
+            return Err(CoreError::new(kchess_contracts::said::CHECK_INVALID_AUDIO));
         }
         heard(
             self.exchange(Tag::Audio, &pcm, self.request_deadline)

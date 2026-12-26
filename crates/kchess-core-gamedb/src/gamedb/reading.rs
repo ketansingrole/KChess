@@ -73,7 +73,7 @@ impl GameDbService {
     ) -> Result<PositionLookup> {
         let Some(id) = options.database.clone() else {
             return Err(CoreError::new(
-                kchess_contracts::said::CHOOSE_A_GAME_DATABASE,
+                kchess_contracts::said::CHECK_CHOOSE_A_GAME_DATABASE,
             ));
         };
         let stop = StopOnDrop(Arc::new(AtomicBool::new(false)));

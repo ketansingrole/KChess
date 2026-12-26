@@ -51,10 +51,7 @@ fn title(game: &MistakeGame) -> String {
         game.white.as_deref().unwrap_or_default(),
         game.black.as_deref().unwrap_or_default(),
     );
-    match game
-        .player
-        .map(|player| player.fold_wb(text::SIDE_WHITE, text::SIDE_BLACK))
-    {
+    match game.player.map(text::side_title) {
         Some(player) => {
             let opponent = if player == text::SIDE_WHITE {
                 black

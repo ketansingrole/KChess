@@ -237,7 +237,10 @@ async fn recovery_that_stops_at_a_game_keeps_help_locked_for_the_unchecked_accou
         1,
         "Bob is unchecked"
     );
-    fixture.requested("/api/stream/event", 1).await;
+    until("Alice's events are followed", || {
+        streams.lock().unwrap().is_some()
+    })
+    .await;
     let sender = streams.lock().unwrap().clone().unwrap();
     let finish = json!({ "type": "gameFinish", "game": { "gameId": "Alice123" } });
     sender.send(format!("{finish}\n")).unwrap();

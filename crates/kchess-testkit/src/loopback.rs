@@ -45,22 +45,17 @@ impl Fixture {
         self.seen.borrow().clone()
     }
 
-    pub async fn wait_for(&self, what: &str, done: impl FnMut(&[Request]) -> bool) -> Vec<Request> {
-        self.wait_for_within(REQUEST_WAIT, what, done).await
-    }
-
-    pub async fn wait_for_within(
+    pub async fn wait_for(
         &self,
-        limit: Duration,
         what: &str,
         mut done: impl FnMut(&[Request]) -> bool,
     ) -> Vec<Request> {
         let mut seen = self.seen.subscribe();
-        match tokio::time::timeout(limit, seen.wait_for(|requests| done(requests))).await {
+        match tokio::time::timeout(REQUEST_WAIT, seen.wait_for(|requests| done(requests))).await {
             Ok(Ok(requests)) => requests.clone(),
             _ => {
                 let paths: Vec<String> = self.requests().iter().map(|r| r.target.clone()).collect();
-                panic!("timed out after {limit:?} waiting for {what}; requested: {paths:?}")
+                panic!("timed out after {REQUEST_WAIT:?} waiting for {what}; requested: {paths:?}")
             }
         }
     }

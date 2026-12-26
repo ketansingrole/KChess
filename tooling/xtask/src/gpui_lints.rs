@@ -591,7 +591,7 @@ pub fn check(repo: &Path) -> Result {
                 ![Theme::Color.name(), Theme::Shadow.name(), "raw_opacity"].contains(&finding.lint)
             });
         }
-        if literal_text::migrated(path) {
+        if literal_text::applies_to(path) {
             let lines: Vec<&str> = text.lines().collect();
             findings.extend(
                 literal_text::found(&file)

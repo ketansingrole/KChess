@@ -1,7 +1,3 @@
-## Microphone
-
-audio-deny = Deny
-
 ## Playing
 
 audio-windows-media-controls-refused-kchesss-playing = Windows' media controls refused KChess's playing state
@@ -43,7 +39,6 @@ audio-downloading-voice-model = Downloading voice model · { $min }%…
 audio-downloading-voice-model-about-40-mb = Downloading voice model · about 40 MB…
 audio-preparing-voice-model = Preparing voice model…
 audio-loading-voice-model = Loading voice model…
-audio-the-voice-model-could-not-download = The voice model could not download. Connect to the internet and try again.
 
 ## Moves
 

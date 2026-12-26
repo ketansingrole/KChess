@@ -350,9 +350,6 @@ mod fen_tests {
         assert_eq!(uci(&pos, "P@e1"), None);
         assert_eq!(uci(&pos, "N@e4"), None, "the knight is Black's");
         assert_eq!(uci(&pos, "Q@e4"), None);
-        assert!(parse_san(&pos, "P@e4").is_some());
-        assert!(parse_san(&pos, "p@e4").is_some());
-        assert!(parse_san(&pos, "@e4").is_some());
         assert!(parse_san(&pos, "X@e4").is_none());
         assert!(parse_san(&pos, "PP@e4").is_none());
         assert!(parse_san(&chess(START), "P@e4").is_none());

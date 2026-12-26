@@ -179,6 +179,9 @@ impl WatchPage {
     }
 
     fn reconnected(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.shown {
+            return;
+        }
         self.broadcasts.engine.engine.retry(
             |page: &mut WatchPage| &mut page.broadcasts.engine.engine,
             cx,
@@ -229,11 +232,6 @@ impl WatchPage {
         }
     }
 
-    #[doc(hidden)]
-    pub fn show_tab(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<Self>) {
-        self.choose_tab(tab, window, cx);
-    }
-
     fn turn_to(&mut self, tab: Tab, cx: &mut Context<Self>) {
         self.tab = tab;
         crate::prefs::set(cx, ViewPreference::WatchTab(Some(tab)));
@@ -265,6 +263,7 @@ impl WatchPage {
         cx: &mut Context<Self>,
     ) {
         if self.tab != Tab::Broadcasts {
+            self.stop_following(cx);
             self.turn_to(Tab::Broadcasts, cx);
             self.engine_changed(cx);
         }

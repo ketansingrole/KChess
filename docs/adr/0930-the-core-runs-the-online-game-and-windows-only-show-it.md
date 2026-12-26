@@ -30,9 +30,9 @@ could disagree, and the online page could write a phase the core did not hold.
 - A check that finds no game leaves a seek, or a finished game on the board, as it was.
 - After a move whose answer was lost, the game is disconnected for every window, and the next
   `resumeOnline` asks Lichess instead of answering from memory (an exception to ADR 0928).
-- `KCHESS_ONLINE_GAME_LEGACY` makes a window run its own model on the events as before. Its
-  facts go through the same path to the page, so the views have one source in both modes. It is
-  kept for one release.
+- `KCHESS_ONLINE_GAME_LEGACY` made a window run its own model on the events as before. It was kept
+  for one release. It shipped in 2026.12.0 (16 December 2026), 2026.12.1 (16 December) and
+  2026.12.2 (19 December), and was removed on 25 December 2026 with the window's own model.
 
 ## Consequences
 - Old events that arrive late cannot replace a newer game: a snapshot with a lower revision is

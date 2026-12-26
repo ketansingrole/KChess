@@ -5,7 +5,6 @@ use std::sync::{Arc, Mutex};
 use kchess_core::{Config, Core, TestSwitches};
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
-use tokio::sync::mpsc;
 
 use crate::fixtures::{self, Fixture, Reply};
 use crate::support;
@@ -50,7 +49,6 @@ fn file_name(month: &str) -> String {
 #[derive(Clone, Default)]
 struct Archive {
     files: Arc<Mutex<HashMap<String, Vec<u8>>>>,
-    streams: Arc<Mutex<HashMap<String, mpsc::UnboundedReceiver<String>>>>,
 }
 
 impl Archive {
@@ -83,9 +81,6 @@ impl Archive {
             let Some(name) = request.path().strip_prefix(ARCHIVE) else {
                 return Reply::Text(404, "text/plain", String::new());
             };
-            if let Some(stream) = archive.streams.lock().unwrap().remove(name) {
-                return Reply::StreamText(200, "application/octet-stream", stream);
-            }
             match archive.files.lock().unwrap().get(name) {
                 Some(body) => Reply::Bytes(
                     200,

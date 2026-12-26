@@ -95,8 +95,6 @@ pub struct ReviewSummary {
     pub black: ReviewSide,
 }
 
-const STANDARD_PERFS: &[&str] = crate::perf::SPEEDS;
-
 pub fn review_key<S: AsRef<str>>(fen: &str, moves: &[S], variant: Option<Variant>) -> String {
     let moves: Vec<&str> = moves.iter().map(AsRef::as_ref).collect();
     match variant {
@@ -105,10 +103,6 @@ pub fn review_key<S: AsRef<str>>(fen: &str, moves: &[S], variant: Option<Variant
         }
         _ => cyrb53(fen, &moves.join(" ")),
     }
-}
-
-pub fn is_reviewable_perf(perf: &str) -> bool {
-    STANDARD_PERFS.contains(&perf)
 }
 
 fn cyrb53(fen: &str, moves: &str) -> String {

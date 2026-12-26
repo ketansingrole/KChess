@@ -21,7 +21,6 @@ mod prepare;
 mod reading;
 mod references;
 pub(crate) mod repertoire;
-#[doc(hidden)]
 mod replayed;
 pub(crate) mod report;
 mod runs;

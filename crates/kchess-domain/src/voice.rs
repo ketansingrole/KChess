@@ -120,18 +120,16 @@ pub enum Grammar {
     Game,
     Editor,
     Analysis,
-    Puzzle,
 }
 
 pub fn grammar(grammar: Grammar) -> &'static [String] {
-    static LISTS: [OnceLock<Vec<String>>; 6] = [const { OnceLock::new() }; 6];
+    static LISTS: [OnceLock<Vec<String>>; 5] = [const { OnceLock::new() }; 5];
     let (index, build): (usize, fn() -> Vec<String>) = match grammar {
         Grammar::Coordinate => (0, coordinate_grammar),
         Grammar::Move => (1, move_grammar),
         Grammar::Game => (2, game_grammar),
         Grammar::Editor => (3, editor_grammar),
         Grammar::Analysis => (4, analysis_grammar),
-        Grammar::Puzzle => (5, puzzle_grammar),
     };
     LISTS[index].get_or_init(build)
 }
@@ -203,10 +201,6 @@ fn analysis_grammar() -> Vec<String> {
             .map(|(phrase, _)| phrase.to_string()),
     );
     out
-}
-
-fn puzzle_grammar() -> Vec<String> {
-    commands_grammar(PuzzleCommand::ALL)
 }
 
 pub fn commands_grammar(commands: &[PuzzleCommand]) -> Vec<String> {

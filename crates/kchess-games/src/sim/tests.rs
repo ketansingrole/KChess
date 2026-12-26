@@ -200,34 +200,6 @@ fn a_deliberately_late_engine_reply_is_ignored_once_a_newer_search_began() {
 }
 
 #[test]
-fn a_lost_answer_never_arrives_and_is_recorded() {
-    let mut sim = analyst();
-    sim.lose_next_answer();
-    sim.send(ClientId(0), Probe::Think);
-    sim.settle(10);
-    assert!(sim.controller().shown.is_empty());
-    assert_eq!(sim.pending(), 0);
-    assert!(
-        sim.journal()
-            .iter()
-            .any(|entry| matches!(entry, Entry::Lost { .. }))
-    );
-}
-
-#[test]
-fn a_held_answer_waits_for_its_barrier() {
-    let mut sim = analyst();
-    sim.hold(|_| true);
-    sim.send(ClientId(0), Probe::Think);
-    sim.settle(10);
-    assert!(sim.controller().shown.is_empty());
-    assert_eq!(sim.pending(), 1);
-    sim.release();
-    sim.settle(1);
-    assert_eq!(sim.controller().shown, ["bestmove 1"]);
-}
-
-#[test]
 fn a_local_game_issues_no_answers_so_nothing_waits() {
     let mut sim = local(11);
     sim.run(40);

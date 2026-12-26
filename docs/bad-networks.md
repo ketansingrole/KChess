@@ -22,7 +22,8 @@ sudo tooling/bad-network.sh off
 ```
 
 Linux uses `tc netem` and an `ifb` device. Set `KCHESS_NIC` if the default route's interface is
-not the one to impair. macOS uses dummynet (`dnctl`, `pfctl`). Network Link Conditioner (Xcode's
+not the one to impair. macOS uses dummynet (`dnctl`, `pfctl`) through the `com.apple/*` anchor
+of the `/etc/pf.conf` macOS ships; a changed one must keep it. Network Link Conditioner (Xcode's
 Additional Tools) does the same from System Settings, with presets such as "3G" and "Very Bad
 Network", but cannot cut the link for a few seconds.
 

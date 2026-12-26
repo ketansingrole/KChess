@@ -25,6 +25,27 @@ board-best = Лучший
 board-excellent = Отлично
 board-good = Хорошо
 board-inaccuracy = Неточность
+board-inaccuracies-count =
+    { $count ->
+        [one] { $count } неточность
+        [few] { $count } неточности
+        [many] { $count } неточностей
+       *[other] { $count } неточности
+    }
+board-mistakes-count =
+    { $count ->
+        [one] { $count } ошибка
+        [few] { $count } ошибки
+        [many] { $count } ошибок
+       *[other] { $count } ошибки
+    }
+board-blunders-count =
+    { $count ->
+        [one] { $count } зевок
+        [few] { $count } зевка
+        [many] { $count } зевков
+       *[other] { $count } зевка
+    }
 board-mistake = Ошибка
 board-blunder = Зевок
 board-could-not-open-the-game = Не удалось открыть партию
@@ -87,6 +108,7 @@ board-black-mates-in = Чёрные ставят мат в { $moves }
 board-white-mates-in = Белые ставят мат в { $moves }
 board-white-is-better = У белых лучше
 board-black-is-better = У чёрных лучше
+board-equal = равенство
 board-evaluation = Оценка
 board-play-line = Сыграть вариант { $line }
 board-line-still-calculating = Вариант ещё считается
@@ -162,10 +184,6 @@ board-game-against = Партия против { $opponent }
 board-rated = Рейтинговая
 board-casual = Без рейтинга
 
-## Page
-
-board-flip-board = Перевернуть доску ({ $key })
-
 ## Live game
 
 board-checking-lichess-for-a-game-in = Проверяем на Lichess идущую партию…
@@ -209,7 +227,6 @@ board-reconnect = Переподключить
 
 ## Setting rows
 
-board-zen-mode = Режим дзен ({ $key })
 board-zen-mode-2 = Режим дзен
 board-blindfold-hide-the-pieces = Вслепую: скрыть фигуры
 

@@ -52,6 +52,6 @@ Moving the shipped Stockfish to a newer release means updating the tag and every
 - `tooling/xtask/src/util.rs`: `pinned`
 - `.github/workflows/pins.yml`
 - `.github/actions/engines/action.yml`
-- `tooling/xtask/src/voice.rs`: `stage_with` (libvosk fetched through `util::pinned` and cached in
+- `tooling/xtask/src/voice.rs`: `stage` (libvosk fetched through `util::pinned` and cached in
   `target/vosk`; a digest mismatch stops the build)
 - `crates/kchess-upstream/src/stockfish.rs`: `PinnedRelease`, `SHIPPED`

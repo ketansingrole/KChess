@@ -64,11 +64,7 @@ impl Render for LocalPage {
         ];
         let mut line =
             |color: Color, middle: Option<AnyElement>| {
-                let name = if color == Color::White {
-                    text::SIDE_WHITE
-                } else {
-                    text::SIDE_BLACK
-                };
+                let name = text::side_title(color);
                 let active = live && display_turn == color;
                 widgets::player_line(
                     h_flex()
@@ -147,8 +143,8 @@ impl LocalPage {
             crate::voice::moves::BoardBar {
                 id: "local-voice",
                 hint: text::local::EITHER_PLAYER_CAN_SAY_E_FOUR.as_str(),
-                active: self.voice_taking(),
-                listening: self.voice_taking(),
+                active: self.interactive(),
+                listening: self.interactive(),
                 grammar: kchess_domain::voice::grammar(kchess_domain::voice::Grammar::Move)
                     .to_vec(),
             },
@@ -456,7 +452,7 @@ impl LocalPage {
 
     pub(super) fn render_clock_face(&mut self, color: Color, cx: &mut Context<Self>) -> AnyElement {
         let palette = *cx.global::<Palette>();
-        let text = clock_face(self.game().remaining(color, self.now()));
+        let text = format_clock(self.game().remaining(color, self.now()));
         widgets::clock(color, text.into(), self.faces_active[face(color)], &palette)
             .into_any_element()
     }

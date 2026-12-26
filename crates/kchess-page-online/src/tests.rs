@@ -826,6 +826,7 @@ fn a_player_is_challenged_unless_a_game_is_on(cx: &mut gpui_kit::TestAppContext)
     page.app.cx().run_until_parked();
     page.on_page(|page, window, cx| page.challenge_rated("Carol", true, window, cx));
     assert_eq!(page.script.count::<calls::StartOnline>(), 1);
+    assert!(!online(&mut page, |online| online.form.rated));
     page.in_window(|window, cx| crate::play(5., 3., false, window, cx));
     assert_eq!(page.script.count::<calls::StartOnline>(), 1);
 }

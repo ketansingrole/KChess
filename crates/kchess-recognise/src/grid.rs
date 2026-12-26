@@ -25,38 +25,53 @@ pub(crate) struct Grid {
     pub gap: f32,
 }
 
-pub(crate) fn edges(luma: &[f32], width: usize, rows: Range<usize>, skip: usize) -> Vec<f32> {
+pub(crate) fn flats(luma: &[f32], width: usize) -> Vec<f32> {
+    let mut flats = Vec::with_capacity(luma.len());
+    for row in luma.chunks_exact(width.max(1)) {
+        let start = flats.len();
+        flats.extend(row.array_windows::<SPAN>().map(|stretch| {
+            let (low, high) = stretch
+                .iter()
+                .fold((f32::MAX, f32::MIN), |(low, high), &v| {
+                    (low.min(v), high.max(v))
+                });
+            if high - low <= FLAT_RANGE {
+                stretch.iter().sum::<f32>() / SPAN as f32
+            } else {
+                f32::NAN
+            }
+        }));
+        flats.resize(start + width, f32::NAN);
+    }
+    flats
+}
+
+pub(crate) fn flats_both_ways(picture: &Picture) -> [Vec<f32>; 2] {
+    let (width, height) = (picture.width, picture.height);
+    let luma = picture.luma();
+    let turned = transpose(&luma, width, height);
+    [flats(&luma, width), flats(&turned, height)]
+}
+
+pub(crate) fn edges(flats: &[f32], width: usize, rows: Range<usize>, skip: usize) -> Vec<f32> {
     let mut rise = vec![0f32; width + 1];
     let mut fall = vec![0f32; width + 1];
-    if width < 2 * (SPAN + skip) {
+    let margin = SPAN + skip;
+    if width < 2 * margin {
         return rise;
     }
-    let flat = |stretch: &[f32]| {
-        let (low, high) = stretch
-            .iter()
-            .fold((f32::MAX, f32::MIN), |(low, high), &v| {
-                (low.min(v), high.max(v))
-            });
-        (high - low <= FLAT_RANGE).then(|| stretch.iter().sum::<f32>() / stretch.len() as f32)
-    };
-    let mut flats = Vec::with_capacity(width);
+    let boundaries = margin..width - margin + 1;
     for y in rows {
-        let Some(row) = luma.get(y * width..(y + 1) * width) else {
+        let Some(row) = flats.get(y * width..(y + 1) * width) else {
             break;
         };
-        flats.clear();
-        flats.extend(row.windows(SPAN).map(flat));
-        for boundary in SPAN + skip..=width - SPAN - skip {
-            let (Some(left), Some(right)) = (flats[boundary - skip - SPAN], flats[boundary + skip])
-            else {
-                continue;
-            };
+        let sums = rise[boundaries.clone()]
+            .iter_mut()
+            .zip(&mut fall[boundaries.clone()]);
+        for ((rise, fall), (left, right)) in sums.zip(row.iter().zip(&row[margin + skip..])) {
             let step = right - left;
-            if step >= LEAST_STEP {
-                rise[boundary] += step;
-            } else if step <= -LEAST_STEP {
-                fall[boundary] -= step;
-            }
+            *rise += if step >= LEAST_STEP { step } else { 0. };
+            *fall -= if step <= -LEAST_STEP { step } else { 0. };
         }
     }
     rise.iter().zip(&fall).map(|(r, f)| r.min(*f)).collect()
@@ -243,42 +258,39 @@ fn follow(axes: &Axes, first: Lines) -> Vec<(Lines, Lines)> {
         .first()
         {
             let again = refine(&along, again);
-            found.push((
-                again,
-                Lines {
-                    score: second.score,
-                    ..second
-                },
-            ));
+            found.push((again, second));
         }
     }
     found
 }
 
-pub(crate) fn candidates(picture: &Picture, skip: usize, cut: f32) -> Vec<Grid> {
+pub(crate) fn candidates(
+    picture: &Picture,
+    [level, turned]: &[Vec<f32>; 2],
+    skip: usize,
+    cut: f32,
+) -> Vec<Grid> {
     let (width, height) = (picture.width, picture.height);
-    let luma = picture.luma();
-    let turned = transpose(&luma, width, height);
     let largest = width.min(height) as f32 / (8. - 2. * cut);
     let mut grids = Vec::new();
     let columns = Axes {
-        along: &luma,
-        across: &turned,
+        along: level,
+        across: turned,
         width,
         height,
         skip,
         cut,
     };
     let rows = Axes {
-        along: &turned,
-        across: &luma,
+        along: turned,
+        across: level,
         width: height,
         height: width,
         skip,
         cut,
     };
     for first in search(
-        &edges(&luma, width, 0..height, skip),
+        &edges(level, width, 0..height, skip),
         (MIN_SQUARE, largest),
         0.5,
         3,
@@ -296,7 +308,7 @@ pub(crate) fn candidates(picture: &Picture, skip: usize, cut: f32) -> Vec<Grid> 
         }
     }
     for first in search(
-        &edges(&turned, height, 0..width, skip),
+        &edges(turned, height, 0..width, skip),
         (MIN_SQUARE, largest),
         0.5,
         3,
@@ -405,6 +417,98 @@ fn distance_from_blends(colour: [f32; 3], [a, b]: [[f32; 3]; 2]) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn edges_one_row_at_a_time(
+        luma: &[f32],
+        width: usize,
+        rows: Range<usize>,
+        skip: usize,
+    ) -> Vec<f32> {
+        let mut rise = vec![0f32; width + 1];
+        let mut fall = vec![0f32; width + 1];
+        if width < 2 * (SPAN + skip) {
+            return rise;
+        }
+        let flat = |stretch: &[f32]| {
+            let (low, high) = stretch
+                .iter()
+                .fold((f32::MAX, f32::MIN), |(low, high), &v| {
+                    (low.min(v), high.max(v))
+                });
+            (high - low <= FLAT_RANGE).then(|| stretch.iter().sum::<f32>() / stretch.len() as f32)
+        };
+        let mut flats = Vec::with_capacity(width);
+        for y in rows {
+            let Some(row) = luma.get(y * width..(y + 1) * width) else {
+                break;
+            };
+            flats.clear();
+            flats.extend(row.windows(SPAN).map(flat));
+            for boundary in SPAN + skip..=width - SPAN - skip {
+                let (Some(left), Some(right)) =
+                    (flats[boundary - skip - SPAN], flats[boundary + skip])
+                else {
+                    continue;
+                };
+                let step = right - left;
+                if step >= LEAST_STEP {
+                    rise[boundary] += step;
+                } else if step <= -LEAST_STEP {
+                    fall[boundary] -= step;
+                }
+            }
+        }
+        rise.iter().zip(&fall).map(|(r, f)| r.min(*f)).collect()
+    }
+
+    #[test]
+    fn edges_from_shared_flats_match_edges_worked_out_one_row_at_a_time() {
+        let mut seed = 7u32;
+        let mut random = |below: u32| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 16) % below
+        };
+        let mut scored = 0;
+        for width in (0..24).chain([64, 97]) {
+            for height in [0, 1, 40] {
+                for (square, levels, scale) in [(1, 256, 1.), (5, 40, 1.), (8, 5, 2.), (9, 60, 0.7)]
+                {
+                    let shades: Vec<f32> = (0..200)
+                        .map(|_| 100. + random(levels) as f32 * scale)
+                        .collect();
+                    let mut luma: Vec<f32> = (0..width * height)
+                        .map(|at| shades[at / width / square * 13 % 100 + at % width / square])
+                        .collect();
+                    for _ in 0..luma.len() / 20 {
+                        let at = random(luma.len() as u32) as usize;
+                        luma[at] += [18., -18., 8., -8., 0.1][random(5) as usize];
+                    }
+                    luma.extend(std::iter::repeat_n(200., width / 2));
+                    let flats = flats(&luma, width);
+                    let past_the_last_stretch = width.saturating_sub(SPAN - 1);
+                    assert!(
+                        flats
+                            .chunks_exact(width.max(1))
+                            .all(|row| row[past_the_last_stretch..].iter().all(|v| v.is_nan())),
+                        "width {width}, height {height}"
+                    );
+                    for skip in [0, 1, 3, 6] {
+                        for rows in [0..height, height / 3..height / 2, 0..height + 3, 2..2] {
+                            let plain = edges_one_row_at_a_time(&luma, width, rows.clone(), skip);
+                            let shared = edges(&flats, width, rows.clone(), skip);
+                            assert_eq!(
+                                shared.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+                                plain.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+                                "width {width}, height {height}, rows {rows:?}, skip {skip}"
+                            );
+                            scored += plain.iter().filter(|&&v| v > 0.).count();
+                        }
+                    }
+                }
+            }
+        }
+        assert!(scored > 1000, "only {scored} boundaries scored");
+    }
 
     #[test]
     fn a_stronger_step_beside_an_edge_does_not_move_the_lines() {

@@ -96,11 +96,7 @@ fn player_names(players: &[(&str, &str, &str)]) -> Vec<(String, String)> {
 }
 
 fn expected_text(expected: &[&str]) -> String {
-    if expected.is_empty() {
-        text::practice::EXPECTED_NOTHING_LINE_ENDED.to_string()
-    } else {
-        text::practice::expected(expected.join(text::practice::OR.as_str()))
-    }
+    text::practice::expected(expected.join(text::practice::OR.as_str()))
 }
 
 pub struct Repertoire {
@@ -541,7 +537,6 @@ mod tests {
     #[test]
     fn a_wrong_move_is_told_what_was_expected() {
         assert_eq!(expected_text(&["Nf3", "Nc3"]), "Expected Nf3 or Nc3");
-        assert_eq!(expected_text(&[]), "Expected nothing (line ended)");
     }
 
     fn chapter(pgn: &str) -> Chapter {
