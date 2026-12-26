@@ -1,7 +1,7 @@
 use serde_json::Value;
 
 pub use crate::api::{Assist, BoxFuture, Method, Param, method};
-use crate::api::{answer, core_api, count_error};
+use crate::api::{answer, core_api};
 use crate::api_puzzles::with_puzzles_api;
 use crate::check::*;
 use crate::error::CoreError;

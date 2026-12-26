@@ -78,8 +78,5 @@ mod tests {
     fn the_ladder_has_every_level_once_weakest_first() {
         let ids: Vec<EngineLevel> = ladder().iter().map(|entry| entry.id).collect();
         assert_eq!(ids, EngineLevel::ALL);
-        for level in EngineLevel::ALL {
-            assert_eq!(info(*level).id, *level);
-        }
     }
 }

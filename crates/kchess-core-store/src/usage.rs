@@ -3,7 +3,6 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
-use serde_json::{Value, json};
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
@@ -211,24 +210,6 @@ use crate::tasks::lock;
 use kchess_contracts::types::UsageKind;
 
 pub use kchess_core_base::meter::{Meter, Unmetered};
-
-#[doc(hidden)]
-#[derive(Default)]
-pub struct UsageLog(Mutex<Vec<Value>>);
-
-impl UsageLog {
-    pub fn counted(&self) -> Vec<Value> {
-        lock(&self.0).clone()
-    }
-}
-
-impl Meter for UsageLog {
-    fn count(&self, account: &str, kind: UsageKind, requests: u64, bytes: u64) {
-        lock(&self.0).push(
-            json!({ "account": account, "category": kind, "requests": requests, "bytes": bytes }),
-        );
-    }
-}
 
 impl Meter for UsageBatch {
     fn count(&self, account: &str, kind: UsageKind, requests: u64, bytes: u64) {

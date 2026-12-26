@@ -117,31 +117,15 @@ fn script(path: &Path, body: &str) -> PathBuf {
 }
 
 #[cfg(unix)]
-fn gone() -> u32 {
-    let mut done = std::process::Command::new("true").spawn().unwrap();
-    let id = done.id();
-    done.wait().unwrap();
-    id
-}
-
-#[cfg(unix)]
-fn stand_ins(folder: &Path) -> Tools {
-    Tools {
-        codesign: folder.join("codesign").into(),
-        powershell: folder.join("powershell").into(),
-        ditto: folder.join("ditto").into(),
-        elevate: folder.join("pkexec").into(),
-        after: gone(),
-    }
-}
-
-#[cfg(unix)]
 #[test]
 fn a_bundle_is_signed_as_codesign_says() {
     use super::super::signed_as_running;
     let _processes = processes();
     let folder = scratch("codesign-stand-in");
-    let tools = stand_ins(&folder);
+    let tools = Tools {
+        codesign: folder.join("codesign").into(),
+        ..Tools::system()
+    };
     script(
         &folder.join("codesign"),
         &format!(

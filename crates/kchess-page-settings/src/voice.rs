@@ -82,7 +82,7 @@ impl SettingsPage {
             }
             Err(cause) => {
                 if cause == CaptureError::Denied {
-                    self.mic = crate::microphone::host(cx);
+                    self.mic = crate::microphone::host();
                 }
                 self.mic_error = Some(cause);
             }
@@ -91,7 +91,7 @@ impl SettingsPage {
     }
 
     pub(super) fn refresh_microphone(&mut self, cx: &mut Context<Self>) {
-        let mic = crate::microphone::host(cx);
+        let mic = crate::microphone::host();
         if mic != self.mic {
             self.mic = mic;
             cx.notify();
@@ -101,7 +101,7 @@ impl SettingsPage {
     fn ask_microphone(&mut self, cx: &mut Context<Self>) {
         self.mic_asking = true;
         let (sender, answer) = futures::channel::oneshot::channel();
-        crate::microphone::ask(cx, move |access| {
+        crate::microphone::ask(move |access| {
             let _ = sender.send(access);
         });
         cx.spawn(async move |this, cx| {

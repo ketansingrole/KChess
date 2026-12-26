@@ -28,7 +28,7 @@ impl LocalPage {
                     this.clock_flagged(cx);
                 }
                 let shown =
-                    [Side::Top, Side::Bottom].map(|side| clock_face(this.clock.left(side, now)));
+                    [Side::Top, Side::Bottom].map(|side| format_clock(this.clock.left(side, now)));
                 if this.clock_faces.changed(shown) {
                     cx.notify();
                 }

@@ -687,7 +687,6 @@ fn observed_by_a_window(events: &[(String, serde_json::Value)]) -> serde_json::V
     let ctx = Ctx {
         now: 0.0,
         active_account: "Alice".into(),
-        chat_enabled: false,
     };
     let mut model = Model::idle();
     for (name, payload) in events {

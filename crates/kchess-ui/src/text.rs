@@ -194,6 +194,13 @@ pub fn variant_key_named(key: &str) -> SharedString {
     )
 }
 
+pub fn side_title(color: kchess_domain::color::Color) -> Message {
+    match color {
+        kchess_domain::color::Color::White => SIDE_WHITE,
+        kchess_domain::color::Color::Black => SIDE_BLACK,
+    }
+}
+
 pub fn side_named(color: kchess_domain::color::Color) -> Message {
     match color {
         kchess_domain::color::Color::White => SIDE_WHITE_LOWER,
@@ -352,10 +359,6 @@ impl Language {
             _ => None,
         }
     }
-
-    pub const fn is_pseudo(self) -> bool {
-        matches!(self, Language::Pseudo | Language::PseudoRightToLeft)
-    }
 }
 
 static CHOSEN: AtomicU8 = AtomicU8::new(Language::English.code());
@@ -508,13 +511,9 @@ pub fn kept_argument(value: FluentValue<'static>) -> kchess_contracts::said::Arg
     }
 }
 
-pub fn said(said: &kchess_contracts::said::Said) -> String {
-    let args = said.fluent_args(&said_in_words);
-    format(&said.id, Some(&args))
-}
-
-fn said_in_words(nested: &kchess_contracts::said::Said) -> String {
-    said(nested)
+pub fn said(message: &kchess_contracts::said::Said) -> String {
+    let args = message.fluent_args(&said);
+    format(&message.id, Some(&args))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]

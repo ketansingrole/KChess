@@ -61,7 +61,6 @@ watch-reading-the-broadcasts = प्रसारण पढ़े जा रह�
 
 ## Draw
 
-watch-all-broadcasts = सभी प्रसारण
 watch-evaluation-bars = मूल्यांकन बार
 watch-round = राउंड
 watch-choose-a-round = राउंड चुनें
@@ -207,7 +206,6 @@ watch-no-game = कोई गेम नहीं
 
 ## Live
 
-watch-won = { $white } जीते{ $format }
 watch-rated = रेटेड
 watch-casual = अनरेटेड
 watch-result-pending = परिणाम बाकी
@@ -229,7 +227,6 @@ watch-stop = रोकें
 
 ## Remote image
 
-watch-to = { $status } को { $location } पर: { $error }
 watch-the-picture-could-not-be-had-2 = तस्वीर { $url } नहीं मिल सकी: { $why }
 
 ## Counts

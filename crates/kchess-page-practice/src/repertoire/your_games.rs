@@ -135,16 +135,9 @@ impl YourGamesCheck {
     }
 
     fn summary(&self, answer: &GameDbRepertoireGames) -> String {
-        let side = |color: Color| {
-            if color == Color::White {
-                text::SIDE_WHITE
-            } else {
-                text::SIDE_BLACK
-            }
-        };
         match &self.whose {
             Whose::Yours => {
-                let side = side(self.color);
+                let side = text::side_title(self.color);
                 if answer.games == 0 {
                     return text::practice::none_of_your_games_as(side);
                 }
@@ -160,7 +153,7 @@ impl YourGamesCheck {
                 .join(" · ")
             }
             Whose::Player { name, .. } => {
-                let side = side(!self.color);
+                let side = text::side_title(!self.color);
                 if answer.games == 0 {
                     return text::practice::none_of_s_games_as(name, side);
                 }

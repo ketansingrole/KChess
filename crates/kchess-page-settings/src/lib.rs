@@ -662,7 +662,7 @@ impl SettingsPage {
             mic_test: None,
             mic_opening: None,
             mic_error: None,
-            mic: crate::microphone::host(cx),
+            mic: crate::microphone::host(),
             mic_asking: false,
             free_space: None,
             profile_bytes: None,
@@ -871,7 +871,6 @@ impl SettingsPage {
             narrow: self.narrow(),
             reveal: self.reveal.as_ref().map(Reveal::mark),
             rows: Vec::new(),
-            shown: std::cell::OnceCell::new(),
         }
     }
 }

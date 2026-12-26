@@ -13,7 +13,7 @@ fn variant_end(pos: &VariantPosition) -> bool {
     }
 }
 
-fn moves(pos: &VariantPosition) -> shakmaty::MoveList {
+pub(crate) fn moves(pos: &VariantPosition) -> shakmaty::MoveList {
     if variant_end(pos) {
         shakmaty::MoveList::new()
     } else {
@@ -21,7 +21,7 @@ fn moves(pos: &VariantPosition) -> shakmaty::MoveList {
     }
 }
 
-fn outcome(pos: &VariantPosition, no_moves: bool) -> Option<Option<Color>> {
+pub(crate) fn outcome(pos: &VariantPosition, no_moves: bool) -> Option<Option<Color>> {
     let ended = variant_end(pos);
     if let VariantPosition::Antichess(_) = pos {
         if ended || no_moves {
@@ -283,15 +283,10 @@ pub fn line<S: AsRef<str>>(
     mut pos: VariantPosition,
     moves: &[S],
     san: bool,
-    trim: bool,
 ) -> (VariantPosition, Vec<LineMove>) {
     let mut out = Vec::with_capacity(moves.len());
     for text in moves {
-        let text = if trim {
-            js::trim(text.as_ref())
-        } else {
-            text.as_ref()
-        };
+        let text = text.as_ref();
         let m = if san {
             rules::parse_san(&pos, text)
         } else {

@@ -3,10 +3,7 @@ use super::*;
 #[test]
 #[ignore = "writes screenshots to KCHESS_SCREENSHOTS"]
 pub(super) fn settings_sidebar() {
-    let out =
-        kchess_host::env::var_os("KCHESS_SCREENSHOTS").expect("KCHESS_SCREENSHOTS names a folder");
-    let out = Path::new(&out).join("settings-sidebar");
-    std::fs::create_dir_all(&out).expect("the screenshot folder");
+    let out = folder("settings-sidebar");
     for (name, appearance) in [("dark", Appearance::Dark), ("light", Appearance::Light)] {
         for height in [880., 560.] {
             let profile = tempfile::tempdir().expect("a temporary profile");
@@ -21,10 +18,7 @@ pub(super) fn settings_sidebar() {
             settle(&mut cx, window);
             let shoot = |cx: &mut HeadlessAppContext, suffix: &str| {
                 settle(cx, window);
-                cx.capture_screenshot(window)
-                    .expect("a screenshot")
-                    .save(out.join(format!("{name}-{height}{suffix}.png")))
-                    .expect("the screenshot saves");
+                shoot(cx, window, out.join(format!("{name}-{height}{suffix}.png")));
             };
             shoot(&mut cx, "");
             cx.update_window(window, |_, window, cx| {
@@ -35,9 +29,7 @@ pub(super) fn settings_sidebar() {
             cx.update_window(window, |_, window, cx| window.click("sidebar-toggle", cx))
                 .expect("the window");
             shoot(&mut cx, "-rail");
-            let quit = cx.update(crate::quit::quit);
-            cx.foreground_executor().block_test(quit);
-            crate::profile::TEST_DATA_DIR.set(None);
+            finish(&mut cx);
         }
     }
 }
@@ -45,10 +37,7 @@ pub(super) fn settings_sidebar() {
 #[test]
 #[ignore = "writes screenshots to KCHESS_SCREENSHOTS"]
 pub(super) fn settings_reveal() {
-    let out =
-        kchess_host::env::var_os("KCHESS_SCREENSHOTS").expect("KCHESS_SCREENSHOTS names a folder");
-    let out = Path::new(&out).join("settings-reveal");
-    std::fs::create_dir_all(&out).expect("the screenshot folder");
+    let out = folder("settings-reveal");
     for (name, appearance) in [("dark", Appearance::Dark), ("light", Appearance::Light)] {
         let profile = tempfile::tempdir().expect("a temporary profile");
         let (mut cx, window) = start(profile.path(), 1320., 880.);
@@ -59,23 +48,15 @@ pub(super) fn settings_reveal() {
         })
         .expect("the window");
         settle(&mut cx, window);
-        cx.capture_screenshot(window)
-            .expect("a screenshot")
-            .save(out.join(format!("{name}.png")))
-            .expect("the screenshot saves");
-        let quit = cx.update(crate::quit::quit);
-        cx.foreground_executor().block_test(quit);
-        crate::profile::TEST_DATA_DIR.set(None);
+        shoot(&mut cx, window, out.join(format!("{name}.png")));
+        finish(&mut cx);
     }
 }
 
 #[test]
 #[ignore = "writes screenshots to KCHESS_SCREENSHOTS"]
 pub(super) fn settings_undo() {
-    let out =
-        kchess_host::env::var_os("KCHESS_SCREENSHOTS").expect("KCHESS_SCREENSHOTS names a folder");
-    let out = Path::new(&out).join("settings-undo");
-    std::fs::create_dir_all(&out).expect("the screenshot folder");
+    let out = folder("settings-undo");
     for (name, appearance) in [("dark", Appearance::Dark), ("light", Appearance::Light)] {
         for width in [1320., 640.] {
             let profile = tempfile::tempdir().expect("a temporary profile");
@@ -101,13 +82,8 @@ pub(super) fn settings_undo() {
             })
             .expect("the window");
             settle(&mut cx, window);
-            cx.capture_screenshot(window)
-                .expect("a screenshot")
-                .save(out.join(format!("{name}-{width}.png")))
-                .expect("the screenshot saves");
-            let quit = cx.update(crate::quit::quit);
-            cx.foreground_executor().block_test(quit);
-            crate::profile::TEST_DATA_DIR.set(None);
+            shoot(&mut cx, window, out.join(format!("{name}-{width}.png")));
+            finish(&mut cx);
         }
     }
 }
@@ -115,10 +91,7 @@ pub(super) fn settings_undo() {
 #[test]
 #[ignore = "writes screenshots to KCHESS_SCREENSHOTS"]
 pub(super) fn settings_sections() {
-    let out =
-        kchess_host::env::var_os("KCHESS_SCREENSHOTS").expect("KCHESS_SCREENSHOTS names a folder");
-    let out = Path::new(&out).join("settings");
-    std::fs::create_dir_all(&out).expect("the screenshot folder");
+    let out = folder("settings");
     for width in [1320., 900.] {
         let profile = tempfile::tempdir().expect("a temporary profile");
         let (mut cx, window) = start(profile.path(), width, 880.);
@@ -132,13 +105,12 @@ pub(super) fn settings_sections() {
             })
             .expect("the window");
             settle(&mut cx, window);
-            cx.capture_screenshot(window)
-                .expect("a screenshot")
-                .save(out.join(format!("{width}-{}.png", label.to_lowercase())))
-                .expect("the screenshot saves");
+            shoot(
+                &mut cx,
+                window,
+                out.join(format!("{width}-{}.png", label.to_lowercase())),
+            );
         }
-        let quit = cx.update(crate::quit::quit);
-        cx.foreground_executor().block_test(quit);
-        crate::profile::TEST_DATA_DIR.set(None);
+        finish(&mut cx);
     }
 }

@@ -266,7 +266,7 @@ pub fn game_row(
                 .child(if detailed {
                     crate::game::game_date(game.created_at as f64)
                 } else {
-                    crate::game::short_game_date(game.created_at as f64)
+                    crate::dates::local_day(game.created_at as f64)
                 }),
         )
         .into_any_element()

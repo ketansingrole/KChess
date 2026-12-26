@@ -16,10 +16,7 @@ use crate::theme::font::TextRole as _;
 use crate::widgets::{self, Look};
 
 pub(crate) fn restart_cost(cx: &App) -> Option<&'static str> {
-    let live = cx
-        .try_global::<crate::online::OnlineHandle>()
-        .is_some_and(|_| crate::online::live_game_on(cx));
-    if live {
+    if crate::online::live_game_on(cx) {
         return Some(text::app::YOUR_LICHESS_GAME_IS_STILL_ON_2.as_str());
     }
     let run = crate::shell::view::<crate::pages::puzzles::PuzzlesPage>(cx)

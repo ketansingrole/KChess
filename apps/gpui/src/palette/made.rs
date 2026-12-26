@@ -9,11 +9,6 @@ use crate::pages::{Page, PageCommand};
 use crate::quick_pick::{self, Mode};
 use kchess_ui::text;
 
-#[cfg(test)]
-thread_local! {
-    static MADE: std::cell::Cell<(usize, usize)> = const { std::cell::Cell::new((0, 0)) };
-}
-
 pub(super) type Pasted = Option<(String, Vec<PageCommand>)>;
 
 fn pasted_commands(last: &mut Pasted, text: &str) -> Vec<PageCommand> {
@@ -22,8 +17,6 @@ fn pasted_commands(last: &mut Pasted, text: &str) -> Vec<PageCommand> {
     {
         return commands.clone();
     }
-    #[cfg(test)]
-    MADE.set((MADE.get().0, MADE.get().1 + 1));
     let commands = crate::links::pasted(text);
     *last = Some((text.to_string(), commands.clone()));
     commands
@@ -124,8 +117,6 @@ impl Made {
 }
 
 pub(super) fn make(query: &str, pasted: &mut Pasted, cx: &App) -> Made {
-    #[cfg(test)]
-    MADE.set((MADE.get().0 + 1, MADE.get().1));
     let (mode, text) = quick_pick::parse(query);
     match mode {
         Mode::Help if text.is_empty() => Made::Plain(

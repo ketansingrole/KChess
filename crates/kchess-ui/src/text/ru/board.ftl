@@ -184,10 +184,6 @@ board-game-against = Партия против { $opponent }
 board-rated = Рейтинговая
 board-casual = Без рейтинга
 
-## Page
-
-board-flip-board = Перевернуть доску ({ $key })
-
 ## Live game
 
 board-checking-lichess-for-a-game-in = Проверяем на Lichess идущую партию…
@@ -231,7 +227,6 @@ board-reconnect = Переподключить
 
 ## Setting rows
 
-board-zen-mode = Режим дзен ({ $key })
 board-zen-mode-2 = Режим дзен
 board-blindfold-hide-the-pieces = Вслепую: скрыть фигуры
 

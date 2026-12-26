@@ -62,7 +62,6 @@ watch-reading-the-broadcasts = Reading the broadcasts…
 
 ## Draw
 
-watch-all-broadcasts = All broadcasts
 watch-evaluation-bars = Evaluation bars
 watch-round = Round
 watch-choose-a-round = Choose a round
@@ -208,7 +207,6 @@ watch-no-game = No game
 
 ## Live
 
-watch-won = { $white } won{ $format }
 watch-rated = Rated
 watch-casual = Casual
 watch-result-pending = Result pending
@@ -230,7 +228,6 @@ watch-stop = Stop
 
 ## Remote image
 
-watch-to = { $status } to { $location }: { $error }
 watch-the-picture-could-not-be-had-2 = The picture { $url } could not be had: { $why }
 
 ## Counts

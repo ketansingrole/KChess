@@ -91,6 +91,10 @@ pub fn handle(cx: &App) -> Entity<Accounts> {
     cx.global::<AccountsHandle>().0.clone()
 }
 
+pub fn active(cx: &App) -> Option<String> {
+    handle(cx).read(cx).active(cx)
+}
+
 fn say(window: &mut Window, cx: &mut App, message: impl Into<SharedString>) {
     window.push_notice(message.into(), cx);
 }

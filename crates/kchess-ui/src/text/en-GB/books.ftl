@@ -57,6 +57,3 @@ books-previous = Previous
 books-previous-diagram = Previous diagram
 books-next = Next
 books-next-diagram = Next diagram
-
-## Testing
-

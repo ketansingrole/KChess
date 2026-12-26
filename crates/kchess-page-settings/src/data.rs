@@ -17,8 +17,6 @@ use crate::theme::Palette;
 use crate::widgets::{self, Look, format_bytes, format_count};
 use kchess_ui::icon;
 
-const DELETE_ALL_DATA: kchess_ui::text::Message = text::settings::THIS_SIGNS_YOUR_ACCOUNTS_OUT_ON;
-
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct DataRow {
     pub label: String,
@@ -107,12 +105,8 @@ fn total(usage: &UsageReport, field: fn(&UsageCell) -> i64) -> f64 {
         .sum()
 }
 
-fn muted(text: String, palette: &Palette) -> Div {
-    widgets::caption(text, palette)
-}
-
 fn head(text: &'static str, palette: &Palette) -> AnyElement {
-    muted(text.into(), palette).into_any_element()
+    widgets::caption(text, palette).into_any_element()
 }
 
 fn number_cell(child: AnyElement) -> Div {
@@ -160,20 +154,20 @@ fn usage_table(rows: Vec<DataRow>, storage_known: bool, palette: &Palette) -> Di
                                     .map(|badge| widgets::badge(badge, Look::NeutralSoft, palette)),
                             ),
                     )
-                    .children(row.detail.map(|detail| muted(detail.into(), palette)))
+                    .children(row.detail.map(|detail| widgets::caption(detail, palette)))
                     .into_any_element(),
                 [
                     if storage_known {
                         v_flex()
                             .items_end()
                             .child(format_bytes(row.stored))
-                            .child(muted(
+                            .child(widgets::caption(
                                 text::games_count(text::Count::of(row.games)),
                                 palette,
                             ))
                             .into_any_element()
                     } else {
-                        muted(text::settings::LOADING.into(), palette).into_any_element()
+                        widgets::caption(text::settings::LOADING, palette).into_any_element()
                     },
                     div().child(format_bytes(row.downloaded)).into_any_element(),
                     div().child(format_count(row.requests)).into_any_element(),
@@ -231,7 +225,7 @@ impl SettingsPage {
             window,
             cx,
             text::settings::DELETE_ALL_OF_KCHESSS_DATA,
-            DELETE_ALL_DATA,
+            text::settings::THIS_SIGNS_YOUR_ACCOUNTS_OUT_ON,
             text::settings::DELETE_ALL_DATA,
             Self::delete_all_data,
         );
@@ -459,7 +453,7 @@ impl SettingsPage {
                                     .id("storage-downloaded")
                                     .test_support()
                                     .aria_label(downloads.clone())
-                                    .child(muted(downloads, palette)),
+                                    .child(widgets::caption(downloads, palette)),
                             ),
                     )
                     .child(

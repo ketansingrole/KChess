@@ -78,7 +78,7 @@ watch.
 - `crates/kchess-core/src/facade/spectate.rs`
 - `crates/kchess-core-lichess/src/lichess/online/session/play.rs`
 - `crates/kchess-core-lichess/src/lichess/online/session/play.rs`: `MoveInFlight`, `OnlineSession::move_uci`, `OnlineSession::turn_at`, `OnlineSession::chat`, `OnlineSession::chat_login`, `OnlineSession::send_chat`, `ADDED_SECONDS`
-- `crates/kchess-domain/src/online_game.rs`: `move_uci`, `settle_move`, `an_unconfirmed_move_fails_and_is_not_retried`
+- `crates/kchess-domain/src/online_game/shared.rs`: `Shared::unconfirmed`
 - `crates/kchess-core/tests/core/simulation/chat.rs`: `simulate`
 - `apps/cli/src/main.rs`: `watch_frames`
 - `crates/kchess-core-lichess/src/lichess/watch/listings.rs`: `official_broadcasts`, `shown_round`, `user_broadcasts`, `current_simuls`

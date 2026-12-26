@@ -31,7 +31,6 @@ local-ready = Готово
 local-shared-board = Общая доска
 local-chess-clock = Шахматные часы
 local-either-player-can-say-e-four = Любой игрок может сказать “E four” или “Knight F three”
-local-to-move = Ход: { $white }
 local-take-back = Взять назад
 local-resume = Продолжить
 local-draw = Ничья
@@ -73,8 +72,6 @@ local-leave-empty-for-equal-time = Пусто — равное время
 
 ## Page tests
 
-local-at = { $variant } { $join }, ход { $ply }{ $review }
-local-reviewed = , разобрана
 local-black-to-move = Ход чёрных
 
 ## Counts

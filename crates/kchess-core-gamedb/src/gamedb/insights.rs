@@ -106,16 +106,8 @@ pub(crate) fn insights(
     }
     report.accuracy = mistakes.report();
     report.time_use = clocks.finish();
-    Ok(with_replays(report, replays, tables))
-}
-
-fn with_replays(
-    mut report: InsightsReport,
-    replays: Replays,
-    tables: Option<&Tablebase<Chess>>,
-) -> InsightsReport {
     (report.endgames, report.structures) = replays.report(tables.is_some());
-    report
+    Ok(report)
 }
 
 fn newest_finished_games(

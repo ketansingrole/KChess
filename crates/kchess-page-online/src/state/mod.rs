@@ -17,9 +17,8 @@ use kchess_contracts::types::{
 use kchess_contracts::{CoreError, Level};
 use kchess_domain::online_game::chat::{Chat, ChatEntry};
 use kchess_domain::online_game::facts::Watched;
-use kchess_domain::online_game::model::{
-    Call, Effect, GameFacts, GamePhase, Left, Op, Rematch, Reply,
-};
+use kchess_domain::online_game::model::{Call, Effect, GameFacts, GamePhase, Left, Op, Rematch};
+use kchess_domain::online_game::server::{ChatLine, ServerEvent};
 use kchess_domain::result::GameResult;
 use kchess_domain::training::clock::{ClockState, SetData, format_clock};
 use kchess_domain::variant::{Setup, Variant};
@@ -32,7 +31,6 @@ mod asking;
 mod assistance;
 mod challenges;
 mod following;
-mod legacy;
 pub use assistance::*;
 pub use challenges::*;
 
@@ -122,7 +120,6 @@ pub struct OnlineState {
     phase: Phase,
     watched: Watched,
     synced: Option<u64>,
-    legacy: Option<legacy::OwnModel>,
     chat: Chat,
     clock: ClockState,
     pub(crate) first_move_by: Option<f64>,
@@ -557,9 +554,11 @@ impl OnlineState {
     #[doc(hidden)]
     pub fn receive(&mut self, event: &CoreEvent, cx: &mut Context<Self>) {
         match event {
-            CoreEvent::OnlineEvent(_)
-            | CoreEvent::OnlineRevised(_)
-            | CoreEvent::OnlineGameRevised(_) => self.follow(event, cx),
+            CoreEvent::OnlineEvent(ServerEvent::ChatLine(line)) => {
+                self.sync(cx);
+                self.hear(line, cx);
+            }
+            CoreEvent::OnlineGameRevised(_) => self.sync(cx),
             CoreEvent::Assistance(assistance) => {
                 self.assistance_reports += 1;
                 self.assistance = *assistance;
@@ -615,18 +614,7 @@ pub fn live_game_on(cx: &App) -> bool {
 pub fn my_move(cx: &App) -> bool {
     match kchess_ui_app::online_game::facts(cx) {
         Some(facts) => facts.my_move(),
-        None => {
-            let online = handle(cx).read(cx);
-            online.phase() == Phase::Playing
-                && kchess_ui_board::game::view::turn(
-                    kchess_ui_board::game::view::position_at(
-                        online.setup(),
-                        &online.moves(),
-                        usize::MAX,
-                    )
-                    .as_ref(),
-                ) == online.color()
-        }
+        None => handle(cx).read(cx).game().my_move(),
     }
 }
 
@@ -644,9 +632,6 @@ pub fn init(cx: &mut App) {
             phase: Phase::Checking,
             watched: Watched::starting(),
             synced: None,
-            legacy: kchess_ui_app::online_game::handle(cx)
-                .is_none()
-                .then(legacy::OwnModel::new),
             chat: Chat::default(),
             clock: ClockState::initial(),
             first_move_by: None,
@@ -684,7 +669,7 @@ pub fn init(cx: &mut App) {
             assistance_reports: 0,
         };
         state.read_assistance(cx);
-        state.begin_following(cx);
+        state.sync(cx);
         state
     });
     cx.set_global(OnlineHandle(state.clone()));
@@ -775,19 +760,12 @@ fn resume_quietly(state: Entity<OnlineState>, quiet_first: bool, cx: &mut App) {
 
 impl OnlineState {
     fn checked(&mut self, resumed: Result<Option<Resumed>, CoreError>, cx: &mut Context<Self>) {
-        let reply = match resumed {
-            Ok(found) => {
-                if let Some(game) = &found {
-                    set_active_account(&game.account, cx);
-                }
-                Reply::Resumed(found)
-            }
-            Err(cause) => {
-                log(&format!("resuming online game failed: {cause:#}"));
-                Reply::Failed
-            }
-        };
-        self.check_answered(reply, cx);
+        match resumed {
+            Ok(Some(game)) => set_active_account(&game.account, cx),
+            Ok(None) => {}
+            Err(cause) => log(&format!("resuming online game failed: {cause:#}")),
+        }
+        self.check_answered(cx);
         self.load_challenges(cx);
         self.stay_connected(cx);
         self.refresh_ongoing(cx);
