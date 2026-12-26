@@ -551,85 +551,99 @@ const VENDOR_GPUI_ACTION: &str = "./.github/actions/vendor-gpui";
 
 fn vendor_builds_apart_from_their_rust_cache(workflow: &yaml_rust2::Yaml) -> Vec<String> {
     use yaml_rust2::Yaml;
+    let is_true =
+        |value: &Yaml| matches!(value, Yaml::Boolean(true)) || value.as_str() == Some("true");
     let mut apart = Vec::new();
     let Some(jobs) = workflow["jobs"].as_hash() else {
         return apart;
     };
     for (job, body) in jobs {
         let job = job.as_str().unwrap_or_default();
-        let (mut rust_caches, mut restores) = (Vec::new(), Vec::new());
+        let mut keeping_cache = None;
+        let (mut put_back, mut kept) = (false, false);
         for (index, step) in body["steps"].as_vec().into_iter().flatten().enumerate() {
             let uses = step["uses"].as_str().unwrap_or_default();
-            let id = step["id"].as_str();
-            if uses == RUST_CACHE_ACTION {
-                rust_caches.extend(id);
-                continue;
+            let with = &step["with"];
+            if uses == RUST_CACHE_ACTION && is_true(&with["vendored-gpui"]) {
+                keeping_cache = step["id"].as_str().map(|id| (id, index));
             }
             if uses != VENDOR_GPUI_ACTION {
                 continue;
             }
-            let with = &step["with"];
-            let saves = matches!(&with["save"], Yaml::Boolean(true))
-                || with["save"].as_str() == Some("true");
-            let output_of = |ids: &[&str], input: &str, output: &str| {
-                with[input].as_str().is_some_and(|value| {
-                    ids.iter()
-                        .any(|id| value == format!("${{{{ steps.{id}.outputs.{output} }}}}"))
-                })
-            };
-            let together = if saves {
-                output_of(&rust_caches, "rust-cache-hit", "cache-hit")
-                    && output_of(&restores, "restored", "restored")
+            let of_the_cache = keeping_cache.is_some_and(|(id, _)| {
+                with["rust-cache-hit"].as_str()
+                    == Some(format!("${{{{ steps.{id}.outputs.cache-hit }}}}").as_str())
+            });
+            let in_order = if is_true(&with["keep"]) {
+                kept = true;
+                put_back
             } else {
-                restores.extend(id);
-                !rust_caches.is_empty() && id.is_some()
+                put_back = true;
+                !kept
             };
-            if !together {
+            if !of_the_cache || !in_order {
                 apart.push(format!(".jobs.{job}.steps[{index}]"));
             }
+        }
+        if let Some((_, index)) = keeping_cache
+            && !(put_back && kept)
+        {
+            apart.push(format!(".jobs.{job}.steps[{index}]"));
         }
     }
     apart
 }
 
+fn action(name: &str) -> yaml_rust2::Yaml {
+    let path = crate::util::root().join(format!(".github/actions/{name}/action.yml"));
+    parse(&std::fs::read_to_string(path).unwrap())
+}
+
 #[test]
-fn vendor_gpui_is_saved_with_its_rust_cache() {
+fn vendored_gpui_is_kept_in_its_jobs_rust_cache() {
     let workflow = parse(
         "jobs:
   together:
     steps:
       - id: cache
         uses: ./.github/actions/rust-cache
-      - id: vendor
-        uses: ./.github/actions/vendor-gpui
+        with:
+          vendored-gpui: true
       - uses: ./.github/actions/vendor-gpui
         with:
-          save: true
-          restored: ${{ steps.vendor.outputs.restored }}
           rust-cache-hit: ${{ steps.cache.outputs.cache-hit }}
-  apart:
+      - uses: ./.github/actions/vendor-gpui
+        with:
+          keep: true
+          rust-cache-hit: ${{ steps.cache.outputs.cache-hit }}
+  left-out-of-the-cache:
     steps:
-      - id: vendor
-        uses: ./.github/actions/vendor-gpui
       - id: cache
         uses: ./.github/actions/rust-cache
       - uses: ./.github/actions/vendor-gpui
         with:
-          save: true
-          restored: ${{ steps.vendor.outputs.restored }}
+          rust-cache-hit: ${{ steps.cache.outputs.cache-hit }}
       - uses: ./.github/actions/vendor-gpui
         with:
-          save: true
-          restored: ${{ steps.other.outputs.restored }}
+          keep: true
+          rust-cache-hit: ${{ steps.other.outputs.cache-hit }}
+  never-kept:
+    steps:
+      - id: cache
+        uses: ./.github/actions/rust-cache
+        with:
+          vendored-gpui: true
+      - uses: ./.github/actions/vendor-gpui
+        with:
           rust-cache-hit: ${{ steps.cache.outputs.cache-hit }}
 ",
     );
     assert_eq!(
         vendor_builds_apart_from_their_rust_cache(&workflow),
         [
-            ".jobs.apart.steps[0]",
-            ".jobs.apart.steps[2]",
-            ".jobs.apart.steps[3]"
+            ".jobs.left-out-of-the-cache.steps[1]",
+            ".jobs.left-out-of-the-cache.steps[2]",
+            ".jobs.never-kept.steps[0]"
         ]
     );
     let mut users = 0;
@@ -639,66 +653,22 @@ fn vendor_gpui_is_saved_with_its_rust_cache() {
         let apart = vendor_builds_apart_from_their_rust_cache(&parse(&text));
         assert!(
             apart.is_empty(),
-            "{} uses the vendored GPUI's cache apart from its job's Rust cache at {apart:?}",
+            "{} keeps the vendored GPUI's build apart from its job's Rust cache at {apart:?}",
             path.display()
         );
     }
     assert!(users > 0, "some job caches the vendored GPUI's build");
 
-    let action = |name: &str| {
-        parse(
-            &std::fs::read_to_string(
-                crate::util::root().join(format!(".github/actions/{name}/action.yml")),
-            )
-            .unwrap(),
-        )
-    };
     let vendor = action("vendor-gpui");
-    let mut patched: Vec<String> = std::fs::read_dir(crate::util::root().join("vendor"))
-        .unwrap()
-        .map(|folder| {
-            let name = folder.unwrap().file_name();
-            format!("target/**/build/{}", name.to_string_lossy())
-        })
-        .collect();
-    patched.sort();
-    let cached: Vec<Vec<String>> = vendor["runs"]["steps"]
+    let own_caches: Vec<&str> = vendor["runs"]["steps"]
         .as_vec()
         .into_iter()
         .flatten()
-        .filter_map(|step| step["with"]["path"].as_str())
-        .map(|paths| {
-            let mut paths: Vec<String> = paths.lines().map(str::to_string).collect();
-            paths.sort();
-            paths
-        })
+        .filter_map(|step| step["uses"].as_str())
         .collect();
-    assert_eq!(
-        cached,
-        [patched.clone(), patched],
-        "the vendored build's cache holds every vendored crate"
-    );
-    let save = vendor["runs"]["steps"]
-        .as_vec()
-        .into_iter()
-        .flatten()
-        .find(|step| {
-            step["uses"]
-                .as_str()
-                .is_some_and(|uses| uses.starts_with("actions/cache/save@"))
-        })
-        .expect("the vendored build's save");
     assert!(
-        save["if"]
-            .as_str()
-            .is_some_and(|condition| condition.contains("inputs.rust-cache-hit != 'true'")),
-        "the vendored build is saved when the Rust cache is"
-    );
-    assert!(
-        save["with"]["key"]
-            .as_str()
-            .is_some_and(|key| key.contains("github.run_id")),
-        "the vendored build's key is the run's own"
+        own_caches.is_empty(),
+        "two caches can come from two builds: {own_caches:?}"
     );
     let rust_cache = action("rust-cache");
     let cache = rust_cache["runs"]["steps"]
@@ -722,6 +692,71 @@ fn vendor_gpui_is_saved_with_its_rust_cache() {
             .any(|var| var == "KCHESS_VENDORED_GPUI")),
         "rust-cache hashes the vendored sources into its key"
     );
+    assert_eq!(
+        cache["with"]["cache-directories"].as_str(),
+        Some("${{ inputs.vendored-gpui == 'true' && '.vendored-gpui' || '' }}"),
+        "rust-cache keeps the vendored build"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn the_vendored_build_goes_into_the_rust_cache_and_back_with_its_dates() {
+    use std::path::Path;
+    let vendor = action("vendor-gpui");
+    let run = |dir: &Path, step: &str, whole: &str| {
+        let script = vendor["runs"]["steps"]
+            .as_vec()
+            .unwrap()
+            .iter()
+            .find(|candidate| candidate["name"].as_str() == Some(step))
+            .and_then(|step| step["run"].as_str())
+            .unwrap_or_else(|| panic!("no step `{step}`"));
+        let done = std::process::Command::new("bash")
+            .args(["--noprofile", "--norc", "-eo", "pipefail", "-c", script])
+            .env("WHOLE", whole)
+            .current_dir(dir)
+            .status()
+            .unwrap();
+        assert!(done.success(), "{step}");
+    };
+    let write = |dir: &Path, file: &str| {
+        let file = dir.join(file);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, "built").unwrap();
+    };
+    let vendored = [
+        "target/debug/build/gpui/1a/out/libgpui.rlib",
+        "target/llvm-cov-target/debug/build/gpui-component/2b/out/build/lib.rlib",
+    ];
+    let registry = "target/debug/build/gpui-kit/3c/out/libgpui_kit.rlib";
+    for whole in ["true", "false"] {
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        write(dir, "vendor/gpui/Cargo.toml");
+        write(dir, "vendor/gpui-component/Cargo.toml");
+        vendored.iter().for_each(|file| write(dir, file));
+        write(dir, registry);
+        let dated = |file: &str| dir.join(file).metadata().unwrap().modified().unwrap();
+        let dates = vendored.map(dated);
+
+        run(dir, "Keep the vendored build", "");
+        for file in vendored {
+            assert!(!dir.join(file).exists(), "{file} is left to rust-cache");
+            assert!(dir.join(".vendored-gpui").join(file).exists(), "{file}");
+        }
+        assert!(dir.join(registry).exists());
+
+        run(dir, "Put the vendored build back", whole);
+        assert!(!dir.join(".vendored-gpui").exists());
+        assert!(dir.join(registry).exists());
+        if whole == "true" {
+            assert_eq!(vendored.map(dated), dates, "Cargo compares the dates");
+        } else {
+            assert!(!vendored.iter().any(|file| dir.join(file).exists()));
+        }
+        run(dir, "Put the vendored build back", whole);
+    }
 }
 
 #[test]
@@ -732,16 +767,19 @@ fn fast_packaging_reuses_the_warmed_vendor_build() {
         ("windows-upgrade.yml", "build"),
     ] {
         let yaml = workflow(file);
-        let steps = yaml["jobs"][job]["steps"].as_vec().unwrap();
-        let vendor_actions: Vec<_> = steps
+        let caches: Vec<_> = rust_caches(&yaml["jobs"][job], "")
             .iter()
-            .filter(|step| step["uses"].as_str() == Some(VENDOR_GPUI_ACTION))
-            .map(|step| step["with"]["name"].as_str())
+            .map(|(_, step)| {
+                (
+                    step["with"]["shared-key"].as_str(),
+                    step["with"]["vendored-gpui"].as_bool(),
+                )
+            })
             .collect();
         assert_eq!(
-            vendor_actions,
-            [Some("vendor-package-fast"); 2],
-            "{file}: {job} must restore and save the shared vendor cache"
+            caches,
+            [(Some("package-fast"), Some(true))],
+            "{file}: {job} must share the package cache, vendored build included"
         );
     }
 }
@@ -1314,16 +1352,14 @@ fn main_tests_nothing_again_that_the_merge_queue_tested() {
             .iter()
             .position(|step| step["id"].as_str() == Some("tests"))
             .unwrap_or_else(|| panic!("{job} has no `tests` step"));
-        for id in ["cache", "vendor"] {
-            let restored = steps
-                .iter()
-                .position(|step| step["id"].as_str() == Some(id))
-                .unwrap();
-            assert!(
-                restored < decided,
-                "{job}: `{id}` is read before it is restored"
-            );
-        }
+        let restored = steps
+            .iter()
+            .position(|step| step["id"].as_str() == Some("cache"))
+            .unwrap();
+        assert!(
+            restored < decided,
+            "{job}: the cache is read before it is restored"
+        );
         let ungated: Vec<&str> = steps[decided + 1..]
             .iter()
             .filter(|step| !step["if"].as_str().unwrap_or_default().contains(gate))
@@ -1463,7 +1499,7 @@ fn main_saves_the_packaging_caches_a_push_leaves_nothing_to_restore() {
         .unwrap();
     assert_eq!(
         build["if"].as_str(),
-        Some("steps.cache.outputs.cache-hit != 'true' || steps.vendor.outputs.restored != 'true'"),
+        Some("steps.cache.outputs.cache-hit != 'true'"),
         "a cache still whole is built again"
     );
 

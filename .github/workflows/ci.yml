@@ -409,20 +409,20 @@ jobs:
         with:
           shared-key: gpui
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - id: vendor
-        uses: ./.github/actions/vendor-gpui
+          vendored-gpui: true
+      - uses: ./.github/actions/vendor-gpui
         with:
-          name: vendor-gpui-v2
+          rust-cache-hit: ${{ steps.cache.outputs.cache-hit }}
       # Main does not test again the tree the merge queue tested (`changes`, ADR 0938): the job
       # only builds, by running as ever, when a cache of its own is to be saved.
       - id: tests
         shell: bash
         env:
           TESTED: ${{ needs.changes.outputs.tested }}
-          CACHED: ${{ steps.cache.outputs.cache-hit == 'true' && steps.vendor.outputs.restored == 'true' }}
+          CACHED: ${{ steps.cache.outputs.cache-hit == 'true' }}
         run: |
           if [ "$TESTED" = true ] && [ "$CACHED" = true ]; then run=false; else run=true; fi
-          echo "Tests: $run (tested in the merge queue: $TESTED; caches found whole: $CACHED)"
+          echo "Tests: $run (tested in the merge queue: $TESTED; cache found whole: $CACHED)"
           echo "run=$run" >> "$GITHUB_OUTPUT"
       # The app's tests under `cargo test`: each starts GPUI, so a process per test (nextest) is slower.
       # They mostly wait on the app's timers and tasks (2026-11-09, three threads: 57 s of CPU in
@@ -527,9 +527,7 @@ jobs:
           rust-cache: gpui
       - uses: ./.github/actions/vendor-gpui
         with:
-          name: vendor-gpui-v2
-          save: true
-          restored: ${{ steps.vendor.outputs.restored }}
+          keep: true
           rust-cache-hit: ${{ steps.cache.outputs.cache-hit }}
 
   # Everything else on Windows and macOS, beside `gpui` rather than after it: the workspace's lints
@@ -571,21 +569,21 @@ jobs:
         with:
           shared-key: headless
           save-if: ${{ github.ref == 'refs/heads/main' }}
+          vendored-gpui: true
       # The vendored GPUI's lint build, kept as the gpui job keeps its test build.
-      - id: vendor
-        uses: ./.github/actions/vendor-gpui
+      - uses: ./.github/actions/vendor-gpui
         with:
-          name: vendor-headless
+          rust-cache-hit: ${{ steps.cache.outputs.cache-hit }}
       # Main does not test again the tree the merge queue tested (`changes`, ADR 0938): the job
       # only builds, by running as ever, when a cache of its own is to be saved.
       - id: tests
         shell: bash
         env:
           TESTED: ${{ needs.changes.outputs.tested }}
-          CACHED: ${{ steps.cache.outputs.cache-hit == 'true' && steps.vendor.outputs.restored == 'true' }}
+          CACHED: ${{ steps.cache.outputs.cache-hit == 'true' }}
         run: |
           if [ "$TESTED" = true ] && [ "$CACHED" = true ]; then run=false; else run=true; fi
-          echo "Tests: $run (tested in the merge queue: $TESTED; caches found whole: $CACHED)"
+          echo "Tests: $run (tested in the merge queue: $TESTED; cache found whole: $CACHED)"
           echo "run=$run" >> "$GITHUB_OUTPUT"
       - if: steps.tests.outputs.run == 'true'
         uses: ./.github/actions/headless-tests
@@ -595,9 +593,7 @@ jobs:
           rust-cache: headless
       - uses: ./.github/actions/vendor-gpui
         with:
-          name: vendor-headless
-          save: true
-          restored: ${{ steps.vendor.outputs.restored }}
+          keep: true
           rust-cache-hit: ${{ steps.cache.outputs.cache-hit }}
 
   # The packages as the Release workflow makes them (ad hoc signed on macOS), with the fast
@@ -647,11 +643,11 @@ jobs:
         with:
           shared-key: package-fast
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - id: vendor
-        if: needs.changes.outputs.release-profile != 'true'
+          vendored-gpui: true
+      - if: needs.changes.outputs.release-profile != 'true'
         uses: ./.github/actions/vendor-gpui
         with:
-          name: vendor-package-fast
+          rust-cache-hit: ${{ steps.cache.outputs.cache-hit }}
       - run: cargo xtask package
         env:
           # Stockfish's release check; shared runners hit GitHub's anonymous rate limit.
@@ -671,9 +667,7 @@ jobs:
       - if: needs.changes.outputs.release-profile != 'true'
         uses: ./.github/actions/vendor-gpui
         with:
-          name: vendor-package-fast
-          save: true
-          restored: ${{ steps.vendor.outputs.restored }}
+          keep: true
           rust-cache-hit: ${{ steps.cache.outputs.cache-hit }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -752,11 +746,11 @@ jobs:
         with:
           shared-key: package-fast
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - id: vendor
-        uses: ./.github/actions/vendor-gpui
+          vendored-gpui: true
+      - uses: ./.github/actions/vendor-gpui
         with:
-          name: vendor-package-fast
-      - if: steps.cache.outputs.cache-hit != 'true' || steps.vendor.outputs.restored != 'true'
+          rust-cache-hit: ${{ steps.cache.outputs.cache-hit }}
+      - if: steps.cache.outputs.cache-hit != 'true'
         run: cargo xtask package --build-only
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         uses: ./.github/actions/drop-caches
@@ -764,9 +758,7 @@ jobs:
           rust-cache: package-fast
       - uses: ./.github/actions/vendor-gpui
         with:
-          name: vendor-package-fast
-          save: true
-          restored: ${{ steps.vendor.outputs.restored }}
+          keep: true
           rust-cache-hit: ${{ steps.cache.outputs.cache-hit }}
 
   # Every way a Windows installation upgrades to this commit's installer.
