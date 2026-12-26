@@ -1,6 +1,7 @@
 use rusqlite::types::Value as SqlValue;
 use rusqlite::{Connection, OptionalExtension as _, Row, params_from_iter};
 
+use super::keyed;
 use crate::store::sql::Sql as _;
 use kchess_contracts::error::{CoreError, Result};
 use kchess_contracts::types::{
@@ -18,12 +19,10 @@ pub(super) fn player_id(db: &Connection, name: &str) -> Result<Option<i64>> {
 }
 
 pub(super) fn visible(db: &Connection) -> Result<i64> {
-    db.query_row(
-        "SELECT COALESCE(MAX(id), 0) FROM imports WHERE finished_at IS NOT NULL",
-        [],
-        |row| row.get(0),
-    )
-    .sql()
+    db.prepare_cached("SELECT COALESCE(MAX(id), 0) FROM imports WHERE finished_at IS NOT NULL")
+        .sql()?
+        .query_row([], |row| row.get(0))
+        .sql()
 }
 
 pub(super) fn worded(db: &Connection) -> Result<bool> {
@@ -598,13 +597,13 @@ pub(crate) fn stored_row(row: &Row) -> rusqlite::Result<Stored> {
 
 pub(crate) fn stored(db: &Connection, id: u64) -> Result<Option<Stored>> {
     let visible = visible(db)?;
-    db.query_row(
+    keyed::prepare(
+        db,
         &format!(
             "SELECT {STORED_COLUMNS} FROM games g {JOINS} WHERE g.id = ?1 AND g.import_id <= ?2"
         ),
-        rusqlite::params![id as i64, visible],
-        stored_row,
-    )
+    )?
+    .query_row(rusqlite::params![id as i64, visible], stored_row)
     .optional()
     .sql()
 }

@@ -7,7 +7,7 @@ use rusqlite::types::Value as SqlValue;
 use shakmaty::Color;
 
 use super::explore::Reached;
-use super::{schema, search};
+use super::{keyed, schema, search};
 use crate::store::sql::Sql as _;
 use kchess_contracts::error::{CoreError, Result};
 use kchess_contracts::types::{GameDbQueryFields, GameDbSide};
@@ -288,12 +288,11 @@ fn looked<T>(
         let (Some(first), Some(last)) = (run.first(), run.last()) else {
             continue;
         };
-        let mut select = db
-            .prepare_cached(
-                "SELECT id, fen, moves, extra, white, black FROM games
-                 WHERE id BETWEEN ?1 AND ?2 ORDER BY id",
-            )
-            .sql()?;
+        let mut select = keyed::prepare(
+            db,
+            "SELECT id, fen, moves, extra, white, black FROM games
+             WHERE id BETWEEN ?1 AND ?2 ORDER BY id",
+        )?;
         let mut rows = select
             .query([SqlValue::Integer(first.id), SqlValue::Integer(last.id)])
             .sql()?;
