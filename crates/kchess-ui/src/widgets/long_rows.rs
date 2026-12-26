@@ -37,6 +37,12 @@ fn row_at(y: Pixels, heights: &[Pixels], gap: Pixels) -> Option<usize> {
     })
 }
 
+fn first_and_last(count: usize) -> impl Iterator<Item = usize> {
+    [0, count.saturating_sub(1)]
+        .into_iter()
+        .filter(move |row| *row < count)
+}
+
 fn reaching_the_rows((from, to): (Pixels, Pixels), all: Pixels) -> (Pixels, Pixels) {
     let seen_and_one_side = (to - from) * (2. / 3.);
     (from.min(all - seen_and_one_side), to.max(seen_and_one_side))
@@ -118,6 +124,7 @@ impl LongRows {
         rows_in_view(heights, gap, from, to)
             .0
             .chain(beside.into_iter().flatten())
+            .chain(first_and_last(heights.len()))
             .collect()
     }
 
