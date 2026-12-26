@@ -470,6 +470,52 @@ fn a_team_that_fails_to_load_can_be_asked_again(cx: &mut gpui_kit::TestAppContex
 }
 
 #[gpui_kit::test]
+fn a_team_is_read_before_its_tournaments_and_members(cx: &mut gpui_kit::TestAppContext) {
+    let mut teams = open(cx, true, false);
+    let held = teams.script.hold::<calls::Team>();
+    teams.open_team(CLUB);
+    assert_eq!(teams.script.count::<calls::Team>(), 1);
+    assert_eq!(teams.script.count::<calls::TeamTournaments>(), 0);
+    assert_eq!(teams.script.count::<calls::TeamMembers>(), 0);
+    held.release_one(0);
+    teams.settle();
+    assert_eq!(teams.script.count::<calls::TeamTournaments>(), 1);
+    assert_eq!(teams.script.count::<calls::TeamMembers>(), 1);
+    assert!(teams.shows(("teams-event", 0usize)));
+    assert!(teams.shows(("teams-member", 0usize)));
+}
+
+#[gpui_kit::test]
+fn a_refresh_whose_team_fails_still_reads_its_tournaments_and_members(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut teams = open(cx, true, false);
+    teams.open_team(CLUB);
+    teams
+        .script
+        .fail::<calls::Team>("Lichess could not be reached.");
+    teams.open_team(CLUB);
+    assert_eq!(teams.script.count::<calls::Team>(), 2);
+    assert_eq!(teams.script.count::<calls::TeamTournaments>(), 2);
+    assert_eq!(teams.script.count::<calls::TeamMembers>(), 2);
+    assert!(teams.shows("teams-leave"));
+}
+
+#[gpui_kit::test]
+fn tournaments_that_fail_are_asked_again_without_the_team(cx: &mut gpui_kit::TestAppContext) {
+    let mut teams = open(cx, true, false);
+    teams
+        .script
+        .fail::<calls::TeamTournaments>("Lichess could not be reached.");
+    teams.open_team(CLUB);
+    teams.script.answer::<calls::TeamTournaments>(vec![arena()]);
+    teams.click("teams-events-retry");
+    assert_eq!(teams.script.count::<calls::TeamTournaments>(), 2);
+    assert_eq!(teams.script.count::<calls::Team>(), 1);
+    assert!(teams.shows(("teams-event", 0usize)));
+}
+
+#[gpui_kit::test]
 fn a_refused_write_asks_to_connect_again(cx: &mut gpui_kit::TestAppContext) {
     let mut teams = open(cx, true, false);
     teams
