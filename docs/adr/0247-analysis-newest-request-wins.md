@@ -12,7 +12,11 @@ forever behind an infinite analysis.
 
 ## Decision
 - A request streams `engine:analysis` updates while its lines change, at most every
-  `EMIT_EVERY`, and ends with exactly one final update: `completed` when the search finished,
+  `EMIT_EVERY`. A line that comes sooner is held back and sent, with the newest of the others,
+  when that time is up, whether or not the engine prints again: Stockfish prints a depth's lines
+  together and then nothing for seconds. The task that awaits the search sends every update
+  (`Session::streamed`), so none follows the last one.
+- A request ends with exactly one final update: `completed` when the search finished,
   `interrupted` when it was superseded or stopped (never completed), or `failed` with the error.
   `start_analysis` returns the request's id at once; the analysis runs on its own task.
 - A client numbers its requests (`clientId`, rising). `State::newest_client` holds the newest one
@@ -61,7 +65,7 @@ id, context and update id, shows lines from a search it no longer asked for.
 ## Where
 - `crates/kchess-core-engine/src/engine/analysis.rs`: `Analysis`, `Analysis::admit`,
   `Analysis::stop_mine`, `AnalysisEngine::reserve`, `AnalysisEngine::start_pending`,
-  `AnalysisEngine::stop_client`, `State`, `Session`, `analyse`
+  `AnalysisEngine::stop_client`, `State`, `Session::streamed`, `analyse_remote`
 - `crates/kchess-core-engine/src/engine/job.rs`: `Line`, `Place`
 - `crates/kchess-ui-board/src/position_engine.rs`: `next_client`, `NEXT_CLIENT`, `context_of`,
   `stop_analysis`, `start_error`, `PositionEngine::restart`, `PositionEngine::stop`,

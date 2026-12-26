@@ -287,3 +287,23 @@ async fn a_second_engine_that_is_gone_leaves_the_first_searching() {
     assert!(find(&updates, |u| !u.beside && u.done).is_none());
     analysis.stop_analysis(true);
 }
+
+#[tokio::test]
+async fn lines_an_engine_prints_in_one_burst_all_arrive_while_it_thinks_on() {
+    let log = log_path("analysis-burst");
+    let (analysis, _) = analysis_with("burst", &log);
+    let (updates, sink) = recorder();
+    start(
+        &analysis,
+        json!({ "fen": START, "lines": 5, "infinite": true }),
+        alone(),
+        sink,
+    )
+    .await
+    .expect("started");
+    wait_until(WAIT, "all five lines", || {
+        find(&updates, |u| !u.done && u.lines.len() == 5)
+    })
+    .await;
+    analysis.stop_analysis(true);
+}
