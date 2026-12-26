@@ -7,9 +7,9 @@ use tokio::sync::mpsc::UnboundedSender;
 use super::*;
 
 const PINGED_DEAD_AFTER: Duration = Duration::from_secs(17);
-const GAME: &str = "/api/board/game/stream/LiveGam1";
+const GAME: &str = "/api/board/game/stream/LiveGame";
 const EVENTS: &str = "/api/stream/event";
-const MOVE: &str = "/api/board/game/LiveGam1/move/e2e4";
+const MOVE: &str = "/api/board/game/LiveGame/move/e2e4";
 
 type Line = Result<bytes::Bytes, std::io::Error>;
 
@@ -60,7 +60,7 @@ impl Site {
     }
 
     fn full(&self) -> Value {
-        json!({ "type": "gameFull", "id": "LiveGam1", "rated": false, "speed": "rapid",
+        json!({ "type": "gameFull", "id": "LiveGame", "rated": false, "speed": "rapid",
             "variant": { "key": "standard" }, "clock": { "initial": 600_000, "increment": 0 },
             "white": { "id": "alice", "name": "Alice" }, "black": { "id": "bob", "name": "Bob" },
             "initialFen": "startpos", "state": self.state() })
@@ -182,8 +182,8 @@ impl Transport for Wire {
             }
         }
         let body = match path.as_str() {
-            "/api/account/playing" => json!({ "nowPlaying": [{ "gameId": "LiveGam1",
-                "fullId": "LiveGam1abcd", "speed": "rapid", "compat": { "board": true } }] }),
+            "/api/account/playing" => json!({ "nowPlaying": [{ "gameId": "LiveGame",
+                "fullId": "LiveGameabcd", "speed": "rapid", "compat": { "board": true } }] }),
             "/api/challenge" => json!({ "in": [], "out": [] }),
             _ => json!({ "ok": true }),
         };
@@ -298,7 +298,7 @@ async fn a_move_made_right_after_waking_is_played_once_and_brings_the_streams_ba
     game.site.connections_die();
     computer.sleeps(3600);
     game.online
-        .move_uci("LiveGam1", "e2e4", Some(0))
+        .move_uci("LiveGame", "e2e4", Some(0))
         .await
         .unwrap();
     game.shown(1).await;
@@ -315,14 +315,14 @@ async fn a_move_in_flight_whose_answer_was_lost_is_shown_and_never_sent_again() 
     game.site.connections_die();
     computer.joins(2);
     let online = game.online.clone();
-    let sent = tokio::spawn(async move { online.move_uci("LiveGam1", "e2e4", Some(0)).await });
+    let sent = tokio::spawn(async move { online.move_uci("LiveGame", "e2e4", Some(0)).await });
     game.shown(1).await;
     assert_eq!(sent.await.unwrap(), Ok(()), "the new stream showed it");
     game.site.play("e7e5");
     game.shown(2).await;
     let next = tokio::time::Instant::now();
     game.online
-        .move_uci("LiveGam1", "g1f3", Some(2))
+        .move_uci("LiveGame", "g1f3", Some(2))
         .await
         .expect("the next move does not wait for the lost answer");
     assert!(next.elapsed() < Duration::from_secs(1));
@@ -339,13 +339,13 @@ async fn a_move_in_flight_that_never_arrived_can_be_played_again_by_hand() {
     *game.site.next_move.lock().unwrap() = MoveSent::NeverReceived;
     game.site.connections_die();
     computer.joins(2);
-    let failed = game.online.move_uci("LiveGam1", "e2e4", Some(0)).await;
+    let failed = game.online.move_uci("LiveGame", "e2e4", Some(0)).await;
     assert!(failed.is_err());
     game.shown(0).await;
     tokio::time::sleep(Duration::from_secs(1)).await;
     assert_eq!(game.site.asked(MOVE), 1, "KChess never sends it again");
     game.online
-        .move_uci("LiveGam1", "e2e4", Some(0))
+        .move_uci("LiveGame", "e2e4", Some(0))
         .await
         .expect("the player can");
     game.shown(1).await;
