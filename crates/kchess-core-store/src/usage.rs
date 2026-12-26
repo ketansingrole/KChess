@@ -4,13 +4,15 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 use tokio::task::JoinHandle;
+use tokio::time::Instant;
 
 use crate::host::{Host, Level};
 use crate::store::{self, Database, usage::UsageRow};
 use kchess_contracts::error::Result;
-use kchess_contracts::types::UsageReport;
+use kchess_contracts::types::{AccountStorage, Keyed, UsageReport};
 
 pub(crate) const FLUSH_EVERY: Duration = Duration::from_secs(5);
+const MEASURING_TURN: Duration = Duration::from_millis(10);
 
 #[derive(Clone, Copy, Debug, Default)]
 struct Cell {
@@ -30,6 +32,7 @@ pub struct UsageBatch {
     host: Arc<dyn Host>,
     data_dir: std::path::PathBuf,
     pending: Mutex<Pending>,
+    measuring: tokio::sync::Mutex<()>,
 }
 
 impl UsageBatch {
@@ -44,6 +47,7 @@ impl UsageBatch {
             host,
             data_dir,
             pending: Mutex::new(Pending::default()),
+            measuring: tokio::sync::Mutex::default(),
         })
     }
 
@@ -148,6 +152,33 @@ impl UsageBatch {
         Ok(report)
     }
 
+    pub async fn accounts_storage(&self) -> Result<Keyed<AccountStorage>> {
+        self.storage_measured_in_turns(MEASURING_TURN).await
+    }
+
+    async fn storage_measured_in_turns(
+        &self,
+        longest_turn: Duration,
+    ) -> Result<Keyed<AccountStorage>> {
+        let _one_at_a_time = self.measuring.lock().await;
+        let mut so_far = None;
+        loop {
+            so_far = self
+                .database
+                .read_async(move |ctx| {
+                    let turn = Instant::now();
+                    store::usage::measure_some_games(ctx, so_far, || turn.elapsed() >= longest_turn)
+                })
+                .await?;
+            if so_far.is_none() {
+                return self
+                    .database
+                    .read_async(store::usage::accounts_storage)
+                    .await;
+            }
+        }
+    }
+
     pub async fn reset(&self) -> Result<()> {
         lock(&self.pending).cells.clear();
         self.database
@@ -212,6 +243,44 @@ mod tests {
         let report = json!(batch.report().await.expect("report"));
         assert!(report["accounts"].get("alice").is_none());
         assert_eq!(report["accounts"]["bob"]["total"]["bytesIn"], json!(20));
+    }
+
+    #[tokio::test]
+    async fn other_reads_get_their_turn_while_the_games_are_measured() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let batch = batch(dir.path());
+        batch
+            .database
+            .write(|ctx| {
+                for id in 0..60 {
+                    ctx.db
+                        .execute(
+                            "INSERT INTO games (account, id, createdAt, lastMoveAt, rated, speed,
+                               perf, status, color, opponent, moves)
+                             VALUES ('Alice', ?1, 1, 1, 1, 'blitz', 'blitz', 'mate', 'white',
+                               'bob', 'e4')",
+                            [format!("g{id}")],
+                        )
+                        .expect("a game");
+                }
+                Ok(())
+            })
+            .expect("games");
+        let answered = Mutex::new(Vec::new());
+        let measure = async |name| {
+            let sizes = batch
+                .storage_measured_in_turns(Duration::ZERO)
+                .await
+                .expect("the sizes");
+            lock(&answered).push(name);
+            sizes.get("alice").expect("Alice").games
+        };
+        let games = tokio::join!(measure("sizes"), measure("sizes again"), async {
+            batch.database.read_async(|_| Ok(())).await.expect("a read");
+            lock(&answered).push("another read");
+        });
+        assert_eq!((games.0, games.1), (60, 60));
+        assert_eq!(*lock(&answered), ["another read", "sizes", "sizes again"]);
     }
 
     #[tokio::test]
