@@ -2125,6 +2125,30 @@ fn pages_follow_the_whole_order_across_sorts_filters_and_ties() {
             ..all.clone()
         },
         GameDbQueryFields {
+            max_moves: Some(5),
+            year_to: Some(2020),
+            player: Some("short".into()),
+            ..all.clone()
+        },
+        GameDbQueryFields {
+            max_moves: Some(5),
+            min_elo: Some(2600),
+            year_from: Some(2021),
+            year_to: Some(2021),
+            ..all.clone()
+        },
+        GameDbQueryFields {
+            max_moves: Some(5),
+            min_elo: Some(2600),
+            event: Some("open 1".into()),
+            ..all.clone()
+        },
+        GameDbQueryFields {
+            min_elo: Some(2400),
+            min_moves: Some(100),
+            ..all.clone()
+        },
+        GameDbQueryFields {
             player: Some("nobody".into()),
             ..all
         },
@@ -2213,7 +2237,9 @@ struct PlannedPage {
 fn planned_page(db: &rusqlite::Connection, query: &GameDbQueryFields) -> PlannedPage {
     let matches = search::games(db, query).unwrap().total;
     let (clauses, mut args) = search::filters(query, 1, true);
-    let page = search::page_sql(db, query, matches, &clauses, &mut args).unwrap();
+    let page = search::page_sql(db, query, matches, &clauses, &mut args)
+        .unwrap()
+        .unwrap();
     let skipped = args.last().unwrap().clone();
     let steps = db
         .prepare(&format!("EXPLAIN QUERY PLAN {}", page.sql))
@@ -2248,7 +2274,7 @@ fn a_page_sorted_by_date_starts_at_the_years_asked_for() {
                 sort: Some(sort),
                 year_from,
                 year_to,
-                limit: 50,
+                limit: 5,
                 ..GameDbQueryFields::default()
             };
             assert_eq!(
@@ -2257,11 +2283,11 @@ fn a_page_sorted_by_date_starts_at_the_years_asked_for() {
             );
         }
     }
-    for (player, min_elo) in [(Some("nobody".to_string()), None), (None, Some(2600))] {
+    for (player, min_elo) in [(Some("short".to_string()), None), (None, Some(2600))] {
         let query = GameDbQueryFields {
             year_from: both.0,
             year_to: both.1,
-            limit: 50,
+            limit: 5,
             player,
             min_elo,
             ..GameDbQueryFields::default()
@@ -2413,6 +2439,70 @@ fn a_page_is_read_from_the_end_only_where_that_is_the_shorter_way() {
             from_the_end,
             "{sort:?} at {share}: {filter:?}"
         );
+    }
+}
+
+#[test]
+fn a_few_matches_are_found_and_then_sorted_and_none_are_not_looked_for() {
+    let profile = tempfile::tempdir().unwrap();
+    let db = with_many_more_games(&write_games_that_tie(profile.path()));
+    let short = GameDbQueryFields {
+        max_moves: Some(15),
+        limit: 200,
+        ..GameDbQueryFields::default()
+    };
+    let short_and_rated = GameDbQueryFields {
+        min_elo: Some(2400),
+        ..short.clone()
+    };
+    let short_rated_and_dated = GameDbQueryFields {
+        year_from: Some(2020),
+        year_to: Some(2022),
+        ..short_and_rated.clone()
+    };
+    for sort in [GameDbSort::Newest, GameDbSort::Oldest, GameDbSort::Rating] {
+        let dated = if sort == GameDbSort::Rating {
+            "SCAN g"
+        } else {
+            "SEARCH g USING INDEX games_date (date_key>? AND date_key<?)"
+        };
+        for (filter, first_step) in [
+            (&short, "SCAN g"),
+            (&short_and_rated, "SCAN g"),
+            (&short_rated_and_dated, dated),
+        ] {
+            let few = GameDbQueryFields {
+                sort: Some(sort),
+                ..filter.clone()
+            };
+            assert_eq!(
+                page_plan(&db, &few),
+                [first_step, "USE TEMP B-TREE FOR ORDER BY"],
+                "{few:?}"
+            );
+            let one_page_of_them = GameDbQueryFields { limit: 5, ..few };
+            assert!(
+                !page_plan(&db, &one_page_of_them).contains(&"SCAN g".to_string()),
+                "{one_page_of_them:?}"
+            );
+        }
+    }
+    for sort in [
+        GameDbSort::Newest,
+        GameDbSort::Oldest,
+        GameDbSort::Rating,
+        GameDbSort::Interest,
+    ] {
+        for (matches, offset) in [(0, 0), (90, 90), (90, 200)] {
+            let past = GameDbQueryFields {
+                sort: Some(sort),
+                offset,
+                ..short.clone()
+            };
+            let (clauses, mut args) = search::filters(&past, 1, true);
+            let page = search::page_sql(&db, &past, matches, &clauses, &mut args).unwrap();
+            assert!(page.is_none(), "{past:?}");
+        }
     }
 }
 

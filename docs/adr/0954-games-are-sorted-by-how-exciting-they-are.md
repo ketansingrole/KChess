@@ -38,6 +38,12 @@ through. Judging each by an engine would take days.
   put every match at one end, so there only the last page, which would be read to the end anyway,
   or a page surely nearer the end is. The total and the page are read in one transaction, or a
   deletion between the two would shift the page.
+- **Matches that all fit on one page are found first and then sorted** by date or rating, because
+  walking the sort's index for a page that never fills passes every game (`may_hold_every_match`).
+  The order is written `+g.rating`, which keeps SQLite off that index. A rating floor over 5% of the
+  games pass is kept off its own index too, or its games would be looked up one by one: on
+  200,000 games, 2000+ draws from 2026 went from 55 to 205 ms that way. A page past the last match
+  is not looked for at all. Excitement keeps the rule above.
 
 ## Consequences
 The score says a game is lively, not that it is good. Changing the formula needs a migration that
