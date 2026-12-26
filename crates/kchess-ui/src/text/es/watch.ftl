@@ -65,7 +65,6 @@ watch-reading-the-broadcasts = Leyendo las retransmisiones…
 
 ## Draw
 
-watch-all-broadcasts = Todas las retransmisiones
 watch-evaluation-bars = Barras de evaluación
 watch-round = Ronda
 watch-choose-a-round = Elige una ronda
@@ -211,7 +210,6 @@ watch-no-game = Sin partida
 
 ## Live
 
-watch-won = Ganan { $white }{ $format }
 watch-rated = Puntuada
 watch-casual = Amistosa
 watch-result-pending = Resultado pendiente
@@ -233,7 +231,6 @@ watch-stop = Parar
 
 ## Remote image
 
-watch-to = { $status } a { $location }: { $error }
 watch-the-picture-could-not-be-had-2 = No se pudo obtener la imagen { $url }: { $why }
 
 ## Counts

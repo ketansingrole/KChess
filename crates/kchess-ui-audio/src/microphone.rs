@@ -1,5 +1,3 @@
-use gpui_kit::App;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(
     not(any(target_os = "macos", target_os = "windows", test)),
@@ -44,56 +42,27 @@ impl Host {
     }
 }
 
-#[cfg(any(test, feature = "test-support"))]
-pub struct Pinned(pub Host);
-
-#[cfg(any(test, feature = "test-support"))]
-impl gpui_kit::Global for Pinned {}
-
-#[cfg(any(test, feature = "test-support"))]
-fn pinned_or_test_host(cx: &App) -> Host {
-    cx.try_global::<Pinned>()
-        .map_or(Host::TEST, |pinned| pinned.0)
-}
-
 #[track_caller]
-pub fn host(cx: &App) -> Host {
+pub fn host() -> Host {
     crate::slow_calls::call("the system's microphone access (microphone::host)");
     #[cfg(any(test, feature = "test-support"))]
-    {
-        HOST_READS.set(HOST_READS.get() + 1);
-        pinned_or_test_host(cx)
-    }
+    return Host::TEST;
     #[cfg(not(any(test, feature = "test-support")))]
-    {
-        let _ = cx;
-        Host::system()
-    }
+    Host::system()
 }
 
-#[cfg(any(test, feature = "test-support"))]
-thread_local! {
-    static HOST_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
-pub(crate) fn privacy_settings(cx: &App) -> Option<&'static str> {
+pub(crate) fn privacy_settings() -> Option<&'static str> {
     #[cfg(any(test, feature = "test-support"))]
-    return pinned_or_test_host(cx).privacy_settings;
+    return Host::TEST.privacy_settings;
     #[cfg(not(any(test, feature = "test-support")))]
-    {
-        let _ = cx;
-        privacy_settings_url()
-    }
+    privacy_settings_url()
 }
 
-pub fn ask(cx: &App, done: impl FnOnce(Access) + Send + 'static) {
+pub fn ask(done: impl FnOnce(Access) + Send + 'static) {
     #[cfg(any(test, feature = "test-support"))]
-    return done(host(cx).access);
+    return done(host().access);
     #[cfg(not(any(test, feature = "test-support")))]
-    {
-        let _ = cx;
-        request(done)
-    }
+    request(done)
 }
 
 fn privacy_settings_url() -> Option<&'static str> {
@@ -249,22 +218,6 @@ mod mac {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[gpui_kit::test]
-    fn a_pinned_microphone_answers_for_the_system(cx: &mut gpui_kit::TestAppContext) {
-        cx.update(|cx| {
-            assert_eq!(privacy_settings(cx), Some(MACOS_PRIVACY));
-            cx.set_global(Pinned(Host {
-                access: Access::Denied,
-                from_terminal: false,
-                privacy_settings: Some("settings:microphone"),
-            }));
-            assert_eq!(privacy_settings(cx), Some("settings:microphone"));
-        });
-        let (heard, hear) = std::sync::mpsc::channel();
-        cx.update(|cx| ask(cx, move |access| heard.send(access).expect("heard")));
-        assert!(hear.recv().expect("an answer") == Access::Denied);
-    }
 
     #[test]
     fn windows_switches_add_up_to_the_access_shown() {

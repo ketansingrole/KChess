@@ -63,11 +63,7 @@ pub(crate) fn result_line(frame: &WatchFrame) -> String {
         .unwrap_or_default();
     match frame.winner {
         Some(winner) => {
-            let side = if winner == Color::White {
-                text::SIDE_WHITE
-            } else {
-                text::SIDE_BLACK
-            };
+            let side = text::side_title(winner);
             if how.is_empty() {
                 text::watch::side_won(side)
             } else {

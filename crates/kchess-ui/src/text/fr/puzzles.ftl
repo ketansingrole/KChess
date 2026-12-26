@@ -25,8 +25,6 @@ puzzles-counted-in-your-lichess-puzzle-rating = Compté dans votre classement de
 puzzles-tried-again-not-counted = Réessayé : non compté
 puzzles-recorded-by-lichess-only-the-result = Enregistré par Lichess : seul le résultat est connu
 puzzles-lichess-puzzle-unrated = Problème Lichess, non classé
-puzzles-moves = { $found }/{ $total } coups{ $new }
-puzzles-wrong = {" "}· { $wrong } faux
 puzzles-yesterday = Hier { $time }
 puzzles-today = Aujourd’hui
 puzzles-solved-moves = { $hinted } résolus · { $moves_found }/{ $moves_tried } coups
@@ -109,7 +107,6 @@ puzzles-makes-this-puzzle-unrated = Rend ce problème non classé
 ## Race
 
 puzzles-loading = Chargement…
-puzzles-puzzles = { $puzzles } problèmes{ $running }
 puzzles-nobody-raced = Aucun participant
 
 ## Rush

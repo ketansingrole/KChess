@@ -53,7 +53,6 @@ labels! {
     CLOCK = "local-clock";
     BLACKS_MINUTES_ODDS = "local-blacks-minutes-odds";
     LEAVE_EMPTY_FOR_EQUAL_TIME = "local-leave-empty-for-equal-time";
-    REVIEWED = "local-reviewed";
     BLACK_TO_MOVE = "local-black-to-move";
     WHITE_TO_MOVE = "local-white-to-move";
     MINUTES_UNIT = "local-minutes-unit";
@@ -64,9 +63,7 @@ messages! {
     fn player(index: impl Argument) = "local-player";
     fn player_clock_press_after_your_move(index: impl Argument, time: impl Argument) = "local-player-clock-press-after-your-move";
     fn rotate_player_clock_currently_degrees(index: impl Argument, degrees: impl Argument) = "local-rotate-player-clock-currently-degrees";
-    fn to_move(white: impl Argument) = "local-to-move";
     fn black_min(minutes: impl Argument) = "local-black-min";
     fn resign_for(name: impl Argument) = "local-resign-for";
-    fn at(variant: impl Argument, join: impl Argument, ply: impl Argument, review: impl Argument) = "local-at";
     fn moves_count(count: Count) = "local-moves-count";
 }

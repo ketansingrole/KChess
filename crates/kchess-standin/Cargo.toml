@@ -7,7 +7,6 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-kchess-delta.workspace = true
 # The positions a scripted line reaches.
 kchess-domain.workspace = true
 # Its poison-tolerant lock, the one every shared mutex uses.
@@ -16,12 +15,6 @@ kchess-testkit.workspace = true
 serde_json.workspace = true
 # The dates of the games and events it lists.
 jiff = "1.0"
-# The digests its downloads are listed with.
-sha2 = { version = "0.11", default-features = false }
-# The broadcast games archive, packed as Lichess packs it; the core's version.
-ruzstd = "0.9"
-# TCEC's compact zip of engine games.
-zip = { version = "9", default-features = false, features = ["deflate"] }
 kchess-hack = { version = "0.1", path = "../kchess-hack" }
 
 [lints]

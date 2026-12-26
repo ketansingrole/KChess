@@ -56,30 +56,17 @@ pub trait WatchSink: Send + Sync {
 #[doc(hidden)]
 pub struct HostSink {
     host: Arc<dyn Host>,
-    connection: Option<u64>,
+    connection: u64,
 }
 
 impl HostSink {
-    pub fn new(host: Arc<dyn Host>) -> HostSink {
-        HostSink {
-            host,
-            connection: None,
-        }
-    }
-
     #[doc(hidden)]
     pub fn to(host: Arc<dyn Host>, connection: u64) -> HostSink {
-        HostSink {
-            host,
-            connection: Some(connection),
-        }
+        HostSink { host, connection }
     }
 
     fn emit(&self, event: CoreEvent) {
-        match self.connection {
-            Some(connection) => self.host.emit_to(connection, event),
-            None => self.host.emit(event),
-        }
+        self.host.emit_to(self.connection, event);
     }
 }
 

@@ -43,7 +43,6 @@ computer-switch-sides-play-2 = Changer de camp (jouer { $other })
 ## Options
 
 computer-variant = Variante
-computer-start = Départ { $label }
 computer-paste-a-fen-or-set-up = Collez une FEN ou placez la position dans l’éditeur
 computer-enter-a-number-from-0-to = Saisissez un nombre de 0 à 959
 computer-start-from = Départ
@@ -62,7 +61,6 @@ computer-new-game-against-stockfish = Nouvelle partie contre Stockfish
 ## Record
 
 computer-the-saved-game-could-not-be = Impossible de lire la partie enregistrée : { $cause }
-computer-the-game-could-not-be-kept = La partie n’a pas pu être gardée dans Vos parties : { $cause }
 computer-as = { $level } avec les { $player }
 computer-stockfish-3 = Stockfish ({ $level })
 

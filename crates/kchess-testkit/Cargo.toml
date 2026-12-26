@@ -1,6 +1,6 @@
 [package]
 name = "kchess-testkit"
-description = "What the tests share: the loopback HTTP/1.1 server every test fixture and stand-in answers through (its connections accepted and read, response heads, chunked streams), the workspace binaries tests run, built once per run, memory measurement, seeded random runs and the rules corpus the domain's and the readers' tests check."
+description = "What the tests share: the loopback HTTP/1.1 server every test fixture and stand-in answers through (its connections accepted and read, response heads, chunked streams), the workspace binaries tests run, built once per run, seeded random runs and the rules corpus the domain's and the readers' tests check."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

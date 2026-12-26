@@ -1,23 +1,12 @@
 use std::path::Path;
-use std::sync::{PoisonError, RwLock, RwLockWriteGuard};
+use std::sync::{PoisonError, RwLock};
 
 static OPEN_FOR_WRITING: RwLock<()> = RwLock::new(());
 
-#[must_use]
-pub struct WritingExecutable {
-    _held: RwLockWriteGuard<'static, ()>,
-}
-
-pub fn writing_executable() -> WritingExecutable {
-    WritingExecutable {
-        _held: OPEN_FOR_WRITING
-            .write()
-            .unwrap_or_else(PoisonError::into_inner),
-    }
-}
-
 pub fn copy_executable(from: &Path, to: &Path) -> std::io::Result<u64> {
-    let _writing = writing_executable();
+    let _writing = OPEN_FOR_WRITING
+        .write()
+        .unwrap_or_else(PoisonError::into_inner);
     std::fs::copy(from, to)
 }
 

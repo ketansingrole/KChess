@@ -352,11 +352,7 @@ fn player_game(
     palette: &Palette,
     cx: &Context<WatchPage>,
 ) -> impl IntoElement + use<> {
-    let side = if game.color == Color::White {
-        text::SIDE_WHITE
-    } else {
-        text::SIDE_BLACK
-    };
+    let side = text::side_title(game.color);
     let result = if game.ongoing {
         text::watch::LIVE.to_string()
     } else {

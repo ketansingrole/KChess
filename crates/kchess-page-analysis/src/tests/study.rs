@@ -243,15 +243,7 @@ fn the_board_is_saved_as_a_study_and_kept_saved(cx: &mut gpui_kit::TestAppContex
 fn unsaved_moves_are_saved_as_a_study_before_they_are_replaced(cx: &mut gpui_kit::TestAppContext) {
     let (mut board, shelf) = shelved(cx, Vec::new());
     board.drag_square("d2", "d4", true);
-    board.in_window(|window, cx| {
-        let open = Open::Pgn {
-            pgn: "1. c4 *".into(),
-            opening: Default::default(),
-            unreadable: true,
-        };
-        kchess_ui_board::analysis::open(open, window, cx)
-    });
-    board.after_animations();
+    open_another_game(&mut board);
     assert!(board.dialog_open(), "asked first");
     board.click("replace-analysis-save");
     board.after_animations();

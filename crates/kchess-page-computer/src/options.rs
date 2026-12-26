@@ -23,10 +23,9 @@ use kchess_domain::games::Clock;
 use kchess_domain::games::computer::{Opponent, Sparring};
 use kchess_domain::games::human;
 use kchess_domain::variant::{Setup, Variant};
+use kchess_games::computer::NewGame;
 use kchess_ui_app::core::AppCore;
 use kchess_ui_app::log::ResultExt as _;
-
-const INITIAL_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Start {
@@ -50,14 +49,6 @@ pub(crate) fn variant_placeholder(variant: Option<Variant>) -> String {
     )
 }
 
-pub(crate) struct Chosen {
-    pub setup: Setup,
-    pub clock: Option<Clock>,
-    pub color: Color,
-    pub level: EngineLevel,
-    pub opponent: Opponent,
-}
-
 pub(crate) struct GameOptions {
     start: Start,
     variant: Choices,
@@ -76,21 +67,13 @@ pub(crate) struct GameOptions {
     _subscriptions: Vec<Subscription>,
 }
 
-type OnStart = Box<dyn Fn(Chosen, &mut Window, &mut App)>;
-
-pub(crate) struct Current {
-    pub setup: Setup,
-    pub clock: Option<Clock>,
-    pub color: Color,
-    pub level: EngineLevel,
-    pub opponent: Opponent,
-}
+type OnStart = Box<dyn Fn(NewGame, &mut Window, &mut App)>;
 
 impl GameOptions {
     pub(crate) fn new(
-        current: Current,
+        current: NewGame,
         levels: (Vec<EngineLevel>, Vec<SharedString>),
-        on_start: impl Fn(Chosen, &mut Window, &mut App) + 'static,
+        on_start: impl Fn(NewGame, &mut Window, &mut App) + 'static,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> GameOptions {
@@ -268,7 +251,7 @@ impl GameOptions {
             .then(|| text::computer::ENTER_A_NUMBER_FROM_0_TO.into())
     }
 
-    fn chosen(&self, cx: &App) -> Chosen {
+    fn chosen(&self, cx: &App) -> NewGame {
         let setup = match self.start {
             Start::Standard => Setup::standard(),
             Start::Chess960 => Setup {
@@ -287,7 +270,7 @@ impl GameOptions {
         let row = |select: &Choices| new_game::row(select, cx);
         let clock = new_game::clock_at(row(&self.clock))
             .map(|(minutes, increment)| Clock { minutes, increment });
-        Chosen {
+        NewGame {
             setup,
             clock,
             color: if row(&self.color) == 1 {
@@ -384,7 +367,7 @@ fn start_of(variant: Variant, fen: &str) -> Start {
         Start::Chess960
     } else if variant != Variant::Standard {
         Start::Variant
-    } else if fen == INITIAL_FEN {
+    } else if fen == kchess_domain::rules::INITIAL_FEN {
         Start::Standard
     } else {
         Start::Fen

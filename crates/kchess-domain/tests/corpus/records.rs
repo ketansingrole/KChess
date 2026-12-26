@@ -1,36 +1,17 @@
 use serde_json::{Value, json};
-use shakmaty::variant::VariantPosition;
 
-use super::side;
 use kchess_domain::records::accounts::{ListedAccount, connected_account_index};
 use kchess_domain::records::review::Score;
 use kchess_domain::records::{context, games, ratings, review, studies, time_control};
-use kchess_domain::rules;
 use kchess_domain::{color, js};
 
-use super::{Out, arg};
+use super::{Out, arg, rules, side};
 
 fn list<'a>(args: &'a [Value], i: usize, name: &str) -> Result<&'a [Value], String> {
     arg(args, i)
         .and_then(Value::as_array)
         .map(Vec::as_slice)
         .ok_or_else(|| format!("{name} must be a list"))
-}
-
-fn setup_position(value: Option<&Value>) -> Result<VariantPosition, String> {
-    let setup = value
-        .and_then(Value::as_object)
-        .ok_or("setup must be an object")?;
-    let variant = setup
-        .get("variant")
-        .and_then(Value::as_str)
-        .ok_or("setup.variant")?;
-    let fen = setup
-        .get("fen")
-        .and_then(Value::as_str)
-        .ok_or("setup.fen")?;
-    rules::setup_start(super::variant(variant)?, fen)
-        .ok_or_else(|| "setup is not a legal position".into())
 }
 
 fn text_of(args: &[Value], i: usize) -> String {
@@ -107,11 +88,6 @@ pub fn call(method: &str, args: &[Value]) -> Option<Out> {
                 Score::Cp(n) => json!({ "cp": whole(n) }),
             },
         ),
-        "isReviewablePerf" => Ok(json!(
-            arg(args, 0)
-                .and_then(Value::as_str)
-                .is_some_and(review::is_reviewable_perf)
-        )),
         "normalizeRatingKey" => Ok(json!(ratings::normalize_rating_key(str_or_empty(args, 0)))),
         "ratingDisplayName" => Ok(json!(ratings::rating_display_name(str_or_empty(args, 0)))),
         "isPuzzleHistory" => Ok(json!(ratings::is_puzzle_history(str_or_empty(args, 0)))),
@@ -126,7 +102,7 @@ pub fn call(method: &str, args: &[Value]) -> Option<Out> {
             .map(|pgn| Ok(json!(studies::summarize_study(pgn))))
             .unwrap_or_else(|| Err("pgn must be a string".into())),
         "opponent" => Ok(json!(color::name(!side(str_or_empty(args, 0))))),
-        "boardResult" => setup_position(arg(args, 0)).and_then(|pos| {
+        "boardResult" => rules::setup_position(args, 0).and_then(|pos| {
             let variant = super::variant(arg(args, 1).and_then(Value::as_str).unwrap_or(""))?;
             let draw = arg(args, 2)
                 .filter(|draw| !js::falsy(Some(draw)))
@@ -139,7 +115,7 @@ pub fn call(method: &str, args: &[Value]) -> Option<Out> {
             }
             Ok(value)
         }),
-        "timeoutWinner" => setup_position(arg(args, 0)).map(|pos| {
+        "timeoutWinner" => rules::setup_position(args, 0).map(|pos| {
             json!(games::timeout_winner(&pos, side(str_or_empty(args, 1))).map(color::name))
         }),
         "pgnResult" => Ok(json!(kchess_domain::result::GameResult::from(
@@ -151,7 +127,6 @@ pub fn call(method: &str, args: &[Value]) -> Option<Out> {
             )
         ))),
         "isGameInProgress" => Ok(json!(games::is_game_in_progress(arg(args, 0)))),
-        "archivedPlayerSide" => Ok(json!(played(arg(args, 0)).player_side().map(color::name))),
         "archivedOutcome" => Ok(json!(played(arg(args, 0)).outcome())),
         "totalSeconds" => Ok(json!(time_control::total_seconds(minutes(), increment()))),
         "perfFor" => Ok(json!(time_control::perf_for(minutes(), increment()))),

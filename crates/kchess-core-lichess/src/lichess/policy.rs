@@ -169,12 +169,6 @@ pub struct BulkHold {
     policy: Arc<Policy>,
 }
 
-impl std::fmt::Debug for BulkHold {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("BulkHold")
-    }
-}
-
 impl Drop for BulkHold {
     fn drop(&mut self) {
         self.policy.release_bulk();
@@ -208,11 +202,6 @@ impl std::fmt::Debug for Hold {
     }
 }
 
-#[derive(Default)]
-struct Accounting {
-    epochs: HashMap<String, u64>,
-}
-
 pub struct Policy {
     host: Arc<dyn Host>,
     meter: Arc<dyn Meter>,
@@ -224,7 +213,7 @@ pub struct Policy {
     interactive_cooldown_until: Mutex<Option<i64>>,
     lookups: bool,
     now: Clock,
-    accounting: Mutex<Accounting>,
+    epochs: Mutex<HashMap<String, u64>>,
     wanted_scopes: super::oauth::scopes::WantedScopes,
 }
 
@@ -344,7 +333,7 @@ impl Policy {
             interactive_cooldown_until: Mutex::new(None),
             lookups,
             now: monotonic_clock(),
-            accounting: Mutex::new(Accounting::default()),
+            epochs: Mutex::default(),
             wanted_scopes: Default::default(),
         })
     }
@@ -366,8 +355,7 @@ impl Policy {
     }
 
     pub(crate) fn epoch(&self, account: &str) -> u64 {
-        lock(&self.accounting)
-            .epochs
+        lock(&self.epochs)
             .get(&account.to_lowercase())
             .copied()
             .unwrap_or(0)
@@ -395,9 +383,9 @@ impl Policy {
 
     #[doc(hidden)]
     pub fn forget_usage(&self, accounts: &[String]) {
-        let mut accounting = lock(&self.accounting);
+        let mut epochs = lock(&self.epochs);
         for name in accounts {
-            *accounting.epochs.entry(name.to_lowercase()).or_insert(0) += 1;
+            *epochs.entry(name.to_lowercase()).or_insert(0) += 1;
         }
     }
 

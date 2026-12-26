@@ -200,7 +200,6 @@ missed-puzzles = चूकी पहेलियाँ
 your-games = आपके गेम
 recent-games = हाल के गेम
 no-games-yet = अभी कोई गेम नहीं
-no-games-yet-detail = यहाँ खेले गए गेम परिणाम सहित दिखते हैं।
 start-here = यहाँ से शुरू करें
 start-computer-detail = कोई भी स्तर, बिना खाते या कनेक्शन के।
 solve-puzzles = पहेलियाँ हल करें

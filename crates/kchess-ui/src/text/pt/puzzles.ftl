@@ -21,8 +21,6 @@ puzzles-counted-in-your-lichess-puzzle-rating = Contou no seu rating de problema
 puzzles-tried-again-not-counted = Nova tentativa: não conta
 puzzles-recorded-by-lichess-only-the-result = Registrado pelo Lichess: só o resultado é conhecido
 puzzles-lichess-puzzle-unrated = Problema do Lichess, sem rating
-puzzles-moves = { $found }/{ $total } lances{ $new }
-puzzles-wrong = {" "}· { $wrong } errados
 puzzles-yesterday = Ontem { $time }
 puzzles-today = Hoje
 puzzles-solved-moves = { $hinted } resolvidos · { $moves_found }/{ $moves_tried } lances
@@ -99,7 +97,6 @@ puzzles-analyse = Analisar
 puzzles-makes-this-puzzle-unrated = Tira o rating deste problema
 
 puzzles-loading = Carregando…
-puzzles-puzzles = { $puzzles } problemas{ $running }
 puzzles-nobody-raced = Ninguém correu
 
 puzzles-the-puzzle-database-is-too-small = O banco de problemas é pequeno demais; baixe-o de novo

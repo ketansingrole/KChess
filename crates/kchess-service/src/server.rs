@@ -267,13 +267,9 @@ fn failed(error: &CoreError) -> StartReport {
     StartReport::failed(error.said.clone())
 }
 
-fn failed_with(said: kchess_contracts::said::Said) -> StartReport {
-    StartReport::failed(said)
-}
-
 pub async fn start(options: ServeOptions) -> Result<Serving, StartReport> {
     let profile: PathBuf = discovery::canonical(&options.config.data_dir).map_err(|error| {
-        failed_with(kchess_contracts::said::the_profile_is_unavailable(
+        StartReport::failed(kchess_contracts::said::the_profile_is_unavailable(
             error.to_string(),
         ))
     })?;
@@ -294,12 +290,12 @@ pub async fn start(options: ServeOptions) -> Result<Serving, StartReport> {
     let _ = std::fs::remove_file(profile.join(discovery::INFO_FILE));
     let _ = std::fs::remove_file(profile.join(discovery::TOKEN_FILE));
     let socket = discovery::socket_path(&profile).map_err(|error| {
-        failed_with(kchess_contracts::said::the_socket_folder_is_unavailable(
+        StartReport::failed(kchess_contracts::said::the_socket_folder_is_unavailable(
             error.to_string(),
         ))
     })?;
     let listener = Listener::bind(&socket).map_err(|error| {
-        failed_with(kchess_contracts::said::the_socket_could_not_open(
+        StartReport::failed(kchess_contracts::said::the_socket_could_not_open(
             error.to_string(),
         ))
     })?;
@@ -312,11 +308,12 @@ pub async fn start(options: ServeOptions) -> Result<Serving, StartReport> {
             let _ = std::fs::remove_file(profile.join(discovery::TOKEN_FILE));
         });
     }
-    let token = discovery::new_token()
-        .map_err(|error| failed_with(kchess_contracts::said::no_token(error.to_string())))?;
+    let token = discovery::new_token().map_err(|error| {
+        StartReport::failed(kchess_contracts::said::no_token(error.to_string()))
+    })?;
     discovery::write_private(&profile.join(discovery::TOKEN_FILE), token.as_bytes()).map_err(
         |error| {
-            failed_with(kchess_contracts::said::the_token_could_not_be_written(
+            StartReport::failed(kchess_contracts::said::the_token_could_not_be_written(
                 error.to_string(),
             ))
         },
@@ -328,10 +325,11 @@ pub async fn start(options: ServeOptions) -> Result<Serving, StartReport> {
         protocol: protocol::protocol(),
         started_at: u64::try_from(kchess_core::time::now_ms()).unwrap_or(0),
     };
-    let text = serde_json::to_vec_pretty(&info)
-        .map_err(|error| failed_with(kchess_contracts::said::Said::data(error.to_string())))?;
+    let text = serde_json::to_vec_pretty(&info).map_err(|error| {
+        StartReport::failed(kchess_contracts::said::Said::data(error.to_string()))
+    })?;
     discovery::write_private(&profile.join(discovery::INFO_FILE), &text).map_err(|error| {
-        failed_with(kchess_contracts::said::file_could_not_be_written(
+        StartReport::failed(kchess_contracts::said::file_could_not_be_written(
             "core.json",
             error.to_string(),
         ))

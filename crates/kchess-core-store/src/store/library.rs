@@ -30,14 +30,6 @@ pub(crate) const SCHEDULE: &str = "repertoire:schedule";
 const GAMES_FULL: kchess_contracts::said::Said =
     kchess_contracts::said::THIS_GAME_WAS_NOT_SAVED_YOUR_GAMES_HAS_NO_ROOM;
 
-pub fn session(
-    host: &dyn Host,
-    db: &Connection,
-    kind: SessionKind,
-) -> Result<Option<SessionDocument>> {
-    read_session(host, db, kind)
-}
-
 pub fn run_study_command(
     db: &Connection,
     mut command: StudyCommandFields,
@@ -128,7 +120,7 @@ pub(crate) use super::documents::{assert_replaceable, read_document, write_docum
 pub(crate) use super::json_codec::js_json;
 pub use super::library_import::{cached_library, library, with_library};
 pub(crate) use super::library_import::{
-    read_joined, read_misses, read_mistakes, read_schedule_lines, read_session,
+    read_joined, read_misses, read_mistakes, read_schedule_lines,
 };
 pub(crate) use super::studies::{check_based_on, study_command};
 
@@ -678,7 +670,7 @@ mod tests {
     use super::*;
     use crate::store::documents::{DAMAGED_STUDIES, read_document_text};
     use crate::store::library_import;
-    use crate::store::library_import::read_studies;
+    use crate::store::library_import::{read_session, read_studies};
 
     use crate::test_host::QUIET;
 

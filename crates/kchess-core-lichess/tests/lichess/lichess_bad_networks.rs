@@ -406,8 +406,7 @@ async fn bad_networks_3g_large_answers() {
         let ok = read_account(&client, &format!("/api/big?kb={kb}")).await;
         assert!(ok, "a {kb} KB answer was not read on 3G");
         eprintln!(
-            "3g: one {kb:>4} KB answer          {}  in {:>6.2}s",
-            if ok { "read  " } else { "FAILED" },
+            "3g: one {kb:>4} KB answer          read    in {:>6.2}s",
             begun.elapsed().as_secs_f64()
         );
     }

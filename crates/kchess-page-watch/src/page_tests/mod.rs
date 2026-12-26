@@ -130,7 +130,19 @@ impl Watch {
     }
 
     pub(super) fn tab(&mut self, tab: super::Tab) {
-        self.on_page(|page, window, cx| page.show_tab(tab, window, cx));
+        self.on_page(|page, window, cx| page.choose_tab(tab, window, cx));
+    }
+
+    pub(super) fn covers_shown(&mut self) -> usize {
+        let asked = self.script.calls::<calls::LichessPicture>();
+        self.in_window(|_, cx| {
+            let covers = crate::remote_image::handle(cx).read(cx);
+            asked
+                .iter()
+                .filter_map(|call| call[0].as_str())
+                .filter(|url| covers.get(url).is_some())
+                .count()
+        })
     }
 
     pub(super) fn reconnect(&mut self) {

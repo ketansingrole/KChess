@@ -164,11 +164,6 @@ impl Assist {
 }
 
 #[doc(hidden)]
-pub(crate) fn count_error(method: &str) -> crate::said::Said {
-    crate::said::check_invalid_argument_count(method)
-}
-
-#[doc(hidden)]
 pub(crate) fn typed<T: DeserializeOwned>(
     args: &[Value],
     at: usize,
@@ -273,7 +268,7 @@ macro_rules! core_api {
                     let required = core_api!(@count $($arg)*);
                     let total = required $(+ core_api!(@count $($opt)+))?;
                     if args.len() < required || args.len() > total {
-                        return Err(count_error(method));
+                        return Err(crate::said::check_invalid_argument_count(method));
                     }
                     let mut at = 0;
                     $(

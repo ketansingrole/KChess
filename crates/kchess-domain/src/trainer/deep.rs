@@ -1,7 +1,7 @@
 use std::collections::{HashMap, VecDeque};
 
 use super::analysis_tree::{
-    Score, comment_parts, format_eval, line_end, to_fixed, winning_chances, with_comment_text,
+    Score, comment_parts, format_eval, to_fixed, winning_chances, with_comment_text,
 };
 use crate::js;
 use crate::tree::TreeNode;
@@ -20,9 +20,13 @@ impl Reach {
     }
 
     pub fn most_positions(self) -> usize {
+        self.positions_from(0)
+    }
+
+    fn positions_from(self, start: usize) -> usize {
         let mut at_ply = 1;
         let mut total = 0;
-        for ply in 0..self.plies {
+        for ply in start..self.plies {
             total += at_ply;
             at_ply *= self.moves_at(ply);
         }
@@ -78,16 +82,10 @@ impl DeepSearch {
     }
 
     pub fn left(&self) -> usize {
-        let from = |step: &Step| {
-            let mut at_ply = 1;
-            let mut total = 0;
-            for ply in step.ply..self.reach.plies {
-                total += at_ply;
-                at_ply *= self.reach.moves_at(ply);
-            }
-            total
-        };
-        self.waiting.iter().map(from).sum()
+        self.waiting
+            .iter()
+            .map(|step| self.reach.positions_from(step.ply))
+            .sum()
     }
 
     pub fn lines(&self) -> usize {
@@ -197,10 +195,6 @@ fn with_eval(comment: &str, score: Score, depth: f64) -> String {
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
         .join(" ")
-}
-
-pub fn path_after(path: &str, uci: &str) -> String {
-    line_end(path, &[uci.to_string()])
 }
 
 #[cfg(test)]

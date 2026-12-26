@@ -22,7 +22,6 @@ labels! {
 
 messages! {
     fn train(name: impl Argument) = "openings-train";
-    fn variations(open: impl Argument, name: impl Argument) = "openings-variations";
     fn of_openings(limit: impl Argument, total: impl Argument) = "openings-of-openings";
     fn popularity_of(popularity_san: impl Argument) = "openings-popularity-of";
     fn was_chosen_in_of_games_in(san: impl Argument, value: impl Argument, first_month: impl Argument, value2: impl Argument, last_month: impl Argument) = "openings-was-chosen-in-of-games-in";

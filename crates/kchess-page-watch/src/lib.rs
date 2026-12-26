@@ -291,7 +291,7 @@ impl PageView for WatchPage {
     }
 
     fn places(_: &App) -> Vec<PageCommand> {
-        kchess_ui_nav::page::tab_places::<Self, Tab>("watch", WatchPage::show_tab)
+        kchess_ui_nav::page::tab_places::<Self, Tab>("watch", WatchPage::choose_tab)
     }
 }
 
@@ -312,9 +312,4 @@ pub fn open_broadcast(link: crate::game::BroadcastLink, window: &mut Window, cx:
     kchess_ui_nav::shell::show::<WatchPage>(window, cx, move |watch, window, cx| {
         watch.open_broadcast(link, window, cx)
     });
-}
-
-#[cfg(any(test, feature = "test-support"))]
-pub fn covers_shown(cx: &mut App) -> usize {
-    remote_image::handle(cx).read(cx).arrived_count()
 }

@@ -26,8 +26,8 @@ Tests that reached the desktop left "Game started" banners from a Terminal icon.
 - Windows, Linux, FreeBSD and a bundled macOS app send through GPUI under `APP_ID`
   (`com.kchess.app`), set with `set_app_identity`; macOS names the sender from the bundle.
 - A bare macOS binary sends through the library, as the development app's bundle identifier
-  (`DEV_SENDER`); whether KChess is bundled, and the sender, are each read once into a `OnceLock`
-  before the library can change `bundleIdentifier`.
+  (`DEV_SENDER`); whether KChess is bundled is read once into a `OnceLock` before the library can
+  change `bundleIdentifier`.
 - On Windows, KChess stamps `APP_ID` onto its shortcuts (`windows_shortcuts::stamp`), so the
   taskbar keeps one KChess button; never from a test run, which would change the shortcuts of
   whoever runs it. The shortcuts stamped are the installer's (Start Menu, desktop) and the
@@ -50,5 +50,5 @@ no tag and no buttons, so clicking them does not open a game.
 
 ## Where
 - `apps/gpui/src/notifications/mod.rs`: `through_gpui`, `bundled`, `APP_ID`, `identify`, `init`,
-  `sender`, `DEV_SENDER`, `post_tagged`, `post_library`, `MOVE_INPUT`
+  `DEV_SENDER`, `post_tagged`, `post_library`, `MOVE_INPUT`
 - `apps/gpui/src/notifications/windows_shortcuts.rs`: `stamp`, `shortcuts`, `stamp_one`

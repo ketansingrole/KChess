@@ -171,7 +171,10 @@ impl AnalysisPage {
             self.root.fen == start && self.root.nodes_along(path).len() == moves_of(path).len() + 1;
         if let (Some(nag), true) = (judgment.map(tried_nag), puzzle_variation_kept) {
             let node = self.root.node_at_mut(path);
-            node.nags = crate::notes::with_glyph(node.nags.as_deref(), Some(nag));
+            node.nags = kchess_domain::trainer::analysis_tree::set_move_glyph(
+                node.nags.as_deref().unwrap_or_default(),
+                Some(nag),
+            );
             self.redraw(cx);
             self.schedule_save(cx);
             cx.notify();

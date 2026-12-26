@@ -421,7 +421,7 @@ fn restored_study(command: &StudyCommandFields) -> Result<Option<Study>> {
             study.chapters.iter().all(|chapter| ids.insert(&chapter.id))
         })
         .map(Some)
-        .ok_or_else(|| CoreError::new(kchess_contracts::said::THAT_STUDY_CANNOT_BE_RESTORED))
+        .ok_or_else(|| CoreError::new(kchess_contracts::said::CHECK_THAT_STUDY_CANNOT_BE_RESTORED))
 }
 
 fn stored_sizes(db: &Connection) -> Result<HashMap<String, usize>> {

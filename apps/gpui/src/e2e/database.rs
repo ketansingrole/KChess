@@ -29,32 +29,20 @@ const GAMES: &str = r#"[Event "Tata Steel"]
 1. d4 d5 2. c4 0-1
 "#;
 
-fn listed(app: &mut Harness) -> Vec<String> {
-    app.with_window(|window, _| {
-        use gpui_kit::test::TestQueryExt as _;
-        window
-            .elements()
-            .iter()
-            .filter_map(|element| element.label())
-            .filter(|label| label.contains(" against ") && !label.starts_with("Actions for "))
-            .map(str::to_string)
-            .collect()
-    })
+fn listed(window: &mut gpui_kit::Window) -> Vec<String> {
+    use gpui_kit::test::TestQueryExt as _;
+    window
+        .elements()
+        .iter()
+        .filter_map(|element| element.label())
+        .filter(|label| label.contains(" against ") && !label.starts_with("Actions for "))
+        .map(str::to_string)
+        .collect()
 }
 
 pub(super) fn wait_for_listed(app: &mut Harness, what: &str, expected: &[&str]) {
     let expected: Vec<String> = expected.iter().map(|game| game.to_string()).collect();
-    app.wait_for(what, |window, _| {
-        use gpui_kit::test::TestQueryExt as _;
-        let shown: Vec<String> = window
-            .elements()
-            .iter()
-            .filter_map(|element| element.label())
-            .filter(|label| label.contains(" against ") && !label.starts_with("Actions for "))
-            .map(str::to_string)
-            .collect();
-        shown == expected
-    });
+    app.wait_for(what, |window, _| listed(window) == expected);
 }
 
 const CARLSEN_GUKESH: &str = "Carlsen, Magnus against Gukesh D, 1-0";
@@ -123,5 +111,5 @@ fn a_database_is_imported_searched_opened_and_deleted(cx: &mut gpui_kit::TestApp
     app.click_label("Delete");
     app.wait_gone("database-delete");
     app.find("gamedb-import");
-    assert!(listed(&mut app).is_empty());
+    assert!(app.with_window(|window, _| listed(window)).is_empty());
 }
