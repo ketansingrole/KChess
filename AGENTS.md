@@ -1,7 +1,8 @@
 # AGENTS.md
 
-KChess is Rust: `cargo xtask --help` lists the tooling; `cargo xtask check-fast` runs format,
-lints and the tests of what you changed. A failing check names the rule it holds and the fix.
+KChess is Rust: `tooling/xtask/commands.txt` lists the tooling (read it: `cargo xtask --help` prints
+the same after minutes of building); `cargo xtask check-fast` runs format, lints and the tests of
+what you changed. A failing check names the rule it holds and the fix.
 Everything below is what no check can catch.
 
 ## Judgment

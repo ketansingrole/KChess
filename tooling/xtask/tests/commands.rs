@@ -106,3 +106,21 @@ fn sweep_deletes_replaced_builds_and_on_macos_the_objects_no_program_uses() {
         assert!(!said.contains("object file"), "{said}");
     }
 }
+
+#[test]
+fn the_listed_commands_are_the_ones_help_prints() {
+    let help = Command::new(env!("CARGO_BIN_EXE_xtask"))
+        .arg("help")
+        .output()
+        .unwrap();
+    assert!(help.status.success());
+    let listed = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("commands.txt"),
+    )
+    .unwrap();
+    assert!(
+        listed.replace("\r\n", "\n") == String::from_utf8(help.stdout).unwrap(),
+        "tooling/xtask/commands.txt lists the commands without building xtask, and is not what \
+         `cargo xtask help` prints: run `cargo xtask help > tooling/xtask/commands.txt`."
+    );
+}
