@@ -46,8 +46,10 @@ one import at a time. Tests need to act while a rebuild is under way.
   so the ids must run in the order of writing afresh. That writes them `ID_STEP` apart, with room
   after the synced games for new ones to come before the played games, and a new game takes an id
   between its neighbours'. Where none is left, as when a second
-  account's sync puts five games between two of the first's, the database is written afresh. The step stays
-  within `scan::WIDEST_GAP_READ_THROUGH`, and the ids within 32 bits, which the indexes keep. A
+  account's sync puts five games between two of the first's, the database is written afresh. Ids are
+  therefore neither a count of games nor next to each other: a search counts games by
+  `schema::finished_games` and measures gaps between them by `search::ids_per_game`. The ids stay
+  within 32 bits, which the indexes keep. A
   file written in place takes ids above the ones it had, and starts from the bottom again past
   `LAST_ID_TO_COUNT_ON_FROM`.
 - **Short reads.** Texts are read `SOURCES_AT_ONCE` games at a time and versions

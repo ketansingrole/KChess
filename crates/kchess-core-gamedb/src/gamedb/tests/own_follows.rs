@@ -573,3 +573,87 @@ async fn changes_of_a_pass_that_was_stopped_are_read_by_the_next() {
     own.assert_as_written_afresh("stopped").await;
     own.games.close().await;
 }
+
+#[tokio::test]
+async fn your_games_are_searched_by_the_same_plans_as_the_same_games_imported() {
+    const GAMES: usize = 1_500;
+    let played = |n: usize| {
+        let result = ["1-0", "0-1", "1/2-1/2"][n % 3];
+        let elo = 1_400 + n / 3 + n * 7 % 300;
+        format!(
+            "[Event \"E\"]\n[Date \"{}.01.01\"]\n[White \"W{n}\"]\n[Black \"B\"]\n\
+             [Result \"{result}\"]\n[WhiteElo \"{elo}\"]\n[BlackElo \"{elo}\"]\n\n\
+             1. e4 e5 {result}\n\n",
+            2_016 + n * 10 / GAMES,
+        )
+    };
+    let own = Own::new(tempfile::tempdir().unwrap()).await;
+    own.change(move |db| {
+        for n in 0..GAMES {
+            put(db, "Alice", n, 1_000 * n as i64, &played(n), "");
+        }
+    })
+    .await;
+    own.keep(NEVER_QUIET);
+    own.games.settle_own().await;
+    let other = tempfile::tempdir().unwrap();
+    let pgn: String = (0..GAMES).map(played).collect();
+    let id = write_database(other.path(), "Imported", &pgn).unwrap();
+    let imported = other.path().join("databases").join(format!("{id}.kdb"));
+    let dbs = [own.file(), imported].map(|file| schema::open_read(&file).unwrap());
+    let all = GameDbQueryFields {
+        limit: 20,
+        ..GameDbQueryFields::default()
+    };
+    let draws = GameDbQueryFields {
+        result: Some(GameDbResult::Draw),
+        ..all.clone()
+    };
+    let rated = |min_elo| GameDbQueryFields {
+        min_elo: Some(min_elo),
+        ..all.clone()
+    };
+    let in_a_year = GameDbQueryFields {
+        year_from: Some(2_020),
+        year_to: Some(2_020),
+        ..all.clone()
+    };
+    for filter in [
+        all.clone(),
+        draws.clone(),
+        in_a_year,
+        rated(1_500),
+        rated(1_900),
+        rated(2_150),
+    ] {
+        let total = search::games(&dbs[0], &filter).unwrap().total;
+        for sort in [
+            GameDbSort::Newest,
+            GameDbSort::Oldest,
+            GameDbSort::Rating,
+            GameDbSort::Interest,
+        ] {
+            for offset in [0, total / 2, total * 4 / 5, total - 1] {
+                let query = GameDbQueryFields {
+                    sort: Some(sort),
+                    offset: offset as u32,
+                    ..filter.clone()
+                };
+                let [own, imported] = dbs.each_ref().map(|db| {
+                    let page = planned_page(db, &query);
+                    let (clauses, _) = search::filters(&query, 1, true);
+                    let count = search::count_sql(db, &query, &clauses).unwrap();
+                    (page.steps, page.from_the_end, page.skipped, count)
+                });
+                assert_eq!(own, imported, "{query:?}");
+            }
+        }
+    }
+    let [own_runs, imported_runs] = dbs.each_ref().map(|db| {
+        let found = scan::candidates(db, &draws).unwrap();
+        let widest = scan::widest_gap_read_through(db).unwrap();
+        scan::runs_of_neighbours(&found, widest).count()
+    });
+    assert_eq!((own_runs, imported_runs), (1, 1));
+    own.games.close().await;
+}

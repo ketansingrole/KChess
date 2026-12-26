@@ -2600,6 +2600,7 @@ fn with_many_more_games(db: &rusqlite::Connection) -> rusqlite::Connection {
              SELECT 1, 1, 2, (1950 + n * 7 % 76) * 10000 + 101, 1950 + n * 7 % 76,
                     1800 + n * 11 % 900, 1800 + n * 11 % 900, 0, 60, zeroblob(100)
              FROM more;
+             UPDATE imports SET games = (SELECT COUNT(*) FROM games);
              ANALYZE;",
         )
         .unwrap();
@@ -2817,6 +2818,7 @@ fn with_common_rare_and_bunched_names(db: &rusqlite::Connection) -> rusqlite::Co
                     (1950 + n / 400) * 10000 + 101, 1950 + n / 400, elo, elo,
                     0, 60, zeroblob(100)
              FROM placed;
+             UPDATE imports SET games = (SELECT COUNT(*) FROM games);
              ANALYZE;",
         )
         .unwrap();
