@@ -185,7 +185,9 @@ impl WatchPage {
                 self.failure = state.kind;
             }
             CoreEvent::WatchBroadcast(update) => {
-                if let Some(error) = self.broadcasts.update(&update) {
+                if let Some(error) = self.broadcasts.update(&update)
+                    && self.broadcasts.tour.is_some()
+                {
                     self.error = Some(error);
                 }
                 self.engine_games_changed(cx);

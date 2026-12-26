@@ -20,6 +20,10 @@ use kchess_ui::theme::font::TextRole as _;
 use kchess_ui::theme::icon_size;
 use kchess_ui_nav::play_layout::side_padding;
 
+fn live_round(item: &BroadcastSummary) -> Option<String> {
+    item.round_id.clone().filter(|_| item.ongoing)
+}
+
 impl WatchPage {
     fn directory_sections(&self, searching: bool) -> Vec<Section> {
         let broadcasts = &self.broadcasts;
@@ -229,6 +233,7 @@ impl WatchPage {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let tour = item.tour_id.clone();
+        let live_round = live_round(item);
         let live = item.ongoing;
         let alertable = item.section != BroadcastSection::Past && !disabled;
         let cover = self.cover(item, cx);
@@ -249,11 +254,11 @@ impl WatchPage {
                 card.opacity(kchess_ui::theme::fade::DISABLED)
             })
             .when(!disabled, |card| {
-                card.cursor_pointer().pressable_card(palette).on_click(
-                    cx.listener(move |this, _, window, cx| {
-                        this.open_tour(tour.clone(), window, cx)
-                    }),
-                )
+                card.cursor_pointer()
+                    .pressable_card(palette)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.open_listed(tour.clone(), live_round.clone(), window, cx)
+                    }))
             })
             .child(
                 div()
@@ -381,6 +386,7 @@ impl WatchPage {
             .map(|item| {
                 *index += 1;
                 let tour = item.tour_id.clone();
+                let live_round = live_round(item);
                 let cover = self.cover(item, cx);
                 h_flex()
                     .id(("broadcast-row", *index))
@@ -403,7 +409,7 @@ impl WatchPage {
                         row.cursor_pointer()
                             .pressable_card(palette)
                             .on_click(cx.listener(move |this, _, window, cx| {
-                                this.open_tour(tour.clone(), window, cx)
+                                this.open_listed(tour.clone(), live_round.clone(), window, cx)
                             }))
                     })
                     .child(
