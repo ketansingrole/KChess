@@ -129,7 +129,6 @@ tournaments-no-early-draws = जल्दी ड्रॉ नहीं
 tournaments-clocks-started = घड़ियाँ शुरू हुईं
 tournaments-bulk-pairing = थोक जोड़ी { $f64 }
 tournaments-saved-the-games-to = गेम { $name } में सहेजे गए
-tournaments-min-2 = { $m } मिनट
 tournaments-the-usual-start = सामान्य शुरुआत
 tournaments-scheduled-games = { $count } गेम तय किए
 tournaments-connect-again-to-allow-bulk-pairings = थोक जोड़ियों की अनुमति के लिए @{ $account } से फिर जुड़ें
@@ -161,7 +160,6 @@ tournaments-message-the-players-their-game = खिलाड़ियों क�
 
 ## Swiss
 
-tournaments-min-3 = { $seconds } मिनट
 tournaments-automatic = स्वचालित
 tournaments-start-each-round-by-hand = हर राउंड हाथ से शुरू करें
 tournaments-1-week = 1 हफ़्ता

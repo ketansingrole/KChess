@@ -28,12 +28,7 @@ fn shipped_dependencies_turning_on_test_hooks(metadata: &serde_json::Value) -> V
 
 #[test]
 fn no_shipped_dependency_turns_on_a_test_hook() {
-    let text = crate::util::output(
-        "cargo",
-        &["metadata", "--no-deps", "--format-version", "1", "--locked"],
-    )
-    .expect("cargo metadata");
-    let metadata = serde_json::from_str(&text).expect("its JSON");
+    let metadata = crate::util::cargo_metadata(true).unwrap();
     let found = shipped_dependencies_turning_on_test_hooks(&metadata);
     assert!(
         found.is_empty(),

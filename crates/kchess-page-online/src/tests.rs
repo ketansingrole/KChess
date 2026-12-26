@@ -9,13 +9,12 @@ use kchess_contracts::types::GameLinks;
 use kchess_contracts::types::OngoingGame;
 use kchess_contracts::types::OnlineBot;
 use kchess_contracts::types::Reply;
-use kchess_contracts::types::{
-    Account, AppData, OnlineConnection, PresenceReport, StartResult, UsageReport,
-};
+use kchess_contracts::types::{OnlineConnection, PresenceReport, StartResult, UsageReport};
 use kchess_domain::online_game::server::ServerEvent;
 use kchess_domain::variant::Variant;
 use kchess_ui_app::core::AppCore;
 use kchess_ui_app::core::ClientEvent;
+use kchess_ui_app::fixtures::signed_in;
 use kchess_ui_app::scripted::Script;
 use kchess_ui_board::testing::{PageWindow, Started};
 use kchess_ui_nav::link::Link;
@@ -28,29 +27,9 @@ use crate::game::LiveAction;
 const PLAYER: &str = "alice";
 const GAME_ID: &str = "Game1234";
 
-fn data(accounts: &[&str]) -> AppData {
-    AppData {
-        settings: kchess_contracts::defaults::default_settings().core(),
-        accounts: accounts
-            .iter()
-            .map(|username| Account {
-                username: (*username).into(),
-                connected: true,
-                last_synced_at: None,
-                synced_play_time: None,
-                game_alerts: true,
-            })
-            .collect(),
-        game_count: 0,
-    }
-}
-
-type Page = PageWindow<OnlinePage>;
-
-fn open(cx: &mut gpui_kit::TestAppContext, accounts: &[&str], more: impl FnOnce(&Script)) -> Page {
-    let (mut app, script) = Started::scripted_bare(cx);
+pub(crate) fn script_online(script: &Script, accounts: &[&str]) {
     script
-        .answer::<calls::LoadData>(data(accounts))
+        .answer::<calls::LoadData>(signed_in(accounts))
         .answer::<calls::Usage>(UsageReport::default())
         .answer::<calls::ChesscomAccounts>(Vec::new())
         .answer::<calls::Challenges>(Vec::new())
@@ -58,7 +37,6 @@ fn open(cx: &mut gpui_kit::TestAppContext, accounts: &[&str], more: impl FnOnce(
         .answer::<calls::StayConnected>(())
         .answer::<calls::OngoingGames>(Vec::new())
         .answer::<calls::OnlineChat>(Vec::new())
-        .answer::<calls::OnlineBots>(Vec::new())
         .answer::<calls::StartOnline>(StartResult::default())
         .answer::<calls::CancelOnline>(())
         .answer::<calls::PlayOnline>(())
@@ -68,7 +46,16 @@ fn open(cx: &mut gpui_kit::TestAppContext, accounts: &[&str], more: impl FnOnce(
         .answer::<calls::AcceptChallenge>(())
         .answer::<calls::DeclineChallenge>(())
         .answer::<calls::CancelChallenge>(())
-        .answer_online_game()
+        .answer_online_game();
+}
+
+type Page = PageWindow<OnlinePage>;
+
+fn open(cx: &mut gpui_kit::TestAppContext, accounts: &[&str], more: impl FnOnce(&Script)) -> Page {
+    let (mut app, script) = Started::scripted_bare(cx);
+    script_online(&script, accounts);
+    script
+        .answer::<calls::OnlineBots>(Vec::new())
         .on::<calls::Presence>(|_| {
             Ok(PresenceReport {
                 users: Default::default(),
@@ -247,10 +234,6 @@ fn a_live_move_is_sent_at_once(cx: &mut gpui_kit::TestAppContext) {
     );
 }
 
-const ME: &str = "alice";
-
-const GAME: &str = "Game1234";
-
 fn bot(username: &str) -> OnlineBot {
     OnlineBot {
         username: username.into(),
@@ -268,35 +251,14 @@ fn emit(page: &mut Page, event: CoreEvent) {
     });
 }
 
-fn stream(page: &mut Page, event: Value) {
-    lichess_streams(page, event);
-}
-
-fn sent<C: kchess_contracts::calls::CoreCall>(script: &Script) -> Vec<Value> {
-    script
-        .calls::<C>()
-        .into_iter()
-        .map(|args| args.into_iter().next().unwrap_or(Value::Null))
-        .collect()
-}
-
 fn online<R>(page: &mut Page, read: impl FnOnce(&crate::state::OnlineState) -> R) -> R {
     page.app
         .with_window(|_, cx| read(crate::state::handle(cx).read(cx)))
 }
 
-fn state(page: &mut Page, moves: &str, more: Value) {
-    let mut state = json!({ "type": "gameState", "id": GAME, "moves": moves,
-        "wtime": 290_000, "btime": 290_000, "status": "started" });
-    for (key, value) in more.as_object().expect("fields") {
-        state[key] = value.clone();
-    }
-    stream(page, state);
-}
-
 fn challenge(id: &str, direction: &str) -> ChallengeInfo {
     serde_json::from_value(json!({
-        "id": id, "account": ME, "direction": direction,
+        "id": id, "account": PLAYER, "direction": direction,
         "opponent": { "name": "Bob", "rating": 1650, "provisional": true },
         "variant": "standard", "variantName": "Standard", "rated": true, "speed": "blitz",
         "timeControl": { "type": "clock", "limit": 300, "increment": 3 }, "color": "white",
@@ -307,7 +269,7 @@ fn challenge(id: &str, direction: &str) -> ChallengeInfo {
 
 fn ongoing(id: &str, playable: bool) -> OngoingGame {
     serde_json::from_value(json!({
-        "gameId": id, "account": ME, "opponent": { "name": "Bob", "rating": 1700 },
+        "gameId": id, "account": PLAYER, "opponent": { "name": "Bob", "rating": 1700 },
         "color": "white",
         "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
         "lastMove": "e2e4", "isMyTurn": true, "secondsLeft": 90_000, "variant": "standard",
@@ -354,7 +316,7 @@ fn without_an_account_the_computer_is_offered(cx: &mut gpui_kit::TestAppContext)
 
 #[gpui_kit::test]
 fn the_form_starts_the_game_it_shows(cx: &mut gpui_kit::TestAppContext) {
-    let mut page = open(cx, &[ME], |_| {});
+    let mut page = open(cx, &[PLAYER], |_| {});
     page.app.with_window(|_, cx| {
         crate::state::handle(cx).update(cx, |online, _| online.form.minutes = 30.)
     });
@@ -363,7 +325,7 @@ fn the_form_starts_the_game_it_shows(cx: &mut gpui_kit::TestAppContext) {
     page.click(("online-rated", 1usize));
     assert_eq!(page.label("online-start").as_deref(), Some("Find opponent"));
     page.click("online-start");
-    let options = &sent::<calls::StartOnline>(&page.script)[0];
+    let options = &first_arguments::<calls::StartOnline>(&page.script)[0];
     assert_eq!(
         (&options["minutes"], &options["increment"]),
         (&json!(30), &json!(0))
@@ -374,7 +336,7 @@ fn the_form_starts_the_game_it_shows(cx: &mut gpui_kit::TestAppContext) {
     );
     let script = page.script.clone();
     page.app
-        .with_window(|_, cx| script.share_online(cx, |game| game.seeking(1, Some(ME), 0.)));
+        .with_window(|_, cx| script.share_online(cx, |game| game.seeking(1, Some(PLAYER), 0.)));
     page.app.cx().run_until_parked();
     assert!(page.shows("online-cancel"));
     assert!(!page.shows("online-start"));
@@ -388,7 +350,7 @@ fn the_form_starts_the_game_it_shows(cx: &mut gpui_kit::TestAppContext) {
 
 #[gpui_kit::test]
 fn the_form_plays_the_computer_by_correspondence(cx: &mut gpui_kit::TestAppContext) {
-    let mut page = open(cx, &[ME], |_| {});
+    let mut page = open(cx, &[PLAYER], |_| {});
     page.click(("online-opponent", 1usize));
     page.click(("online-level", 6usize));
     page.click(("online-mode", 1usize));
@@ -398,7 +360,7 @@ fn the_form_plays_the_computer_by_correspondence(cx: &mut gpui_kit::TestAppConte
         Some("Play Lichess AI")
     );
     page.click("online-start");
-    let options = &sent::<calls::StartOnline>(&page.script)[0];
+    let options = &first_arguments::<calls::StartOnline>(&page.script)[0];
     assert_eq!(
         (&options["aiLevel"], &options["days"], &options["rated"]),
         (&json!(7), &json!(1), &json!(false))
@@ -407,7 +369,7 @@ fn the_form_plays_the_computer_by_correspondence(cx: &mut gpui_kit::TestAppConte
 
 #[gpui_kit::test]
 fn a_clock_lichess_blocks_keeps_start_off(cx: &mut gpui_kit::TestAppContext) {
-    let mut page = open(cx, &[ME], |_| {});
+    let mut page = open(cx, &[PLAYER], |_| {});
     page.app.with_window(|_, cx| {
         crate::state::handle(cx).update(cx, |online, _| online.form.minutes = 3.)
     });
@@ -420,7 +382,7 @@ fn a_clock_lichess_blocks_keeps_start_off(cx: &mut gpui_kit::TestAppContext) {
 
 #[gpui_kit::test]
 fn a_challenge_is_accepted_or_declined_from_its_row(cx: &mut gpui_kit::TestAppContext) {
-    let mut page = open(cx, &[ME], |_| {});
+    let mut page = open(cx, &[PLAYER], |_| {});
     emit(
         &mut page,
         CoreEvent::ChallengesUpdate(vec![
@@ -430,7 +392,7 @@ fn a_challenge_is_accepted_or_declined_from_its_row(cx: &mut gpui_kit::TestAppCo
     );
     page.click(("challenge-accept", 0usize));
     assert_eq!(
-        sent::<calls::AcceptChallenge>(&page.script),
+        first_arguments::<calls::AcceptChallenge>(&page.script),
         [json!("Chal0001")]
     );
     assert_eq!(page.opened(), ["Online"]);
@@ -444,21 +406,21 @@ fn a_challenge_is_accepted_or_declined_from_its_row(cx: &mut gpui_kit::TestAppCo
 
 #[gpui_kit::test]
 fn a_sent_challenge_is_withdrawn_from_its_row(cx: &mut gpui_kit::TestAppContext) {
-    let mut page = open(cx, &[ME, "carol"], |_| {});
+    let mut page = open(cx, &[PLAYER, "carol"], |_| {});
     emit(
         &mut page,
         CoreEvent::ChallengesUpdate(vec![challenge("Chal0003", "out")]),
     );
     page.click(("challenge-withdraw", 0usize));
     assert_eq!(
-        sent::<calls::CancelChallenge>(&page.script),
+        first_arguments::<calls::CancelChallenge>(&page.script),
         [json!("Chal0003")]
     );
 }
 
 #[gpui_kit::test]
 fn a_game_link_is_made_and_withdrawn(cx: &mut gpui_kit::TestAppContext) {
-    let mut page = open(cx, &[ME], |script| {
+    let mut page = open(cx, &[PLAYER], |script| {
         script
             .answer::<calls::CreateGameLink>(Reply::Done(GameLinks {
                 id: "Link0001".into(),
@@ -469,10 +431,10 @@ fn a_game_link_is_made_and_withdrawn(cx: &mut gpui_kit::TestAppContext) {
             .answer::<calls::CancelGameLink>(Reply::Done(true));
     });
     page.click("online-game-link");
-    let options = &sent::<calls::CreateGameLink>(&page.script)[0];
+    let options = &first_arguments::<calls::CreateGameLink>(&page.script)[0];
     assert_eq!(
         (&options["minutes"], &options["account"]),
-        (&json!(15), &json!(ME))
+        (&json!(15), &json!(PLAYER))
     );
     assert!(page.shows(("online-link-copy", 2usize)));
     page.click("online-link-cancel");
@@ -481,7 +443,7 @@ fn a_game_link_is_made_and_withdrawn(cx: &mut gpui_kit::TestAppContext) {
     page.on_page(|page, _, cx| page.cancel_game_link(cx));
     assert_eq!(
         page.script.calls::<calls::CancelGameLink>(),
-        [vec![json!(ME), json!("Link0001")]]
+        [vec![json!(PLAYER), json!("Link0001")]]
     );
     assert!(page.shows("online-game-link"));
     page.script
@@ -492,7 +454,7 @@ fn a_game_link_is_made_and_withdrawn(cx: &mut gpui_kit::TestAppContext) {
 
 #[gpui_kit::test]
 fn the_bots_online_are_challenged(cx: &mut gpui_kit::TestAppContext) {
-    let mut page = open(cx, &[ME], |script| {
+    let mut page = open(cx, &[PLAYER], |script| {
         script.answer::<calls::OnlineBots>((0..10).map(|n| bot(&format!("bot{n}"))).collect());
     });
     assert!(page.shows(("online-bot-challenge", 7usize)));
@@ -507,7 +469,7 @@ fn the_bots_online_are_challenged(cx: &mut gpui_kit::TestAppContext) {
     page.click("online-bots-retry");
     assert_eq!(page.script.count::<calls::OnlineBots>(), asked + 1);
     page.click(("online-bot-challenge", 0usize));
-    let options = &sent::<calls::StartOnline>(&page.script)[0];
+    let options = &first_arguments::<calls::StartOnline>(&page.script)[0];
     assert_eq!(
         (&options["target"], &options["color"]),
         (&json!("maia1"), &json!("random"))
@@ -516,7 +478,7 @@ fn the_bots_online_are_challenged(cx: &mut gpui_kit::TestAppContext) {
 
 #[gpui_kit::test]
 fn a_game_in_progress_opens_from_its_row(cx: &mut gpui_kit::TestAppContext) {
-    let mut page = open(cx, &[ME], |script| {
+    let mut page = open(cx, &[PLAYER], |script| {
         script.answer::<calls::OngoingGames>(vec![
             ongoing("Post0001", true),
             ongoing("Else0001", false),
@@ -538,14 +500,14 @@ fn a_game_in_progress_opens_from_its_row(cx: &mut gpui_kit::TestAppContext) {
     page.click(("ongoing-play", 0usize));
     assert_eq!(
         page.script.calls::<calls::OpenGame>(),
-        [vec![json!(ME), json!("Post0001")]]
+        [vec![json!(PLAYER), json!("Post0001")]]
     );
     assert_eq!(page.opened(), ["Watch:WatchGame(\"Else0001\")", "Online"]);
 }
 
 #[gpui_kit::test]
 fn quick_picks_actions_follow_the_game(cx: &mut gpui_kit::TestAppContext) {
-    let mut page = open(cx, &[ME], |_| {});
+    let mut page = open(cx, &[PLAYER], |_| {});
     assert!(page.read_with(|page, cx| page.actions(cx)).is_empty());
     start_game(&mut page, "e2e4 e7e5", false);
     let act = |page: &mut Page, action: LiveAction| {
@@ -573,9 +535,9 @@ fn quick_picks_actions_follow_the_game(cx: &mut gpui_kit::TestAppContext) {
 
 #[gpui_kit::test]
 fn a_finished_game_offers_a_rematch(cx: &mut gpui_kit::TestAppContext) {
-    let mut page = open(cx, &[ME], |_| {});
+    let mut page = open(cx, &[PLAYER], |_| {});
     start_game(&mut page, "", false);
-    state(
+    game_state(
         &mut page,
         "e2e4 e7e5 d1h5 b8c6 f1c4 g8f6 h5f7",
         json!({ "status": "mate", "winner": "white" }),
@@ -593,15 +555,15 @@ fn a_finished_game_offers_a_rematch(cx: &mut gpui_kit::TestAppContext) {
         ]
     );
     let mut offer = challenge("Rema0001", "in");
-    offer.rematch_of = Some(GAME.into());
+    offer.rematch_of = Some(GAME_ID.into());
     emit(&mut page, CoreEvent::ChallengesUpdate(vec![offer]));
     page.click("rematch-accept");
     assert_eq!(
-        sent::<calls::AcceptChallenge>(&page.script),
+        first_arguments::<calls::AcceptChallenge>(&page.script),
         [json!("Rema0001")]
     );
     page.click("online-rematch");
-    let rematch = &sent::<calls::StartOnline>(&page.script)[0];
+    let rematch = &first_arguments::<calls::StartOnline>(&page.script)[0];
     assert_eq!(
         (&rematch["target"], &rematch["color"]),
         (&json!("bob"), &json!("black"))
@@ -610,7 +572,7 @@ fn a_finished_game_offers_a_rematch(cx: &mut gpui_kit::TestAppContext) {
 
 fn finish_a_game(page: &mut Page) {
     start_game(page, "", false);
-    state(
+    game_state(
         page,
         "e2e4 e7e5 d1h5 b8c6 f1c4 g8f6 h5f7",
         json!({ "status": "mate", "winner": "white" }),
@@ -619,7 +581,7 @@ fn finish_a_game(page: &mut Page) {
 
 fn asked_for(page: &mut Page) -> Option<String> {
     let script = page.script.clone();
-    page.in_window(|_, cx| script.share_online(cx, |game| game.seeking(1, Some(ME), 0.)));
+    page.in_window(|_, cx| script.share_online(cx, |game| game.seeking(1, Some(PLAYER), 0.)));
     online(page, |online| {
         online
             .sought()
@@ -629,19 +591,19 @@ fn asked_for(page: &mut Page) -> Option<String> {
 
 #[gpui_kit::test]
 fn a_rematch_of_a_standard_game_leaves_the_forms_variant_out(cx: &mut gpui_kit::TestAppContext) {
-    let mut page = open(cx, &[ME], |_| {});
+    let mut page = open(cx, &[PLAYER], |_| {});
     page.in_window(|_, cx| {
         crate::state::handle(cx).update(cx, |online, _| online.form.variant = Variant::Atomic)
     });
     finish_a_game(&mut page);
     page.click("online-rematch");
-    let rematch = &sent::<calls::StartOnline>(&page.script)[0];
+    let rematch = &first_arguments::<calls::StartOnline>(&page.script)[0];
     assert_eq!(rematch["variant"], Value::Null);
 }
 
 #[gpui_kit::test]
 fn waiting_names_the_rematch_and_not_the_form(cx: &mut gpui_kit::TestAppContext) {
-    let mut page = open(cx, &[ME], |_| {});
+    let mut page = open(cx, &[PLAYER], |_| {});
     finish_a_game(&mut page);
     page.click("online-rematch");
     assert_eq!(
@@ -652,7 +614,7 @@ fn waiting_names_the_rematch_and_not_the_form(cx: &mut gpui_kit::TestAppContext)
 
 #[gpui_kit::test]
 fn waiting_names_the_new_opponents_game_and_not_the_form(cx: &mut gpui_kit::TestAppContext) {
-    let mut page = open(cx, &[ME], |_| {});
+    let mut page = open(cx, &[PLAYER], |_| {});
     finish_a_game(&mut page);
     page.in_window(|_, cx| {
         crate::state::handle(cx).update(cx, |online, cx| online.new_opponent(cx))
@@ -668,7 +630,7 @@ fn waiting_names_the_new_opponents_game_and_not_the_form(cx: &mut gpui_kit::Test
 fn a_quick_seek_empties_the_opponent_and_the_variant_on_the_form(
     cx: &mut gpui_kit::TestAppContext,
 ) {
-    let mut page = open(cx, &[ME], |_| {});
+    let mut page = open(cx, &[PLAYER], |_| {});
     page.in_window(|_, cx| {
         crate::state::handle(cx).update(cx, |online, cx| {
             online.form.target = "Bob".into();
@@ -692,7 +654,7 @@ fn a_quick_seek_empties_the_opponent_and_the_variant_on_the_form(
         ("Bob".to_string(), Some("atomic".to_string()))
     );
     page.in_window(|window, cx| crate::play(10., 0., false, window, cx));
-    let options = &sent::<calls::StartOnline>(&page.script)[0];
+    let options = &first_arguments::<calls::StartOnline>(&page.script)[0];
     assert_eq!(
         (&options["target"], &options["variant"]),
         (&Value::Null, &Value::Null)
@@ -706,7 +668,7 @@ fn a_quick_seek_empties_the_opponent_and_the_variant_on_the_form(
 #[gpui_kit::test]
 fn news_from_lichess_keeps_a_name_still_being_composed(cx: &mut gpui_kit::TestAppContext) {
     use gpui_kit::EntityInputHandler as _;
-    let mut page = open(cx, &[ME], |_| {});
+    let mut page = open(cx, &[PLAYER], |_| {});
     page.on_page(|page, window, cx| {
         page.target.update(cx, |input, cx| {
             input.replace_and_mark_text_in_range(None, "Bo", None, window, cx)
@@ -721,9 +683,9 @@ fn news_from_lichess_keeps_a_name_still_being_composed(cx: &mut gpui_kit::TestAp
 
 #[gpui_kit::test]
 fn new_game_leaves_the_finished_game(cx: &mut gpui_kit::TestAppContext) {
-    let mut page = open(cx, &[ME], |_| {});
+    let mut page = open(cx, &[PLAYER], |_| {});
     start_game(&mut page, "", false);
-    state(&mut page, "", json!({ "status": "aborted" }));
+    game_state(&mut page, "", json!({ "status": "aborted" }));
     page.click("online-new");
     assert_eq!(page.script.count::<calls::CancelOnline>(), 1);
     assert_eq!(online(&mut page, |online| online.phase()), Phase::Idle);
@@ -732,7 +694,7 @@ fn new_game_leaves_the_finished_game(cx: &mut gpui_kit::TestAppContext) {
 
 #[gpui_kit::test]
 fn every_move_waits_for_confirm_once_asked(cx: &mut gpui_kit::TestAppContext) {
-    let mut page = open(cx, &[ME], |_| {});
+    let mut page = open(cx, &[PLAYER], |_| {});
     page.on_page(|_, _, cx| {
         crate::settings::change(cx, |settings| settings.frontend.confirm_every_move = true)
     });
@@ -746,7 +708,7 @@ fn every_move_waits_for_confirm_once_asked(cx: &mut gpui_kit::TestAppContext) {
 
 fn lost(kind: &str) -> OnlineConnection {
     serde_json::from_value(json!({
-        "session": 5, "account": ME, "gameId": GAME, "lane": "game", "phase": "disconnected",
+        "session": 5, "account": PLAYER, "gameId": GAME_ID, "lane": "game", "phase": "disconnected",
         "kind": kind, "message": { "id": "said-data", "args": { "text": "Lichess won't open this game here" } },
     }))
     .expect("a connection report")
@@ -754,7 +716,7 @@ fn lost(kind: &str) -> OnlineConnection {
 
 #[gpui_kit::test]
 fn a_refused_game_is_offered_to_watch(cx: &mut gpui_kit::TestAppContext) {
-    let mut page = open(cx, &[ME], |_| {});
+    let mut page = open(cx, &[PLAYER], |_| {});
     start_game(&mut page, "e2e4 e7e5", false);
     core_sends(&mut page, CoreEvent::OnlineState(lost("refused")));
     assert_eq!(
@@ -777,7 +739,7 @@ fn a_refused_game_is_offered_to_watch(cx: &mut gpui_kit::TestAppContext) {
 
 #[gpui_kit::test]
 fn an_interrupted_game_offers_to_reconnect(cx: &mut gpui_kit::TestAppContext) {
-    let mut page = open(cx, &[ME], |_| {});
+    let mut page = open(cx, &[PLAYER], |_| {});
     start_game(&mut page, "e2e4 e7e5", false);
     core_sends(&mut page, CoreEvent::OnlineState(lost("offline")));
     page.app
@@ -789,20 +751,20 @@ fn an_interrupted_game_offers_to_reconnect(cx: &mut gpui_kit::TestAppContext) {
 
 #[gpui_kit::test]
 fn a_link_to_a_game_opens_it(cx: &mut gpui_kit::TestAppContext) {
-    let mut page = open(cx, &[ME], |_| {});
+    let mut page = open(cx, &[PLAYER], |_| {});
     page.on_page(|page, window, cx| page.follow(Link::OnlineGame("Post0001".into()), window, cx));
     assert_eq!(
         page.script.calls::<calls::OpenGame>(),
-        [vec![json!(ME), json!("Post0001")]]
+        [vec![json!(PLAYER), json!("Post0001")]]
     );
     start_game(&mut page, "", false);
-    page.on_page(|page, window, cx| page.follow(Link::OnlineGame(GAME.into()), window, cx));
+    page.on_page(|page, window, cx| page.follow(Link::OnlineGame(GAME_ID.into()), window, cx));
     assert_eq!(page.script.count::<calls::OpenGame>(), 1);
 }
 
 #[gpui_kit::test]
 fn a_player_is_challenged_unless_a_game_is_on(cx: &mut gpui_kit::TestAppContext) {
-    let mut page = open(cx, &[ME], |_| {});
+    let mut page = open(cx, &[PLAYER], |_| {});
     page.app.with_window(|_, cx| {
         crate::state::handle(cx).update(cx, |online, _| {
             online.form.minutes = 1.;
@@ -810,7 +772,7 @@ fn a_player_is_challenged_unless_a_game_is_on(cx: &mut gpui_kit::TestAppContext)
         })
     });
     page.on_page(|page, window, cx| page.follow(Link::ChallengePlayer("Bob".into()), window, cx));
-    let options = &sent::<calls::StartOnline>(&page.script)[0];
+    let options = &first_arguments::<calls::StartOnline>(&page.script)[0];
     assert_eq!(
         (
             &options["target"],
@@ -822,7 +784,7 @@ fn a_player_is_challenged_unless_a_game_is_on(cx: &mut gpui_kit::TestAppContext)
 
     let script = page.script.clone();
     page.app
-        .with_window(|_, cx| script.share_online(cx, |game| game.seeking(1, Some(ME), 0.)));
+        .with_window(|_, cx| script.share_online(cx, |game| game.seeking(1, Some(PLAYER), 0.)));
     page.app.cx().run_until_parked();
     page.on_page(|page, window, cx| page.challenge_rated("Carol", true, window, cx));
     assert_eq!(page.script.count::<calls::StartOnline>(), 1);
@@ -833,13 +795,13 @@ fn a_player_is_challenged_unless_a_game_is_on(cx: &mut gpui_kit::TestAppContext)
 
 #[gpui_kit::test]
 fn a_challenge_opened_by_its_link_is_listed(cx: &mut gpui_kit::TestAppContext) {
-    let mut page = open(cx, &[ME], |script| {
+    let mut page = open(cx, &[PLAYER], |script| {
         script.answer::<calls::ShowChallenge>(Reply::Done(challenge("Link0001", "in")));
     });
     page.on_page(|page, window, cx| page.follow(Link::Challenge("Link0001".into()), window, cx));
     assert_eq!(
         page.script.calls::<calls::ShowChallenge>(),
-        [vec![json!(ME), json!("Link0001")]]
+        [vec![json!(PLAYER), json!("Link0001")]]
     );
     assert!(page.shows(("challenge-accept", 0usize)));
     page.script

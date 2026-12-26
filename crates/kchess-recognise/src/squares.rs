@@ -155,10 +155,9 @@ pub(crate) fn even_out(cells: &mut [Cell], colours: [[f32; 3]; 2]) -> [[f32; 3];
         ) else {
             continue;
         };
-        let colour = typical;
         let nearest = usize::from(distance(typical, colours[1]) < distance(typical, colours[0]));
         evened[nearest] = typical;
-        let mut strays: Vec<f32> = (0..cells.len())
+        let band_colours: Vec<[f32; 3]> = (0..cells.len())
             .filter(of_parity)
             .flat_map(|index| {
                 let cell = &cells[index];
@@ -167,30 +166,20 @@ pub(crate) fn even_out(cells: &mut [Cell], colours: [[f32; 3]; 2]) -> [[f32; 3];
                     .iter()
                     .enumerate()
                     .filter(move |(at, _)| in_band(*at))
-                    .map(move |(_, &c)| distance(c, colour))
+                    .map(|(_, &c)| c)
             })
             .collect();
+        let mut strays: Vec<f32> = band_colours.iter().map(|&c| distance(c, typical)).collect();
         strays.sort_by(f32::total_cmp);
         let grain = strays
             .get(strays.len() * 6 / 10)
             .copied()
             .unwrap_or_default();
-        let mut shades: Vec<f32> = (0..cells.len())
-            .filter(of_parity)
-            .flat_map(|index| {
-                let cell = &cells[index];
-                let in_band = band(cell.rgb.len().isqrt(), cell.blur);
-                cell.rgb
-                    .iter()
-                    .enumerate()
-                    .filter(move |(at, _)| in_band(*at))
-                    .map(|(_, &c)| luma(c))
-            })
-            .collect();
+        let mut shades: Vec<f32> = band_colours.iter().map(|&c| luma(c)).collect();
         shades.sort_by(f32::total_cmp);
         let floor = shades.get(shades.len() / 20).copied().unwrap_or_default();
         for index in (0..cells.len()).filter(of_parity) {
-            cells[index].background = colour;
+            cells[index].background = typical;
             cells[index].spread = grain;
             cells[index].floor = floor;
         }
@@ -213,7 +202,7 @@ pub(crate) struct Label {
     pub colour: [f32; 3],
 }
 
-fn off_the_way(colour: [f32; 3], from: [f32; 3], to: [f32; 3]) -> f32 {
+pub(crate) fn off_the_way(colour: [f32; 3], from: [f32; 3], to: [f32; 3]) -> f32 {
     let way = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
     let length = way.iter().map(|v| v * v).sum::<f32>();
     let along = if length > 0. {
@@ -389,19 +378,7 @@ fn differing(size: usize, cell: &Cell, labels: &[Label]) -> Vec<bool> {
         })
         .collect();
     (0..size * size)
-        .map(|index| {
-            let (x, y) = (index % size, index / size);
-            differs[index]
-                && [
-                    (x > 0).then(|| index - 1),
-                    (x + 1 < size).then(|| index + 1),
-                    (y > 0).then(|| index - size),
-                    (y + 1 < size).then(|| index + size),
-                ]
-                .into_iter()
-                .flatten()
-                .any(|neighbour| differs[neighbour])
-        })
+        .map(|index| differs[index] && beside(size, index).any(|neighbour| differs[neighbour]))
         .collect()
 }
 
@@ -472,6 +449,18 @@ fn around(size: usize, index: usize, reach: usize) -> impl Iterator<Item = usize
     })
 }
 
+fn beside(size: usize, index: usize) -> impl Iterator<Item = usize> {
+    let (x, y) = (index % size, index / size);
+    [
+        (x > 0).then(|| index - 1),
+        (x + 1 < size).then(|| index + 1),
+        (y > 0).then(|| index - size),
+        (y + 1 < size).then(|| index + size),
+    ]
+    .into_iter()
+    .flatten()
+}
+
 fn parts(size: usize, on: &[bool]) -> Vec<(Vec<usize>, Bounds)> {
     let mut seen = vec![false; size * size];
     let mut parts = Vec::new();
@@ -492,13 +481,7 @@ fn parts(size: usize, on: &[bool]) -> Vec<(Vec<usize>, Bounds)> {
                 bounds[2].max(x + 1),
                 bounds[3].max(y + 1),
             ];
-            let neighbours = [
-                (x > 0).then(|| index - 1),
-                (x + 1 < size).then(|| index + 1),
-                (y > 0).then(|| index - size),
-                (y + 1 < size).then(|| index + size),
-            ];
-            for neighbour in neighbours.into_iter().flatten() {
+            for neighbour in beside(size, index) {
                 if on[neighbour] && !seen[neighbour] {
                     seen[neighbour] = true;
                     pixels.push(neighbour);
@@ -687,24 +670,11 @@ fn reached_from_edges(size: usize, different: &[bool]) -> Vec<bool> {
         outside[index] = true;
     }
     while let Some(index) = stack.pop() {
-        let (x, y) = (index % size, index / size);
-        let mut visit = |next: usize| {
+        for next in beside(size, index) {
             if !outside[next] && !different[next] {
                 outside[next] = true;
                 stack.push(next);
             }
-        };
-        if x > 0 {
-            visit(index - 1);
-        }
-        if x + 1 < size {
-            visit(index + 1);
-        }
-        if y > 0 {
-            visit(index - size);
-        }
-        if y + 1 < size {
-            visit(index + size);
         }
     }
     outside

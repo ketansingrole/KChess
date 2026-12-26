@@ -44,12 +44,16 @@ fn save_settings_through_the_core(settings: &mut Settings) {
 }
 
 fn diagnostics_note(settings: &mut Settings) -> Option<String> {
-    let page = settings.page.clone();
-    settings
-        .app
-        .cx()
-        .update(|cx| page.read(cx).exports.diagnostics_note.clone())
-        .map(|note| kchess_ui::text::said(&note))
+    settings.read(|page| {
+        page.exports
+            .diagnostics_note
+            .as_ref()
+            .map(kchess_ui::text::said)
+    })
+}
+
+fn backup_note(settings: &mut Settings) -> Option<String> {
+    settings.read(|page| page.exports.backup_note.as_ref().map(kchess_ui::text::said))
 }
 
 #[gpui_kit::test]
@@ -127,16 +131,7 @@ fn settings_are_backed_up_and_restored_from_files_chosen(cx: &mut gpui_kit::Test
         .cx()
         .simulate_path_prompt_response(move |_| Some(chosen));
     settings.drawn(|_, _| ());
-    let note = settings.app.cx().update({
-        let page = settings.page.clone();
-        move |cx| {
-            page.read(cx)
-                .exports
-                .backup_note
-                .as_ref()
-                .map(kchess_ui::text::said)
-        }
-    });
+    let note = backup_note(&mut settings);
     assert_eq!(
         note.as_deref(),
         Some("That file is not a KChess settings backup.")
@@ -165,16 +160,7 @@ fn settings_are_not_backed_up_while_they_cannot_be_saved(cx: &mut gpui_kit::Test
         .simulate_new_path_selection(move |_| Some(chosen));
     settings.drawn(|_, _| ());
     assert_eq!(settings.script.count::<calls::SettingsExport>(), 0);
-    let note = settings.app.cx().update({
-        let page = settings.page.clone();
-        move |cx| {
-            page.read(cx)
-                .exports
-                .backup_note
-                .as_ref()
-                .map(kchess_ui::text::said)
-        }
-    });
+    let note = backup_note(&mut settings);
     assert!(
         note.as_deref()
             .is_some_and(|note| note.contains("The disk is full")),

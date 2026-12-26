@@ -2,8 +2,8 @@ use super::*;
 
 fn app_sources() -> Vec<(String, String)> {
     let mut files = Vec::new();
-    for dir in APP_SOURCES {
-        sources_under(&root(), dir, &mut files).expect("the app's sources");
+    for dir in crate::members::app_sources() {
+        sources_under(&root(), &dir, &mut files).expect("the app's sources");
     }
     files
         .into_iter()

@@ -103,7 +103,7 @@ pub(crate) fn new_tab(
     let account_select =
         cx.new(|cx| SelectState::new(vec![Choice::new("all", ALL_ACCOUNTS)], None, window, cx));
     let rated_select =
-        cx.new(|cx| kchess_ui::relabel::select(|_| choices(&RATED), None, window, cx));
+        cx.new(|cx| kchess_ui::relabel::select(|_| Choice::list(&RATED), None, window, cx));
     let sizes = |_: &App| -> Vec<Choice> {
         PAGE_SIZES
             .iter()
@@ -587,12 +587,7 @@ impl HistoryPage {
             "lichess-result",
             RESULTS
                 .iter()
-                .map(|(_, label)| Pill {
-                    icon: None,
-                    label: (*label).into(),
-                    badge: None,
-                    disabled: false,
-                })
+                .map(|(_, label)| Pill::labelled(*label))
                 .collect(),
             chosen,
             {
@@ -798,13 +793,6 @@ pub(super) fn open_review(game: LichessGame, ply: usize, window: &mut Window, cx
         window,
         cx,
     );
-}
-
-fn choices(items: &[(&str, text::Message)]) -> Vec<Choice> {
-    items
-        .iter()
-        .map(|(value, label)| Choice::new(*value, label.text()))
-        .collect()
 }
 
 #[cfg(test)]

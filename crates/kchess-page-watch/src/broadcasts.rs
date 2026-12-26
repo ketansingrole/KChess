@@ -41,6 +41,8 @@ mod navigate;
 mod organise;
 mod tour;
 
+pub(crate) use draw::analyse_board;
+
 use organise::Directory;
 use tour::TourTabs;
 

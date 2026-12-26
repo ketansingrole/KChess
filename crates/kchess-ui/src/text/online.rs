@@ -145,7 +145,6 @@ labels! {
     PLAYED_ELSEWHERE = "online-played-elsewhere";
     WAITING_FOR_OPPONENT = "online-waiting-for-opponent";
     LOW_ON_TIME = "online-low-on-time";
-    COULD_NOT_CHECK_THE_GAME = "online-could-not-check-the-game";
     CORRESPONDENCE_GAME_AGAINST_LICHESS_AI_STARTED = "online-correspondence-game-against-lichess-ai-started";
     CORRESPONDENCE_SEEK_CREATED_ON_LICHESS_IT = "online-correspondence-seek-created-on-lichess-it";
     SHOW_LESS = "online-show-less";

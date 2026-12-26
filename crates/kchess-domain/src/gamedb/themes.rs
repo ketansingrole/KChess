@@ -6,20 +6,23 @@ use super::patterns::HOLD;
 const ATTACKERS_ON_THE_KING: usize = 3;
 const PIECES_IN_A_MIDDLEGAME: usize = 8;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum Theme {
-    SpaceAdvantage,
-    StrongSquare,
-    PassedPawn,
-    BishopPair,
-    OpenFile,
-    RookOnSeventh,
-    KingAttack,
-    ExchangeDown,
-    OppositeCastling,
-    OppositeBishops,
-    QueenlessMiddlegame,
-}
+crate::union!(
+    #[doc = "What a deep search looks for in a game's play, for either colour."]
+    #[schemars(rename = "GameDbTheme")]
+    Theme {
+        SpaceAdvantage = "spaceAdvantage",
+        StrongSquare = "strongSquare",
+        PassedPawn = "passedPawn",
+        BishopPair = "bishopPair",
+        OpenFile = "openFile",
+        RookOnSeventh = "rookOnSeventh",
+        KingAttack = "kingAttack",
+        ExchangeDown = "exchangeDown",
+        OppositeCastling = "oppositeCastling",
+        OppositeBishops = "oppositeBishops",
+        QueenlessMiddlegame = "queenlessMiddlegame",
+    }
+);
 
 fn pieces(board: &Board) -> Bitboard {
     board.occupied() & !board.by_role(Role::Pawn) & !board.by_role(Role::King)
@@ -64,20 +67,6 @@ fn wing(square: Square) -> i8 {
 }
 
 impl Theme {
-    pub const ALL: [Theme; 11] = [
-        Theme::SpaceAdvantage,
-        Theme::StrongSquare,
-        Theme::PassedPawn,
-        Theme::BishopPair,
-        Theme::OpenFile,
-        Theme::RookOnSeventh,
-        Theme::KingAttack,
-        Theme::ExchangeDown,
-        Theme::OppositeCastling,
-        Theme::OppositeBishops,
-        Theme::QueenlessMiddlegame,
-    ];
-
     pub fn held_by(self, board: &Board, color: Color) -> bool {
         let ours = |role: Role| board.by_piece(role.of(color));
         let theirs = |role: Role| board.by_piece(role.of(!color));
@@ -208,7 +197,8 @@ pub struct Held {
 impl Held {
     pub fn starting(board: &Board) -> Held {
         let themes: Vec<(Theme, Color)> = Theme::ALL
-            .into_iter()
+            .iter()
+            .copied()
             .flat_map(|theme| [(theme, Color::White), (theme, Color::Black)])
             .collect();
         let mut held = Held {
@@ -332,7 +322,7 @@ mod tests {
     #[test]
     fn no_theme_holds_at_the_start() {
         let start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-        for theme in Theme::ALL {
+        for &theme in Theme::ALL {
             assert_eq!(on(theme, start), [false, false], "{theme:?}");
         }
     }
@@ -383,7 +373,7 @@ mod tests {
             }
             let code = crate::gamedb::encode_line(&start, &moves).unwrap();
             let held = themes_held(&start, &moves);
-            for theme in Theme::ALL {
+            for &theme in Theme::ALL {
                 for color in Color::ALL {
                     assert_eq!(
                         theme.held_in(&start, &code, |side| side == color),

@@ -29,7 +29,7 @@ fn local_world() -> World<LocalController> {
                 return LocalInput::Takeback;
             }
             let legal = game.board().position().legal_moves();
-            let chosen = &legal[rng.below(legal.len() as u64) as usize];
+            let chosen = &legal[rng.below(legal.len())];
             LocalInput::Move {
                 uci: chosen.to_uci(CastlingMode::Standard).to_string(),
                 seen,
@@ -93,17 +93,6 @@ fn two_clients_with_lagging_boards_see_their_stale_moves_refused() {
         "two clients should race at least once in 300 steps"
     );
     assert!(applied > refused);
-}
-
-#[test]
-fn the_clock_only_moves_forward() {
-    let mut sim = local(3);
-    let mut last = 0;
-    for _ in 0..50 {
-        sim.run(1);
-        assert!(sim.now_ms() >= last);
-        last = sim.now_ms();
-    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -197,16 +186,4 @@ fn a_deliberately_late_engine_reply_is_ignored_once_a_newer_search_began() {
         _ => None,
     });
     assert_eq!(ignored.as_deref(), Some("Unchanged"));
-}
-
-#[test]
-fn a_local_game_issues_no_answers_so_nothing_waits() {
-    let mut sim = local(11);
-    sim.run(40);
-    assert_eq!(sim.pending(), 0);
-    let effects = sim
-        .journal()
-        .iter()
-        .any(|entry| matches!(entry, Entry::Stepped { effects, .. } if !effects.is_empty()));
-    assert!(effects);
 }

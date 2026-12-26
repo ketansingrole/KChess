@@ -6,38 +6,6 @@ use super::{Finding, line, macro_exprs};
 
 pub(super) const LINT: &str = "literal_text";
 
-pub(crate) const MIGRATED: [&str; 29] = [
-    "crates/kchess-page-home/src/",
-    "apps/gpui/src/",
-    "crates/kchess-page-analysis/src/",
-    "crates/kchess-page-computer/src/",
-    "crates/kchess-page-local/src/",
-    "crates/kchess-page-books/src/",
-    "crates/kchess-page-openings/src/",
-    "crates/kchess-page-editor/src/",
-    "crates/kchess-page-puzzles/src/",
-    "crates/kchess-page-practice/src/",
-    "crates/kchess-page-settings/src/",
-    "crates/kchess-page-studies/src/",
-    "crates/kchess-page-history/src/",
-    "crates/kchess-page-database/src/",
-    "crates/kchess-page-online/src/",
-    "crates/kchess-page-tournaments/src/",
-    "crates/kchess-page-watch/src/",
-    "crates/kchess-page-insights/src/",
-    "crates/kchess-page-friends/src/",
-    "crates/kchess-page-players/src/",
-    "crates/kchess-page-teams/src/",
-    "crates/kchess-ui-board/src/",
-    "crates/kchess-ui-data/src/",
-    "crates/kchess-ui-explorer/src/",
-    "crates/kchess-ui-audio/src/",
-    "crates/kchess-ui-app/src/",
-    "crates/kchess-ui-nav/src/",
-    "crates/kchess-ui-reader/src/",
-    "crates/kchess-ui/src/",
-];
-
 const DEVELOPER_GALLERY: &str = "crates/kchess-ui/src/gallery.rs";
 
 const SINKS: [&str; 15] = [
@@ -109,15 +77,11 @@ const QUIET_METHODS: [&str; 16] = [
     "get_string",
 ];
 
-pub(crate) fn migrated(path: &str) -> bool {
-    MIGRATED.iter().any(|prefix| path.starts_with(prefix)) && !supports_tests(path)
-}
-
 pub(crate) fn applies_to(path: &str) -> bool {
-    migrated(path) && path != DEVELOPER_GALLERY
+    !supports_tests(path) && path != DEVELOPER_GALLERY
 }
 
-fn supports_tests(path: &str) -> bool {
+pub(super) fn supports_tests(path: &str) -> bool {
     path.ends_with("_tests.rs")
         || path.contains("/page_tests/")
         || path.ends_with("/testing.rs")

@@ -234,11 +234,7 @@ impl Render for NewGame {
         let variant = self.chosen_variant(cx);
         let hint = Some(text::variant_hint(variant).as_str().to_string());
         let setup = self.setup(cx);
-        let no_clock = self
-            .clock
-            .read(cx)
-            .selected_index(cx)
-            .is_none_or(|index| index.row == 0);
+        let no_clock = new_game::row(&self.clock, cx) == 0;
         v_flex()
             .gap(space::L)
             .child(new_game::variant_field(&self.variant, hint, &palette))

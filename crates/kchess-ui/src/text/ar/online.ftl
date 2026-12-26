@@ -179,7 +179,6 @@ online-challenges-you = يتحداك { $name } ({ $rating })
 online-challenges-you-2 = يتحداك { $name }
 online-low-on-time = وقت قليل
 online-left-against = بقي { $left } ضد { $opponent }
-online-could-not-check-the-game = تعذّر التحقق من المباراة.
 online-correspondence-game-against-lichess-ai-started = بدأت مباراة بالمراسلة ضد ذكاء Lichess الاصطناعي. تظهر ضمن مبارياتك.
 online-correspondence-challenge-sent-to-it-appears = أُرسل تحدي المراسلة إلى @{ $target }. يظهر ضمن مبارياتك بعد قبوله.
 online-correspondence-seek-created-on-lichess-it = أُنشئ بحث مراسلة على Lichess. يبقى مفتوحاً هناك حتى ينضم أحد.
