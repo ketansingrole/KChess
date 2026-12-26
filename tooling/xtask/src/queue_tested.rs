@@ -1,5 +1,7 @@
+use std::path::Path;
+
 use crate::runner_retry::{Gh, QUEUE_BRANCH};
-use crate::util::{Result, output, repository, say};
+use crate::util::{Result, git, output, repository, root, say};
 
 pub const ARTIFACT_PREFIX: &str = "tested-tree-";
 
@@ -44,7 +46,50 @@ pub fn run(args: &[String]) -> Result {
         }
     };
     println!("tested={tested}");
+    let attempt = std::env::var("GITHUB_RUN_ATTEMPT").unwrap_or_default();
+    let superseded = !tested && superseded(&root(), &repository(), &attempt, &gh);
+    println!("superseded={superseded}");
     Ok(())
+}
+
+fn superseded(checkout: &Path, repo: &str, attempt: &str, gh: Gh) -> bool {
+    if attempt != "1" {
+        say("A run started again runs every job.");
+        return false;
+    }
+    match superseding_run(checkout, repo, gh) {
+        Ok(Some(run)) => {
+            say(&format!(
+                "Merge queue run {run} tested main's tip, which holds this commit and runs the \
+                 app's and the headless jobs."
+            ));
+            true
+        }
+        Ok(None) => {
+            say("No later commit on main stands in for this one.");
+            false
+        }
+        Err(cause) => {
+            say(&format!(
+                "Could not tell whether a later commit on main stands in for this one: {cause}"
+            ));
+            false
+        }
+    }
+}
+
+fn superseding_run(checkout: &Path, repo: &str, gh: Gh) -> Result<Option<String>> {
+    let ask = |args: &[&str]| git(checkout, args, &[0]).map(|text| text.trim().to_string());
+    ask(&["fetch", "--quiet", "--no-tags", "origin", "main"])?;
+    let tip = ask(&["rev-parse", "FETCH_HEAD"])?;
+    let head = ask(&["rev-parse", "HEAD"])?;
+    if tip == head
+        || ask(&["merge-base", &head, &tip])? != head
+        || !crate::check::reaches_the_build(checkout, &format!("{tip}^1"), &tip)?
+    {
+        return Ok(None);
+    }
+    tested_by(repo, &ask(&["rev-parse", &format!("{tip}^{{tree}}")])?, gh)
 }
 
 fn is_tree(text: &str) -> bool {
@@ -112,6 +157,7 @@ fn every_retested_job_passed(jobs: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scratch_repository::Repository;
 
     const REPO: &str = "owner/kchess";
 
@@ -216,6 +262,105 @@ mod tests {
         assert_eq!(tested_by(REPO, TREE, &none), Ok(None));
         let down = |_: &[&str]| Err("GitHub is down".to_string());
         assert!(tested_by(REPO, TREE, &down).is_err());
+    }
+
+    const RUST: (&str, &str) = ("crates/kchess-core/src/lib.rs", "pub fn later() {}\n");
+
+    const DOCUMENT: (&str, &str) = ("docs/later.md", "Later.\n");
+
+    struct Main {
+        origin: Repository,
+        checkout: tempfile::TempDir,
+    }
+
+    impl Main {
+        fn pushed(later: &[&[(&str, &str)]]) -> Self {
+            let origin = Repository::new(&[("README.md", "KChess\n")]);
+            origin.commit(&[("crates/kchess-core/src/lib.rs", "")]);
+            let checkout = tempfile::tempdir().unwrap();
+            let from = origin.path().to_str().unwrap();
+            git(checkout.path(), &["clone", "--quiet", from, "."], &[0]).unwrap();
+            for files in later {
+                origin.commit(files);
+            }
+            Self { origin, checkout }
+        }
+
+        fn superseded_when_tested(&self, tested: &str) -> bool {
+            let tree = self
+                .origin
+                .git(&["rev-parse", &format!("{tested}^{{tree}}")]);
+            let gh = |args: &[&str]| {
+                Ok(match args[1] {
+                    path if path.contains(&format!("tested-tree-{tree}&")) => "8\n".to_string(),
+                    path if path.contains("/artifacts?") => String::new(),
+                    path if path.ends_with("/runs/8") => queue_run(),
+                    _ => jobs_with(&[]),
+                })
+            };
+            superseded(self.checkout.path(), REPO, "1", &gh)
+        }
+    }
+
+    #[test]
+    fn an_earlier_push_of_a_batch_is_superseded_by_the_tested_tip() {
+        assert!(Main::pushed(&[&[RUST]]).superseded_when_tested("main"));
+        assert!(Main::pushed(&[&[DOCUMENT], &[RUST]]).superseded_when_tested("main"));
+    }
+
+    #[test]
+    fn the_tip_of_main_is_not_superseded() {
+        assert!(!Main::pushed(&[]).superseded_when_tested("main"));
+    }
+
+    #[test]
+    fn a_commit_the_tip_does_not_hold_is_not_superseded() {
+        let main = Main::pushed(&[]);
+        main.origin
+            .git(&["checkout", "--quiet", "-B", "main", "HEAD^"]);
+        main.origin.commit(&[RUST]);
+        assert!(!main.superseded_when_tested("main"));
+    }
+
+    #[test]
+    fn an_untested_tip_supersedes_nothing() {
+        let main = Main::pushed(&[&[RUST], &[("crates/kchess-core/src/more.rs", "")]]);
+        assert!(!main.superseded_when_tested("main^"));
+    }
+
+    #[test]
+    fn a_tip_that_changes_only_documents_supersedes_nothing() {
+        let main = Main::pushed(&[&[RUST], &[DOCUMENT]]);
+        assert!(!main.superseded_when_tested("main"));
+    }
+
+    #[test]
+    fn a_run_started_again_is_not_superseded() {
+        let main = Main::pushed(&[&[RUST]]);
+        let unasked = |_: &[&str]| panic!("asked GitHub");
+        for attempt in ["2", ""] {
+            assert!(!superseded(main.checkout.path(), REPO, attempt, &unasked));
+        }
+    }
+
+    #[test]
+    fn a_question_that_fails_supersedes_nothing() {
+        let main = Main::pushed(&[&[RUST]]);
+        let asked = std::cell::Cell::new(false);
+        let down = |_: &[&str]| {
+            asked.set(true);
+            Err("GitHub is down".to_string())
+        };
+        assert!(!superseded(main.checkout.path(), REPO, "1", &down));
+        assert!(asked.get());
+        let gone = main.checkout.path().join("gone");
+        git(
+            main.checkout.path(),
+            &["remote", "set-url", "origin", gone.to_str().unwrap()],
+            &[0],
+        )
+        .unwrap();
+        assert!(!main.superseded_when_tested("main"));
     }
 
     #[test]

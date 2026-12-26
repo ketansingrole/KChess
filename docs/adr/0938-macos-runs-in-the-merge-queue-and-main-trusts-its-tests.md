@@ -44,8 +44,19 @@ fault only macOS shows now leaves green: it costs one more run in the queue.
 Mergify tests in a draft pull request while the queue's `batch_size` is above 1. Were it to merge
 one on its own run, the push to main finds no tested tree and runs every test, macOS included.
 
-A batch of several pull requests lands as several pushes to main; only the last has the tree the
-queue tested, and the others run in full.
+A batch of several pull requests lands as several pushes to main, seconds apart; only the last has
+the tree the queue tested. Run in full, the others cost about 653 runner-minutes in `gpui` and `headless`
+over the 10 days to 2026-12-26 (10 pushes), 272 of them on macOS, and raced the last to save the
+caches. So `queue-tested` also prints `superseded=true`, and both jobs are skipped, when main's tip
+is a later commit that holds this one, whose tree the queue tested and whose own change reaches the
+build, so that it runs both jobs and saves the caches. Otherwise, on any error, and when a run is
+started again, the push runs in full. A release commit never asks. `check` and the other jobs run
+on every push.
+
+A commit in the middle of a batch then has no result of its own for the app, so a fault is bisected
+on main to a batch, not a commit; running that commit's workflow again tests it. If the last push
+of a batch finds no macOS runner, its macOS caches are not saved until it is run again or another
+push saves them.
 
 When the question cannot be answered (GitHub's API fails, the artifact expired after three days),
 main tests again.
@@ -54,7 +65,7 @@ main tests again.
 - `.github/workflows/ci.yml`
 - `tooling/xtask/src/check.rs`: `scope_report`
 - `tooling/xtask/src/check.rs`: `names_macos`
-- `tooling/xtask/src/queue_tested.rs`
+- `tooling/xtask/src/queue_tested.rs`: `superseding_run`
 - `tooling/xtask/src/workflows.rs`: `a_pull_request_leaves_macos_to_its_run_in_the_merge_queue`
 - `tooling/xtask/src/workflows.rs`: `main_tests_nothing_again_that_the_merge_queue_tested`
 - `tooling/xtask/src/workflows.rs`: `every_macos_job_of_ci_waits_for_the_merge_queue`

@@ -544,18 +544,17 @@ fn steps_for(files: &[String], selection: &Selection) -> Vec<(&'static str, Chec
     steps
 }
 
-fn changed_files(repo: &Path, base: &str, uncommitted: bool) -> Result<Vec<String>> {
-    let range = if uncommitted {
-        base.to_string()
-    } else {
-        format!("{base}..HEAD")
+fn changed_files(repo: &Path, base: &str, head: Option<&str>) -> Result<Vec<String>> {
+    let range = match head {
+        Some(head) => format!("{base}..{head}"),
+        None => base.to_string(),
     };
     let git = |args: &[&str]| crate::util::git(repo, args, &[0]);
     let mut files: Vec<String> = git(&["diff", "--name-only", "--no-renames", &range])?
         .lines()
         .map(str::to_string)
         .collect();
-    if uncommitted {
+    if head.is_none() {
         files.extend(
             git(&["ls-files", "--others", "--exclude-standard"])?
                 .lines()
@@ -599,7 +598,7 @@ pub fn fast(args: &[String]) -> Result {
     let slow = crate::slow::parse(args)?;
     crate::sweep::build_folder(false)?;
     let base = crate::util::merge_base(&root())?;
-    let files = changed_files(&root(), &base, true)?;
+    let files = changed_files(&root(), &base, None)?;
     let scopes: Vec<Scope> = files
         .iter()
         .map(|file| scope_of(file, package_of(file)))
@@ -1022,13 +1021,22 @@ pub fn scope(args: &[String]) -> Result {
     Ok(())
 }
 
+fn any_reaches_the_build(repo: &Path, files: &[String]) -> bool {
+    files
+        .iter()
+        .any(|file| scope_of(file, package_in(repo, file)) != Scope::Nothing)
+}
+
+pub fn reaches_the_build(repo: &Path, base: &str, head: &str) -> Result<bool> {
+    let files = changed_files(repo, base, Some(head))?;
+    Ok(any_reaches_the_build(repo, &files))
+}
+
 fn scope_report(repo: &Path, base: &str) -> Result<String> {
-    let files = changed_files(repo, base, false)?;
+    let files = changed_files(repo, base, Some("HEAD"))?;
     let modules = packaging_modules(repo)?;
     let code = files.iter().any(|file| !is_document(file));
-    let build = files
-        .iter()
-        .any(|file| scope_of(file, package_in(repo, file)) != Scope::Nothing);
+    let build = any_reaches_the_build(repo, &files);
     let at = |commit: &str, file: &str| {
         crate::util::git(repo, &["show", &format!("{commit}:{file}")], &[0]).ok()
     };

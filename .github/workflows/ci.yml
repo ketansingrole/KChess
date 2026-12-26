@@ -20,7 +20,8 @@ permissions:
   contents: read
 
 # A pull request's newer push replaces its run; every run on main runs to the end, so each
-# commit has a result (`cargo xtask release-verify` needs its release commit's).
+# commit has a result (`cargo xtask release-verify` needs its release commit's). An earlier commit
+# of a merge queue batch has none from `gpui` and `headless`, which its last commit runs (`changes`).
 concurrency:
   group: ci-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -64,7 +65,10 @@ jobs:
   # `false` leaves macOS out: a run that could not tell takes the runners.
   #
   # Whether the merge queue tested this very tree: a push to main then builds only what its
-  # caches lack.
+  # caches lack. If not, whether it is `superseded`: a batch lands as several pushes seconds apart,
+  # and the queue tested only the last. When main's tip is a later commit that the queue tested and
+  # that runs `gpui` and `headless` itself, this push leaves both out (10 such pushes took about 653
+  # runner-minutes in the 10 days to 2026-12-26, 272 of them on macOS). A run started again does not.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -77,6 +81,7 @@ jobs:
     outputs:
       code: ${{ steps.docs.outputs.code }}
       build: ${{ steps.docs.outputs.build }}
+      superseded: ${{ steps.tested.outputs.superseded || 'false' }}
       release: ${{ steps.docs.outputs.release }}
       release-profile: ${{ steps.docs.outputs.release-profile }}
       # Whether this run tests a pull request (or a branch dispatched as one).
@@ -384,7 +389,7 @@ jobs:
   # the rest beside it on Windows and macOS.
   gpui:
     needs: changes
-    if: needs.changes.outputs.build == 'true'
+    if: needs.changes.outputs.build == 'true' && needs.changes.outputs.superseded != 'true'
     permissions:
       contents: read
       # The drop-caches action.
@@ -542,7 +547,7 @@ jobs:
   # three cores to 776 s. On a runner of its own, with runners free and their queue seconds long.
   headless:
     needs: changes
-    if: needs.changes.outputs.build == 'true'
+    if: needs.changes.outputs.build == 'true' && needs.changes.outputs.superseded != 'true'
     permissions:
       contents: read
       # The drop-caches action.
