@@ -126,13 +126,52 @@ pub(super) fn length(query: &GameDbQueryFields, args: &mut Vec<SqlValue>) -> Vec
         .collect()
 }
 
+const IMPORT_IS_FINISHED: &str = "g.import_id <= ?1";
+const EVERY_IMPORT_IS_FINISHED: &str = "?1 >= 0";
+
+fn finds_games_by_one_index(query: &GameDbQueryFields) -> bool {
+    let through_an_index = [
+        query.player.is_some(),
+        query.opponent.is_some(),
+        query.event.is_some(),
+        query.eco.is_some(),
+        query.min_elo.is_some(),
+    ];
+    let reads_each_game = query.result.is_some()
+        || query.year_from.is_some()
+        || query.year_to.is_some()
+        || query.min_moves.is_some()
+        || query.max_moves.is_some();
+    !reads_each_game && through_an_index.into_iter().filter(|given| *given).count() == 1
+}
+
+fn holds_unfinished_games(db: &Connection) -> Result<bool> {
+    db.query_row(
+        "SELECT EXISTS (SELECT 1 FROM games WHERE import_id > ?1)",
+        [visible(db)?],
+        |row| row.get(0),
+    )
+    .sql()
+}
+
+pub(super) fn without_reading_imports(
+    db: &Connection,
+    query: &GameDbQueryFields,
+    clauses: String,
+) -> Result<String> {
+    if !finds_games_by_one_index(query) || holds_unfinished_games(db)? {
+        return Ok(clauses);
+    }
+    Ok(clauses.replace(IMPORT_IS_FINISHED, EVERY_IMPORT_IS_FINISHED))
+}
+
 pub(super) fn filters(
     query: &GameDbQueryFields,
     visible: i64,
     worded: bool,
 ) -> (String, Vec<SqlValue>) {
     let mut args = vec![SqlValue::Integer(visible)];
-    let mut clauses = vec!["g.import_id <= ?1".to_string()];
+    let mut clauses = vec![IMPORT_IS_FINISHED.to_string()];
     clauses.extend(named(query, worded, &mut args, "g."));
     if let Some(year) = query.year_from {
         args.push(SqlValue::Integer(i64::from(year)));
@@ -370,6 +409,10 @@ impl Window {
         u128::from(self.end()) * u128::from(games) <= u128::from(matches) * u128::from(matches)
     }
 
+    fn likely_filled_by(self, matches: u64, games: u64) -> u64 {
+        self.end().saturating_mul(4).saturating_mul(games) / matches
+    }
+
     fn is_in_last_quarter(self, matches: u64) -> bool {
         self.offset > matches / 4 * 3
     }
@@ -381,6 +424,7 @@ impl Window {
 
 pub(super) struct PageSql {
     pub(super) sql: String,
+    pub(super) among_the_first_games: Option<String>,
     pub(super) rows: usize,
     pub(super) from_the_end: bool,
 }
@@ -445,16 +489,28 @@ pub(super) fn page_sql(
             clauses.push_str(&bound);
         }
     }
+    let first_games = window.likely_filled_by(matches, games);
+    let tries_the_first_games = query.player.is_some()
+        && !matches!(order.key, OrderKey::Interest)
+        && first_games <= matches / 4;
     let (source, order) = (order.source(in_order), order.sql(sorts_matches));
     for bound in [window.limit, window.offset] {
         args.push(SqlValue::Integer(i64::try_from(bound).unwrap_or(i64::MAX)));
     }
     let (limit, offset) = (args.len() - 1, args.len());
-    Ok(Some(PageSql {
-        sql: format!(
+    let page_of = |source: &str| {
+        format!(
             "SELECT g.id FROM {source} WHERE {clauses}
              ORDER BY {order} LIMIT ?{limit} OFFSET ?{offset}"
-        ),
+        )
+    };
+    Ok(Some(PageSql {
+        sql: page_of(source),
+        among_the_first_games: tries_the_first_games.then(|| {
+            page_of(&format!(
+                "(SELECT * FROM games g ORDER BY {order} LIMIT {first_games}) g"
+            ))
+        }),
         rows: usize::try_from(rows).unwrap_or(usize::MAX),
         from_the_end,
     }))
@@ -464,6 +520,7 @@ pub(crate) fn games(db: &Connection, query: &GameDbQueryFields) -> Result<GameDb
     let unchanging = db.unchecked_transaction().sql()?;
     let db = &*unchanging;
     let (clauses, mut args) = filters(query, visible(db)?, worded(db)?);
+    let clauses = without_reading_imports(db, query, clauses)?;
     let total: i64 = db
         .query_row(
             &count_sql(db, query, &clauses)?,
@@ -479,13 +536,21 @@ pub(crate) fn games(db: &Connection, query: &GameDbQueryFields) -> Result<GameDb
             offset: query.offset,
         });
     };
-    let mut ids = db
-        .prepare(&page.sql)
-        .sql()?
-        .query_map(params_from_iter(args.iter()), |row| row.get(0))
-        .sql()?
-        .collect::<rusqlite::Result<Vec<i64>>>()
-        .sql()?;
+    let found = |sql: &str| {
+        db.prepare(sql)
+            .sql()?
+            .query_map(params_from_iter(args.iter()), |row| row.get(0))
+            .sql()?
+            .collect::<rusqlite::Result<Vec<i64>>>()
+            .sql()
+    };
+    let mut ids = match &page.among_the_first_games {
+        Some(sql) => found(sql)?,
+        None => Vec::new(),
+    };
+    if ids.len() < page.rows {
+        ids = found(&page.sql)?;
+    }
     ids.truncate(page.rows);
     if page.from_the_end {
         ids.reverse();
@@ -531,7 +596,7 @@ pub(super) fn count_sql(
         && query.min_moves.is_none()
         && query.max_moves.is_none();
     let through_replay_index = match query.min_elo {
-        Some(elo) if replay_index_covers => {
+        Some(elo) if replay_index_covers && clauses.contains(IMPORT_IS_FINISHED) => {
             rating_is_broad(db, elo)? && super::schema::replay_indexed(db)?
         }
         _ => false,

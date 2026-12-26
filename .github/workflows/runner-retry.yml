@@ -18,7 +18,7 @@ name: Runner retry
 # group and cancels the others, which would drop a retry.
 on:
   workflow_run:
-    workflows: [CI, Publish to the App Store, Stress, Fuzz, Bad networks, CI times, Sources]
+    workflows: [CI, Publish to the App Store, Stress, Fuzz, Bad networks, CI times, Sources, Cloud build]
     types: [completed]
 
 permissions:

@@ -18,8 +18,13 @@ answer to show when it is refused. Lichess takes players' logins in the query of
 ## Decision
 - `Policy` runs one ordinary request at a time (`ORDINARY_AT_ONCE`) and one action the player waits
   on beside it (`ACTIONS_BESIDE`), as [0157](0157-lichess-asked-one-thing-at-a-time.md) decides;
-  `pump` hands freed slots to the highest-priority waiter, interactive before the rest, first come
-  first served among equals. At most `MAX_WAITING` requests queue; more are refused.
+  `pump` hands freed slots to the highest-priority waiter (`Lane::priority`), first come first
+  served among equals. At most `MAX_WAITING` requests queue; more are refused.
+- Sending, accepting, declining or withdrawing a challenge (`OnlineSession`), and posting a
+  correspondence seek, uses `Lane::Asked`: an ordinary request that goes before the reads still
+  waiting, since the player asked for it and the page's reads came with the same click. It never
+  goes beside a read, and shares the reads' 429 cooldown, so a rate limit on a challenge does not
+  hold up moves. A challenge sent and then withdrawn keeps its order, both being in the one lane.
 - A 429 starts a cooldown of `Retry-After` clamped between `MIN_COOLDOWN` (1 s) and
   `MAX_COOLDOWN` (5 min), `DEFAULT_COOLDOWN` (60 s) when absent (`cooldown_for`). A 429 to a
   `Lane::Interactive` request sets `interactive_cooldown_until`, which every request waits out;
@@ -62,9 +67,10 @@ answer to show when it is refused. Lichess takes players' logins in the query of
 
 ## Consequences
 A new request names its `Lane`; a game action must use `Lane::Interactive` or a rate limit on
-it would hold up syncs, and a sync must not use it or its 429 would hold up moves. Retrying a
-mutation would need a way to tell whether it happened. A new owned admission resource must give
-itself back on drop. Cooldown tests pause and advance the Tokio clock.
+it would hold up syncs, and a sync must not use it or its 429 would hold up moves; nor must a
+challenge, for the same reason. A read waiting behind a challenge is asked one answer later.
+Retrying a mutation would need a way to tell whether it happened. A new owned admission resource
+must give itself back on drop. Cooldown tests pause and advance the Tokio clock.
 The test that holds a lookup origin's cooldown to the Tokio clock also sets the lookups' wall
 clock back an hour mid-cooldown and checks the cooldown neither lengthens nor ends, and that the
 opening page's popularity is not asked during it either. Its 429 is answered in the test's
@@ -76,7 +82,8 @@ games) is never sent again on its own: a write Lichess may already have taken is
 to repeat.
 
 ## Where
-- `crates/kchess-core-lichess/src/lichess/policy.rs`: `Policy`, `Lane`, `Policy::admit`, `Policy::answered`, `Policy::cooldown_left`, `Policy::for_lookups`, `cooldown_for`, `monotonic_clock`, `pump`, `Slot`, `BulkWait`, `BulkHold`
+- `crates/kchess-core-lichess/src/lichess/policy.rs`: `Policy`, `Lane`, `Lane::priority`, `Policy::admit`, `Policy::answered`, `Policy::cooldown_left`, `Policy::for_lookups`, `cooldown_for`, `monotonic_clock`, `pump`, `Slot`, `BulkWait`, `BulkHold`
+- `crates/kchess-core-lichess/src/lichess/online/session/start.rs`: `post_form`, `challenge_post`
 - `crates/kchess-core-lichess/src/lichess/services.rs`: `Services::new`
 - `crates/kchess-core-lichess/src/lichess/client.rs`: `http_client_builder`, `Request::body_text`, `Request::heartbeats`, `Request::follow`, `Request::chunks`, `BODY_CEILING`, `MAX_BODY`
 - `crates/kchess-core-lichess/src/lichess/bulk_pairing.rs`: `Lichess::start_game_clocks`

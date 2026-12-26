@@ -22,8 +22,8 @@ use crate::{
     SUBPIXEL_VARIANTS_Y, ScaledPixels, Scene, Shadow, SharedString, Size, SpriteAnimation,
     SpriteAnimationId, StrikethroughStyle, Style, SubpixelSprite, Subscription, SystemWindowTab,
     SystemWindowTabController, TabStopMap, Task, TextInputConfiguration, TextInputStateChange,
-    TextRenderingMode, TextStyle, TextStyleRefinement, ThermalState, TransformationMatrix,
-    Underline, UnderlineStyle, WindowAppearance, WindowBackgroundAppearance, WindowBounds,
+    TextRenderingMode, TextStyle, TextStyleRefinement, ThermalState, TimedTransformation,
+    TransformationMatrix, Underline, UnderlineStyle, WindowAppearance, WindowBackgroundAppearance, WindowBounds,
     WindowControls, WindowDecorations, WindowInsets, WindowOptions, WindowParams, WindowTextSystem,
     WindowVisibility, point, prelude::*, px, rems, size, transparent_black,
 };
@@ -3410,6 +3410,13 @@ impl Window {
         self.rendered_frame.scene.advance_animations(elapsed);
     }
 
+    /// KChess patch: moves what the scene animates as the next present would, so a test can look
+    /// at it. Tests have no platform frame loop that presents.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn simulate_present(&mut self, cx: &App) {
+        self.advance_scene_animations(cx);
+    }
+
     /// Runs all callbacks scheduled via [`Self::on_next_frame`], returning how many ran.
     ///
     /// Tests have no platform frame loop, so this simulates the delivery of the
@@ -5580,6 +5587,23 @@ impl Window {
     /// where the circular arcs meet. This will not display well when combined with dashed borders.
     /// Use `Corners::clamp_radii_for_quad_size` if the radii should fit within the bounds.
     pub fn paint_quad(&mut self, quad: PaintQuad) {
+        self.paint_quad_with_fade(quad, None);
+    }
+
+    /// KChess patch: like [`Self::paint_quad`], with the background fading by the alpha of
+    /// `transformation`, phase-locked to the app's shared animation clock. The window fades it as
+    /// it presents, without rendering the view again. With reduced motion it stands still.
+    pub fn paint_fading_quad(
+        &mut self,
+        quad: PaintQuad,
+        transformation: TimedTransformation,
+        cx: &App,
+    ) {
+        let fade = (transformation.is_animated() && !cx.reduce_motion()).then_some(transformation);
+        self.paint_quad_with_fade(quad, fade);
+    }
+
+    fn paint_quad_with_fade(&mut self, quad: PaintQuad, fade: Option<TimedTransformation>) {
         self.invalidator.debug_assert_paint();
 
         let opacity = self.element_opacity();
@@ -5595,10 +5619,15 @@ impl Window {
             border_widths: snapped_border_widths,
             border_style: quad.border_style,
         };
-        self.insert_quad(quad);
+        self.insert_quad(quad, fade);
     }
 
-    fn insert_quad(&mut self, quad: Quad) {
+    fn insert_quad(&mut self, quad: Quad, fade: Option<TimedTransformation>) {
+        let scene = &mut self.next_frame.scene;
+        let mut insert = |quad: Quad| match fade {
+            Some(transformation) => scene.insert_fading_quad(quad, transformation),
+            None => scene.insert_primitive(quad),
+        };
         let has_background = !quad.background.is_transparent();
         let has_border =
             quad.border_widths != Edges::default() && !quad.border_color.is_transparent();
@@ -5609,7 +5638,7 @@ impl Window {
         let is_rectangle =
             quad.border_widths == Edges::default() && quad.corner_radii == Corners::default();
         if has_background && is_rectangle {
-            self.next_frame.scene.insert_primitive(quad);
+            insert(quad);
             return;
         }
 
@@ -5640,12 +5669,12 @@ impl Window {
         };
 
         if inner_bounds.is_empty() {
-            self.next_frame.scene.insert_primitive(strip_quad);
+            insert(strip_quad);
             return;
         }
 
         if has_background {
-            self.next_frame.scene.insert_primitive(Quad {
+            insert(Quad {
                 content_mask: ContentMask {
                     bounds: quad.content_mask.bounds.intersect(&inner_bounds),
                 },
@@ -5679,7 +5708,7 @@ impl Window {
         ];
 
         for strip in strips {
-            self.next_frame.scene.insert_primitive(Quad {
+            insert(Quad {
                 content_mask: ContentMask {
                     bounds: quad.content_mask.bounds.intersect(&strip),
                 },

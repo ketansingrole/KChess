@@ -64,6 +64,7 @@ mod opens;
 mod questions;
 mod reconnect;
 mod study;
+mod undo;
 
 pub(crate) struct Board(kchess_ui_board::testing::PageWindow<AnalysisPage>);
 

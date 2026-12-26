@@ -13,5 +13,9 @@ runs:
         tools: cargo-nextest
     - shell: bash
       run: cargo clippy --workspace --all-targets --locked -- -D warnings
+    # The tests that start the service, the command line or the scripted engine use the ones this
+    # build made, rather than build them again without the test hooks (ADR 0065).
     - shell: bash
+      env:
+        KCHESS_TESTS_USE_BUILT: '1'
       run: cargo nextest run --workspace --exclude kchess-gpui --locked

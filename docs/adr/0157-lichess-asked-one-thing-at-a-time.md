@@ -29,7 +29,8 @@ until TCP gave up, and on macOS for minutes. The benchmark over HTTP/2
   (`ORDINARY_AT_ONCE`). One action the player is waiting on may go beside it (`ACTIONS_BESIDE`):
   a game action (a move, resign, draw, takeback), so a slow read never costs a player their clock,
   or the login revoked on sign-out, which otherwise gave up behind a slow read and left the token
-  valid. This is the one exception taken to the rule, on purpose.
+  valid. This is the one exception taken to the rule, on purpose. A challenge is not one: it goes
+  before the reads waiting, never beside the one running (`Lane::Asked`, 0184).
 - Live streams (the event, game and seek streams, TV) and an engine provider's long poll take no
   place: the Board API is built on a stream that stays open while moves are sent, and a stream
   waiting for Lichess's headers, or a long poll waiting for work, must not hold up every other
@@ -37,6 +38,14 @@ until TCP gave up, and on macOS for minutes. The benchmark over HTTP/2
   then streams beside the rest; exports still run one at a time (the bulk lane).
 - One lookup at a time on each of the explorer and the tablebase (`LOOKUPS_AT_ONCE`). The
   explorer panel already drops a lookup its position has moved on from.
+- The explorer panel, when it follows the board, asks at once for a position shown after
+  `FOLLOW_DELAY` (350 ms) without another change of position. A position shown sooner than that
+  after the last one, and a changed filter, wait until nothing has changed for `FOLLOW_DELAY`.
+  The quiet time counts from the last change of position, so neither a lookup nor a filter
+  extends it, and a lookup made at once replaces a waiting one. The Player database always waits:
+  Lichess indexes a player's games while the request's stream is open, and stops, or gives up
+  the player's place in its queue, when the stream is abandoned, which the next move of a burst
+  would do to a lookup made at once.
 - No request is sent beside itself. A read whose connection broke before any answer is sent again
   after it failed, at most twice (`RESENDS`), within its deadline.
 - Every client pings an HTTP/2 connection that has been silent for 10 s while a request is open,
@@ -46,6 +55,11 @@ until TCP gave up, and on macOS for minutes. The benchmark over HTTP/2
 - The 429 handling stays: a minute when Lichess names no wait, its `Retry-After` otherwise.
 
 ## Consequences
+Waiting on every move held back even an answer already saved. Asking at once costs one more
+lookup in a quick burst of moves (its first position as well as its last), and one more again when
+a held key starts repeating later than `FOLLOW_DELAY`. The move table now goes ahead of the
+opening's popularity, so a chart that is not saved arrives about one lookup later.
+
 On a slow link, a large read (an opening tree, a long game list) now holds up the next one until
 its body is in. A dead HTTP/2 connection is found after at most 20 s, and usually after 10 s.
 
@@ -60,6 +74,8 @@ a time, but would send Lichess every slow read twice; that was not taken.
 ## Where
 - `crates/kchess-core-lichess/src/lichess/policy.rs`: `ORDINARY_AT_ONCE`, `ACTIONS_BESIDE`,
   `LOOKUPS_AT_ONCE`, `Hold`, `answered`
+- `crates/kchess-ui-explorer/src/lib.rs`: `FOLLOW_DELAY`, `PositionExplorer::show`,
+  `PositionExplorer::follow_lookup`
 - `crates/kchess-host/src/http.rs`: `SILENT_CONNECTION_PINGED_AFTER`,
   `UNANSWERED_PING_DROPS_CONNECTION_AFTER`
 - `crates/kchess-core-lichess/tests/lichess/lichess_bad_networks.rs`: the HTTP/2 scenarios
