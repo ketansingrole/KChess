@@ -1,0 +1,78 @@
+name: Cloud build
+# Main's build of the workspace, kept as an artifact for cloud agent containers, which each start
+# with no build and compiled every dependency again: `tooling/cloud-build.sh` unpacks it. Every
+# night, and when what the dependencies are built from changes; between the two, a container builds
+# again only the workspace's own crates that changed.
+on:
+  schedule:
+    - cron: '23 1 * * *'
+  push:
+    branches: [main]
+    paths:
+      - Cargo.lock
+      - rust-toolchain.toml
+      - .cargo/config.toml
+      - vendor/**
+      - tooling/cloud-build.sh
+      - .github/workflows/cloud-build.yml
+  pull_request:
+    paths:
+      - tooling/cloud-build.sh
+      - .github/workflows/cloud-build.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloud-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # The containers' system, whose libraries the build scripts look up.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-gpui-libs
+      # Cargo reuses a build only for the same paths: the containers' checkout, Cargo and toolchain.
+      - run: |
+          sudo mkdir -p /home/user
+          sudo cp -a "$GITHUB_WORKSPACE" /home/user/KChess
+          sudo chown -R root:root /home/user/KChess
+          sudo mv "$HOME/.cargo" /root/.cargo
+          sudo mv "$HOME/.rustup" /root/.rustup
+          sudo env -i HOME=/root PATH=/root/.cargo/bin:/usr/local/bin:/usr/bin:/bin \
+            /home/user/KChess/tooling/cloud-build.sh pack "$RUNNER_TEMP/cloud-build.tar.gz"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: cloud-build
+          path: ${{ runner.temp }}/cloud-build.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  # A scheduled run's failure opens an issue naming what failed, and its next pass closes it
+  # (.github/actions/scheduled-report).
+  report:
+    needs: [build]
+    if: always() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+      # The run's jobs and the logs of those that failed.
+      actions: read
+      # A job's annotations: GitHub found no runner for it.
+      checks: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/scheduled-report
+        with:
+          name: Cloud build
