@@ -231,6 +231,19 @@ impl Order {
         }
     }
 
+    fn fills_before_rated_games_are_sorted(
+        self,
+        db: &Connection,
+        query: &GameDbQueryFields,
+        matches: u64,
+    ) -> Result<bool> {
+        let reads_top_down = self.descending && !matches!(self.key, OrderKey::Interest);
+        if query.min_elo.is_none() || !reads_top_down || names_players_or_event(query) {
+            return Ok(false);
+        }
+        Ok(page_fills_early(query, matches, highest_game(db)?))
+    }
+
     fn sql(self) -> String {
         let (column, id) = match self.key {
             OrderKey::Date => ("g.date_key", "g.id"),
@@ -289,9 +302,37 @@ fn fills_before_matches_are_sorted(
             row.get(0)
         })
         .sql()?;
+    Ok(page_fills_early(query, matches, scored))
+}
+
+fn names_players_or_event(query: &GameDbQueryFields) -> bool {
+    query.player.is_some() || query.opponent.is_some() || query.event.is_some()
+}
+
+fn highest_game(db: &Connection) -> Result<i64> {
+    db.query_row("SELECT COALESCE(MAX(id), 0) FROM games", [], |row| {
+        row.get(0)
+    })
+    .sql()
+}
+
+fn page_fills_early(query: &GameDbQueryFields, matches: u64, games: i64) -> bool {
     let page_end = u128::from(query.offset) + u128::from(query.limit);
     let matches = u128::from(matches);
-    Ok(page_end * u128::from(scored.unsigned_abs()) <= matches * matches)
+    page_end * u128::from(games.unsigned_abs()) <= matches * matches
+}
+
+fn date_bounds(query: &GameDbQueryFields, args: &mut Vec<SqlValue>) -> Vec<String> {
+    [
+        (query.year_from.map(i64::from), ">="),
+        (query.year_to.map(|year| i64::from(year) + 1), "<"),
+    ]
+    .into_iter()
+    .filter_map(|(year, test)| {
+        args.push(SqlValue::Integer(year? * 10_000));
+        Some(format!("g.date_key {test} ?{}", args.len()))
+    })
+    .collect()
 }
 
 pub(super) fn page_sql(
@@ -304,6 +345,18 @@ pub(super) fn page_sql(
     let order = Order::of(query.sort).answerable(db)?;
     let best_first = matches!(order.key, OrderKey::Interest)
         && fills_before_matches_are_sorted(db, query, matches)?;
+    let through_sort_index = order.fills_before_rated_games_are_sorted(db, query, matches)?;
+    let mut clauses = clauses.to_string();
+    if through_sort_index {
+        clauses = clauses.replace("g.low_elo", "+g.low_elo");
+    }
+    let has_narrower_index = names_players_or_event(query) || query.min_elo.is_some();
+    if matches!(order.key, OrderKey::Date) && (through_sort_index || !has_narrower_index) {
+        for bound in date_bounds(query, args) {
+            clauses.push_str(" AND ");
+            clauses.push_str(&bound);
+        }
+    }
     let (source, order) = (order.source(best_first), order.sql());
     args.push(SqlValue::Integer(i64::from(query.limit)));
     args.push(SqlValue::Integer(i64::from(query.offset)));
@@ -368,9 +421,7 @@ pub(super) fn count_sql(
     query: &GameDbQueryFields,
     clauses: &str,
 ) -> Result<String> {
-    let replay_index_covers = query.player.is_none()
-        && query.opponent.is_none()
-        && query.event.is_none()
+    let replay_index_covers = !names_players_or_event(query)
         && query.eco.is_none()
         && query.min_moves.is_none()
         && query.max_moves.is_none();

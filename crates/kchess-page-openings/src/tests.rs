@@ -267,6 +267,37 @@ fn a_line_whose_lookups_fail_is_shown_without_them(cx: &mut gpui_kit::TestAppCon
     assert_eq!(openings.read(|page| page.popularity_months), 0);
 }
 
+#[gpui_kit::test]
+fn leaving_a_line_cancels_its_popularity_in_the_core(cx: &mut gpui_kit::TestAppContext) {
+    use gpui_kit::AppContext as _;
+    let unreachable = Some("http://127.0.0.1:9".to_string());
+    let mut app = Started::with_lichess(cx, unreachable);
+    let page = app.with_window(|window, cx| cx.new(|cx| OpeningsPage::new(window, cx)));
+    let popularity = app.with_window(|_, cx| {
+        cx.global::<super::AppCore>()
+            .bridge
+            .hold(<calls::OpeningPopularity as kchess_contracts::calls::CoreCall>::METHOD)
+    });
+    let mut show = |moves: &[&str]| {
+        let moves = Some(moves.iter().map(ToString::to_string).collect());
+        app.with_window(|window, cx| {
+            page.update(cx, |page, cx| page.show_line(moves, window, cx));
+        });
+        app.wait_for(
+            "only the shown line's popularity to be asked for",
+            |_, _| popularity.held() == 1,
+        );
+    };
+    show(&["e2e4"]);
+    show(&["e2e4", "e7e5"]);
+    app.with_window(|window, cx| {
+        page.update(cx, |page, cx| page.show_line(None, window, cx));
+    });
+    app.wait_for("the closed line's popularity to be cancelled", |_, _| {
+        popularity.held() == 0
+    });
+}
+
 impl Openings {
     fn remake(&mut self) {
         self.reopen(None, OpeningsPage::new);
