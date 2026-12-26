@@ -30,5 +30,8 @@ width.
 
 ## Where
 - `crates/kchess-page-studies/src/lib.rs`: `StudiesPage`
-- `crates/kchess-page-studies/src/grid.rs`: `RowHeights`, `rows_in_view`, `view_span`,
-  `resolved_heights`, `estimated_row`, `StudiesPage::render_cards`
+- `crates/kchess-page-studies/src/grid.rs`: `RowHeights`, `resolved_heights`, `estimated_row`,
+  `StudiesPage::render_cards`
+- `crates/kchess-ui/src/widgets/in_view.rs`: `rows_in_view`, `view_span`, shared with
+  `LongRows` (`long_rows.rs`), which does the same for a long list of rows on a scrolling page and
+  keeps the row with keyboard focus, and the ones beside it, made
