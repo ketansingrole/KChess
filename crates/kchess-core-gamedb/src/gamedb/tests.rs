@@ -1629,6 +1629,292 @@ fn a_rating_most_games_have_is_counted_from_the_replay_index_alone() {
     counts(false);
 }
 
+fn every_kind_of_search() -> Vec<GameDbQueryFields> {
+    let all = GameDbQueryFields {
+        limit: 200,
+        ..GameDbQueryFields::default()
+    };
+    let player = |side| GameDbQueryFields {
+        player: Some("kam".into()),
+        side: Some(side),
+        ..all.clone()
+    };
+    let either = player(GameDbSide::Either);
+    vec![
+        player(GameDbSide::White),
+        player(GameDbSide::Black),
+        either.clone(),
+        GameDbQueryFields {
+            opponent: Some("short".into()),
+            ..all.clone()
+        },
+        GameDbQueryFields {
+            event: Some("open".into()),
+            ..all.clone()
+        },
+        GameDbQueryFields {
+            eco: Some("C2".into()),
+            ..all.clone()
+        },
+        GameDbQueryFields {
+            min_elo: Some(2300),
+            ..all.clone()
+        },
+        GameDbQueryFields {
+            min_elo: Some(2700),
+            ..all.clone()
+        },
+        GameDbQueryFields {
+            player: Some("!".into()),
+            ..all.clone()
+        },
+        all.clone(),
+        GameDbQueryFields {
+            result: Some(GameDbResult::Draw),
+            ..all.clone()
+        },
+        GameDbQueryFields {
+            year_from: Some(2021),
+            year_to: Some(2022),
+            ..all.clone()
+        },
+        GameDbQueryFields {
+            min_moves: Some(1),
+            max_moves: Some(9),
+            ..all
+        },
+        GameDbQueryFields {
+            opponent: Some("short".into()),
+            ..either.clone()
+        },
+        GameDbQueryFields {
+            result: Some(GameDbResult::White),
+            ..either.clone()
+        },
+        GameDbQueryFields {
+            year_from: Some(2022),
+            ..either
+        },
+    ]
+}
+
+const FOUND_BY_ONE_INDEX: usize = 9;
+
+fn write_games_of_every_kind(profile: &Path) -> std::path::PathBuf {
+    let pgn: String = (0..60)
+        .map(|n| {
+            let (white, black) = [("Kamsky, G", "Short, N"), ("Short, N", "Kamsky, G")][n % 2];
+            let elo = if n < 3 { 2750 } else { 2350 };
+            let result = ["1-0", "0-1", "1/2-1/2"][n % 3];
+            format!(
+                "[Event \"Open\"]\n[White \"{white}\"]\n[Black \"{black}\"]\n[Round \"{n}\"]\n\
+                 [Date \"{}.01.01\"]\n[Result \"{result}\"]\n[ECO \"C20\"]\n\
+                 [WhiteElo \"{elo}\"]\n[BlackElo \"{elo}\"]\n\n1. e4 e5 {result}\n\n",
+                2020 + n % 4,
+            )
+        })
+        .collect();
+    let id = write_database(profile, "Kinds", &pgn).unwrap();
+    profile.join("databases").join(format!("{id}.kdb"))
+}
+
+fn begin_an_import(db: &rusqlite::Connection) {
+    db.execute("INSERT INTO imports (id, started_at) VALUES (2, 1)", [])
+        .unwrap();
+}
+
+fn import_again(db: &rusqlite::Connection, games: std::ops::RangeInclusive<i64>) {
+    let columns = "white, black, event, date, date_key, year, rating, low_elo, result, eco,
+                   plies, moves";
+    db.execute(
+        &format!(
+            "INSERT INTO games (import_id, {columns})
+             SELECT 2, {columns} FROM games WHERE id BETWEEN ?1 AND ?2"
+        ),
+        [games.start(), games.end()],
+    )
+    .unwrap();
+    db.execute_batch(
+        "INSERT OR IGNORE INTO interest (game, score) SELECT id, 5 FROM games WHERE import_id = 2",
+    )
+    .unwrap();
+}
+
+#[test]
+fn an_unfinished_import_shows_in_no_search_until_it_finishes() {
+    let profile = tempfile::tempdir().unwrap();
+    let path = write_games_of_every_kind(profile.path());
+    let db = schema::open_read(&path).unwrap();
+    let write = rusqlite::Connection::open(&path).unwrap();
+    let sorts = [
+        GameDbSort::Newest,
+        GameDbSort::Oldest,
+        GameDbSort::Rating,
+        GameDbSort::Interest,
+    ];
+    let found = || -> Vec<Vec<u64>> {
+        every_kind_of_search()
+            .iter()
+            .map(|query| {
+                let exported: Vec<u64> = search::ids(&db, query)
+                    .unwrap()
+                    .into_iter()
+                    .map(|id| id as u64)
+                    .collect();
+                for sort in sorts {
+                    let query = GameDbQueryFields {
+                        sort: Some(sort),
+                        ..query.clone()
+                    };
+                    let page = search::games(&db, &query).unwrap();
+                    let mut listed: Vec<u64> = page.games.iter().map(|game| game.id).collect();
+                    listed.sort_unstable();
+                    assert_eq!(listed, exported, "{query:?}");
+                    assert_eq!(page.total, exported.len() as u64, "{query:?}");
+                }
+                exported
+            })
+            .collect()
+    };
+    let before = found();
+    begin_an_import(&write);
+    assert_eq!(found(), before);
+    import_again(&write, 1..=60);
+    assert_eq!(found(), before);
+    write
+        .execute("UPDATE imports SET finished_at = 2 WHERE id = 2", [])
+        .unwrap();
+    for (after, before) in found().iter().zip(&before) {
+        assert_eq!(after.len(), 2 * before.len());
+    }
+}
+
+#[test]
+fn an_import_that_begins_during_a_search_does_not_show_in_it() {
+    let profile = tempfile::tempdir().unwrap();
+    let path = write_games_of_every_kind(profile.path());
+    let undo = rusqlite::Connection::open(&path).unwrap();
+    undo.execute_batch("PRAGMA synchronous = OFF").unwrap();
+    for query in &every_kind_of_search()[..FOUND_BY_ONE_INDEX] {
+        let mut db = schema::open_read(&path).unwrap();
+        let expected = search::ids(&db, query).unwrap();
+        let mut begun = 0;
+        for begins_at in 0..40 {
+            let write = rusqlite::Connection::open(&path).unwrap();
+            write.execute_batch("PRAGMA synchronous = OFF").unwrap();
+            let mut looks = 0;
+            db.progress_handler(
+                20,
+                Some(move || {
+                    if looks == begins_at {
+                        begin_an_import(&write);
+                        import_again(&write, 1..=60);
+                    }
+                    looks += 1;
+                    false
+                }),
+            )
+            .unwrap();
+            let page = search::games(&db, query).unwrap();
+            db.progress_handler(0, None::<fn() -> bool>).unwrap();
+            let mut listed: Vec<i64> = page.games.iter().map(|game| game.id as i64).collect();
+            listed.sort_unstable();
+            assert_eq!(listed, expected, "{begins_at}: {query:?}");
+            assert_eq!(
+                page.total as usize,
+                expected.len(),
+                "{begins_at}: {query:?}"
+            );
+            begun += undo
+                .execute("DELETE FROM imports WHERE id = 2", [])
+                .unwrap();
+            undo.execute("DELETE FROM games WHERE import_id = 2", [])
+                .unwrap();
+        }
+        assert!(begun > 0, "{query:?}");
+    }
+}
+
+fn opens_games(db: &rusqlite::Connection, sql: &str, args: &[rusqlite::types::Value]) -> bool {
+    let games: i64 = db
+        .query_row(
+            "SELECT rootpage FROM sqlite_master WHERE type = 'table' AND name = 'games'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let steps: Vec<(String, i64, i64)> = db
+        .prepare(&format!("EXPLAIN {sql}"))
+        .unwrap()
+        .query_map(rusqlite::params_from_iter(args), |row| {
+            Ok((row.get(1)?, row.get(2)?, row.get(3)?))
+        })
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    let cursors: Vec<i64> = steps
+        .iter()
+        .filter(|(step, _, root)| step == "OpenRead" && *root == games)
+        .map(|(_, cursor, _)| *cursor)
+        .collect();
+    steps
+        .iter()
+        .any(|(step, cursor, _)| step == "Column" && cursors.contains(cursor))
+}
+
+#[test]
+fn a_search_by_one_name_opening_or_rating_is_counted_without_opening_its_games() {
+    let profile = tempfile::tempdir().unwrap();
+    let path = write_games_of_every_kind(profile.path());
+    let write = rusqlite::Connection::open(&path).unwrap();
+    write
+        .execute_batch(
+            "WITH RECURSIVE more(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM more WHERE n < 3000)
+             INSERT INTO games (import_id, white, black, event, date_key, year, rating, low_elo,
+                                result, eco, plies, moves)
+             SELECT 1, 100 + n, 5000 + n, 100 + n % 20, 20200101 + n % 900, 2020, 1500,
+                    1500 + n % 300, 0, 'A00', 2, zeroblob(100)
+             FROM more;
+             ANALYZE;",
+        )
+        .unwrap();
+    let db = schema::open_read(&path).unwrap();
+    let opened = |query: &GameDbQueryFields| {
+        let (clauses, args) = search::filters(query, 1, true);
+        let clauses = search::without_reading_imports(&db, query, clauses).unwrap();
+        let count = search::count_sql(&db, query, &clauses).unwrap();
+        let newest = format!(
+            "SELECT g.id FROM games g WHERE {clauses}
+             ORDER BY g.date_key DESC, g.id DESC LIMIT 20"
+        );
+        (
+            opens_games(&db, &count, &args),
+            opens_games(&db, &newest, &args),
+        )
+    };
+    let searches = every_kind_of_search();
+    let (by_one_index, others) = searches.split_at(FOUND_BY_ONE_INDEX);
+    for query in by_one_index {
+        let (counting, listing) = opened(query);
+        assert!(!counting, "{query:?}");
+        let has_dates_in_its_index = query.event.is_some()
+            || matches!(query.side, Some(GameDbSide::White | GameDbSide::Black));
+        assert!(!listing || !has_dates_in_its_index, "{query:?}");
+    }
+    for query in others {
+        let (clauses, _) = search::filters(query, 1, true);
+        let kept = search::without_reading_imports(&db, query, clauses.clone()).unwrap();
+        assert_eq!(kept, clauses, "{query:?}");
+    }
+    begin_an_import(&write);
+    import_again(&write, 1..=1);
+    for query in by_one_index {
+        let (clauses, _) = search::filters(query, 1, true);
+        let kept = search::without_reading_imports(&db, query, clauses.clone()).unwrap();
+        assert_eq!(kept, clauses, "{query:?}");
+    }
+}
+
 fn filtered(text: &str, kept: &'static [&'static str], chunk: usize) -> String {
     use std::io::Read as _;
     let keep: import::Keep = Box::new(move |headers| {
