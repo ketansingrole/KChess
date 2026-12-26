@@ -517,12 +517,43 @@ impl<'c> Request<'c> {
         self,
         what: &str,
         max: usize,
-        mut keep: impl FnMut(T) -> Option<U>,
+        keep: impl FnMut(T) -> Option<U>,
     ) -> Result<Vec<U>>
     where
         T: DeserializeOwned,
     {
         let mut kept = Vec::new();
+        self.records_into(&mut kept, what, max, keep).await?;
+        Ok(kept)
+    }
+
+    pub(crate) async fn records_until_dropped<T>(
+        self,
+        what: &str,
+    ) -> Result<(Vec<T>, Option<CoreError>)>
+    where
+        T: DeserializeOwned,
+    {
+        let mut kept = Vec::new();
+        match self.records_into(&mut kept, what, usize::MAX, Some).await {
+            Ok(()) => Ok((kept, None)),
+            Err(cause) if matches!(cause.kind, Some(ErrorKind::Offline | ErrorKind::TimedOut)) => {
+                Ok((kept, Some(cause)))
+            }
+            Err(cause) => Err(cause),
+        }
+    }
+
+    async fn records_into<T, U>(
+        self,
+        kept: &mut Vec<U>,
+        what: &str,
+        max: usize,
+        mut keep: impl FnMut(T) -> Option<U>,
+    ) -> Result<()>
+    where
+        T: DeserializeOwned,
+    {
         self.lines(
             || {},
             |line| {
@@ -540,8 +571,7 @@ impl<'c> Request<'c> {
                 Ok(())
             },
         )
-        .await?;
-        Ok(kept)
+        .await
     }
 
     pub(crate) async fn chunks<F>(mut self, on_chunk: F) -> Result<()>

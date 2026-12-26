@@ -1,8 +1,19 @@
 use super::*;
 use crate::lichess::decode::{object, present};
+use crate::lichess::stream::Backoff;
 
 const SYNC_PAGE: usize = 1000;
 const SYNC_OVERLAP_MS: i64 = 60_000;
+const DROPS_WITHOUT_NEW_GAMES: u32 = 4;
+const MOST_RESUMES: u32 = 100;
+
+struct GamesPage {
+    games: Vec<LichessGame>,
+    reviews: Vec<StoredReview>,
+    settled: Vec<String>,
+    downgraded: bool,
+    dropped: Option<CoreError>,
+}
 
 impl Lichess {
     pub async fn sync_games(&self, username: Option<&str>) -> CoreResult<()> {
@@ -88,33 +99,66 @@ impl Lichess {
         self.refresh_pending_games(name, &current).await?;
         let since = row.last_synced_at.map(|at| at - SYNC_OVERLAP_MS);
         let mut fetched = 0usize;
+        let mut oldest: Option<i64> = None;
         let mut until: Option<i64> = None;
+        let mut drops = DROPS_WITHOUT_NEW_GAMES;
+        let mut resumes = 0;
         let mut downgraded = false;
         while fetched < MAX_GAMES {
-            let (games, reviews, settled, page_downgraded) =
-                self.fetch_games_page(name, since, until).await?;
-            downgraded |= page_downgraded;
+            let page = self.fetch_games_page(name, since, until).await?;
+            let games = &page.games;
+            downgraded |= page.downgraded;
             if !current() {
                 return Err(sync_cancelled());
             }
             if !games.is_empty() {
                 self.store
-                    .save_games_page(name, &games, &reviews, &current)
+                    .save_games_page(name, games, &page.reviews, &current)
                     .await?;
             }
             if !current() {
                 return Err(sync_cancelled());
             }
-            self.store.mark_checked(&settled, &current).await?;
-            fetched += games.len();
-            if games.len() < SYNC_PAGE {
-                break;
+            self.store.mark_checked(&page.settled, &current).await?;
+            let new_games = games
+                .iter()
+                .filter(|game| oldest.is_none_or(|bound| game.created_at < bound))
+                .count();
+            fetched += new_games;
+            oldest = games.iter().map(|game| game.created_at).chain(oldest).min();
+            if new_games > 0 {
+                drops = 0;
             }
-            let oldest = games.iter().map(|game| game.created_at).min().unwrap_or(0);
-            if until.is_some_and(|bound| oldest >= bound) {
-                break;
+            let Some(cause) = page.dropped else {
+                if games.len() < SYNC_PAGE || new_games == 0 {
+                    break;
+                }
+                until = oldest;
+                continue;
+            };
+            let newest_first =
+                games.is_sorted_by(|newer, older| newer.created_at >= older.created_at);
+            if drops == DROPS_WITHOUT_NEW_GAMES || resumes == MOST_RESUMES || !newest_first {
+                return Err(cause);
             }
-            until = Some(oldest);
+            self.host.log(
+                Level::Info,
+                "lichess",
+                &format!(
+                    "Game sync for {name} goes on after {fetched} games: {}",
+                    cause.message
+                ),
+            );
+            tokio::select! {
+                () = tokio::time::sleep(Backoff::default().after(drops)) => {}
+                () = self.lifetime().cancelled() => return Err(sync_cancelled()),
+            }
+            if !current() {
+                return Err(sync_cancelled());
+            }
+            drops += 1;
+            resumes += 1;
+            until = oldest.map(|at| at + 1);
         }
         if !downgraded || !row.connected {
             self.store
@@ -141,7 +185,7 @@ impl Lichess {
         account: &str,
         since: Option<i64>,
         until: Option<i64>,
-    ) -> CoreResult<(Vec<LichessGame>, Vec<StoredReview>, Vec<String>, bool)> {
+    ) -> CoreResult<GamesPage> {
         let mut query = vec![
             ("max", SYNC_PAGE.to_string()),
             ("ongoing", "true".to_string()),
@@ -163,8 +207,14 @@ impl Lichess {
             query.push((flag, "true".to_string()));
         }
         let path = format!("/api/games/user/{}", path_segment(account));
-        let (records, downgraded) = self
-            .collect_records(account, reqwest::Method::GET, &path, &query, None)
+        let ((records, dropped), downgraded) = self
+            .as_owner_downgraded(account, UsageKind::Games, |auth| {
+                self.client
+                    .get(&path, &auth)
+                    .query(&query)
+                    .lane(Lane::Export)
+                    .records_until_dropped::<Value>("game")
+            })
             .await?;
         let mut games = Vec::with_capacity(records.len());
         let mut reviews = Vec::new();
@@ -181,7 +231,13 @@ impl Lichess {
             }
             reviews.extend(review);
         }
-        Ok((games, reviews, settled, downgraded))
+        Ok(GamesPage {
+            games,
+            reviews,
+            settled,
+            downgraded,
+            dropped,
+        })
     }
 
     async fn refresh_pending_games(
@@ -204,14 +260,16 @@ impl Lichess {
         for chunk in ids.chunks(300) {
             let requested: std::collections::HashSet<&str> =
                 chunk.iter().map(String::as_str).collect();
+            let ids = chunk.join(",");
             let (records, _) = self
-                .collect_records(
-                    account,
-                    reqwest::Method::POST,
-                    "/api/games/export/_ids",
-                    &query,
-                    Some(chunk.join(",")),
-                )
+                .as_owner_downgraded(account, UsageKind::Games, |auth| {
+                    self.client
+                        .post("/api/games/export/_ids", &auth)
+                        .query(&query)
+                        .lane(Lane::Export)
+                        .text(ids.clone())
+                        .records("game", usize::MAX, Some::<Value>)
+                })
                 .await?;
             let mut games = Vec::new();
             let mut reviews = Vec::new();
@@ -227,32 +285,6 @@ impl Lichess {
                 .await?;
         }
         Ok(())
-    }
-
-    async fn collect_records(
-        &self,
-        account: &str,
-        method: reqwest::Method,
-        path: &str,
-        query: &[(&str, String)],
-        body: Option<String>,
-    ) -> CoreResult<(Vec<Value>, bool)> {
-        self.as_owner_downgraded(account, UsageKind::Games, |auth| {
-            let method = method.clone();
-            let body = body.clone();
-            async move {
-                let mut request = self
-                    .client
-                    .request(method, path, &auth)
-                    .query(query)
-                    .lane(Lane::Export);
-                if let Some(body) = body {
-                    request = request.text(body);
-                }
-                request.records("game", usize::MAX, Some::<Value>).await
-            }
-        })
-        .await
     }
 }
 
