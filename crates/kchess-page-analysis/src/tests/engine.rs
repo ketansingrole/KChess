@@ -350,3 +350,43 @@ fn nothing_is_awaited_once_the_search_is_over(cx: &mut gpui_kit::TestAppContext)
     assert_eq!(waiting_rows(&mut board), 0);
     assert_eq!(height(&mut board), searching);
 }
+
+#[gpui_kit::test]
+fn the_second_engine_awaits_only_lines_that_can_come(cx: &mut gpui_kit::TestAppContext) {
+    let mut board = open(cx);
+    board.in_window(|_, cx| {
+        crate::settings::change(cx, |settings| {
+            settings.core.second_engine_path = "/engines/Berserk 13".into();
+        })
+    });
+    board.settle();
+    let awaited = |board: &mut Board| {
+        let label = kchess_ui::text::board::LINE_STILL_CALCULATING.text();
+        let labels = board.labels();
+        labels.iter().filter(|shown| **shown == *label).count()
+    };
+    let best = || vec![line(1, -900., &["e1f2"])];
+    assert_eq!(awaited(&mut board), 6, "three from each engine");
+    at_one_reply(&mut board);
+    assert_eq!(awaited(&mut board), 2, "one from each");
+    answer(&mut board, best(), true, None);
+    assert_eq!(awaited(&mut board), 1, "the second engine's");
+
+    let (client, _) = board.read(|page| page.engine_search());
+    let (fen, context) = board.read(|page| page.engine_target());
+    board.core_event(CoreEvent::Analysis(AnalysisUpdate {
+        id: 101,
+        fen,
+        depth: 1.,
+        nps: None,
+        lines: Vec::new(),
+        done: true,
+        context,
+        client_id: client.map(|client| client as i64),
+        reason: Some(AnalysisReason::Completed),
+        engine: "berserk".into(),
+        error: None,
+        beside: true,
+    }));
+    assert_eq!(awaited(&mut board), 0, "nothing searches");
+}
