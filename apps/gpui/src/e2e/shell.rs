@@ -80,12 +80,10 @@ fn help_opens_at_an_article_quick_pick_finds(cx: &mut gpui_kit::TestAppContext) 
     app.type_text("?storm");
     super::palette::wait_for_first(&mut app, "Puzzles: Train, Sets, Storm, Streak and Rush");
     app.press("enter");
-    app.wait_for("the puzzles article", |window, _| {
-        use gpui_kit::test::TestWindowExt as _;
-        window.try_find("help-article").is_some_and(|article| {
-            article.label() == Some("Puzzles: Train, Sets, Storm, Streak and Rush")
-        })
-    });
+    app.wait_for_label(
+        "help-article",
+        "Puzzles: Train, Sets, Storm, Streak and Rush",
+    );
     let first = app.find(("help-topic", 0usize)).bounds().left();
     assert_eq!(app.find(("help-topic", 1usize)).bounds().left(), first);
 }
@@ -237,7 +235,6 @@ fn an_error_stays_and_is_kept_in_the_notification_centre(cx: &mut gpui_kit::Test
 fn a_notifications_more_button_is_reached_by_tab_and_offers_its_actions(
     cx: &mut gpui_kit::TestAppContext,
 ) {
-    use gpui_kit::test::TestWindowExt as _;
     let mut app = Harness::start(cx);
     app.with_window(|_, cx| {
         kchess_ui_app::notifications::record(
@@ -272,16 +269,7 @@ fn a_notifications_more_button_is_reached_by_tab_and_offers_its_actions(
     let more = format!("notification-more-{id}");
     app.click("notifications-button");
     app.find(more.clone());
-    let reached = (0..20).any(|_| {
-        app.press("tab");
-        app.with_window(|window, _| {
-            window
-                .try_find(more.clone())
-                .and_then(|button| button.focused())
-                == Some(true)
-        })
-    });
-    assert!(reached, "Tab never reached the notification's More actions");
+    app.tab_to(more.clone(), 20);
     app.press("enter");
     app.click_label("Mark as read");
     app.wait_for("the error read", |_, cx| {
@@ -319,22 +307,9 @@ fn f6_moves_between_the_sidebar_and_the_page(cx: &mut gpui_kit::TestAppContext) 
 
 #[gpui_kit::test]
 fn tab_reaches_settings_at_the_foot_of_the_sidebar(cx: &mut gpui_kit::TestAppContext) {
-    use gpui_kit::test::TestWindowExt as _;
     let mut app = Harness::start(cx);
     app.find("settings");
-    let reached = (0..80).any(|_| {
-        app.press("tab");
-        app.with_window(|window, _| {
-            window
-                .try_find("settings")
-                .and_then(|settings| settings.focused())
-                == Some(true)
-        })
-    });
-    assert!(
-        reached,
-        "Tab never reached Settings in the sidebar's footer"
-    );
+    app.tab_to("settings", 80);
     app.press("enter");
     app.find(super::SETTINGS_SHOWN);
 }
@@ -342,68 +317,29 @@ fn tab_reaches_settings_at_the_foot_of_the_sidebar(cx: &mut gpui_kit::TestAppCon
 #[gpui_kit::test]
 fn a_sidebar_row_opens_its_page_or_its_help_from_its_menu(cx: &mut gpui_kit::TestAppContext) {
     let mut app = Harness::start(cx);
-    let (group, row) = crate::shell::nav_groups()
-        .iter()
-        .enumerate()
-        .find_map(|(group, (_, pages))| {
-            Some((
-                group,
-                pages
-                    .iter()
-                    .position(|page| *page == crate::pages::Page::Computer)?,
-            ))
-        })
+    let (group, row) = super::sidebar_row(|page| *page == crate::pages::Page::Computer)
         .expect("the computer's row");
     app.right_click(format!("{group}-{row}"));
     app.click_label("Help: Playing the computer");
-    app.wait_for("the computer's article", |window, _| {
-        use gpui_kit::test::TestWindowExt as _;
-        window
-            .try_find("help-article")
-            .is_some_and(|article| article.label() == Some("Playing the computer"))
-    });
+    app.wait_for_label("help-article", "Playing the computer");
 }
 
 #[gpui_kit::test]
 fn shift_f10_opens_the_menu_of_the_sidebar_row_chosen_by_the_arrows(
     cx: &mut gpui_kit::TestAppContext,
 ) {
-    use gpui_kit::test::TestWindowExt as _;
     let mut app = Harness::start(cx);
-    let (group, row) = crate::shell::nav_groups()
-        .iter()
-        .enumerate()
-        .find_map(|(group, (_, pages))| {
-            Some((
-                group,
-                pages
-                    .iter()
-                    .position(|page| *page == crate::pages::Page::Computer)?,
-            ))
-        })
+    let (group, row) = super::sidebar_row(|page| *page == crate::pages::Page::Computer)
         .expect("the computer's row");
     app.find(group);
-    let reached = (0..80).any(|_| {
-        app.press("tab");
-        app.with_window(|window, _| {
-            window.try_find(group).and_then(|menu| menu.focused()) == Some(true)
-        })
-    });
-    assert!(
-        reached,
-        "Tab never reached the computer's group in the sidebar"
-    );
+    app.tab_to(group, 80);
     app.press("home");
     for _ in 0..row {
         app.press("down");
     }
     app.press("shift-f10");
     app.click_label("Help: Playing the computer");
-    app.wait_for("the computer's article", |window, _| {
-        window
-            .try_find("help-article")
-            .is_some_and(|article| article.label() == Some("Playing the computer"))
-    });
+    app.wait_for_label("help-article", "Playing the computer");
 }
 
 #[gpui_kit::test]
@@ -412,12 +348,10 @@ fn help_opens_at_the_shown_pages_article(cx: &mut gpui_kit::TestAppContext) {
     app.open("Puzzles");
     app.wait_for_page(crate::pages::Page::Puzzles);
     app.with_window(|window, cx| window.dispatch_action(Box::new(crate::help::ShowHelp), cx));
-    app.wait_for("the puzzles article", |window, _| {
-        use gpui_kit::test::TestWindowExt as _;
-        window.try_find("help-article").is_some_and(|article| {
-            article.label() == Some("Puzzles: Train, Sets, Storm, Streak and Rush")
-        })
-    });
+    app.wait_for_label(
+        "help-article",
+        "Puzzles: Train, Sets, Storm, Streak and Rush",
+    );
 }
 
 #[gpui_kit::test]

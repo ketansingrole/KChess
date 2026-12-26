@@ -31,6 +31,7 @@ use gpui_kit::*;
 use kchess_contracts::calls;
 use kchess_contracts::check::Username;
 use kchess_contracts::types::{HistoryKind, LichessGame, PlayedGame, Reply};
+use kchess_domain::pgn::played_game_pgn;
 use kchess_domain::variant::Variant;
 use kchess_ui::direction::h_flex;
 use kchess_ui::notice::Notice;
@@ -123,7 +124,7 @@ impl Period {
 trait FilterExt: Sized {
     fn kept(source: Source, cx: &App) -> Option<Self>;
     fn shows(self, outcome: &str) -> bool;
-    fn count(self, outcomes: &[String]) -> usize;
+    fn count(self, outcomes: &[&str]) -> usize;
 }
 
 impl FilterExt for Filter {
@@ -139,7 +140,7 @@ impl FilterExt for Filter {
         self == Filter::All || filter_of(outcome) == Some(self)
     }
 
-    fn count(self, outcomes: &[String]) -> usize {
+    fn count(self, outcomes: &[&str]) -> usize {
         outcomes
             .iter()
             .filter(|outcome| self.shows(outcome))
@@ -238,10 +239,6 @@ fn details(game: &PlayedGame) -> String {
     }
 }
 
-fn pgn(game: &PlayedGame) -> Option<String> {
-    kchess_domain::pgn::played_game_pgn(game)
-}
-
 enum Redo {
     Played(Box<PlayedGame>),
     Lichess(Box<LichessGame>),
@@ -258,7 +255,9 @@ pub enum Action {
 }
 
 fn analyse(game: &PlayedGame, window: &mut Window, cx: &mut App) {
-    let Some(pgn) = pgn(game) else { return };
+    let Some(pgn) = played_game_pgn(game) else {
+        return;
+    };
     kchess_ui_board::analysis::open(
         kchess_ui_board::analysis::Open::Pgn {
             pgn,
@@ -282,7 +281,6 @@ pub struct HistoryPage {
     search: String,
     search_input: Entity<InputState>,
     openings: std::cell::RefCell<std::collections::HashMap<(String, usize), Option<String>>>,
-    outcomes: std::cell::RefCell<(u64, std::collections::HashMap<String, String>)>,
     lichess: lichess::LichessTab,
     bookmarks: account_games::AccountGames<LichessGame>,
     bookmarking: std::collections::HashSet<String>,
@@ -356,7 +354,6 @@ impl HistoryPage {
             search: String::new(),
             search_input,
             openings: Default::default(),
-            outcomes: Default::default(),
             lichess,
             bookmarks: Default::default(),
             bookmarking: Default::default(),
@@ -377,18 +374,6 @@ impl HistoryPage {
             page.filter = filter;
         }
         page
-    }
-
-    fn outcome_of(&self, game: &PlayedGame, cx: &App) -> String {
-        let revision = cx.global::<PlayedHandle>().0.read(cx).revision();
-        let mut kept = self.outcomes.borrow_mut();
-        if kept.0 != revision {
-            *kept = (revision, std::collections::HashMap::new());
-        }
-        kept.1
-            .entry(game.id.as_str().to_string())
-            .or_insert_with(|| game.outcome().to_string())
-            .clone()
     }
 
     fn opening(&self, game: &PlayedGame) -> Option<String> {
@@ -447,7 +432,7 @@ impl HistoryPage {
     fn listed<'a>(&self, cx: &'a App) -> Vec<&'a PlayedGame> {
         self.games(cx)
             .into_iter()
-            .filter(|game| self.filter.shows(&self.outcome_of(game, cx)))
+            .filter(|game| self.filter.shows(game.outcome()))
             .collect()
     }
 
@@ -499,10 +484,6 @@ impl HistoryPage {
         self.load_lichess(cx);
     }
 
-    pub(crate) fn show_lichess(&mut self, cx: &mut Context<Self>) {
-        self.choose_source(Source::Lichess, cx);
-    }
-
     pub(crate) fn show_lichess_game(
         &mut self,
         game: LichessGame,
@@ -527,9 +508,9 @@ impl HistoryPage {
         self.page = 0;
         self.open = None;
         self.redo = None;
+        self.message = None;
+        self.drop_lichess_game();
         if source == Source::Lichess {
-            self.lichess.opening.invalidate();
-            self.lichess.open = None;
             self.load_lichess(cx);
         }
         if source == Source::Bookmarks {
@@ -539,6 +520,11 @@ impl HistoryPage {
             self.load_imported(cx);
         }
         cx.notify();
+    }
+
+    pub(crate) fn drop_lichess_game(&mut self) {
+        self.lichess.opening.invalidate();
+        self.lichess.open = None;
     }
 
     fn clear_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -588,15 +574,9 @@ impl HistoryPage {
     }
 
     pub(crate) fn show_game(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let game = cx
-            .global::<PlayedHandle>()
-            .0
-            .read(cx)
-            .games()
-            .iter()
-            .find(|game| game.id == id)
-            .cloned();
-        let Some(game) = game else { return };
+        let Some(game) = played_game(id, cx) else {
+            return;
+        };
         self.source = if game.source == HistoryKind::Computer {
             Source::Computer
         } else {
@@ -604,6 +584,8 @@ impl HistoryPage {
         };
         self.filter = Filter::All;
         self.page = 0;
+        self.message = None;
+        self.drop_lichess_game();
         if game.source != HistoryKind::Clock {
             self.open_game(game, window, cx);
         }
@@ -709,7 +691,7 @@ impl Render for HistoryPage {
                 .into_any_element();
         }
         let body = match self.source {
-            Source::Lichess => self.render_lichess(window, cx, &palette),
+            Source::Lichess => self.render_lichess(cx, &palette),
             Source::Bookmarks => self.render_bookmarks(cx, &palette),
             Source::Imported => self.render_imported(cx, &palette),
             _ => self.render_list(cx, &palette),
@@ -805,7 +787,7 @@ impl PageView for HistoryPage {
     fn follow(&mut self, link: Link, window: &mut Window, cx: &mut Context<Self>) {
         match link {
             Link::PlayedGame(id) => self.show_game(&id, window, cx),
-            Link::LichessGames => self.show_lichess(cx),
+            Link::LichessGames => self.choose_source(Source::Lichess, cx),
             Link::LichessAccount(account) => self.show_lichess_account(account, window, cx),
             Link::LichessGame(game) => self.show_lichess_game(*game, window, cx),
             _ => {}
@@ -859,7 +841,7 @@ impl PageView for HistoryPage {
         let accounts = crate::accounts::handle(cx).read(cx);
         let mut actions = Vec::new();
         let syncable = accounts.can_sync();
-        if syncable && !accounts.busy {
+        if syncable && !accounts.working() {
             actions.push(Action::Sync);
         }
         if accounts.game_count() > 0 && self.lichess_filtered() {

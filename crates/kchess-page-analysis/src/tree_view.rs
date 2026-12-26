@@ -1,5 +1,6 @@
 use super::move_rows::{Block, Blocks, Of, Piece, Row, Rows, Step, is_small};
 use super::moves_in_view::MovesInView;
+use super::view::page_action;
 use super::*;
 use kchess_ui::direction::LogicalEdges as _;
 use kchess_ui::space;
@@ -15,9 +16,6 @@ pub(super) struct MoveMenu {
     fen: String,
 }
 
-pub(super) type PageAction =
-    Box<dyn Fn(&mut AnalysisPage, &mut Window, &mut Context<AnalysisPage>)>;
-
 pub(super) fn move_menu(
     page: &WeakEntity<AnalysisPage>,
     path: &str,
@@ -26,12 +24,6 @@ pub(super) fn move_menu(
     window: &mut Window,
     cx: &mut Context<PopupMenu>,
 ) -> PopupMenu {
-    let act = |run: PageAction| {
-        let page = page.clone();
-        move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
-            page.update(cx, |page, cx| run(page, window, cx)).ok();
-        }
-    };
     let at = path.to_string();
     let nags = state.nags.clone();
     let white_moved = state.white_moved;
@@ -40,7 +32,7 @@ pub(super) fn move_menu(
         move |menu: PopupMenu, _: &mut Window, _: &mut Context<PopupMenu>| {
             let judged = notes::move_glyphs().fold(menu, |menu, (nag, glyph, label)| {
                 let (page, at) = (page.clone(), at.clone());
-                let on = nags.iter().any(|known| i64::from(*known) == nag);
+                let on = nags.contains(&nag);
                 menu.item(
                     PopupMenuItem::new(format!("{glyph}  {label}"))
                         .checked(on)
@@ -63,9 +55,9 @@ pub(super) fn move_menu(
             text::analysis::ADD_COMMENT
         })
         .icon(icon("message-square-text"))
-        .on_click(act(Box::new(|page, window, cx| {
+        .on_click(page_action(page, |page, window, cx| {
             page.focus_notes(window, cx)
-        }))),
+        })),
     )
     .submenu_with_icon(
         Some(icon("highlighter")),
@@ -77,51 +69,51 @@ pub(super) fn move_menu(
     .item(
         PopupMenuItem::new(text::analysis::ASK_ABOUT_THIS_MOVE)
             .icon(icon("circle-help"))
-            .on_click(act(Box::new(move |page, window, cx| {
+            .on_click(page_action(page, move |page, window, cx| {
                 page.open_question(&ask_at, window, cx)
-            }))),
+            })),
     )
     .separator()
     .item(
         PopupMenuItem::new(text::analysis::MAKE_MAIN_LINE)
             .icon(icon("upload"))
             .disabled(state.mainline)
-            .on_click(act(Box::new(move |page, _, cx| {
+            .on_click(page_action(page, move |page, _, cx| {
                 page.path = promote_at.clone();
                 page.promote(cx)
-            }))),
+            })),
     )
     .item(
         PopupMenuItem::new(text::analysis::PROMOTE_VARIATION)
             .icon(icon("chevron-up"))
             .disabled(state.mainline)
-            .on_click(act(Box::new(move |page, _, cx| {
+            .on_click(page_action(page, move |page, _, cx| {
                 page.path = up_at.clone();
                 page.promote_one_level(cx)
-            }))),
+            })),
     )
     .item(
         PopupMenuItem::new(text::analysis::DELETE_FROM_HERE)
             .icon(icon("scissors"))
-            .on_click(act(Box::new(move |page, window, cx| {
+            .on_click(page_action(page, move |page, window, cx| {
                 page.path = delete_at.clone();
                 page.delete_from_here(window, cx)
-            }))),
+            })),
     )
     .separator()
     .item(
         PopupMenuItem::new(text::analysis::COPY_FEN)
             .icon(icon("copy"))
-            .on_click(act(Box::new(move |page, window, cx| {
+            .on_click(page_action(page, move |page, window, cx| {
                 page.copy(fen.clone(), "FEN", window, cx)
-            }))),
+            })),
     )
     .item(
         PopupMenuItem::new(text::analysis::COPY_LINE)
             .icon(icon("list-tree"))
-            .on_click(act(Box::new(move |page, window, cx| {
+            .on_click(page_action(page, move |page, window, cx| {
                 page.copy_line(&line_at, window, cx)
-            }))),
+            })),
     )
 }
 

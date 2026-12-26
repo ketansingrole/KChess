@@ -41,5 +41,5 @@ change. Building needs a C++ toolchain on every developer machine and CI runner,
 Windows on Windows. Changing the macOS minimum or the commit costs a full rebuild.
 
 ## Where
-- `tooling/xtask/src/fairy.rs`: `build`, `build_with`, `arch`, `target_macos`, `stamp_of`, `git_bash`
+- `tooling/xtask/src/fairy.rs`: `build`, `arch`, `target_macos`, `stamp`, `git_bash`
 - `tooling/xtask/src/pinned.rs`: `FAIRY_STOCKFISH`

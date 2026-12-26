@@ -25,13 +25,6 @@ friends-selected = { $value } चुने
 ## Page
 
 friends-lichess-username = Lichess यूज़रनेम
-friends-the-players-followed-changed = फ़ॉलो किए खिलाड़ी बदल गए
-friends-the-page-was-shown = पेज दिखाया गया
-friends-page-read = पेज { $entity_id } पढ़ा { $reads_started }
-friends-asks-for-the-saved-profile-of = { $value }: { $name } की सहेजी प्रोफ़ाइल माँगता है
-friends-asks-lichess-for = { $value }: Lichess से { $chunk } माँगता है
-friends-ends = { $value }: समाप्त
-friends-a-follow-ended = एक फ़ॉलो समाप्त हुआ
 friends-stop-following-this-player = इस खिलाड़ी को फ़ॉलो करना बंद करें?
 friends-remove = हटाएँ
 friends-deletes-s-stored-games-and-cached = इस डिवाइस से @{ $name } के सहेजे { $games } गेम और कैश प्रोफ़ाइल ({ $stored }) हटाता है। वे “फ़ॉलो किए हुए” में बने रहते हैं, और दोबारा सिंक करने पर सब कुछ नए सिरे से डाउनलोड होता है।

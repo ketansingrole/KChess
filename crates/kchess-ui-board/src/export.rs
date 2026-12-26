@@ -69,8 +69,7 @@ fn write_with(
 }
 
 pub fn saved_notice(title: impl Into<SharedString>, path: PathBuf) -> Notice {
-    crate::widgets::action_notification(
-        Notice::new().title(title),
+    Notice::new().title(title).action(
         "show-in-folder",
         text::board::SHOW_IN_FOLDER.as_str(),
         move |_, cx| cx.reveal_path(&path),
@@ -582,20 +581,11 @@ pub fn choose_game_file<V: 'static>(
     cx: &mut Context<V>,
     read: impl FnOnce(&mut V, Option<String>, &mut Window, &mut Context<V>) + 'static,
 ) {
-    let chosen = cx.prompt_for_paths(PathPromptOptions {
-        files: true,
-        directories: false,
-        multiple: false,
-        prompt: Some(text::DROP_TO_OPEN.into()),
-    });
+    let chosen = kchess_ui_app::file_prompt::choose_file(text::DROP_TO_OPEN, window, cx);
     cx.spawn_in(window, async move |this, cx| {
-        let Ok(Ok(Some(paths))) = chosen.await else {
+        let Some(path) = chosen.await else {
             return;
         };
-        let Some(path) = paths.first() else {
-            return;
-        };
-        let path = path.clone();
         let text = cx
             .background_spawn(async move { read_game_file(&path) })
             .await;

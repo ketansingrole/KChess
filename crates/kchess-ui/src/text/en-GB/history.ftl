@@ -11,6 +11,7 @@ history-connect-again-to-see-your = Connect @{ $account } again to see your { $w
 history-loading = Loading…
 history-on = { $none } on @{ $account }
 history-games-you-mark-on-lichess-are = Games you mark on Lichess are listed here.
+history-games-you-import-on-lichess-are = Games you import on Lichess are listed here.
 
 ## Page
 
@@ -29,10 +30,8 @@ history-draws = Draws
 history-unfinished = Unfinished
 history-white-won = White won
 history-black-won = Black won
-history-event = Event
 history-result = Result
 history-date = Date
-history-termination = Termination
 history-opponent-or-opening = Opponent or opening
 history-time-control =
     { $white } / { $black }
@@ -64,7 +63,6 @@ history-casual = Casual
 history-all-accounts = All accounts
 history-per-page = { $size } per page
 history-that-game-could-not-be-read = That game could not be read
-history-accuracy = { $accuracy }% accuracy
 history-previous-game = Previous game
 history-next-game = Next game
 history-vs = vs

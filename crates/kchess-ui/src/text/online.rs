@@ -144,7 +144,6 @@ labels! {
     WITHDRAW = "online-withdraw";
     PLAYED_ELSEWHERE = "online-played-elsewhere";
     WAITING_FOR_OPPONENT = "online-waiting-for-opponent";
-    STARTING_THE_GAME = "online-starting-the-game";
     LOW_ON_TIME = "online-low-on-time";
     COULD_NOT_CHECK_THE_GAME = "online-could-not-check-the-game";
     CORRESPONDENCE_GAME_AGAINST_LICHESS_AI_STARTED = "online-correspondence-game-against-lichess-ai-started";
@@ -171,7 +170,6 @@ messages! {
     fn connect_again_to_allow_game_links(account: impl Argument) = "online-connect-again-to-allow-game-links";
     fn lichess_ai_level(level: impl Argument, variant: impl Argument) = "online-lichess-ai-level";
     fn connect_again(account: impl Argument) = "online-connect-again";
-    fn min(minutes: impl Argument) = "online-min";
     fn lichess_blocks_here(perf: impl Argument, minutes: impl Argument, increment: impl Argument) = "online-lichess-blocks-here";
     fn min_estimated(estimated: impl Argument) = "online-min-estimated";
     fn data_used_so_far_by(active: impl Argument, downloaded: impl Argument) = "online-data-used-so-far-by";
@@ -182,7 +180,6 @@ messages! {
     fn listening_for_challenges_to(account: impl Argument) = "online-listening-for-challenges-to";
     fn connect_again_to_receive_challenges(account: impl Argument) = "online-connect-again-to-receive-challenges";
     fn to(account: impl Argument) = "online-to";
-    fn waiting(variant_name: impl Argument, time_control: impl Argument, rated: impl Argument, challenge: impl Argument) = "online-waiting";
     fn accepted_your_game_against_is_under(opponent: impl Argument) = "online-accepted-your-game-against-is-under";
     fn challenges_you(name: impl Argument, rating: impl Argument) = "online-challenges-you";
     fn challenges_you_2(name: impl Argument) = "online-challenges-you-2";

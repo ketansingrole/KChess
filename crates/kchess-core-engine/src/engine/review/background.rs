@@ -2,14 +2,13 @@ use std::sync::Arc;
 
 use kchess_domain::named::Named;
 use kchess_domain::perf::Perf;
-use kchess_domain::records::review::is_reviewable_perf;
 use kchess_domain::variant::Variant;
 
 use super::pump::{host_log, host_of};
 use super::request::job_for;
 use super::{
-    GameToReview, Job, Pause, RECENT_MS, ReviewAuto, ReviewRequestFields, ReviewSettings, Shared,
-    StoredReview,
+    GameToReview, Job, Pause, RECENT_MS, ReviewAuto, ReviewRequestFields, ReviewSettings, Reviewer,
+    Shared, StoredReview,
 };
 use crate::host::Level;
 use crate::tasks::lock;
@@ -18,7 +17,7 @@ use kchess_contracts::error::Result;
 
 pub(super) fn synced_variant(perf: &Named<Perf>) -> Option<Variant> {
     match perf.known()? {
-        Perf::Speed(speed) => is_reviewable_perf(speed.as_str()).then_some(Variant::Standard),
+        Perf::Speed(_) => Some(Variant::Standard),
         Perf::Variant(variant) => {
             (variant == Variant::Chess960 || variant.fairy_name().is_some()).then_some(variant)
         }
@@ -141,10 +140,16 @@ pub(super) async fn reviewable_games(
     } else {
         0
     };
-    let skipped = lock(&s.state).skipped.clone();
+    let (skipped, not_starting) = {
+        let state = lock(&s.state);
+        (state.skipped.clone(), state.not_starting.clone())
+    };
     let mut games = Vec::new();
     for game in s.storage.games_to_review(accounts, since).await? {
-        if !skipped.contains(&game.id) && synced_variant(&game.perf).is_some() {
+        if !skipped.contains(&game.id)
+            && synced_variant(&game.perf)
+                .is_some_and(|variant| !not_starting.contains(&Reviewer::of(variant)))
+        {
             games.push(game);
         }
     }
@@ -158,7 +163,7 @@ pub(super) fn review_request(game: &GameToReview) -> ReviewRequestFields {
             kchess_domain::review::lichess_line(&game.moves, game.pgn.as_deref(), None)
         }
         Some(variant) => {
-            kchess_domain::review::lichess_line_in(variant, &game.moves, game.pgn.as_deref(), None)
+            kchess_domain::review::lichess_line_in(variant, &game.moves, game.pgn.as_deref())
                 .unwrap_or_default()
         }
     };

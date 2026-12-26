@@ -1,7 +1,7 @@
 use serde_json::Value;
 
 pub use crate::api::{Assist, BoxFuture, Method, Param, method};
-use crate::api::{answer, core_api, count_error};
+use crate::api::{answer, core_api};
 use crate::api_puzzles::with_puzzles_api;
 use crate::check::*;
 use crate::error::CoreError;
@@ -136,6 +136,9 @@ with_puzzles_api! { core_api! {
         GameLibraryOverview = "gameLibraryOverview" fn game_library_overview(
         ) -> crate::types::GameLibraryOverview;
         Insights = "insights" fn insights(query: InsightsQuery) -> InsightsReport;
+        GamesBySpeed = "gamesBySpeed" fn games_by_speed(
+            account: GameAccount
+        ) -> Vec<crate::types::SpeedRecord>;
         GameRatingHistory = "gameRatingHistory" fn game_rating_history(
             account: GameAccount
         ) -> Vec<RatingSeries>;

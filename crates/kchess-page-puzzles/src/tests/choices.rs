@@ -295,6 +295,27 @@ fn mistakes_failed_on_lichess_are_replayed(cx: &mut gpui_kit::TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn training_the_theme_already_chosen_ends_a_replay(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, Tab::Train, |core| {
+        core.answer::<calls::LoadData>(data(&["alice"]))
+            .answer::<calls::PuzzleNext>(drawn(mate_in_one("Puz01")))
+            .answer::<calls::PuzzleReplay>(Reply::Done(PuzzleReplay {
+                days: 30,
+                theme: "pin".into(),
+                name: "Pin".into(),
+                remaining: vec!["Pin01".into()],
+            }))
+            .on::<calls::PuzzleById>(|call| Ok(mate_in_one(call.id.as_str())));
+    });
+    page.on_page(|page, window, cx| page.train_theme("fork", window, cx));
+    page.on_page(|page, _, cx| page.replay_mistakes(30, "pin", cx));
+    assert_eq!(page.on_board().as_deref(), Some("Pin01"));
+    page.on_page(|page, window, cx| page.train_theme("fork", window, cx));
+    assert_eq!(page.on_board().as_deref(), Some("Puz01"));
+    assert!(!page.shows("puzzle-replay"));
+}
+
+#[gpui_kit::test]
 fn a_black_puzzle_is_played_from_blacks_side(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx, Tab::Train, |core| {
         deal(

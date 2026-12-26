@@ -1,52 +1,8 @@
-use serde::Serialize;
-use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use kchess_domain::online_game::server::ServerEvent;
 
 use crate::types::*;
-
-pub(crate) trait EventPayload: Serialize + DeserializeOwned {
-    fn into_json(self) -> serde_json::Result<Value> {
-        serde_json::to_value(self)
-    }
-
-    fn from_json(payload: Value) -> serde_json::Result<Self> {
-        serde_json::from_value(payload)
-    }
-}
-
-impl EventPayload for () {}
-impl EventPayload for ServerEvent {}
-impl EventPayload for crate::said::Said {}
-impl EventPayload for OnlineConnection {}
-impl EventPayload for Revised<Option<OnlineConnection>> {}
-impl EventPayload for Box<Revised<GameFacts>> {}
-impl EventPayload for Assistance {}
-impl EventPayload for Option<Resumed> {}
-impl EventPayload for PuzzleDbProgress {}
-impl EventPayload for GameDbProgress {}
-impl EventPayload for TablebaseProgress {}
-impl EventPayload for crate::voice::Progress {}
-impl EventPayload for AnalysisUpdate {}
-impl EventPayload for Box<ReviewUpdate> {}
-impl EventPayload for ReviewStatus {}
-impl EventPayload for Vec<ChallengeInfo> {}
-impl EventPayload for LobbyState {}
-impl EventPayload for WatchState {}
-impl EventPayload for Box<WatchFrame> {}
-impl EventPayload for BroadcastUpdate {}
-impl EventPayload for GamesUpdate {}
-impl EventPayload for BroadcastRoundStarted {}
-impl EventPayload for FollowedGameStarted {}
-impl EventPayload for Box<ChallengeInfo> {}
-impl EventPayload for CoreSettings {}
-impl EventPayload for ProfileChange {}
-impl EventPayload for AlertOwner {}
-impl EventPayload for NetworkState {}
-impl EventPayload for Revised<NetworkState> {}
-impl EventPayload for Revised<Vec<crate::types::Job>> {}
-impl EventPayload for crate::host::HostAsk {}
 
 macro_rules! core_events {
     ($(
@@ -71,7 +27,7 @@ macro_rules! core_events {
 
             pub fn into_payload(self) -> serde_json::Result<Value> {
                 match self {
-                    $(CoreEvent::$variant(payload) => payload.into_json(),)*
+                    $(CoreEvent::$variant(payload) => serde_json::to_value(payload),)*
                 }
             }
 
@@ -84,7 +40,7 @@ macro_rules! core_events {
 
             pub fn from_wire(name: &str, payload: Value) -> Option<CoreEvent> {
                 Some(match name {
-                    $($name => CoreEvent::$variant(EventPayload::from_json(payload).ok()?),)*
+                    $($name => CoreEvent::$variant(serde_json::from_value(payload).ok()?),)*
                     _ => return None,
                 })
             }
@@ -142,6 +98,7 @@ impl CoreEvent {
     pub(crate) fn is_terminal(&self) -> bool {
         match self {
             CoreEvent::Analysis(update) => update.done,
+            CoreEvent::WatchFrame(frame) => frame.finished,
             CoreEvent::PuzzleDbProgress(progress) => progress.phase.is_terminal(),
             CoreEvent::GameDbProgress(progress) => progress.phase.is_terminal(),
             CoreEvent::TablebaseProgress(progress) => progress.phase.is_terminal(),
@@ -197,11 +154,13 @@ mod tests {
             assert!(puzzle_db(phase).is_terminal());
             assert!(!puzzle_db(phase).coalesced());
         }
-        let frame: WatchFrame = serde_json::from_str(
+        let mut frame: WatchFrame = serde_json::from_str(
             r#"{"session":1,"source":"game","gameId":"g","white":{"name":"A"},"black":{"name":"B"},"orientation":"white","fen":"f","variant":"standard","finished":false}"#,
         )
         .unwrap();
-        assert!(CoreEvent::WatchFrame(Box::new(frame)).coalesced());
+        assert!(CoreEvent::WatchFrame(Box::new(frame.clone())).coalesced());
+        frame.finished = true;
+        assert!(!CoreEvent::WatchFrame(Box::new(frame)).coalesced());
         assert!(
             CoreEvent::VoiceModelProgress(crate::voice::Progress {
                 phase: crate::voice::Phase::Checking,

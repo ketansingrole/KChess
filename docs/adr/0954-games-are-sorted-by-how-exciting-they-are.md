@@ -15,6 +15,10 @@ through. Judging each by an engine would take days.
   every other search reads does not grow. Deleting a game deletes its row by a trigger.
 - **An older database is scored once**, by replaying its games in parallel as the position index is
   (`replayed.rs`). Until it is, the sort falls back to the rating rather than refusing.
+- **A page is chosen by game number first**, and names are read only for the games on it. When
+  enough games match to fill the page early, the index by score is read from the best down;
+  otherwise the matching games are found first and then sorted. Draws and short games score low,
+  so they are always found first (`page_sql`).
 
 ## Consequences
 The score says a game is lively, not that it is good. Changing the formula needs a migration that

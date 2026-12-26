@@ -4,7 +4,6 @@
 ## Draw
 
 insights-in-a-row-now = अभी लगातार { $f64 }
-insights-in-a-row-now-2 = अभी लगातार { $current } { $current2 }
 insights-no-streak-now = अभी कोई सिलसिला नहीं
 insights-acpl = {" "}· ACPL { $round }
 insights-won-drawn-lost = { $win } जीते · { $draw } ड्रॉ · { $loss } हारे
@@ -71,7 +70,11 @@ insights-time-use = समय का इस्तेमाल
 insights-their-pawn-structures = उनकी प्यादा संरचनाएँ
 insights-opponents-pawn-structures = प्रतिद्वंद्वियों की प्यादा संरचनाएँ
 insights-your-pawn-structures = आपकी प्यादा संरचनाएँ
-insights-times = { $moves } बार
+insights-times =
+    { $count ->
+        [1] एक बार
+       *[other] { $count } बार
+    }
 insights-tactics-you-miss = आपसे छूटने वाली टैक्टिक्स
 insights-get-the-tablebases = टेबलबेस लें
 insights-endgames = एंडगेम
@@ -89,6 +92,11 @@ insights-wins-count =
     { $count ->
         [one] { $count } जीत
        *[other] { $count } जीत
+    }
+insights-losses-count =
+    { $count ->
+        [one] { $count } हार
+       *[other] { $count } हार
     }
 insights-games-with-clocks = { $count ->
     [one] घड़ी वाला { $count } गेम

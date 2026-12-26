@@ -524,7 +524,7 @@ pub(crate) fn patch_asset(release: &Release, package: Package, current: &str) ->
     let version = release.tag_name.trim_start_matches('v');
     let name = asset_name(version, package)?;
     let whole = release.assets.iter().find(|asset| asset.name == name)?;
-    let patch = patch::asset_name(&name, current)?;
+    let patch = kchess_delta::name(&name, current)?;
     release
         .assets
         .iter()

@@ -127,6 +127,14 @@ fn reads() -> Vec<(&'static str, Read)> {
             }),
         ),
         (
+            "gamesBySpeed",
+            Box::new(|store: &Store| {
+                store
+                    .read(|c| insights::games_by_speed(c.db, "Alice"))
+                    .expect("gamesBySpeed")
+            }),
+        ),
+        (
             "insights",
             Box::new(|store: &Store| {
                 let query = insights_query(&json!({ "account": "Alice" }));
@@ -148,12 +156,8 @@ fn reads() -> Vec<(&'static str, Read)> {
                 let query = insights_query(&json!({ "account": "Alice" }));
                 store
                     .read(|c| {
-                        insights::replayed_games(
-                            c.db,
-                            &query,
-                            kchess_core_base::time::now_ms() as f64,
-                            None,
-                        )
+                        let now = kchess_core_base::time::now_ms() as f64;
+                        insights::replay(insights::replay_rows(c.db, &query, now)?.as_deref(), None)
                     })
                     .expect("replay")
             }),

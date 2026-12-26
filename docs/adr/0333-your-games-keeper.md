@@ -7,8 +7,8 @@ Status: Accepted. Recorded from code comments, 2026-12-11.
 database keeps) holds the player's own games kept in `kchess.db` (`store::own_games`): the
 synced Lichess and Chess.com games and the finished games of Game history. Any store function
 can change those games, and a sync writes them as a burst of pages. A rebuild is an import, and
-the game database service runs one import at a time. Tests need to hold a rebuild as a long one
-would be held.
+the game database service runs one import at a time. Tests need to act while a rebuild
+is under way.
 
 ## Decision
 - **Counted writes, then quiet.** Every write that changes the own games is counted
@@ -36,7 +36,7 @@ would be held.
   than an import's 130 MB: the own games are a few thousand, and a larger tree spills to run
   files as an import's does.
 - **Tests.** `settle` looks at the games at once and answers when a pass begun after it has
-  finished; `Held` (`Core::own_hold_for_tests`) holds passes once they hold the import slot.
+  finished; `report` tells when a rebuild is under way, so a test can close or import during one.
 
 When an import ends, dropping `Importing` wakes a rebuild of "Your games" waiting for it (`own.idle.notify_waiters`).
 - **Counted by the connection.** The count lives in a temporary table (`own_games_changes`)

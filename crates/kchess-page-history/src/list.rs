@@ -90,7 +90,7 @@ impl HistoryPage {
                                 cx.listener(|this, _, window, cx| this.step_game(1, window, cx)),
                             ),
                     )
-                    .child(badge(&self.outcome_of(game, cx), None, palette))
+                    .child(badge(game.outcome(), None, palette))
                     .child(text::history::vs_2(
                         game.white.as_str(),
                         game.black.as_str(),
@@ -149,12 +149,12 @@ impl HistoryPage {
             )
             .into_any_element();
         }
-        let outcomes: Vec<String> = games.iter().map(|game| self.outcome_of(game, cx)).collect();
+        let outcomes: Vec<&str> = games.iter().map(|game| game.outcome()).collect();
         let filter_tabs = self.render_filters(&outcomes, cx, palette);
-        let shown: Vec<(&PlayedGame, &String)> = games
+        let shown: Vec<(&PlayedGame, &str)> = games
             .iter()
             .copied()
-            .zip(&outcomes)
+            .zip(outcomes)
             .filter(|(_, outcome)| self.filter.shows(outcome))
             .collect();
         let nothing_shown = shown.is_empty();
@@ -260,7 +260,7 @@ impl HistoryPage {
 
     fn render_filters(
         &self,
-        outcomes: &[String],
+        outcomes: &[&str],
         cx: &Context<Self>,
         palette: &Palette,
     ) -> AnyElement {
@@ -577,6 +577,7 @@ fn no_match(cx: &Context<HistoryPage>) -> impl IntoElement + use<> {
                 .label(text::history::SHOW_ALL_GAMES)
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.clear_search(window, cx);
+                    this.choose_period(Period::Any, cx);
                     this.choose_filter(Filter::All, cx)
                 })),
         )

@@ -12,7 +12,7 @@ use super::search::{open_engine, search};
 use super::service::cancel_key;
 use super::{
     FULL_DEPTH, FULL_MS, Job, Pause, QUICK_DEPTH, QUICK_MS, ReviewFailure, ReviewProgress,
-    SAVE_EVERY, Shared, StoredReview,
+    Reviewer, SAVE_EVERY, Shared, StoredReview,
 };
 use crate::host::Level;
 use crate::jobs::Ticket;
@@ -187,6 +187,23 @@ async fn review(s: &Arc<Shared>, job: &Arc<Job>) -> Ended {
     ended
 }
 
+fn reviewer_of(job: &Job) -> Reviewer {
+    Reviewer::of(job.variant.unwrap_or_default())
+}
+
+fn noted(s: &Shared, job: &Job, failure: Option<&kchess_contracts::CoreError>) {
+    let mut state = lock(&s.state);
+    match failure {
+        None => {
+            state.not_starting.remove(&reviewer_of(job));
+        }
+        Some(cause) if cause.aborted || job.cancelled.load(Ordering::SeqCst) => {}
+        Some(_) => {
+            state.not_starting.insert(reviewer_of(job));
+        }
+    }
+}
+
 async fn interrupted_or_failed(
     s: &Arc<Shared>,
     job: &Arc<Job>,
@@ -230,9 +247,12 @@ async fn interrupted_or_failed(
                 job.game_id.clone().unwrap_or_default()
             ),
         );
-        lock(&s.state)
-            .skipped
-            .insert(job.game_id.clone().unwrap_or_else(|| job.key.clone()));
+        {
+            let mut state = lock(&s.state);
+            if !state.not_starting.contains(&reviewer_of(job)) {
+                state.skipped.insert(job.skipped_as().clone());
+            }
+        }
         if !job.background.load(Ordering::SeqCst) {
             lock(&s.state).failed = Some(ReviewFailure {
                 key: job.key.clone(),
@@ -281,7 +301,9 @@ pub(super) async fn run_job(
     if let Some(variant) = job.variant {
         review.variant = Some(variant.into());
     }
-    let target = open_engine(s, &settings.engine_path, job.variant, &job.cancelled).await?;
+    let opened = open_engine(s, &settings.engine_path, job.variant, &job.cancelled).await;
+    noted(s, job, opened.as_ref().err());
+    let target = opened?;
     if review.engine.as_deref() != Some(target.key.as_str()) {
         review.engine = Some(target.key.clone());
         review.complete = false;
@@ -294,11 +316,13 @@ pub(super) async fn run_job(
     } else {
         vec![(QUICK_DEPTH, QUICK_MS), (FULL_DEPTH, FULL_MS)]
     };
+    let mut unpublished = true;
     for (depth, ms) in passes {
         let mut since_save = 0usize;
         for index in 0..total {
             let known = review.evals[index].clone();
             if let Some(settled) = settled(job, &judged, index) {
+                unpublished |= known.as_ref() != Some(&settled);
                 review.evals[index] = Some(settled);
             } else if !has_score(known.as_ref())
                 || known.as_ref().and_then(|known| known.depth).unwrap_or(0.0) < f64::from(depth)
@@ -314,6 +338,7 @@ pub(super) async fn run_job(
                 }
                 let score = search(s, &target, job, index, depth, ms).await?;
                 if has_score(Some(&score)) {
+                    unpublished |= known.as_ref() != Some(&score);
                     review.evals[index] = Some(score);
                 }
                 since_save += 1;
@@ -327,8 +352,9 @@ pub(super) async fn run_job(
             });
             send_status(s);
             reported(job, index + 1, total);
-            if depth == QUICK_DEPTH || since_save >= SAVE_EVERY {
+            if unpublished && (depth == QUICK_DEPTH || since_save >= SAVE_EVERY) {
                 publish(s, job, review.clone()).await?;
+                unpublished = false;
                 since_save = 0;
             }
         }
@@ -372,9 +398,7 @@ pub(super) async fn lichess_analysis(s: &Shared, job: &Job) -> Option<StoredRevi
 
 pub(super) fn left_incomplete(s: &Shared, job: &Job) {
     let mut state = lock(&s.state);
-    state
-        .skipped
-        .insert(job.game_id.clone().unwrap_or_else(|| job.key.clone()));
+    state.skipped.insert(job.skipped_as().clone());
     if !job.background.load(Ordering::SeqCst) {
         state.failed = Some(ReviewFailure {
             key: job.key.clone(),

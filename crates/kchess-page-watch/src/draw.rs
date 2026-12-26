@@ -137,7 +137,7 @@ impl Render for WatchPage {
             .size_full()
             .relative()
             .overflow_y_scroll()
-            .child(self.layout_probe(cx))
+            .child(self.layout.probe(cx))
             .child(
                 v_flex()
                     .gap(space::L)
@@ -189,10 +189,6 @@ impl WatchPage {
                 )),
             )
             .into_any_element()
-    }
-
-    fn layout_probe(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        self.layout.probe(cx)
     }
 }
 

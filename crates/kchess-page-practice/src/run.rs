@@ -38,6 +38,7 @@ pub(crate) trait Drill: Sized + 'static {
 pub(crate) struct DrillRun {
     timed: TimedRun,
     pub records: Records,
+    saved_variant: String,
     ticker: Option<Task<()>>,
 }
 
@@ -103,6 +104,7 @@ impl DrillRun {
 
     pub(crate) fn save<V: Drill>(&mut self, run: RunInputFields, cx: &mut Context<V>) {
         let turn = self.timed.turn();
+        self.saved_variant.clone_from(&run.variant);
         self.records.save(
             run,
             "practice",
@@ -118,6 +120,10 @@ impl DrillRun {
 
     pub(crate) fn best(&self, variant: &str) -> Option<f64> {
         self.records.best(variant)
+    }
+
+    pub(crate) fn best_of_saved(&self) -> Option<f64> {
+        self.best(&self.saved_variant)
     }
 
     #[cfg(any(test, feature = "test-support"))]

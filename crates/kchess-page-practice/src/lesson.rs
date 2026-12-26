@@ -23,6 +23,7 @@ use super::endgame_board::{
 use super::engine_move::{EngineMove, HasEngine};
 use super::run::{self, TrainingItem};
 use crate::board::{Arrow, BoardState, Circle};
+use crate::sound::By;
 use crate::theme::{Palette, radii};
 use crate::voice::moves::{Offer, Said, Turn, VoiceMoves, offered_grammar};
 use crate::widgets::{self, Tone};
@@ -173,7 +174,7 @@ impl PlaysOut for Lesson {
         match played {
             Some(played) => {
                 self.wrong = false;
-                self.play(played, cx);
+                self.play(played, By::Player, cx);
             }
             _ => {
                 self.wrong = true;
@@ -445,14 +446,10 @@ impl Lesson {
         }
     }
 
-    fn play(&mut self, uci: String, cx: &mut Context<Self>) {
+    fn play(&mut self, uci: String, by: By, cx: &mut Context<Self>) {
         self.moves.push(uci);
         let sans = san_from(&self.step().fen, &self.moves);
-        crate::sound::move_sound(
-            sans.last().map_or("", String::as_str),
-            crate::sound::By::Player,
-            cx,
-        );
+        crate::sound::move_sound(sans.last().map_or("", String::as_str), by, cx);
         self.moved(cx);
     }
 
@@ -540,7 +537,7 @@ impl Lesson {
                 move |this, cx| {
                     this.reply = None;
                     if this.moves.len() == at {
-                        this.play(reply, cx);
+                        this.play(reply, By::Opponent, cx);
                     }
                 },
             ));
@@ -556,7 +553,7 @@ impl Lesson {
             &moves,
             350,
             true,
-            |this, reply, cx| this.play(reply, cx),
+            |this, reply, cx| this.play(reply, By::Opponent, cx),
             cx,
         );
     }
@@ -700,16 +697,8 @@ impl Lesson {
         let thinking = self.engine.thinking;
         let your_turn = self.your_turn();
         let missing = self.engine.ready == Some(false);
-        let side = if self.player() == Color::White {
-            text::SIDE_WHITE
-        } else {
-            text::SIDE_BLACK
-        };
-        let other = if side == text::SIDE_WHITE {
-            text::SIDE_BLACK
-        } else {
-            text::SIDE_WHITE
-        };
+        let side = text::side_title(self.player());
+        let other = text::side_title(self.player().other());
         let step = self.step();
         let mut busy = false;
         let (tone, glyph, title, detail) = if over {
@@ -762,7 +751,7 @@ impl Lesson {
                 banner.detail(value)
             })
             .when(status.engine && missing && !status.over, |banner| {
-                banner.extra(kchess_ui_nav::engine_setup::actions("engine-setup", None))
+                banner.extra(kchess_ui_nav::engine_setup::actions("engine-setup"))
             })
     }
 

@@ -31,7 +31,6 @@ pub(crate) type PowerReader = Arc<dyn Fn() -> bool + Send + Sync>;
 pub struct Battery {
     value: AtomicBool,
     refreshing: AtomicBool,
-    closed: AtomicBool,
     stopped: CancellationToken,
     read: PowerReader,
 }
@@ -45,7 +44,6 @@ impl Battery {
         Arc::new(Battery {
             value: AtomicBool::new(false),
             refreshing: AtomicBool::new(false),
-            closed: AtomicBool::new(false),
             stopped: CancellationToken::new(),
             read,
         })
@@ -56,7 +54,7 @@ impl Battery {
     }
 
     pub fn refresh(self: &Arc<Self>) {
-        if self.closed.load(Ordering::SeqCst) || self.refreshing.swap(true, Ordering::SeqCst) {
+        if self.stopped.is_cancelled() || self.refreshing.swap(true, Ordering::SeqCst) {
             return;
         }
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
@@ -85,16 +83,12 @@ impl Battery {
                 let Some(battery) = weak.upgrade() else {
                     return;
                 };
-                if battery.closed.load(Ordering::SeqCst) {
-                    return;
-                }
                 battery.refresh();
             }
         });
     }
 
     pub fn close(&self) {
-        self.closed.store(true, Ordering::SeqCst);
         self.stopped.cancel();
     }
 }

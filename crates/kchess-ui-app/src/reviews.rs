@@ -6,6 +6,7 @@ use gpui_kit::{App, AppContext as _, Context, Entity, Global, Subscription};
 use kchess_contracts::Level;
 use kchess_contracts::check::{Fen, Moves};
 use kchess_contracts::types::{ReviewCurrent, ReviewSide, ReviewStatus, StoredReview};
+use kchess_ui::text::{self, Count};
 
 use crate::core::{AppCore, ClientEvent, CoreEvent};
 
@@ -172,17 +173,47 @@ impl ReviewStore {
 
 pub fn judgment_counts(side: &ReviewSide) -> Vec<(&'static str, String)> {
     [
-        ("blunder", "blunders", side.blunder),
-        ("mistake", "mistakes", side.mistake),
-        ("inaccuracy", "inaccuracies", side.inaccuracy),
+        (
+            "blunder",
+            side.blunder,
+            text::board::blunders_count as fn(Count) -> String,
+        ),
+        ("mistake", side.mistake, text::board::mistakes_count),
+        (
+            "inaccuracy",
+            side.inaccuracy,
+            text::board::inaccuracies_count,
+        ),
     ]
     .into_iter()
-    .filter(|(_, _, count)| *count > 0)
-    .map(|(judgment, plural, count)| {
-        (
-            judgment,
-            format!("{count} {}", if count == 1 { judgment } else { plural }),
-        )
-    })
+    .filter(|(_, count, _)| *count > 0)
+    .map(|(judgment, count, counted)| (judgment, counted(Count::from(count))))
     .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn judgments_are_counted_in_the_chosen_language() {
+        use kchess_ui::text::{Language, use_language_on_this_thread};
+        let side = ReviewSide {
+            blunder: 2,
+            mistake: 1,
+            inaccuracy: 1,
+            ..ReviewSide::default()
+        };
+        let said = |language| {
+            use_language_on_this_thread(Some(language));
+            judgment_counts(&side)
+                .into_iter()
+                .map(|(_, text)| text)
+                .collect::<Vec<_>>()
+        };
+        let (english, german) = (said(Language::English), said(Language::German));
+        use_language_on_this_thread(None);
+        assert_eq!(english, ["2 blunders", "1 mistake", "1 inaccuracy"]);
+        assert_eq!(german, ["2 Patzer", "1 Fehler", "1 Ungenauigkeit"]);
+    }
 }

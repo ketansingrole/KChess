@@ -16,8 +16,6 @@ use crate::studies::{MAX_CHAPTERS, StudyHandle, chapter_items};
 use crate::widgets::Choice;
 use kchess_contracts::said::Said;
 use kchess_contracts::types::{DatabaseSource, Study};
-#[cfg(feature = "test-support")]
-pub use saving::save_game;
 
 pub(crate) const STUDY_BAR: Pixels = px(48.);
 const SAVED_AGO_REDRAW: Duration = Duration::from_secs(30);
