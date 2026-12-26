@@ -135,6 +135,9 @@ pub(super) async fn next_background_job(s: &Arc<Shared>) -> Result<Option<Arc<Jo
                         else {
                             return Ok(None);
                         };
+                        if !current() {
+                            return Ok(None);
+                        }
                         host.update(update);
                     }
                 }

@@ -30,7 +30,8 @@ pub(super) async fn publish(s: &Shared, job: &Job, review: StoredReview) -> Resu
     let Some(update) = s.storage.write_review_if(review, &current).await? else {
         return Ok(());
     };
-    if host.busy() == Some(Pause::Online)
+    if !current()
+        || host.busy() == Some(Pause::Online)
         || (job.answered.is_cancelled() && update.review.source != ReviewSource::Lichess)
     {
         return Ok(());
