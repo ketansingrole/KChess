@@ -387,7 +387,8 @@ fn random_line(position: &Chess, plies: usize, depth: usize, seed: &mut Seed, pg
 fn random_game(plies: usize, seed: &mut Seed) -> String {
     let mut pgn = String::new();
     random_line(&Chess::default(), plies, 0, seed, &mut pgn);
-    pgn + "*"
+    pgn.push('*');
+    pgn
 }
 
 fn whole_up_to(board: &mut Board, most: usize) {
