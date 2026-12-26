@@ -5,8 +5,8 @@ use gpui::{
 };
 use std::time::Duration;
 
-/// KChess patch: as smooth as a small icon needs, on a display of any rate.
-const MAX_FPS: f32 = 20.;
+/// KChess patch: as smooth as a small icon or a placeholder's pulse needs, on a display of any rate.
+pub(crate) const MAX_FPS: f32 = 20.;
 
 /// A cycling loading spinner.
 #[derive(IntoElement)]
