@@ -2744,7 +2744,7 @@
           "name": "perf",
           "optional": false,
           "schema": {
-            "$ref": "#/$defs/PerfType"
+            "$ref": "#/$defs/Perf"
           }
         }
       ],
@@ -3520,7 +3520,7 @@
           "name": "perf",
           "optional": false,
           "schema": {
-            "$ref": "#/$defs/PerfType"
+            "$ref": "#/$defs/Perf"
           }
         }
       ],
@@ -10230,6 +10230,7 @@
     },
     "GameDbQuery": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "database": {
           "type": "string"
@@ -12635,6 +12636,7 @@
     },
     "LichessGames": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "month": {
           "type": [
@@ -14653,7 +14655,7 @@
       "type": "object",
       "properties": {
         "perf": {
-          "$ref": "#/$defs/PerfType"
+          "$ref": "#/$defs/Perf"
         },
         "rating": {
           "type": [
@@ -14768,25 +14770,6 @@
       "required": [
         "current",
         "best"
-      ]
-    },
-    "PerfType": {
-      "type": "string",
-      "enum": [
-        "ultraBullet",
-        "bullet",
-        "blitz",
-        "rapid",
-        "classical",
-        "correspondence",
-        "chess960",
-        "kingOfTheHill",
-        "threeCheck",
-        "antichess",
-        "atomic",
-        "horde",
-        "racingKings",
-        "crazyhouse"
       ]
     },
     "Phase": {
@@ -14998,6 +14981,7 @@
     },
     "PlayerGames": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "site": {
           "$ref": "#/$defs/GameSite"
@@ -15586,19 +15570,9 @@
           "$ref": "#/$defs/PuzzleResults"
         },
         "themes": {
-          "type": "array",
-          "items": {
-            "type": "array",
-            "prefixItems": [
-              {
-                "type": "string"
-              },
-              {
-                "$ref": "#/$defs/PuzzleTheme"
-              }
-            ],
-            "minItems": 2,
-            "maxItems": 2
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/PuzzleTheme"
           }
         }
       }
@@ -19073,7 +19047,7 @@
       "type": "object",
       "properties": {
         "perf": {
-          "$ref": "#/$defs/PerfType"
+          "$ref": "#/$defs/Perf"
         },
         "players": {
           "type": "array",
@@ -24715,7 +24689,7 @@
         "type": "object",
         "properties": {
           "perf": {
-            "$ref": "#/$defs/PerfType"
+            "$ref": "#/$defs/Perf"
           },
           "rating": {
             "type": [
@@ -24855,6 +24829,7 @@
       },
       "PlayerGames": {
         "type": "object",
+        "additionalProperties": false,
         "properties": {
           "site": {
             "$ref": "#/$defs/GameSite"
@@ -24919,19 +24894,9 @@
             "$ref": "#/$defs/PuzzleResults"
           },
           "themes": {
-            "type": "array",
-            "items": {
-              "type": "array",
-              "prefixItems": [
-                {
-                  "type": "string"
-                },
-                {
-                  "$ref": "#/$defs/PuzzleTheme"
-                }
-              ],
-              "minItems": 2,
-              "maxItems": 2
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/$defs/PuzzleTheme"
             }
           }
         },

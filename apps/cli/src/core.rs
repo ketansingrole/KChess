@@ -14,7 +14,6 @@ pub enum Browser {
     Print,
 }
 
-#[cfg_attr(test, derive(Debug, PartialEq))]
 pub struct Options {
     pub data_dir: PathBuf,
     pub browser: Browser,
@@ -142,11 +141,9 @@ fn open_browser(url: &str) -> std::io::Result<()> {
 }
 
 pub fn absolute(path: &Path) -> PathBuf {
-    if path.is_absolute() {
-        path.to_path_buf()
-    } else {
-        std::env::current_dir().unwrap_or_default().join(path)
-    }
+    std::path::absolute(path)
+        .or_else(|_| std::env::current_dir())
+        .unwrap_or_default()
 }
 
 #[cfg(test)]

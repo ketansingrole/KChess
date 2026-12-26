@@ -1,4 +1,5 @@
 use crate::fixtures;
+use crate::support::alice_service;
 
 use std::sync::{Arc, Mutex};
 
@@ -49,15 +50,6 @@ fn request_from(account: &str, baseline: &str, pgn: &str) -> StudySyncRequest {
     .expect("an upload the core takes")
 }
 
-fn service(base: &str) -> Arc<kchess_core_lichess::lichess::accounts::Lichess> {
-    lichess_service(
-        base,
-        &Arc::new(Recording::default()),
-        MemoryStore::with_accounts(&[("Alice", true)]),
-        MemoryTokens::with(&[("Alice", "lip_alice")]),
-    )
-}
-
 fn posts(fixture: &fixtures::Fixture) -> Vec<fixtures::Request> {
     fixture
         .requests()
@@ -70,7 +62,7 @@ fn posts(fixture: &fixtures::Fixture) -> Vec<fixtures::Request> {
 async fn checks_the_cloud_baseline_before_updating_the_same_chapter_preserving_pgn_annotations() {
     let cloud = Arc::new(Mutex::new(BASELINE.to_string()));
     let fixture = study_fixture(Arc::clone(&cloud)).await;
-    let lichess = service(&fixture.base);
+    let lichess = alice_service(&fixture.base);
     let edited = BASELINE.replace("{Keep}", "{Edited notes}");
     sync_lichess_study(&lichess, &request(&edited))
         .await
@@ -116,7 +108,7 @@ async fn a_study_made_whose_import_failed_is_answered_with_its_id_and_never_made
             _ => Reply::Text(200, "application/x-chess-pgn", held.to_string()),
         })
         .await;
-        let lichess = service(&fixture.base);
+        let lichess = alice_service(&fixture.base);
         let Answer::Done(exported) =
             export_to_lichess_study(&lichess, "Alice", "", "Najdorf", UPLOAD)
                 .await
@@ -146,7 +138,7 @@ async fn uploading_into_a_made_study_imports_only_what_lichess_does_not_hold() {
     ] {
         let cloud = Arc::new(Mutex::new(held.to_string()));
         let fixture = study_fixture(Arc::clone(&cloud)).await;
-        let lichess = service(&fixture.base);
+        let lichess = alice_service(&fixture.base);
         let request = StudySyncRequest::new(StudySyncRequestFields {
             account: "Alice".into(),
             study_id: "Fresh001".into(),
@@ -238,7 +230,7 @@ async fn resumes_an_upload_that_stopped_partway_without_rewriting_what_it_wrote(
         .replace("[Result", "[Annotator \"Alice\"]\n[Result");
     let cloud = Arc::new(Mutex::new(format!("{written}\n\n{second}")));
     let fixture = study_fixture(cloud).await;
-    let lichess = service(&fixture.base);
+    let lichess = alice_service(&fixture.base);
     let retry = request_from("Alice", &baseline, &edited);
     sync_lichess_study(&lichess, &retry).await.unwrap();
     let targets: Vec<String> = posts(&fixture)
@@ -258,7 +250,7 @@ async fn resumes_an_upload_that_stopped_partway_without_rewriting_what_it_wrote(
 async fn blocks_upload_when_the_cloud_changed_without_any_mutations() {
     let cloud = Arc::new(Mutex::new(BASELINE.replace("Keep", "Cloud edit")));
     let fixture = study_fixture(cloud).await;
-    let lichess = service(&fixture.base);
+    let lichess = alice_service(&fixture.base);
     let edited = BASELINE.replace("{Keep}", "{Edited notes}");
     let error = sync_lichess_study(&lichess, &request(&edited))
         .await

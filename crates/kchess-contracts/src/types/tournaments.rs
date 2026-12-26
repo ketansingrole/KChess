@@ -331,39 +331,13 @@ pub struct BulkPair {
     pub black: String,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, schemars::JsonSchema)]
-pub enum BulkRule {
-    #[serde(rename = "noAbort")]
-    NoAbort,
-    #[serde(rename = "noRematch")]
-    NoRematch,
-    #[serde(rename = "noGiveTime")]
-    NoGiveTime,
-    #[serde(rename = "noClaimWin")]
-    NoClaimWin,
-    #[serde(rename = "noEarlyDraw")]
-    NoEarlyDraw,
-}
-
-impl BulkRule {
-    pub const ALL: [BulkRule; 5] = [
-        BulkRule::NoAbort,
-        BulkRule::NoRematch,
-        BulkRule::NoGiveTime,
-        BulkRule::NoClaimWin,
-        BulkRule::NoEarlyDraw,
-    ];
-
-    pub fn key(self) -> &'static str {
-        match self {
-            BulkRule::NoAbort => "noAbort",
-            BulkRule::NoRematch => "noRematch",
-            BulkRule::NoGiveTime => "noGiveTime",
-            BulkRule::NoClaimWin => "noClaimWin",
-            BulkRule::NoEarlyDraw => "noEarlyDraw",
-        }
-    }
-}
+union!(BulkRule {
+    NoAbort = "noAbort",
+    NoRematch = "noRematch",
+    NoGiveTime = "noGiveTime",
+    NoClaimWin = "noClaimWin",
+    NoEarlyDraw = "noEarlyDraw",
+});
 
 #[derive(Serialize, Debug, Clone, PartialEq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]

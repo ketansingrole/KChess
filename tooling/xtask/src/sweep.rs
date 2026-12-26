@@ -148,15 +148,7 @@ fn sweep(profile: &Path, dry_run: bool) -> (usize, u64) {
     };
     let mut deleted = (0, 0);
     for folder in object_folders(profile) {
-        let names: Vec<String> = std::fs::read_dir(&folder)
-            .map(|entries| {
-                entries
-                    .flatten()
-                    .filter_map(|entry| entry.file_name().into_string().ok())
-                    .collect()
-            })
-            .unwrap_or_default();
-        let stale = stale(&names, |image| {
+        let stale = stale(&crate::util::file_names(&folder), |image| {
             let path = folder.join(image);
             if built_before_last_sweep(&path) {
                 Image::Kept

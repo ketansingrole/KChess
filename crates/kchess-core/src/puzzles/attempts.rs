@@ -4,6 +4,7 @@ use kchess_contracts::types::{
 };
 use rusqlite::{Connection, Row, params};
 
+use super::add_missing_column;
 use crate::store::sql::Sql as _;
 use kchess_contracts::error::Result;
 use kchess_domain::variant::Variant;
@@ -34,24 +35,13 @@ pub(crate) fn create_schema(db: &Connection) -> Result<()> {
 CREATE INDEX IF NOT EXISTS idx_puzzle_attempts_day ON puzzle_attempts(day);",
     )
     .sql()?;
-    let has_wrong_moves = db
-        .prepare("SELECT 1 FROM pragma_table_info('puzzle_attempts') WHERE name = 'wrong_moves'")
-        .and_then(|mut statement| statement.exists([]))
-        .sql()?;
-    if !has_wrong_moves {
-        db.execute_batch(
-            "ALTER TABLE puzzle_attempts ADD COLUMN wrong_moves TEXT NOT NULL DEFAULT ''",
-        )
-        .sql()?;
-    }
-    let has_save_key = db
-        .prepare("SELECT 1 FROM pragma_table_info('puzzle_attempts') WHERE name = 'save_key'")
-        .and_then(|mut statement| statement.exists([]))
-        .sql()?;
-    if !has_save_key {
-        db.execute_batch("ALTER TABLE puzzle_attempts ADD COLUMN save_key TEXT")
-            .sql()?;
-    }
+    add_missing_column(
+        db,
+        "puzzle_attempts",
+        "wrong_moves",
+        "TEXT NOT NULL DEFAULT ''",
+    )?;
+    add_missing_column(db, "puzzle_attempts", "save_key", "TEXT")?;
     db.execute_batch(
         "CREATE INDEX IF NOT EXISTS idx_puzzle_attempts_puzzle ON puzzle_attempts(puzzle_id);
          CREATE UNIQUE INDEX IF NOT EXISTS idx_puzzle_attempts_save_key
@@ -388,17 +378,6 @@ mod tests {
         let recent = progress_at(&db, "2026-10-19")["recent"].clone();
         assert_eq!(recent[0]["outcome"], "missed");
         assert!(recent[0].get("wrongMoves").is_none());
-    }
-
-    #[test]
-    fn the_schema_is_appended_to_an_earlier_database() {
-        let db = Connection::open_in_memory().expect("memory db");
-        db.execute_batch("CREATE TABLE puzzles (id TEXT PRIMARY KEY);")
-            .expect("old schema");
-        create_schema(&db).expect("migrated");
-        record(&db, &attempt("2026-10-19", true, 3, false, false), 1).expect("record");
-        create_schema(&db).expect("migrated again");
-        assert_eq!(progress_at(&db, "2026-10-19")["all"]["attempts"], 1);
     }
 
     #[test]

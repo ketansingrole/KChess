@@ -201,10 +201,7 @@ pub(crate) fn trends(
         themes: most(themes)
             .into_iter()
             .take(THEMES)
-            .map(|(theme, games)| GameDbThemeCount {
-                theme: theme.into(),
-                games,
-            })
+            .map(|(theme, games)| GameDbThemeCount { theme, games })
             .collect(),
     })
 }

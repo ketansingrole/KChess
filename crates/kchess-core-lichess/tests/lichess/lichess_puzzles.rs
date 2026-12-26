@@ -1,20 +1,10 @@
 use crate::fixtures;
+use crate::support::alice_service;
 
-use std::sync::Arc;
-
-use fixtures::{MemoryStore, MemoryTokens, Recording, Reply, lichess_service, serve};
+use fixtures::{Reply, serve};
 use kchess_contracts::types::{PuzzleSolveRequest, PuzzleSolveRequestFields};
 use kchess_core_lichess::lichess::accounts::Reply as Outcome;
 use kchess_core_lichess::lichess::puzzles::puzzle_solve;
-
-fn service(base: &str) -> Arc<kchess_core_lichess::lichess::accounts::Lichess> {
-    lichess_service(
-        base,
-        &Arc::new(Recording::default()),
-        MemoryStore::with_accounts(&[("Alice", true)]),
-        MemoryTokens::with(&[("Alice", "lip_alice")]),
-    )
-}
 
 #[tokio::test]
 async fn reports_a_solved_puzzle_as_json_and_returns_the_rating_change() {
@@ -25,7 +15,7 @@ async fn reports_a_solved_puzzle_as_json_and_returns_the_rating_change() {
         )
     })
     .await;
-    let lichess = service(&fixture.base);
+    let lichess = alice_service(&fixture.base);
     let request = PuzzleSolveRequest::new(PuzzleSolveRequestFields {
         account: "Alice".into(),
         angle: "mateIn2".into(),

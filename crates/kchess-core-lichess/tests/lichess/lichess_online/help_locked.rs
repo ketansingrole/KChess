@@ -29,18 +29,7 @@ async fn a_check_that_finds_a_live_game_played_elsewhere_keeps_assistance_locked
 
 #[tokio::test]
 async fn a_live_game_played_elsewhere_locks_assistance_until_it_finishes() {
-    let streams: Arc<Mutex<Option<tokio::sync::mpsc::UnboundedSender<String>>>> =
-        Arc::new(Mutex::new(None));
-    let slot = Arc::clone(&streams);
-    let fixture = serve(move |seen| match seen.path() {
-        "/api/stream/event" => {
-            let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-            *slot.lock().unwrap() = Some(tx);
-            Reply::Stream(rx)
-        }
-        _ => Reply::Hang,
-    })
-    .await;
+    let (fixture, streams) = serve_events(|_| Reply::Hang).await;
     let (host, store, tokens) = rig(&[("Alice", true)]);
     let online = session(&fixture.base, &host, &store, &tokens);
     online.stay_connected("Alice");
@@ -68,16 +57,8 @@ async fn a_live_game_played_elsewhere_locks_assistance_until_it_finishes() {
 
 #[tokio::test]
 async fn a_game_started_while_a_check_runs_stays_locked_after_it() {
-    let streams: Arc<Mutex<Option<tokio::sync::mpsc::UnboundedSender<String>>>> =
-        Arc::new(Mutex::new(None));
-    let slot = Arc::clone(&streams);
     let (release, gate) = watch::channel(false);
-    let fixture = serve(move |seen| match seen.path() {
-        "/api/stream/event" => {
-            let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-            *slot.lock().unwrap() = Some(tx);
-            Reply::Stream(rx)
-        }
+    let (fixture, streams) = serve_events(move |seen| match seen.path() {
         "/api/account/playing" => Reply::Gated(
             gate.clone(),
             Box::new(Reply::Json(200, json!({ "nowPlaying": [] }).to_string())),
@@ -108,16 +89,8 @@ async fn a_game_started_while_a_check_runs_stays_locked_after_it() {
 
 #[tokio::test]
 async fn a_seeks_game_starting_during_a_check_stays_on_the_board() {
-    let streams: Arc<Mutex<Option<tokio::sync::mpsc::UnboundedSender<String>>>> =
-        Arc::new(Mutex::new(None));
-    let slot = Arc::clone(&streams);
     let (release, gate) = watch::channel(false);
-    let fixture = serve(move |seen| match (seen.method.as_str(), seen.path()) {
-        (_, "/api/stream/event") => {
-            let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-            *slot.lock().unwrap() = Some(tx);
-            Reply::Stream(rx)
-        }
+    let (fixture, streams) = serve_events(move |seen| match (seen.method.as_str(), seen.path()) {
         ("GET", "/api/account/playing") => Reply::Gated(
             gate.clone(),
             Box::new(Reply::Json(200, json!({ "nowPlaying": [] }).to_string())),
@@ -199,8 +172,7 @@ async fn an_older_check_answering_last_keeps_a_game_a_newer_one_found() {
 
 #[tokio::test]
 async fn recovery_that_stops_at_a_game_keeps_help_locked_for_the_unchecked_accounts() {
-    let streams: Arc<Mutex<Option<tokio::sync::mpsc::UnboundedSender<String>>>> =
-        Arc::new(Mutex::new(None));
+    let streams = HeldStream::default();
     let slot = Arc::clone(&streams);
     let bob_playing = Arc::new(AtomicBool::new(true));
     let bob = Arc::clone(&bob_playing);
@@ -332,15 +304,7 @@ async fn retains_live_game_protection_when_the_owning_credentials_or_account_dis
 
 #[tokio::test]
 async fn a_game_starting_on_the_idle_stream_locks_help_at_once() {
-    let streams: Arc<Mutex<Option<tokio::sync::mpsc::UnboundedSender<String>>>> =
-        Arc::new(Mutex::new(None));
-    let slot = Arc::clone(&streams);
-    let fixture = serve(move |seen| match seen.path() {
-        "/api/stream/event" => {
-            let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-            *slot.lock().unwrap() = Some(tx);
-            Reply::Stream(rx)
-        }
+    let (fixture, streams) = serve_events(|seen| match seen.path() {
         "/api/account/playing" => Reply::Json(200, json!({ "nowPlaying": [] }).to_string()),
         _ => Reply::Hang,
     })
@@ -407,15 +371,7 @@ async fn an_account_whose_games_cannot_be_followed_keeps_help_locked() {
 
 #[tokio::test]
 async fn an_invalid_ongoing_answer_keeps_a_game_played_elsewhere() {
-    let streams: Arc<Mutex<Option<tokio::sync::mpsc::UnboundedSender<String>>>> =
-        Arc::new(Mutex::new(None));
-    let slot = Arc::clone(&streams);
-    let fixture = serve(move |seen| match seen.path() {
-        "/api/stream/event" => {
-            let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-            *slot.lock().unwrap() = Some(tx);
-            Reply::Stream(rx)
-        }
+    let (fixture, streams) = serve_events(|seen| match seen.path() {
         "/api/account/playing" => Reply::Json(200, json!({}).to_string()),
         "/api/challenge" => no_challenges(),
         _ => Reply::Hang,
@@ -452,14 +408,7 @@ async fn a_recovery_that_finds_a_game_played_elsewhere_never_lends_help() {
     let (host, store, tokens) = rig(&[("Alice", true)]);
     let online = session(&fixture.base, &host, &store, &tokens);
     assert_eq!(online.resume().await.unwrap().map(|found| found.id), None);
-    let reported: Vec<Value> = host
-        .events
-        .lock()
-        .unwrap()
-        .iter()
-        .filter(|(name, _)| name == "online:assistance")
-        .map(|(_, payload)| payload.clone())
-        .collect();
+    let reported = emitted(&host, "online:assistance");
     assert!(!reported.contains(&json!("allowed")), "{reported:?}");
     assert_eq!(online.assistance(), Assistance::LiveGame);
     online.cancel();
@@ -480,14 +429,7 @@ async fn a_recovery_that_finds_a_game_never_lends_help() {
     let online = session(&fixture.base, &host, &store, &tokens);
     let resumed = online.resume().await.unwrap();
     assert_eq!(resumed.map(|found| found.id), Some("AbCd1234".to_string()));
-    let reported: Vec<Value> = host
-        .events
-        .lock()
-        .unwrap()
-        .iter()
-        .filter(|(name, _)| name == "online:assistance")
-        .map(|(_, payload)| payload.clone())
-        .collect();
+    let reported = emitted(&host, "online:assistance");
     assert!(!reported.contains(&json!("allowed")), "{reported:?}");
     online.cancel();
     online.close();

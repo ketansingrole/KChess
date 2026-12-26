@@ -58,7 +58,6 @@ pub fn set(ctx: &StoreContext, preference: &ViewPreference) -> Result<()> {
         &Value::Object(preferences),
         &kchess_contracts::said::TOO_MANY_VIEW_PREFERENCES_ARE_SAVED,
     )
-    .map(|_| ())
 }
 
 #[cfg(test)]

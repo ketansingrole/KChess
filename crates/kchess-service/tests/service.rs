@@ -108,8 +108,8 @@ async fn a_dropped_call_stops_its_work_in_the_core() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_older_client_is_refused_without_disturbing_the_window_attached() {
-    use kchess_service::protocol::{Frame, read_frame, write_frame};
-    use kchess_service::{discovery, transport};
+    use kchess_service::discovery;
+    use kchess_service::protocol::Frame;
     let profile = tempfile::tempdir().expect("profile");
     let service = spawn_service(profile.path(), Duration::from_secs(30)).await;
     let (gpui, _events) = connect(profile.path(), "gpui").await;
@@ -117,30 +117,9 @@ async fn an_older_client_is_refused_without_disturbing_the_window_attached() {
         .await
         .expect("the attached window works");
 
-    let canonical = discovery::canonical(profile.path()).expect("canonical");
-    let info = discovery::read_info(&canonical).expect("the core is listed");
-    let token = discovery::read_token(&canonical).expect("its token");
-    let stream = transport::connect(Path::new(&info.socket))
-        .await
-        .expect("a socket");
-    let (mut reader, mut writer) = tokio::io::split(stream);
-    write_frame(
-        &mut writer,
-        &Frame::Hello {
-            token,
-            kind: "cli".into(),
-            release: "2020.1.1".into(),
-            protocol: "an-older-protocol".into(),
-            capabilities: Vec::new(),
-        },
-    )
-    .await
-    .expect("the hello is sent");
-    let answer = tokio::time::timeout(WAIT, read_frame(&mut reader))
-        .await
-        .expect("an answer")
-        .expect("read")
-        .expect("a frame");
+    let token = discovery::read_token(profile.path()).expect("its token");
+    let hello = admission::raw_hello(profile.path(), token, "an-older-protocol".into());
+    let answer = tokio::time::timeout(WAIT, hello).await.expect("an answer");
     let Frame::Refuse {
         reason,
         sole,

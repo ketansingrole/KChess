@@ -15,6 +15,8 @@ use shakmaty::{Chess, Position};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::time::Instant;
 
+use crate::fixtures::{form_field, form_fields};
+
 #[path = "lichess_sim_chat.rs"]
 pub mod chat;
 #[path = "lichess_sim_teams.rs"]
@@ -963,11 +965,7 @@ impl SimLichess {
         action: &str,
         body: &str,
     ) -> Result<reqwest::Response, NetError> {
-        let team = reqwest::Url::parse(&format!("{ORIGIN}/?{body}"))
-            .expect("a form")
-            .query_pairs()
-            .find(|(key, _)| key == "team")
-            .map(|(_, team)| team.into_owned());
+        let team = form_field(body, "team");
         let first_join = {
             let mut world = self.turn(rng);
             let percent = world.faults.unavailable;
@@ -1072,11 +1070,7 @@ impl SimLichess {
         url: reqwest::Url,
         body: &str,
     ) -> Result<reqwest::Response, NetError> {
-        let form: BTreeMap<String, String> = reqwest::Url::parse(&format!("{ORIGIN}/?{body}"))
-            .expect("a form")
-            .query_pairs()
-            .into_owned()
-            .collect();
+        let form: BTreeMap<String, String> = form_fields(body).into_iter().collect();
         let name = |login: &str| match login {
             "lip_alice" => Some("Alice".to_string()),
             "lip_bob" => Some("Bob".to_string()),
@@ -1849,12 +1843,12 @@ impl SimLichess {
                 };
                 return Ok(json_answer(url, 200, lines));
             }
-            let room = match teams::field(body, "room").as_deref() {
+            let room = match form_field(body, "room").as_deref() {
                 Some(chat::PLAYER) => chat::PLAYER,
                 Some(chat::SPECTATOR) => chat::SPECTATOR,
                 _ => return Ok(json_answer(url, 400, json!({ "error": "Invalid room" }))),
             };
-            let text = teams::field(body, "text").unwrap_or_default();
+            let text = form_field(body, "text").unwrap_or_default();
             let heard = world.say(id, room, "Alice", &text);
             let percent = world.faults.lose_answer;
             (

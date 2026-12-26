@@ -217,7 +217,11 @@ impl LocalGame {
         (Some(san), false)
     }
 
-    fn timed_out(&self) -> bool {
+    pub fn has_play(&self) -> bool {
+        !self.moves().is_empty() || self.result().is_some()
+    }
+
+    pub fn timed_out(&self) -> bool {
         self.state
             .times
             .is_some_and(|times| times.white <= 0.0 || times.black <= 0.0)

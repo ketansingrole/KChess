@@ -17,7 +17,6 @@ labels! {
     PAGE_UP = "ui-page-up";
     PAGE_DOWN = "ui-page-down";
     TAB = "ui-tab";
-    TRY_AGAIN = "ui-try-again";
 }
 
 messages! {}

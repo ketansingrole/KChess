@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use gpui_kit::{AppContext as _, Entity};
 use kchess_contracts::calls;
-use kchess_contracts::types::{EngineManaged, EngineStatus};
+use kchess_ui_app::fixtures::engine_status;
 use kchess_ui_board::testing::Started;
 use kchess_ui_nav::page::PageView as _;
 use kchess_ui_nav::shell::Navigator;
@@ -35,19 +35,7 @@ fn scripted_analysis(
     let (mut app, script) = Started::scripted(cx);
     script
         .answer::<calls::Session>(None)
-        .answer::<calls::EngineStatus>(EngineStatus {
-            ready: true,
-            path: String::new(),
-            bundled: true,
-            managed: EngineManaged {
-                installed: false,
-                path: String::new(),
-                version: None,
-                bytes: 0,
-            },
-            can_download: false,
-            identity: Some("stockfish".into()),
-        });
+        .answer::<calls::EngineStatus>(engine_status(true));
     let (page, shell) = app.with_window(|window, cx| {
         let library = kchess_contracts::types::Library::default();
         kchess_ui_app::played::init(&library, cx);
@@ -155,22 +143,6 @@ impl std::ops::DerefMut for Board {
     }
 }
 
-fn stockfish(ready: bool) -> EngineStatus {
-    EngineStatus {
-        ready,
-        path: String::new(),
-        bundled: true,
-        managed: EngineManaged {
-            installed: false,
-            path: String::new(),
-            version: None,
-            bytes: 0,
-        },
-        can_download: false,
-        identity: ready.then(|| "stockfish".into()),
-    }
-}
-
 pub(crate) fn open_board(
     cx: &mut gpui_kit::TestAppContext,
     library: kchess_contracts::types::Library,
@@ -179,7 +151,7 @@ pub(crate) fn open_board(
     let (mut app, scripted) = Started::scripted(cx);
     scripted
         .answer::<calls::Session>(None)
-        .answer::<calls::EngineStatus>(stockfish(true))
+        .answer::<calls::EngineStatus>(engine_status(true))
         .answer::<calls::Mistakes>(Vec::new())
         .answer::<calls::SetViewPreference>(())
         .answer::<calls::StartAnalysis>(1)

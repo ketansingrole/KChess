@@ -354,10 +354,6 @@ pub(super) fn legacy_game(row: &[SqlValue]) -> Value {
         other => json!(js::to_string(Some(&sql_json(other.clone())))),
     };
     let text = |index: usize| json!(js::to_string(Some(&value(index))));
-    let raw = |index: usize| match &row[index] {
-        SqlValue::Null => Value::Null,
-        other => sql_json(other.clone()),
-    };
     json!({
         "id": text(0),
         "account": text(1),
@@ -367,8 +363,8 @@ pub(super) fn legacy_game(row: &[SqlValue]) -> Value {
         "speed": text(4),
         "perf": text(5),
         "status": text(6),
-        "winner": raw(7),
-        "color": raw(8),
+        "winner": value(7),
+        "color": value(8),
         "opponent": text(9),
         "opponentRating": optional_number(10),
         "playerRating": optional_number(11),

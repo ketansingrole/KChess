@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use kchess_contracts::error::{CoreError, Result};
+use kchess_host::disk::IoResultExt as _;
 
 pub(crate) const SEALED: &str = "kcs1:";
 const SERVICE: &str = "KChess";
@@ -270,14 +271,12 @@ impl KeyStore for FileKeys {
     }
 
     fn remove(&self) -> Result<()> {
-        match std::fs::remove_file(&self.0) {
-            Ok(()) => Ok(()),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(e) => Err(CoreError::caused_by(
+        std::fs::remove_file(&self.0).ok_if_missing().map_err(|e| {
+            CoreError::caused_by(
                 kchess_contracts::said::COULD_NOT_READ_OR_SAVE_THE_CREDENTIAL,
                 e,
-            )),
-        }
+            )
+        })
     }
 }
 

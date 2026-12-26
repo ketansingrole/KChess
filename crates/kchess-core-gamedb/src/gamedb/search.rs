@@ -9,6 +9,14 @@ use kchess_contracts::types::{
 use kchess_domain::gamedb::{self, Stored};
 use kchess_domain::result::GameResult;
 
+pub(super) fn player_id(db: &Connection, name: &str) -> Result<Option<i64>> {
+    db.query_row("SELECT id FROM players WHERE name = ?1", [name], |row| {
+        row.get(0)
+    })
+    .optional()
+    .sql()
+}
+
 pub(super) fn visible(db: &Connection) -> Result<i64> {
     db.query_row(
         "SELECT COALESCE(MAX(id), 0) FROM imports WHERE finished_at IS NOT NULL",
@@ -223,11 +231,49 @@ impl Order {
         })
     }
 
-    fn source(self, best_first: bool) -> &'static str {
+    fn reversed(self) -> Order {
+        Order {
+            descending: !self.descending,
+            ..self
+        }
+    }
+
+    fn source(self, through_scores: bool) -> &'static str {
         match self.key {
-            OrderKey::Interest if best_first => "interest i CROSS JOIN games g ON g.id = i.game",
+            OrderKey::Interest if through_scores => {
+                "interest i CROSS JOIN games g ON g.id = i.game"
+            }
             OrderKey::Interest => "games g CROSS JOIN interest i ON i.game = g.id",
             OrderKey::Date | OrderKey::Rating => "games g",
+        }
+    }
+
+    fn may_skip_a_narrower_index(self, query: &GameDbQueryFields) -> bool {
+        matches!(self.key, OrderKey::Interest)
+            || (query.min_elo.is_some() && !names_players_or_event(query))
+    }
+
+    fn fills_before_matches_are_sorted(
+        self,
+        query: &GameDbQueryFields,
+        window: Window,
+        matches: u64,
+        games: u64,
+    ) -> bool {
+        let matches_score_low =
+            query.result == Some(GameDbResult::Draw) || query.max_moves.is_some();
+        let matches_come_last = matches!(self.key, OrderKey::Interest) && matches_score_low;
+        self.descending
+            && !matches_come_last
+            && self.may_skip_a_narrower_index(query)
+            && window.fills_early(matches, games)
+    }
+
+    fn matches_may_bunch_at_one_end(self, query: &GameDbQueryFields) -> bool {
+        match self.key {
+            OrderKey::Date => query.min_elo.is_some(),
+            OrderKey::Rating => query.min_elo.is_some() || query.year_from.is_some(),
+            OrderKey::Interest => false,
         }
     }
 
@@ -275,23 +321,75 @@ impl Order {
     }
 }
 
-fn fills_before_matches_are_sorted(
-    db: &Connection,
-    query: &GameDbQueryFields,
-    matches: u64,
-) -> Result<bool> {
-    let matches_score_low = query.result == Some(GameDbResult::Draw) || query.max_moves.is_some();
-    if matches_score_low {
-        return Ok(false);
+fn names_players_or_event(query: &GameDbQueryFields) -> bool {
+    query.player.is_some() || query.opponent.is_some() || query.event.is_some()
+}
+
+fn highest_game(db: &Connection) -> Result<u64> {
+    db.query_row("SELECT COALESCE(MAX(id), 0) FROM games", [], |row| {
+        row.get(0)
+    })
+    .sql()
+    .map(i64::unsigned_abs)
+}
+
+#[derive(Clone, Copy)]
+struct Window {
+    offset: u64,
+    limit: u64,
+}
+
+impl Window {
+    fn end(self) -> u64 {
+        self.offset + self.limit
     }
-    let scored: i64 = db
-        .query_row("SELECT COALESCE(MAX(game), 0) FROM interest", [], |row| {
-            row.get(0)
-        })
-        .sql()?;
-    let page_end = u128::from(query.offset) + u128::from(query.limit);
-    let matches = u128::from(matches);
-    Ok(page_end * u128::from(scored.unsigned_abs()) <= matches * matches)
+
+    fn rows(self, matches: u64) -> u64 {
+        self.limit.min(matches.saturating_sub(self.offset))
+    }
+
+    fn counted_from_the_end(self, matches: u64) -> Window {
+        let rows = self.rows(matches);
+        Window {
+            offset: matches.saturating_sub(self.offset) - rows,
+            limit: if rows == 0 { 0 } else { self.limit },
+        }
+    }
+
+    fn reads_every_match(self, matches: u64) -> bool {
+        self.end() > matches
+    }
+
+    fn fills_early(self, matches: u64, games: u64) -> bool {
+        u128::from(self.end()) * u128::from(games) <= u128::from(matches) * u128::from(matches)
+    }
+
+    fn is_in_last_quarter(self, matches: u64) -> bool {
+        self.offset > matches / 4 * 3
+    }
+
+    fn is_surely_nearer_the_end(self, games: u64) -> bool {
+        games.saturating_sub(self.offset) <= self.end()
+    }
+}
+
+pub(super) struct PageSql {
+    pub(super) sql: String,
+    pub(super) rows: usize,
+    pub(super) from_the_end: bool,
+}
+
+fn date_bounds(query: &GameDbQueryFields, args: &mut Vec<SqlValue>) -> Vec<String> {
+    [
+        (query.year_from.map(i64::from), ">="),
+        (query.year_to.map(|year| i64::from(year) + 1), "<"),
+    ]
+    .into_iter()
+    .filter_map(|(year, test)| {
+        args.push(SqlValue::Integer(year? * 10_000));
+        Some(format!("g.date_key {test} ?{}", args.len()))
+    })
+    .collect()
 }
 
 pub(super) fn page_sql(
@@ -300,21 +398,54 @@ pub(super) fn page_sql(
     matches: u64,
     clauses: &str,
     args: &mut Vec<SqlValue>,
-) -> Result<String> {
-    let order = Order::of(query.sort).answerable(db)?;
-    let best_first = matches!(order.key, OrderKey::Interest)
-        && fills_before_matches_are_sorted(db, query, matches)?;
-    let (source, order) = (order.source(best_first), order.sql());
-    args.push(SqlValue::Integer(i64::from(query.limit)));
-    args.push(SqlValue::Integer(i64::from(query.offset)));
+) -> Result<PageSql> {
+    let games = highest_game(db)?;
+    let mut order = Order::of(query.sort).answerable(db)?;
+    let mut window = Window {
+        offset: u64::from(query.offset),
+        limit: u64::from(query.limit),
+    };
+    let mut in_order = order.fills_before_matches_are_sorted(query, window, matches, games);
+    let rows = window.rows(matches);
+    let surely_nearer = window.is_surely_nearer_the_end(games);
+    let likely_nearer = !in_order && !order.matches_may_bunch_at_one_end(query);
+    let from_the_end = window.is_in_last_quarter(matches)
+        && (surely_nearer || likely_nearer || window.reads_every_match(matches));
+    if from_the_end {
+        order = order.reversed();
+        window = window.counted_from_the_end(matches);
+        in_order = (surely_nearer && order.may_skip_a_narrower_index(query))
+            || order.fills_before_matches_are_sorted(query, window, matches, games);
+    }
+    let mut clauses = clauses.to_string();
+    if in_order {
+        clauses = clauses.replace("g.low_elo", "+g.low_elo");
+    }
+    let has_narrower_index = names_players_or_event(query) || query.min_elo.is_some();
+    if matches!(order.key, OrderKey::Date) && (in_order || !has_narrower_index) {
+        for bound in date_bounds(query, args) {
+            clauses.push_str(" AND ");
+            clauses.push_str(&bound);
+        }
+    }
+    let (source, order) = (order.source(in_order), order.sql());
+    for bound in [window.limit, window.offset] {
+        args.push(SqlValue::Integer(i64::try_from(bound).unwrap_or(i64::MAX)));
+    }
     let (limit, offset) = (args.len() - 1, args.len());
-    Ok(format!(
-        "SELECT g.id FROM {source} WHERE {clauses}
-         ORDER BY {order} LIMIT ?{limit} OFFSET ?{offset}"
-    ))
+    Ok(PageSql {
+        sql: format!(
+            "SELECT g.id FROM {source} WHERE {clauses}
+             ORDER BY {order} LIMIT ?{limit} OFFSET ?{offset}"
+        ),
+        rows: usize::try_from(rows).unwrap_or(usize::MAX),
+        from_the_end,
+    })
 }
 
 pub(crate) fn games(db: &Connection, query: &GameDbQueryFields) -> Result<GameDbPage> {
+    let unchanging = db.unchecked_transaction().sql()?;
+    let db = &*unchanging;
     let (clauses, mut args) = filters(query, visible(db)?, worded(db)?);
     let total: i64 = db
         .query_row(
@@ -325,15 +456,19 @@ pub(crate) fn games(db: &Connection, query: &GameDbQueryFields) -> Result<GameDb
         .sql()?;
     let total = u64::try_from(total).unwrap_or(0);
     let page = page_sql(db, query, total, &clauses, &mut args)?;
-    let page = db
-        .prepare(&page)
+    let mut ids = db
+        .prepare(&page.sql)
         .sql()?
         .query_map(params_from_iter(args.iter()), |row| row.get(0))
         .sql()?
         .collect::<rusqlite::Result<Vec<i64>>>()
         .sql()?;
+    ids.truncate(page.rows);
+    if page.from_the_end {
+        ids.reverse();
+    }
     Ok(GameDbPage {
-        games: rows(db, &page)?,
+        games: rows(db, &ids)?,
         total,
         offset: query.offset,
     })
@@ -368,9 +503,7 @@ pub(super) fn count_sql(
     query: &GameDbQueryFields,
     clauses: &str,
 ) -> Result<String> {
-    let replay_index_covers = query.player.is_none()
-        && query.opponent.is_none()
-        && query.event.is_none()
+    let replay_index_covers = !names_players_or_event(query)
         && query.eco.is_none()
         && query.min_moves.is_none()
         && query.max_moves.is_none();

@@ -190,7 +190,7 @@ pub fn game_row(
     if let Some(rating) = game.opponent_rating {
         sub.push_str(&format!(" · {rating}"));
     }
-    let speed = text::speed_text(game.speed.label()).to_string();
+    let speed = text::named_speed(&game.speed).to_string();
     let diff = game.rating_diff.filter(|diff| *diff != 0);
     let muted = palette.text_muted;
     let line = |text: String| {
