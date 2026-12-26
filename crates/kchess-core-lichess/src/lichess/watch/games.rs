@@ -10,10 +10,11 @@ use super::feed::{live_game, streamed_game};
 use crate::host::{Host, Level};
 use crate::lichess::accounts::{Lichess, path_segment};
 use crate::lichess::client::Lane;
-use crate::lichess::stream::Followed;
+use crate::lichess::stream::{Followed, Reopening};
 use crate::tasks::lock;
 use kchess_contracts::CoreEvent;
 use kchess_contracts::error::{CoreError, Result as CoreResult};
+use kchess_contracts::said::Said;
 use kchess_contracts::types::{GamesUpdate, LiveGame, UsageKind};
 
 pub(crate) const REFRESH: Duration = Duration::from_secs(10);
@@ -211,7 +212,7 @@ impl GameStreams {
         session: u64,
         token: &CancellationToken,
         ended: Option<bool>,
-        error: Option<kchess_contracts::said::Said>,
+        error: Option<Said>,
     ) {
         if token.is_cancelled() {
             return;
@@ -274,6 +275,7 @@ impl GameStreams {
         games: &Mutex<Vec<LiveGame>>,
         names: &[String],
     ) -> CoreResult<()> {
+        let mut reopening = Reopening::new(&self.host, token);
         loop {
             let followed = self
                 .lichess
@@ -288,6 +290,7 @@ impl GameStreams {
                 .cancel(token)
                 .follow(
                     || {
+                        reopening.opened();
                         lock(games).clear();
                         self.emit(session, token, None, None);
                     },
@@ -315,6 +318,16 @@ impl GameStreams {
                 .await;
             match followed {
                 Ok(Followed::Stalled) if !token.is_cancelled() => {}
+                Err(cause) => {
+                    let lost = |said: Option<&Said>| {
+                        if said.is_some() {
+                            self.emit(session, token, None, said.cloned());
+                        }
+                    };
+                    if !reopening.after(&cause, lost).await {
+                        return Err(cause);
+                    }
+                }
                 other => return other.and_then(Followed::ended),
             }
         }
@@ -328,6 +341,8 @@ impl GameStreams {
         boards: &Boards,
     ) -> CoreResult<()> {
         let path = format!("/api/stream/games/{}", path_segment(&boards.stream_id));
+        let mut reopening = Reopening::new(&self.host, token);
+        let mut told = false;
         loop {
             let ids = lock(&boards.ids).join(",");
             let followed = self
@@ -339,7 +354,11 @@ impl GameStreams {
                 .cancel(token)
                 .follow(
                     || {
+                        reopening.opened();
                         boards.opened.send_replace(true);
+                        if std::mem::take(&mut told) {
+                            self.emit(session, token, None, None);
+                        }
                     },
                     |line| {
                         let raw: Value = serde_json::from_str(line).map_err(|cause| {
@@ -361,6 +380,17 @@ impl GameStreams {
             boards.opened.send_replace(false);
             match followed {
                 Ok(Followed::Stalled) if !token.is_cancelled() => {}
+                Err(cause) => {
+                    let lost = |said: Option<&Said>| {
+                        if said.is_some() {
+                            told = true;
+                            self.emit(session, token, None, said.cloned());
+                        }
+                    };
+                    if !reopening.after(&cause, lost).await {
+                        return Err(cause);
+                    }
+                }
                 other => return other.and_then(Followed::ended),
             }
         }
@@ -373,6 +403,7 @@ impl GameStreams {
         games: &Mutex<Vec<LiveGame>>,
         boards: &Boards,
     ) {
+        let mut opened = boards.opened.subscribe();
         loop {
             let ids = lock(&boards.ids).clone();
             let read = self
@@ -418,6 +449,10 @@ impl GameStreams {
             tokio::select! {
                 () = boards.changed.notified() => {}
                 () = tokio::time::sleep(self.refresh), if playing => {}
+                () = token.cancelled() => return,
+            }
+            tokio::select! {
+                _ = opened.wait_for(|open| *open) => {}
                 () = token.cancelled() => return,
             }
         }

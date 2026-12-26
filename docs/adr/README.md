@@ -183,7 +183,7 @@ the old one's status `Superseded by NNNN`.
 | [0170](0170-settings-test-notification-delay.md) | A test notification is sent five seconds after it is asked for |
 | [0171](0171-lichess-spectator-one-session.md) | The spectator runs one watch at a time, its token cancelled in the lock that moves it on |
 | [0172](0172-lichess-tv-move-list-line-up.md) | A TV game's move list is lined up with Lichess's export and never shows a wrong move |
-| [0173](0173-lichess-watch-feeds.md) | Watching a Lichess TV channel or game asks again when its feed goes quiet |
+| [0173](0173-lichess-watch-feeds.md) | Watching a Lichess feed asks again when it goes quiet or its connection drops |
 | [0174](0174-kchess-standin-lichess-per-test.md) | Each test owns its stand-in Lichess, telling sign-ins apart by their login |
 | [0175](0175-core-calls-take-turns.md) | Core calls start one at a time in the order they came, after the import, and a panic is an answer |
 | [0176](0176-core-clients-share-state-under-locks.md) | State several clients change is changed under one lock, and a client is asked only what it can answer |

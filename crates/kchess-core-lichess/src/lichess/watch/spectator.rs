@@ -1,4 +1,5 @@
 mod records;
+mod rounds;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -6,20 +7,22 @@ use std::sync::{Arc, Mutex};
 use serde::Deserialize;
 use serde_json::Value;
 use tokio::sync::Notify;
+use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use super::feed::{Players, RawPlayer, fen_ply, player_of, playing, position_key, uci_or_none};
 use super::{
-    BroadcastGame, BroadcastUpdate, LineUpTiming, MAX_PGN, PAST_GAMES, TvGame, TvMoves, TvPastGame,
-    WatchFrame, WatchSink, WatchState, WatchTarget, WatchTargetFields, broadcast_game, display_fen,
-    parse_game_details, parse_tv_game, tv_moves, tv_moves_since,
+    BroadcastUpdate, LineUpTiming, PAST_GAMES, TvGame, TvMoves, TvPastGame, WatchFrame, WatchSink,
+    WatchState, WatchTarget, WatchTargetFields, display_fen, parse_game_details, parse_tv_game,
+    tv_moves, tv_moves_since,
 };
 use crate::host::Level;
 use crate::lichess::accounts::{Lichess, path_segment};
 use crate::lichess::client::{Auth, Lane};
 use crate::lichess::decode::{Loose, Object, object, read};
-use crate::lichess::stream::Followed;
+use crate::lichess::stream::{Followed, Reopening};
 use kchess_contracts::error::{CoreError, Result as CoreResult};
+use kchess_contracts::said::Said;
 use kchess_contracts::types::{Named, UsageKind, WatchPhase, WatchSource};
 use kchess_domain::color::Color;
 use records::{Control, Featured, FeedMove, GameRecord, TvRecord};
@@ -34,6 +37,7 @@ const UNPLAYABLE: kchess_contracts::said::Said =
 struct TvLive {
     current: Option<WatchFrame>,
     follow: Option<Arc<TvFollow>>,
+    away: bool,
 }
 
 #[derive(Default)]
@@ -59,6 +63,52 @@ struct Lined {
 impl Lined {
     fn caught_up(self, track: &TvTrack) -> TvMoves {
         tv_moves_since(self.moves, self.seen, &track.raw, &track.live)
+    }
+}
+
+struct Reached {
+    ply: u32,
+    at: Instant,
+    replaying: bool,
+}
+
+impl Reached {
+    fn now(ply: u32) -> Reached {
+        Reached {
+            ply,
+            at: Instant::now(),
+            replaying: false,
+        }
+    }
+
+    fn replayed(
+        reached: &mut Option<Reached>,
+        ply: Option<u32>,
+        frame: &mut WatchFrame,
+        shown: &str,
+    ) -> bool {
+        if let Some(known) = reached.as_mut() {
+            if known.replaying && ply.is_some_and(|ply| ply < known.ply) {
+                return true;
+            }
+            known.replaying = false;
+            if ply == Some(known.ply) && frame.fen == shown {
+                known.run_down(frame);
+                return false;
+            }
+        }
+        *reached = ply.map(Reached::now);
+        false
+    }
+
+    fn run_down(&self, frame: &mut WatchFrame) {
+        let clock = match kchess_domain::rules::fen_turn(&frame.fen) {
+            Color::White => &mut frame.white_clock,
+            Color::Black => &mut frame.black_clock,
+        };
+        if let Some(left) = clock.as_mut().filter(|_| frame.last_move.is_some()) {
+            *left = (*left - self.at.elapsed().as_secs_f64()).max(0.);
+        }
     }
 }
 
@@ -177,8 +227,7 @@ impl Spectator {
         let inner = Arc::clone(&self.inner);
         let id = id.to_string();
         crate::tasks::spawn(async move {
-            let round = one_round.then_some(id.as_str());
-            let followed = inner.follow_pgn(&path, round, session, &token);
+            let followed = inner.follow_pgn(&path, &id, one_round, session, &token);
             let what = format!("Broadcast feed failed: {id}");
             let Some(outcome) = inner.outcome(&token, &what, followed).await else {
                 return;
@@ -197,15 +246,6 @@ impl Spectator {
         });
         session
     }
-}
-
-fn round_of(pgn: &str) -> Option<String> {
-    let url = pgn
-        .lines()
-        .find_map(|line| line.trim().strip_prefix("[BroadcastURL \""))?;
-    let url = url.split('"').next()?;
-    let (_, id) = url.trim_end_matches('/').rsplit_once('/')?;
-    crate::lichess::is_lichess_id(id).then(|| id.to_string())
 }
 
 fn said_or(
@@ -321,6 +361,7 @@ impl Inner {
             format!("/api/tv/{}/feed", path_segment(channel))
         };
         let live = Arc::new(Mutex::new(TvLive::default()));
+        let mut reopening = Reopening::new(self.lichess.host(), token);
         loop {
             let followed = self
                 .lichess
@@ -329,7 +370,7 @@ impl Inner {
                 .lane(Lane::Live)
                 .cancel(token)
                 .follow(
-                    || {},
+                    || reopening.opened(),
                     |line| {
                         if token.is_cancelled() {
                             return Ok(());
@@ -340,6 +381,15 @@ impl Inner {
                 .await;
             match followed {
                 Ok(Followed::Stalled) if !token.is_cancelled() => {}
+                Err(cause) => {
+                    lock(&live).away = true;
+                    let lost = |said: Option<&Said>| {
+                        self.report(session, token, WatchPhase::Connecting, said)
+                    };
+                    if !reopening.after(&cause, lost).await {
+                        return Err(cause);
+                    }
+                }
                 other => return other.and_then(Followed::ended),
             }
         }
@@ -384,15 +434,17 @@ impl Inner {
     ) {
         let game_id = game.game_id.clone();
         let mut state = lock(live);
+        let was_away = std::mem::take(&mut state.away);
         if let (Some(mut frame), Some(follow)) = (state.current.clone(), state.follow.clone())
             && frame.game_id == game_id
         {
             let moved = game.go_on(&mut frame, &follow);
+            let lined_up = frame.moves.is_some() && frame.moves_behind.is_none();
             state.current = Some(frame.clone());
             self.report_connected(session);
             self.emit_tv(channel, frame);
             drop(state);
-            if moved {
+            if moved || (was_away && !lined_up) {
                 self.line_up(channel, live, &follow, &game_id, token);
             }
             return;
@@ -518,6 +570,7 @@ impl Inner {
         token: &CancellationToken,
     ) {
         let mut left = self.timing.attempts;
+        let mut unanswered = 0;
         loop {
             if token.is_cancelled() {
                 return;
@@ -541,7 +594,10 @@ impl Inner {
             if token.is_cancelled() {
                 return;
             }
-            if self.apply_line_up(channel, live, follow, game_id, fetched, lined) {
+            let transient = fetched.as_ref().is_err_and(CoreError::is_transient);
+            unanswered = if transient { unanswered + 1 } else { 0 };
+            if unanswered != 1 && self.apply_line_up(channel, live, follow, game_id, fetched, lined)
+            {
                 return;
             }
             {
@@ -588,6 +644,7 @@ impl Inner {
         lined: Option<Lined>,
     ) -> bool {
         let mut state = lock(live);
+        let away = state.away;
         let Some(current) = state.current.as_mut() else {
             return true;
         };
@@ -597,6 +654,7 @@ impl Inner {
         let before = current.clone();
         let mut track = lock(&follow.track);
         let done = match fetched {
+            Err(_) if away => false,
             Err(cause) => {
                 current.moves_error = Some(said_or(
                     cause,
@@ -643,7 +701,7 @@ impl Inner {
             track.lining_up = false;
         }
         drop(track);
-        if *current != before {
+        if *current != before && !away {
             let frame = current.clone();
             self.emit_tv(channel, frame);
         }
@@ -745,12 +803,30 @@ impl Inner {
     ) -> CoreResult<bool> {
         let path = format!("/api/stream/game/{}", path_segment(id));
         let mut current: Option<WatchFrame> = None;
+        let mut reached: Option<Reached> = None;
+        let mut reopening = Reopening::new(self.lichess.host(), token);
         loop {
             let followed = self
-                .follow_game_once(&path, session, token, &mut current)
+                .follow_game_once(
+                    &path,
+                    session,
+                    token,
+                    &mut current,
+                    &mut reached,
+                    &mut reopening,
+                )
                 .await;
             match followed {
                 Ok(Followed::Stalled) if !token.is_cancelled() => {}
+                Err(_) if current.as_ref().is_some_and(|frame| frame.finished) => return Ok(true),
+                Err(cause) => {
+                    let lost = |said: Option<&Said>| {
+                        self.report(session, token, WatchPhase::Connecting, said)
+                    };
+                    if !reopening.after(&cause, lost).await {
+                        return Err(cause);
+                    }
+                }
                 other => {
                     return other
                         .and_then(Followed::ended)
@@ -766,14 +842,19 @@ impl Inner {
         session: u64,
         token: &CancellationToken,
         current: &mut Option<WatchFrame>,
+        reached: &mut Option<Reached>,
+        reopening: &mut Reopening<'_>,
     ) -> CoreResult<Followed> {
+        if let Some(reached) = reached.as_mut() {
+            reached.replaying = true;
+        }
         self.lichess
             .client()
             .get(path, &self.watcher())
             .lane(Lane::Live)
             .cancel(token)
             .follow(
-                || {},
+                || reopening.opened(),
                 |line| {
                     if token.is_cancelled() {
                         return Ok(());
@@ -840,13 +921,18 @@ impl Inner {
                             previous: None,
                         });
                     } else if let (Some(fen), Some(previous)) = (fen, current.as_ref()) {
-                        *current = Some(WatchFrame {
+                        let mut frame = WatchFrame {
                             fen,
                             last_move: uci_or_none(record.lm.0.as_deref()),
                             white_clock: record.wc.0.or(previous.white_clock),
                             black_clock: record.bc.0.or(previous.black_clock),
                             ..previous.clone()
-                        });
+                        };
+                        let ply = record.fen.0.as_deref().and_then(fen_ply);
+                        if Reached::replayed(reached, ply, &mut frame, &previous.fen) {
+                            return Ok(());
+                        }
+                        *current = Some(frame);
                     }
                     if let Some(frame) = current.clone() {
                         self.report_connected(session);
@@ -857,74 +943,6 @@ impl Inner {
             )
             .await
     }
-
-    async fn follow_pgn(
-        &self,
-        path: &str,
-        round: Option<&str>,
-        session: u64,
-        token: &CancellationToken,
-    ) -> CoreResult<()> {
-        let mut buffer = String::new();
-        let deliver = |games: Vec<BroadcastGame>| {
-            if games.is_empty() || token.is_cancelled() {
-                return;
-            }
-            let mut rounds: Vec<(String, Vec<BroadcastGame>)> = Vec::new();
-            for game in games {
-                let Some(id) = round.map(str::to_string).or_else(|| round_of(&game.pgn)) else {
-                    continue;
-                };
-                match rounds.iter_mut().find(|(known, _)| *known == id) {
-                    Some((_, games)) => games.push(game),
-                    None => rounds.push((id, vec![game])),
-                }
-            }
-            for (round_id, games) in rounds {
-                self.sink.broadcast(BroadcastUpdate {
-                    session,
-                    round_id,
-                    games,
-                    ended: None,
-                    error: None,
-                });
-            }
-        };
-        self.lichess
-            .client()
-            .get(path, &self.watcher())
-            .lane(Lane::Live)
-            .cancel(token)
-            .chunks(|chunk| {
-                if token.is_cancelled() {
-                    return Ok(());
-                }
-                buffer.push_str(chunk);
-                if buffer.len() > MAX_PGN {
-                    let cut = buffer.len() - MAX_PGN;
-                    let cut = (cut..buffer.len())
-                        .find(|i| buffer.is_char_boundary(*i))
-                        .unwrap_or(buffer.len());
-                    buffer.drain(..cut);
-                }
-                deliver(take_pgn_games(&mut buffer, false));
-                Ok(())
-            })
-            .await?;
-        deliver(take_pgn_games(&mut buffer, true));
-        Ok(())
-    }
-}
-
-fn take_pgn_games(buffer: &mut String, finished: bool) -> Vec<BroadcastGame> {
-    let text = std::mem::take(buffer);
-    let mut parts: Vec<&str> = text.split("\n\n\n").collect();
-    let rest = if finished { None } else { parts.pop() };
-    let games = parts.into_iter().filter_map(broadcast_game).collect();
-    if let Some(rest) = rest {
-        buffer.push_str(rest);
-    }
-    games
 }
 
 fn game_record(line: &str) -> CoreResult<(Value, GameRecord)> {

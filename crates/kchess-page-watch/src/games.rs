@@ -29,11 +29,13 @@ pub(crate) struct Games {
     following_feed: Feed<GamesUpdate>,
     following_turn: Epoch,
     pub(super) following_error: Option<Said>,
+    pub(super) following_reconnecting: Option<Said>,
     pub(super) picked: Vec<String>,
     pub(super) boards: Vec<LiveGame>,
     boards_feed: Feed<GamesUpdate>,
     boards_turn: Epoch,
     pub(super) boards_error: Option<Said>,
+    boards_reconnecting: Option<Said>,
     board_previews: Previews,
     pub(super) more: Vec<LiveGame>,
     pub(super) expanded: bool,
@@ -175,6 +177,7 @@ impl WatchPage {
         stop_games(self.games.following_feed.stop(), cx);
         self.games.following.clear();
         self.games.following_error = None;
+        self.games.following_reconnecting = None;
     }
 
     pub(super) fn receive_games(&mut self, update: GamesUpdate, cx: &mut Context<Self>) {
@@ -198,6 +201,8 @@ impl WatchPage {
     }
 
     fn take_following(&mut self, update: GamesUpdate) {
+        self.games.following_reconnecting =
+            kchess_games::watch::reopening(update.ended, &update.error);
         self.games.following = update.games;
         if update.ended == Some(true) {
             self.games.following_feed.stop();
@@ -210,6 +215,8 @@ impl WatchPage {
     }
 
     fn take_boards(&mut self, update: GamesUpdate, cx: &mut Context<Self>) {
+        self.games.boards_reconnecting =
+            kchess_games::watch::reopening(update.ended, &update.error);
         let picked = &self.games.picked;
         self.games.boards = update
             .games
@@ -347,6 +354,7 @@ impl WatchPage {
 
     pub(super) fn stop_boards(&mut self, cx: &mut Context<Self>) {
         self.games.boards_turn.invalidate();
+        self.games.boards_reconnecting = None;
         stop_games(self.games.boards_feed.stop(), cx);
     }
 
@@ -818,6 +826,9 @@ impl WatchPage {
                 .test_support(),
             );
         }
+        body = body.children(self.games.boards_reconnecting.as_ref().map(|said| {
+            crate::draw::reconnecting_line("watch-boards-reconnecting", said, palette)
+        }));
         if self.games.picked.is_empty() {
             return body
                 .child(widgets::card(palette).child(widgets::empty_state(

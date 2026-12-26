@@ -1,4 +1,4 @@
-# 0173. Watching a Lichess TV channel or game asks again when its feed goes quiet
+# 0173. Watching a Lichess feed asks again when it goes quiet or its connection drops
 
 Status: Accepted. Recorded from code comments, 2026-12-10.
 
@@ -17,11 +17,35 @@ The spectator reads Lichess's watch feeds, which behave in ways the code cannot 
   sent first and again as the game ends.
 - The game export (`/api/games/export/_ids`) answers PGN unless the request asks for NDJSON,
   one line per game.
-- A broadcast PGN feed ends every game with two blank lines.
+- A broadcast PGN feed ends every game with two blank lines, and a new request sends every game of
+  the round again first.
+- A game's stream sends every position from the start again on each connection.
+- A feed that drops with a connection error may be back in a second. Until 2026-12-26 any such
+  error ended the watch, and it stayed dead until the player pressed Try again.
 
 ## Decision
 - `follow_tv` and `follow_game` take a `Followed::Stalled` read of a session still current as a
   cue to ask again, not as a failure; every other end goes to `Followed::ended`.
+- Every watch feed (TV, a game, a broadcast, and the boards' and the followed players' games in
+  `GameStreams`) that has been open opens again after a failure for now
+  (`CoreError::is_transient`), through `Reopening`. The wait and the limit are online play's (ADR
+  0367): `Backoff`, cut short when the computer is back online, and `RETRY`'s ten minutes, counted
+  from the drop because a quiet broadcast can be silent for longer. The waits start again from the
+  shortest only after a connection that lasted as long as the longest wait, so a link that keeps
+  dropping is not asked for every second.
+- A feed that never opened, a refusal, a missing game, a login, a clean close and a finished game
+  end at once. A rate limit is waited out by the request policy before the next request. A
+  cancelled token ends the wait, so a page that is hidden or left asks for nothing more.
+- A first failed attempt says nothing; from the second the feed carries online play's words
+  (`CONNECTION_INTERRUPTED_RECONNECTING`): `WatchState` in the `Connecting` phase, or an update with
+  `error` and no `ended`. The page shows them as a hint, not as an error.
+- While a TV feed is away (`TvLive::away`) a line-up changes neither the board nor its error; its
+  first failure for now is never shown, because it can fail a moment before the feed does.
+- A game's stream opened again shows none of the positions before the one reached
+  (`Reached::replayed`), and the clock of the side to move goes on from when that position came
+  (`Reached::run_down`).
+- A broadcast's half-received game is dropped with its connection, and `GameStreams::read_boards`
+  asks for no positions until the boards' stream is open.
 - A `featured` record for the game already shown goes on with it (`Featured::go_on`): its moves,
   details and line-up are kept, and only a game with another id replaces it.
 - A game stream that ends with its game finished is reported as `WatchPhase::Ended` with no
@@ -43,8 +67,14 @@ game's move list survives a reconnect.
 ## Where
 - `crates/kchess-core-lichess/src/lichess/watch/spectator.rs`: `Inner::follow_tv`,
   `Inner::tv_featured`, `Featured::go_on`, `Inner::follow_game`, `Inner::follow_game_once`,
-  `GameRecord`, `Inner::fetch_tv_game`, `Inner::follow_pgn`, `take_pgn_games`, `Spectator::watch`
-- `crates/kchess-core-lichess/src/lichess/stream.rs`: `Followed`
+  `GameRecord`, `Inner::fetch_tv_game`, `Spectator::watch`
+- `crates/kchess-core-lichess/src/lichess/watch/spectator/rounds.rs`: `Inner::follow_pgn`,
+  `take_pgn_games`
+- `crates/kchess-core-lichess/src/lichess/stream.rs`: `Followed`, `Reopening`, `reconnect_wait`
+- `crates/kchess-core-lichess/src/lichess/watch/games.rs`: `GameStreams::players_stream`,
+  `GameStreams::boards_stream`, `GameStreams::read_boards`
+- `crates/kchess-games/src/watch.rs`: `reopening`
+- `crates/kchess-core-lichess/tests/lichess/lichess_watch_reopens.rs`
 - `crates/kchess-core-lichess/tests/lichess/lichess_watch.rs`:
   `a_game_that_ends_keeps_its_final_position` (the description Lichess sends again as a game ends
   has no `fen`; seen 2026-11-15, when the last frame went back to the start and lost the last

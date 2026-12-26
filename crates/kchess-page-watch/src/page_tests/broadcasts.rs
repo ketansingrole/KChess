@@ -582,6 +582,25 @@ fn a_round_that_fails_beside_its_tournament_is_asked_for_again(cx: &mut gpui_kit
 }
 
 #[gpui_kit::test]
+fn a_round_being_opened_again_keeps_its_games_and_says_so_until_it_is_back(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut page = broadcasts(cx);
+    page.click(("broadcast-card", 1usize));
+    page.emit(round_update(FEED_SESSION, "round002", boards(), None));
+    let mut away = round_update(FEED_SESSION, "round002", Vec::new(), Some("Reconnecting"));
+    if let CoreEvent::WatchBroadcast(update) = &mut away {
+        update.ended = None;
+    }
+    page.emit(away);
+    assert!(page.shows("watch-reconnecting"));
+    assert!(!page.shows("watch-error"));
+    assert_eq!(page.read(|page| page.broadcasts.games.len()), 2);
+    page.emit(round_update(FEED_SESSION, "round002", Vec::new(), None));
+    assert!(!page.shows("watch-reconnecting"));
+}
+
+#[gpui_kit::test]
 fn a_second_card_clicked_quickly_leaves_nothing_of_the_first(cx: &mut gpui_kit::TestAppContext) {
     let mut page = broadcasts_with(cx, |script| {
         let mut second = summary("tour0002", "Second Open", "active", true);

@@ -129,6 +129,7 @@ pub struct WatchPage {
     target: Option<Target>,
     failure: Option<ErrorKind>,
     error: Option<Said>,
+    reconnecting: Option<Said>,
     channels_error: Option<Said>,
     channel_reads: Epoch,
     watching: Feed<CoreEvent>,
