@@ -1,4 +1,5 @@
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::{Disableable as _, Sizable as _, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -219,6 +220,13 @@ fn account_actions(
         )
 }
 
+pub(crate) fn kept(accounts: &Accounts, username: &str) -> (String, String) {
+    accounts.stored(username).map_or_else(
+        || ("…".into(), "…".into()),
+        |(games, stored)| (widgets::format_count(games), widgets::format_bytes(stored)),
+    )
+}
+
 fn account_row(
     account: &Account,
     accounts: &Accounts,
@@ -230,10 +238,10 @@ fn account_row(
     let plays = several && active == Some(username.as_str());
     let synced = synced_line(account.last_synced_at);
     let reconnect = accounts.needs_reconnect(&username);
-    let (games, stored) = accounts.stored(&username);
+    let (games, stored) = kept(accounts, &username);
     let usage = text::settings::games_stored_downloaded(
-        widgets::format_count(games),
-        widgets::format_bytes(stored),
+        games,
+        stored,
         widgets::format_bytes(accounts.downloaded(&username)),
     );
     h_flex()
@@ -269,6 +277,20 @@ fn account_row(
 }
 
 impl SettingsPage {
+    pub(super) fn chesscom_event(
+        &mut self,
+        _: &Entity<InputState>,
+        event: &InputEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            InputEvent::PressEnter { .. } => self.add_chesscom(window, cx),
+            InputEvent::Change => cx.notify(),
+            _ => {}
+        }
+    }
+
     pub(super) fn accounts(&self, cx: &mut Context<Self>, palette: &Palette) -> Div {
         let handle = cx.global::<AccountsHandle>().0.clone();
         let accounts = handle.read(cx);
@@ -334,14 +356,9 @@ impl SettingsPage {
             .iter()
             .map(|player| {
                 let username = player.username.clone();
-                let (games, stored) = accounts.stored(&format!(
-                    "{username}{}",
-                    kchess_domain::chesscom::ACCOUNT_SUFFIX
-                ));
-                let usage = text::settings::games_stored(
-                    widgets::format_count(games),
-                    widgets::format_bytes(stored),
-                );
+                let account = format!("{username}{}", kchess_domain::chesscom::ACCOUNT_SUFFIX);
+                let (games, stored) = kept(accounts, &account);
+                let usage = text::settings::games_stored(games, stored);
                 let (sync_name, remove_name) = (username.clone(), username.clone());
                 h_flex()
                     .flex_wrap()

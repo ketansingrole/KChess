@@ -90,6 +90,7 @@ fn script_core(script: &Script) {
         .answer::<calls::RecordNotification>(Vec::new())
         .answer::<calls::LoadData>(app_data(Vec::new()))
         .answer::<calls::Usage>(Default::default())
+        .answer::<calls::AccountsStorage>(Default::default())
         .answer::<calls::ChesscomAccounts>(Vec::new())
         .answer::<calls::LoginChecks>(Vec::new());
 }
@@ -215,6 +216,7 @@ fn open_with(cx: &mut gpui_kit::TestAppContext, change: impl FnOnce(&Script)) ->
     let size = gpui_kit::size(gpui_kit::px(1000.), gpui_kit::px(4000.));
     let driver = PageWindow::open(app, script, size, SettingsPage::new).with_next_frame();
     let mut settings = Settings { driver };
+    settings.driver.show();
     settings.drawn(|_, _| ());
     settings
 }

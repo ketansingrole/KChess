@@ -101,6 +101,7 @@ pub struct FriendsPage {
     timeline_shown: usize,
     focus: FocusHandle,
     rows: ListState,
+    storage_shown: Option<accounts::StorageShown>,
     _poll: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
@@ -189,6 +190,7 @@ impl FriendsPage {
             timeline_shown: TIMELINE_FIRST,
             focus: cx.focus_handle(),
             rows: widgets::long_list_state(),
+            storage_shown: None,
             _poll: None,
             _subscriptions: subscriptions,
         }
@@ -200,7 +202,10 @@ impl FriendsPage {
 
     pub(crate) fn shown(&mut self, cx: &mut Context<Self>) {
         self.order = None;
-        accounts::handle(cx).update(cx, |accounts, cx| accounts.refresh(cx));
+        self.storage_shown = Some(accounts::handle(cx).update(cx, |accounts, cx| {
+            accounts.refresh(cx);
+            accounts.show_storage(cx)
+        }));
         self.load_profiles(cx);
         self.refresh_status(cx);
         self.load_versus(cx);
@@ -213,6 +218,7 @@ impl FriendsPage {
 
     pub(crate) fn hidden(&mut self) {
         self._poll = None;
+        self.storage_shown = None;
         self.presence_polls.invalidate();
     }
 
