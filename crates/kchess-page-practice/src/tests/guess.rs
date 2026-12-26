@@ -7,8 +7,6 @@ use kchess_contracts::types::AnalysisUpdate;
 use kchess_contracts::types::DatabaseInfo;
 use kchess_contracts::types::DatabaseSource;
 use kchess_contracts::types::EngineLine;
-use kchess_contracts::types::EngineManaged;
-use kchess_contracts::types::EngineStatus;
 use kchess_contracts::types::GameDbPage;
 use kchess_contracts::types::GameDbRow;
 use kchess_contracts::types::GameDbStatus;
@@ -18,6 +16,7 @@ use kchess_contracts::types::ProfileArea;
 use kchess_ui_app::core::AppCore;
 use kchess_ui_app::core::ClientEvent;
 use kchess_ui_app::core::CoreEvent;
+use kchess_ui_app::fixtures::{database, engine_status};
 use kchess_ui_app::scripted::Script;
 use serde_json::json;
 use std::time::Duration;
@@ -26,22 +25,6 @@ const GAME: &str =
     "[White \"Morphy\"]\n[Black \"Duke\"]\n[Date \"1858.??.??\"]\n\n1. e4 e5 2. Nf3 Nc6 *";
 
 const REPLY: Duration = Duration::from_millis(450);
-
-fn engine_status(ready: bool) -> EngineStatus {
-    EngineStatus {
-        ready,
-        path: String::new(),
-        bundled: true,
-        managed: EngineManaged {
-            installed: false,
-            path: String::new(),
-            version: None,
-            bytes: 0,
-        },
-        can_download: false,
-        identity: ready.then(|| "stockfish".into()),
-    }
-}
 
 fn guess(cx: &mut gpui_kit::TestAppContext, engine: bool) -> Practice {
     open(cx, Tab::Guess, |script: &Script| {
@@ -62,18 +45,6 @@ impl Practice {
         self.click_label("Game PGN");
         self.type_text(pgn);
         self.click("guess-start");
-    }
-
-    fn banner(&mut self) -> Option<(String, String)> {
-        self.drawn(|window, _| {
-            use gpui_kit::test::TestWindowExt as _;
-            window.try_find("status-banner").map(|banner| {
-                (
-                    banner.label().unwrap_or_default().to_string(),
-                    banner.description().unwrap_or_default().to_string(),
-                )
-            })
-        })
     }
 
     fn score(&mut self) -> String {
@@ -346,19 +317,8 @@ fn a_players_game_is_found_and_guessed_as_them(cx: &mut gpui_kit::TestAppContext
     );
 }
 
-fn database(id: &str, name: &str) -> DatabaseInfo {
-    DatabaseInfo {
-        id: id.into(),
-        name: name.into(),
-        source: DatabaseSource::Imported,
-        games: 2,
-        bytes: 2048,
-        updated_at: 0,
-        index_depth: 0,
-        attribution: None,
-        player: None,
-        lichess_rating: None,
-    }
+fn imported(id: &str, name: &str) -> DatabaseInfo {
+    database(id, name, DatabaseSource::Imported, 2)
 }
 
 fn row(id: u64, white: &str, black: &str) -> GameDbRow {
@@ -384,7 +344,7 @@ fn a_game_from_your_databases_is_guessed(cx: &mut gpui_kit::TestAppContext) {
     let mut page = guess(cx, false);
     page.script
         .answer::<calls::GameDbStatus>(GameDbStatus {
-            databases: vec![database("tata", "Tata Steel")],
+            databases: vec![imported("tata", "Tata Steel")],
             busy: false,
         })
         .on::<calls::GameDbGames>(|call| {

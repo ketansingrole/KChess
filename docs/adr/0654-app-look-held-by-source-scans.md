@@ -23,7 +23,7 @@ Some rules of the app's look hold across every page, and no test of one page can
   ("5:00") right-aligned left a gap on its left. It draws in `tabular()` figures so it holds still
   as it counts down.
 
-Tests over the app's shipped sources (`APP_SOURCES`, test modules left out) hold each:
+Tests over the app's shipped sources (`app_sources`, test modules left out) hold each:
 `ticking_times_in_the_app_hold_still`, `every_select_in_the_app_is_named` and
 `the_app_reads_its_look_and_feel_in_one_call`.
 

@@ -39,17 +39,11 @@ pub enum ErrorKind {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Word {
-    pub word: String,
-    pub conf: f64,
-}
-
-#[derive(Clone, Debug, PartialEq)]
 pub struct Heard {
     pub text: String,
     pub raw: String,
     pub confidence: f64,
-    pub words: Vec<Word>,
+    pub words: Vec<VoiceWord>,
     pub unclear: bool,
 }
 
@@ -162,11 +156,11 @@ pub(crate) fn heard_of(result: &model::Utterance) -> Option<Heard> {
     if raw.is_empty() {
         return None;
     }
-    let words: Vec<Word> = result
+    let words: Vec<VoiceWord> = result
         .words
         .iter()
         .filter(|word| word.word != NOISE_MARKER)
-        .map(|word| Word {
+        .map(|word| VoiceWord {
             word: word.word.clone(),
             conf: (word.conf * 1000.).round() / 1000.,
         })

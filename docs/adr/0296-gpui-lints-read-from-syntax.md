@@ -36,7 +36,7 @@ CI. Each of KChess's lints exists because of a failure seen in the app:
   while drawing it. `drawn_through` exists because of it.
 
 ## Decision
-`cargo xtask lints` reads the app's sources (`APP_SOURCES`) with `syn`, from the syntax and not
+`cargo xtask lints` reads the app's sources (`app_sources`) with `syn`, from the syntax and not
 the types, and runs in `check-fast` when an app source changes; CI runs it as the test
 `the_app_keeps_the_gpui_rules`. Files that hold only tests, and test modules and functions, are
 left out.

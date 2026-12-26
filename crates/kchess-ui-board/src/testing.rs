@@ -1,6 +1,6 @@
 mod analysis_board;
 
-pub use analysis_board::{Opened, RecordingBoard};
+pub use analysis_board::RecordingBoard;
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -189,24 +189,9 @@ impl Started {
         self.wait_for("the accounts read", |_, cx| {
             kchess_ui_app::accounts::handle(cx).read(cx).data.is_some()
         });
-        let username = username.to_string();
-        self.with_window(|_, cx| {
-            let settings = kchess_contracts::defaults::default_settings().core();
-            kchess_ui_app::accounts::handle(cx).update(cx, |accounts, cx| {
-                accounts.data = Some(kchess_contracts::types::AppData {
-                    settings,
-                    accounts: vec![kchess_contracts::types::Account {
-                        username,
-                        connected,
-                        last_synced_at: None,
-                        synced_play_time: None,
-                        game_alerts: true,
-                    }],
-                    game_count: 0,
-                });
-                cx.notify();
-            });
-        });
+        let account = kchess_ui_app::fixtures::account(username, connected);
+        let data = kchess_ui_app::fixtures::app_data(vec![account]);
+        self.with_window(|_, cx| kchess_ui_app::fixtures::hold_accounts(data, cx));
     }
 
     pub fn wait_for(&mut self, what: &str, ready: impl FnMut(&mut Window, &mut App) -> bool) {
@@ -449,6 +434,10 @@ impl<V: 'static> PageWindow<V> {
                 .bounds()
                 .center()
         });
+        self.press_at(at);
+    }
+
+    pub fn press_at(&mut self, at: Point<Pixels>) {
         self.drawn(|window, cx| {
             let down = MouseDownEvent {
                 button: MouseButton::Left,

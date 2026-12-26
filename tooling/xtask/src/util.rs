@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use kchess_delta::REPOSITORY;
+use kchess_domain::calendar;
 
 pub type Result<T = ()> = std::result::Result<T, String>;
 
@@ -46,6 +47,19 @@ pub fn subfolders(folder: &Path) -> Vec<PathBuf> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+pub fn file_names(folder: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(folder)
+        .map(|entries| {
+            entries
+                .flatten()
+                .filter_map(|entry| entry.file_name().into_string().ok())
+                .collect()
+        })
+        .unwrap_or_default();
+    names.sort();
+    names
 }
 
 pub fn run(program: &str, args: &[&str]) -> Result {
@@ -169,75 +183,34 @@ pub fn output(program: &str, args: &[&str]) -> Result<String> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
+pub fn cargo_metadata(no_deps: bool) -> Result<serde_json::Value> {
+    let mut args = vec!["metadata", "--format-version", "1", "--locked"];
+    if no_deps {
+        args.push("--no-deps");
+    }
+    let text = output("cargo", &args)?;
+    serde_json::from_str(&text).map_err(|cause| format!("cargo metadata: {cause}"))
+}
+
+pub fn escape_markup(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
+
 pub fn unix_now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_secs()) as i64
 }
 
-pub fn civil_date(seconds: i64) -> (i64, u32, u32) {
-    civil_from_days(seconds.div_euclid(86_400))
-}
-
-fn civil_from_days(days: i64) -> (i64, u32, u32) {
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
-    (year, month as u32, day as u32)
+pub fn civil_date(seconds: i64) -> (i64, i64, i64) {
+    calendar::civil_from_days(seconds.div_euclid(86_400)).unwrap_or_default()
 }
 
 pub fn unix_seconds(iso: &str) -> Option<i64> {
-    let (date, time) = iso.strip_suffix('Z')?.split_once('T')?;
-    let time = time.split_once('.').map_or(time, |(whole, _)| whole);
-    let fields = |text: &str, separator: char| -> Option<Vec<i64>> {
-        text.split(separator)
-            .map(|field| {
-                let digits = !field.is_empty() && field.bytes().all(|byte| byte.is_ascii_digit());
-                digits.then(|| field.parse().ok()).flatten()
-            })
-            .collect()
-    };
-    let [year, month, day] = fields(date, '-')?[..] else {
-        return None;
-    };
-    let [hour, minute, second] = fields(time, ':')?[..] else {
-        return None;
-    };
-    if !(1..=12).contains(&month)
-        || !(1..=31).contains(&day)
-        || hour > 23
-        || minute > 59
-        || second > 60
-    {
-        return None;
-    }
-    Some(days_from_civil(year, month, day) * 86_400 + hour * 3600 + minute * 60 + second)
-}
-
-fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
-    let year = year - i64::from(month <= 2);
-    let era = year.div_euclid(400);
-    let yoe = year - era * 400;
-    let doy = (153 * (if month > 2 { month - 3 } else { month + 9 }) + 2) / 5 + day - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146_097 + doe - 719_468
-}
-
-pub fn iso_timestamp(seconds: i64) -> String {
-    let (year, month, day) = civil_date(seconds);
-    let rest = seconds.rem_euclid(86_400);
-    format!(
-        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.000Z",
-        rest / 3600,
-        rest % 3600 / 60,
-        rest % 60
-    )
+    iso.strip_suffix('Z')?;
+    Some(calendar::parse_iso_millis(iso)?.div_euclid(1000))
 }
 
 pub fn available(program: &str, args: &[&str]) -> bool {
@@ -261,14 +234,14 @@ const GIT_LOCATION: [&str; 6] = [
     "GIT_ALTERNATE_OBJECT_DIRECTORIES",
 ];
 
-pub fn without_git_location(command: &mut Command) -> &mut Command {
+fn without_git_location(command: &mut Command) -> &mut Command {
     for variable in GIT_LOCATION {
         command.env_remove(variable);
     }
     command
 }
 
-fn git_in(repo: &Path) -> Command {
+pub fn git_in(repo: &Path) -> Command {
     let mut command = Command::new("git");
     command.current_dir(repo);
     without_git_location(&mut command);
@@ -276,7 +249,11 @@ fn git_in(repo: &Path) -> Command {
 }
 
 pub fn git(repo: &Path, args: &[&str], accepted: &[i32]) -> Result<String> {
-    let out = git_in(repo)
+    git_answer(&mut git_in(repo), args, accepted)
+}
+
+pub fn git_answer(command: &mut Command, args: &[&str], accepted: &[i32]) -> Result<String> {
+    let out = command
         .args(args)
         .output()
         .map_err(|cause| format!("Could not run git: {cause}"))?;
@@ -417,13 +394,6 @@ mod tests {
 
     const HELLO_SHA256: &str = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
 
-    fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("xtask-pinned-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir.join("file")
-    }
-
     fn writes(bytes: &'static [u8]) -> impl FnOnce(&str, &Path) -> Result {
         move |_, path| std::fs::write(path, bytes).map_err(|cause| cause.to_string())
     }
@@ -447,7 +417,8 @@ mod tests {
 
     #[test]
     fn a_download_that_does_not_match_its_pin_is_removed_and_refused() {
-        let path = scratch("refused");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("file");
         std::fs::write(&path, b"tampered").unwrap();
         let error = pinned(
             "the AppImage runtime",

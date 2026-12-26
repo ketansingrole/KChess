@@ -1,6 +1,6 @@
 use std::collections::{BTreeSet, HashMap};
 use std::io::Read as _;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use base64::Engine as _;
 use sha2::Digest as _;
@@ -187,17 +187,6 @@ const ICONS: &[(&str, Option<&str>)] = &[
     ("zap", Some("flash")),
 ];
 
-fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
-    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            sources(&path, out);
-        } else if path.extension().is_some_and(|ext| ext == "rs") {
-            out.push(path);
-        }
-    }
-}
-
 pub fn named(text: &str) -> BTreeSet<String> {
     let mut names = BTreeSet::new();
     let mut rest = text;
@@ -228,16 +217,15 @@ pub fn listed(text: &str) -> BTreeSet<String> {
         .collect()
 }
 
-fn wanted() -> BTreeSet<String> {
+fn wanted() -> Result<BTreeSet<String>> {
     let mut files = Vec::new();
-    for dir in crate::members::APP_SOURCES {
-        sources(&root().join(dir), &mut files);
+    for dir in crate::members::app_sources() {
+        crate::util::sources_under(&root(), &dir, &mut files)?;
     }
-    files
+    Ok(files
         .iter()
-        .filter_map(|path| std::fs::read_to_string(path).ok())
-        .flat_map(|text| named(&text).into_iter().chain(listed(&text)))
-        .collect()
+        .flat_map(|(_, text)| named(text).into_iter().chain(listed(text)))
+        .collect())
 }
 
 fn folder() -> PathBuf {
@@ -263,7 +251,7 @@ fn present() -> BTreeSet<String> {
 }
 
 pub fn check() -> Result {
-    let (wanted, present) = (wanted(), present());
+    let (wanted, present) = (wanted()?, present());
     let missing: Vec<&String> = wanted.difference(&present).collect();
     let unused: Vec<&String> = present.difference(&wanted).collect();
     let unmapped: Vec<&String> = wanted
@@ -343,7 +331,7 @@ fn fluent(names: &BTreeSet<&str>) -> Result<HashMap<(String, u32), Vec<u8>>> {
 }
 
 pub fn write() -> Result {
-    let wanted = wanted();
+    let wanted = wanted()?;
     let icons: Vec<(&str, Option<&str>)> = ICONS
         .iter()
         .filter(|(name, _)| wanted.contains(*name))

@@ -58,9 +58,9 @@ pub(crate) struct PlayingFields {
     game_id: Loose<String>,
     opponent: Object<PlayingOpponent>,
     color: Loose<String>,
-    fen: Loose<String>,
+    pub(crate) fen: Loose<String>,
     last_move: Loose<String>,
-    is_my_turn: Loose<bool>,
+    pub(crate) is_my_turn: Loose<bool>,
     seconds_left: Loose<Number>,
     variant: Object<VariantKey>,
     speed: Loose<String>,
@@ -137,49 +137,13 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    fn as_the_replaced_reader_read(game: &Value, account: &str) -> OngoingGame {
-        let text = |value: &Value| match value {
-            Value::String(text) => text.clone(),
-            other => other.to_string(),
-        };
-        let opponent = &game["opponent"];
-        let ai = opponent["ai"]
-            .as_f64()
-            .filter(|level| *level != 0.0)
-            .is_some();
-        let name = if ai {
-            format!("Stockfish level {}", text(&opponent["ai"]))
-        } else {
-            opponent["username"]
-                .as_str()
-                .unwrap_or("Opponent")
-                .to_string()
-        };
-        OngoingGame {
-            game_id: game["gameId"].as_str().unwrap_or("").to_string(),
-            account: account.to_string(),
-            opponent: PlayerRef {
-                name,
-                rating: opponent["rating"].as_number().cloned(),
-                title: None,
-                provisional: None,
-                online: None,
-            },
-            color: game["color"]
-                .as_str()
-                .and_then(kchess_domain::color::from_name),
-            fen: game["fen"].as_str().unwrap_or("").to_string(),
-            last_move: game["lastMove"]
-                .as_str()
-                .filter(|mv| !mv.is_empty())
-                .map(str::to_string),
-            is_my_turn: game["isMyTurn"].as_bool().unwrap_or(false),
-            seconds_left: game["secondsLeft"].as_number().cloned(),
-            variant: game["variant"]["key"].as_str().unwrap_or("standard").into(),
-            speed: game["speed"].as_str().unwrap_or("").into(),
-            rated: game["rated"].as_bool().unwrap_or(false),
-            tournament_id: game["tournamentId"].as_str().map(str::to_string),
-            playable: GameRef::read(game).board_compatible(),
+    fn named(name: &str) -> PlayerRef {
+        PlayerRef {
+            name: name.into(),
+            rating: None,
+            title: None,
+            provisional: None,
+            online: None,
         }
     }
 
@@ -211,16 +175,26 @@ mod tests {
     #[test]
     fn a_recorded_game_reads_every_field() {
         let game = read(&lichess_documented_entry());
-        assert_eq!(game.game_id, "rCRw1AuO");
-        assert_eq!(game.opponent.name, "Philippe");
-        assert_eq!(game.opponent.rating, Some(1790.into()));
-        assert_eq!(game.last_move.as_deref(), Some("b8c6"));
-        assert_eq!(game.seconds_left, Some(1_209_600.into()));
-        assert_eq!(game.speed.as_str(), "correspondence");
-        assert!(game.playable && !game.is_my_turn && !game.rated);
         assert_eq!(
             game,
-            as_the_replaced_reader_read(&lichess_documented_entry(), "Alice")
+            OngoingGame {
+                game_id: "rCRw1AuO".into(),
+                account: "Alice".into(),
+                opponent: PlayerRef {
+                    rating: Some(1790.into()),
+                    ..named("Philippe")
+                },
+                color: Some(kchess_domain::color::Color::Black),
+                fen: "r1bqkbnr/pppp2pp/2n1pp2/8/8/3PP3/PPPB1PPP/RN1QKBNR w KQkq - 2 4".into(),
+                last_move: Some("b8c6".into()),
+                is_my_turn: false,
+                seconds_left: Some(1_209_600.into()),
+                variant: "standard".into(),
+                speed: "correspondence".into(),
+                rated: false,
+                tournament_id: None,
+                playable: true,
+            }
         );
     }
 
@@ -250,7 +224,21 @@ mod tests {
         assert_eq!(odd.id(), None);
         assert_eq!(
             ongoing_game(&odd, "Alice"),
-            as_the_replaced_reader_read(&json!(7), "Alice")
+            OngoingGame {
+                game_id: String::new(),
+                account: "Alice".into(),
+                opponent: named("Opponent"),
+                color: None,
+                fen: String::new(),
+                last_move: None,
+                is_my_turn: false,
+                seconds_left: None,
+                variant: "standard".into(),
+                speed: "".into(),
+                rated: false,
+                tournament_id: None,
+                playable: true,
+            }
         );
     }
 }

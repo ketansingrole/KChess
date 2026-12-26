@@ -42,6 +42,29 @@ thread_local! {
 
 const SIZES: [(f32, f32); 3] = [(640., 620.), (1024., 768.), (1320., 880.)];
 
+fn press_at(window: &mut Window, position: Point<Pixels>, button: MouseButton, cx: &mut App) {
+    for event in [
+        MouseDownEvent {
+            button,
+            position,
+            modifiers: Modifiers::default(),
+            click_count: 1,
+            first_mouse: false,
+        }
+        .to_platform_input(),
+        MouseUpEvent {
+            button,
+            position,
+            modifiers: Modifiers::default(),
+            click_count: 1,
+        }
+        .to_platform_input(),
+    ] {
+        window.dispatch_event(event, cx);
+        draw(window, cx);
+    }
+}
+
 fn draw(window: &mut Window, cx: &mut App) {
     crate::slow_calls::drawing(|| {
         window.simulate_next_frame(cx);
@@ -486,28 +509,7 @@ impl Harness {
     }
 
     fn press_at(&mut self, position: Point<Pixels>, button: MouseButton) {
-        self.with_window(|window, cx| {
-            for event in [
-                MouseDownEvent {
-                    button,
-                    position,
-                    modifiers: Modifiers::default(),
-                    click_count: 1,
-                    first_mouse: false,
-                }
-                .to_platform_input(),
-                MouseUpEvent {
-                    button,
-                    position,
-                    modifiers: Modifiers::default(),
-                    click_count: 1,
-                }
-                .to_platform_input(),
-            ] {
-                window.dispatch_event(event, cx);
-                draw(window, cx);
-            }
-        });
+        self.with_window(|window, cx| press_at(window, position, button, cx));
         self.cx.run_until_parked();
     }
 

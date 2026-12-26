@@ -225,12 +225,7 @@ impl OnlineSession {
             }
         }
         self.start_lobby();
-        Ok(StartResult {
-            id: created.id,
-            url: created.url,
-            seeking: None,
-            correspondence: Some(true),
-        })
+        Ok(created)
     }
 
     async fn challenge(
@@ -309,8 +304,7 @@ impl OnlineSession {
         Ok(StartResult {
             id: Some(id),
             url: challenge.url.0,
-            seeking: None,
-            correspondence: None,
+            ..StartResult::default()
         })
     }
 
@@ -346,10 +340,8 @@ impl OnlineSession {
                 .await;
         });
         StartResult {
-            id: None,
-            url: None,
             seeking: Some(true),
-            correspondence: None,
+            ..StartResult::default()
         }
     }
 
@@ -368,9 +360,8 @@ impl OnlineSession {
                 .await?;
             return Ok(StartResult {
                 id: created.id.0,
-                url: None,
-                seeking: None,
-                correspondence: None,
+                correspondence: Some(true),
+                ..StartResult::default()
             });
         }
         let mut form: Vec<(&'static str, String)> = vec![("days", days.to_string())];
@@ -384,8 +375,8 @@ impl OnlineSession {
         Ok(StartResult {
             id: created.id.0,
             url: created.url.0,
-            seeking: None,
-            correspondence: None,
+            correspondence: Some(true),
+            ..StartResult::default()
         })
     }
 

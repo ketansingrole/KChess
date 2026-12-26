@@ -320,6 +320,14 @@ pub fn add_move_plan(input: &MoveInput) -> Option<AddedMove> {
     })
 }
 
+pub fn child_path(parent: &str, uci: &str) -> String {
+    if parent.is_empty() {
+        uci.to_string()
+    } else {
+        format!("{parent} {uci}")
+    }
+}
+
 pub fn line_end(path: &str, chain: &[String]) -> String {
     let mut moves = moves_of(path);
     moves.extend(chain.iter().cloned());

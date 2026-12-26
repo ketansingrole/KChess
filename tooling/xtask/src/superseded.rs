@@ -2,6 +2,8 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use crate::util::file_names;
+
 const STAMP_BEFORE_SESSION_AT_MOST: Duration = Duration::from_secs(60);
 const CLOCK_SKEW: Duration = Duration::from_secs(1);
 pub const LEFT_BEHIND: Duration = Duration::from_secs(7 * 24 * 60 * 60);
@@ -287,7 +289,7 @@ fn flat(profile: &Path) -> Vec<Found> {
         .iter()
         .flat_map(|folder| {
             let folder = profile.join(folder);
-            names(&folder)
+            file_names(&folder)
                 .into_iter()
                 .map(move |name| (folder.clone(), name))
         })
@@ -298,7 +300,7 @@ fn flat(profile: &Path) -> Vec<Found> {
             by_hash.entry(hash).or_default().push(file);
         }
     }
-    names(&profile.join(".fingerprint"))
+    file_names(&profile.join(".fingerprint"))
         .into_iter()
         .map(|folder| {
             let hash = folder.rsplit('-').next().unwrap_or_default();
@@ -322,11 +324,11 @@ fn flat(profile: &Path) -> Vec<Found> {
 
 fn nested(profile: &Path) -> Vec<Found> {
     let build = profile.join("build");
-    names(&build)
+    file_names(&build)
         .into_iter()
         .flat_map(|package| {
             let folder = build.join(&package);
-            names(&folder).into_iter().filter_map(move |hash| {
+            file_names(&folder).into_iter().filter_map(move |hash| {
                 let unit = folder.join(&hash);
                 let fingerprint = unit.join("fingerprint");
                 if !fingerprint.is_dir() {
@@ -335,7 +337,7 @@ fn nested(profile: &Path) -> Vec<Found> {
                 let outputs = if unit.join("run").is_dir() {
                     Vec::new()
                 } else {
-                    names(&unit.join("out"))
+                    file_names(&unit.join("out"))
                 };
                 Some(Found {
                     folder: format!("{package}-{hash}"),
@@ -357,7 +359,7 @@ pub fn plan(profile: &Path, targets: Option<&Targets>) -> Plan {
         let invoked = crate::util::modified(&place.fingerprint.join("invoked.timestamp"));
         let outputs: Vec<&str> = place.outputs.iter().map(String::as_str).collect();
         let mode = mode(&outputs);
-        let stems = names(&place.fingerprint);
+        let stems = file_names(&place.fingerprint);
         for json in stems.iter().filter(|name| name.ends_with(".json")) {
             let stem = json.trim_end_matches(".json");
             let read = std::fs::read_to_string(place.fingerprint.join(json)).ok();
@@ -394,12 +396,12 @@ pub fn plan(profile: &Path, targets: Option<&Targets>) -> Plan {
         plan.bytes += size(&path);
         plan.paths.push(path);
     };
-    for cache in names(&profile.join("incremental")) {
+    for cache in file_names(&profile.join("incremental")) {
         let Some((krate, _)) = cache.rsplit_once('-') else {
             continue;
         };
         let path = profile.join("incremental").join(&cache);
-        let start = names(&path)
+        let start = file_names(&path)
             .iter()
             .filter_map(|session| session_start(session))
             .max();
@@ -429,19 +431,6 @@ pub fn delete(plan: &Plan) -> u64 {
         }
     }
     deleted
-}
-
-fn names(folder: &Path) -> Vec<String> {
-    let mut names: Vec<String> = std::fs::read_dir(folder)
-        .map(|entries| {
-            entries
-                .flatten()
-                .filter_map(|entry| entry.file_name().into_string().ok())
-                .collect()
-        })
-        .unwrap_or_default();
-    names.sort();
-    names
 }
 
 fn size(path: &Path) -> u64 {

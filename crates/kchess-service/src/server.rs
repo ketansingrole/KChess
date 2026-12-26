@@ -234,8 +234,6 @@ impl State {
 }
 
 pub struct Serving {
-    core: Arc<Core>,
-    host: Arc<ServiceHost>,
     state: Arc<State>,
     listener: Listener,
     idle: Duration,
@@ -346,10 +344,8 @@ pub async fn start(options: ServeOptions) -> Result<Serving, StartReport> {
         ),
     );
 
-    let state = State::new(Arc::clone(&core), Arc::clone(&host), token);
+    let state = State::new(core, host, token);
     Ok(Serving {
-        core,
-        host,
         state,
         listener,
         idle: options.idle,
@@ -359,8 +355,6 @@ pub async fn start(options: ServeOptions) -> Result<Serving, StartReport> {
 impl Serving {
     pub async fn run(self) {
         let Serving {
-            core,
-            host,
             state,
             listener,
             idle,
@@ -369,7 +363,7 @@ impl Serving {
 
         loop {
             tokio::select! {
-                (stream, same_user) = accepted(|| listener.accept(), &*host) => {
+                (stream, same_user) = accepted(|| listener.accept(), &*state.host) => {
                     let state = Arc::clone(&state);
                     tokio::spawn(async move { handle(state, stream, same_user).await });
                 }
@@ -378,8 +372,8 @@ impl Serving {
             }
         }
 
-        host.log(Level::Info, "service", "Closing.");
-        core.close().await;
+        state.host.log(Level::Info, "service", "Closing.");
+        state.core.close().await;
     }
 }
 

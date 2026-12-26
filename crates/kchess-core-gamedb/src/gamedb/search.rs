@@ -9,6 +9,14 @@ use kchess_contracts::types::{
 use kchess_domain::gamedb::{self, Stored};
 use kchess_domain::result::GameResult;
 
+pub(super) fn player_id(db: &Connection, name: &str) -> Result<Option<i64>> {
+    db.query_row("SELECT id FROM players WHERE name = ?1", [name], |row| {
+        row.get(0)
+    })
+    .optional()
+    .sql()
+}
+
 pub(super) fn visible(db: &Connection) -> Result<i64> {
     db.query_row(
         "SELECT COALESCE(MAX(id), 0) FROM imports WHERE finished_at IS NOT NULL",

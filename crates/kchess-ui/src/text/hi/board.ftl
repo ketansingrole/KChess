@@ -231,6 +231,5 @@ board-moves-count =
         [one] { $count } चाल
        *[other] { $count } चालें
     }
-board-game-cannot-be-replayed = वह गेम दोबारा नहीं चलाया जा सकता
 board-the-pdf-could-not-be-made = PDF नहीं बन सका
 board-pdf-with-diagrams = आरेखों वाला PDF

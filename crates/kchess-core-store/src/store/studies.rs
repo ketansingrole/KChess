@@ -959,13 +959,8 @@ pub fn tag_value(pgn: &str, name: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::store::test_connection as database;
     use serde_json::Value;
-
-    fn database() -> Connection {
-        let db = Connection::open_in_memory().expect("database");
-        super::super::migrations::migrate(&db).expect("migrate");
-        db
-    }
 
     fn run(db: &Connection, command: Value) -> Result<Value> {
         let command = serde_json::from_value::<kchess_contracts::types::StudyCommand>(command)
@@ -995,6 +990,15 @@ mod tests {
             .as_str()
             .expect("id")
             .to_string()
+    }
+
+    #[track_caller]
+    fn offline(db: &Connection, remote: &Value, chapters: &Value) -> Value {
+        run(
+            db,
+            json!({ "op": "offline", "account": "Alice", "remote": remote, "chapters": chapters }),
+        )
+        .expect("offline")
     }
 
     #[test]
@@ -1141,17 +1145,9 @@ mod tests {
         let pgn = "[Event \"Cloud: One\"]\n[ChapterName \"One\"]\n\n1. e4 *";
         let chapters = json!([{ "name": "One", "pgn": pgn }]);
         let remote = json!({ "id": "abcdEFGH", "name": "Cloud" });
-        let first = run(
-            &db,
-            json!({ "op": "offline", "account": "Alice", "remote": remote, "chapters": chapters }),
-        )
-        .expect("offline");
+        let first = offline(&db, &remote, &chapters);
         let id = first["id"].as_str().expect("id").to_string();
-        let again = run(
-            &db,
-            json!({ "op": "offline", "account": "Alice", "remote": remote, "chapters": chapters }),
-        )
-        .expect("offline unchanged");
+        let again = offline(&db, &remote, &chapters);
         assert_eq!(
             again["conflict"],
             json!(false),
@@ -1163,11 +1159,7 @@ mod tests {
             json!({ "op": "renameChapter", "id": id, "chapterId": chapter, "name": "Mine" }),
         )
         .expect("rename");
-        let conflict = run(
-            &db,
-            json!({ "op": "offline", "account": "Alice", "remote": remote, "chapters": chapters }),
-        )
-        .expect("offline after the rename");
+        let conflict = offline(&db, &remote, &chapters);
         assert_eq!(conflict["conflict"], json!(true));
         assert_eq!(study(&db, &id)["chapters"][0]["name"], json!("Mine"));
     }
@@ -1196,11 +1188,7 @@ mod tests {
         )
         .expect("mark cloud");
         assert_eq!(study(&db, &id)["cloud"].get("lichessModified"), None);
-        let older = run(
-            &db,
-            json!({ "op": "offline", "account": "Alice", "remote": remote, "chapters": chapters }),
-        )
-        .expect("offline without a time");
+        let older = offline(&db, &remote, &chapters);
         assert_eq!(older["id"].as_str(), Some(id.as_str()));
         assert_eq!(study(&db, &id)["cloud"].get("lichessModified"), None);
     }
@@ -1211,36 +1199,20 @@ mod tests {
         let pgn = "[Event \"Cloud: One\"]\n[StudyName \"Cloud\"]\n[ChapterName \"One\"]\n\n1. e4 *";
         let chapters = json!([{ "name": "One", "pgn": pgn }]);
         let remote = json!({ "id": "abcdEFGH", "name": "Cloud" });
-        let first = run(
-            &db,
-            json!({ "op": "offline", "account": "Alice", "remote": remote, "chapters": chapters }),
-        )
-        .expect("offline");
+        let first = offline(&db, &remote, &chapters);
         let id = first["id"].as_str().expect("id").to_string();
-        let again = run(
-            &db,
-            json!({ "op": "offline", "account": "Alice", "remote": remote, "chapters": chapters }),
-        )
-        .expect("offline unchanged");
+        let again = offline(&db, &remote, &chapters);
         assert_eq!(
             again["conflict"],
             json!(false),
             "unchanged: replaced in place"
         );
         run(&db, json!({ "op": "rename", "id": id, "name": "Mine" })).expect("rename");
-        let conflict = run(
-            &db,
-            json!({ "op": "offline", "account": "Alice", "remote": remote, "chapters": chapters }),
-        )
-        .expect("offline after the rename");
+        let conflict = offline(&db, &remote, &chapters);
         assert_eq!(conflict["conflict"], json!(true));
         assert_eq!(study(&db, &id)["name"], json!("Mine"));
         let copy = conflict["id"].clone();
-        let next = run(
-            &db,
-            json!({ "op": "offline", "account": "Alice", "remote": remote, "chapters": chapters }),
-        )
-        .expect("offline again");
+        let next = offline(&db, &remote, &chapters);
         assert_eq!(
             (next["id"].clone(), next["conflict"].clone()),
             (copy, json!(false))
@@ -1252,11 +1224,7 @@ mod tests {
         let db = database();
         let chapters = json!([{ "name": "One", "pgn": "1. e4 *" }]);
         let remote = json!({ "id": "abcdEFGH", "name": "Cloud" });
-        let first = run(
-            &db,
-            json!({ "op": "offline", "account": "Alice", "remote": remote, "chapters": chapters }),
-        )
-        .expect("offline");
+        let first = offline(&db, &remote, &chapters);
         assert_eq!(first["conflict"], json!(false));
         let id = first["id"].as_str().expect("id").to_string();
         let stored = study(&db, &id);
@@ -1279,11 +1247,7 @@ mod tests {
             json!({ "op": "save", "id": id, "name": "Cloud", "pgn": "1. d4 *" }),
         )
         .expect("edit");
-        let conflict = run(
-            &db,
-            json!({ "op": "offline", "account": "Alice", "remote": remote, "chapters": newer }),
-        )
-        .expect("offline conflict");
+        let conflict = offline(&db, &remote, &newer);
         assert_eq!(conflict["conflict"], json!(true));
         assert_ne!(conflict["id"], json!(id));
         assert_eq!(
