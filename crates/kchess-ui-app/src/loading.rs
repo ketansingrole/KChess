@@ -1,9 +1,14 @@
 use std::future::Future;
+use std::sync::Arc;
 
 use gpui_kit::*;
+use kchess_contracts::calls::CoreCall;
 use kchess_contracts::types::Reply;
 use kchess_contracts::{CoreError, Level};
 use kchess_ui::text;
+use tokio::sync::{Semaphore, watch};
+
+use crate::core::AppCore;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Turn(u64);
@@ -41,6 +46,63 @@ impl Epoch {
     #[cfg(any(test, feature = "test-support"))]
     pub fn held(&self) -> usize {
         self.work.iter().filter(|held| !held.is_ready()).count()
+    }
+}
+
+pub struct PageReads {
+    shown: watch::Sender<bool>,
+    one_at_a_time: Arc<Semaphore>,
+}
+
+impl Default for PageReads {
+    fn default() -> PageReads {
+        PageReads {
+            shown: watch::Sender::new(true),
+            one_at_a_time: Arc::new(Semaphore::new(1)),
+        }
+    }
+}
+
+impl PageReads {
+    pub fn shown(&self) {
+        self.shown.send_replace(true);
+    }
+
+    pub fn hidden(&self) {
+        self.shown.send_replace(false);
+    }
+
+    pub fn core(&self, cx: &App) -> PageCore {
+        PageCore {
+            core: cx.global::<AppCore>().clone(),
+            shown: self.shown.subscribe(),
+            one_at_a_time: Arc::clone(&self.one_at_a_time),
+        }
+    }
+}
+
+pub struct PageCore {
+    core: AppCore,
+    shown: watch::Receiver<bool>,
+    one_at_a_time: Arc<Semaphore>,
+}
+
+impl PageCore {
+    pub fn lookup<C: CoreCall + Send + 'static>(
+        &self,
+        call: C,
+    ) -> impl Future<Output = Result<C::Answer, CoreError>> + 'static + use<C>
+    where
+        C::Answer: Send,
+    {
+        let core = self.core.clone();
+        let mut shown = self.shown.clone();
+        let one_at_a_time = Arc::clone(&self.one_at_a_time);
+        async move {
+            let _turn = one_at_a_time.acquire_owned().await.ok();
+            shown.wait_for(|shown| *shown).await.ok();
+            core.lookup(call).await
+        }
     }
 }
 
