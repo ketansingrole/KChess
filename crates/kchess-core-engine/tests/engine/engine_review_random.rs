@@ -718,7 +718,7 @@ fn on_a_clock_the_test_moves<F: Future<Output = ()>>(body: F) {
 
 #[test]
 fn any_order_of_events_leaves_the_review_queue_right_and_at_rest() {
-    random::check(8, |rng| {
+    random::check(30, |rng| {
         on_a_clock_the_test_moves(async {
             let mut run = Run::new(rng.next_u64(), rng);
             for index in 0..GAMES.len() {
