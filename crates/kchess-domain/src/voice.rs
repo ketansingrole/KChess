@@ -120,18 +120,16 @@ pub enum Grammar {
     Game,
     Editor,
     Analysis,
-    Puzzle,
 }
 
 pub fn grammar(grammar: Grammar) -> &'static [String] {
-    static LISTS: [OnceLock<Vec<String>>; 6] = [const { OnceLock::new() }; 6];
+    static LISTS: [OnceLock<Vec<String>>; 5] = [const { OnceLock::new() }; 5];
     let (index, build): (usize, fn() -> Vec<String>) = match grammar {
         Grammar::Coordinate => (0, coordinate_grammar),
         Grammar::Move => (1, move_grammar),
         Grammar::Game => (2, game_grammar),
         Grammar::Editor => (3, editor_grammar),
         Grammar::Analysis => (4, analysis_grammar),
-        Grammar::Puzzle => (5, puzzle_grammar),
     };
     LISTS[index].get_or_init(build)
 }
@@ -203,10 +201,6 @@ fn analysis_grammar() -> Vec<String> {
             .map(|(phrase, _)| phrase.to_string()),
     );
     out
-}
-
-fn puzzle_grammar() -> Vec<String> {
-    commands_grammar(PuzzleCommand::ALL)
 }
 
 pub fn commands_grammar(commands: &[PuzzleCommand]) -> Vec<String> {
@@ -448,6 +442,7 @@ fn promotion_letter(role: &str) -> Option<&'static str> {
         "rook" => "r",
         "bishop" => "b",
         "knight" => "n",
+        "king" => "k",
         _ => return None,
     })
 }
@@ -565,7 +560,7 @@ pub fn spoken_move(text: &str, pos: &VariantPosition) -> SpokenMove {
 
     let mut promotion: Option<&'static str> = None;
     if let Some(last) = words.last().and_then(|w| role_word(w))
-        && matches!(last, "queen" | "rook" | "bishop" | "knight")
+        && matches!(last, "queen" | "rook" | "bishop" | "knight" | "king")
     {
         promotion = Some(last);
         words.pop();
@@ -713,5 +708,18 @@ mod tests {
             assert_eq!(ucis(phrase, PROMOTION), ["e7e8q"], "{phrase}");
         }
         assert_eq!(ucis("e eight knight", PROMOTION), ["e7e8n"]);
+        assert!(matches!(
+            say("e eight king", PROMOTION),
+            super::SpokenMove::Invalid
+        ));
+        let antichess = crate::rules::setup_position(
+            shakmaty::variant::Variant::Antichess,
+            crate::rules::parse_fen("8/P7/8/8/8/8/8/K6k w - - 0 1").unwrap(),
+        )
+        .unwrap();
+        assert!(matches!(
+            super::spoken_move("a eight king", &antichess),
+            super::SpokenMove::Move { choices } if choices.len() == 1 && choices[0].uci == "a7a8k"
+        ));
     }
 }

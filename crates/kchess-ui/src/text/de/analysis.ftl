@@ -98,7 +98,6 @@ analysis-saved-as-the-study = Als Studie „{ $name }“ gespeichert
 analysis-could-not-save-the-analysis = Die Analyse konnte nicht gespeichert werden
 analysis-could-not-open-the-game = Die Partie konnte nicht geöffnet werden: { $cause }
 analysis-could-not-open-the-study = Die Studie konnte nicht geöffnet werden: { $cause }
-analysis-that-study-could-not-be-read = Diese Studie konnte nicht gelesen werden
 analysis-the-analysis-board-cannot-open-this = Das Analysebrett kann diese Partie nicht öffnen
 analysis-that-game-isnt-in-your-synced = Diese Partie ist nicht unter deinen synchronisierten Chess.com-Partien
 analysis-add-player = Spieler hinzufügen
@@ -244,7 +243,7 @@ analysis-nothing-to-review-yet = Noch nichts auszuwerten
 analysis-make-some-moves-or-import-a = Mach einige Züge oder importiere eine Partie, um sie auszuwerten.
 analysis-hidden-while-you-practise = Ausgeblendet, während du übst
 analysis-shown-once-you-find-the-move = Angezeigt, sobald du den Zug findest
-analysis-say-a-move-like-knight-f = Sag einen Zug wie „Springer F drei“ oder „zurück“, „weiter“, „bester Zug“
+analysis-say-a-move-like-knight-f = Sag einen Zug wie „Knight F three“ oder „back“, „next“, „best move“
 analysis-played-judged = , { $judgment ->
     [inaccuracy] eine Ungenauigkeit
     [mistake] ein Fehler

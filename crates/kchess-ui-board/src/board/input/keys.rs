@@ -53,7 +53,7 @@ impl ChessBoard {
                 "down" if !picker_hangs_from_top => "up",
                 key => key,
             };
-            match keyboard::promotion_key(self.promotion_choice, key) {
+            match keyboard::promotion_key(self.promotions(), self.promotion_choice, key) {
                 Some(keyboard::PromotionKey::Highlight(choice)) => {
                     self.promotion_choice = choice;
                     cx.notify();

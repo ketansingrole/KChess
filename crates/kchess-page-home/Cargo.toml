@@ -6,10 +6,6 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
-[features]
-# What the app's end-to-end tests read: the Lichess activity card and its summary.
-test-support = ["kchess-ui-board/test-support"]
-
 [dependencies]
 kchess-ui-app.workspace = true
 kchess-ui-board.workspace = true
@@ -29,8 +25,8 @@ kchess-hack = { version = "0.1", path = "../kchess-hack" }
 serde_json.workspace = true
 # Headless windows for the tests (`#[gpui_kit::test]`).
 gpui-kit = { version = "=1.0.0", features = ["test-support"] }
-# A real core over a fresh profile, Settings, the theme and a window, for the tests
-# (`kchess_ui_board::testing::Started`).
+# A scripted core, Settings, the theme and a window, for the tests
+# (`kchess_ui_board::testing::Started::scripted`).
 kchess-ui-app = { workspace = true, features = ["test-support"] }
 kchess-ui-board = { workspace = true, features = ["test-support"] }
 # A shell holding only this page (`kchess_ui_nav::testing::OnlyPage`).

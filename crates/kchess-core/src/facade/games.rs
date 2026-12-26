@@ -5,6 +5,7 @@ use kchess_contracts::core_api::GamesApi;
 use kchess_contracts::types::{
     AppData, CachedProfile, ConnectedLichess, FollowingReport, GameLibraryOverview, GamePage,
     GamePageQuery, InsightsQuery, InsightsReport, LichessGame, LichessUser, RatingSeries,
+    SpeedRecord,
 };
 
 use crate::core::Core;
@@ -51,7 +52,8 @@ impl GamesApi for Core {
                 }
                 Ok(Insights::Read(InsightsRead {
                     stamp: ctx.cache.insights_stamp(ctx.db),
-                    report: insights::insights(ctx.host, ctx.db, &query, now)?,
+                    report: insights::counted(ctx.host, ctx.db, &query, now)?,
+                    trends: insights::trend_rows(ctx.db, &query, now)?,
                     rows: insights::replay_rows(ctx.db, &query, now)?,
                     until: insights::unchanged_until(ctx.db, &query, now)?,
                     key,
@@ -59,15 +61,28 @@ impl GamesApi for Core {
                 }))
             })
             .await?;
-        let mut read = match read {
+        let InsightsRead {
+            stamp,
+            key,
+            mut report,
+            trends,
+            rows,
+            until,
+            tables,
+        } = match read {
             Insights::Read(read) => read,
             Insights::Kept(report) => return Ok(report),
         };
-        let (rows, tables) = (read.rows.take(), read.tables.take());
         let pinned = tables.clone();
-        (read.report.endgames, read.report.structures) = self
+        let host = Arc::clone(&self.host);
+        let report = self
             .tracker
-            .spawn_blocking(move || insights::replay(rows.as_deref(), tables.as_deref()))
+            .spawn_blocking(move || {
+                (report.time_use, report.tactics) = trends.reports(host.as_ref());
+                (report.endgames, report.structures) =
+                    insights::replay(rows.as_deref(), tables.as_deref())?;
+                Ok::<_, CoreError>(report)
+            })
             .await
             .map_err(|cause| {
                 CoreError::caused_by(
@@ -75,15 +90,16 @@ impl GamesApi for Core {
                     cause,
                 )
             })??;
-        self.database.cache().remember_insights(
-            read.stamp,
-            read.key,
-            pinned.as_ref(),
-            now,
-            read.until,
-            &read.report,
-        );
-        Ok(read.report)
+        self.database
+            .cache()
+            .remember_insights(stamp, key, pinned.as_ref(), now, until, &report);
+        Ok(report)
+    }
+
+    async fn games_by_speed(&self, account: GameAccount) -> Result<Vec<SpeedRecord>> {
+        self.database
+            .read_async(move |ctx| insights::games_by_speed(ctx.db, account.as_str()))
+            .await
     }
 
     async fn game_rating_history(&self, account: GameAccount) -> Result<Vec<RatingSeries>> {
@@ -196,6 +212,7 @@ struct InsightsRead {
     stamp: crate::store::InsightsStamp,
     key: String,
     report: InsightsReport,
+    trends: insights::TrendRows,
     rows: Option<Vec<insights::ReplayRow>>,
     until: f64,
     tables: Option<std::sync::Arc<shakmaty_syzygy::Tablebase<shakmaty::Chess>>>,

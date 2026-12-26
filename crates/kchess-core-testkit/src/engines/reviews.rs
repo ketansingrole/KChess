@@ -56,7 +56,7 @@ impl ReviewDb {
         if !known {
             self.add_account(&game.account);
         }
-        let row = json!({
+        let row = serde_json::from_value(json!({
             "account": game.account,
             "id": game.id,
             "moves": game.moves,
@@ -69,7 +69,8 @@ impl ReviewDb {
             "rated": true,
             "color": "white",
             "opponent": "rival",
-        });
+        }))
+        .expect("a Lichess game");
         self.database
             .write(|ctx| games::save_games_page(ctx.host, ctx.db, &game.account, &[row], &[]))
             .expect("game");
@@ -123,7 +124,6 @@ pub struct ScriptedHost {
     pub hold_settings: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
     pub settings_reads: AtomicUsize,
     pub panic_on_update: AtomicBool,
-    pub fail_lookups: AtomicBool,
 }
 
 impl ScriptedHost {
@@ -139,7 +139,6 @@ impl ScriptedHost {
             hold_settings: Mutex::new(None),
             settings_reads: AtomicUsize::new(0),
             panic_on_update: AtomicBool::new(false),
-            fail_lookups: AtomicBool::new(false),
         })
     }
 
@@ -198,11 +197,6 @@ impl ReviewHost for ScriptedHost {
                 .lock()
                 .expect("fetched")
                 .push((account, ids.clone()));
-            if self.fail_lookups.load(Ordering::SeqCst) {
-                return Err(kchess_contracts::error::CoreError::new(
-                    kchess_contracts::said::Said::data("offline"),
-                ));
-            }
             self.store.mark_checked(ids).await?;
             Ok(Vec::new())
         })

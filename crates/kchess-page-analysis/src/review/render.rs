@@ -72,10 +72,7 @@ impl AnalysisPage {
                             false,
                             palette,
                         ))
-                        .child(kchess_ui_nav::engine_setup::actions(
-                            "review-engine-setup",
-                            None,
-                        ))
+                        .child(kchess_ui_nav::engine_setup::actions("review-engine-setup"))
                 },
             )
             .into_any_element()
@@ -141,7 +138,7 @@ impl AnalysisPage {
             })
     }
 
-    fn render_eval_chart(
+    pub(crate) fn render_eval_chart(
         &self,
         review: Option<&StoredReview>,
         cx: &mut Context<Self>,
@@ -184,11 +181,7 @@ impl AnalysisPage {
         let analysed = self.game_analysis(cx)?;
         analysed.0.moves.get(index)?.judgment?;
         let moment = kchess_domain::coach::review_moment(&review, index)?;
-        let mover = if moment.request.fen.contains(" w ") {
-            Color::White
-        } else {
-            Color::Black
-        };
+        let mover = kchess_domain::rules::fen_turn(&moment.request.fen);
         Some((moment, mover))
     }
 
@@ -403,20 +396,11 @@ fn progress_row(current: &ReviewCurrent, palette: &Palette) -> Div {
         .text_size(font::CAPTION)
         .text_color(palette.text_muted)
         .child(text::analysis::REVIEWING)
-        .child(
-            div()
-                .flex_1()
-                .h(px(6.))
-                .rounded_full()
-                .bg(palette.accented)
-                .child(
-                    div()
-                        .h_full()
-                        .rounded_full()
-                        .bg(palette.primary)
-                        .w(relative((done / total).clamp(0., 1.) as f32)),
-                ),
-        )
+        .child(div().flex_1().child(widgets::progress_bar(
+            "review-progress",
+            Some((done / total) as f32),
+            palette,
+        )))
 }
 
 const SIDES: [Color; 2] = [Color::White, Color::Black];

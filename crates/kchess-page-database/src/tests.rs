@@ -17,7 +17,8 @@ use kchess_contracts::types::GameDbSort;
 use kchess_contracts::types::GameDbStructure;
 use kchess_contracts::types::LichessArchive;
 use kchess_contracts::types::LichessHeld;
-use kchess_ui_board::testing::Opened;
+use kchess_ui_board::analysis::{Open, Opening};
+use kchess_ui_board::game::played::{DatabaseGame, GameOrigin};
 use kchess_ui_nav::link::Link;
 use kchess_ui_nav::page::PageView as _;
 use std::rc::Rc;
@@ -32,26 +33,12 @@ use kchess_contracts::types::{
     GameDbStatus, GameDbStyle, GameDbTheme, GameDbTrait, GameResult, GameSite, PlayerGames,
     PlayerGamesFields, ProfileArea, Speed,
 };
+use kchess_ui_app::fixtures::database;
 use kchess_ui_board::testing::{PageWindow, RecordingBoard, Started};
 
 use super::DatabasePage;
 
 const TATA: &str = "tata";
-
-fn database(id: &str, name: &str, source: DatabaseSource, games: u64) -> DatabaseInfo {
-    DatabaseInfo {
-        id: id.into(),
-        name: name.into(),
-        source,
-        games,
-        bytes: games * 1024,
-        updated_at: 0,
-        index_depth: 0,
-        attribution: None,
-        player: None,
-        lichess_rating: None,
-    }
-}
 
 fn tata() -> DatabaseInfo {
     database(TATA, "Tata Steel", DatabaseSource::Imported, 3)
@@ -190,6 +177,10 @@ impl Database {
 
     fn after_animations(&mut self) {
         self.wait(Duration::from_secs(1));
+    }
+
+    fn notices(&mut self) -> usize {
+        self.in_window(|window, cx| window.notifications(cx).len())
     }
 
     fn dialog_open(&mut self) -> bool {
@@ -583,11 +574,30 @@ fn the_pager_reads_the_next_page_and_never_past_the_last(cx: &mut gpui_kit::Test
     assert_eq!(page.read(|page| page.page), 0);
 }
 
+fn carlsen_gukesh() -> Open {
+    Open::Pgn {
+        pgn: "game 1".into(),
+        opening: Opening {
+            origin: Some(GameOrigin {
+                white: Some("Carlsen, Magnus".into()),
+                black: Some("Gukesh D".into()),
+                database: Some(DatabaseGame {
+                    database: TATA.into(),
+                    game: 1,
+                }),
+                ..GameOrigin::default()
+            }),
+            ..Opening::default()
+        },
+        unreadable: false,
+    }
+}
+
 #[gpui_kit::test]
 fn a_game_clicked_opens_on_the_board(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx, vec![tata()]);
     page.click(("database-game", 1usize));
-    assert_eq!(*page.board.opened(), [Opened::pgn("game 1")]);
+    assert_eq!(*page.board.opened(), [carlsen_gukesh()]);
     let read = page.script.calls::<calls::GameDbGame>();
     assert_eq!(read[0][0].as_str(), Some(TATA));
     assert_eq!(read[0][1].as_u64(), Some(1));
@@ -773,6 +783,51 @@ fn player_names_are_merged_into_the_one_chosen(cx: &mut gpui_kit::TestAppContext
     assert!(page.shows_label("Merge into Smith"), "the group stays");
 }
 
+fn merging_three_players(cx: &mut gpui_kit::TestAppContext) -> Database {
+    let mut page = open(cx, vec![tata()]);
+    page.script
+        .answer::<calls::GameDbNameGroups>(vec![
+            names(&[("Carlsen, Magnus", 10), ("Carlsen, M", 2)]),
+            names(&[("Ding, Liren", 5), ("Ding L", 1)]),
+            names(&[("Gukesh D", 4), ("Gukesh, D", 1)]),
+        ])
+        .answer::<calls::GameDbMergeNames>(1);
+    page.click("database-tidy");
+    page.click_label("Merge player names…");
+    page
+}
+
+#[gpui_kit::test]
+fn every_name_is_merged_though_the_dialog_closes(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = merging_three_players(cx);
+    let merge = page.script.hold::<calls::GameDbMergeNames>();
+    page.click("names-merge-all");
+    page.click("names-done");
+    page.after_animations();
+    assert!(!page.dialog_open());
+    let reads = page.script.count::<calls::GameDbStatus>();
+    merge.release();
+    page.settle();
+    assert_eq!(page.script.count::<calls::GameDbMergeNames>(), 3);
+    assert!(page.script.count::<calls::GameDbStatus>() > reads);
+}
+
+#[gpui_kit::test]
+fn a_merge_that_fails_after_the_dialog_closes_is_told(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = merging_three_players(cx);
+    page.script
+        .fail::<calls::GameDbMergeNames>("the database is locked");
+    let merge = page.script.hold::<calls::GameDbMergeNames>();
+    page.click("names-merge-all");
+    page.click("names-done");
+    page.after_animations();
+    let notices = page.notices();
+    merge.release();
+    page.settle();
+    assert_eq!(page.script.count::<calls::GameDbMergeNames>(), 1);
+    assert_eq!(page.notices(), notices + 1);
+}
+
 fn record(games: u64, wins: u64, draws: u64, losses: u64) -> GameDbRecord {
     GameDbRecord {
         games,
@@ -841,7 +896,7 @@ fn a_player_s_report_reads_their_games_and_opens_them(cx: &mut gpui_kit::TestApp
         Some("Ruy Lopez, 2 games, Won 2 · Drawn 0 · Lost 0 · 100%")
     );
     page.click_label("Won against Gukesh D");
-    assert_eq!(*page.board.opened(), [Opened::pgn("game 1")]);
+    assert_eq!(*page.board.opened(), [carlsen_gukesh()]);
     page.after_animations();
     assert!(!page.shows("report-summary"), "the report closed");
 
@@ -925,7 +980,7 @@ fn an_event_s_table_reads_its_standings_and_opens_games(cx: &mut gpui_kit::TestA
         Some("1. Carlsen, Magnus, 1½ points, won 1, drew 1, lost 0")
     );
     page.click_label("Carlsen, Magnus against Gukesh D, round 1: 1");
-    assert_eq!(*page.board.opened(), [Opened::pgn("game 1")]);
+    assert_eq!(*page.board.opened(), [carlsen_gukesh()]);
     page.after_animations();
 
     page.click(("database-game-actions", 1usize));
@@ -970,8 +1025,8 @@ fn a_large_event_shows_its_standings_alone(cx: &mut gpui_kit::TestAppContext) {
     assert!(page.dialog_open());
 }
 
-fn merged_chapter() -> Opened {
-    Opened::StudyLine {
+fn merged_chapter() -> Open {
+    Open::StudyLine {
         study: "s1".into(),
         chapter: "c1".into(),
         moves: Vec::new(),
@@ -1255,6 +1310,7 @@ fn games_with_a_structure_are_searched_with_more_filters_open(cx: &mut gpui_kit:
     assert_eq!(asked.player.as_deref(), Some("Carlsen"));
     assert_eq!(asked.structure, Some(GameDbStructure::Carlsbad));
     assert!(page.shows_label("Pawn structure"));
+    assert!(page.read_with(|page, _| page.more));
 }
 
 #[gpui_kit::test]
@@ -1275,27 +1331,6 @@ fn the_order_and_page_size_are_kept(cx: &mut gpui_kit::TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn games_at_a_position_open_here_through_a_link(cx: &mut gpui_kit::TestAppContext) {
-    let (mut app, _script) = Started::scripted(cx);
-    let (page, shell) = app.with_window(|window, cx| {
-        let page = cx.new(|cx| DatabasePage::new(window, cx));
-        let shell = Rc::new(kchess_ui_nav::testing::OnlyPage::of(page.clone()));
-        cx.set_global(kchess_ui_nav::shell::Navigator(shell.clone()));
-        (page, shell)
-    });
-    let fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
-    app.with_window(|window, cx| {
-        kchess_ui_nav::link::follow(Link::GamesAt(fen.into()), window, cx)
-    });
-    let shown = app.with_window(|_, cx| page.read(cx).position.clone());
-    assert_eq!(shown.as_deref(), Some(fen));
-    assert_eq!(
-        *shell.opened.borrow(),
-        [format!("Database:GamesAt({fen:?})")]
-    );
-}
-
-#[gpui_kit::test]
 fn databases_to_manage_open_here_through_a_link(cx: &mut gpui_kit::TestAppContext) {
     let (mut app, _script) = Started::scripted(cx);
     let shell = app.with_window(|window, cx| {
@@ -1308,32 +1343,6 @@ fn databases_to_manage_open_here_through_a_link(cx: &mut gpui_kit::TestAppContex
     app.with_window(|window, cx| kchess_ui_nav::link::follow(Link::ManageDatabases, window, cx));
     assert!(app.with_window(|window, cx| window.has_active_dialog(cx)));
     assert_eq!(*shell.opened.borrow(), ["Database:ManageDatabases"]);
-}
-
-#[gpui_kit::test]
-fn games_with_a_structure_open_here_through_a_link(cx: &mut gpui_kit::TestAppContext) {
-    let (mut app, _script) = Started::scripted(cx);
-    let (page, shell) = app.with_window(|window, cx| {
-        let page = cx.new(|cx| DatabasePage::new(window, cx));
-        let shell = Rc::new(kchess_ui_nav::testing::OnlyPage::of(page.clone()));
-        cx.set_global(kchess_ui_nav::shell::Navigator(shell.clone()));
-        (page, shell)
-    });
-    let link = Link::GamesWithStructure {
-        database: "own".into(),
-        player: "alice".into(),
-        structure: GameDbStructure::Carlsbad,
-    };
-    app.with_window(|window, cx| kchess_ui_nav::link::follow(link.clone(), window, cx));
-    let shown = app.with_window(|_, cx| {
-        let page = page.read(cx);
-        (page.database.clone(), page.structure, page.more)
-    });
-    assert_eq!(
-        shown,
-        (Some("own".into()), Some(GameDbStructure::Carlsbad), true)
-    );
-    assert_eq!(*shell.opened.borrow(), [format!("Database:{link:?}")]);
 }
 
 #[gpui_kit::test]
@@ -1457,4 +1466,18 @@ fn a_player_s_style_leads_to_the_games_behind_it(cx: &mut gpui_kit::TestAppConte
     assert_eq!(asked.theme, Some(GameDbTheme::BishopPair));
     assert_eq!(asked.player.as_deref(), Some("Carlsen, Magnus"));
     assert!(!page.dialog_open());
+}
+
+#[test]
+fn every_time_control_is_named_in_the_chosen_language() {
+    use kchess_ui::text::{Language, SPEED_ULTRABULLET, use_language_on_this_thread};
+    use_language_on_this_thread(Some(Language::Russian));
+    let named = super::SPEEDS
+        .iter()
+        .find(|(key, _)| *key == "ultraBullet")
+        .map(|(_, label)| label.text());
+    let expected = SPEED_ULTRABULLET.text();
+    use_language_on_this_thread(None);
+    assert_eq!(expected, "Ультрапуля");
+    assert_eq!(named, Some(expected));
 }

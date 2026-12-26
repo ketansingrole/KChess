@@ -157,8 +157,6 @@ pub fn call(method: &str, args: &[Value]) -> Option<Out> {
             let moves: Vec<String> = value_arg(args, 1, "moves")?;
             to_value(endgames::san_from(&fen, &moves))
         })(),
-        "lessonCourses" => to_value(&lessons::data().courses),
-        "lessonProblems" => to_value(lessons::problems(lessons::data())),
         "lessonStatus" => step_args(args)
             .and_then(|(fen, task, moves)| Ok(lessons::status(&fen, &task, &moves)?))
             .and_then(to_value),

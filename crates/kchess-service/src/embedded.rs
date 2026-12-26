@@ -52,7 +52,7 @@ impl InProcessCore for InProcess {
 mod tests {
     use std::sync::Mutex;
 
-    use kchess_client::{Answer, CoreHandle, Hello, Log, Mode, Options};
+    use kchess_client::{CoreHandle, Hello, Log, Mode, Options};
     use kchess_contracts::Capability;
     use kchess_core::Config;
     use kchess_host::lock;
@@ -66,19 +66,7 @@ mod tests {
 
     type Opened = Arc<Mutex<Option<Arc<InProcess>>>>;
 
-    fn embedded(profile: &std::path::Path, answer: Option<Answer>) -> (Options, Opened) {
-        embedded_as(
-            profile,
-            answer,
-            vec![Capability::Browser, Capability::Focus],
-        )
-    }
-
-    fn embedded_as(
-        profile: &std::path::Path,
-        answer: Option<Answer>,
-        capabilities: Vec<Capability>,
-    ) -> (Options, Opened) {
+    fn embedded(profile: &std::path::Path, capabilities: Vec<Capability>) -> (Options, Opened) {
         let opened: Opened = Arc::default();
         let embed: Embed = {
             let opened = Arc::clone(&opened);
@@ -98,7 +86,7 @@ mod tests {
             embed,
             reconnect: false,
             log: quiet(),
-            answer,
+            answer: None,
         };
         (options, opened)
     }
@@ -115,7 +103,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn calls_take_effect_in_the_order_they_were_made() {
         let profile = tempfile::tempdir().expect("profile");
-        let (options, _) = embedded(profile.path(), None);
+        let (options, _) = embedded(profile.path(), vec![Capability::Browser, Capability::Focus]);
         let (core, _events) = CoreHandle::open(options).await.expect("opens");
         let writes: Vec<_> = (0..200)
             .map(|n| {
@@ -136,7 +124,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn an_embedded_core_asks_only_what_its_frontend_can_answer() {
         let profile = tempfile::tempdir().expect("profile");
-        let (options, opened) = embedded_as(profile.path(), None, vec![Capability::Browser]);
+        let (options, opened) = embedded(profile.path(), vec![Capability::Browser]);
         let (core, _events) = CoreHandle::open(options).await.expect("opens");
         let me = core.connection();
         let inner = inner(&opened);

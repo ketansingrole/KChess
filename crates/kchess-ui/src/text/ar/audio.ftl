@@ -1,7 +1,6 @@
 # العربية (ar). مسودة مترجمة آلياً بانتظار مراجعة متحدث أصلي.
 # Arabic, machine-drafted: a draft awaiting native review.
 
-audio-deny = رفض
 audio-windows-media-controls-refused-kchesss-playing = رفضت عناصر التحكم بالوسائط في Windows حالة التشغيل في KChess
 audio-kchess = KChess
 audio-windows-media-sessions-could-not-be = تعذّرت قراءة جلسات الوسائط في Windows
@@ -32,15 +31,14 @@ audio-downloading-voice-model = يجري تنزيل نموذج الصوت · { $
 audio-downloading-voice-model-about-40-mb = يجري تنزيل نموذج الصوت · نحو 40 ميغابايت…
 audio-preparing-voice-model = يجري تجهيز نموذج الصوت…
 audio-loading-voice-model = يجري تحميل نموذج الصوت…
-audio-the-voice-model-could-not-download = تعذّر تنزيل نموذج الصوت. اتصل بالإنترنت وحاول مجدداً.
 audio-not-your-move = ليس دورك
 audio-choose-one-of-the-numbered-moves = اختر إحدى النقلات المرقّمة
 audio-say-a-move-or-choose-its = انطق نقلة، أو اختر رقمها
-audio-didnt-catch-that-repeat-or-try = لم أفهم ذلك. أعد، أو جرّب «Echo أربعة» لـE4.
+audio-didnt-catch-that-repeat-or-try = لم أفهم ذلك. أعد، أو جرّب «Echo four» لـE4.
 audio-heard-no-legal-move-matches = سمعت «{ $text }»: لا نقلة قانونية تطابقها.
 audio-repeat = إعادة { $sans }
-audio-did-you-mean-say-confirm-or = هل تقصد { $san }؟ قل «تأكيد»، أو أعد النقلة.
-audio-play-say-confirm-or-cancel = لعب { $san }؟ قل «تأكيد» أو «إلغاء».
+audio-did-you-mean-say-confirm-or = هل تقصد { $san }؟ قل «confirm»، أو أعد النقلة.
+audio-play-say-confirm-or-cancel = لعب { $san }؟ قل «confirm» أو «cancel».
 audio-several-moves-match-say-its-number = تطابق عدة نقلات: انطق رقمها أو اخترها.
 audio-played = لُعبت { $san }
 audio-cancel-move = إلغاء النقلة

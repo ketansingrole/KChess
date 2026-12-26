@@ -93,7 +93,7 @@ async fn install(tag: &'static str, engine: &[u8], dir: &Path) -> bool {
         .await
         .unwrap_or_else(|error| panic!("{tag}: {} ({:?})", error.message, error.detail));
     assert_eq!(installed.version, tag);
-    assert_eq!(installed.path, dir.join(INSTALLED));
+    assert_eq!(Path::new(&installed.path), dir.join(INSTALLED));
     installed.updated
 }
 

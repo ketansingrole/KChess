@@ -28,10 +28,6 @@ pub fn h_flex() -> Div {
     }
 }
 
-pub fn physical_h_flex() -> Div {
-    gpui_kit::component::h_flex()
-}
-
 pub fn mirrored_icon_name(name: &'static str) -> &'static str {
     if !is_right_to_left() {
         return name;

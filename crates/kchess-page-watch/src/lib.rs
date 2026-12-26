@@ -14,7 +14,7 @@ use kchess_hack as _;
 use kchess_ui::text;
 use kchess_ui::{dates, theme};
 use kchess_ui_app::prefs::{ViewPreference, ViewPreferences};
-use kchess_ui_app::{accounts, core, loading, log, prefs, settings, timer};
+use kchess_ui_app::{accounts, core, loading, prefs, settings, timer};
 use kchess_ui_board::{board, engine_view, game, live_game, notation, position_engine, widgets};
 
 use crate::loading::Epoch;
@@ -291,7 +291,7 @@ impl PageView for WatchPage {
     }
 
     fn places(_: &App) -> Vec<PageCommand> {
-        kchess_ui_nav::page::tab_places::<Self, Tab>("watch", WatchPage::show_tab)
+        kchess_ui_nav::page::tab_places::<Self, Tab>("watch", WatchPage::choose_tab)
     }
 }
 
@@ -312,9 +312,4 @@ pub fn open_broadcast(link: crate::game::BroadcastLink, window: &mut Window, cx:
     kchess_ui_nav::shell::show::<WatchPage>(window, cx, move |watch, window, cx| {
         watch.open_broadcast(link, window, cx)
     });
-}
-
-#[cfg(any(test, feature = "test-support"))]
-pub fn covers_shown(cx: &mut App) -> usize {
-    remote_image::handle(cx).read(cx).arrived_count()
 }

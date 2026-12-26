@@ -3,7 +3,7 @@
 
 editor-move-pieces = تحريك القطع
 editor-remove-pieces = إزالة القطع
-editor-say-white-knight-f-three-remove = قل «حصان أبيض F ثلاثة» أو «أزل E أربعة» أو «أفرغ الرقعة»
+editor-say-white-knight-f-three-remove = قل «white knight F three» أو «remove E four» أو «clear board»
 editor-side-to-move = صاحب الدور
 editor-needs-the-king-on-its-back = يحتاج إلى الملك في صفّه الخلفي وإلى رخّ في تلك الجهة
 editor-castling = التبييت
@@ -37,5 +37,5 @@ editor-board-cleared = أُفرغت الرقعة
 editor-to-move = دور { $color }
 editor-board-flipped = قُلبت الرقعة
 editor-cant-analyse-yet = لا يمكن التحليل بعد: { $problem }
-editor-didnt-catch-that-try-white-knight = لم أفهم ذلك. جرّب «حصان أبيض F ثلاثة».
-editor-heard-try-white-knight-f-three = سمعت «{ $text }». جرّب «حصان أبيض F ثلاثة» أو «أزل E أربعة» أو «أفرغ الرقعة».
+editor-didnt-catch-that-try-white-knight = لم أفهم ذلك. جرّب «white knight F three».
+editor-heard-try-white-knight-f-three = سمعت «{ $text }». جرّب «white knight F three» أو «remove E four» أو «clear board».

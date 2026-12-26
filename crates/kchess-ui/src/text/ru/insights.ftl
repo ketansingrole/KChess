@@ -4,7 +4,6 @@
 ## Draw
 
 insights-in-a-row-now = Сейчас подряд: { $f64 }
-insights-in-a-row-now-2 = Сейчас подряд: { $current } { $current2 }
 insights-no-streak-now = Сейчас серии нет
 insights-acpl = {" "}· ACPL { $round }
 insights-won-drawn-lost = Побед: { $win } · ничьих: { $draw } · поражений: { $loss }
@@ -71,7 +70,12 @@ insights-time-use = Расход времени
 insights-their-pawn-structures = Их пешечные структуры
 insights-opponents-pawn-structures = Пешечные структуры соперников
 insights-your-pawn-structures = Ваши пешечные структуры
-insights-times = Раз: { $moves }
+insights-times =
+    { $count ->
+        [1] один раз
+        [few] { $count } раза
+       *[other] { $count } раз
+    }
 insights-tactics-you-miss = Тактика, которую вы упускаете
 insights-get-the-tablebases = Скачать таблицы
 insights-endgames = Эндшпили
@@ -91,6 +95,13 @@ insights-wins-count =
         [few] { $count } победы
         [many] { $count } побед
        *[other] { $count } победы
+    }
+insights-losses-count =
+    { $count ->
+        [one] { $count } поражение
+        [few] { $count } поражения
+        [many] { $count } поражений
+       *[other] { $count } поражения
     }
 insights-games-with-clocks = { $count ->
     [one] { $count } партия с часами

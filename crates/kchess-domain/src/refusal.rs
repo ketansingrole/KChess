@@ -28,7 +28,7 @@ impl Refusal {
             Refusal::InvalidDrillPosition => Said::data("Invalid drill position."),
             Refusal::ClockOutOfRange => said::A_CLOCK_IS_0_TO_180_MINUTES,
             Refusal::RepertoireNameLength => said::A_REPERTOIRES_NAME_MUST_BE_1_TO,
-            Refusal::RepertoireLineNotUci => said::A_REPERTOIRE_LINE_MUST_BE_ITS_UCI,
+            Refusal::RepertoireLineNotUci => said::CHECK_A_REPERTOIRE_LINE_MUST_BE_ITS_UCI_MOVES,
             Refusal::TooManyRepertoires => said::TOO_MANY_REPERTOIRES_ARE_SCHEDULED,
             Refusal::VariantNotPractised => said::ONLY_CHESS_AND_CHESS960_ARE_PRACTISED,
             Refusal::PracticeLineUnplayable => said::A_MOVE_IN_THIS_LINE_CANT_BE_PLAYED,

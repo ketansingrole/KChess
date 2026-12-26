@@ -89,12 +89,11 @@ pub(crate) fn answered(
     }
 }
 
-pub async fn latest(feed: String) -> Result<Release, CoreError> {
-    let url = format!("{feed}/repos/{REPOSITORY}/releases/latest");
+async fn read<T: serde::de::DeserializeOwned>(what: &str, url: &str) -> Result<T, CoreError> {
     let client = http()?;
-    retried("check", || async {
+    retried(what, || async {
         let response = client
-            .get(&url)
+            .get(url)
             .header("Accept", "application/vnd.github+json")
             .timeout(Duration::from_secs(30))
             .send()
@@ -102,7 +101,7 @@ pub async fn latest(feed: String) -> Result<Release, CoreError> {
         answered(response, said::UPDATE_SERVER_UNREACHABLE, |status| {
             said::update_server_answered(status.as_u16())
         })?
-        .json::<Release>()
+        .json::<T>()
         .await
         .map_err(failed(said::UPDATE_ANSWER_UNREADABLE))
         .map_err(Answer::Retry)
@@ -110,25 +109,14 @@ pub async fn latest(feed: String) -> Result<Release, CoreError> {
     .await
 }
 
+pub async fn latest(feed: String) -> Result<Release, CoreError> {
+    let url = format!("{feed}/repos/{REPOSITORY}/releases/latest");
+    read("check", &url).await
+}
+
 pub async fn recent(feed: String) -> Result<Vec<Release>, CoreError> {
     let url = format!("{feed}/repos/{REPOSITORY}/releases?per_page={RECENT}");
-    let client = http()?;
-    retried("notes", || async {
-        let response = client
-            .get(&url)
-            .header("Accept", "application/vnd.github+json")
-            .timeout(Duration::from_secs(30))
-            .send()
-            .await;
-        answered(response, said::UPDATE_SERVER_UNREACHABLE, |status| {
-            said::update_server_answered(status.as_u16())
-        })?
-        .json::<Vec<Release>>()
-        .await
-        .map_err(failed(said::UPDATE_ANSWER_UNREADABLE))
-        .map_err(Answer::Retry)
-    })
-    .await
+    read("notes", &url).await
 }
 
 pub(crate) const RECENT: usize = 10;
@@ -524,7 +512,7 @@ pub(crate) fn patch_asset(release: &Release, package: Package, current: &str) ->
     let version = release.tag_name.trim_start_matches('v');
     let name = asset_name(version, package)?;
     let whole = release.assets.iter().find(|asset| asset.name == name)?;
-    let patch = patch::asset_name(&name, current)?;
+    let patch = kchess_delta::name(&name, current)?;
     release
         .assets
         .iter()

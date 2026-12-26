@@ -211,7 +211,7 @@ pub(crate) fn zen_page(cx: &App) -> bool {
 }
 
 fn current_handle(cx: &App) -> Option<crate::pages::PageHandle> {
-    workspace(cx)?.read(cx).pages.current_handle()
+    Some(workspace(cx)?.read(cx).pages.current_handle())
 }
 
 pub(crate) fn observe_shell(
@@ -243,8 +243,7 @@ pub(crate) fn new_on_page(window: &mut Window, cx: &mut App) {
 }
 
 pub(crate) fn find_on_page(window: &mut Window, cx: &mut App) -> bool {
-    let Some((page, fields)) = workspace(cx).and_then(|w| w.read(cx).pages.search_fields(cx))
-    else {
+    let Some((page, fields)) = workspace(cx).map(|w| w.read(cx).pages.search_fields(cx)) else {
         return false;
     };
     let Some(field) = fields
@@ -594,7 +593,7 @@ impl Workspace {
     }
 
     fn talk_key(keystroke: &Keystroke, held: bool, cx: &mut Context<Self>) {
-        if keystroke.key != "space" || keystroke.modifiers.modified() {
+        if !talks(keystroke, held) {
             return;
         }
         let voice = crate::voice::handle(cx);
@@ -637,14 +636,14 @@ impl Workspace {
 
     fn watch_page(&mut self, cx: &mut Context<Self>) {
         let workspace = cx.entity().downgrade();
-        self.page_watch = self.pages.observe_current(
+        self.page_watch = Some(self.pages.observe_current(
             move |cx| {
                 workspace
                     .update(cx, |workspace, cx| workspace.page_moved(cx))
                     .ok();
             },
             cx,
-        );
+        ));
         self.whereabouts = self.locate(cx);
     }
 
@@ -800,7 +799,7 @@ impl Workspace {
             zen: crate::settings::frontend(cx).zen_mode,
             zen_applies: self.pages.zen_key(cx),
             sound: crate::settings::frontend(cx).sound_enabled,
-            can_flip: page.is_some_and(|page| page.has_role(ActionRole::Flip, cx)),
+            can_flip: page.has_role(ActionRole::Flip, cx),
             can_go_back: can_go(-1),
             can_go_forward: can_go(1),
             page: Some(self.pages.current()),
@@ -840,15 +839,13 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        match self.pages.current_handle() {
-            Some(page)
-                if self.pages.page_focused(window, cx) && page.has_role(ActionRole::Flip, cx) =>
-            {
-                cx.defer_in(window, move |_, window, cx| {
-                    page.run_role(ActionRole::Flip, window, cx)
-                });
-            }
-            _ => cx.propagate(),
+        let page = self.pages.current_handle();
+        if self.pages.page_focused(window, cx) && page.has_role(ActionRole::Flip, cx) {
+            cx.defer_in(window, move |_, window, cx| {
+                page.run_role(ActionRole::Flip, window, cx)
+            });
+        } else {
+            cx.propagate();
         }
     }
 }
@@ -989,10 +986,24 @@ impl Render for Workspace {
     }
 }
 
+fn talks(keystroke: &Keystroke, held: bool) -> bool {
+    keystroke.key == "space" && !(held && keystroke.modifiers.modified())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::search_lean;
-    use gpui_kit::{Bounds, point, px};
+    use super::{search_lean, talks};
+    use gpui_kit::{Bounds, Keystroke, point, px};
+
+    #[test]
+    fn letting_go_of_space_ends_talking_whatever_else_is_held() {
+        let key = |name| Keystroke::parse(name).expect("a key");
+        assert!(talks(&key("space"), true));
+        assert!(!talks(&key("shift-space"), true));
+        assert!(talks(&key("space"), false));
+        assert!(talks(&key("shift-space"), false));
+        assert!(!talks(&key("a"), false));
+    }
 
     #[test]
     fn the_search_leans_away_from_what_stands_beside_the_top_bar() {

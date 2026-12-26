@@ -47,6 +47,7 @@ impl BooksPage {
         self.reading_diagram = None;
         self.then = None;
         self.restore = None;
+        self.last_chosen = None;
         self.study = None;
         self.unreadable_fen = None;
         self.problem = None;
@@ -58,7 +59,7 @@ impl BooksPage {
         );
         self.board
             .update(cx, |board, cx| board.set_state(start, cx));
-        self.changed(cx);
+        self.engine_changed(cx);
         self.cover_books(window, cx);
     }
 
@@ -113,6 +114,7 @@ impl BooksPage {
                         this.release(|_| false, window, cx);
                         this.book = Some((path, book));
                         this.problem = None;
+                        this.last_chosen = None;
                         this.study = None;
                         this.unreadable_fen = None;
                         this.then = None;

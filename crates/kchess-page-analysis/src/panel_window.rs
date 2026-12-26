@@ -171,7 +171,7 @@ fn options(cx: &App) -> WindowOptions {
             appears_transparent: true,
             traffic_light_position: None,
         }),
-        window_bounds: window_state::bounds_for(SIZES, saved, cx).0,
+        window_bounds: Some(window_state::bounds_for(SIZES, saved, cx)),
         window_min_size: Some(size(px(SIZES.smallest.0), px(SIZES.smallest.1))),
         app_id: Some("com.kchess.app".into()),
         app_owns_titlebar_drag: true,

@@ -14,7 +14,7 @@ use kchess_ui::text;
 use kchess_ui::theme::font::TextRole as _;
 use kchess_ui::theme::icon_size;
 
-use super::{SettingsPage, choice, info};
+use super::{SettingsPage, choice};
 use crate::core::AppCore;
 use crate::reviews::ReviewHandle;
 use crate::theme::Palette;
@@ -145,17 +145,9 @@ impl SettingsPage {
     }
 
     fn choose_engine(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let chosen = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: false,
-            prompt: Some(text::settings::CHOOSE.into()),
-        });
+        let chosen = kchess_ui_app::file_prompt::choose_file(text::settings::CHOOSE, window, cx);
         cx.spawn_in(window, async move |this, cx| {
-            let Ok(Ok(Some(paths))) = chosen.await else {
-                return;
-            };
-            let Some(path) = paths.first().map(|path| path.to_string_lossy().to_string()) else {
+            let Some(path) = chosen.await.map(|path| path.to_string_lossy().to_string()) else {
                 return;
             };
             let trusted = this
@@ -447,7 +439,7 @@ impl SettingsPage {
         review_rows
             .card_under(
                 Some(
-                    info(
+                    widgets::setting_info(
                         text::settings::GAME_REVIEW,
                         Some(review_text(&review, auto).into()),
                         palette,

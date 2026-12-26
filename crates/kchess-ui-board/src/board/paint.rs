@@ -31,14 +31,9 @@ fn paint_dot(window: &mut Window, cell: Bounds<Pixels>, side: Pixels, color: Hsl
 
 pub(super) fn paint_frame(frame: Frame, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
     let side = bounds.size.width / 8.;
-    let place = |square: Square| -> (u32, u32) {
-        let (file, rank) = (u32::from(square.file()), u32::from(square.rank()));
-        match frame.state.orientation {
-            Color::White => (file, 7 - rank),
-            Color::Black => (7 - file, rank),
-        }
-    };
-    let rounded = |square: Square| square_corners(place(square), side, &frame.state.corners);
+    let place = |square: Square| cell_at(frame.state.orientation, square);
+    let corners = looks::capped(&frame.state.corners, side);
+    let rounded = |square: Square| looks::square_corners(place(square), &corners);
     let at = |square: Square| -> Bounds<Pixels> {
         let (column, row) = place(square);
         Bounds::new(
@@ -250,20 +245,6 @@ fn paint_arrow(
     if let Ok(path) = path.build() {
         let color = arrow.color.opacity(arrow.opacity * SHAPE_OPACITY);
         window.paint_path(path, color);
-    }
-}
-
-fn square_corners(
-    (column, row): (u32, u32),
-    side: Pixels,
-    board: &Corners<Pixels>,
-) -> Corners<Pixels> {
-    let corner = |at: bool, radius: Pixels| if at { radius.min(side) } else { px(0.) };
-    Corners {
-        top_left: corner(column == 0 && row == 0, board.top_left),
-        top_right: corner(column == 7 && row == 0, board.top_right),
-        bottom_right: corner(column == 7 && row == 7, board.bottom_right),
-        bottom_left: corner(column == 0 && row == 7, board.bottom_left),
     }
 }
 

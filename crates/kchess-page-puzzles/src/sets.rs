@@ -105,6 +105,7 @@ pub(crate) struct PuzzleSets {
     sets: Vec<PuzzleSet>,
     listed: Loading,
     opened: Loading,
+    asked: Option<String>,
     changing: Loading,
     playing: Option<Playing>,
     board: Entity<PuzzleBoard>,
@@ -150,6 +151,7 @@ impl PuzzleSets {
             sets: Vec::new(),
             listed: Loading::default(),
             opened: Loading::default(),
+            asked: None,
             changing: Loading::default(),
             playing: None,
             board,
@@ -260,6 +262,7 @@ impl PuzzleSets {
 
     fn play(&mut self, set: PuzzleSet, cx: &mut Context<Self>) {
         let id = set.id.clone();
+        self.asked = Some(id.clone());
         let puzzles = cx.global::<AppCore>().lookup(calls::build(|| {
             Ok(calls::PuzzleSetPuzzles {
                 id: PuzzleSetId::new(id)?,
@@ -276,6 +279,21 @@ impl PuzzleSets {
                 }
             },
         );
+    }
+
+    fn try_again(&mut self, cx: &mut Context<Self>) {
+        if self.listed.error().is_some() {
+            return self.shown(cx);
+        }
+        let asked = self
+            .sets
+            .iter()
+            .find(|set| Some(&set.id) == self.asked.as_ref());
+        match asked.cloned() {
+            Some(set) => self.play(set, cx),
+            None => self.opened.clear_error(),
+        }
+        cx.notify();
     }
 
     fn start_round(&mut self, set: PuzzleSet, puzzles: Vec<Puzzle>, cx: &mut Context<Self>) {
@@ -430,11 +448,7 @@ impl PuzzleSets {
     }
 
     fn render_form(&self, cx: &mut Context<Self>, palette: &Palette) -> Div {
-        let ready = cx
-            .global::<crate::puzzle_db::PuzzleDbHandle>()
-            .0
-            .read(cx)
-            .installed(cx);
+        let ready = crate::puzzle_db::ready(cx);
         let choices = |id: &'static str, label: text::Message| {
             h_flex()
                 .id(id)
@@ -500,7 +514,7 @@ impl PuzzleSets {
                 ),
             )
             .when(!ready, |card| {
-                card.child(crate::puzzle_db::card(false, cx, palette))
+                card.child(crate::puzzle_db::card(cx, palette))
             })
     }
 
@@ -606,7 +620,7 @@ impl PuzzleSets {
                                     "sets-retry",
                                     error,
                                     palette.error,
-                                    cx.listener(|this, _, _, cx| this.shown(cx)),
+                                    cx.listener(|this, _, _, cx| this.try_again(cx)),
                                 )
                             }))
                             .children(sets),

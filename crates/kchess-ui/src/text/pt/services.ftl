@@ -27,8 +27,6 @@ services-the-kchess-core-stopped = O núcleo do KChess parou
 
 services-connect-again-to-allow-lichess-engines = Conecte @{ $account } de novo para permitir motores do Lichess
 
-services-epoch = Época
-services-loading = Carregando
 
 services-the-game-history-is-closed = O histórico de partidas está fechado
 services-a-game-could-not-be-saved = Não foi possível salvar uma partida: { $cause }

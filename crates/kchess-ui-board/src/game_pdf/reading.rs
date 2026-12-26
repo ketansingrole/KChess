@@ -100,6 +100,7 @@ struct Writer {
     blocks: Vec<Block>,
     line: Vec<Word>,
     indent: usize,
+    opening_brackets: usize,
 }
 
 impl Writer {
@@ -114,7 +115,25 @@ impl Writer {
     }
 
     fn say(&mut self, text: &str, style: Style) {
-        self.line.extend(words(text, style));
+        let mut said = words(text, style);
+        if let Some(first) = said.first_mut() {
+            let brackets = std::mem::take(&mut self.opening_brackets);
+            first.text.insert_str(0, &"(".repeat(brackets));
+        }
+        self.line.extend(said);
+    }
+
+    fn close_bracket(&mut self) {
+        let last_line = match self.blocks.iter_mut().rev().find_map(|block| match block {
+            Block::Lines { words, .. } => Some(words),
+            Block::Diagram(_) => None,
+        }) {
+            Some(written) if self.line.is_empty() => written,
+            _ => &mut self.line,
+        };
+        if let Some(word) = last_line.last_mut() {
+            word.text.push(')');
+        }
     }
 
     fn diagram(&mut self, node: &TreeNode) {
@@ -129,7 +148,7 @@ impl Writer {
 
     fn wants_diagram(&self, node: &TreeNode, commented: bool, depth: usize) -> bool {
         if self.marked {
-            return depth <= VARIATIONS_ON_THEIR_OWN_LINES && asks_for_diagram(node);
+            return asks_for_diagram(node);
         }
         depth == 0
             && commented
@@ -197,14 +216,9 @@ impl Writer {
             self.end_line();
             self.indent = depth;
         }
-        let opened = self.line.len();
+        self.opening_brackets += 1;
         self.follow(parent, first, depth);
-        if let Some(word) = self.line.get_mut(opened) {
-            word.text.insert(0, '(');
-        }
-        if let Some(word) = self.line.last_mut() {
-            word.text.push(')');
-        }
+        self.close_bracket();
         if apart {
             self.end_line();
             self.indent = outside;
@@ -278,6 +292,7 @@ pub(super) fn game(root: &TreeNode, chapter: Option<&str>, orientation: Color) -
         blocks: Vec::new(),
         line: Vec::new(),
         indent: 0,
+        opening_brackets: 0,
     };
     let opening = comments_of(root.comments.as_ref());
     writer.say(&opening, Style::Text);
@@ -367,6 +382,45 @@ mod tests {
             shown(&explained),
             ["0 1.e4 Best", "diagram", "0 1…e5 Solid 2.Nf3 *"],
             "two diagrams are not crowded together"
+        );
+    }
+
+    #[test]
+    fn a_marked_diagram_leaves_its_variation_in_brackets() {
+        let inside = read("1. e4 e5 (1... c5 $220 2. Nf3) 2. Nf3 *");
+        assert_eq!(
+            shown(&inside),
+            ["0 1.e4 e5", "1 (1…c5", "diagram", "1 2.Nf3)", "0 2.Nf3 *"]
+        );
+        let last = read("1. e4 e5 (1... c5 $220) 2. Nf3 *");
+        assert_eq!(
+            shown(&last),
+            ["0 1.e4 e5", "1 (1…c5)", "diagram", "0 2.Nf3 *"]
+        );
+    }
+
+    #[test]
+    fn a_diagram_marked_in_a_nested_variation_is_drawn() {
+        let nested = read("1. e4 {Best} e5 (1... c5 2. Nf3 (2. c3 $220)) 2. Nf3 *");
+        assert_eq!(
+            shown(&nested),
+            [
+                "0 1.e4 Best 1…e5",
+                "1 (1…c5 2.Nf3 (2.c3))",
+                "diagram",
+                "0 2.Nf3 *"
+            ]
+        );
+        let read_on = read("1. e4 e5 (1... c5 2. Nf3 (2. c3 $220) 2... d6) 2. Nf3 *");
+        assert_eq!(
+            shown(&read_on),
+            [
+                "0 1.e4 e5",
+                "1 (1…c5 2.Nf3 (2.c3)",
+                "diagram",
+                "1 2…d6)",
+                "0 2.Nf3 *"
+            ]
         );
     }
 

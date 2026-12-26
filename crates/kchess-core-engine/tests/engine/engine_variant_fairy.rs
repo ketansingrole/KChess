@@ -5,6 +5,7 @@ use std::sync::Arc;
 use kchess_core_engine::engine::EngineContext;
 use kchess_domain::misc::constants::EngineLevel;
 use serde_json::json;
+use support::search::best_move;
 
 fn variant_search(
     engine: std::path::PathBuf,
@@ -47,15 +48,15 @@ async fn the_computer_plays_a_variant_by_its_rules() {
             } else {
                 EngineLevel::Max
             };
-            let reply = search
-                .best_move(
-                    json!(moves),
-                    level,
-                    "",
-                    json!({ "fen": fen, "variant": variant, "movetime": 100 }),
-                )
-                .await
-                .unwrap_or_else(|cause| panic!("{variant} {level:?}: {}", cause.message));
+            let reply = best_move(
+                &search,
+                moves,
+                level,
+                "",
+                json!({ "fen": fen, "variant": variant, "movetime": 100 }),
+            )
+            .await
+            .unwrap_or_else(|cause| panic!("{variant} {level:?}: {}", cause.message));
             let mut line: Vec<String> = moves.iter().map(|mv| mv.to_string()).collect();
             line.push(reply.clone());
             assert_eq!(

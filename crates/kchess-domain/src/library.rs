@@ -2,8 +2,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::decode::{Loose, Object, object, present};
-use crate::js;
+use crate::js::{self, within};
 use crate::misc::constants::HistoryKind;
+use crate::misc::patterns::lichess_id;
 use crate::named::Named;
 use crate::records::review::Judgment;
 use crate::replay;
@@ -16,10 +17,6 @@ pub const MAX_CHAPTERS: usize = 64;
 pub const MAX_MISTAKES: usize = 500;
 
 use crate::variant::{Setup, Variant};
-
-fn within(text: String, max: usize) -> Option<String> {
-    (js::utf16_len(&text) <= max).then_some(text)
-}
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, schemars::JsonSchema)]
 #[serde(expecting = "an object")]
@@ -118,10 +115,6 @@ fn decode_chapters(
         .collect()
 }
 
-fn cloud_id(s: &str) -> bool {
-    s.len() == 8 && s.bytes().all(|b| b.is_ascii_alphanumeric())
-}
-
 pub fn decode_study(raw: &Value) -> Option<Study> {
     study_of(object(raw)?)
 }
@@ -136,7 +129,7 @@ fn study_of(item: StoredStudy) -> Option<Study> {
         },
     )?;
     let cloud = item.cloud.0.and_then(|cloud| {
-        cloud_id(&cloud.id).then(|| StudyCloud {
+        lichess_id(&cloud.id).then(|| StudyCloud {
             account: cloud.account,
             id: cloud.id,
             downloaded_pgn: cloud.downloaded_pgn,

@@ -157,16 +157,3 @@ fn dropped(level: Level, error: &dyn std::fmt::Display, at: &std::panic::Locatio
         &format!("{error:#} (at {}:{})", at.file(), at.line()),
     );
 }
-
-pub(crate) trait IoResultExt {
-    fn ok_if_missing(self) -> std::io::Result<()>;
-}
-
-impl IoResultExt for std::io::Result<()> {
-    fn ok_if_missing(self) -> std::io::Result<()> {
-        match self {
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            other => other,
-        }
-    }
-}

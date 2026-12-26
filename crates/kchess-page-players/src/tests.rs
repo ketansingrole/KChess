@@ -18,10 +18,12 @@ use std::time::Duration;
 use gpui_kit::test::TestQueryExt as _;
 use kchess_contracts::calls;
 use kchess_contracts::types::{
-    Account, AppData, CachedProfile, ChesscomPlayer, Crosstable, FidePlayer, FideRatingHistory,
-    FideRatingPoint, LeaderboardEntry, LichessRelation, LichessUser, MessageSent, PerfStats,
-    PerfType, PlayedTournament, PresenceReport, RatingSeries, Reply, TopList, UserPresence,
+    CachedProfile, ChesscomPlayer, Crosstable, FidePlayer, FideRatingHistory, FideRatingPoint,
+    LeaderboardEntry, LichessRelation, LichessUser, MessageSent, PerfStats, PlayedTournament,
+    PresenceReport, RatingSeries, Reply, TopList, UserPresence,
 };
+use kchess_contracts::{Perf, Speed};
+use kchess_ui_app::fixtures::signed_in;
 use kchess_ui_app::scripted::Script;
 use kchess_ui_board::testing::{PageWindow, Started};
 use serde_json::json;
@@ -60,11 +62,11 @@ fn bullet_and_blitz_top_tens() -> Vec<TopList> {
     };
     vec![
         TopList {
-            perf: PerfType::Bullet,
+            perf: Perf::Speed(Speed::Bullet),
             players: ten("BulletKing", 3200.),
         },
         TopList {
-            perf: PerfType::Blitz,
+            perf: Perf::Speed(Speed::Blitz),
             players: ten("BlitzQueen", 3050.),
         },
     ]
@@ -131,24 +133,10 @@ fn fide_player() -> FidePlayer {
     }
 }
 
-fn app_data() -> AppData {
-    AppData {
-        settings: kchess_contracts::defaults::default_settings().core(),
-        accounts: vec![Account {
-            username: ACCOUNT.into(),
-            connected: true,
-            last_synced_at: None,
-            synced_play_time: None,
-            game_alerts: true,
-        }],
-        game_count: 0,
-    }
-}
-
 fn script_core(script: &Script, kid: &Arc<AtomicBool>) {
     let kid = kid.clone();
     script
-        .answer::<calls::LoadData>(app_data())
+        .answer::<calls::LoadData>(signed_in(&[ACCOUNT]))
         .answer::<calls::ChesscomAccounts>(Vec::new())
         .answer::<calls::SearchPlayers>(Vec::new())
         .answer::<calls::CachedProfile>(CachedProfile {
@@ -206,7 +194,7 @@ fn script_core(script: &Script, kid: &Arc<AtomicBool>) {
         .answer::<calls::AddPlayerNote>(Reply::Done(true))
         .answer::<calls::SendMessage>(Reply::Done(MessageSent { sent: true }))
         .answer::<calls::SetRelation>(Reply::Done(true))
-        .answer::<calls::AddAccount>(app_data())
+        .answer::<calls::AddAccount>(signed_in(&[ACCOUNT]))
         .on::<calls::ChesscomPlayer>(|call| Ok(chesscom_player(call.username.as_str())))
         .answer::<calls::FidePlayer>(fide_player())
         .answer::<calls::FideRatings>(FideRatingHistory {
@@ -360,7 +348,6 @@ fn the_title_filter_relabels_itself_when_the_language_changes(cx: &mut gpui_kit:
 
 #[gpui_kit::test]
 fn toolbar_back_returns_from_a_profile_to_the_leaderboard(cx: &mut gpui_kit::TestAppContext) {
-    use kchess_ui_nav::page::PageView as _;
     let mut players = open(cx);
     players.show(RIVAL);
     players.on_page(|page, window, cx| {
@@ -374,7 +361,6 @@ fn toolbar_back_returns_from_a_profile_to_the_leaderboard(cx: &mut gpui_kit::Tes
 
 #[gpui_kit::test]
 fn forward_restores_the_player_from_each_directory(cx: &mut gpui_kit::TestAppContext) {
-    use kchess_ui_nav::page::PageView as _;
     let mut players = open(cx);
     let round_trip = |players: &mut Players| {
         players.on_page(|page, window, cx| page.step(-1, window, cx));
@@ -403,15 +389,6 @@ fn forward_restores_the_player_from_each_directory(cx: &mut gpui_kit::TestAppCon
         players.read(|page| page.shown_name()).as_deref(),
         Some(RIVAL)
     );
-}
-
-fn board() -> Vec<LeaderboardEntry> {
-    vec![
-        entry("GrandA", Some("GM"), 3100.),
-        entry("Plain", None, 3000.),
-        entry("Intl", Some("IM"), 2950.),
-        entry("GrandB", Some("GM"), 2900.),
-    ]
 }
 
 #[gpui_kit::test]
@@ -487,13 +464,28 @@ fn all_categories_lists_every_top_ten(cx: &mut gpui_kit::TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn all_categories_stay_loaded_while_the_other_site_is_looked_at(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open(cx);
+    players.on_page(|page, _, cx| {
+        page.board_perf = kchess_contracts::types::LeaderboardCategory::Top;
+        page.load_board(cx);
+    });
+    players.click(("players-site", 1usize));
+    players.click(("players-site", 0usize));
+    assert!(players.shows("players-tops"));
+    assert_eq!(players.script.count::<calls::TopPlayers>(), 1);
+}
+
+#[gpui_kit::test]
 fn a_failed_leaderboard_can_be_tried_again(cx: &mut gpui_kit::TestAppContext) {
     let mut players = open_with(cx, false, |script, _| {
         script.fail::<calls::Leaderboard>("Lichess is down for maintenance.");
     });
     assert!(players.shows("players-board-retry"));
     assert!(!players.shows(("players-board-row", 0usize)));
-    players.script.answer::<calls::Leaderboard>(board());
+    players
+        .script
+        .answer::<calls::Leaderboard>(blitz_leaderboard());
     players.click("players-board-retry");
     assert!(players.shows(("players-board-row", 0usize)));
 }
@@ -595,6 +587,21 @@ fn a_message_that_needs_a_reconnect_says_so(cx: &mut gpui_kit::TestAppContext) {
     players.click("message-send");
     assert!(players.shows("message-reconnect"));
     assert!(players.shows("message-send"), "the dialog stays");
+}
+
+#[gpui_kit::test]
+fn a_refused_message_says_why_in_the_dialog(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open_with(cx, false, |script, _| {
+        script.fail::<calls::SendMessage>("You cannot message this player.");
+    });
+    players.show(RIVAL);
+    players.click("players-message");
+    players.drawn(|window, cx| window.input("Hello", cx));
+    players.click("message-send");
+    assert_eq!(
+        players.label("message-error").as_deref(),
+        Some("You cannot message this player.")
+    );
 }
 
 #[gpui_kit::test]
@@ -969,4 +976,73 @@ fn titles_are_offered_as_the_board_holds_them() {
         kchess_contracts::types::LeaderboardTitles::Gm,
         None
     ));
+}
+
+#[gpui_kit::test]
+fn a_chesscom_player_takes_the_place_of_a_fide_player(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open(cx);
+    players.on_page(|page, window, cx| page.show_fide(FIDE_ID, window, cx));
+    assert!(players.shows("players-fide-card"));
+    players.on_page(|page, window, cx| {
+        page.choose_fide(false, window, cx);
+        page.choose_site(super::GameSite::Chesscom, window, cx);
+        page.pick_name(RIVAL.to_string(), window, cx);
+    });
+    assert!(players.shows("players-chesscom"));
+    assert!(!players.shows("players-fide-card"));
+    players.on_page(|page, window, cx| page.step(-1, window, cx));
+    players.on_page(|page, window, cx| page.step(1, window, cx));
+    assert!(players.shows("players-chesscom"));
+}
+
+#[gpui_kit::test]
+fn an_invalid_search_leaves_the_shown_player_loading(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open(cx);
+    let games = players.script.hold::<calls::RecentGames>();
+    let days = players.script.hold::<calls::Activity>();
+    players.show(RIVAL);
+    players.on_page(|page, window, cx| page.lookup(Some("!".into()), window, cx));
+    assert!(players.shows("players-error"));
+    games.release();
+    days.release();
+    players.app.cx().run_until_parked();
+    assert_eq!(players.read(|page| page.username()).as_deref(), Some(RIVAL));
+    assert!(players.read(|page| page.games.is_some() && page.days.is_some()));
+
+    let profile = players.script.hold::<calls::Profile>();
+    players.show("Second");
+    players.on_page(|page, window, cx| page.lookup(Some("!".into()), window, cx));
+    profile.release();
+    players.app.cx().run_until_parked();
+    assert_eq!(
+        players.read(|page| page.username()),
+        None,
+        "the search for another had already let this player's cards go"
+    );
+}
+
+#[gpui_kit::test]
+fn the_player_shown_wins_over_a_lookup_on_its_way(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open(cx);
+    players.show("First");
+    let hold = players.script.hold::<calls::Profile>();
+    players.show("Second");
+    players.show("First");
+    hold.release();
+    players.app.cx().run_until_parked();
+    assert_eq!(
+        players.read(|page| page.username()).as_deref(),
+        Some("First")
+    );
+    assert!(players.read(|page| page.games.is_some()));
+
+    let other = FIDE_ID + 1;
+    players.on_page(|page, window, cx| page.show_fide(FIDE_ID, window, cx));
+    let hold = players.script.hold::<calls::FidePlayer>();
+    players.on_page(|page, window, cx| page.show_fide(other, window, cx));
+    players.on_page(|page, window, cx| page.show_fide(FIDE_ID, window, cx));
+    hold.release();
+    players.app.cx().run_until_parked();
+    let asked = players.script.calls::<calls::FidePlayer>();
+    assert_eq!(asked.last().expect("a FIDE lookup")[0], FIDE_ID);
 }

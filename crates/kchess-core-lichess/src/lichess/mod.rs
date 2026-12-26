@@ -15,6 +15,7 @@ pub mod online;
 pub mod pictures;
 pub(crate) mod play;
 pub mod policy;
+pub(crate) mod puzzle_draws;
 pub mod puzzles;
 pub mod reviews;
 pub mod services;
@@ -26,8 +27,5 @@ pub mod teams;
 pub mod tournaments;
 pub mod watch;
 
-pub(crate) fn is_lichess_id(text: &str) -> bool {
-    text.len() == 8 && text.bytes().all(|byte| byte.is_ascii_alphanumeric())
-}
-
 pub(crate) use crate::tasks::aborted;
+pub(crate) use kchess_domain::misc::patterns::lichess_id as is_lichess_id;

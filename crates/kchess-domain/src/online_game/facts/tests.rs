@@ -1,4 +1,5 @@
 use super::*;
+use crate::variant::Variant;
 
 const GAME: &str = "AbCd1234";
 
@@ -116,4 +117,41 @@ fn a_draw_offered_before_the_game_was_read_raises_no_alert() {
     };
     assert_eq!(alerts(&game(0, &[])), 0);
     assert_eq!(alerts(&game(1, &["e2e4", "e7e5"])), 1);
+}
+
+#[test]
+fn a_rematch_swaps_sides_and_keeps_the_variant_or_the_position_set_up() {
+    let rematch = |setup: Setup| {
+        let mut facts = game(1, &["e2e4"]);
+        facts.last_game = Some(FinishedGame {
+            id: GAME.into(),
+            account: "Alice".into(),
+            opponent: "bob".into(),
+            color: Color::White,
+            rated: true,
+            setup,
+            minutes: Some(5.0),
+            increment: Some(3.0),
+            days: None,
+        });
+        let rematch = facts.rematch().unwrap();
+        assert_eq!(rematch.color, Color::Black);
+        (rematch.variant, rematch.fen)
+    };
+    let position = "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1";
+    let set_up = |variant, fen: &str| Setup {
+        variant,
+        fen: fen.into(),
+    };
+    assert_eq!(rematch(Setup::standard()), (None, None));
+    assert_eq!(
+        rematch(set_up(Variant::Standard, position)),
+        (None, Some(position.into()))
+    );
+    for variant in [Variant::ThreeCheck, Variant::Chess960] {
+        assert_eq!(
+            rematch(set_up(variant, &variant.default_fen())),
+            (Some(variant), None)
+        );
+    }
 }

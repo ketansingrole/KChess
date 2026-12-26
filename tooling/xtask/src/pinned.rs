@@ -85,20 +85,12 @@ pub const VOSK_WINDOWS_X64: Pin = Pin {
     source: Source::Release,
 };
 
-pub const ASC_MACOS_ARM64: Pin = Pin {
-    name: "asc for Apple silicon",
+pub const ASC_MACOS: Pin = Pin {
+    name: "asc",
     repo: "rorkai/App-Store-Connect-CLI",
     version: "7.21.5",
     file: "asc_7.21.5_macOS_arm64",
     sha256: "19c7de268c95de21244ab02f6be4d44e3afd5fa9a588d30fe7b159e6ea836a92",
-    source: Source::Release,
-};
-pub const ASC_MACOS_X64: Pin = Pin {
-    name: "asc for Intel Macs",
-    repo: "rorkai/App-Store-Connect-CLI",
-    version: "7.21.5",
-    file: "asc_7.21.5_macOS_amd64",
-    sha256: "bb22275d59d721597c674ff7826500e899d3dcc3643c2a798af42e2c830cbeed",
     source: Source::Release,
 };
 
@@ -157,11 +149,7 @@ pub fn all() -> Vec<(Pin, &'static str)> {
     .into_iter()
     .map(|pin| (pin, here))
     .collect();
-    pins.extend(
-        [ASC_MACOS_ARM64, ASC_MACOS_X64]
-            .into_iter()
-            .map(|pin| (pin, ".github/actions/install-asc/action.yml")),
-    );
+    pins.push((ASC_MACOS, ".github/actions/install-asc/action.yml"));
     pins.extend(
         stockfish()
             .into_iter()
@@ -208,29 +196,19 @@ mod tests {
     }
 
     #[test]
-    fn the_asc_action_installs_the_pinned_releases() {
+    fn the_asc_action_installs_the_pinned_release() {
         let file = ".github/actions/install-asc/action.yml";
         let action = std::fs::read_to_string(crate::util::root().join(file)).unwrap();
-        for pin in [ASC_MACOS_ARM64, ASC_MACOS_X64] {
-            assert!(
-                action.contains(&format!("url='{}'", pin.url())),
-                "{}",
-                pin.name
-            );
-            assert!(
-                action.contains(&format!("sha256='{}'", pin.sha256)),
-                "{}",
-                pin.name
-            );
-        }
+        assert!(action.contains(&format!("url='{}'", ASC_MACOS.url())));
+        assert!(action.contains(&format!("sha256='{}'", ASC_MACOS.sha256)));
         assert_eq!(
             action.matches("url='").count(),
-            2,
+            1,
             "{file} names an unpinned asc"
         );
         assert_eq!(
             action.matches("sha256='").count(),
-            2,
+            1,
             "{file} names an unpinned asc"
         );
     }

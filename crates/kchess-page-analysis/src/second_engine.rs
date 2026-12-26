@@ -113,10 +113,10 @@ impl AnalysisPage {
             crate::engine_view::engine_lines(
                 crate::engine_view::EngineLines {
                     beside: true,
-                    fen: &self.engine_fen(),
+                    fen: self.engine_fen(),
                     variant: self.root.variant(),
                     orientation: self.orientation,
-                    lines,
+                    lines: lines.to_vec(),
                     pending: prefs_lines(cx),
                     ended: None,
                 },
@@ -182,19 +182,11 @@ pub(super) fn choice(page: &WeakEntity<AnalysisPage>, cx: &App) -> AnyElement {
 }
 
 fn choose(page: WeakEntity<AnalysisPage>, window: &mut Window, cx: &mut App) {
-    let chosen = cx.prompt_for_paths(PathPromptOptions {
-        files: true,
-        directories: false,
-        multiple: false,
-        prompt: Some(text::analysis::SECOND_ENGINE.into()),
-    });
+    let chosen = kchess_ui_app::file_prompt::choose_file(text::analysis::SECOND_ENGINE, window, cx);
     // gpui-lints: allow(unguarded_answer) one file picker is open at a time, and each writes the file just chosen
     window
         .spawn(cx, async move |cx| {
-            let Ok(Ok(Some(paths))) = chosen.await else {
-                return;
-            };
-            let Some(path) = paths.first().map(|path| path.to_string_lossy().to_string()) else {
+            let Some(path) = chosen.await.map(|path| path.to_string_lossy().to_string()) else {
                 return;
             };
             let Ok(trusted) = cx.update(|_, cx| {

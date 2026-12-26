@@ -66,13 +66,15 @@ impl Manoeuvre {
         let mut found = false;
         let read = super::walk_line(start, code, |pos, m| {
             let color = pos.turn();
-            for (role, from, to) in travelled(m, color) {
-                let before = match trails[usize::from(from)] {
+            let lifted = travelled(m, color).map(|piece| {
+                let (role, from, to) = piece?;
+                let before = match std::mem::take(&mut trails[usize::from(from)]) {
                     0 => step(0, from),
                     trail => trail,
                 };
-                trails[usize::from(from)] = 0;
-                let after = step(before, to);
+                Some((role, to, step(before, to)))
+            });
+            for (role, to, after) in lifted.into_iter().flatten() {
                 trails[usize::from(to)] = after;
                 found |= role == self.role && after & self.mask == self.wanted(color) && by(color);
             }
@@ -85,17 +87,13 @@ impl Manoeuvre {
     }
 }
 
-fn travelled(m: &Move, color: Color) -> Vec<(Role, Square, Square)> {
+fn travelled(m: &Move, color: Color) -> [Option<(Role, Square, Square)>; 2] {
     match (m.castling_side(), *m) {
-        (Some(side), Move::Castle { king, rook }) => vec![
-            (Role::King, king, side.king_to(color)),
-            (Role::Rook, rook, side.rook_to(color)),
+        (Some(side), Move::Castle { king, rook }) => [
+            Some((Role::King, king, side.king_to(color))),
+            Some((Role::Rook, rook, side.rook_to(color))),
         ],
-        _ => m
-            .from()
-            .map(|from| (m.role(), from, m.to()))
-            .into_iter()
-            .collect(),
+        _ => [m.from().map(|from| (m.role(), from, m.to())), None],
     }
 }
 
@@ -106,7 +104,10 @@ mod tests {
     use crate::rules;
 
     fn played(manoeuvre: &str, sans: &str) -> bool {
-        let start = start_of(None).unwrap();
+        played_from(&start_of(None).unwrap(), manoeuvre, sans)
+    }
+
+    fn played_from(start: &VariantPosition, manoeuvre: &str, sans: &str) -> bool {
         let mut pos = start.clone();
         let moves: Vec<Move> = sans
             .split(' ')
@@ -118,7 +119,7 @@ mod tests {
             .collect();
         Manoeuvre::parse(manoeuvre)
             .unwrap()
-            .played(&start, &encode_line(&start, &moves).unwrap(), |_| true)
+            .played(start, &encode_line(start, &moves).unwrap(), |_| true)
             .unwrap()
     }
 
@@ -146,6 +147,15 @@ mod tests {
         assert!(played("Qd1-f3-e2", traded));
         assert!(!played("Bc1-g5-f3", traded));
         assert!(!played("Bc8-g4-f3-e2", traded));
+    }
+
+    #[test]
+    fn a_king_castling_onto_its_rooks_square_keeps_its_own_trail() {
+        let start = start_of(Some("4k3/8/8/8/8/8/8/5KR1 w G - 0 1")).unwrap();
+        let castled = "O-O Ke7 Kh1 Kd7 Re1";
+        assert!(played_from(&start, "Kf1-g1-h1", castled));
+        assert!(played_from(&start, "Rg1-f1-e1", castled));
+        assert!(!played_from(&start, "Rf1-g1-f1", castled));
     }
 
     #[test]
