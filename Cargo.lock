@@ -11799,6 +11799,7 @@ dependencies = [
  "flate2",
  "image",
  "kchess-delta",
+ "kchess-domain",
  "kchess-hack",
  "kchess-host",
  "kchess-standin",

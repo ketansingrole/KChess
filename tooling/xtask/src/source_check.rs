@@ -129,10 +129,10 @@ fn summed(sums: &str) -> Vec<&str> {
         .collect()
 }
 
-fn months_before(month: &str, (year, number): (i64, u32)) -> Option<i64> {
+fn months_before(month: &str, (year, number): (i64, i64)) -> Option<i64> {
     let (y, m) = month.split_once('-')?;
     let (y, m): (i64, i64) = (y.parse().ok()?, m.parse().ok()?);
-    Some(year * 12 + i64::from(number) - (y * 12 + m))
+    Some(year * 12 + number - (y * 12 + m))
 }
 
 fn magic(answer: &Answer, opens: fn(&[u8]) -> bool, what: &str, url: &str) -> Result {

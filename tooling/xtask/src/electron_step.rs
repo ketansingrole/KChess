@@ -187,7 +187,8 @@ pub fn write(packages: &Path) -> Result {
         say(&format!("{} matches the pinned step.", file.name));
     }
     let version = crate::util::version()?;
-    let date = crate::util::iso_timestamp(crate::util::unix_now());
+    let date = kchess_domain::calendar::iso_millis(crate::util::unix_now() * 1000)
+        .ok_or("The clock is outside the years a manifest can name.")?;
     std::fs::create_dir_all(packages).map_err(|cause| cause.to_string())?;
     for manifest in MANIFESTS {
         std::fs::write(
