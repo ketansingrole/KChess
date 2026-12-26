@@ -19,7 +19,7 @@ mod typed_calls;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use crate::members::APP_SOURCES;
+use crate::members::app_sources;
 use crate::util::{Result, root, sources_under};
 
 struct Rule {
@@ -30,8 +30,8 @@ struct Rule {
 
 const OTHER_FRONTENDS: [&str; 2] = ["crates/kchess-updater/src", "apps/cli/src"];
 
-fn frontends() -> impl Iterator<Item = &'static str> {
-    APP_SOURCES.into_iter().chain(OTHER_FRONTENDS)
+fn frontends() -> impl Iterator<Item = String> {
+    app_sources().chain(OTHER_FRONTENDS.map(str::to_string))
 }
 
 const RULES: [Rule; 4] = [
@@ -228,11 +228,11 @@ fn offences(rule: &Rule, files: &[(String, String)]) -> Vec<String> {
 fn check_in(repo: &Path) -> Result {
     let mut files = Vec::new();
     for dir in frontends() {
-        sources_under(repo, dir, &mut files)?;
+        sources_under(repo, &dir, &mut files)?;
     }
     let mut app_files = Vec::new();
-    for dir in APP_SOURCES {
-        sources_under(repo, dir, &mut app_files)?;
+    for dir in app_sources() {
+        sources_under(repo, &dir, &mut app_files)?;
     }
     let mut workspace = Vec::new();
     for dir in ["crates", "apps"] {
