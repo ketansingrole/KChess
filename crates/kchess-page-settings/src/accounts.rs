@@ -167,7 +167,9 @@ fn account_actions(
                     .icon(icon("gamepad-2"))
                     .label(text::settings::USE_FOR_ONLINE_PLAY)
                     .disabled(busy)
-                    .on_click(act(|accounts, name, _, cx| accounts.set_active(&name, cx))),
+                    .on_click(act(|_, name, _, cx| {
+                        kchess_ui_app::accounts::set_active_account(&name, cx)
+                    })),
             )
         })
         .when(reconnect, |row| {

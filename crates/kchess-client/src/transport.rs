@@ -11,6 +11,7 @@ pub type Stream = Box<dyn Io>;
 #[cfg(unix)]
 mod imp {
     use super::*;
+    use kchess_host::disk::IoResultExt as _;
     use tokio::net::{UnixListener, UnixStream};
 
     pub struct Listener {
@@ -20,11 +21,7 @@ mod imp {
 
     impl Listener {
         pub fn bind(path: &Path) -> std::io::Result<Listener> {
-            match std::fs::remove_file(path) {
-                Ok(()) => {}
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-                Err(error) => return Err(error),
-            }
+            std::fs::remove_file(path).ok_if_missing()?;
             let inner = UnixListener::bind(path)?;
             {
                 use std::os::unix::fs::PermissionsExt;

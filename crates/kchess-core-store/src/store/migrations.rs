@@ -339,14 +339,6 @@ pub fn migrate(db: &Connection) -> Result<()> {
 mod tests {
     use super::*;
 
-    fn fingerprint(sql: &str) -> u64 {
-        sql.bytes()
-            .filter(|byte| *byte != b'\r')
-            .fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
-                (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
-            })
-    }
-
     const SHIPPED: &[u64] = &[
         0x463137cf835d74ce,
         0x1cbfe1100bba8756,
@@ -399,19 +391,7 @@ mod tests {
 
     #[test]
     fn shipped_migrations_are_never_edited() {
-        let now: Vec<u64> = MIGRATIONS.iter().map(|sql| fingerprint(sql)).collect();
-        for (index, (shipped, now)) in SHIPPED.iter().zip(&now).enumerate() {
-            assert_eq!(
-                shipped, now,
-                "migration {index} changed after it shipped: undo the edit and append a new \
-                 migration instead (migrations are append-only)"
-            );
-        }
-        assert!(
-            SHIPPED.len() == now.len(),
-            "add the new migrations' fingerprints to SHIPPED: {:#x?}",
-            &now[SHIPPED.len().min(now.len())..]
-        );
+        kchess_testkit::migrations::assert_shipped(SHIPPED, MIGRATIONS);
     }
 
     fn version(db: &Connection) -> i64 {

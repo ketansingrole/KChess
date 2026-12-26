@@ -223,15 +223,12 @@ impl WatchPage {
             .unwrap_or(0);
         let pills = filters
             .iter()
-            .map(|filter| widgets::Pill {
-                icon: None,
-                label: SharedString::new_static(match filter {
-                    Filter::Top => text::watch::TOP.as_str(),
-                    Filter::Official => text::watch::OFFICIAL.as_str(),
-                    Filter::Mine => text::watch::MINE.as_str(),
-                }),
-                badge: None,
-                disabled: false,
+            .map(|filter| {
+                widgets::Pill::labelled(match filter {
+                    Filter::Top => text::watch::TOP,
+                    Filter::Official => text::watch::OFFICIAL,
+                    Filter::Mine => text::watch::MINE,
+                })
             })
             .collect();
         let page = cx.entity().downgrade();

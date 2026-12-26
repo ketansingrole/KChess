@@ -3,7 +3,7 @@ use std::net::TcpStream;
 use kchess_testkit::Request;
 use serde_json::{Value, json};
 
-use super::{Handle, Stand, ndjson_lines, reply};
+use super::{Handle, Stand, ndjson_lines, now_ms, reply};
 
 const AUTO_QUEEN_ALWAYS: u8 = 3;
 const COORDINATES_OUTSIDE: u8 = 2;
@@ -119,9 +119,7 @@ pub(super) fn account(username: &str) -> Value {
 
 fn activity(name: &str) -> Value {
     const DAY: u64 = 86_400_000;
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_millis() as u64);
+    let now = now_ms();
     let today = now - now % DAY;
     let seed = name.bytes().map(u64::from).sum::<u64>();
     let shift = seed % 3;

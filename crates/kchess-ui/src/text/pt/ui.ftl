@@ -19,4 +19,3 @@ ui-page-up = Page Up
 ui-page-down = Page Down
 ui-tab = Tab
 
-ui-try-again = Tentar de novo

@@ -1,4 +1,4 @@
-use std::io::{self, BufRead, BufReader, Read};
+use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom};
 
 use ruzstd::decoding::StreamingDecoder;
 use ruzstd::decoding::errors::{FrameDecoderError, ReadFrameHeaderError};
@@ -48,36 +48,39 @@ pub fn decode(source: impl Read, mut sink: impl FnMut(&[u8]) -> io::Result<()>) 
 }
 
 pub struct ChannelReader {
-    receive: tokio::sync::mpsc::Receiver<Vec<u8>>,
-    chunk: Vec<u8>,
-    offset: usize,
+    receive: tokio::sync::mpsc::Receiver<io::Result<bytes::Bytes>>,
+    chunk: bytes::Bytes,
 }
 
 impl ChannelReader {
-    pub fn new(receive: tokio::sync::mpsc::Receiver<Vec<u8>>) -> ChannelReader {
+    pub fn new(receive: tokio::sync::mpsc::Receiver<io::Result<bytes::Bytes>>) -> ChannelReader {
         ChannelReader {
             receive,
-            chunk: Vec::new(),
-            offset: 0,
+            chunk: bytes::Bytes::new(),
         }
     }
 }
 
 impl Read for ChannelReader {
     fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
-        while self.offset == self.chunk.len() {
+        while self.chunk.is_empty() {
             match self.receive.blocking_recv() {
-                Some(chunk) => {
-                    self.chunk = chunk;
-                    self.offset = 0;
-                }
+                Some(chunk) => self.chunk = chunk?,
                 None => return Ok(0),
             }
         }
-        let n = out.len().min(self.chunk.len() - self.offset);
-        out[..n].copy_from_slice(&self.chunk[self.offset..self.offset + n]);
-        self.offset += n;
+        let n = out.len().min(self.chunk.len());
+        out[..n].copy_from_slice(&self.chunk.split_to(n));
         Ok(n)
+    }
+}
+
+impl Seek for ChannelReader {
+    fn seek(&mut self, _: SeekFrom) -> io::Result<u64> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "a download is read front to back",
+        ))
     }
 }
 
@@ -131,7 +134,8 @@ mod tests {
         let input = frame(b"a,b,c\n1,2,3\n");
         let feeder = std::thread::spawn(move || {
             for piece in input.chunks(3) {
-                send.blocking_send(piece.to_vec()).expect("send");
+                send.blocking_send(Ok(bytes::Bytes::copy_from_slice(piece)))
+                    .expect("send");
             }
         });
         let mut out = Vec::new();

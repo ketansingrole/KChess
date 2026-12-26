@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use crate::source_check::sources::{self, EVERY_SOURCE, Source};
-use crate::util::{self, Result};
+use crate::util::{self, Result, escape_markup};
 
 const HELP_HOSTS: &str = "apps/gpui/help/privacy-hosts.md";
 const SITE_POLICY: &str = "site/privacy.html";
@@ -37,21 +37,15 @@ pub fn markdown() -> String {
     text
 }
 
-fn escaped(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-}
-
 pub fn html() -> String {
     let mut text = String::from("<ul>\n");
     for source in every_source() {
         text.push_str(&format!(
             "        <li><strong>{}</strong>, {}, run by {}: {}</li>\n",
             sources::host_of(source.url),
-            escaped(source.name),
-            escaped(runner(source)),
-            escaped(source.sends)
+            escape_markup(source.name),
+            escape_markup(runner(source)),
+            escape_markup(source.sends)
         ));
     }
     text.push_str("      </ul>");

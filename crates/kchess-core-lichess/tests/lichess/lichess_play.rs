@@ -1,34 +1,20 @@
 use crate::fixtures;
 
 use std::sync::Arc;
-use std::time::Duration;
 
-use fixtures::{MemoryStore, MemoryTokens, Recording, Reply, capabilities_for, http_client, serve};
+use fixtures::{MemoryStore, MemoryTokens, Recording, Reply, lichess_service, serve};
 use kchess_contracts::Variant;
 use kchess_contracts::types::{ChallengeColor, GameLinks, OnlineOptions};
 use kchess_core_lichess::lichess::accounts::{Lichess, Reply as Outcome};
-use kchess_core_lichess::lichess::client::LichessClient;
-use kchess_core_lichess::lichess::policy::Policy;
 use serde_json::json;
-use tokio_util::sync::CancellationToken;
 
 fn service(base: &str, tokens: Arc<MemoryTokens>) -> Arc<Lichess> {
-    let host = Arc::new(Recording::default());
-    let policy = Policy::with_timeout(
-        Arc::clone(&host) as Arc<dyn kchess_core_base::host::Host>,
-        Arc::clone(&host) as Arc<dyn kchess_core_store::usage::Meter>,
-        http_client(),
-        CancellationToken::new(),
-        Duration::from_secs(5),
-    );
-    let client = LichessClient::with_base(base, Arc::clone(&policy));
-    Arc::new(Lichess::new(
-        client,
-        capabilities_for(&host),
+    lichess_service(
+        base,
+        &Arc::new(Recording::default()),
         MemoryStore::with_accounts(&[("Alice", true)]),
         tokens,
-        host as Arc<dyn kchess_core_base::host::Host>,
-    ))
+    )
 }
 
 fn options() -> OnlineOptions {

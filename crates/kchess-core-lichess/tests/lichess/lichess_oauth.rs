@@ -8,7 +8,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use fixtures::{
     MemoryStore, MemoryTokens, Recording, Reply, capabilities_for, default_answers, http_client,
-    serve,
+    lichess_service, serve,
 };
 use kchess_core_lichess::lichess::accounts::Lichess;
 use kchess_core_lichess::lichess::client::LichessClient;
@@ -27,22 +27,7 @@ fn query_of(url: &str) -> HashMap<String, String> {
 }
 
 fn service(base: &str, host: &Arc<Recording>, store: Arc<MemoryStore>) -> Arc<Lichess> {
-    let policy = Policy::with_timeout(
-        Arc::clone(host) as Arc<dyn kchess_core_base::host::Host>,
-        Arc::clone(host) as Arc<dyn kchess_core_store::usage::Meter>,
-        http_client(),
-        CancellationToken::new(),
-        Duration::from_secs(5),
-    );
-    let client = LichessClient::with_base(base, Arc::clone(&policy));
-    let capabilities = capabilities_for(host);
-    Arc::new(Lichess::new(
-        client,
-        capabilities,
-        store,
-        MemoryTokens::with(&[]),
-        Arc::clone(host) as Arc<dyn kchess_core_base::host::Host>,
-    ))
+    lichess_service(base, host, store, MemoryTokens::with(&[]))
 }
 
 async fn lichess_origin() -> fixtures::Fixture {
@@ -100,6 +85,7 @@ async fn a_login_completes_through_the_loopback_callback() {
     assert!(query["redirect_uri"].starts_with("http://127.0.0.1:"));
     let asked: Vec<&str> = query["scope"].split(' ').collect();
     assert!(asked.contains(&"board:play"));
+    assert!(asked.contains(&"follow:read"));
     assert!(!asked.contains(&"email:read"));
     assert!(!asked.contains(&"msg:write"));
     assert!(!asked.contains(&"team:lead"));

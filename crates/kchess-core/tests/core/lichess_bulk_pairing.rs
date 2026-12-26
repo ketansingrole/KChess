@@ -1,4 +1,4 @@
-use crate::fixtures::{Reply, serve};
+use crate::fixtures::{Reply, form_field, serve};
 use crate::signed_in::{self, ALICE_LOGIN};
 use kchess_core_store::store::games;
 use serde_json::{Value, json};
@@ -55,22 +55,13 @@ async fn a_bulk_pairing_carries_every_players_login_and_its_games_come_back() {
     assert_eq!(created["id"], json!("rd6H425E"));
     let sent = &fixture.to("/api/bulk-pairing")[0];
     assert_eq!(sent.header("Authorization"), Some(ALICE_LOGIN));
-    let form: Vec<(String, String)> = reqwest::Url::parse(&format!("http://form/?{}", sent.body))
-        .unwrap()
-        .query_pairs()
-        .into_owned()
-        .collect();
-    let field = |name: &str| {
-        form.iter()
-            .find(|(key, _)| key == name)
-            .map(|(_, value)| value.as_str())
-    };
-    assert_eq!(field("players"), Some("lip_alice:lip_bob"));
-    assert_eq!(field("clock.limit"), Some("300"));
-    assert_eq!(field("clock.increment"), Some("2"));
-    assert_eq!(field("pairAt"), Some("1793058153917"));
-    assert_eq!(field("rules"), Some("noAbort,noRematch"));
-    assert_eq!(field("variant"), Some("standard"));
+    let field = |name: &str| form_field(&sent.body, name);
+    assert_eq!(field("players").as_deref(), Some("lip_alice:lip_bob"));
+    assert_eq!(field("clock.limit").as_deref(), Some("300"));
+    assert_eq!(field("clock.increment").as_deref(), Some("2"));
+    assert_eq!(field("pairAt").as_deref(), Some("1793058153917"));
+    assert_eq!(field("rules").as_deref(), Some("noAbort,noRematch"));
+    assert_eq!(field("variant").as_deref(), Some("standard"));
 
     let listed = core
         .call("bulkPairings", vec![json!("Alice")])

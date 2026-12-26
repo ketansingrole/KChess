@@ -5,12 +5,11 @@ use kchess_domain::misc::constants::{
     CORRESPONDENCE_DAYS, TV_CHANNELS,
 };
 use kchess_domain::misc::patterns;
-use kchess_domain::variant::{VARIANTS, Variant};
 
 use super::*;
 use crate::types::{
-    BulkClock, BulkPair, BulkRule, CHALLENGE_COLORS, ChallengeColor, NewArena, NewArenaFields,
-    NewBulkPairing, NewBulkPairingFields, OnlineOptions, WatchTarget, WatchTargetFields,
+    BulkClock, BulkPair, BulkRule, ChallengeColor, NewArena, NewArenaFields, NewBulkPairing,
+    NewBulkPairingFields, OnlineOptions, WatchTarget, WatchTargetFields,
 };
 
 fn text_or(value: Value, msg: crate::said::Said) -> Result<String, Refusal> {
@@ -147,14 +146,7 @@ impl TryFrom<Value> for PresenceUsers {
 
     fn try_from(value: Value) -> Result<Self, Refusal> {
         const INVALID: crate::said::Said = crate::said::CHECK_INVALID_USERS;
-        let names: Vec<String> = decode(value, |keys| match keys {
-            [] => Some(INVALID),
-            _ => Some(USERNAME),
-        })?;
-        let names = names
-            .iter()
-            .map(|name| username(name))
-            .collect::<Result<Vec<_>, _>>()?;
+        let names = usernames(value)?;
         max_items(&names, 50, Some(INVALID), "")?;
         Ok(PresenceUsers(names))
     }
@@ -169,14 +161,7 @@ impl TryFrom<Value> for StreamUsers {
 
     fn try_from(value: Value) -> Result<Self, Refusal> {
         const INVALID: crate::said::Said = crate::said::CHECK_INVALID_USERS;
-        let names: Vec<String> = decode(value, |keys| match keys {
-            [] => Some(INVALID),
-            _ => Some(USERNAME),
-        })?;
-        let names = names
-            .iter()
-            .map(|name| username(name))
-            .collect::<Result<Vec<_>, _>>()?;
+        let names = usernames(value)?;
         within(names.len(), 1, 300, Some(INVALID), "")?;
         Ok(StreamUsers(names))
     }
@@ -277,16 +262,16 @@ pub fn watch_target(value: Value, channels: &[&str]) -> Result<WatchTarget, Refu
 #[serde(expecting = "an object")]
 #[serde(rename_all = "camelCase")]
 struct SentOnlineOptions {
-    minutes: u64,
-    increment: u64,
-    color: String,
+    minutes: u32,
+    increment: u32,
+    color: ChallengeColor,
     rated: bool,
-    days: Option<u64>,
-    variant: Option<String>,
+    days: Option<u32>,
+    variant: Option<Variant>,
     fen: Option<String>,
     account: Option<String>,
     target: Option<String>,
-    ai_level: Option<u64>,
+    ai_level: Option<u8>,
 }
 
 impl TryFrom<Value> for OnlineGameOptions {
@@ -321,20 +306,10 @@ impl TryFrom<Value> for OnlineGameOptions {
             Some(crate::said::CHECK_INVALID_INCREMENT),
             "",
         )?;
-        let color = Some(crate::said::CHECK_INVALID_COLOUR);
-        one_of(&sent.color, CHALLENGE_COLORS, color.clone(), "")?;
-        let color: ChallengeColor = picked(Value::String(sent.color), CHALLENGE_COLORS, color)?;
         if let Some(days) = sent.days {
             let msg = Some(crate::said::CHECK_INVALID_DAYS_PER_MOVE);
-            one_of_numbers(days as f64, &CORRESPONDENCE_DAYS, msg, "")?;
+            one_of_numbers(f64::from(days), &CORRESPONDENCE_DAYS, msg, "")?;
         }
-        let variant = match &sent.variant {
-            Some(key) => {
-                one_of(key, VARIANTS, Some(crate::said::CHECK_INVALID_VARIANT), "")?;
-                Variant::from_key(key)
-            }
-            None => None,
-        };
         if let Some(position) = &sent.fen {
             fen(
                 position,
@@ -368,19 +343,17 @@ impl TryFrom<Value> for OnlineGameOptions {
                 String::new,
             )?;
         }
-        let small =
-            |n: u64| u32::try_from(n).map_err(|error| crate::said::Said::data(error.to_string()));
         Ok(OnlineGameOptions(OnlineOptions {
-            minutes: small(sent.minutes)?,
-            increment: small(sent.increment)?,
-            days: sent.days.map(small).transpose()?,
-            variant,
+            minutes: sent.minutes,
+            increment: sent.increment,
+            days: sent.days,
+            variant: sent.variant,
             fen: sent.fen,
-            color,
+            color: sent.color,
             rated: sent.rated,
             target,
             account,
-            ai_level: sent.ai_level.map(|level| level as u8),
+            ai_level: sent.ai_level,
         }))
     }
 }
@@ -388,22 +361,6 @@ impl TryFrom<Value> for OnlineGameOptions {
 #[derive(Serialize, Debug, Clone, PartialEq, schemars::JsonSchema)]
 #[serde(transparent)]
 pub struct OnlineGameOptions(OnlineOptions);
-
-impl OnlineGameOptions {
-    pub fn new(options: OnlineOptions) -> Result<OnlineGameOptions, CoreError> {
-        let sent = serde_json::to_value(options)
-            .map_err(|cause| CoreError::wrap(crate::said::COULD_NOT_CHECK_THE_GAME, cause))?;
-        OnlineGameOptions::try_from(sent).map_err(CoreError::new)
-    }
-
-    pub fn options(&self) -> &OnlineOptions {
-        &self.0
-    }
-
-    pub fn into_options(self) -> OnlineOptions {
-        self.0
-    }
-}
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(expecting = "an object")]
@@ -415,7 +372,8 @@ struct SentArena {
     minutes: f64,
     wait_minutes: Option<f64>,
     start_date: Option<f64>,
-    variant: String,
+    #[serde(deserialize_with = "Variant::deserialize")]
+    variant: Variant,
     rated: bool,
     password: Option<String>,
     description: Option<String>,
@@ -464,13 +422,6 @@ impl TryFrom<Value> for NewArena {
             let ok = start.is_finite() && start.fract() == 0.0 && start >= 0.0;
             ensure(ok, None, "startDate", || "a time in milliseconds".into())?;
         }
-        one_of(
-            &sent.variant,
-            VARIANTS,
-            Some(crate::said::CHECK_INVALID_VARIANT),
-            "variant",
-        )?;
-        let variant = Variant::from_key(&sent.variant).ok_or(crate::said::CHECK_INVALID_VARIANT)?;
         if let Some(password) = &sent.password {
             max_chars(password, 60, None, "password")?;
         }
@@ -484,7 +435,7 @@ impl TryFrom<Value> for NewArena {
             minutes: sent.minutes,
             wait_minutes: sent.wait_minutes,
             start_date: sent.start_date.map(|start| start as i64),
-            variant,
+            variant: sent.variant,
             rated: sent.rated,
             password: sent.password,
             description: sent.description,
@@ -500,7 +451,8 @@ struct SentBulkPairing {
     clock: Option<BulkClock>,
     days: Option<u32>,
     rated: bool,
-    variant: String,
+    #[serde(deserialize_with = "Variant::deserialize")]
+    variant: Variant,
     fen: Option<String>,
     pair_at: Option<i64>,
     start_clocks_at: Option<i64>,
@@ -568,13 +520,6 @@ impl TryFrom<Value> for NewBulkPairing {
             )?,
             _ => return Err(crate::said::CHECK_CHOOSE_A_CLOCK_OR_DAYS_PER_MOVE),
         }
-        one_of(
-            &sent.variant,
-            VARIANTS,
-            Some(crate::said::CHECK_INVALID_VARIANT),
-            "variant",
-        )?;
-        let variant = Variant::from_key(&sent.variant).ok_or(crate::said::CHECK_INVALID_VARIANT)?;
         if let Some(fen) = &sent.fen {
             Fen::try_from(Value::String(fen.clone()))?;
         }
@@ -599,7 +544,7 @@ impl TryFrom<Value> for NewBulkPairing {
             clock: sent.clock,
             days: sent.days,
             rated: sent.rated,
-            variant,
+            variant: sent.variant,
             fen: sent.fen,
             pair_at: sent.pair_at,
             start_clocks_at: sent.start_clocks_at,
@@ -645,6 +590,7 @@ text!(
 number!(SampleRate: f64);
 
 value!(
+    OnlineGameOptions: OnlineOptions,
     NewArena: NewArenaFields,
     NewBulkPairing: NewBulkPairingFields,
     WatchTarget: WatchTargetFields

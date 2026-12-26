@@ -37,4 +37,5 @@ release. Queue bounds between the service and the client are a separate change.
 - `crates/kchess-contracts/src/types/mod.rs`: `Revised`
 - `crates/kchess-core-base/src/connectivity.rs`: `revised`
 - `crates/kchess-core/src/facade/system.rs`: `watch_network`
+- `crates/kchess-ui-app/src/follow.rs`: `Follows`, `start`
 - `crates/kchess-ui-app/src/network.rs`

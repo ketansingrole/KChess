@@ -32,4 +32,5 @@ Migrations are only ever appended: their position is their version. Anything for
 - `crates/kchess-core-store/src/store/sql.rs`: `migrate`, `schema_version`
 - `crates/kchess-core-store/src/store/migrations.rs`
 - `crates/kchess-core-store/src/store/migrations.rs`: `migrate`, test `shipped_migrations_are_never_edited`, test `a_profile_migrated_by_a_newer_release_is_refused`
-- `crates/kchess-core-gamedb/src/gamedb/schema.rs`: `migrate`, `NEWER`, `tests::fingerprint`, `tests::SHIPPED`
+- `crates/kchess-core-gamedb/src/gamedb/schema.rs`: `migrate`, `NEWER`, `tests::SHIPPED`
+- `crates/kchess-testkit/src/migrations.rs`: `assert_shipped`

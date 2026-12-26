@@ -1,13 +1,12 @@
 use std::collections::HashMap;
-use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use kchess_core::{Config, Core, TestSwitches};
+use kchess_core::Core;
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 
 use crate::fixtures::{self, Fixture, Reply};
-use crate::support;
+use crate::support::{check_no_game_is_live, leftovers, open_against};
 
 const ARCHIVE: &str = "/database/standard/";
 
@@ -89,34 +88,6 @@ impl Archive {
     }
 }
 
-fn open(profile: &Path, base: &str) -> (Arc<Core>, Arc<support::Recording>) {
-    let host = support::host();
-    let config = Config {
-        test: Some(TestSwitches {
-            lichess_origin: Some(base.to_string()),
-            ..TestSwitches::default()
-        }),
-        ..Config::new(profile.to_path_buf())
-    };
-    (
-        Arc::new(Core::open(config, host.clone()).expect("opens")),
-        host,
-    )
-}
-
-fn leftovers(profile: &Path) -> Vec<String> {
-    std::fs::read_dir(profile.join("databases"))
-        .map(|entries| {
-            entries
-                .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
-                .filter(|name| {
-                    !name.ends_with(".kdb") && !name.ends_with("-wal") && !name.ends_with("-shm")
-                })
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
 fn month_requests(fixture: &Fixture, month: &str) -> usize {
     fixture
         .to(&format!("{ARCHIVE}{}", file_name(month)))
@@ -135,7 +106,7 @@ async fn a_month_keeps_only_its_strong_games_and_the_next_call_brings_another_mo
     let archive = Archive::default();
     archive.publish(&["2026-09", "2026-10"], None);
     let fixture = archive.serve().await;
-    let (core, host) = open(profile.path(), &fixture.base);
+    let (core, host) = open_against(profile.path(), &fixture.base);
     let installed = install(&core, json!({ "minRating": 2400 }))
         .await
         .expect("installs");
@@ -193,9 +164,7 @@ async fn a_month_keeps_only_its_strong_games_and_the_next_call_brings_another_mo
         ])
     );
 
-    core.call("resumeOnline", vec![])
-        .await
-        .expect("no game is live");
+    check_no_game_is_live(&core).await;
     let page = core
         .call(
             "gameDbGames",
@@ -212,7 +181,7 @@ async fn a_month_that_fails_its_checksum_adds_no_games_and_can_be_brought_again(
     let profile = tempfile::tempdir().expect("profile");
     let archive = Archive::default();
     let fixture = archive.serve().await;
-    let (core, host) = open(profile.path(), &fixture.base);
+    let (core, host) = open_against(profile.path(), &fixture.base);
     let request = || json!({ "minRating": 2400 });
     let mut kept = 0;
     for (months, broken) in [

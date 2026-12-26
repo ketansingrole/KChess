@@ -726,16 +726,7 @@ fn build(
     }
     let extracted = staging.join("unpacked");
     extract(zip, &extracted, &model.name, cancel)?;
-    let files = describe(&extracted.join(&model.name)).map_err(|cause| {
-        CoreError::caused_by(
-            kchess_contracts::said::COULD_NOT_RECORD_THE_VOICE_MODEL,
-            cause,
-        )
-    })?;
-    Ok(Marker {
-        source: model.sha256.clone(),
-        files,
-    })
+    marker_for(&extracted, model)
 }
 
 fn unpack_legacy(archive: &Path, staging: &Path, model: &VoiceModel) -> Result<Marker> {
@@ -744,6 +735,10 @@ fn unpack_legacy(archive: &Path, staging: &Path, model: &VoiceModel) -> Result<M
     unpack(archive, &extracted, &model.name, None, |file, to| {
         archive::unpack_tar(reader(file), to)
     })?;
+    marker_for(&extracted, model)
+}
+
+fn marker_for(extracted: &Path, model: &VoiceModel) -> Result<Marker> {
     let files = describe(&extracted.join(&model.name)).map_err(|cause| {
         CoreError::caused_by(
             kchess_contracts::said::COULD_NOT_RECORD_THE_VOICE_MODEL,

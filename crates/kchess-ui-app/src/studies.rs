@@ -19,8 +19,7 @@ use crate::writer::{Store, Writer};
 
 const CLOSED: kchess_ui::text::Message = text::services::THE_STUDY_LIBRARY_IS_CLOSED;
 
-pub const MAX_STUDIES: usize = 50;
-pub const MAX_CHAPTERS: usize = 64;
+pub use kchess_domain::library::{MAX_CHAPTERS, MAX_STUDIES};
 
 enum Write {
     Command {
@@ -502,7 +501,7 @@ pub fn ask_name(
 
 #[cfg(test)]
 mod tests {
-    use super::{Bases, CLOSED, Saving, StudyLibrary, Write};
+    use super::{Bases, CLOSED, Saving, SendCommand, StudyLibrary, Write};
     use crate::writer::{Queued, Writer, write_in_order};
     use futures::channel::mpsc;
     use futures::executor::LocalPool;
@@ -513,15 +512,35 @@ mod tests {
     use std::rc::Rc;
     use std::sync::{Arc, Mutex};
 
+    fn one_study_library(pool: &LocalPool, send: SendCommand) -> StudyLibrary {
+        let saving = Saving {
+            send,
+            unsaved: HashMap::new(),
+            bases: Bases::new(),
+            in_doubt: HashMap::new(),
+            answers: mpsc::unbounded().0,
+        };
+        let (writes, queue) = Writer::queued(CLOSED.as_str());
+        pool.spawner()
+            .spawn_local(write_in_order(saving, queue))
+            .unwrap();
+        StudyLibrary {
+            items: Rc::new(vec![study("a", "A", &[("c", "C", "1. d4 *")])]),
+            error: None,
+            writes,
+            reads: Default::default(),
+        }
+    }
+
     fn refusing_library(
         pool: &LocalPool,
         refuse: &Arc<Mutex<bool>>,
         saved: &Arc<Mutex<Vec<String>>>,
     ) -> StudyLibrary {
         let (refuse, saved) = (Arc::clone(refuse), Arc::clone(saved));
-        let (answers, _answered) = mpsc::unbounded();
-        let saving = Saving {
-            send: Box::new(move |call| {
+        one_study_library(
+            pool,
+            Box::new(move |call| {
                 let result = if *refuse.lock().unwrap() {
                     Err(CoreError::new(kchess_contracts::said::Said::data(
                         "disk full",
@@ -534,21 +553,7 @@ mod tests {
                 };
                 Box::pin(async move { result })
             }),
-            unsaved: HashMap::new(),
-            bases: Bases::new(),
-            in_doubt: HashMap::new(),
-            answers,
-        };
-        let (writes, queue) = Writer::queued(CLOSED.as_str());
-        pool.spawner()
-            .spawn_local(write_in_order(saving, queue))
-            .unwrap();
-        StudyLibrary {
-            items: Rc::new(vec![study("a", "A", &[("c", "C", "1. d4 *")])]),
-            error: None,
-            writes,
-            reads: Default::default(),
-        }
+        )
     }
 
     #[test]
@@ -578,9 +583,9 @@ mod tests {
             let mut pool = LocalPool::new();
             let stored = Arc::new(Mutex::new("1. d4 *".to_string()));
             let lost = Arc::new(Mutex::new(true));
-            let (answers, _answered) = mpsc::unbounded();
-            let saving = Saving {
-                send: Box::new({
+            let library = one_study_library(
+                &pool,
+                Box::new({
                     let (stored, lost) = (Arc::clone(&stored), Arc::clone(&lost));
                     move |call| {
                         let StudyCommandFields::Save { pgn, .. } = &*call.command else {
@@ -606,21 +611,7 @@ mod tests {
                         Box::pin(async move { result })
                     }
                 }),
-                unsaved: HashMap::new(),
-                bases: Bases::new(),
-                in_doubt: HashMap::new(),
-                answers,
-            };
-            let (writes, queue) = Writer::queued(CLOSED.as_str());
-            pool.spawner()
-                .spawn_local(write_in_order(saving, queue))
-                .unwrap();
-            let library = StudyLibrary {
-                items: Rc::new(vec![study("a", "A", &[("c", "C", "1. d4 *")])]),
-                error: None,
-                writes,
-                reads: Default::default(),
-            };
+            );
             library.track("a", "c");
             let save = |pgn: &str| library.command(chapter_save(Some("a"), Some("c"), pgn));
             for pgn in ["1. d4 d5 *", "1. d4 d5 2. c4 *"] {

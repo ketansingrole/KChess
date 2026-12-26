@@ -14,13 +14,6 @@ use std::time::Duration;
 
 pub(super) const NAME_WAIT: Duration = Duration::from_millis(120);
 
-pub(super) fn choices(items: &[(&str, kchess_ui::text::Message)]) -> Vec<Choice> {
-    items
-        .iter()
-        .map(|(value, label)| Choice::new(*value, label.text()))
-        .collect()
-}
-
 fn moves(text: &str) -> Option<u32> {
     text.trim()
         .parse::<u32>()

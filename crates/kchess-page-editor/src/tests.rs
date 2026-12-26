@@ -3,7 +3,8 @@ use gpui_kit::component::input::{Redo, Undo};
 use gpui_kit::test::TestQueryExt as _;
 use gpui_kit::test::TestWindowExt as _;
 use kchess_domain::variant::{Setup, Variant};
-use kchess_ui_board::testing::{Opened, PageWindow, RecordingBoard, Started};
+use kchess_ui_board::analysis::Open;
+use kchess_ui_board::testing::{PageWindow, RecordingBoard, Started};
 use kchess_ui_nav::link::Link;
 use kchess_ui_nav::page::PageView as _;
 use shakmaty::{Color, Square};
@@ -166,7 +167,7 @@ fn the_position_is_analysed_and_played_through_links(cx: &mut gpui_kit::TestAppC
         format!("Computer:{:?}", Link::PlayComputerFrom(setup.clone())),
         format!("Local:{:?}", Link::PlayFriendFrom(setup.clone())),
     ];
-    let analysed = Opened::Setup {
+    let analysed = Open::Setup {
         setup: setup.clone(),
         orientation: Color::Black,
     };

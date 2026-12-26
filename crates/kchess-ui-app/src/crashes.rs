@@ -6,7 +6,8 @@ use std::time::SystemTime;
 
 use kchess_contracts::Level;
 
-use crate::log::{IoResultExt as _, ResultExt as _};
+use crate::log::ResultExt as _;
+use kchess_host::disk::IoResultExt as _;
 
 static MARKER: Mutex<Option<Marker>> = Mutex::new(None);
 const PREFIX: &str = "running-";
