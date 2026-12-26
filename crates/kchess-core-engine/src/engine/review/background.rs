@@ -85,6 +85,22 @@ impl Lookup {
     }
 }
 
+async fn shown(
+    s: &Shared,
+    host: &dyn ReviewHost,
+    found: Vec<StoredReview>,
+    current: &(dyn Fn() -> bool + Sync),
+) -> Result<bool> {
+    for review in found {
+        let update = s.storage.write_review_if(review, current).await?;
+        let Some(update) = update.filter(|_| current()) else {
+            return Ok(false);
+        };
+        host.update(update);
+    }
+    Ok(current())
+}
+
 pub(super) async fn next_background_job(s: &Arc<Shared>) -> Result<Option<Arc<Job>>> {
     let current_epoch = |s: &Shared| lock(&s.state).review_epoch;
     loop {
@@ -127,18 +143,8 @@ pub(super) async fn next_background_job(s: &Arc<Shared>) -> Result<Option<Arc<Jo
             let Lookup { account, ids, .. } = lookup;
             match answer {
                 Ok(found) => {
-                    if epoch != current_epoch(s) {
+                    if !shown(s, host.as_ref(), found, &current).await? {
                         return Ok(None);
-                    }
-                    for review in found {
-                        let Some(update) = s.storage.write_review_if(review, &current).await?
-                        else {
-                            return Ok(None);
-                        };
-                        if !current() {
-                            return Ok(None);
-                        }
-                        host.update(update);
                     }
                 }
                 Err(cause) => {

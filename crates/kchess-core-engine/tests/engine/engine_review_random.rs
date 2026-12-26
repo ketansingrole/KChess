@@ -465,14 +465,15 @@ impl Run {
         seen.updates.iter().filter(|shown| *shown == key).count()
     }
 
-    fn delete(&mut self, account: &str) {
+    async fn delete(&mut self, account: &'static str) {
         self.trace.push(format!("delete {account}"));
         *self.seen().epochs.entry(account.to_string()).or_default() += 1;
         self.reviews.discard_account_reviews(&[account.to_string()]);
         self.world
             .store
             .database
-            .write(|ctx| games::clear_account_data(ctx.db, account).map(drop))
+            .write_async(move |ctx| games::clear_account_data(ctx.db, account).map(drop))
+            .await
             .expect("the account's games are deleted");
         let mut seen = lock(&self.world.seen);
         for (index, game) in GAMES.iter().enumerate() {
@@ -579,7 +580,7 @@ impl Run {
             }
             7..=9 => self.cancel(rng.below(GAMES.len())).await,
             10..=12 => self.sync(rng.below(GAMES.len())),
-            13 => self.delete(["tester", "other"][rng.below(2)]),
+            13 => self.delete(["tester", "other"][rng.below(2)]).await,
             14 | 15 => self.live_game(rng).await,
             16 => {
                 let auto = ["off", "recent", "all"][rng.below(3)];
