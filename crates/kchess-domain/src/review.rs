@@ -886,12 +886,7 @@ pub fn pgn_review(game: &Game) -> Option<StoredReview> {
     )?);
     rules::standard_from_fen(&fen)?;
     let nodes: Vec<usize> = game.main_line().collect();
-    let sans: Vec<&str> = nodes
-        .iter()
-        .map(|&node| game.node(node).san.as_str())
-        .collect();
-    let moves = san_to_uci(&fen, &sans);
-    let mut evals: Vec<Option<ReviewEval>> = vec![None; moves.len() + 1];
+    let mut evals: Vec<Option<ReviewEval>> = vec![None; nodes.len() + 1];
     for (slot, &node) in evals.iter_mut().skip(1).zip(&nodes) {
         *slot = game
             .node(node)
@@ -901,6 +896,15 @@ pub fn pgn_review(game: &Game) -> Option<StoredReview> {
             .filter_map(|comment| comment_eval(comment))
             .next_back();
     }
+    if evals.iter().all(Option::is_none) {
+        return None;
+    }
+    let sans: Vec<&str> = nodes
+        .iter()
+        .map(|&node| game.node(node).san.as_str())
+        .collect();
+    let moves = san_to_uci(&fen, &sans);
+    evals.truncate(moves.len() + 1);
     if evals.iter().all(Option::is_none) {
         return None;
     }
@@ -1508,6 +1512,36 @@ pub(crate) mod tests {
             crate::pgn::parse_pgn("[FEN \"\"]\n\n1. e4 { [%eval 0.3] } 1... e5 *").remove(0);
         let review = pgn_review(&empty).expect("a review from the usual start");
         assert_eq!((review.fen.as_str(), review.moves.len()), (INITIAL_FEN, 2));
+    }
+
+    #[test]
+    fn only_evals_on_the_moves_played_make_a_review() {
+        let review = |pgn: &str| pgn_review(&crate::pgn::parse_pgn(pgn).remove(0));
+        let cps = |review: StoredReview| -> Vec<Option<f64>> {
+            review
+                .evals
+                .iter()
+                .map(|eval| eval.as_ref().and_then(|eval| eval.cp))
+                .collect()
+        };
+
+        assert!(
+            review("1. e4 e5 2. Ke4 { [%eval 0.3] } Nc6 { [%eval 0.4] } *").is_none(),
+            "evals only from an illegal move on"
+        );
+        let cut = review("1. e4 { [%eval 0.2] } e5 2. Ke4 { [%eval 0.3] } Nc6 *")
+            .expect("a review of the moves before the illegal one");
+        assert_eq!(cut.moves, ["e2e4", "e7e5"]);
+        assert_eq!(cps(cut), [Some(15.0), Some(20.0), None]);
+
+        assert!(
+            review("1. e4 (1. d4 { [%eval 0.1] } d5 { [%eval 0.2] }) 1... e5 *").is_none(),
+            "evals only in a variation"
+        );
+
+        let single = review("1. e4 e5 2. Nf3 { [%eval 0.3] } Nc6 *").expect("a review");
+        assert_eq!(single.moves.len(), 4);
+        assert_eq!(cps(single), [Some(15.0), None, None, Some(30.0), None]);
     }
 
     type Divided = (
