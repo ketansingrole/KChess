@@ -544,10 +544,10 @@ impl WatchPage {
                 panel.child(crate::engine_view::engine_lines(
                     crate::engine_view::EngineLines {
                         beside: false,
-                        fen: &broadcasts.shown_fen(),
+                        fen: broadcasts.shown_fen(),
                         variant: kchess_domain::variant::Variant::Standard,
                         orientation: broadcasts.orientation,
-                        lines: broadcasts.engine.engine.lines(),
+                        lines: broadcasts.engine.engine.lines().to_vec(),
                         pending: crate::prefs::get(cx)
                             .broadcast_engine_lines
                             .map_or(3, |lines| lines as usize)
