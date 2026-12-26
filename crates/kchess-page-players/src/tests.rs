@@ -1121,14 +1121,21 @@ fn a_player_left_half_read_waits_and_goes_on_where_it_stopped(cx: &mut gpui_kit:
 
     let mut players = open(cx);
     let crosstable = players.script.hold::<calls::Crosstable>();
+    let presence = players.script.hold::<calls::Presence>();
     players.show(RIVAL);
     players.app.cx().run_until_parked();
     let when_left = asked_about_a_player(&players);
     assert!(
         total(&when_left) < total(&each_once),
-        "one read is on its way and the rest wait for it"
+        "one read is on its way, one is next and the rest wait"
     );
+    assert_eq!((crosstable.waiting(), presence.waiting()), (1, 1));
     players.leave();
+    assert_eq!(
+        (crosstable.waiting(), presence.waiting()),
+        (1, 0),
+        "the read on its way goes on and the next one gives up its place"
+    );
     crosstable.release();
     players.app.cx().run_until_parked();
     assert_eq!(
@@ -1140,18 +1147,22 @@ fn a_player_left_half_read_waits_and_goes_on_where_it_stopped(cx: &mut gpui_kit:
         players.read(|page| page.record.is_some()),
         "the read on its way when the page was left is kept"
     );
+    presence.release();
     players.come_back();
-    assert_eq!(asked_about_a_player(&players), each_once);
+    let asked_again = total(&asked_about_a_player(&players)) - total(&each_once);
+    assert_eq!(asked_again, 1, "only the read that gave up its place");
     assert!(players.nothing_is_loading_or_failed());
 }
 
 #[gpui_kit::test]
 fn a_player_left_half_read_is_forgotten_for_the_next_one(cx: &mut gpui_kit::TestAppContext) {
     let mut players = open(cx);
+    let crosstable = players.script.hold::<calls::Crosstable>();
     let presence = players.script.hold::<calls::Presence>();
     players.show("First");
     players.app.cx().run_until_parked();
     players.leave();
+    crosstable.release();
     presence.release();
     let page = players.page.clone();
     players.app.with_window(|window, cx| {

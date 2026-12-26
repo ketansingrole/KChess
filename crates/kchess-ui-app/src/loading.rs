@@ -1,6 +1,8 @@
 use std::future::Future;
+use std::pin::pin;
 use std::sync::Arc;
 
+use futures::future::{Either, select};
 use gpui_kit::*;
 use kchess_contracts::calls::CoreCall;
 use kchess_contracts::types::Reply;
@@ -49,16 +51,20 @@ impl Epoch {
     }
 }
 
+const SENT_AND_NEXT: usize = 2;
+
 pub struct PageReads {
     shown: watch::Sender<bool>,
-    one_at_a_time: Arc<Semaphore>,
+    asked: Arc<Semaphore>,
+    sent: Arc<Semaphore>,
 }
 
 impl Default for PageReads {
     fn default() -> PageReads {
         PageReads {
             shown: watch::Sender::new(true),
-            one_at_a_time: Arc::new(Semaphore::new(1)),
+            asked: Arc::new(Semaphore::new(SENT_AND_NEXT)),
+            sent: Arc::new(Semaphore::new(1)),
         }
     }
 }
@@ -76,32 +82,42 @@ impl PageReads {
         PageCore {
             core: cx.global::<AppCore>().clone(),
             shown: self.shown.subscribe(),
-            one_at_a_time: Arc::clone(&self.one_at_a_time),
+            asked: Arc::clone(&self.asked),
+            sent: Arc::clone(&self.sent),
         }
     }
 }
 
+#[derive(Clone)]
 pub struct PageCore {
     core: AppCore,
     shown: watch::Receiver<bool>,
-    one_at_a_time: Arc<Semaphore>,
+    asked: Arc<Semaphore>,
+    sent: Arc<Semaphore>,
 }
 
 impl PageCore {
-    pub fn lookup<C: CoreCall + Send + 'static>(
+    pub fn lookup<C: CoreCall + Clone>(
         &self,
         call: C,
-    ) -> impl Future<Output = Result<C::Answer, CoreError>> + 'static + use<C>
-    where
-        C::Answer: Send,
-    {
-        let core = self.core.clone();
-        let mut shown = self.shown.clone();
-        let one_at_a_time = Arc::clone(&self.one_at_a_time);
+    ) -> impl Future<Output = Result<C::Answer, CoreError>> + 'static + use<C> {
+        let mut page = self.clone();
         async move {
-            let _turn = one_at_a_time.acquire_owned().await.ok();
-            shown.wait_for(|shown| *shown).await.ok();
-            core.lookup(call).await
+            let _place = page.asked.acquire_owned().await.ok();
+            let mut sent = pin!(page.sent.acquire_owned());
+            loop {
+                page.shown.wait_for(|shown| *shown).await.ok();
+                let answer = pin!(page.core.lookup(call.clone()));
+                let left_unsent = pin!(async {
+                    let left = pin!(page.shown.wait_for(|shown| !*shown));
+                    if let Either::Left((_sent, _)) = select(sent.as_mut(), left).await {
+                        std::future::pending::<()>().await;
+                    }
+                });
+                if let Either::Left((answer, _)) = select(answer, left_unsent).await {
+                    return answer;
+                }
+            }
         }
     }
 }
