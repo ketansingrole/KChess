@@ -16,14 +16,18 @@ the person turned analysis off. Starting an engine process costs more than a sea
 - When it cannot search, `AnalysisPage::analyse` stops with `release` only when analysis is
   turned off (`!engine_on`); every other pause, and a finished search already known
   (`Evaluations::settled`), stops the search but keeps the engine warm.
+- Leaving the page (`AnalysisPage::detach`) is such a pause: the search stops, and the engine waits
+  without searching until the core closes it after its 120 s idle. Leaving once released it, so
+  a return within that time paid an engine start.
 
 ## Consequences
 A new caller of `AnalysisPage::analyse` must call it only when the board's request changed or a
 retry is meant, or it restarts a search that was running fine. A change that releases the engine
-on a pause pays an engine start each time the pause ends.
+on a pause pays an engine start each time the pause ends. An engine kept holds its memory (its
+network and 128 MB of hash) for those 120 s, beside an opponent's or a review's engine if one runs.
 
 ## Where
-- `crates/kchess-page-analysis/src/engine.rs`: `AnalysisPage::analyse`
+- `crates/kchess-page-analysis/src/engine.rs`: `AnalysisPage::analyse`, `AnalysisPage::detach`
 - `crates/kchess-ui-board/src/position_engine.rs`: `PositionEngine::restart`, `PositionEngine::stop`
 - `crates/kchess-page-analysis/src/follow.rs`: `AnalysisPage::follow_app` (the engine pauses
   while this game is reviewed and `analyse` runs only when `paused_for_review` flips)

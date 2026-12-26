@@ -121,7 +121,7 @@ impl AnalysisPage {
         self.cloud.stop();
         self.stop_computer_practice(cx);
         self.follow_deep_analysis(cx);
-        self.search.stop(true, cx);
+        self.search.stop(false, cx);
         cx.notify();
     }
 
