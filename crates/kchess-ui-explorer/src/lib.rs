@@ -416,11 +416,7 @@ impl PositionExplorer {
                 if Self::prefs(cx).player.is_empty()
                     && let Some(first) = accounts.first()
                 {
-                    let waiting = this.needs_player(cx);
                     this.set_player(first.clone(), window, cx);
-                    if waiting && this.following(cx) && !this.fen.is_empty() {
-                        this.lookup_at_once(cx);
-                    }
                 }
                 this.accounts = accounts;
                 cx.notify();
@@ -480,8 +476,10 @@ impl PositionExplorer {
             .replace(now)
             .is_none_or(|moved| now.duration_since(moved) >= FOLLOW_DELAY);
         if self.following(cx) {
-            if settled {
-                self.lookup_at_once(cx);
+            let indexed_while_asked = self.shown_prefs(cx).kind == PositionLookupKind::Player;
+            if settled && !indexed_while_asked {
+                self.follow_task.cancel();
+                self.lookup(None, false, None, cx);
             } else {
                 self.follow_lookup(cx);
             }
@@ -493,11 +491,6 @@ impl PositionExplorer {
         self.follow_task.restart(FOLLOW_DELAY, cx, |this, cx| {
             this.lookup(None, false, None, cx);
         });
-    }
-
-    fn lookup_at_once(&mut self, cx: &mut Context<Self>) {
-        self.follow_task.cancel();
-        self.lookup(None, false, None, cx);
     }
 
     fn filters_changed(&mut self, cx: &mut Context<Self>) {

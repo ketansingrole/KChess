@@ -1086,24 +1086,29 @@ fn a_filter_changed_beside_a_move_is_asked_with_it_once(cx: &mut gpui_kit::TestA
 }
 
 #[gpui_kit::test]
-fn the_first_account_is_looked_up_once_the_accounts_are_read(cx: &mut gpui_kit::TestAppContext) {
-    let prefs = kind_prefs(PositionLookupKind::Player);
-    let mut panel = panel(cx, Layout::Grid, prefs.clone(), Vec::new(), &["alice"]);
-    panel.in_window(move |_, cx| PositionExplorer::save_prefs(cx, prefs));
+fn a_move_on_the_player_tab_waits_until_the_board_settles(cx: &mut gpui_kit::TestAppContext) {
+    let prefs = Prefs {
+        player: "alice".into(),
+        ..kind_prefs(PositionLookupKind::Player)
+    };
+    let mut panel = panel(cx, Layout::Grid, prefs, Vec::new(), &["alice"]);
+    panel.wait(FOLLOW_DELAY);
     let before = panel.lookups().len();
-    let held = panel.script.hold::<calls::LoadData>();
-    panel.reopen(Some(size()), |window, cx| {
-        Host::new(Layout::Grid, window, cx)
-    });
     panel.play(&["d2d4"]);
+    assert_eq!(panel.lookups().len(), before, "waits even so");
+    panel.wait(FOLLOW_DELAY / 2);
+    let last = panel.play(&["d2d4", "d7d5"]);
     panel.wait(FOLLOW_DELAY);
-    assert_eq!(panel.lookups().len(), before, "nobody to look up yet");
-    held.release();
-    panel.settle();
-    assert_eq!(panel.lookups().len(), before + 1);
-    assert_eq!(panel.options()["player"], "alice");
+    assert_eq!(panel.lookups().len(), before + 1, "one stream, never left");
+    assert_eq!(panel.looked_up().kind, PositionLookupKind::Player);
+    assert_eq!(panel.looked_up().fen.as_str(), last);
+
+    panel.choose_kind("Lichess");
     panel.wait(FOLLOW_DELAY);
-    assert_eq!(panel.lookups().len(), before + 1);
+    let before = panel.lookups().len();
+    panel.play(&["c2c4"]);
+    assert_eq!(panel.lookups().len(), before + 1, "Lichess asks at once");
+    assert_eq!(panel.looked_up().kind, PositionLookupKind::Opening);
 }
 
 #[gpui_kit::test]
