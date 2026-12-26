@@ -81,8 +81,7 @@ async fn recovering_from_a_protected_game(
 #[tokio::test]
 async fn a_challenge_accepted_as_another_game_took_the_board_leaves_it_there() {
     let (gate, gated) = watch::channel(false);
-    let streams: Arc<Mutex<Option<tokio::sync::mpsc::UnboundedSender<String>>>> =
-        Arc::new(Mutex::new(None));
+    let streams = HeldStream::default();
     let slot = Arc::clone(&streams);
     let fixture = serve(move |seen| match seen.path() {
         "/api/challenge/Chal1234/accept" => Reply::Json(200, json!({ "ok": true }).to_string()),

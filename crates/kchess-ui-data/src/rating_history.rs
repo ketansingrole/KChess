@@ -232,11 +232,7 @@ impl RatingHistory {
         {
             self.mode = mode.to_string();
         }
-        let start = range_start(self.range, jiff::Timestamp::now());
-        let points: Vec<(f64, f64)> = points_of(&history, &self.mode)
-            .into_iter()
-            .filter(|(date, _)| *date >= start)
-            .collect();
+        let points = self.shown_points(&history);
         let dates = chart_dates(
             points.first().map_or(0., |point| point.0),
             points.last().map_or(0., |point| point.0),
@@ -258,21 +254,24 @@ impl RatingHistory {
             .fold((f64::MAX, f64::MIN), |(low, high), (_, rating)| {
                 (low.min(*rating), high.max(*rating))
             });
-        let label = MODES
-            .iter()
-            .find(|(mode, _)| *mode == self.mode)
-            .map_or(self.mode.clone(), |(_, label)| label.to_string());
-        let summary = text::data::rating_history_from_to(&label, &low.round(), &high.round());
+        let summary =
+            text::data::rating_history_from_to(self.mode_label(), &low.round(), &high.round());
         self.chart
             .update(cx, |chart, cx| chart.set(chart_points, domain, summary, cx));
         cx.notify();
     }
 
-    fn values(&self) -> Vec<f64> {
+    fn shown_points(&self, history: &[RatingSeries]) -> Vec<(f64, f64)> {
         let start = range_start(self.range, jiff::Timestamp::now());
-        points_of(&self.history(), &self.mode)
+        points_of(history, &self.mode)
             .into_iter()
             .filter(|(date, _)| *date >= start)
+            .collect()
+    }
+
+    fn values(&self) -> Vec<f64> {
+        self.shown_points(&self.history())
+            .into_iter()
             .map(|(_, rating)| rating)
             .collect()
     }

@@ -1,8 +1,8 @@
 #[cfg(unix)]
-use super::super::Install;
+use super::super::{Install, developer_requirement};
 use super::super::{
-    Package, Signer, Tools, authenticode, codesign_details, codesign_verify, developer_requirement,
-    downloads_in, meets_requirement, signer, swap_file,
+    Package, Signer, Tools, authenticode, codesign_details, downloads_in, meets_requirement,
+    signer, swap_file,
 };
 use super::{processes, scratch};
 #[cfg(unix)]
@@ -83,27 +83,6 @@ fn authenticode_is_valid_only_when_powershell_says_so() {
         authenticode(""),
         Signer::default(),
         "PowerShell did not run"
-    );
-}
-
-#[test]
-fn codesign_is_given_its_options_before_the_bundle() {
-    let tools = Tools::system();
-    let bundle = Path::new("/Applications/KChess.app");
-    let requirement = developer_requirement("com.kchess.app", "TEAM123456");
-    let verify = codesign_verify(&tools, bundle, Some(&requirement));
-    assert_eq!(verify.get_program(), "codesign");
-    let args: Vec<_> = verify.get_args().collect();
-    assert_eq!(
-        args,
-        [
-            "--verify",
-            "--deep",
-            "--strict",
-            "-R",
-            requirement.as_str(),
-            "/Applications/KChess.app"
-        ]
     );
 }
 

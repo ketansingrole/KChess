@@ -208,7 +208,6 @@ online-challenges-you-2 = { $name } challenges you
 
 online-low-on-time = Low on time
 online-left-against = { $left } left against { $opponent }
-online-could-not-check-the-game = Could not check the game.
 online-correspondence-game-against-lichess-ai-started = Correspondence game against Lichess AI started. It appears under your games.
 online-correspondence-challenge-sent-to-it-appears = Correspondence challenge sent to @{ $target }. It appears under your games once accepted.
 online-correspondence-seek-created-on-lichess-it = Correspondence seek created on Lichess. It stays open there until someone joins.

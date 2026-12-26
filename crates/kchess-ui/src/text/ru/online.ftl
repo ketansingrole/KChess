@@ -211,7 +211,6 @@ online-challenges-you-2 = { $name } вызывает вас
 
 online-low-on-time = Мало времени
 online-left-against = Осталось { $left } против { $opponent }
-online-could-not-check-the-game = Не удалось проверить партию.
 online-correspondence-game-against-lichess-ai-started = Партия по переписке против ИИ Lichess начата. Она появится среди ваших партий.
 online-correspondence-challenge-sent-to-it-appears = Вызов по переписке отправлен @{ $target }. После принятия партия появится среди ваших.
 online-correspondence-seek-created-on-lichess-it = Поиск по переписке создан на Lichess. Он открыт, пока кто-то не присоединится.

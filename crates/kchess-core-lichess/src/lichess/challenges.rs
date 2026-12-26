@@ -17,10 +17,6 @@ const LIVE_TTL_MS: i64 = 30 * 60_000;
 const CORRESPONDENCE_TTL_MS: i64 = 14 * 86_400_000;
 pub(crate) const MAX_CHALLENGES: usize = 50;
 
-pub(crate) fn is_game_id(text: &str) -> bool {
-    (8..=12).contains(&text.len()) && text.bytes().all(|byte| byte.is_ascii_alphanumeric())
-}
-
 pub struct ChallengeInbox {
     entries: Mutex<Vec<ChallengeInfo>>,
     shown: Mutex<Vec<String>>,

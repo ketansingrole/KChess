@@ -6,6 +6,7 @@ use kchess_contracts::error::{CoreError, Result};
 use kchess_contracts::types::{HumanModelStatus, UsageKind};
 use kchess_core_base::meter::Unmetered;
 use kchess_domain::games::human_model::HumanChance;
+use kchess_host::disk::IoResultExt as _;
 use shakmaty::Chess;
 use tokio_util::sync::CancellationToken;
 
@@ -177,16 +178,15 @@ impl HumanModel {
             ));
         };
         lock(&self.inner.state).network = None;
-        match tokio::fs::remove_dir_all(&self.inner.directory).await {
-            Ok(()) => {}
-            Err(cause) if cause.kind() == std::io::ErrorKind::NotFound => {}
-            Err(cause) => {
-                return Err(CoreError::caused_by(
+        tokio::fs::remove_dir_all(&self.inner.directory)
+            .await
+            .ok_if_missing()
+            .map_err(|cause| {
+                CoreError::caused_by(
                     kchess_contracts::said::COULD_NOT_DELETE_THE_HUMAN_PLAY_MODEL,
                     cause,
-                ));
-            }
-        }
+                )
+            })?;
         Ok(self.status().await)
     }
 

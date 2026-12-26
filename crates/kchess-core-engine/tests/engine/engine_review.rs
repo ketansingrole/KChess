@@ -83,22 +83,10 @@ fn key_of(fen: &str, list: &[&str]) -> String {
 async fn a_cached_lichess_review_is_linked_to_the_requesting_game() {
     let rig = rig("review", "links", false, "off", true);
     let key = key_of(START, &["e2e4", "e7e5"]);
-    rig.store.put(StoredReview {
-        key: key.clone(),
-        fen: START.into(),
-        moves: moves(&["e2e4", "e7e5"]),
-        source: kchess_contracts::types::ReviewSource::Lichess,
-        engine: None,
-        evals: vec![None, None, None],
-        depth: 0,
-        complete: true,
-        updated_at: 1,
-        game_id: None,
-        judgments: None,
-        accuracy: None,
-        variant: None,
-        rest: kchess_domain::records::review::Unread::default(),
-    });
+    rig.store.put(stored(
+        &["e2e4", "e7e5"],
+        kchess_contracts::types::ReviewSource::Lichess,
+    ));
     let asking = asked(&["e2e4", "e7e5"], |asking| {
         asking.game_id = Some("Game0002".into());
     });
@@ -220,21 +208,14 @@ async fn the_review_of_the_moves_that_play_is_found() {
 }
 
 async fn review_job(jobs: &Jobs, phase: JobPhase) -> kchess_contracts::types::Job {
-    tokio::time::timeout(std::time::Duration::from_secs(10), async move {
-        loop {
-            let listed = jobs
-                .snapshot()
-                .value
-                .into_iter()
-                .find(|job| job.kind == JobKind::Review);
-            if let Some(job) = listed.filter(|job| job.phase == phase) {
-                return job;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-        }
+    wait_until(WAIT, "the review to be listed", || {
+        jobs.snapshot()
+            .value
+            .into_iter()
+            .find(|job| job.kind == JobKind::Review)
+            .filter(|job| job.phase == phase)
     })
     .await
-    .expect("the review is listed")
 }
 
 #[tokio::test]
@@ -283,6 +264,15 @@ fn updates_of(rig: &Rig) -> Vec<StoredReview> {
         .collect()
 }
 
+async fn quick_pass(rig: &Rig) -> StoredReview {
+    wait_until(WAIT, "the quick pass", || {
+        updates_of(rig)
+            .into_iter()
+            .find(|review| !review.complete && review.evals.iter().all(Option::is_some))
+    })
+    .await
+}
+
 #[tokio::test]
 async fn a_review_interrupted_by_a_live_game_tells_no_window() {
     let rig = rig("slow-review", "live-interrupt", false, "off", true);
@@ -320,12 +310,7 @@ async fn restarting_the_review_engine_stops_the_review_and_its_engine() {
         .request_review(asked(&SCHOLARS_MATE, |_| {}))
         .await
         .expect("the request");
-    wait_until(WAIT, "the quick pass", || {
-        updates_of(&rig)
-            .into_iter()
-            .find(|review| !review.complete && review.evals.iter().all(Option::is_some))
-    })
-    .await;
+    quick_pass(&rig).await;
     assert!(!rig.recording.logged("Engine stopped"));
     rig.reviews.restart_review_engine();
     assert!(rig.recording.logged("Engine stopped"), "the engine closed");
@@ -519,12 +504,7 @@ async fn a_review_asked_again_as_it_stops_runs_again() {
         .await
         .expect("the request");
     let key = key_of(START, &SCHOLARS_MATE);
-    wait_until(WAIT, "the quick pass", || {
-        updates_of(&rig)
-            .into_iter()
-            .find(|review| !review.complete && review.evals.iter().all(Option::is_some))
-    })
-    .await;
+    quick_pass(&rig).await;
     let searches = |rig: &Rig| {
         received(&rig.log)
             .iter()
@@ -599,12 +579,7 @@ async fn a_quick_pass_shows_first_then_the_deep_pass_completes_and_finds_the_blu
             .expect("the request")
             .is_none()
     );
-    let quick = wait_until(WAIT, "the quick pass", || {
-        updates_of(&rig)
-            .into_iter()
-            .find(|review| !review.complete && review.evals.iter().all(Option::is_some))
-    })
-    .await;
+    let quick = quick_pass(&rig).await;
     let (last, scored) = quick.evals.split_last().expect("positions");
     assert!(scored.iter().flatten().all(|eval| eval.depth == Some(10.0)));
     assert!(last.is_some());
@@ -778,12 +753,7 @@ async fn cancelling_keeps_the_finished_quick_pass_and_is_not_complete() {
         .await
         .expect("the request");
     let key = key_of(START, &SCHOLARS_MATE);
-    wait_until(WAIT, "the quick pass", || {
-        updates_of(&rig)
-            .into_iter()
-            .find(|review| !review.complete && review.evals.iter().all(Option::is_some))
-    })
-    .await;
+    quick_pass(&rig).await;
     rig.reviews.cancel_review(&key);
     wait_until(WAIT, "the cancelled review to end", || {
         (rig.host.last_status()?.current.is_none()).then_some(())

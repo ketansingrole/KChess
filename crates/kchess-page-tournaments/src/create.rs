@@ -1,8 +1,6 @@
 use futures::FutureExt as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState, Textarea, TextareaState};
-use gpui_kit::component::select::Select;
-use gpui_kit::component::{Disableable as _, WindowExt as _, v_flex};
+use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use kchess_contracts::CoreError;
@@ -170,7 +168,7 @@ impl CreateArena {
             },
         );
         let variant = select(
-            form::variants(),
+            Choice::variants(),
             summary.map_or("standard".into(), |summary| summary.variant.to_string()),
         );
         let start_at = form::start_input(summary.map(|summary| summary.starts_at), window, cx);
@@ -316,60 +314,15 @@ impl CreateArena {
     }
 }
 
-impl CreateArena {
-    fn render_footer(
-        &self,
-        blocked: bool,
-        palette: &Palette,
-        cx: &Context<Self>,
-    ) -> impl IntoElement {
-        kchess_ui_board::widgets::dialog_footer(
-            self.creating.error().map(|error| ("arena-error", error)),
-            None,
-            [
-                Button::new("arena-cancel")
-                    .ghost()
-                    .label(text::CANCEL)
-                    .on_click(|_, window, cx| window.close_dialog(cx))
-                    .into_any_element(),
-                Button::new("arena-create")
-                    .primary()
-                    .icon(icon(if self.editing.is_some() {
-                        "check"
-                    } else {
-                        "plus"
-                    }))
-                    .label(if self.editing.is_some() {
-                        text::tournaments::SAVE
-                    } else {
-                        text::tournaments::CREATE_ARENA
-                    })
-                    .loading(self.creating.busy())
-                    .disabled(blocked || self.creating.busy())
-                    .on_click(cx.listener(|this, _, window, cx| this.submit(window, cx)))
-                    .into_any_element(),
-            ],
-            palette,
-        )
-    }
-}
-
 impl Render for CreateArena {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = *cx.global::<Palette>();
         let later = self.later(cx);
         let started = self.started();
         let problem = self.start_problem(cx);
+        let invalid = problem.is_some();
         let playable = self.playable_here(cx);
-        let pair = |a: Div, b: Div| h_flex().gap(space::L).child(a.flex_1()).child(b.flex_1());
-        let chosen = |label: text::Message, choices: &Choices| {
-            widgets::field(
-                label.as_str(),
-                Select::new(choices).accessibility_label(label),
-                None,
-                &palette,
-            )
-        };
+        let chosen = |label, choices| form::choice(label, choices, &palette);
         v_flex()
             .gap(space::M)
             .child(widgets::field(
@@ -378,17 +331,17 @@ impl Render for CreateArena {
                 None,
                 &palette,
             ))
-            .child(pair(
+            .child(form::pair(
                 chosen(text::tournaments::CLOCK, &self.clock),
                 chosen(text::tournaments::INCREMENT, &self.increment),
             ))
-            .child(pair(
+            .child(form::pair(
                 chosen(text::tournaments::DURATION, &self.duration),
                 chosen(text::tournaments::VARIANT, &self.variant),
             ))
             .when(!started, |form| {
                 form.child(if later {
-                    pair(
+                    form::pair(
                         chosen(text::tournaments::STARTS, &self.start),
                         widgets::field(
                             text::tournaments::START_TIME.as_str(),
@@ -439,7 +392,19 @@ impl Render for CreateArena {
             .when(self.creating.needs_reconnect(), |form| {
                 form.child(form::reconnect("arena-reconnect", &self.account))
             })
-            .child(self.render_footer(problem.is_some(), &palette, cx))
+            .child(super::organise::dialog_buttons(
+                "arena-form",
+                if self.editing.is_some() {
+                    (text::tournaments::SAVE.as_str(), "check")
+                } else {
+                    (text::tournaments::CREATE_ARENA.as_str(), "plus")
+                },
+                self.creating.error(),
+                self.creating.busy(),
+                invalid,
+                cx.listener(|this, _, window, cx| this.submit(window, cx)),
+                &palette,
+            ))
     }
 }
 

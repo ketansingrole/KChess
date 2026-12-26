@@ -16,7 +16,6 @@ use super::adapters::DbExplorerLogin;
 use super::client::{Auth, Lane, LichessClient, Request};
 use super::decode::{Loose, Text, read};
 use super::policy::{Clock, Policy, timed_out};
-use super::reviews::split_whitespace;
 use crate::host::Host;
 use kchess_contracts::error::{CoreError, ErrorKind, Result as CoreResult};
 use kchess_domain::color::{self, Color};
@@ -91,8 +90,7 @@ pub async fn cloud_eval(
     let data = decode_cloud(&raw)?;
     let mut result_lines = Vec::new();
     for (index, pv) in data.pvs.iter().enumerate() {
-        let trimmed = js::trim(&pv.moves);
-        let moves: Vec<&str> = split_whitespace(trimmed).into_iter().take(30).collect();
+        let moves: Vec<&str> = pv.moves.split_whitespace().take(30).collect();
         let legal = replay::replay_positions(fen, &moves)
             .len()
             .saturating_sub(1);

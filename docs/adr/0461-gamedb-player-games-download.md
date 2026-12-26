@@ -53,8 +53,9 @@ the listed search results.
 
 ## Where
 - `crates/kchess-core-gamedb/src/gamedb/player.rs`: `id`, `LICHESS_SPEEDS`, `lichess_query`,
-  `chesscom_from`, `chesscom_keeps`, `Sink`, `Partial`, `GameDbService::player_install`,
+  `chesscom_from`, `chesscom_keeps`, `Sink`, `GameDbService::player_install`,
   `bring_player`
+- `crates/kchess-core-gamedb/src/gamedb/master.rs`: `Partial`
 - `crates/kchess-core-gamedb/src/gamedb/schema.rs`: `set_player`
 - `crates/kchess-page-database/src/player.rs`: `PlayerDialog::new`
 - `crates/kchess-core-gamedb/src/gamedb/tournament.rs`: `GameDbService::tournament_install`

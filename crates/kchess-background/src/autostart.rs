@@ -1,6 +1,8 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+use kchess_host::disk::IoResultExt as _;
+
 #[cfg(windows)]
 mod windows_link;
 
@@ -70,10 +72,7 @@ pub fn install(folder: &Path, entry: &Entry) -> io::Result<()> {
 }
 
 pub fn remove(folder: &Path, name: &str) -> io::Result<()> {
-    match std::fs::remove_file(file(folder, name)) {
-        Err(cause) if cause.kind() == io::ErrorKind::NotFound => Ok(()),
-        other => other,
-    }
+    std::fs::remove_file(file(folder, name)).ok_if_missing()
 }
 
 fn xml(text: &str) -> String {

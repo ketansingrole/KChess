@@ -47,11 +47,7 @@ impl<'a> Visit<'a> for Impls<'a, '_> {
                     file: self.file,
                     owner: (self.folder.to_string(), owner.ident.to_string()),
                     item: function,
-                    draws: if view {
-                        true
-                    } else {
-                        name.starts_with("render_")
-                    },
+                    draws: view || name.starts_with("render_"),
                 });
             }
         }
@@ -89,13 +85,13 @@ impl<'ast> Visit<'ast> for SelfCalls {
 }
 
 pub(super) fn drawn_through(files: &[(&str, &syn::File)]) -> Vec<(usize, Finding)> {
+    let folders: Vec<String> = app_sources().collect();
     let mut methods = Vec::new();
     for (index, (path, file)) in files.iter().enumerate() {
-        let folder = APP_SOURCES
+        let folder = folders
             .iter()
             .find(|dir| path.starts_with(*dir))
-            .copied()
-            .unwrap_or_default();
+            .map_or("", String::as_str);
         Impls {
             file: index,
             folder,

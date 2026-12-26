@@ -16,9 +16,10 @@ mod tests_last;
 mod tls_provider;
 mod typed_calls;
 
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use crate::members::APP_SOURCES;
+use crate::members::app_sources;
 use crate::util::{Result, root, sources_under};
 
 struct Rule {
@@ -29,8 +30,8 @@ struct Rule {
 
 const OTHER_FRONTENDS: [&str; 2] = ["crates/kchess-updater/src", "apps/cli/src"];
 
-fn frontends() -> impl Iterator<Item = &'static str> {
-    APP_SOURCES.into_iter().chain(OTHER_FRONTENDS)
+fn frontends() -> impl Iterator<Item = String> {
+    app_sources().chain(OTHER_FRONTENDS.map(str::to_string))
 }
 
 const RULES: [Rule; 4] = [
@@ -101,13 +102,47 @@ const APP_RULES: [Rule; 3] = [
         needle: "std::process::Command",
         why: "the core runs engines and helpers: the app starts only the desktop's own settings \
           readers (tooling/xtask/src/boundaries.rs)",
-        allowed: &[
-            "crates/kchess-ui/src/contrast.rs",
-            "crates/kchess-ui/src/motion.rs",
-            "crates/kchess-ui/src/text_scale.rs",
-        ],
+        allowed: &["crates/kchess-ui/src/gsettings.rs"],
     },
 ];
+
+fn built_from(metadata: &serde_json::Value) -> HashMap<&str, Vec<&str>> {
+    let packages = metadata["packages"].as_array().into_iter().flatten();
+    packages
+        .filter_map(|package| {
+            let uses = package["dependencies"]
+                .as_array()?
+                .iter()
+                .filter(|dependency| dependency["kind"].is_null() && dependency["optional"] != true)
+                .filter_map(|dependency| dependency["name"].as_str())
+                .collect();
+            Some((package["name"].as_str()?, uses))
+        })
+        .collect()
+}
+
+fn path_to<'a>(
+    built: &HashMap<&'a str, Vec<&'a str>>,
+    from: &'a str,
+    reaches: impl Fn(&str) -> bool,
+) -> Option<String> {
+    let mut paths = vec![vec![from]];
+    let mut seen = HashSet::from([from]);
+    while let Some(path) = paths.pop() {
+        let last = path.last()?;
+        if reaches(last) {
+            return Some(path.join(" → "));
+        }
+        for next in built.get(last).into_iter().flatten() {
+            if seen.insert(next) {
+                let mut longer = path.clone();
+                longer.push(next);
+                paths.push(longer);
+            }
+        }
+    }
+    None
+}
 
 fn names(line: &str, needle: &str) -> bool {
     if line.contains(needle) {
@@ -189,11 +224,11 @@ fn offences(rule: &Rule, files: &[(String, String)]) -> Vec<String> {
 fn check_in(repo: &Path) -> Result {
     let mut files = Vec::new();
     for dir in frontends() {
-        sources_under(repo, dir, &mut files)?;
+        sources_under(repo, &dir, &mut files)?;
     }
     let mut app_files = Vec::new();
-    for dir in APP_SOURCES {
-        sources_under(repo, dir, &mut app_files)?;
+    for dir in app_sources() {
+        sources_under(repo, &dir, &mut app_files)?;
     }
     let mut workspace = Vec::new();
     for dir in ["crates", "apps"] {

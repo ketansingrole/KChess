@@ -63,7 +63,7 @@ use kchess_ui::icon;
 use kchess_ui_app::core::AppCore;
 use options::GameOptions;
 use search::new_session;
-use widgets::{Side, Tone};
+use widgets::Tone;
 
 mod actions;
 mod draw;

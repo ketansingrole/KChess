@@ -22,18 +22,12 @@ const RATED: [(&str, kchess_ui::text::Message); 3] = [
 ];
 const PLAYER: &str = "db:";
 
-fn choices(items: &[(&str, text::Message)]) -> Vec<Choice> {
-    items
-        .iter()
-        .map(|(value, label)| Choice::new(*value, *label))
-        .collect()
-}
-
 impl InsightsPage {
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> InsightsPage {
         let mut select = |items: &'static [(&'static str, text::Message)]| {
-            let state =
-                cx.new(|cx| kchess_ui::relabel::select(move |_| choices(items), None, window, cx));
+            let state = cx.new(|cx| {
+                kchess_ui::relabel::select(move |_| Choice::list(items), None, window, cx)
+            });
             state.update(cx, |state, cx| {
                 state.set_selected_value(&SharedString::from("all"), window, cx)
             });

@@ -56,7 +56,7 @@ impl ReviewDb {
         if !known {
             self.add_account(&game.account);
         }
-        let row = json!({
+        let row = serde_json::from_value(json!({
             "account": game.account,
             "id": game.id,
             "moves": game.moves,
@@ -69,7 +69,8 @@ impl ReviewDb {
             "rated": true,
             "color": "white",
             "opponent": "rival",
-        });
+        }))
+        .expect("a Lichess game");
         self.database
             .write(|ctx| games::save_games_page(ctx.host, ctx.db, &game.account, &[row], &[]))
             .expect("game");

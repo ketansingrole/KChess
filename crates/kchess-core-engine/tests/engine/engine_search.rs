@@ -253,7 +253,6 @@ const HUMAN_MODEL: &[u8] = include_bytes!("../../src/human_model/tiny.onnx");
 async fn a_player_of_a_rating_is_played_by_the_model_once_it_is_installed() {
     use kchess_core_engine::human_model::{HumanModel, ModelFile};
     use kchess_testkit::loopback::{Reply, serve};
-    use sha2::{Digest as _, Sha256};
 
     let log = log_path("human-model");
     let (search, host) = search_with("search", false, &log);
@@ -265,10 +264,7 @@ async fn a_player_of_a_rating_is_played_by_the_model_once_it_is_installed() {
         ModelFile {
             url: format!("{}/maia", served.base),
             bytes: HUMAN_MODEL.len() as u64,
-            sha256: Sha256::digest(HUMAN_MODEL)
-                .iter()
-                .map(|byte| format!("{byte:02x}"))
-                .collect(),
+            sha256: kchess_delta::digest(HUMAN_MODEL),
         },
     );
     search.use_human_model(model.clone());

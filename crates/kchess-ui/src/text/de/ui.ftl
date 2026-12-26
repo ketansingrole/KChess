@@ -17,4 +17,3 @@ ui-end = Ende
 ui-page-up = Bild auf
 ui-page-down = Bild ab
 ui-tab = Tab
-ui-try-again = Erneut versuchen

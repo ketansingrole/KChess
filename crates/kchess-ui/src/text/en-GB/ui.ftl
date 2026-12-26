@@ -19,4 +19,3 @@ ui-tab = Tab
 
 ## Panel
 
-ui-try-again = Try again

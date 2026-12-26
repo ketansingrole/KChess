@@ -7,8 +7,6 @@ pub mod review;
 pub mod studies;
 pub mod time_control;
 
-pub use ratings::DISPLAY_NAMES as RATING_DISPLAY_NAMES;
-
 #[cfg(test)]
 mod tests {
     use super::review;
