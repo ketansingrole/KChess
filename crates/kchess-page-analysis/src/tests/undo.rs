@@ -51,7 +51,7 @@ fn act(board: &mut Board, history: &mut WholeCopies, rng: &mut Rng) {
         4 => board.act(|page, cx| page.promote(cx)),
         5 => board.act(|page, cx| page.promote_one_level(cx)),
         6 => {
-            let nag = 1 + rng.below(6) as i64;
+            let nag = 1 + rng.below(6) as u32;
             board.act(|page, cx| page.toggle_glyph(&at, nag, cx));
         }
         7 => {
