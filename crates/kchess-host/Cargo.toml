@@ -22,6 +22,14 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 tempfile = "3"
 kchess-hack = { version = "0.1", path = "../kchess-hack" }
 
+# The free disk space (`disk::free_bytes`): `statvfs(2)` through rustix, without unsafe, and
+# `GetDiskFreeSpaceExW`; both already in Cargo.lock.
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["fs"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
+
 [features]
 # Set by `cargo xtask package` (through `kchess-core/packaged`) for every shipped build: the
 # development overrides are ignored (`dev_overrides`).

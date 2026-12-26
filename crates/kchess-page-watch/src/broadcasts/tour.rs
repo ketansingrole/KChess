@@ -159,15 +159,12 @@ impl WatchPage {
             .unwrap_or(0);
         let pills = tabs
             .iter()
-            .map(|tab| widgets::Pill {
-                icon: None,
-                label: SharedString::new_static(match tab {
-                    TourTab::Boards => text::watch::BOARDS.as_str(),
-                    TourTab::Players => text::PAGE_PLAYERS.as_str(),
-                    TourTab::Standings => text::watch::STANDINGS.as_str(),
-                }),
-                badge: None,
-                disabled: false,
+            .map(|tab| {
+                widgets::Pill::labelled(match tab {
+                    TourTab::Boards => text::watch::BOARDS,
+                    TourTab::Players => text::PAGE_PLAYERS,
+                    TourTab::Standings => text::watch::STANDINGS,
+                })
             })
             .collect();
         let page = cx.entity().downgrade();

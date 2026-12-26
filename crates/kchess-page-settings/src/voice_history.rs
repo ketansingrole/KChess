@@ -24,49 +24,6 @@ const ENTRIES_READ: usize = 2000;
 const SHOWN_AT_FIRST: usize = 40;
 const SHOWN_PER_MORE: usize = 80;
 
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct Word {
-    pub word: String,
-    pub conf: f64,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Entry {
-    pub id: f64,
-    pub at: f64,
-    pub heard: String,
-    pub confidence: f64,
-    pub words: Vec<Word>,
-    pub outcome: VoiceOutcome,
-    pub parsed: Option<String>,
-    pub expected: Option<String>,
-    pub retry_of: Option<f64>,
-}
-
-impl From<VoiceAttempt> for Entry {
-    fn from(attempt: VoiceAttempt) -> Entry {
-        let input = attempt.input.into_inner();
-        Entry {
-            id: attempt.id as f64,
-            at: attempt.at as f64,
-            heard: input.heard,
-            confidence: input.confidence,
-            words: input
-                .words
-                .into_iter()
-                .map(|word| Word {
-                    word: word.word,
-                    conf: word.conf,
-                })
-                .collect(),
-            outcome: input.outcome,
-            parsed: input.parsed,
-            expected: input.expected,
-            retry_of: input.retry_of.map(|id| id as f64),
-        }
-    }
-}
-
 fn succeeded(outcome: VoiceOutcome) -> bool {
     use VoiceOutcome::*;
     matches!(outcome, Played | Confirmed | Picked | Correct)
@@ -127,14 +84,14 @@ pub(crate) struct Stats {
     pub noise: usize,
 }
 
-pub(crate) fn stats(entries: &[Entry]) -> Stats {
-    let counted: Vec<&Entry> = entries
+pub(crate) fn stats(entries: &[VoiceAttempt]) -> Stats {
+    let counted: Vec<&VoiceAttempt> = entries
         .iter()
-        .filter(|entry| succeeded(entry.outcome) || missed(entry.outcome))
+        .filter(|entry| succeeded(entry.input.outcome) || missed(entry.input.outcome))
         .collect();
     let success = counted
         .iter()
-        .filter(|entry| succeeded(entry.outcome))
+        .filter(|entry| succeeded(entry.input.outcome))
         .count();
     Stats {
         phrases: entries.len(),
@@ -145,22 +102,22 @@ pub(crate) fn stats(entries: &[Entry]) -> Stats {
         },
         repeats: entries
             .iter()
-            .filter(|entry| entry.retry_of.is_some())
+            .filter(|entry| entry.input.retry_of.is_some())
             .count(),
         unclear: entries
             .iter()
-            .filter(|entry| entry.outcome == VoiceOutcome::Unclear)
+            .filter(|entry| entry.input.outcome == VoiceOutcome::Unclear)
             .count(),
         noise: entries
             .iter()
-            .filter(|entry| entry.heard.contains("[unk]"))
+            .filter(|entry| entry.input.heard.contains("[unk]"))
             .count(),
     }
 }
 
-pub(crate) fn weak_words(entries: &[Entry]) -> Vec<(String, usize, f64)> {
+pub(crate) fn weak_words(entries: &[VoiceAttempt]) -> Vec<(String, usize, f64)> {
     let mut by_word: HashMap<&str, (f64, usize)> = HashMap::new();
-    for word in entries.iter().flat_map(|entry| &entry.words) {
+    for word in entries.iter().flat_map(|entry| &entry.input.words) {
         let item = by_word.entry(word.word.as_str()).or_default();
         item.0 += word.conf;
         item.1 += 1;
@@ -175,21 +132,21 @@ pub(crate) fn weak_words(entries: &[Entry]) -> Vec<(String, usize, f64)> {
     words
 }
 
-pub(crate) fn mishearings(entries: &[Entry]) -> Vec<(String, String, usize)> {
+pub(crate) fn mishearings(entries: &[VoiceAttempt]) -> Vec<(String, String, usize)> {
     let mut groups: Vec<(String, String, usize)> = Vec::new();
     for entry in entries {
-        let Some(meant) = &entry.expected else {
+        let Some(meant) = &entry.input.expected else {
             continue;
         };
-        if !missed(entry.outcome) {
+        if !missed(entry.input.outcome) {
             continue;
         }
         match groups
             .iter_mut()
-            .find(|(heard, expected, _)| *heard == entry.heard && expected == meant)
+            .find(|(heard, expected, _)| *heard == entry.input.heard && expected == meant)
         {
             Some(group) => group.2 += 1,
-            None => groups.push((entry.heard.clone(), meant.clone(), 1)),
+            None => groups.push((entry.input.heard.clone(), meant.clone(), 1)),
         }
     }
     groups.sort_by_key(|group| std::cmp::Reverse(group.2));
@@ -206,7 +163,7 @@ fn when(at: f64) -> String {
 }
 
 pub(crate) struct VoiceHistory {
-    entries: Vec<Entry>,
+    entries: Vec<VoiceAttempt>,
     loading: crate::loading::Loading,
     shown: usize,
 }
@@ -235,7 +192,7 @@ impl VoiceHistory {
             read,
             |this, answer, _| {
                 if let Ok(list) = answer {
-                    this.entries = list.into_iter().map(Entry::from).collect();
+                    this.entries = list;
                 }
             },
         );
@@ -382,13 +339,13 @@ pub(crate) fn figures(stats: &Stats) -> [(String, text::Message); 5] {
     ]
 }
 
-fn stat_tiles(entries: &[Entry], palette: &Palette) -> Div {
+fn stat_tiles(entries: &[VoiceAttempt], palette: &Palette) -> Div {
     h_flex().flex_wrap().gap(space::S).children(
         figures(&stats(entries)).map(|(value, label)| stat_tile(value, label.as_str(), palette)),
     )
 }
 
-fn weak_words_column(entries: &[Entry], palette: &Palette) -> Div {
+fn weak_words_column(entries: &[VoiceAttempt], palette: &Palette) -> Div {
     let weak = weak_words(entries);
     v_flex()
         .flex_1()
@@ -444,7 +401,7 @@ fn weak_words_column(entries: &[Entry], palette: &Palette) -> Div {
         }))
 }
 
-fn heard_meant_column(entries: &[Entry], palette: &Palette) -> Div {
+fn heard_meant_column(entries: &[VoiceAttempt], palette: &Palette) -> Div {
     let pairs = mishearings(entries);
     v_flex()
         .flex_1()
@@ -501,11 +458,12 @@ fn history_row(cells: [AnyElement; 5], palette: &Palette) -> Div {
         .child(column(110.).child(result))
 }
 
-fn entry_row(entry: &Entry, palette: &Palette) -> Div {
-    let words: Vec<AnyElement> = if entry.words.is_empty() {
-        vec![div().child(entry.heard.clone()).into_any_element()]
+fn entry_row(entry: &VoiceAttempt, palette: &Palette) -> Div {
+    let words: Vec<AnyElement> = if entry.input.words.is_empty() {
+        vec![div().child(entry.input.heard.clone()).into_any_element()]
     } else {
         entry
+            .input
             .words
             .iter()
             .map(|word| {
@@ -520,11 +478,11 @@ fn entry_row(entry: &Entry, palette: &Palette) -> Div {
     };
     history_row(
         [
-            widgets::caption(when(entry.at), palette).into_any_element(),
+            widgets::caption(when(entry.at as f64), palette).into_any_element(),
             h_flex()
                 .gap(space::XS)
                 .flex_wrap()
-                .when(entry.retry_of.is_some(), |cell| {
+                .when(entry.input.retry_of.is_some(), |cell| {
                     cell.child(
                         icon("repeat")
                             .size(icon_size::SMALL)
@@ -533,25 +491,26 @@ fn entry_row(entry: &Entry, palette: &Palette) -> Div {
                 })
                 .children(words)
                 .child(widgets::caption(
-                    confidence_percent(entry.confidence),
+                    confidence_percent(entry.input.confidence),
                     palette,
                 ))
                 .into_any_element(),
             div()
                 .child(
                     entry
+                        .input
                         .parsed
                         .as_deref()
                         .map_or("—".to_string(), |parsed| parsed.replace('|', " / ")),
                 )
                 .into_any_element(),
             div()
-                .child(entry.expected.clone().unwrap_or_else(|| "—".into()))
+                .child(entry.input.expected.clone().unwrap_or_else(|| "—".into()))
                 .into_any_element(),
             h_flex()
                 .child(widgets::badge(
-                    outcome_label(entry.outcome),
-                    outcome_look(entry.outcome),
+                    outcome_label(entry.input.outcome),
+                    outcome_look(entry.input.outcome),
                     palette,
                 ))
                 .into_any_element(),

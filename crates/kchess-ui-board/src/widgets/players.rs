@@ -20,13 +20,12 @@ pub fn timer(text: impl Into<SharedString>, size: Pixels) -> Div {
         .child(text.into())
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Side {
-    White,
-    Black,
-}
-
-pub fn avatar(glyph: Icon, side: Side, active: bool, palette: &Palette) -> impl IntoElement {
+pub fn avatar(
+    glyph: Icon,
+    side: shakmaty::Color,
+    active: bool,
+    palette: &Palette,
+) -> impl IntoElement {
     div()
         .relative()
         .flex_none()
@@ -66,8 +65,8 @@ pub fn avatar(glyph: Icon, side: Side, active: bool, palette: &Palette) -> impl 
                         .border_2()
                         .border_color(palette.bg)
                         .bg(match side {
-                            Side::White => chess::side_white(),
-                            Side::Black => chess::side_black(),
+                            shakmaty::Color::White => chess::side_white(),
+                            shakmaty::Color::Black => chess::side_black(),
                         }),
                 ),
         )

@@ -658,15 +658,10 @@ async fn read_lines(inner: Arc<Inner>, stdout: ChildStdout) {
             }
         }
     }
-    let mut exited = inner.exit_tx.subscribe();
-    let exits = async {
-        while !*exited.borrow_and_update() {
-            if exited.changed().await.is_err() {
-                break;
-            }
-        }
-    };
-    if tokio::time::timeout(STOP_DEADLINE, exits).await.is_err() {
+    if tokio::time::timeout(STOP_DEADLINE, inner.closed())
+        .await
+        .is_err()
+    {
         inner.fail(CoreError::new(
             kchess_contracts::said::THE_ENGINE_STOPPED_ANSWERING,
         ));
@@ -772,10 +767,7 @@ fn exit_fields(status: &ExitStatus) -> (String, String) {
             .map_or_else(|| "none".to_string(), |signal| signal.to_string())
     };
     #[cfg(not(unix))]
-    let signal = {
-        let _ = status;
-        "none".to_string()
-    };
+    let signal = "none".to_string();
     (code, signal)
 }
 

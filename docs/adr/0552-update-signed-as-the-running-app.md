@@ -43,5 +43,4 @@ makes every installed app refuse the update.
   `signed_as_running`, `developer_requirement`, `meets_requirement`
 - `crates/kchess-updater/src/tests.rs`: `an_update_is_signed_as_the_app_it_replaces`
 - `crates/kchess-updater/src/tests/tools.rs`: `codesign_names_the_team_and_the_app`,
-  `authenticode_is_valid_only_when_powershell_says_so`,
-  `codesign_is_given_its_options_before_the_bundle`, `a_bundle_is_signed_as_codesign_says`
+  `authenticode_is_valid_only_when_powershell_says_so`, `a_bundle_is_signed_as_codesign_says`

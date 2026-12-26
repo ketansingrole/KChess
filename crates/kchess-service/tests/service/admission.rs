@@ -7,7 +7,7 @@ use serde_json::json;
 
 const IDLE: Duration = Duration::from_millis(300);
 
-async fn raw_hello(profile: &Path, token: String, protocol: String) -> Frame {
+pub(super) async fn raw_hello(profile: &Path, token: String, protocol: String) -> Frame {
     let info = discovery::read_info(profile).expect("core.json");
     let stream = transport::connect(Path::new(&info.socket))
         .await

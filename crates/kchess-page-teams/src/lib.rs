@@ -75,10 +75,11 @@ fn members(count: u64) -> String {
 fn team_row(
     id: impl Into<ElementId>,
     team: &LichessTeam,
-    open: impl Fn(&mut Window, &mut App) + 'static,
+    page: &WeakEntity<TeamsPage>,
     palette: &Palette,
 ) -> AnyElement {
     let count = members(team.nb_members);
+    let (page, team_id) = (page.clone(), team.id.clone());
     h_flex()
         .id(id)
         .role(Role::Button)
@@ -90,7 +91,10 @@ fn team_row(
         .rounded(radii::BOX)
         .cursor_pointer()
         .hover(|row| row.bg(palette.elevated))
-        .on_click(move |_, window, cx| open(window, cx))
+        .on_click(move |_, _, cx| {
+            page.update(cx, |page, cx| page.show_team(&team_id, cx))
+                .ok();
+        })
         .child(icon("people-team").size(icon_size::LARGE).flex_none())
         .child(
             div()
@@ -317,12 +321,6 @@ impl TeamsPage {
             .gap(space::S)
             .child(widgets::heading(text::teams::YOUR_TEAMS, palette));
         let page = cx.entity().downgrade();
-        let open = move |id: &str| {
-            let (page, id) = (page.clone(), id.to_string());
-            move |_: &mut Window, cx: &mut App| {
-                page.update(cx, |page, cx| page.show_team(&id, cx)).ok();
-            }
-        };
         Some(widgets::loaded_list(
             card,
             (self.mine.as_ref(), self.mine_loading.error()),
@@ -342,7 +340,7 @@ impl TeamsPage {
             |card, teams| {
                 card.child(
                     v_flex().children(teams.iter().enumerate().map(|(index, team)| {
-                        team_row(("teams-mine", index), team, open(&team.id), palette)
+                        team_row(("teams-mine", index), team, &page, palette)
                     })),
                 )
             },
@@ -407,12 +405,6 @@ impl TeamsPage {
             palette,
         ));
         let page = cx.entity().downgrade();
-        let open = move |id: &str| {
-            let (page, id) = (page.clone(), id.to_string());
-            move |_: &mut Window, cx: &mut App| {
-                page.update(cx, |page, cx| page.show_team(&id, cx)).ok();
-            }
-        };
         widgets::loaded_list(
             card,
             (self.found.as_ref(), self.found_loading.error()),
@@ -430,9 +422,11 @@ impl TeamsPage {
                 found.teams.is_empty()
             }),
             |card, found| {
-                card.child(v_flex().children(found.teams.iter().enumerate().map(
-                    |(index, team)| team_row(("teams-found", index), team, open(&team.id), palette),
-                )))
+                card.child(v_flex().children(
+                    found.teams.iter().enumerate().map(|(index, team)| {
+                        team_row(("teams-found", index), team, &page, palette)
+                    }),
+                ))
                 .when(found.pages > 1, |card| {
                     card.child(widgets::pager(
                         "teams-found",

@@ -239,6 +239,5 @@ board-moves-count =
         [many] { $count } ходов
        *[other] { $count } хода
     }
-board-game-cannot-be-replayed = Эту партию нельзя воспроизвести
 board-the-pdf-could-not-be-made = Не удалось создать PDF
 board-pdf-with-diagrams = PDF с диаграммами

@@ -1,34 +1,15 @@
 use crate::fixtures;
 
 use std::sync::Arc;
-use std::time::Duration;
 
-use fixtures::{MemoryStore, MemoryTokens, Recording, Reply, capabilities_for, http_client, serve};
+use fixtures::{MemoryStore, MemoryTokens, Recording, Reply, lichess_service, serve};
 use kchess_contracts::types::{Reply as Answer, UsageKind};
-use kchess_core_base::host::Host;
-use kchess_core_lichess::lichess::accounts::{Lichess, LichessStore};
-use kchess_core_lichess::lichess::client::{LichessClient, TokenSource};
-use kchess_core_lichess::lichess::policy::Policy;
+use kchess_core_lichess::lichess::accounts::Lichess;
 use kchess_core_lichess::lichess::teams::{answer_team_request, message_team, teams_of};
 use serde_json::{Value, json};
-use tokio_util::sync::CancellationToken;
 
-fn lichess(base: &str, host: &Arc<Recording>, tokens: Arc<MemoryTokens>) -> Lichess {
-    let policy = Policy::with_timeout(
-        Arc::clone(host) as Arc<dyn Host>,
-        Arc::clone(host) as Arc<dyn kchess_core_store::usage::Meter>,
-        http_client(),
-        CancellationToken::new(),
-        Duration::from_secs(5),
-    );
-    let client = LichessClient::with_base(base, policy);
-    Lichess::new(
-        client,
-        capabilities_for(host),
-        MemoryStore::with_accounts(&[]) as Arc<dyn LichessStore>,
-        tokens as Arc<dyn TokenSource>,
-        Arc::clone(host) as Arc<dyn Host>,
-    )
+fn lichess(base: &str, host: &Arc<Recording>, tokens: Arc<MemoryTokens>) -> Arc<Lichess> {
+    lichess_service(base, host, MemoryStore::with_accounts(&[]), tokens)
 }
 
 fn club() -> Value {

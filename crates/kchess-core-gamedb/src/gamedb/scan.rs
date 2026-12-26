@@ -110,12 +110,12 @@ impl Wanted {
             speed: query.speed,
             material,
             pieces,
-            theme: query.theme.map(Theme::from),
+            theme: query.theme,
             manoeuvre,
             annotator: query.annotator.as_deref().and_then(Remark::parse),
             comment: query.comment.as_deref().and_then(Remark::parse),
             players: Players::of(db, query)?,
-            structure: query.structure.map(Structure::from),
+            structure: query.structure,
         })
     }
 

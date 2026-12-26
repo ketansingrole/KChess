@@ -56,8 +56,12 @@ pub fn is_uci_text(token: &str) -> bool {
     }
 }
 
-pub fn is_drop_text(token: &str) -> bool {
+fn is_drop_text(token: &str) -> bool {
     matches!(*token.as_bytes(), [role, b'@', file, rank] if b"PNBRQ".contains(&role) && is_square_text(file, rank))
+}
+
+pub fn is_uci_move(token: &str) -> bool {
+    is_uci_text(token) || is_drop_text(token)
 }
 
 pub(crate) fn pgn_variant(name: Option<&str>) -> Option<Variant> {

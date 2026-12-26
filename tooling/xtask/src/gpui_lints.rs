@@ -16,7 +16,7 @@ use proc_macro2::Span;
 use syn::spanned::Spanned as _;
 use syn::visit::{self, Visit};
 
-use crate::members::APP_SOURCES;
+use crate::members::app_sources;
 use crate::util::Result;
 use drawn_through::drawn_through;
 use dropped_failure::is_core_call;
@@ -291,12 +291,7 @@ impl<'ast> Visit<'ast> for Lints {
         if call.method == "detach" {
             self.detached(call);
         }
-        if call.method == "text_size"
-            && let Some(syn::Expr::Call(size)) = call.args.first()
-            && let syn::Expr::Path(function) = &*size.func
-            && function.path.is_ident("px")
-            && matches!(size.args.first(), Some(syn::Expr::Lit(_)))
-        {
+        if call.method == "text_size" && call.args.first().is_some_and(is_literal_px) {
             self.report(
                 call.method.span(),
                 "raw_text_size",
@@ -306,10 +301,7 @@ impl<'ast> Visit<'ast> for Lints {
         }
         if call.method == "size"
             && is_icon(&call.receiver)
-            && let Some(syn::Expr::Call(size)) = call.args.first()
-            && let syn::Expr::Path(function) = &*size.func
-            && function.path.is_ident("px")
-            && matches!(size.args.first(), Some(syn::Expr::Lit(_)))
+            && call.args.first().is_some_and(is_literal_px)
         {
             self.report(
                 call.method.span(),
@@ -577,8 +569,8 @@ fn is_test_file(path: &str) -> bool {
 
 pub fn check(repo: &Path) -> Result {
     let mut files = Vec::new();
-    for dir in APP_SOURCES {
-        crate::util::sources_under(repo, dir, &mut files)?;
+    for dir in app_sources() {
+        crate::util::sources_under(repo, &dir, &mut files)?;
     }
     let mut found = Vec::new();
     let mut labelled = Vec::new();
@@ -644,7 +636,7 @@ pub fn check(repo: &Path) -> Result {
 }
 
 pub fn reads(file: &str) -> bool {
-    file.ends_with(".rs") && APP_SOURCES.iter().any(|dir| file.starts_with(dir))
+    file.ends_with(".rs") && app_sources().any(|dir| file.starts_with(&dir))
 }
 
 #[cfg(test)]
@@ -791,9 +783,18 @@ fn titles() -> Div {
         .child(div().text_size(font::BODY).font_weight(FontWeight::MEDIUM))
         .child(div().text_title())
         .child(div().text_size(font::DISPLAY))
+        .child(div().text_size(font::LARGE).font_weight(FontWeight::MEDIUM))
+        .child(div().text_label())
 }
 "#;
-        assert_eq!(lints_of(text), [("raw_text_role", 4), ("raw_text_role", 5)]);
+        assert_eq!(
+            lints_of(text),
+            [
+                ("raw_text_role", 4),
+                ("raw_text_role", 5),
+                ("raw_text_role", 9)
+            ]
+        );
     }
 
     #[test]
@@ -859,19 +860,6 @@ fn row() -> Div {
 }
 "#;
         assert_eq!(lints_of(text), [("small_icon_button", 4)]);
-    }
-
-    #[test]
-    fn a_label_given_its_own_weight_is_refused() {
-        let text = r#"
-fn row() -> Div {
-    div()
-        .child(div().text_size(font::LARGE).font_weight(FontWeight::MEDIUM))
-        .child(div().text_label())
-        .child(div().text_size(font::LARGE))
-}
-"#;
-        assert_eq!(lints_of(text), [("raw_text_role", 4)]);
     }
 
     #[test]

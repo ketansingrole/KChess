@@ -76,7 +76,7 @@ impl OnlineSession {
                 host,
                 challenges,
                 listing_challenges: Mutex::default(),
-                state: Mutex::new(State::new()),
+                state: Mutex::default(),
                 backoff,
                 state_hook: Mutex::new(None),
                 state_hook_turn: Mutex::new(()),

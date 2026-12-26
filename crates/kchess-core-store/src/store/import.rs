@@ -583,7 +583,7 @@ impl LogFailure for Result<()> {
 fn insert_game(rows: &mut GameRows<'_>, db: &Connection, game: &ImportGame) -> Result<()> {
     if game.in_progress() {
         if let Some(account) = &game.view.account.0 {
-            keep_pending(db, account, game.view.id.as_ref().unwrap_or(&Value::Null))?;
+            keep_pending(db, account, to_sql(game.view.id.as_ref())?)?;
         }
         return Ok(());
     }

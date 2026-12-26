@@ -3,13 +3,6 @@ use super::PuzzleStatus;
 use super::panel::coach_allowed;
 use crate::widgets;
 use crate::widgets::format_bytes;
-use kchess_ui_board::analysis::Analysis;
-use kchess_ui_board::analysis::AnalysisBoard;
-use kchess_ui_board::analysis::Open;
-use kchess_ui_board::analysis::Saving;
-use kchess_ui_board::analysis::Shown;
-use std::cell::RefCell;
-use std::rc::Rc;
 mod choices;
 mod rush;
 mod sets;
@@ -17,9 +10,7 @@ mod train;
 
 use gpui_kit::Pixels;
 use kchess_contracts::calls;
-use kchess_contracts::types::{
-    Account, AppData, Puzzle, PuzzleDbStatus, PuzzleDraw, PuzzleProgress, Reply,
-};
+use kchess_contracts::types::{Puzzle, PuzzleDbStatus, PuzzleDraw, PuzzleProgress, Reply};
 use kchess_ui_app::scripted::Script;
 use kchess_ui_board::testing::{PageWindow, Started};
 use kchess_ui_nav::page::PageTab as _;
@@ -28,6 +19,7 @@ use serde_json::{Value, json};
 use super::train::as_contract;
 use super::{PuzzlesPage, Tab};
 use kchess_contracts::types::LocalLadderQuery;
+use kchess_ui_app::fixtures::app_data;
 
 pub(super) struct Page {
     driver: PageWindow<PuzzlesPage>,
@@ -82,23 +74,6 @@ pub(super) fn drawn(puzzle: Puzzle) -> Reply<PuzzleDraw> {
     })
 }
 
-pub(super) fn data(accounts: &[&str]) -> AppData {
-    AppData {
-        settings: kchess_contracts::defaults::default_settings().core(),
-        accounts: accounts
-            .iter()
-            .map(|username| Account {
-                username: (*username).into(),
-                connected: true,
-                last_synced_at: None,
-                synced_play_time: None,
-                game_alerts: true,
-            })
-            .collect(),
-        game_count: 0,
-    }
-}
-
 pub(super) fn database(installed: bool) -> PuzzleDbStatus {
     PuzzleDbStatus {
         installed,
@@ -116,7 +91,7 @@ pub(super) fn open(
 ) -> Page {
     let (mut app, core) = Started::scripted(cx);
     core.answer::<calls::SetViewPreference>(())
-        .answer::<calls::LoadData>(data(&[]))
+        .answer::<calls::LoadData>(app_data(Vec::new()))
         .answer::<calls::PuzzleDbStatus>(database(false))
         .answer::<calls::PuzzleProgress>(PuzzleProgress::default())
         .answer::<calls::RecordPuzzleAttempt>(PuzzleProgress::default());
@@ -148,39 +123,6 @@ fn the_sessions_whole_floats_reach_the_core_as_integers() {
             .expect("a ladder");
     assert_eq!((ladder.from, ladder.to, ladder.count), (600, 1800, 30));
     assert!(as_contract::<LocalLadderQuery>(&serde_json::json!({ "from": "x" })).is_err());
-}
-
-#[derive(Clone, Default)]
-pub(super) struct Board(Rc<RefCell<Vec<String>>>);
-
-impl Board {
-    pub(super) fn set(page: &mut Page) -> Rc<RefCell<Vec<String>>> {
-        let board = Board::default();
-        let opened = board.0.clone();
-        page.in_window(move |_, cx| cx.set_global(Analysis(Rc::new(board))));
-        opened
-    }
-}
-
-impl AnalysisBoard for Board {
-    fn open(&self, open: Open, _: &mut gpui_kit::Window, _: &mut gpui_kit::App) {
-        let opened = match open {
-            Open::Puzzle {
-                puzzle,
-                wrong_moves,
-            } => format!("puzzle {} {}", puzzle.id, wrong_moves.len()),
-            _ => "something else".to_string(),
-        };
-        self.0.borrow_mut().push(opened);
-    }
-
-    fn shown(&self, _: &mut gpui_kit::Window, _: &mut gpui_kit::App) -> Option<Shown> {
-        None
-    }
-
-    fn save_study(&self, _: &mut gpui_kit::Window, _: &mut gpui_kit::App) -> Option<Saving> {
-        None
-    }
 }
 
 #[test]

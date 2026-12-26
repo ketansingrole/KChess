@@ -5,28 +5,13 @@ use kchess_contracts::types::{
     LocalLadderQueryFields, LocalPuzzleQueryFields, Puzzle, PuzzleDbStatus,
 };
 use rusqlite::{Connection, OptionalExtension, Statement, ToSql, params};
-use serde::{Deserialize, Serialize};
 
+use super::add_missing_column;
 use crate::store::sql::{Sql as _, transaction};
 use kchess_contracts::error::{CoreError, ErrorKind, Result};
+use kchess_domain::puzzle::DbPuzzle;
 use kchess_domain::variant::Variant;
-use kchess_domain::{position, rules};
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DbPuzzle {
-    pub id: String,
-    pub fen: String,
-    pub moves: String,
-    pub rating: f64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub plays: Option<f64>,
-    pub themes: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub openings: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub game_id: String,
-}
+use kchess_domain::{js, position, rules};
 
 const COLUMNS: &str =
     "SELECT id, fen, moves, rating, plays, themes, openings, game_id FROM puzzles";
@@ -42,23 +27,8 @@ CREATE TABLE IF NOT EXISTS puzzle_meta (id INTEGER PRIMARY KEY CHECK(id = 1), im
 CREATE TABLE IF NOT EXISTS worker_meta (id INTEGER PRIMARY KEY CHECK(id = 1));",
     )
     .sql()?;
-    let has_openings = db
-        .prepare("SELECT 1 FROM pragma_table_info('puzzles') WHERE name = 'openings'")
-        .and_then(|mut statement| statement.exists([]))
-        .sql()?;
-    if !has_openings {
-        db.execute_batch("ALTER TABLE puzzles ADD COLUMN openings TEXT NOT NULL DEFAULT ''")
-            .sql()?;
-    }
-    let has_game = db
-        .prepare("SELECT 1 FROM pragma_table_info('puzzles') WHERE name = 'game_id'")
-        .and_then(|mut statement| statement.exists([]))
-        .sql()?;
-    if !has_game {
-        db.execute_batch("ALTER TABLE puzzles ADD COLUMN game_id TEXT NOT NULL DEFAULT ''")
-            .sql()?;
-    }
-    Ok(())
+    add_missing_column(db, "puzzles", "openings", "TEXT NOT NULL DEFAULT ''")?;
+    add_missing_column(db, "puzzles", "game_id", "TEXT NOT NULL DEFAULT ''")
 }
 
 pub(crate) fn read_status(db: &Connection, busy: bool) -> Result<PuzzleDbStatus> {
@@ -124,7 +94,7 @@ fn write_sample(
                 row.fen,
                 row.moves,
                 row.rating,
-                row.plays.unwrap_or(0.0),
+                row.plays,
                 row.themes,
                 row.openings,
                 row.game_id
@@ -202,7 +172,7 @@ fn puzzle_from_db(row: &DbPuzzle) -> Option<Puzzle> {
             .filter(|theme| !theme.is_empty())
             .map(str::to_string)
             .collect(),
-        plays: row.plays,
+        plays: Some(row.plays),
         game_id: Some(row.game_id.clone()).filter(|id| !id.is_empty()),
         variant: Variant::Standard,
     })
@@ -221,7 +191,7 @@ fn fetch(db: &Connection, sql: &str, params: &[&dyn ToSql]) -> Result<Vec<DbPuzz
                 fen: row.get(1)?,
                 moves: row.get(2)?,
                 rating: row.get(3)?,
-                plays: Some(row.get(4)?),
+                plays: row.get(4)?,
                 themes: row.get(5)?,
                 openings: row.get(6)?,
                 game_id: row.get(7)?,
@@ -308,10 +278,6 @@ pub(crate) fn query_puzzles(
     Ok(to_puzzles(&picked))
 }
 
-fn js_round(value: f64) -> f64 {
-    (value + 0.5).floor()
-}
-
 pub(crate) fn query_ladder(
     db: &Connection,
     query: &LocalLadderQueryFields,
@@ -327,7 +293,7 @@ pub(crate) fn query_ladder(
     );
     let mut step = 0.0_f64;
     while step < count {
-        let target = js_round(from + ((to - from) * step) / (count - 1.0).max(1.0));
+        let target = js::round(from + ((to - from) * step) / (count - 1.0).max(1.0));
         for reach in [30.0, 80.0, 200.0, 500.0] {
             let pick = pick_window(db, target - reach, target + reach, &used, random)?
                 .into_iter()
@@ -365,7 +331,7 @@ mod tests {
             fen: FEN.to_string(),
             moves: "e2e4 e7e5 g1f3".to_string(),
             rating,
-            plays: Some(10.0),
+            plays: 10.0,
             themes: themes.to_string(),
             openings: String::new(),
             game_id: String::new(),
@@ -374,10 +340,7 @@ mod tests {
 
     fn setup(count: usize) -> Connection {
         let db = Connection::open_in_memory().expect("in-memory database");
-        db.execute_batch(
-            "CREATE TABLE puzzles (id TEXT PRIMARY KEY, fen TEXT NOT NULL, moves TEXT NOT NULL, rating INTEGER NOT NULL, plays INTEGER NOT NULL DEFAULT 0, themes TEXT NOT NULL, openings TEXT NOT NULL DEFAULT '', game_id TEXT NOT NULL DEFAULT ''); CREATE INDEX idx_puzzles_rating ON puzzles(rating); CREATE TABLE puzzle_meta (id INTEGER PRIMARY KEY CHECK(id = 1), importedAt INTEGER NOT NULL, count INTEGER NOT NULL, bytes INTEGER NOT NULL DEFAULT 0);",
-        )
-        .expect("test schema");
+        create_schema(&db).expect("schema");
         let themes = ["mate", "fork", "pin", "mate mateIn2", "fork pin"];
         let rows: Vec<DbPuzzle> = (0..count)
             .map(|i| {
