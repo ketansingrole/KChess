@@ -32,12 +32,19 @@ answer to show when it is refused. Lichess takes players' logins in the query of
   (`Policy::cooldown_left`). The cooldown is slept through before taking a slot (`Policy::admit`),
   so waiting requests never keep others from running, and a 429 that arrived while one waited for
   its slot starts another wait. Nothing replays a request after a 429.
-- A request has `REQUEST_TIMEOUT` (30 s) to send its headers. `Lane::Export`, `Lane::Feed`,
-  `Lane::Live` and `Lane::Provide` bodies are read without it (`Lane::streamed`); `Lane::Provide`
-  headers have no deadline either. `Lane::Live` asks for `Accept-Encoding: identity`.
+- A request has `REQUEST_TIMEOUT` (30 s) to send its headers. `Lane::Export`, `Lane::List`,
+  `Lane::Feed`, `Lane::Live` and `Lane::Provide` bodies are read without it (`Lane::streamed`);
+  `Lane::Provide` headers have no deadline either. `Lane::Live` asks for `Accept-Encoding: identity`.
 - Game exports (`Lane::Export`) also hold a bulk lane of their own, one at a time, from admission
   until their body is read, cancelled or fails (`BulkHold`); a failed answer frees it at once,
   and an export whose body goes silent ends after the stream's idle limit, passing the lane on.
+- A small list a page shows (`Lane::List`: at most 100 records, such as a profile's recent games, a
+  TV channel's games or a tournament's first results) takes the bulk lane when it is free and
+  otherwise goes beside the export, holding the one ordinary place until its body is read
+  ([0157](0157-lichess-asked-one-thing-at-a-time.md)). For `BROKEN_DOWNLOAD_STILL_COUNTED` (60 s)
+  after a connection broke or went silent (`Policy::connection_broke`), it waits its turn in the
+  bulk lane instead. A list that may be longer (a team's members, more than 100 results, a player's
+  200 rated games) is an export.
 - Only GET and HEAD are sent again (`Policy::answered`): after a connection that broke without
   an answer, after `RESENDS` (200 ms, then 1 s). Mutations and `Lane::Provide` are
   sent once. A failed request is logged without its query (`with_sources` over
@@ -82,12 +89,15 @@ games) is never sent again on its own: a write Lichess may already have taken is
 to repeat.
 
 ## Where
-- `crates/kchess-core-lichess/src/lichess/policy.rs`: `Policy`, `Lane`, `Lane::priority`, `Policy::admit`, `Policy::answered`, `Policy::cooldown_left`, `Policy::for_lookups`, `cooldown_for`, `monotonic_clock`, `pump`, `Slot`, `BulkWait`, `BulkHold`
+- `crates/kchess-core-lichess/src/lichess/policy.rs`: `Policy`, `Lane`, `Lane::priority`, `Policy::admit`, `Policy::answered`, `Policy::cooldown_left`, `Policy::for_lookups`, `cooldown_for`, `monotonic_clock`, `pump`, `Slot`, `BulkWait`, `BulkHold`,
+  `Policy::free_bulk`, `Policy::connection_broke`, `Hold::release`
 - `crates/kchess-core-lichess/src/lichess/online/session/start.rs`: `post_form`, `challenge_post`
 - `crates/kchess-core-lichess/src/lichess/services.rs`: `Services::new`
 - `crates/kchess-core-lichess/src/lichess/client.rs`: `http_client_builder`, `Request::body_text`, `Request::heartbeats`, `Request::follow`, `Request::chunks`, `BODY_CEILING`, `MAX_BODY`
 - `crates/kchess-core-lichess/src/lichess/bulk_pairing.rs`: `Lichess::start_game_clocks`
 - `crates/kchess-core-lichess/src/lichess/watch/organise.rs`: `create`, `update`, `create_round`, `update_round`, `reset_round`, `push`
 - `crates/kchess-core-lichess/tests/lichess/lichess_lookups.rs`: `a_lookup_429_pauses_its_origin_for_its_retry_after_on_the_tokio_clock`, `RateLimitedOnceInProcess`
+- `crates/kchess-core-lichess/tests/lichess/lichess_small_lists.rs`: small lists, exports and
+  broken connections against a stand-in that refuses a third download
 - `crates/kchess-core-lichess/tests/lichess/lichess_policy.rs`:
   `ordinary_calls_accept_gzip_and_live_streams_ask_for_an_uncompressed_body`

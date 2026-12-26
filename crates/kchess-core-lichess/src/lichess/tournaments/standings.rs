@@ -29,17 +29,24 @@ pub(super) fn standing_of(row: &RawStanding) -> TournamentStanding {
     }
 }
 
+const A_SHORT_LIST: u64 = 100;
+
 pub async fn tournament_results(
     lichess: &Lichess,
     id: &str,
     nb: u64,
 ) -> CoreResult<Vec<TournamentStanding>> {
     let path = format!("/api/tournament/{}/results", path_segment(id));
+    let lane = if nb <= A_SHORT_LIST {
+        Lane::List
+    } else {
+        Lane::Export
+    };
     lichess
         .client()
         .get(&path, &lichess.anonymous(UsageKind::Tournament))
         .query(&[("nb", nb.to_string())])
-        .lane(Lane::Export)
+        .lane(lane)
         .records("result", usize::MAX, |raw: Loose<RawStanding>| {
             raw.0.as_ref().map(standing_of)
         })
