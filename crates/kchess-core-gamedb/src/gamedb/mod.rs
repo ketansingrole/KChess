@@ -19,6 +19,7 @@ pub mod own;
 pub mod player;
 mod prepare;
 mod reading;
+mod recount;
 mod references;
 pub(crate) mod repertoire;
 mod replayed;
@@ -496,15 +497,19 @@ impl GameDbService {
 }
 
 #[cfg(test)]
-pub(crate) fn write_database(data_dir: &Path, name: &str, pgn: &str) -> Result<String> {
-    struct Quiet;
-    impl import::Watch for Quiet {
-        fn reading(&mut self, _: import::Count) {}
-        fn indexing(&mut self, _: import::Count) {}
-        fn cancelled(&self) -> bool {
-            false
-        }
+struct Quiet;
+
+#[cfg(test)]
+impl import::Watch for Quiet {
+    fn reading(&mut self, _: import::Count) {}
+    fn indexing(&mut self, _: import::Count) {}
+    fn cancelled(&self) -> bool {
+        false
     }
+}
+
+#[cfg(test)]
+pub(crate) fn write_database(data_dir: &Path, name: &str, pgn: &str) -> Result<String> {
     let source = tempfile::tempdir()
         .map_err(|e| CoreError::caused_by(kchess_contracts::said::NO_TEMPORARY_FOLDER, e))?;
     let path = source.path().join("games.pgn");
