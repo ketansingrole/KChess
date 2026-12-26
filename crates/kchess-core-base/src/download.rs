@@ -276,6 +276,8 @@ const RESUME_WAITS: [Duration; 3] = [
     Duration::from_secs(8),
 ];
 
+const PROGRESS_RENEWING_WAITS: u64 = 1024 * 1024;
+
 pub(crate) struct Resumable {
     client: crate::net::Http,
     url: reqwest::Url,
@@ -283,6 +285,8 @@ pub(crate) struct Resumable {
     resume: Option<(u64, String)>,
     received: u64,
     resumed: usize,
+    waits_used: usize,
+    waits_renewed_at: u64,
     deadline: Option<Instant>,
 }
 
@@ -302,6 +306,8 @@ impl Resumable {
             resume,
             received: 0,
             resumed: 0,
+            waits_used: 0,
+            waits_renewed_at: 0,
             deadline,
         }
     }
@@ -332,6 +338,13 @@ impl Resumable {
         error.is_timeout() && self.deadline.is_some_and(|at| Instant::now() >= at)
     }
 
+    fn renew_waits_after_progress(&mut self) {
+        if self.received - self.waits_renewed_at >= PROGRESS_RENEWING_WAITS {
+            self.waits_renewed_at = self.received;
+            self.waits_used = 0;
+        }
+    }
+
     async fn resume_after(&mut self, error: &reqwest::Error) -> bool {
         if self.ran_out_of_time(error) {
             return false;
@@ -339,8 +352,9 @@ impl Resumable {
         let Some((length, validator)) = self.resume.clone() else {
             return false;
         };
-        while let Some(wait) = RESUME_WAITS.get(self.resumed) {
-            self.resumed += 1;
+        self.renew_waits_after_progress();
+        while let Some(wait) = RESUME_WAITS.get(self.waits_used) {
+            self.waits_used += 1;
             tokio::time::sleep(*wait).await;
             let mut request = self
                 .client
@@ -353,6 +367,7 @@ impl Resumable {
                 };
                 request = request.timeout(left);
             }
+            self.resumed += 1;
             let Ok(response) = request.send().await else {
                 continue;
             };
@@ -411,6 +426,7 @@ mod tests {
     #[derive(Clone, Copy, PartialEq)]
     enum Serve {
         HalfThenDrop,
+        BytesThenDrop(usize),
         Changed,
         Whole,
         Unavailable,
@@ -454,21 +470,31 @@ mod tests {
             let rest = &body[from..];
             let head = kchess_testkit::sized_head(status, &headers, rest.len());
             let mut answer = head.into_bytes();
-            if serve == Serve::HalfThenDrop {
-                answer.extend_from_slice(&rest[..rest.len() / 2]);
-                Reply::Script(vec![Step::Send(answer), Step::Close])
-            } else {
-                answer.extend_from_slice(rest);
-                Reply::Script(vec![Step::Send(answer)])
+            let kept = match serve {
+                Serve::HalfThenDrop => rest.len() / 2,
+                Serve::BytesThenDrop(bytes) => bytes.min(rest.len()),
+                _ => rest.len(),
+            };
+            answer.extend_from_slice(&rest[..kept]);
+            let mut steps = vec![Step::Send(answer)];
+            if kept < rest.len() {
+                steps.push(Step::Close);
             }
+            Reply::Script(steps)
         })
         .await;
         let url = format!("{}/file.zst", served.base);
         Fixture { url, served }
     }
 
+    const RENEWING: usize = PROGRESS_RENEWING_WAITS as usize;
+
     fn file() -> Vec<u8> {
-        (0..200_000u32).map(|n| (n % 251) as u8).collect()
+        file_of(200_000)
+    }
+
+    fn file_of(bytes: usize) -> Vec<u8> {
+        (0..bytes).map(|n| (n % 251) as u8).collect()
     }
 
     fn client() -> crate::net::Http {
@@ -515,6 +541,35 @@ mod tests {
             Some(format!("bytes={}-", file().len() / 2).as_str())
         );
         assert_eq!(requests[1].header("if-range"), Some("\"v1\""));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_download_that_keeps_progressing_outlives_more_drops_than_there_are_waits() {
+        let whole = file_of(6 * RENEWING);
+        let fixture = fixture(whole.clone(), vec![Serve::BytesThenDrop(RENEWING)], true).await;
+        let (bytes, resumed) = read_all(&fixture).await;
+        assert!(bytes.unwrap() == whole, "every byte arrived once, in order");
+        assert_eq!(resumed, 5);
+        assert_eq!(fixture.served.requests().len(), 6);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_download_that_only_trickles_gives_up_when_its_waits_run_out() {
+        let fixture = fixture(file(), vec![Serve::BytesThenDrop(1)], true).await;
+        let (bytes, resumed) = read_all(&fixture).await;
+        assert!(bytes.is_err());
+        assert_eq!(resumed, RESUME_WAITS.len());
+        assert_eq!(fixture.served.requests().len(), 1 + RESUME_WAITS.len());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_download_that_stops_progressing_gets_the_waits_once_more_and_gives_up() {
+        let mut plan = vec![Serve::BytesThenDrop(RENEWING); 5];
+        plan.push(Serve::BytesThenDrop(0));
+        let fixture = fixture(file_of(6 * RENEWING), plan, true).await;
+        let (bytes, resumed) = read_all(&fixture).await;
+        assert!(bytes.is_err());
+        assert_eq!(resumed, 4 + RESUME_WAITS.len());
     }
 
     #[tokio::test(start_paused = true)]
