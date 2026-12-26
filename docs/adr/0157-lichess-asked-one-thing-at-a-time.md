@@ -46,6 +46,11 @@ until TCP gave up, and on macOS for minutes. The benchmark over HTTP/2
   Lichess indexes a player's games while the request's stream is open, and stops, or gives up
   the player's place in its queue, when the stream is abandoned, which the next move of a burst
   would do to a lookup made at once.
+- A page that asks for many things (a player is about eleven reads) keeps the ones not sent yet
+  itself (`PageReads`): it hands the core two at a time, the one on its way and the next, so
+  Lichess is not left idle between them. Hidden, the page takes the next one back and hands over
+  nothing, so the page opened next waits for at most the one on its way. What was read stays, and
+  coming back goes on with the next read.
 - No request is sent beside itself. A read whose connection broke before any answer is sent again
   after it failed, at most twice (`RESENDS`), within its deadline.
 - Every client pings an HTTP/2 connection that has been silent for 10 s while a request is open,
@@ -59,6 +64,9 @@ Waiting on every move held back even an answer already saved. Asking at once cos
 lookup in a quick burst of moves (its first position as well as its last), and one more again when
 a held key starts repeating later than `FOLLOW_DELAY`. The move table now goes ahead of the
 opening's popularity, so a chart that is not saved arrives about one lookup later.
+
+A player left half read is not finished in the background: coming back later, the rest arrives
+then.
 
 On a slow link, a large read (an opening tree, a long game list) now holds up the next one until
 its body is in. A dead HTTP/2 connection is found after at most 20 s, and usually after 10 s.
@@ -76,6 +84,8 @@ a time, but would send Lichess every slow read twice; that was not taken.
   `LOOKUPS_AT_ONCE`, `Hold`, `answered`
 - `crates/kchess-ui-explorer/src/lib.rs`: `FOLLOW_DELAY`, `PositionExplorer::show`,
   `PositionExplorer::follow_lookup`
+- `crates/kchess-ui-app/src/loading.rs`: `PageReads`, `PageCore::lookup`, which the Players page's
+  Lichess reads go through
 - `crates/kchess-host/src/http.rs`: `SILENT_CONNECTION_PINGED_AFTER`,
   `UNANSWERED_PING_DROPS_CONNECTION_AFTER`
 - `crates/kchess-core-lichess/tests/lichess/lichess_bad_networks.rs`: the HTTP/2 scenarios

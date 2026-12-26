@@ -1,9 +1,16 @@
 use std::future::Future;
+use std::pin::pin;
+use std::sync::Arc;
 
+use futures::future::{Either, select};
 use gpui_kit::*;
+use kchess_contracts::calls::CoreCall;
 use kchess_contracts::types::Reply;
 use kchess_contracts::{CoreError, Level};
 use kchess_ui::text;
+use tokio::sync::{Semaphore, watch};
+
+use crate::core::AppCore;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Turn(u64);
@@ -41,6 +48,78 @@ impl Epoch {
     #[cfg(any(test, feature = "test-support"))]
     pub fn held(&self) -> usize {
         self.work.iter().filter(|held| !held.is_ready()).count()
+    }
+}
+
+const SENT_AND_NEXT: usize = 2;
+
+pub struct PageReads {
+    shown: watch::Sender<bool>,
+    asked: Arc<Semaphore>,
+    sent: Arc<Semaphore>,
+}
+
+impl Default for PageReads {
+    fn default() -> PageReads {
+        PageReads {
+            shown: watch::Sender::new(true),
+            asked: Arc::new(Semaphore::new(SENT_AND_NEXT)),
+            sent: Arc::new(Semaphore::new(1)),
+        }
+    }
+}
+
+impl PageReads {
+    pub fn shown(&self) {
+        self.shown.send_replace(true);
+    }
+
+    pub fn hidden(&self) {
+        self.shown.send_replace(false);
+    }
+
+    pub fn core(&self, cx: &App) -> PageCore {
+        PageCore {
+            core: cx.global::<AppCore>().clone(),
+            shown: self.shown.subscribe(),
+            asked: Arc::clone(&self.asked),
+            sent: Arc::clone(&self.sent),
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct PageCore {
+    core: AppCore,
+    shown: watch::Receiver<bool>,
+    asked: Arc<Semaphore>,
+    sent: Arc<Semaphore>,
+}
+
+impl PageCore {
+    pub fn lookup<C: CoreCall + Clone>(
+        &self,
+        call: C,
+    ) -> impl Future<Output = Result<C::Answer, CoreError>> + 'static + use<C> {
+        let mut page = self.clone();
+        async move {
+            let _place = page.asked.acquire_owned().await.ok();
+            let mut sent = pin!(page.sent.acquire_owned());
+            loop {
+                page.shown.wait_for(|shown| *shown).await.ok();
+                let answer = pin!(page.core.lookup(call.clone()));
+                let left_unsent = pin!(async {
+                    let left = pin!(page.shown.wait_for(|shown| !*shown));
+                    let sent_or_left = select(sent.as_mut(), left).await;
+                    if !matches!(sent_or_left, Either::Right((Ok(_), _))) {
+                        std::future::pending::<()>().await;
+                    }
+                });
+                if let Either::Left((answer, _)) = select(answer, left_unsent).await {
+                    return answer;
+                }
+            }
+        }
     }
 }
 
@@ -232,4 +311,34 @@ pub fn fetch<V: 'static, T: 'static>(
         Err(cause) => crate::log::write(Level::Warn, area, &format!("{cause:#}")),
     })
     .detach();
+}
+
+#[cfg(test)]
+mod tests {
+    use kchess_contracts::calls::TopPlayers;
+
+    use super::PageReads;
+
+    #[gpui_kit::test]
+    fn reads_that_outlive_their_page_end_without_spinning(cx: &mut gpui_kit::TestAppContext) {
+        let script = cx.update(crate::scripted::start);
+        script.fail::<TopPlayers>("no answer");
+        let held = script.hold::<TopPlayers>();
+        let reads = PageReads::default();
+        let asked: Vec<_> = (0..3)
+            .map(|_| {
+                let read = cx.update(|cx| reads.core(cx).lookup(TopPlayers {}));
+                cx.update(|cx| cx.spawn(async move |_| read.await.is_err()))
+            })
+            .collect();
+        cx.run_until_parked();
+        drop(reads);
+        cx.run_until_parked();
+        held.release();
+        cx.run_until_parked();
+        assert_eq!(script.count::<TopPlayers>(), 3);
+        for read in asked {
+            assert_eq!(futures::FutureExt::now_or_never(read), Some(true));
+        }
+    }
 }
