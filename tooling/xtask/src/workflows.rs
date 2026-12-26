@@ -1418,6 +1418,63 @@ fn every_macos_job_of_ci_waits_for_the_merge_queue() {
     assert_eq!(found, ["gpui", "headless", "package"]);
 }
 
+#[test]
+fn the_merge_queue_leaves_out_only_the_macos_job_that_passed_on_its_tree() {
+    let text =
+        std::fs::read_to_string(crate::util::root().join(".github/workflows/ci.yml")).unwrap();
+    let workflow = &yaml_rust2::YamlLoader::load_from_str(&text).unwrap()[0];
+    let jobs = &workflow["jobs"];
+    for job in ["gpui", "headless"] {
+        let passed = format!("{job}-macos-passed");
+        assert_eq!(
+            jobs["changes"]["outputs"][passed.as_str()].as_str(),
+            Some(format!("${{{{ steps.macos-passed.outputs.{passed} || 'false' }}}}").as_str())
+        );
+        let excluded = jobs[job]["strategy"]["matrix"]["exclude"].as_vec().unwrap();
+        assert_eq!(excluded.len(), 2, "{job}");
+        assert_eq!(
+            excluded[1]["os"].as_str(),
+            Some(
+                format!(
+                    "${{{{ needs.changes.outputs.{passed} == 'true' && 'macos-latest' || 'none' }}}}"
+                )
+                .as_str()
+            )
+        );
+        assert_eq!(
+            jobs[job]["if"].as_str(),
+            Some("needs.changes.outputs.build == 'true'")
+        );
+        let others = systems_of(&jobs[job]);
+        assert!(others.iter().any(|os| os != "macos-latest"), "{others:?}");
+    }
+    let changes = steps_of(workflow, "changes");
+    let place = |id: &str| {
+        changes
+            .iter()
+            .position(|step| step["id"].as_str() == Some(id))
+            .unwrap()
+    };
+    let asked = place("macos-passed");
+    assert_eq!(
+        changes[asked]["if"].as_str(),
+        Some("steps.tree.outputs.tree != '' && github.run_attempt == 1")
+    );
+    assert_eq!(
+        changes[asked]["run"].as_str(),
+        Some("target/debug/xtask macos-passed \"$TREE\" | tee -a \"$GITHUB_OUTPUT\"")
+    );
+    let named = changes
+        .iter()
+        .position(|step| {
+            step["with"]["name"]
+                .as_str()
+                .is_some_and(|name| name.starts_with(crate::queue_tested::ARTIFACT_PREFIX))
+        })
+        .unwrap();
+    assert!(place("tree") < asked && asked < named);
+}
+
 fn systems_of(job: &yaml_rust2::Yaml) -> Vec<String> {
     match job["strategy"]["matrix"]["os"].as_vec() {
         Some(list) => list
