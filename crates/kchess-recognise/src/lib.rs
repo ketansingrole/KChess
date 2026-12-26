@@ -346,8 +346,9 @@ fn locate(original: &Picture) -> Option<Located> {
     let averaged = period.map(|period| texture::smooth(original, period));
     let picture = averaged.as_ref().unwrap_or(original);
     let skip = 1 + period.map_or(0, |period| (period / 2.) as usize);
+    let flats = grid::flats_both_ways(picture);
     let first = |skip| -> Vec<grid::Grid> {
-        grid::candidates(picture, skip, grid::CUT)
+        grid::candidates(picture, &flats, skip, grid::CUT)
             .into_iter()
             .take(6)
             .collect()
