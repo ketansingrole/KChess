@@ -50,11 +50,11 @@ pub(crate) fn selected(
             explore::ids_at(db, query, stop)
         }
         Selection::Search(query) => search::ids(db, query),
-        Selection::Duplicates => duplicates(db, stop),
+        Selection::Duplicates => duplicates(db),
     }
 }
 
-pub(crate) fn duplicates(db: &Connection, stop: &AtomicBool) -> Result<Vec<i64>> {
+pub(crate) fn duplicates(db: &Connection) -> Result<Vec<i64>> {
     let visible = search::visible(db)?;
     let mut games = db
         .prepare(
@@ -69,13 +69,8 @@ pub(crate) fn duplicates(db: &Connection, stop: &AtomicBool) -> Result<Vec<i64>>
         .sql()?;
     let mut rows = games.query([visible]).sql()?;
     let mut ids = Vec::new();
-    let mut read = 0u64;
     while let Some(row) = rows.next().sql()? {
         ids.push(row.get(0).sql()?);
-        read += 1;
-        if read.is_multiple_of(10_000) && stop.load(std::sync::atomic::Ordering::Relaxed) {
-            return Err(CoreError::aborted(kchess_contracts::said::CANCELLED_2));
-        }
     }
     Ok(ids)
 }

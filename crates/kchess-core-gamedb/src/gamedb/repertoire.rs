@@ -132,12 +132,7 @@ pub(crate) fn your_games(
     names: &[String],
     stop: &AtomicBool,
 ) -> Result<GameDbRepertoireGames> {
-    let (games, reached, gaps) = follow(db, steps, color, names, color, stop)?;
-    Ok(GameDbRepertoireGames {
-        games,
-        reached,
-        gaps,
-    })
+    follow(db, steps, color, names, color, stop)
 }
 
 pub(crate) fn player_games(
@@ -147,12 +142,7 @@ pub(crate) fn player_games(
     name: &str,
     stop: &AtomicBool,
 ) -> Result<GameDbRepertoireGames> {
-    let (games, reached, gaps) = follow(db, steps, color, &[name.to_string()], !color, stop)?;
-    Ok(GameDbRepertoireGames {
-        games,
-        reached,
-        gaps,
-    })
+    follow(db, steps, color, &[name.to_string()], !color, stop)
 }
 
 fn legal_packed_moves(pos: &VariantPosition, ucis: &[String]) -> Vec<u16> {
@@ -224,7 +214,7 @@ fn follow(
     names: &[String],
     side: Color,
     stop: &AtomicBool,
-) -> Result<(u64, u64, Vec<GameDbRepertoireGap>)> {
+) -> Result<GameDbRepertoireGames> {
     let names: HashSet<String> = names
         .iter()
         .map(|name| name.trim().to_lowercase())
@@ -313,7 +303,11 @@ fn follow(
         .take(MOST_GAPS)
         .map(|gap| gap.found)
         .collect();
-    Ok((games, reached, gaps))
+    Ok(GameDbRepertoireGames {
+        games,
+        reached,
+        gaps,
+    })
 }
 
 #[derive(Default)]

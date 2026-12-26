@@ -22,8 +22,6 @@ puzzles-counted-in-your-lichess-puzzle-rating = Counted in your Lichess puzzle r
 puzzles-tried-again-not-counted = Tried again: not counted
 puzzles-recorded-by-lichess-only-the-result = Recorded by Lichess: only the result is known
 puzzles-lichess-puzzle-unrated = Lichess puzzle, unrated
-puzzles-moves = { $found }/{ $total } moves{ $new }
-puzzles-wrong = {" "}· { $wrong } wrong
 puzzles-yesterday = Yesterday { $time }
 puzzles-today = Today
 puzzles-solved-moves = { $hinted } solved · { $moves_found }/{ $moves_tried } moves
@@ -98,6 +96,7 @@ puzzles-good-move = Good move…
 puzzles-find-the-best-move-for = Find the best move for { $color }
 puzzles-rating = Rating
 puzzles-themes = Themes
+puzzles-played = Played
 puzzles-train = Train { $name }
 puzzles-analyse = Analyse
 puzzles-makes-this-puzzle-unrated = Makes this puzzle unrated
@@ -105,7 +104,6 @@ puzzles-makes-this-puzzle-unrated = Makes this puzzle unrated
 ## Race
 
 puzzles-loading = Loading…
-puzzles-puzzles = { $puzzles } puzzles{ $running }
 puzzles-nobody-raced = Nobody raced
 
 ## Rush
@@ -127,6 +125,7 @@ puzzles-saved-on-this-computer = Saved on this computer
 puzzles-not-saved = Not saved: { $error }
 puzzles-saving = Saving…
 puzzles-score = Score
+puzzles-kind = Kind
 puzzles-moves-2 = Moves
 puzzles-accuracy = Accuracy
 puzzles-best-combo = Best combo
@@ -148,13 +147,19 @@ puzzles-most-played = Most played
 puzzles-puzzle-rating-history-from-to = Puzzle rating history from { $round } to { $round2 }
 puzzles-this-week = This week
 puzzles-this-month = This month
-puzzles-runs = { $runs } runs
+puzzles-runs =
+    { $count ->
+        [one] { $count } run
+       *[other] { $count } runs
+    }
 puzzles-your-results-on-lichess = Your results on Lichess
 puzzles-storm-high-scores = Storm high scores
 puzzles-storm-best = Storm best
 puzzles-streak-best = Streak best
 puzzles-no-storm-runs-on-lichess-in = No Storm runs on Lichess in the last 30 days
 puzzles-best-score = BEST SCORE
+puzzles-day = Day
+puzzles-runs-each-day = Runs
 puzzles-best-combo-2 = BEST COMBO
 puzzles-no-lichess-account-connected = No Lichess account connected
 puzzles-your-lichess-puzzle-rating-storm-and = Your Lichess puzzle rating, Storm and Streak records show here once an account is connected.

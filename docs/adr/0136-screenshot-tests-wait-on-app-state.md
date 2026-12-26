@@ -25,8 +25,8 @@ repeatedly while the app works (the timeline's sync), wait until Over the board 
 saved game before replacing it, settle once after replacing a game before playing moves on it,
 and take the revealed row's picture after one settle, inside its light. Every wait on the app's
 state is bounded and fails the run (`expect`, `assert!`) rather than taking a picture of a state
-that never came. `capture` draws each page again after `redraw_only_the_shell` and fails when the
-reused frame differs.
+that never came, and a click on a control that is not drawn fails it too. `capture` draws each
+page again after `redraw_only_the_shell` and fails when the reused frame differs.
 
 ## Consequences
 A longer `settle` would take the Settings reveal's picture after its light has gone; keep it

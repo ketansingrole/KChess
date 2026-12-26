@@ -467,17 +467,6 @@ impl Tally {
     }
 }
 
-#[cfg(any(test, feature = "test-support"))]
-#[doc(hidden)]
-pub fn replayed_games(
-    db: &Connection,
-    query: &InsightsQueryFields,
-    now: f64,
-    tables: Option<&Tablebase<Chess>>,
-) -> Result<(Option<EndgameReport>, Option<StructureReport>)> {
-    replay(replay_rows(db, query, now)?.as_deref(), tables)
-}
-
 pub struct ReplayRow {
     you: Color,
     result: String,

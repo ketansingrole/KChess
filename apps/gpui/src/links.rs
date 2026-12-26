@@ -147,16 +147,7 @@ fn broadcast_commands(link: BroadcastLink) -> Vec<PageCommand> {
             "",
         ),
         None,
-        move |window, cx| {
-            let link = match &link {
-                BroadcastLink::Tour(tour) => BroadcastLink::Tour(tour.clone()),
-                BroadcastLink::Round { round, game } => BroadcastLink::Round {
-                    round: round.clone(),
-                    game: game.clone(),
-                },
-            };
-            crate::pages::watch::open_broadcast(link, window, cx)
-        },
+        move |window, cx| crate::pages::watch::open_broadcast(link.clone(), window, cx),
     )]
 }
 

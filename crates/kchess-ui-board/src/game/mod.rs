@@ -52,13 +52,7 @@ pub fn game_date(millis: f64) -> String {
     crate::dates::local_format(millis, kchess_ui::locale::Form::Date)
 }
 
-pub(crate) fn short_game_date(millis: f64) -> String {
-    crate::dates::local_day(millis)
-}
-
-pub fn chess960(n: i64) -> String {
-    kchess_domain::rules::chess960_fen(n)
-}
+pub use kchess_domain::rules::chess960_fen as chess960;
 
 pub fn position_problem(fen: &str) -> Option<kchess_contracts::said::Said> {
     kchess_domain::position::fen_problem(fen).map(|problem| problem.message())

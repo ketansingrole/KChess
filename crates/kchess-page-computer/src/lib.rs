@@ -18,10 +18,7 @@ use kchess_ui_data::game_db;
 use kchess_ui_nav::play_layout;
 
 use kchess_contracts::calls;
-use kchess_contracts::check::{Bounded, Fen, Moves};
-use kchess_contracts::types::{
-    EngineLevel, LookupOptions, PositionLookup, PositionLookupKind, Speed,
-};
+use kchess_contracts::types::EngineLevel;
 use kchess_domain::training::clock::format_clock;
 use kchess_domain::variant::{Setup, Variant};
 use kchess_ui_app::log::ResultExt as _;
@@ -64,7 +61,7 @@ use kchess_games::computer::{
 use kchess_games::controller::{Controller as _, SessionId, Verdict};
 use kchess_ui::icon;
 use kchess_ui_app::core::AppCore;
-use options::{Chosen, Current, GameOptions};
+use options::GameOptions;
 use search::new_session;
 use widgets::{Side, Tone};
 
@@ -126,7 +123,7 @@ pub struct ComputerPage {
     low_time: crate::game::low_time::LowTime,
     faces: Faces<[Option<SharedString>; 2]>,
     error: Option<kchess_contracts::said::Said>,
-    pending: Option<Chosen>,
+    pending: Option<NewGame>,
     history: Option<HistoryPlace>,
     voice: kchess_ui_board::voice::moves::VoiceMoves,
     asked: Option<Question>,

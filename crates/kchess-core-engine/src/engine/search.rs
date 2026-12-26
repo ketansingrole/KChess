@@ -5,7 +5,6 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use futures_util::future::{BoxFuture, ready};
-use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
 use super::job::{self, Line, Place};
@@ -17,7 +16,6 @@ use super::{EngineContext, random_unit};
 use crate::human_model::HumanModel;
 use crate::tasks::{aborted as signal_aborted, lock};
 use crate::time::now_ms;
-use kchess_contracts::check::{Moves, check};
 use kchess_contracts::error::{CoreError, Result};
 use kchess_contracts::types::{BestMoveOptions, BestMoveOptionsFields};
 use kchess_domain::games::human::{self, Candidate};
@@ -66,7 +64,6 @@ struct Request {
     chess960: bool,
     fairy_variant: Option<&'static str>,
     strength: Strength,
-    configured: String,
 }
 
 #[derive(Default)]
@@ -139,10 +136,6 @@ impl Search {
         let _ = self.shared.human_model.set(model);
     }
 
-    pub fn engine_threads(&self) -> usize {
-        self.shared.ctx.scheduler.search_threads()
-    }
-
     pub fn trust_engine_path(&self, path: &Path) {
         self.shared.trust.trust(path);
     }
@@ -188,62 +181,6 @@ impl Search {
         )
     }
 
-    #[doc(hidden)]
-    pub fn best_move(
-        &self,
-        moves: Value,
-        level: EngineLevel,
-        configured: &str,
-        options: Value,
-    ) -> BoxFuture<'static, Result<String>> {
-        let strength = Strength::Level(level);
-        moved(self.checked_search(moves, strength, configured, options))
-    }
-
-    #[doc(hidden)]
-    pub fn best_line(
-        &self,
-        moves: Value,
-        configured: &str,
-        options: Value,
-    ) -> BoxFuture<'static, Result<Found>> {
-        self.checked_search(moves, Strength::Line, configured, options)
-    }
-
-    #[doc(hidden)]
-    pub fn human_move(
-        &self,
-        moves: Value,
-        rating: u32,
-        configured: &str,
-        options: Value,
-    ) -> BoxFuture<'static, Result<String>> {
-        moved(self.checked_search(moves, Strength::Human(rating), configured, options))
-    }
-
-    fn checked_search(
-        &self,
-        moves: Value,
-        strength: Strength,
-        configured: &str,
-        options: Value,
-    ) -> BoxFuture<'static, Result<Found>> {
-        let checked = check::<Moves>(moves).and_then(|moves| {
-            let options = match options {
-                Value::Null => BestMoveOptions::default(),
-                options => check::<BestMoveOptions>(options)?,
-            };
-            Ok((moves.into_vec(), options))
-        });
-        let (moves, options) = match checked {
-            Ok(checked) => checked,
-            Err(refusal) => {
-                return Box::pin(ready(Err(CoreError::new(refusal))));
-            }
-        };
-        self.search_with_settings(moves, strength, options, ready(Ok(configured.to_string())))
-    }
-
     pub fn best_move_with_settings<'a>(
         &self,
         moves: Vec<String>,
@@ -281,7 +218,7 @@ impl Search {
         options: BestMoveOptions,
         configured: impl Future<Output = Result<String>> + Send + 'a,
     ) -> BoxFuture<'a, Result<Found>> {
-        let mut request = match prepare(moves, options.into_inner(), strength, "") {
+        let request = match prepare(moves, options.into_inner(), strength) {
             Ok(request) => request,
             Err(cause) => return Box::pin(ready(Err(cause))),
         };
@@ -298,8 +235,8 @@ impl Search {
             let mut key = String::new();
             let outcome = async {
                 place.turn().await;
-                request.configured = job::configured(&token, configured).await?;
-                attempt(&shared, &request, epoch, &token, &mut key).await
+                let configured = job::configured(&token, configured).await?;
+                attempt(&shared, &request, &configured, epoch, &token, &mut key).await
             }
             .await;
             outcome.map_err(|cause| {
@@ -351,7 +288,6 @@ fn prepare(
     moves: Vec<String>,
     options: BestMoveOptionsFields,
     strength: Strength,
-    configured: &str,
 ) -> Result<Request> {
     let chess960 = options.chess960 == Some(true);
     let start = options.fen.as_deref().unwrap_or(INITIAL_FEN);
@@ -377,13 +313,13 @@ fn prepare(
         chess960,
         fairy_variant,
         strength,
-        configured: configured.to_string(),
     })
 }
 
 async fn attempt(
     shared: &Arc<Shared>,
     request: &Request,
+    configured: &str,
     epoch: u64,
     token: &CancellationToken,
     key: &mut String,
@@ -398,7 +334,7 @@ async fn attempt(
     wanted()?;
     let located = shared
         .warm
-        .locate(&request.configured, request.fairy_variant.is_some())
+        .locate(configured, request.fairy_variant.is_some())
         .await?;
     key.clone_from(&located.key);
     wanted()?;
@@ -668,10 +604,10 @@ mod tests {
             ..BestMoveOptionsFields::default()
         };
         let max = || Strength::Level(super::EngineLevel::Max);
-        let request = prepare(moves.clone(), options, max(), "").expect("a crazyhouse game");
+        let request = prepare(moves.clone(), options, max()).expect("a crazyhouse game");
         assert_eq!(request.moves, moves);
         assert_eq!(request.fairy_variant, Some("crazyhouse"));
-        assert!(prepare(moves, BestMoveOptionsFields::default(), max(), "").is_err());
+        assert!(prepare(moves, BestMoveOptionsFields::default(), max()).is_err());
     }
 
     #[test]

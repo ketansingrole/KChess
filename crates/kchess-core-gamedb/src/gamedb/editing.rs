@@ -438,7 +438,7 @@ impl GameDbService {
         let lane = self.inner.reader(id)?;
         let merged = lane
             .run(move |db| {
-                let mut merger = Merger::new();
+                let mut merger = Merger::default();
                 for (read, &game) in ids.iter().enumerate() {
                     if merger.full() {
                         merger.no_room_for(ids.len() - read);

@@ -1,9 +1,6 @@
 use kchess_contracts::calls;
 use kchess_contracts::check::{SampleRate, VoiceAudio, VoiceGrammar};
 use kchess_ui::text;
-use kchess_ui_app::log::ResultExt as _;
-use std::collections::VecDeque;
-use std::sync::Arc;
 
 use futures::future::Shared;
 use futures::{FutureExt as _, StreamExt as _};
@@ -107,7 +104,6 @@ pub struct Voice {
     held: bool,
     muted: bool,
     epoch: u64,
-    ready: bool,
     capture: Option<capture::Capture>,
     rate: f64,
     requests: Option<futures::channel::mpsc::UnboundedSender<Request>>,
@@ -125,35 +121,20 @@ pub fn handle(cx: &App) -> Entity<Voice> {
     cx.global::<VoiceHandle>().0.clone()
 }
 
-type Listener = Arc<dyn Fn(&model::Progress) + Send + Sync>;
-
-pub fn model_status(cx: &App) -> impl Future<Output = Option<model::Status>> + 'static + use<> {
-    let status = cx.global::<AppCore>().request(calls::VoiceModelStatus {});
-    async move { status.await.warn_on_err() }
-}
-
 fn install_model(
-    progress: Listener,
+    progress: futures::channel::mpsc::UnboundedSender<model::Progress>,
     cx: &mut App,
 ) -> impl Future<Output = Result<(), kchess_contracts::CoreError>> + 'static + use<> {
-    let listening = Arc::new(std::sync::Mutex::new(Some(progress)));
-    let hearing = Arc::clone(&listening);
     let events = cx.global::<AppCore>().events.clone();
     let reports = cx.subscribe(&events, move |_, event: &crate::core::ClientEvent, _| {
-        let listener = hearing.lock().ok().and_then(|listener| listener.clone());
-        if let Some(listener) = listener
-            && let Some(update) = event.core().and_then(progress_of)
-        {
-            listener(&update);
+        if let Some(crate::core::CoreEvent::VoiceModelProgress(update)) = event.core() {
+            let _ = progress.unbounded_send(update.clone());
         }
     });
     let install = cx.global::<AppCore>().request(calls::VoiceModelInstall {});
     async move {
         let installed = install.await;
         drop(reports);
-        if let Ok(mut listener) = listening.lock() {
-            listener.take();
-        }
         installed.map(|_| ())
     }
 }
@@ -163,13 +144,6 @@ pub fn delete_model(
 ) -> impl Future<Output = Result<(), kchess_contracts::CoreError>> + 'static + use<> {
     let delete = cx.global::<AppCore>().request(calls::VoiceModelDelete {});
     async move { delete.await.map(|_| ()) }
-}
-
-fn progress_of(event: &crate::core::CoreEvent) -> Option<model::Progress> {
-    match event {
-        crate::core::CoreEvent::VoiceModelProgress(progress) => Some(progress.clone()),
-        _ => None,
-    }
 }
 
 pub fn download_model(
@@ -355,10 +329,7 @@ impl Voice {
         cx.notify();
         let (progress, mut progress_updates) =
             futures::channel::mpsc::unbounded::<model::Progress>();
-        let listener: Listener = Arc::new(move |update: &model::Progress| {
-            let _ = progress.unbounded_send(update.clone());
-        });
-        let ensure = install_model(listener, cx).map(Some);
+        let ensure = install_model(progress, cx);
         let epoch = self.epoch;
         cx.spawn(async move |this, cx| {
             let watch = {
@@ -394,17 +365,9 @@ impl Voice {
                     return;
                 }
                 match ensured {
-                    Some(Ok(_)) => {
-                        this.ready = true;
-                        this.open_microphone(cx);
-                    }
-                    Some(Err(cause)) => this.fail(
+                    Ok(()) => this.open_microphone(cx),
+                    Err(cause) => this.fail(
                         kchess_ui_app::loading::failure("voice", &cause),
-                        ErrorKind::Model,
-                        cx,
-                    ),
-                    None => this.fail(
-                        text::audio::THE_VOICE_MODEL_COULD_NOT_DOWNLOAD.into(),
                         ErrorKind::Model,
                         cx,
                     ),
@@ -478,7 +441,7 @@ impl Voice {
     }
 
     fn reset(&mut self, cx: &mut Context<Self>) {
-        if !self.ready || self.capture.is_none() {
+        if self.capture.is_none() {
             return;
         }
         self.epoch += 1;
@@ -511,15 +474,7 @@ impl Voice {
         self.requests = Some(sender);
         let core = cx.global::<AppCore>().clone();
         self._worker = Some(cx.spawn(async move |this, cx| {
-            let mut pending: VecDeque<Request> = VecDeque::new();
-            loop {
-                let request = match pending.pop_front() {
-                    Some(request) => request,
-                    None => match queue.next().await {
-                        Some(request) => request,
-                        None => return,
-                    },
-                };
+            while let Some(request) = queue.next().await {
                 let (call, epoch) = match request {
                     Request::Start {
                         grammar,
@@ -644,7 +599,6 @@ pub fn init(cx: &mut App) {
         held: false,
         muted: false,
         epoch: 0,
-        ready: false,
         capture: None,
         rate: 16_000.,
         requests: None,
@@ -784,7 +738,6 @@ pub(crate) fn amend(entry: Entry, update: VoiceUpdateFields, cx: &App) {
 mod tests {
     use super::ErrorKind;
     use super::handle;
-    use super::progress_of;
     use super::{heard_of, model};
     use kchess_contracts::CoreError;
 
@@ -835,7 +788,6 @@ mod tests {
         let waiting = cx.update(|cx| {
             voice.update(cx, |voice, cx| {
                 voice.owner = Some(1);
-                voice.ready = true;
                 voice.state = super::State::Loading;
                 let began = std::time::Instant::now();
                 voice.adopt_microphone(opening, cx);
@@ -894,7 +846,7 @@ mod tests {
         let _core = started(cx);
         cx.update(|cx| {
             handle(cx).update(cx, |voice, cx| {
-                (voice.owner, voice.active, voice.ready) = (Some(1), true, true);
+                (voice.owner, voice.active) = (Some(1), true);
                 voice.capture = Some(super::capture::Capture::running().0);
                 voice.reset(cx);
                 let before = voice.epoch;
@@ -920,28 +872,6 @@ mod tests {
                 assert_eq!(voice.epoch, finishing, "the last words are still awaited");
             });
         });
-    }
-
-    #[test]
-    fn only_the_model_s_progress_reaches_its_listener() {
-        use crate::core::CoreEvent;
-        let report = model::Progress {
-            phase: model::Phase::Downloading,
-            received: 3,
-            total: Some(9),
-        };
-        assert_eq!(
-            progress_of(&CoreEvent::VoiceModelProgress(report.clone())),
-            Some(report)
-        );
-        let puzzles = kchess_contracts::types::PuzzleDbProgress {
-            phase: kchess_contracts::types::PuzzleDbPhase::Downloading,
-            received: 3,
-            kept: 0,
-            total: Some(9),
-            message: None,
-        };
-        assert_eq!(progress_of(&CoreEvent::PuzzleDbProgress(puzzles)), None);
     }
 
     #[gpui_kit::test]

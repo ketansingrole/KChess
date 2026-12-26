@@ -46,10 +46,9 @@ const REMOVED_MESSAGE: kchess_contracts::said::Said =
 const STILL_PREPARING: kchess_contracts::said::Said =
     kchess_contracts::said::THE_VOICE_MODEL_IS_STILL_DOWNLOADING;
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct VoiceModel {
     pub name: String,
-    pub url: String,
     pub sha256: String,
 }
 
@@ -57,7 +56,6 @@ impl VoiceModel {
     pub(crate) fn official() -> VoiceModel {
         VoiceModel {
             name: "vosk-model-small-en-us-0.15".into(),
-            url: crate::sources::VOSK_MODEL.url.into(),
             sha256: "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498".into(),
         }
     }
@@ -67,13 +65,14 @@ pub fn active_model(test: Option<&crate::host::TestVoiceModel>) -> (Archive, Voi
     if let Some(test) = test {
         let model = VoiceModel {
             name: test.name.clone(),
-            url: test.archive.to_string_lossy().into_owned(),
             sha256: test.sha256.clone(),
         };
         return (Archive::File(test.archive.clone()), model);
     }
-    let model = VoiceModel::official();
-    (Archive::Url(model.url.clone()), model)
+    (
+        Archive::Url(crate::sources::VOSK_MODEL.url.into()),
+        VoiceModel::official(),
+    )
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

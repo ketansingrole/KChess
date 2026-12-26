@@ -136,7 +136,7 @@ fn report_for(days: u64, now: u64, gh: Gh) -> Result<String> {
         "--jq",
         RUNS,
     ])?);
-    let (runs, jobs, unread) = read_jobs(&repo, runs, gh)?;
+    let (runs, jobs, unread_runs) = read_jobs(&repo, runs, gh)?;
     let failed_jobs: Vec<&Job> = jobs
         .iter()
         .filter(|job| job.conclusion == "failure" && job.name != "ci-passed")
@@ -151,12 +151,19 @@ fn report_for(days: u64, now: u64, gh: Gh) -> Result<String> {
             ]
         })
         .collect();
+    let mut unread_logs = Vec::new();
     let failed: Vec<(Job, Vec<String>)> = failed_jobs
         .into_iter()
         .zip(answers(gh, &requests))
-        .map(|(job, log)| (job.clone(), failed_tests(&log.unwrap_or_default())))
+        .map(|(job, log)| {
+            let tests = log.map(|log| failed_tests(&log)).unwrap_or_else(|_| {
+                unread_logs.push(job_link(&repo, job));
+                Vec::new()
+            });
+            (job.clone(), tests)
+        })
         .collect();
-    let attempts = read_attempts(&repo, &runs, gh);
+    let (attempts, unread_attempts) = read_attempts(&repo, &runs, gh);
     let flaky_ids: Vec<u64> = flaky_failures(&runs, &jobs)
         .iter()
         .map(|job| job.id)
@@ -166,9 +173,35 @@ fn report_for(days: u64, now: u64, gh: Gh) -> Result<String> {
         .filter(|(job, _)| flaky_ids.contains(&job.id))
         .cloned()
         .collect();
-    let mut out = report(days, &since, &repo, &runs, &jobs, &failed, &flaky);
-    out += &attempts_table(&repo, &runs, &jobs, &attempts, &failed);
-    out += &unread_note(&repo, &unread);
+    let mut out = format!("## CI times: the last {days} days (since {since})\n\n");
+    out += &run_times(&runs, &jobs);
+    out += &job_times(&jobs);
+    out += &recurring_table(&repo, &runs, &failed);
+    out += &flaky_tables(&repo, &flaky);
+    out += &attempts_table(
+        &repo,
+        &runs,
+        &jobs,
+        &attempts,
+        !unread_attempts.is_empty(),
+        &failed,
+    );
+    for (left_out, links) in [
+        (
+            "Left out, as GitHub answered their jobs with a server error",
+            unread_runs
+                .iter()
+                .map(|id| format!("[run {id}](https://github.com/{repo}/actions/runs/{id})"))
+                .collect(),
+        ),
+        (
+            "Logs GitHub did not give, so their failed tests are not named",
+            unread_logs,
+        ),
+        ("Attempts GitHub did not give", unread_attempts),
+    ] {
+        out += &unread_note(left_out, &links);
+    }
     Ok(out)
 }
 
@@ -209,7 +242,7 @@ fn read_jobs(repo: &str, runs: Vec<Run>, gh: Gh) -> Result<(Vec<Run>, Vec<Job>, 
     }
 }
 
-fn read_attempts(repo: &str, runs: &[Run], gh: Gh) -> Vec<Attempt> {
+fn read_attempts(repo: &str, runs: &[Run], gh: Gh) -> (Vec<Attempt>, Vec<String>) {
     let asked: Vec<(u64, u32)> = runs
         .iter()
         .filter(|run| run.conclusion == "success" && run.attempts > 1)
@@ -226,33 +259,37 @@ fn read_attempts(repo: &str, runs: &[Run], gh: Gh) -> Vec<Attempt> {
             ]
         })
         .collect();
-    asked
-        .into_iter()
-        .zip(answers(gh, &requests))
-        .filter_map(|((run, number), answer)| {
-            let answer = answer.ok()?;
-            let (conclusion, actor) = answer.trim_end_matches('\n').split_once('\t')?;
-            Some(Attempt {
+    let (mut read, mut unread) = (Vec::new(), Vec::new());
+    for ((run, number), answer) in asked.into_iter().zip(answers(gh, &requests)) {
+        let answer = answer.unwrap_or_default();
+        match answer.trim_end_matches('\n').split_once('\t') {
+            Some((conclusion, actor)) => read.push(Attempt {
                 run,
                 number,
                 conclusion: conclusion.into(),
                 actor: actor.into(),
-            })
-        })
-        .collect()
+            }),
+            None => unread.push(format!(
+                "[run {run}, attempt {number}]\
+                 (https://github.com/{repo}/actions/runs/{run}/attempts/{number})"
+            )),
+        }
+    }
+    (read, unread)
 }
 
-fn unread_note(repo: &str, unread: &[u64]) -> String {
-    if unread.is_empty() {
+fn unread_note(left_out: &str, links: &[String]) -> String {
+    if links.is_empty() {
         return String::new();
     }
-    let links: Vec<String> = unread
-        .iter()
-        .map(|id| format!("[run {id}](https://github.com/{repo}/actions/runs/{id})"))
-        .collect();
+    format!("\n{left_out}: {}.\n", links.join(", "))
+}
+
+fn job_link(repo: &str, job: &Job) -> String {
     format!(
-        "\nLeft out, as GitHub answered their jobs with a server error: {}.\n",
-        links.join(", ")
+        "[job {id}](https://github.com/{repo}/actions/runs/{}/job/{id})",
+        job.run,
+        id = job.id
     )
 }
 
@@ -510,23 +547,6 @@ fn row(label: &str, mut minutes: Vec<f64>, extra: &str) -> String {
     )
 }
 
-fn report(
-    days: u64,
-    since: &str,
-    repo: &str,
-    runs: &[Run],
-    jobs: &[Job],
-    failed: &[(Job, Vec<String>)],
-    flaky: &[(Job, Vec<String>)],
-) -> String {
-    let mut out = format!("## CI times: the last {days} days (since {since})\n\n");
-    out += &run_times(runs, jobs);
-    out += &job_times(jobs);
-    out += &recurring_table(repo, runs, failed);
-    out += &flaky_tables(repo, flaky);
-    out
-}
-
 fn run_times(runs: &[Run], jobs: &[Job]) -> String {
     let mut out =
         "| Runs | Count | Median | 90% within | Slowest |\n|---|---|---|---|---|\n".to_string();
@@ -641,17 +661,9 @@ fn flaky_tables(repo: &str, flaky: &[(Job, Vec<String>)]) -> String {
         }
     }
     if !unnamed.is_empty() {
-        out += "\nJobs that failed, then passed, with no failed test in their log:\n\n";
+        out += "\nJobs that failed, then passed, with no failed test read from their log:\n\n";
         for (name, jobs) in unnamed {
-            let links: Vec<String> = jobs
-                .iter()
-                .map(|job| {
-                    format!(
-                        "[job {}](https://github.com/{repo}/actions/runs/{}/job/{})",
-                        job.id, job.run, job.id
-                    )
-                })
-                .collect();
+            let links: Vec<String> = jobs.iter().map(|job| job_link(repo, job)).collect();
             out += &format!("- {name} ×{}: {}\n", jobs.len(), links.join(", "));
         }
     }
@@ -684,6 +696,7 @@ fn attempts_table(
     runs: &[Run],
     jobs: &[Job],
     attempts: &[Attempt],
+    some_unread: bool,
     failed: &[(Job, Vec<String>)],
 ) -> String {
     let mut out = "\n### Green runs that took more than one attempt\n\n".to_string();
@@ -693,7 +706,11 @@ fn attempts_table(
         .filter(|attempt| attempt.number < last(attempt.run))
         .collect();
     if earlier.is_empty() {
-        out += "None: every green run passed at its first attempt.\n";
+        out += if some_unread {
+            "No earlier attempt could be read.\n"
+        } else {
+            "None: every green run passed at its first attempt.\n"
+        };
         return out;
     }
     let mut rows: BTreeMap<Cause, Stopped> = BTreeMap::new();
@@ -718,7 +735,8 @@ fn attempts_table(
             .find(|next| next.run == attempt.run && next.number == attempt.number + 1);
         match next {
             Some(next) if next.actor == AUTOMATION => row.by_a_workflow += 1,
-            _ => row.by_a_person += 1,
+            Some(_) => row.by_a_person += 1,
+            None => {}
         }
         if why == Cause::JobFailed {
             for job in stopped(attempt, jobs) {
@@ -728,17 +746,15 @@ fn attempts_table(
                     .map(|(_, tests)| tests.as_slice())
                     .unwrap_or_default();
                 let named = if tests.is_empty() {
-                    "no failed test in its log".to_string()
+                    "no failed test read from its log".to_string()
                 } else {
                     format!("`{}`", tests.join("`, `"))
                 };
                 failures += &format!(
-                    "- {} ([job {id}](https://github.com/{repo}/actions/runs/{run}/job/{id}), \
-                     attempt {}): {named}\n",
+                    "- {} ({}, attempt {}): {named}\n",
                     job.name,
+                    job_link(repo, job),
                     attempt.number,
-                    id = job.id,
-                    run = job.run,
                 );
             }
         }
@@ -863,7 +879,7 @@ mod tests {
             jobs[2].clone(),
             vec!["crate::tests a_flaky_test".to_string()],
         )];
-        let table = attempts_table("o/r", &runs, &jobs, &attempts, &failed);
+        let table = attempts_table("o/r", &runs, &jobs, &attempts, false, &failed);
         assert!(
             table.contains("| GitHub found no runner for a job | 2 | 0 | 1 | 2 | 0 |"),
             "{table}"
@@ -883,7 +899,10 @@ mod tests {
             ),
             "{table}"
         );
-        assert!(attempts_table("o/r", &runs[3..], &[], &[], &[]).contains("None: every green run"));
+        assert!(
+            attempts_table("o/r", &runs[3..], &[], &[], false, &[])
+                .contains("None: every green run")
+        );
     }
 
     #[test]
@@ -908,5 +927,38 @@ mod tests {
         );
         let refused = |_: &[&str]| -> Result<String> { Err("gh: Not Found (HTTP 404)".into()) };
         assert!(without_a_flag_gh_lacks(&refused, &["api", ESCAPES_KEPT, "x"]).is_err());
+    }
+
+    #[test]
+    fn what_github_did_not_give_is_named_and_not_told_as_nothing_found() {
+        let gh = |args: &[&str]| {
+            let asked = args
+                .iter()
+                .find(|arg| arg.starts_with("repos/"))
+                .expect("a path");
+            if asked.contains("workflows/ci.yml/runs") {
+                Ok("10\tpull_request\tbranch\tsha\tsuccess\t0\t2\n".to_string())
+            } else if asked.contains("runs/10/jobs") {
+                Ok(["1\t1\tcheck\tfailure", "2\t2\tcheck\tsuccess"]
+                    .map(|job| format!("{job}\t0\t60\tGitHub Actions 7\n"))
+                    .concat())
+            } else {
+                Err("gh: Server Error (HTTP 502)".to_string())
+            }
+        };
+        let report = report_for(7, 1_000_000_000, &gh).unwrap();
+        assert!(!report.contains("None: every green run"), "{report}");
+        assert!(!report.contains("no failed test in"), "{report}");
+        let link = "https://github.com/";
+        let attempts = report
+            .lines()
+            .find(|line| line.starts_with("Attempts GitHub did not give: "))
+            .expect("the attempts not read");
+        assert!(attempts.contains(link) && attempts.contains("runs/10/attempts/1"));
+        let logs = report
+            .lines()
+            .find(|line| line.starts_with("Logs GitHub did not give, so their failed tests"))
+            .expect("the logs not read");
+        assert!(logs.contains("runs/10/job/1)"), "{logs}");
     }
 }

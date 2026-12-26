@@ -294,18 +294,17 @@ impl PlayersPage {
         let me = accounts.active(cx);
         let status = self.status.clone().unwrap_or_default();
         let title = profile.title.as_deref();
-        let mut line = text::players::games_joined(
-            widgets::format_count(
-                profile
-                    .count
-                    .as_ref()
-                    .and_then(|count| count.all)
-                    .unwrap_or_default() as f64,
-            ),
+        let games = profile
+            .count
+            .as_ref()
+            .and_then(|count| count.all)
+            .unwrap_or_default();
+        let mut line = text::games_count(text::Count::of(games as f64));
+        line.push_str(&text::players::joined(
             profile
                 .created_at
                 .map_or("?".into(), |at| local_date(at as f64)),
-        );
+        ));
         if let Some(seen) = profile.seen_at {
             line.push_str(&text::players::seen(local_date(seen as f64)));
         }

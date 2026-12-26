@@ -1,10 +1,6 @@
 # Русский (ru). Машинный черновик, ожидает проверки носителями языка.
 # Russian, machine-drafted: a draft awaiting native review.
 
-## Microphone
-
-audio-deny = Запретить
-
 ## Playing
 
 audio-windows-media-controls-refused-kchesss-playing = Элементы управления мультимедиа Windows отклонили состояние воспроизведения KChess
@@ -46,7 +42,6 @@ audio-downloading-voice-model = Загрузка модели голоса · { 
 audio-downloading-voice-model-about-40-mb = Загрузка модели голоса · около 40 МБ…
 audio-preparing-voice-model = Подготовка модели голоса…
 audio-loading-voice-model = Открытие модели голоса…
-audio-the-voice-model-could-not-download = Не удалось скачать модель голоса. Подключитесь к интернету и повторите.
 
 ## Moves
 

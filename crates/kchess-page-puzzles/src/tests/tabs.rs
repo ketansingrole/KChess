@@ -40,7 +40,7 @@ impl Page {
 
 #[gpui_kit::test]
 fn the_daily_puzzle_is_played_on_its_board(cx: &mut gpui_kit::TestAppContext) {
-    let day = crate::daily::utc_day();
+    let day = crate::dates::utc_today_iso();
     let mut page = open(cx, Tab::Daily, |core| {
         core.answer::<calls::PuzzleDaily>(mate_in_one("Daily1"));
         deal(core, vec![mate_in_one("Puz01")]);
@@ -71,7 +71,7 @@ fn the_daily_puzzle_is_played_on_its_board(cx: &mut gpui_kit::TestAppContext) {
     assert!(page.logged().is_empty());
 
     page.show();
-    if crate::daily::utc_day() == day {
+    if crate::dates::utc_today_iso() == day {
         assert_eq!(page.script.count::<calls::PuzzleDaily>(), 1);
     }
 }

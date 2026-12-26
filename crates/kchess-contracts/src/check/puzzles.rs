@@ -27,9 +27,9 @@ fn local_day(text: &str, msg: crate::said::Said) -> Result<(), Refusal> {
     matches(text, patterns::local_day, Some(msg), "", "")
 }
 
-fn integer(value: Value, min: u64, max: u64, msg: crate::said::Said) -> Result<u64, Refusal> {
+fn integer(value: Value, max: u64, msg: crate::said::Said) -> Result<u64, Refusal> {
     let n: u64 = decode(value, plain).map_err(|_| msg.clone())?;
-    within(n, min, max, Some(msg), "")?;
+    within(n, 1, max, Some(msg), "")?;
     Ok(n)
 }
 
@@ -94,7 +94,7 @@ impl TryFrom<Value> for Days {
     type Error = Refusal;
 
     fn try_from(value: Value) -> Result<Self, Refusal> {
-        integer(value, 1, 365, crate::said::CHECK_INVALID_NUMBER_OF_DAYS).map(|n| Days(narrow(n)))
+        integer(value, 365, crate::said::CHECK_INVALID_NUMBER_OF_DAYS).map(|n| Days(narrow(n)))
     }
 }
 
@@ -106,7 +106,7 @@ impl TryFrom<Value> for ActivityMax {
     type Error = Refusal;
 
     fn try_from(value: Value) -> Result<Self, Refusal> {
-        integer(value, 1, 200, crate::said::CHECK_INVALID_NUMBER_OF_PUZZLES)
+        integer(value, 200, crate::said::CHECK_INVALID_NUMBER_OF_PUZZLES)
             .map(|n| ActivityMax(narrow(n)))
     }
 }
@@ -567,7 +567,7 @@ impl TryFrom<Value> for VoiceId {
     type Error = Refusal;
 
     fn try_from(value: Value) -> Result<Self, Refusal> {
-        integer(value, 1, MAX_EXACT_JSON_INTEGER, VOICE).map(|n| VoiceId(n as i64))
+        integer(value, MAX_EXACT_JSON_INTEGER, VOICE).map(|n| VoiceId(n as i64))
     }
 }
 
@@ -579,7 +579,7 @@ impl TryFrom<Value> for VoiceLimit {
     type Error = Refusal;
 
     fn try_from(value: Value) -> Result<Self, Refusal> {
-        integer(value, 1, 5000, crate::said::CHECK_INVALID_NUMBER_OF_ENTRIES)
+        integer(value, 5000, crate::said::CHECK_INVALID_NUMBER_OF_ENTRIES)
             .map(|n| VoiceLimit(narrow(n)))
     }
 }

@@ -1,5 +1,4 @@
 use super::*;
-use crate::game::tree::TreePgn as _;
 use kchess_contracts::CoreError;
 use kchess_contracts::types::{StudyCommandFields, StudyCommandResult};
 use kchess_ui::text;
@@ -18,7 +17,7 @@ impl AnalysisPage {
         }
         let library = cx.global::<StudyHandle>().0.clone();
         let name = library.read(cx).study(&self.study)?.name.clone();
-        let text = self.root.pgn_text();
+        let text = self.root.to_pgn();
         if text == self.study_pgn {
             return None;
         }
@@ -120,9 +119,9 @@ impl AnalysisPage {
                 };
                 let next = this.update(cx, |this, cx| match written {
                     _ if this.navigation != navigation => Break(Settled::Moved),
-                    Ok(()) if this.root.pgn_text() != this.study_pgn => {
+                    Ok(()) if this.root.to_pgn() != this.study_pgn => {
                         let again = this.pending_write(cx);
-                        if this.root.pgn_text() == this.study_pgn {
+                        if this.root.to_pgn() == this.study_pgn {
                             Continue(again)
                         } else {
                             cx.notify();
@@ -178,7 +177,7 @@ impl AnalysisPage {
         self.study = id.to_string();
         self.chapter = opened.id;
         library.read(cx).track(&self.study, &self.chapter);
-        self.study_pgn = self.root.pgn_text();
+        self.study_pgn = self.root.to_pgn();
         self.study_error = None;
         self.changed(cx);
         Ok(())
@@ -192,7 +191,7 @@ impl AnalysisPage {
         self.persist_study(cx);
         self.navigation += 1;
         let navigation = self.navigation;
-        let text = self.root.pgn_text();
+        let text = self.root.to_pgn();
         let library = cx.global::<StudyHandle>().0.clone();
         let answer = library.read(cx).command(StudyCommandFields::Save {
             name,
@@ -207,10 +206,7 @@ impl AnalysisPage {
                 .clone()
                 .ok_or(text::analysis::THE_STUDY_COULD_NOT_BE_SAVED)?;
             this.update(cx, |this, cx| {
-                library.update(cx, |library, cx| {
-                    library.apply(&result);
-                    cx.notify();
-                });
+                library.update(cx, |library, cx| library.apply(&result, cx));
                 if this.navigation != navigation {
                     return Ok(id.clone());
                 }
@@ -249,7 +245,7 @@ impl AnalysisPage {
 
     pub(crate) fn empty_board(&self) -> Option<(u64, String)> {
         (self.study.is_empty() && self.root.children.is_empty())
-            .then(|| (self.navigation, self.root.pgn_text()))
+            .then(|| (self.navigation, self.root.to_pgn()))
     }
 
     pub(crate) fn relink(

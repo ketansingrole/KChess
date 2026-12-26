@@ -9,7 +9,6 @@
 use kchess_hack as _;
 
 pub(crate) mod ai;
-pub mod application;
 mod background;
 pub(crate) mod core;
 pub(crate) mod downloads;

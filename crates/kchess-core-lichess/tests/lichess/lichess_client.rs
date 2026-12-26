@@ -14,16 +14,12 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 fn client_for(base: &str, host: Arc<Recording>) -> LichessClient {
-    client_with_timeout(base, host, Duration::from_secs(5))
-}
-
-fn client_with_timeout(base: &str, host: Arc<Recording>, timeout: Duration) -> LichessClient {
     let policy = Policy::with_timeout(
         host.clone(),
         host,
         http_client(),
         CancellationToken::new(),
-        timeout,
+        Duration::from_secs(5),
     );
     LichessClient::with_base(base, policy)
 }

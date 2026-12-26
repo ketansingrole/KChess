@@ -18,38 +18,24 @@ pub enum Resource {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Restart {
-    Never,
-    FromStart,
-    FromCheckpoint,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Policy {
     pub resource: Resource,
-    pub restart: Restart,
     pub cancellable: bool,
-    pub pausable: bool,
 }
 
 pub fn policy(kind: JobKind) -> Policy {
-    let policy = |resource, restart, cancellable| Policy {
+    let policy = |resource, cancellable| Policy {
         resource,
-        restart,
         cancellable,
-        pausable: false,
     };
     match kind {
-        JobKind::TablebaseDownload | JobKind::PuzzleDbDownload => {
-            policy(Resource::Network, Restart::FromCheckpoint, true)
-        }
-        JobKind::HumanModelDownload | JobKind::GameDownload => {
-            policy(Resource::Network, Restart::FromStart, true)
-        }
-        JobKind::VoiceModel => policy(Resource::Network, Restart::FromCheckpoint, false),
-        JobKind::GameImport => policy(Resource::Disk, Restart::FromStart, true),
-        JobKind::Review => policy(Resource::Cpu, Restart::FromStart, true),
-        JobKind::AccountSync => policy(Resource::Network, Restart::FromStart, false),
+        JobKind::TablebaseDownload
+        | JobKind::PuzzleDbDownload
+        | JobKind::HumanModelDownload
+        | JobKind::GameDownload => policy(Resource::Network, true),
+        JobKind::VoiceModel | JobKind::AccountSync => policy(Resource::Network, false),
+        JobKind::GameImport => policy(Resource::Disk, true),
+        JobKind::Review => policy(Resource::Cpu, true),
     }
 }
 
@@ -189,28 +175,9 @@ impl Jobs {
         });
     }
 
-    pub fn release(&self, owner: JobOwner) -> usize {
-        self.change(|ledger| {
-            let owned: Vec<JobId> = ledger
-                .live
-                .values()
-                .filter(|live| live.job.owner == owner)
-                .map(|live| live.job.id)
-                .collect();
-            owned
-                .into_iter()
-                .filter(|id| cancel_in(ledger, *id))
-                .count()
-        })
-    }
-
     pub fn snapshot(&self) -> Revised<Vec<Job>> {
         self.prune();
         self.shared.published.borrow().clone()
-    }
-
-    pub fn watch(&self) -> watch::Receiver<Revised<Vec<Job>>> {
-        self.shared.published.subscribe()
     }
 
     pub fn prune(&self) {
@@ -342,12 +309,10 @@ impl Ticket {
     pub async fn admitted(
         &self,
         admission: &crate::admission::Admission,
-        class: crate::admission::Class,
-    ) -> Option<crate::admission::Permit> {
+    ) -> Option<tokio::sync::OwnedSemaphorePermit> {
         let permit = admission
-            .admit(policy(self.kind).resource, class, &self.cancel)
-            .await
-            .ok()?;
+            .admit(policy(self.kind).resource, &self.cancel)
+            .await?;
         self.start().then_some(permit)
     }
 

@@ -4,7 +4,6 @@
 ## Draw
 
 insights-in-a-row-now = { $f64 } de suite actuellement
-insights-in-a-row-now-2 = { $current } { $current2 } de suite actuellement
 insights-no-streak-now = Aucune série en cours
 insights-acpl = {" "}· ACPL { $round }
 insights-won-drawn-lost = { $win } gagnées · { $draw } nulles · { $loss } perdues
@@ -71,7 +70,11 @@ insights-time-use = Gestion du temps
 insights-their-pawn-structures = Ses structures de pions
 insights-opponents-pawn-structures = Structures de pions adverses
 insights-your-pawn-structures = Vos structures de pions
-insights-times = { $moves } fois
+insights-times =
+    { $count ->
+        [1] une fois
+       *[other] { $count } fois
+    }
 insights-tactics-you-miss = Tactiques manquées
 insights-get-the-tablebases = Obtenir les tables
 insights-endgames = Finales
@@ -89,6 +92,11 @@ insights-wins-count =
     { $count ->
         [one] { $count } victoire
        *[other] { $count } victoires
+    }
+insights-losses-count =
+    { $count ->
+        [one] { $count } défaite
+       *[other] { $count } défaites
     }
 insights-games-with-clocks = { $count ->
     [one] { $count } partie avec pendule

@@ -337,6 +337,28 @@ mod tests {
     }
 
     #[test]
+    fn a_pause_and_its_end_each_save_the_game() {
+        let mut controller = fresh(1);
+        let clock = LocalClock::even(Clock {
+            minutes: 1.0,
+            increment: 0.0,
+        });
+        controller.step(
+            LocalInput::Start {
+                setup: Setup::standard(),
+                clock: Some(clock),
+            },
+            &at(0.0),
+        );
+        play(&mut controller, "e2e4", 0.0);
+        for (paused, now) in [(true, 1_000.0), (false, 90_000.0)] {
+            let outcome = controller.step(LocalInput::TogglePause, &at(now));
+            assert_eq!(controller.game().paused(), paused);
+            assert_eq!(kinds(&outcome), ["save session", "save history"]);
+        }
+    }
+
+    #[test]
     fn two_controllers_given_the_same_inputs_issue_the_same_effects() {
         let script = |controller: &mut LocalController| {
             let mut outcomes = Vec::new();
