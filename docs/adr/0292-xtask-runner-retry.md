@@ -66,7 +66,7 @@ whose `ci.yml` is the fork's own.
   a quarter of an hour) times in the six hours before the run ended. While Mergify's check is
   queued or in progress, it reads it again every 15 seconds. It then waits `SETTLE` (90 seconds)
   after the dequeue before commenting, and again after each "already running" answer, up to three
-  times.
+  times. The new run leaves out a macOS job that already passed on the same tree (ADR 0938).
 - The batch's pull requests share `PATIENCE` (15 minutes) to wait for Mergify, within the
   workflow job's 25-minute limit.
 - The draft is looked up with `gh api -X GET -f head=...`: `-f` on a GET puts the fields in the

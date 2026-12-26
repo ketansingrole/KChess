@@ -178,6 +178,16 @@ const COMMANDS: &[Command] = &[
         run: queue_tested::run,
     },
     Command {
+        name: "macos-passed",
+        forms: &[(
+            "<tree>",
+            "Print gpui-macos-passed= and headless-macos-passed=, true for each macOS job that \
+             already passed for the git tree <tree> in a merge queue run of CI that failed only \
+             for want of a runner (CI's changes job, in the merge queue)",
+        )],
+        run: queue_tested::macos,
+    },
+    Command {
         name: "ci-times",
         forms: &[(
             "[--days <n>]",

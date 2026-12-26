@@ -90,6 +90,8 @@ jobs:
       rust-caches: ${{ steps.docs.outputs.rust-caches }}
       macos: ${{ steps.macos.outputs.macos }}
       tested: ${{ steps.tested.outputs.tested || 'false' }}
+      gpui-macos-passed: ${{ steps.macos-passed.outputs.gpui-macos-passed || 'false' }}
+      headless-macos-passed: ${{ steps.macos-passed.outputs.headless-macos-passed || 'false' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -180,6 +182,16 @@ jobs:
           tree="$(git rev-parse 'HEAD^{tree}')"
           echo "$tree" > "$RUNNER_TEMP/tested-tree"
           echo "tree=$tree" >> "$GITHUB_OUTPUT"
+      # Which macOS jobs an earlier queue run of this very tree passed before it failed only for want
+      # of another runner (ADR 0938): this run leaves those out. Before this run names the tree
+      # itself, as it would find itself unfinished. Run again by hand, it runs every job.
+      - id: macos-passed
+        if: steps.tree.outputs.tree != '' && github.run_attempt == 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TREE: ${{ steps.tree.outputs.tree }}
+        run: target/debug/xtask macos-passed "$TREE" | tee -a "$GITHUB_OUTPUT"
       - if: steps.tree.outputs.tree != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -401,6 +413,8 @@ jobs:
         # No macOS runner for a pull request's own run (`changes`).
         exclude:
           - os: ${{ needs.changes.outputs.macos == 'false' && 'macos-latest' || 'none' }}
+          # Nor for one that passed on this tree in the merge queue (`changes`).
+          - os: ${{ needs.changes.outputs.gpui-macos-passed == 'true' && 'macos-latest' || 'none' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -558,6 +572,8 @@ jobs:
         os: [windows-latest, macos-latest]
         exclude:
           - os: ${{ needs.changes.outputs.macos == 'false' && 'macos-latest' || 'none' }}
+          # Nor for one that passed on this tree in the merge queue (`changes`).
+          - os: ${{ needs.changes.outputs.headless-macos-passed == 'true' && 'macos-latest' || 'none' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
