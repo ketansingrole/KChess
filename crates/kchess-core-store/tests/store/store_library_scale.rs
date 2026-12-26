@@ -140,7 +140,7 @@ fn reads() -> Vec<(&'static str, Read)> {
                 let query = insights_query(&json!({ "account": "Alice" }));
                 store
                     .read(|c| {
-                        insights::insights(
+                        support::store::whole_insights(
                             c.host,
                             c.db,
                             &query,
