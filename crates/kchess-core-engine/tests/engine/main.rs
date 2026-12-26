@@ -9,6 +9,7 @@ mod support;
 mod engine_analysis;
 mod engine_options;
 mod engine_review;
+mod engine_review_random;
 mod engine_scheduler;
 mod engine_search;
 mod engine_services_stockfish;

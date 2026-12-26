@@ -920,6 +920,11 @@ async fn a_review_is_finished_by_the_engine_while_lichess_has_not_answered() {
     assert_eq!(full.source, kchess_contracts::types::ReviewSource::Local);
     assert_eq!(lookups(&rig), 1);
     queue_at_rest(&rig).await;
+    answer_lookups(&rig, &SCHOLARS_MATE);
+    wait_until(WAIT, "Lichess's analysis to take over", || {
+        (updates_of(&rig).pop()?.source == LICHESS).then_some(())
+    })
+    .await;
     rig.reviews.stop_reviews().await;
 }
 
@@ -1183,6 +1188,31 @@ async fn an_automatic_lookup_outlives_the_review_of_its_only_game() {
         settled,
         "the queue rests"
     );
+    assert_eq!(lookups(&rig), 1);
+    rig.reviews.stop_reviews().await;
+}
+
+#[tokio::test]
+async fn a_game_asked_for_shares_the_automatic_lookup_that_asks_about_it() {
+    let rig = rig("stall", "shared-lookup", false, "all", true);
+    hold_lookups(&rig);
+    synced(&rig, "Game0001", "blitz", "e4 e5");
+    rig.reviews.reviews_changed();
+    asked_lichess(&rig).await;
+    rig.reviews
+        .request_review(of_a_lichess_game(&["e2e4", "e7e5"]))
+        .await
+        .expect("the request");
+    wait_until(WAIT, "the engine's work", || {
+        (searches(&rig) > 0).then_some(())
+    })
+    .await;
+    answer_lookups(&rig, &["e2e4", "e7e5"]);
+    wait_until(WAIT, "Lichess's analysis", || {
+        (updates_of(&rig).pop()?.source == LICHESS).then_some(())
+    })
+    .await;
+    queue_at_rest(&rig).await;
     assert_eq!(lookups(&rig), 1);
     rig.reviews.stop_reviews().await;
 }

@@ -284,7 +284,6 @@ pub(super) async fn run_job(
     job: &Arc<Job>,
     review: &mut StoredReview,
 ) -> Result<bool> {
-    let was_complete = review.complete;
     let mut asking = Box::pin(lichess_analysis(s, job));
     let mut answered = false;
     let ended = {
@@ -309,7 +308,7 @@ pub(super) async fn run_job(
         }
     };
     let worth_waiting = match &ended {
-        Ok(finished) => *finished && (was_complete || !review.complete),
+        Ok(finished) => *finished,
         Err(cause) => !cause.aborted && !job.cancelled.load(Ordering::SeqCst),
     };
     if !answered
@@ -442,6 +441,15 @@ pub(super) async fn lichess_analysis(s: &Shared, job: &Job) -> Option<StoredRevi
     };
     if job.variant.is_some() || kchess_domain::chesscom::username_of(account).is_some() {
         return None;
+    }
+    let batch = lock(&s.state)
+        .lookup
+        .as_ref()
+        .and_then(|lookup| lookup.asking_about(game));
+    if let Some(ended) = batch {
+        ended.cancelled().await;
+        let saved = s.storage.read_review(&job.key).await.ok().flatten();
+        return saved.filter(|review| review.complete && review.source == ReviewSource::Lichess);
     }
     let found = match host
         .fetch_lichess(account, std::slice::from_ref(game))

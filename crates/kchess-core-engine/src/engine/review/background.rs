@@ -4,6 +4,7 @@ use kchess_domain::named::Named;
 use kchess_domain::perf::Perf;
 use kchess_domain::records::review::is_reviewable_perf;
 use kchess_domain::variant::Variant;
+use tokio_util::sync::CancellationToken;
 use tokio_util::task::AbortOnDropHandle;
 
 use super::pump::{host_log, host_of};
@@ -47,6 +48,7 @@ pub(super) struct Lookup {
     epoch: u64,
     account: String,
     ids: Vec<String>,
+    ended: CancellationToken,
     answer: AbortOnDropHandle<Result<Vec<StoredReview>>>,
 }
 
@@ -63,13 +65,24 @@ impl Lookup {
             .map(|game| game.id.clone())
             .collect();
         let (host, of, asked) = (Arc::clone(host), account.clone(), ids.clone());
-        let answer = crate::tasks::spawn(async move { host.fetch_lichess(&of, &asked).await });
+        let ended = CancellationToken::new();
+        let ending = ended.clone().drop_guard();
+        let answer = crate::tasks::spawn(async move {
+            let _ending = ending;
+            host.fetch_lichess(&of, &asked).await
+        });
         Some(Lookup {
             epoch,
             account,
             ids,
+            ended,
             answer: AbortOnDropHandle::new(answer),
         })
+    }
+
+    pub(super) fn asking_about(&self, game: &str) -> Option<CancellationToken> {
+        let asking = self.ids.iter().any(|id| id == game);
+        asking.then(|| self.ended.clone())
     }
 }
 
