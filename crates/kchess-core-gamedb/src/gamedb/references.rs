@@ -7,8 +7,10 @@ use super::{
     opening, own, repertoire, similar, style, trends,
 };
 use kchess_contracts::error::{CoreError, Result};
+use kchess_contracts::said::Said;
 use kchess_contracts::types::{
-    GameDbNovelty, GameDbOpeningReport, GameDbOpeningTrends, GameDbSimilarGame, GameDbStyle,
+    DatabaseInfo, GameDbNovelty, GameDbOpeningReport, GameDbOpeningTrends, GameDbSimilarGame,
+    GameDbStyle, PlayerGames,
 };
 
 type References = [(String, rusqlite::Connection)];
@@ -28,18 +30,42 @@ impl GameDbService {
 
     pub async fn opening_report(&self, fen: String) -> Result<GameDbOpeningReport> {
         let files = self.reference_files();
+        self.stoppable(
+            "opening report",
+            kchess_contracts::said::GAME_DATABASE_STOPPED_RETRY_THE_OPERATION,
+            move |stopped| opening::report(&open_references(files, stopped), &fen, stopped),
+        )
+        .await
+    }
+
+    async fn listed(&self, database: &str) -> Result<DatabaseInfo> {
+        self.inner
+            .info(database)
+            .await?
+            .ok_or_else(|| CoreError::new(kchess_contracts::said::THAT_DATABASE_IS_GONE))
+    }
+
+    async fn player_of(&self, database: &str) -> Result<PlayerGames> {
+        self.listed(database)
+            .await?
+            .player
+            .ok_or_else(|| CoreError::new(kchess_contracts::said::CHOOSE_A_PLAYERS_GAMES))
+    }
+
+    async fn stoppable<T: Send + 'static>(
+        &self,
+        what: &'static str,
+        refused: Said,
+        work: impl FnOnce(&Arc<AtomicBool>) -> Result<T> + Send + 'static,
+    ) -> Result<T> {
         let stop = StopOnDrop(Arc::new(AtomicBool::new(false)));
         let stopped = Arc::clone(&stop.0);
-        let result = tokio::task::spawn_blocking(move || {
-            opening::report(&open_references(files, &stopped), &fen, &stopped)
-        })
-        .await
-        .map_err(|_| {
-            CoreError::new(kchess_contracts::said::GAME_DATABASE_STOPPED_RETRY_THE_OPERATION)
-        })
-        .and_then(|result| result);
+        let result = tokio::task::spawn_blocking(move || work(&stopped))
+            .await
+            .map_err(|_| CoreError::new(refused))
+            .and_then(|found| found);
         drop(stop);
-        self.inner.logged("opening report", result)
+        self.inner.logged(what, result)
     }
 
     async fn over_references<T: Send + 'static>(
@@ -48,17 +74,12 @@ impl GameDbService {
         work: impl FnOnce(&References, &Arc<AtomicBool>) -> Result<T> + Send + 'static,
     ) -> Result<T> {
         let files = self.reference_files();
-        let stop = StopOnDrop(Arc::new(AtomicBool::new(false)));
-        let stopped = Arc::clone(&stop.0);
-        let result =
-            tokio::task::spawn_blocking(move || work(&open_references(files, &stopped), &stopped))
-                .await
-                .map_err(|_| {
-                    CoreError::new(kchess_contracts::said::THE_DATABASES_COULD_NOT_BE_READ_TRY)
-                })
-                .and_then(|found| found);
-        drop(stop);
-        self.inner.logged(what, result)
+        self.stoppable(
+            what,
+            kchess_contracts::said::THE_DATABASES_COULD_NOT_BE_READ_TRY,
+            move |stopped| work(&open_references(files, stopped), stopped),
+        )
+        .await
     }
 
     pub async fn opening_trends(&self, fen: String) -> Result<GameDbOpeningTrends> {
@@ -76,11 +97,7 @@ impl GameDbService {
     }
 
     pub async fn style(&self, database: String, name: String) -> Result<GameDbStyle> {
-        if self.inner.info(&database).await?.is_none() {
-            return Err(CoreError::new(
-                kchess_contracts::said::THAT_DATABASE_IS_GONE,
-            ));
-        }
+        self.listed(&database).await?;
         let file = self.inner.file(&database);
         self.over_references("player style", move |databases, stop| {
             style::style(&open_stoppable(&file, stop)?, databases, &name, stop)
@@ -89,34 +106,20 @@ impl GameDbService {
     }
 
     pub async fn novelty(&self, line: novelty::Line) -> Result<GameDbNovelty> {
-        let files = self.reference_files();
-        let stop = StopOnDrop(Arc::new(AtomicBool::new(false)));
-        let stopped = Arc::clone(&stop.0);
-        let result = tokio::task::spawn_blocking(move || {
-            novelty::find(&open_references(files, &stopped), &line, &stopped)
+        self.over_references("novelty", move |databases, stop| {
+            novelty::find(databases, &line, stop)
         })
         .await
-        .map_err(|_| CoreError::new(kchess_contracts::said::THE_DATABASES_COULD_NOT_BE_READ_TRY))
-        .and_then(|found| found);
-        drop(stop);
-        self.inner.logged("novelty", result)
     }
 
     pub async fn repertoire(
         &self,
         steps: Vec<kchess_contracts::types::RepertoireStep>,
     ) -> Result<Vec<kchess_contracts::types::GameDbRepertoireCheck>> {
-        let files = self.reference_files();
-        let stop = StopOnDrop(Arc::new(AtomicBool::new(false)));
-        let stopped = Arc::clone(&stop.0);
-        let result = tokio::task::spawn_blocking(move || {
-            repertoire::check(&open_references(files, &stopped), &steps, &stopped)
+        self.over_references("repertoire check", move |databases, stop| {
+            repertoire::check(databases, &steps, stop)
         })
         .await
-        .map_err(|_| CoreError::new(kchess_contracts::said::THE_DATABASES_COULD_NOT_BE_READ_TRY))
-        .and_then(|found| found);
-        drop(stop);
-        self.inner.logged("repertoire check", result)
     }
 
     pub async fn repertoire_games(
@@ -129,17 +132,15 @@ impl GameDbService {
             return Ok(Default::default());
         }
         let file = self.inner.file(own::OWN_ID);
-        let stop = StopOnDrop(Arc::new(AtomicBool::new(false)));
-        let stopped = Arc::clone(&stop.0);
-        let result = tokio::task::spawn_blocking(move || {
-            let db = open_stoppable(&file, &stopped)?;
-            repertoire::your_games(&db, &steps, color, &names, &stopped)
-        })
+        self.stoppable(
+            "repertoire check of your games",
+            kchess_contracts::said::YOUR_GAMES_COULD_NOT_BE_READ_TRY,
+            move |stopped| {
+                let db = open_stoppable(&file, stopped)?;
+                repertoire::your_games(&db, &steps, color, &names, stopped)
+            },
+        )
         .await
-        .map_err(|_| CoreError::new(kchess_contracts::said::YOUR_GAMES_COULD_NOT_BE_READ_TRY))
-        .and_then(|found| found);
-        drop(stop);
-        self.inner.logged("repertoire check of your games", result)
     }
 
     pub async fn repertoire_player(
@@ -148,29 +149,17 @@ impl GameDbService {
         color: shakmaty::Color,
         database: String,
     ) -> Result<kchess_contracts::types::GameDbRepertoireGames> {
-        let Some(info) = self.inner.info(&database).await? else {
-            return Err(CoreError::new(
-                kchess_contracts::said::THAT_DATABASE_IS_GONE,
-            ));
-        };
-        let Some(player) = info.player else {
-            return Err(CoreError::new(
-                kchess_contracts::said::CHOOSE_A_PLAYERS_GAMES,
-            ));
-        };
+        let player = self.player_of(&database).await?;
         let file = self.inner.file(&database);
-        let stop = StopOnDrop(Arc::new(AtomicBool::new(false)));
-        let stopped = Arc::clone(&stop.0);
-        let result = tokio::task::spawn_blocking(move || {
-            let db = open_stoppable(&file, &stopped)?;
-            repertoire::player_games(&db, &steps, color, &player.username, &stopped)
-        })
+        self.stoppable(
+            "repertoire check of a player's games",
+            kchess_contracts::said::THE_PLAYERS_GAMES_COULD_NOT_BE_READ,
+            move |stopped| {
+                let db = open_stoppable(&file, stopped)?;
+                repertoire::player_games(&db, &steps, color, &player.username, stopped)
+            },
+        )
         .await
-        .map_err(|_| CoreError::new(kchess_contracts::said::THE_PLAYERS_GAMES_COULD_NOT_BE_READ))
-        .and_then(|found| found);
-        drop(stop);
-        self.inner
-            .logged("repertoire check of a player's games", result)
     }
 
     pub async fn insights(
@@ -179,39 +168,28 @@ impl GameDbService {
         filters: kchess_contracts::types::InsightsFilters,
         tablebases: crate::tablebase::Tablebases,
     ) -> Result<kchess_contracts::types::InsightsReport> {
-        let Some(info) = self.inner.info(&database).await? else {
-            return Err(CoreError::new(
-                kchess_contracts::said::THAT_DATABASE_IS_GONE,
-            ));
-        };
-        let Some(player) = info.player else {
-            return Err(CoreError::new(
-                kchess_contracts::said::CHOOSE_A_PLAYERS_GAMES,
-            ));
-        };
+        let player = self.player_of(&database).await?;
         let file = self.inner.file(&database);
         let host = Arc::clone(&self.inner.host);
         let now = crate::time::now_ms() as f64;
-        let stop = StopOnDrop(Arc::new(AtomicBool::new(false)));
-        let stopped = Arc::clone(&stop.0);
-        let result = tokio::task::spawn_blocking(move || {
-            let tables = tablebases.tables();
-            let db = open_stoppable(&file, &stopped)?;
-            insights::insights(
-                &*host,
-                &db,
-                &filters.of(&player.username),
-                player.rated,
-                now,
-                tables.as_deref(),
-                &stopped,
-            )
-        })
+        self.stoppable(
+            "player insights",
+            kchess_contracts::said::THE_PLAYERS_GAMES_COULD_NOT_BE_READ,
+            move |stopped| {
+                let tables = tablebases.tables();
+                let db = open_stoppable(&file, stopped)?;
+                insights::insights(
+                    &*host,
+                    &db,
+                    &filters.of(&player.username),
+                    player.rated,
+                    now,
+                    tables.as_deref(),
+                    stopped,
+                )
+            },
+        )
         .await
-        .map_err(|_| CoreError::new(kchess_contracts::said::THE_PLAYERS_GAMES_COULD_NOT_BE_READ))
-        .and_then(|report| report);
-        drop(stop);
-        self.inner.logged("player insights", result)
     }
 
     pub async fn your_endgames(
@@ -222,31 +200,29 @@ impl GameDbService {
         use kchess_contracts::types::YourEndgames;
         let own = self.inner.ids().iter().any(|id| id == own::OWN_ID);
         let file = self.inner.file(own::OWN_ID);
-        let stop = StopOnDrop(Arc::new(AtomicBool::new(false)));
-        let stopped = Arc::clone(&stop.0);
-        let result = tokio::task::spawn_blocking(move || {
-            let Some(tables) = tablebases.tables() else {
-                return Ok(YourEndgames::default());
-            };
-            if !own {
-                return Ok(YourEndgames {
+        self.stoppable(
+            "your endgames",
+            kchess_contracts::said::YOUR_GAMES_COULD_NOT_BE_READ_TRY,
+            move |stopped| {
+                let Some(tables) = tablebases.tables() else {
+                    return Ok(YourEndgames::default());
+                };
+                if !own {
+                    return Ok(YourEndgames {
+                        tables: true,
+                        ..YourEndgames::default()
+                    });
+                }
+                let db = open_stoppable(&file, stopped)?;
+                let (games, endgames) = endgames::your_endgames(&db, &names, &tables, stopped)?;
+                Ok(YourEndgames {
                     tables: true,
-                    ..YourEndgames::default()
-                });
-            }
-            let db = open_stoppable(&file, &stopped)?;
-            let (games, endgames) = endgames::your_endgames(&db, &names, &tables, &stopped)?;
-            Ok(YourEndgames {
-                tables: true,
-                games,
-                endgames,
-            })
-        })
+                    games,
+                    endgames,
+                })
+            },
+        )
         .await
-        .map_err(|_| CoreError::new(kchess_contracts::said::YOUR_GAMES_COULD_NOT_BE_READ_TRY))
-        .and_then(|found| found);
-        drop(stop);
-        self.inner.logged("your endgames", result)
     }
 
     pub async fn repertoire_build(
@@ -255,11 +231,7 @@ impl GameDbService {
         database: String,
         names: Vec<String>,
     ) -> Result<kchess_contracts::types::GameDbRepertoireBuilt> {
-        let Some(info) = self.inner.info(&database).await? else {
-            return Err(CoreError::new(
-                kchess_contracts::said::THAT_DATABASE_IS_GONE,
-            ));
-        };
+        let info = self.listed(&database).await?;
         let names = match info.player {
             Some(player) => vec![player.username.clone()],
             None if database == own::OWN_ID => names,
@@ -270,20 +242,18 @@ impl GameDbService {
             }
         };
         let file = self.inner.file(&database);
-        let stop = StopOnDrop(Arc::new(AtomicBool::new(false)));
-        let stopped = Arc::clone(&stop.0);
-        let result = tokio::task::spawn_blocking(move || {
-            let db = open_stoppable(&file, &stopped)?;
-            let (games, tree) = repertoire::build(&db, color, &names, &stopped)?;
-            let moves = tree_moves(&tree);
-            let pgn = tree.to_pgn();
-            Ok(kchess_contracts::types::GameDbRepertoireBuilt { games, moves, pgn })
-        })
+        self.stoppable(
+            "repertoire from games",
+            kchess_contracts::said::THE_GAMES_COULD_NOT_BE_READ_TRY,
+            move |stopped| {
+                let db = open_stoppable(&file, stopped)?;
+                let (games, tree) = repertoire::build(&db, color, &names, stopped)?;
+                let moves = tree_moves(&tree);
+                let pgn = tree.to_pgn();
+                Ok(kchess_contracts::types::GameDbRepertoireBuilt { games, moves, pgn })
+            },
+        )
         .await
-        .map_err(|_| CoreError::new(kchess_contracts::said::THE_GAMES_COULD_NOT_BE_READ_TRY))
-        .and_then(|built| built);
-        drop(stop);
-        self.inner.logged("repertoire from games", result)
     }
 }
 

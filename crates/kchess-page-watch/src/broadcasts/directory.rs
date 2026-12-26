@@ -338,29 +338,20 @@ impl WatchPage {
     ) -> AnyElement {
         let (count, card_width) = widgets::columns(width, CARD_MIN, GRID_GAP);
         let cover_height = (card_width / 2.).floor();
-        let mut cards = items
-            .iter()
-            .map(|item| {
-                *index += 1;
-                self.broadcast_card(
-                    item,
-                    *index,
-                    (card_width, cover_height),
-                    (disabled, now),
-                    palette,
-                    cx,
-                )
-            })
-            .peekable();
-        let mut rows = Vec::new();
-        while cards.peek().is_some() {
-            rows.push(
-                h_flex()
-                    .items_stretch()
-                    .gap(GRID_GAP)
-                    .children(cards.by_ref().take(count)),
-            );
-        }
+        let cards = items.iter().map(|item| {
+            *index += 1;
+            self.broadcast_card(
+                item,
+                *index,
+                (card_width, cover_height),
+                (disabled, now),
+                palette,
+                cx,
+            )
+        });
+        let rows = widgets::rows(cards, count, GRID_GAP)
+            .into_iter()
+            .map(|row| row.items_stretch());
         v_flex().gap(GRID_GAP).children(rows).into_any_element()
     }
 
@@ -374,93 +365,89 @@ impl WatchPage {
         palette: &Palette,
     ) -> AnyElement {
         let (count, row_width) = widgets::columns(width, ROW_MIN, ROW_GAP);
-        let mut rows = items
-            .iter()
-            .map(|item| {
-                *index += 1;
-                let tour = item.tour_id.clone();
-                let cover = self.cover(item, cx);
-                h_flex()
-                    .id(("broadcast-row", *index))
-                    .test_support()
-                    .role(Role::Button)
-                    .keyboard_focus(palette.primary)
-                    .aria_label(item.tour_name.clone())
-                    .w(row_width)
-                    .flex_none()
-                    .gap(space::M)
-                    .p(space::S)
-                    .rounded(radii::BOX)
-                    .border_1()
-                    .border_color(palette.border)
-                    .bg(palette.elevated)
-                    .when(disabled, |row| {
-                        row.opacity(kchess_ui::theme::fade::DISABLED)
-                    })
-                    .when(!disabled, |row| {
-                        row.cursor_pointer()
-                            .pressable_card(palette)
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.open_tour(tour.clone(), window, cx)
-                            }))
-                    })
-                    .child(
-                        div()
-                            .flex_none()
-                            .w(THUMB_WIDTH)
-                            .h(THUMB_WIDTH / 2.)
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .overflow_hidden()
-                            .rounded(radii::SMALL)
-                            .bg(palette.accented)
-                            .map(|area| match cover {
-                                Some(cover) => area.child(
-                                    img(cover)
-                                        .size_full()
-                                        .rounded(radii::SMALL)
-                                        .object_fit(ObjectFit::Cover),
-                                ),
-                                None => area.child(
-                                    icon("radio")
-                                        .size(icon_size::MEDIUM)
-                                        .text_color(palette.text_muted),
-                                ),
-                            }),
-                    )
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .child(
-                                div()
-                                    .text_size(font::BODY)
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .truncate()
-                                    .child(item.tour_name.clone()),
-                            )
-                            .child(
-                                div()
-                                    .text_size(font::SMALL)
-                                    .text_color(palette.text_muted)
-                                    .truncate()
-                                    .child(
-                                        item.players
-                                            .clone()
-                                            .or_else(|| item.round_name.clone())
-                                            .unwrap_or_default(),
-                                    ),
+        let rows = items.iter().map(|item| {
+            *index += 1;
+            let tour = item.tour_id.clone();
+            let cover = self.cover(item, cx);
+            h_flex()
+                .id(("broadcast-row", *index))
+                .test_support()
+                .role(Role::Button)
+                .keyboard_focus(palette.primary)
+                .aria_label(item.tour_name.clone())
+                .w(row_width)
+                .flex_none()
+                .gap(space::M)
+                .p(space::S)
+                .rounded(radii::BOX)
+                .border_1()
+                .border_color(palette.border)
+                .bg(palette.elevated)
+                .when(disabled, |row| {
+                    row.opacity(kchess_ui::theme::fade::DISABLED)
+                })
+                .when(!disabled, |row| {
+                    row.cursor_pointer()
+                        .pressable_card(palette)
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.open_tour(tour.clone(), window, cx)
+                        }))
+                })
+                .child(
+                    div()
+                        .flex_none()
+                        .w(THUMB_WIDTH)
+                        .h(THUMB_WIDTH / 2.)
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .overflow_hidden()
+                        .rounded(radii::SMALL)
+                        .bg(palette.accented)
+                        .map(|area| match cover {
+                            Some(cover) => area.child(
+                                img(cover)
+                                    .size_full()
+                                    .rounded(radii::SMALL)
+                                    .object_fit(ObjectFit::Cover),
                             ),
-                    )
-                    .into_any_element()
-            })
-            .peekable();
-        let mut lines = Vec::new();
-        while rows.peek().is_some() {
-            lines.push(h_flex().gap(ROW_GAP).children(rows.by_ref().take(count)));
-        }
-        v_flex().gap(ROW_GAP).children(lines).into_any_element()
+                            None => area.child(
+                                icon("radio")
+                                    .size(icon_size::MEDIUM)
+                                    .text_color(palette.text_muted),
+                            ),
+                        }),
+                )
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .child(
+                            div()
+                                .text_size(font::BODY)
+                                .font_weight(FontWeight::MEDIUM)
+                                .truncate()
+                                .child(item.tour_name.clone()),
+                        )
+                        .child(
+                            div()
+                                .text_size(font::SMALL)
+                                .text_color(palette.text_muted)
+                                .truncate()
+                                .child(
+                                    item.players
+                                        .clone()
+                                        .or_else(|| item.round_name.clone())
+                                        .unwrap_or_default(),
+                                ),
+                        ),
+                )
+                .into_any_element()
+        });
+        v_flex()
+            .gap(ROW_GAP)
+            .children(widgets::rows(rows, count, ROW_GAP))
+            .into_any_element()
     }
 
     fn cover(

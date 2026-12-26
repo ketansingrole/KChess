@@ -67,7 +67,6 @@ studies-could-not-send-to-lichess = Não foi possível enviar ao Lichess
 studies-made-the-study-without-this-board = O Lichess criou o estudo “{ $chapter_name }” sem este tabuleiro. Envie de novo para adicioná-lo.
 studies-send-the-analysis-board-to = Enviar o tabuleiro de análise para
 studies-send = Enviar
-studies-edited-2 = Editado { $at }
 studies-download-latest = Baixar o mais recente
 studies-make-available-offline = Disponibilizar offline
 studies-no-studies-on-this-account-yet = Nenhum estudo nesta conta ainda

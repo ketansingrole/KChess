@@ -1,31 +1,85 @@
-use crate::fixtures::{Reply, serve};
-use crate::signed_in;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
-use serde_json::json;
+use serde_json::{Value, json};
+use tokio::sync::mpsc::UnboundedSender;
+
+use crate::fixtures::{Fixture, Reply, Request, serve};
+use crate::signed_in;
+use crate::support::{until, wait_until};
 
 const START: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
+type Streams = Arc<Mutex<Vec<UnboundedSender<String>>>>;
+
+async fn live_game(
+    mut extra: impl FnMut(&Request) -> Option<Reply> + Send + 'static,
+) -> (Fixture, Streams) {
+    let games = Streams::default();
+    let streams = games.clone();
+    let mut open = Vec::new();
+    let fixture = serve(move |seen| {
+        if let Some(reply) = extra(seen) {
+            return reply;
+        }
+        match (seen.method.as_str(), seen.path()) {
+            ("GET", "/api/stream/event") => {
+                let (sender, stream) = tokio::sync::mpsc::unbounded_channel();
+                open.push(sender);
+                Reply::Stream(stream)
+            }
+            ("GET", "/api/board/game/stream/AbCd1234") => {
+                let (sender, stream) = tokio::sync::mpsc::unbounded_channel();
+                streams.lock().unwrap().push(sender);
+                Reply::Stream(stream)
+            }
+            (_, "/api/account/playing") => Reply::Json(
+                200,
+                json!({ "nowPlaying": [{ "gameId": "AbCd1234", "speed": "rapid" }] }).to_string(),
+            ),
+            ("GET", "/api/challenge") => crate::fixtures::no_challenges(),
+            ("POST", _) => Reply::Json(200, json!({ "ok": true }).to_string()),
+            _ => Reply::Hang,
+        }
+    })
+    .await;
+    (fixture, games)
+}
+
+async fn opened(games: &Streams) -> UnboundedSender<String> {
+    wait_until(Duration::from_secs(5), "the game stream", || {
+        games.lock().unwrap().first().cloned()
+    })
+    .await
+}
+
+fn game_full(rated: bool, moves: &str) -> Value {
+    json!({
+        "type": "gameFull",
+        "id": "AbCd1234",
+        "rated": rated,
+        "variant": { "key": "standard", "name": "Standard" },
+        "speed": "rapid",
+        "white": { "id": "alice", "name": "Alice", "rating": 1500 },
+        "black": { "id": "bob", "name": "Bob", "rating": 1500 },
+        "initialFen": "startpos",
+        "clock": { "initial": 600000, "increment": 0 },
+        "state": { "type": "gameState", "moves": moves, "wtime": 600000,
+                   "btime": 600000, "winc": 0, "binc": 0, "status": "started" },
+    })
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_live_games_calls_reach_lichess_until_it_is_left() {
-    let mut open = Vec::new();
-    let fixture = serve(move |seen| match (seen.method.as_str(), seen.path()) {
-        ("GET", "/api/stream/event" | "/api/board/game/stream/AbCd1234") => {
-            let (sender, stream) = tokio::sync::mpsc::unbounded_channel();
-            open.push(sender);
-            Reply::Stream(stream)
-        }
-        (_, "/api/account/playing") => Reply::Json(
-            200,
-            json!({ "nowPlaying": [{ "gameId": "AbCd1234", "speed": "rapid" }] }).to_string(),
-        ),
-        ("GET", "/api/board/game/AbCd1234/chat") => Reply::Json(
+    let (fixture, _) = live_game(move |seen| match (seen.method.as_str(), seen.path()) {
+        ("GET", "/api/board/game/AbCd1234/chat") => Some(Reply::Json(
             200,
             json!([{ "user": "Bob", "text": "You too" }]).to_string(),
-        ),
-        ("GET", "/api/game/AbCd1234/chat") => Reply::Json(200, json!({ "lines": [] }).to_string()),
-        ("POST", _) => Reply::Json(200, json!({ "ok": true }).to_string()),
-        ("GET", "/api/challenge") => crate::fixtures::no_challenges(),
-        _ => Reply::Hang,
+        )),
+        ("GET", "/api/game/AbCd1234/chat") => {
+            Some(Reply::Json(200, json!({ "lines": [] }).to_string()))
+        }
+        _ => None,
     })
     .await;
     let profile = signed_in::open(&fixture.base).await;
@@ -167,7 +221,7 @@ async fn a_challenge_lichess_no_longer_has_leaves_the_inbox_on_its_answer() {
     core.call("stayConnected", vec![json!("Alice")])
         .await
         .unwrap();
-    kchess_core_testkit::waits::until("the inbox lists the challenge", || {
+    until("the inbox lists the challenge", || {
         profile
             .events()
             .iter()
@@ -194,23 +248,15 @@ async fn a_challenge_lichess_no_longer_has_leaves_the_inbox_on_its_answer() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn two_windows_moving_from_one_position_send_one_move() {
     let (release, held) = tokio::sync::watch::channel(false);
-    let mut open = Vec::new();
-    let fixture = serve(move |seen| match (seen.method.as_str(), seen.path()) {
-        ("GET", "/api/stream/event" | "/api/board/game/stream/AbCd1234") => {
-            let (sender, stream) = tokio::sync::mpsc::unbounded_channel();
-            open.push(sender);
-            Reply::Stream(stream)
-        }
-        (_, "/api/account/playing") => Reply::Json(
-            200,
-            json!({ "nowPlaying": [{ "gameId": "AbCd1234", "speed": "rapid" }] }).to_string(),
-        ),
-        ("POST", path) if path.starts_with("/api/board/game/AbCd1234/move/") => Reply::Gated(
-            held.clone(),
-            Box::new(Reply::Json(200, json!({ "ok": true }).to_string())),
-        ),
-        ("GET", "/api/challenge") => crate::fixtures::no_challenges(),
-        _ => Reply::Hang,
+    let (fixture, _) = live_game(move |seen| {
+        (seen.method == "POST" && seen.path().starts_with("/api/board/game/AbCd1234/move/")).then(
+            || {
+                Reply::Gated(
+                    held.clone(),
+                    Box::new(Reply::Json(200, json!({ "ok": true }).to_string())),
+                )
+            },
+        )
     })
     .await;
     let profile = signed_in::open(&fixture.base).await;
@@ -246,22 +292,9 @@ async fn two_windows_moving_from_one_position_send_one_move() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_move_whose_answer_is_lost_is_not_sent_again() {
-    let mut open = Vec::new();
-    let fixture = serve(move |seen| match (seen.method.as_str(), seen.path()) {
-        ("GET", "/api/stream/event" | "/api/board/game/stream/AbCd1234") => {
-            let (sender, stream) = tokio::sync::mpsc::unbounded_channel();
-            open.push(sender);
-            Reply::Stream(stream)
-        }
-        (_, "/api/account/playing") => Reply::Json(
-            200,
-            json!({ "nowPlaying": [{ "gameId": "AbCd1234", "speed": "rapid" }] }).to_string(),
-        ),
-        ("POST", "/api/board/game/AbCd1234/move/e2e4") => {
-            Reply::Script(vec![kchess_testkit::loopback::Step::Close])
-        }
-        ("GET", "/api/challenge") => crate::fixtures::no_challenges(),
-        _ => Reply::Hang,
+    let (fixture, _) = live_game(|seen| {
+        (seen.path() == "/api/board/game/AbCd1234/move/e2e4")
+            .then(|| Reply::Script(vec![kchess_testkit::loopback::Step::Close]))
     })
     .await;
     let profile = signed_in::open(&fixture.base).await;
@@ -281,7 +314,7 @@ async fn a_move_whose_answer_is_lost_is_not_sent_again() {
         fixture.to("/api/account/playing").len() > looked,
         "reconnecting after a lost move asks Lichess what happened"
     );
-    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    tokio::time::sleep(Duration::from_secs(2)).await;
 
     let sent = fixture
         .to("/api/board/game/AbCd1234/move/e2e4")
@@ -293,72 +326,27 @@ async fn a_move_whose_answer_is_lost_is_not_sent_again() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_move_made_on_a_board_lichess_has_moved_past_is_refused() {
-    let games = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-    let streams = games.clone();
-    let mut open = Vec::new();
-    let fixture = serve(move |seen| match (seen.method.as_str(), seen.path()) {
-        ("GET", "/api/stream/event") => {
-            let (sender, stream) = tokio::sync::mpsc::unbounded_channel();
-            open.push(sender);
-            Reply::Stream(stream)
-        }
-        ("GET", "/api/board/game/stream/AbCd1234") => {
-            let (sender, stream) = tokio::sync::mpsc::unbounded_channel::<String>();
-            streams.lock().unwrap().push(sender);
-            Reply::Stream(stream)
-        }
-        (_, "/api/account/playing") => Reply::Json(
-            200,
-            json!({ "nowPlaying": [{ "gameId": "AbCd1234", "speed": "rapid" }] }).to_string(),
-        ),
-        ("POST", "/api/board/game/AbCd1234/move/a2a5") => {
-            Reply::Json(400, json!({"error":"Illegal move"}).to_string())
-        }
-        ("POST", _) => Reply::Json(200, json!({ "ok": true }).to_string()),
-        ("GET", "/api/challenge") => crate::fixtures::no_challenges(),
-        _ => Reply::Hang,
+    let (fixture, games) = live_game(|seen| {
+        (seen.path() == "/api/board/game/AbCd1234/move/a2a5")
+            .then(|| Reply::Json(400, json!({"error":"Illegal move"}).to_string()))
     })
     .await;
     let profile = signed_in::open(&fixture.base).await;
     let core = &profile.core;
     core.call("resumeOnline", vec![]).await.unwrap();
-    let full = json!({
-        "type": "gameFull",
-        "id": "AbCd1234",
-        "rated": false,
-        "variant": { "key": "standard", "name": "Standard" },
-        "speed": "rapid",
-        "white": { "id": "alice", "name": "Alice", "rating": 1500 },
-        "black": { "id": "bob", "name": "Bob", "rating": 1500 },
-        "initialFen": "startpos",
-        "clock": { "initial": 600000, "increment": 0 },
-        "state": { "type": "gameState", "moves": "e2e4 e7e5", "wtime": 600000,
-                   "btime": 600000, "winc": 0, "binc": 0, "status": "started" },
-    });
-    let sent_full = async {
-        loop {
-            if let Some(stream) = games.lock().unwrap().first() {
-                stream.send(format!("{full}\n")).unwrap();
-                return;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-        }
+    let full = game_full(false, "e2e4 e7e5");
+    let stream = opened(&games).await;
+    stream.send(format!("{full}\n")).unwrap();
+    let reported = async |marker: &str| {
+        until(marker, || {
+            profile
+                .events()
+                .iter()
+                .any(|(_, payload)| payload.to_string().contains(marker))
+        })
+        .await;
     };
-    tokio::time::timeout(std::time::Duration::from_secs(5), sent_full)
-        .await
-        .expect("the game stream opens");
-    let arrived = async {
-        while !profile
-            .events()
-            .iter()
-            .any(|(_, payload)| payload.to_string().contains("e7e5"))
-        {
-            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-        }
-    };
-    tokio::time::timeout(std::time::Duration::from_secs(5), arrived)
-        .await
-        .expect("the game's moves reach the core");
+    reported("e7e5").await;
 
     let game = json!("AbCd1234");
     let stale = core
@@ -390,27 +378,9 @@ async fn a_move_made_on_a_board_lichess_has_moved_past_is_refused() {
     assert_eq!(fixture.to("/api/board/game/AbCd1234/move/d2d4").len(), 0);
     let update = |moves: &str| {
         let state = json!({"type":"gameState","moves":moves,"status":"started","wtime":590000,"btime":590000});
-        games.lock().unwrap()[0]
-            .send(format!(
-                "{state}
-"
-            ))
-            .unwrap();
+        stream.send(format!("{state}\n")).unwrap();
     };
     update("e2e4 e7e5");
-    let reported = async |marker: &str| {
-        tokio::time::timeout(std::time::Duration::from_secs(5), async {
-            while !profile
-                .events()
-                .iter()
-                .any(|(_, payload)| payload.to_string().contains(marker))
-            {
-                tokio::task::yield_now().await;
-            }
-        })
-        .await
-        .unwrap()
-    };
     reported("590000").await;
     core.call("playOnline", vec![game.clone(), json!("b1c3")])
         .await
@@ -442,7 +412,7 @@ async fn a_move_made_on_a_board_lichess_has_moved_past_is_refused() {
     );
 }
 
-fn paths(fixture: &crate::fixtures::Fixture) -> Vec<String> {
+fn paths(fixture: &Fixture) -> Vec<String> {
     let seen = fixture.requests();
     seen.iter().map(|seen| seen.path().to_string()).collect()
 }
@@ -494,65 +464,28 @@ async fn a_window_reading_the_online_state_asks_lichess_nothing() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_game_left_says_nothing_more_from_its_old_stream() {
-    let games = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-    let streams = games.clone();
-    let mut open = Vec::new();
-    let fixture = serve(move |seen| match (seen.method.as_str(), seen.path()) {
-        ("GET", "/api/stream/event") => {
-            let (sender, stream) = tokio::sync::mpsc::unbounded_channel();
-            open.push(sender);
-            Reply::Stream(stream)
-        }
-        ("GET", "/api/board/game/stream/AbCd1234") => {
-            let (sender, stream) = tokio::sync::mpsc::unbounded_channel::<String>();
-            streams.lock().unwrap().push(sender);
-            Reply::Stream(stream)
-        }
-        (_, "/api/account/playing") => Reply::Json(
-            200,
-            json!({ "nowPlaying": [{ "gameId": "AbCd1234", "speed": "rapid" }] }).to_string(),
-        ),
-        ("POST", _) => Reply::Json(200, json!({ "ok": true }).to_string()),
-        ("GET", "/api/challenge") => crate::fixtures::no_challenges(),
-        _ => Reply::Hang,
-    })
-    .await;
+    let (fixture, games) = live_game(|_| None).await;
     let profile = signed_in::open(&fixture.base).await;
     let core = &profile.core;
     core.call("resumeOnline", vec![]).await.unwrap();
-    let opened = async {
-        loop {
-            if let Some(stream) = games.lock().unwrap().first().cloned() {
-                return stream;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-        }
-    };
-    let stream = tokio::time::timeout(std::time::Duration::from_secs(5), opened)
-        .await
-        .expect("the game stream opens");
+    let stream = opened(&games).await;
     let spoken = json!({ "type": "gameState", "moves": "", "wtime": 1, "btime": 1,
                          "winc": 0, "binc": 0, "status": "started" });
     stream.send(format!("{spoken}\n")).unwrap();
-    let heard = async {
-        while !profile
+    until("the stream to speak while the game is open", || {
+        profile
             .events()
             .iter()
             .any(|(name, _)| name == "online:event")
-        {
-            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-        }
-    };
-    tokio::time::timeout(std::time::Duration::from_secs(5), heard)
-        .await
-        .expect("the stream speaks while the game is open");
+    })
+    .await;
 
     core.call("cancelOnline", vec![]).await.unwrap();
     let before = profile.events().len();
     let late = json!({ "type": "gameState", "moves": "e2e4", "wtime": 1, "btime": 1,
                        "winc": 0, "binc": 0, "status": "started" });
     stream.send(format!("{late}\n")).ok();
-    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
     let after: Vec<String> = profile.events()[before..]
         .iter()
         .map(|(name, _)| name.clone())
@@ -567,8 +500,8 @@ async fn a_game_left_says_nothing_more_from_its_old_stream() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_live_game_stops_the_analysis_running_and_refuses_another() {
-    use crate::support::{copy_log, engine_copy, received, save_engine_path, wait_until};
-    let events = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    use crate::support::{copy_log, engine_copy, received, save_engine_path};
+    let events = Arc::new(Mutex::new(Vec::new()));
     let senders = events.clone();
     let mut games = Vec::new();
     let fixture = serve(move |seen| match (seen.method.as_str(), seen.path()) {
@@ -598,7 +531,7 @@ async fn a_live_game_stops_the_analysis_running_and_refuses_another() {
         .await
         .expect("analysis starts while no game is live");
     let log = copy_log(&engine);
-    let wait = std::time::Duration::from_secs(30);
+    let wait = Duration::from_secs(30);
     wait_until(wait, "the engine to search", || {
         received(&log)
             .iter()
@@ -680,7 +613,7 @@ async fn a_live_game_stops_the_analysis_running_and_refuses_another() {
     core.close().await;
 }
 
-fn observed_by_a_window(events: &[(String, serde_json::Value)]) -> serde_json::Value {
+fn observed_by_a_window(events: &[(String, Value)]) -> Value {
     use kchess_domain::online_game::connection::OnlineConnection;
     use kchess_domain::online_game::model::{Ctx, Model};
     use kchess_domain::online_game::server::ServerEvent;
@@ -705,7 +638,7 @@ fn observed_by_a_window(events: &[(String, serde_json::Value)]) -> serde_json::V
     played(&serde_json::to_value(model.facts(0.0)).unwrap())
 }
 
-fn played(facts: &serde_json::Value) -> serde_json::Value {
+fn played(facts: &Value) -> Value {
     let told = [
         "phase",
         "id",
@@ -730,63 +663,19 @@ fn played(facts: &serde_json::Value) -> serde_json::Value {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_core_follows_the_game_as_a_window_reading_the_same_stream_does() {
-    let games = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-    let streams = games.clone();
-    let mut open = Vec::new();
-    let fixture = serve(move |seen| match (seen.method.as_str(), seen.path()) {
-        ("GET", "/api/stream/event") => {
-            let (sender, stream) = tokio::sync::mpsc::unbounded_channel();
-            open.push(sender);
-            Reply::Stream(stream)
-        }
-        ("GET", "/api/board/game/stream/AbCd1234") => {
-            let (sender, stream) = tokio::sync::mpsc::unbounded_channel::<String>();
-            streams.lock().unwrap().push(sender);
-            Reply::Stream(stream)
-        }
-        (_, "/api/account/playing") => Reply::Json(
-            200,
-            json!({ "nowPlaying": [{ "gameId": "AbCd1234", "speed": "rapid" }] }).to_string(),
-        ),
-        ("POST", _) => Reply::Json(200, json!({ "ok": true }).to_string()),
-        ("GET", "/api/challenge") => crate::fixtures::no_challenges(),
-        _ => Reply::Hang,
-    })
-    .await;
+    let (fixture, games) = live_game(|_| None).await;
     let profile = signed_in::open(&fixture.base).await;
     let core = &profile.core;
     let before = core.call("watchOnlineGame", vec![]).await.unwrap();
     assert_eq!(before["revision"], json!(0));
     assert_eq!(before["value"]["phase"], json!("idle"));
     core.call("resumeOnline", vec![]).await.unwrap();
-    let full = json!({
-        "type": "gameFull",
-        "id": "AbCd1234",
-        "rated": true,
-        "variant": { "key": "standard", "name": "Standard" },
-        "speed": "rapid",
-        "white": { "id": "alice", "name": "Alice", "rating": 1500 },
-        "black": { "id": "bob", "name": "Bob", "rating": 1500 },
-        "initialFen": "startpos",
-        "clock": { "initial": 600000, "increment": 0 },
-        "state": { "type": "gameState", "moves": "e2e4 e7e5", "wtime": 600000,
-                   "btime": 600000, "winc": 0, "binc": 0, "status": "started" },
-    });
+    let full = game_full(true, "e2e4 e7e5");
     let ended = json!({
         "type": "gameState", "moves": "e2e4 e7e5 g1f3", "wtime": 590000, "btime": 600000,
         "winc": 0, "binc": 0, "status": "resign", "winner": "white",
     });
-    let stream = async {
-        loop {
-            if let Some(stream) = games.lock().unwrap().first() {
-                return stream.clone();
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-        }
-    };
-    let stream = tokio::time::timeout(std::time::Duration::from_secs(5), stream)
-        .await
-        .expect("the game stream opens");
+    let stream = opened(&games).await;
     let followed = |moves: usize, phase: &'static str| async move {
         loop {
             let game = core.call("watchOnlineGame", vec![]).await.unwrap();
@@ -795,11 +684,11 @@ async fn the_core_follows_the_game_as_a_window_reading_the_same_stream_does() {
             {
                 return game;
             }
-            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            tokio::time::sleep(Duration::from_millis(10)).await;
         }
     };
     stream.send(format!("{full}\n")).unwrap();
-    let playing = tokio::time::timeout(std::time::Duration::from_secs(5), followed(2, "playing"))
+    let playing = tokio::time::timeout(Duration::from_secs(5), followed(2, "playing"))
         .await
         .expect("the core follows the game");
     assert_eq!(playing["value"]["id"], json!("AbCd1234"));
@@ -820,7 +709,7 @@ async fn the_core_follows_the_game_as_a_window_reading_the_same_stream_does() {
     );
 
     stream.send(format!("{ended}\n")).unwrap();
-    let finished = tokio::time::timeout(std::time::Duration::from_secs(5), followed(3, "finished"))
+    let finished = tokio::time::timeout(Duration::from_secs(5), followed(3, "finished"))
         .await
         .expect("the core follows the game to its end");
     assert!(finished["revision"].as_u64() > playing["revision"].as_u64());
@@ -841,28 +730,7 @@ async fn the_core_follows_the_game_as_a_window_reading_the_same_stream_does() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_client_joining_a_live_game_starts_no_recovery_of_its_own() {
-    let games = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-    let streams_opened = games.clone();
-    let mut open = Vec::new();
-    let fixture = serve(move |seen| match (seen.method.as_str(), seen.path()) {
-        ("GET", "/api/stream/event") => {
-            let (sender, stream) = tokio::sync::mpsc::unbounded_channel();
-            open.push(sender);
-            Reply::Stream(stream)
-        }
-        ("GET", "/api/board/game/stream/AbCd1234") => {
-            let (sender, stream) = tokio::sync::mpsc::unbounded_channel::<String>();
-            streams_opened.lock().unwrap().push(sender);
-            Reply::Stream(stream)
-        }
-        (_, "/api/account/playing") => Reply::Json(
-            200,
-            json!({ "nowPlaying": [{ "gameId": "AbCd1234", "speed": "rapid" }] }).to_string(),
-        ),
-        (_, "/api/challenge") => Reply::Json(200, json!({ "in": [], "out": [] }).to_string()),
-        _ => Reply::Hang,
-    })
-    .await;
+    let (fixture, games) = live_game(|_| None).await;
     let profile = signed_in::open(&fixture.base).await;
     let core = &profile.core;
     let first = core.call("resumeOnline", vec![]).await.unwrap();
@@ -883,23 +751,11 @@ async fn a_client_joining_a_live_game_starts_no_recovery_of_its_own() {
                 && state["phase"] == json!("connecting")
         })
     };
-    let settled = std::time::Instant::now();
-    while streams() == 0 || fixture.to("/api/challenge").is_empty() || !attaching() {
-        assert!(
-            settled.elapsed() < std::time::Duration::from_secs(20),
-            "the game streams"
-        );
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-    }
-    let full = json!({
-        "type": "gameFull", "id": "AbCd1234", "rated": true,
-        "variant": { "key": "standard", "name": "Standard" }, "speed": "rapid",
-        "white": { "id": "alice", "name": "Alice", "rating": 1500 },
-        "black": { "id": "bob", "name": "Bob", "rating": 1500 },
-        "initialFen": "startpos", "clock": { "initial": 600000, "increment": 0 },
-        "state": { "type": "gameState", "moves": "e2e4", "wtime": 600000, "btime": 600000,
-                   "winc": 0, "binc": 0, "status": "started" },
-    });
+    until("the game to stream", || {
+        streams() > 0 && !fixture.to("/api/challenge").is_empty() && attaching()
+    })
+    .await;
+    let full = game_full(true, "e2e4");
     let moved = json!({
         "type": "gameState", "moves": "e2e4 e7e5", "wtime": 600000, "btime": 598000,
         "winc": 0, "binc": 0, "status": "started",
@@ -923,14 +779,7 @@ async fn a_client_joining_a_live_game_starts_no_recovery_of_its_own() {
         }
     };
     let (fulls, states) = (sent("gameFull"), sent("gameState"));
-    let settled = std::time::Instant::now();
-    while fulls() == 0 || states() == 0 {
-        assert!(
-            settled.elapsed() < std::time::Duration::from_secs(20),
-            "the game is read"
-        );
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-    }
+    until("the game to be read", || fulls() > 0 && states() > 0).await;
     let (fulls_before, states_before) = (fulls(), states());
     let looked = || fixture.to("/api/account/playing").len();
     let (checked, asked) = (checks(), looked());
@@ -951,7 +800,7 @@ async fn a_client_joining_a_live_game_starts_no_recovery_of_its_own() {
         .find(|(name, _)| name == "online:event")
         .map(|(_, event)| event["state"]["moves"].clone());
     assert_eq!(replayed, Some(json!("e2e4 e7e5")));
-    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(checks(), checked, "{:?}", &profile.events()[reported..]);
     assert_eq!(
         looked(),
@@ -967,7 +816,7 @@ async fn a_client_joining_a_live_game_starts_no_recovery_of_its_own() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_move_that_never_arrived_can_be_made_again_once_the_game_reconnects() {
-    let games = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let games = Arc::new(Mutex::new(Vec::new()));
     let streams = games.clone();
     let mut open = Vec::new();
     let mut posts = 0;
@@ -979,16 +828,7 @@ async fn a_move_that_never_arrived_can_be_made_again_once_the_game_reconnects() 
         }
         ("GET", "/api/board/game/stream/AbCd1234") => {
             let (sender, stream) = tokio::sync::mpsc::unbounded_channel::<String>();
-            let full = json!({
-                "type": "gameFull", "id": "AbCd1234", "rated": false,
-                "variant": { "key": "standard", "name": "Standard" }, "speed": "rapid",
-                "white": { "id": "alice", "name": "Alice", "rating": 1500 },
-                "black": { "id": "bob", "name": "Bob", "rating": 1500 },
-                "initialFen": "startpos",
-                "clock": { "initial": 600000, "increment": 0 },
-                "state": { "type": "gameState", "moves": "e2e4 e7e5", "wtime": 600000,
-                           "btime": 600000, "winc": 0, "binc": 0, "status": "started" },
-            });
+            let full = game_full(false, "e2e4 e7e5");
             sender.send(format!("{full}\n")).unwrap();
             streams.lock().unwrap().push(sender);
             Reply::Stream(stream)
@@ -1012,13 +852,13 @@ async fn a_move_that_never_arrived_can_be_made_again_once_the_game_reconnects() 
     let core = &profile.core;
     core.call("resumeOnline", vec![]).await.unwrap();
     let phase = async |wanted: &str| {
-        tokio::time::timeout(std::time::Duration::from_secs(20), async {
+        tokio::time::timeout(Duration::from_secs(20), async {
             loop {
                 let game = core.call("watchOnlineGame", vec![]).await.unwrap();
                 if game["value"]["phase"] == json!(wanted) {
                     return;
                 }
-                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                tokio::time::sleep(Duration::from_millis(20)).await;
             }
         })
         .await

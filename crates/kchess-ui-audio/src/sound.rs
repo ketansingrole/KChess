@@ -379,20 +379,6 @@ mod theme_tests {
 mod tests {
     use super::*;
 
-    #[gpui_kit::test]
-    fn the_clips_played_are_kept_for_a_test(cx: &mut gpui_kit::TestAppContext) {
-        cx.update(|cx| {
-            kchess_ui_app::settings::init_for_tests(cx);
-            cx.set_global(Played::default());
-            play_at(Sound::Capture, 1., cx);
-            play_at(Sound::LowTime, 0.5, cx);
-            assert!(matches!(
-                cx.global::<Played>().0.as_slice(),
-                [Sound::Capture, Sound::LowTime]
-            ));
-        });
-    }
-
     #[test]
     fn an_atomic_capture_explodes() {
         assert_eq!(move_clip("exd5", Variant::Atomic), Sound::Explosion);

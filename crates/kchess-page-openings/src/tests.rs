@@ -2,7 +2,9 @@ use gpui_kit::ElementId;
 use gpui_kit::test::TestWindowExt as _;
 use kchess_contracts::calls;
 use kchess_contracts::types::{DescriptionBlock, OpeningDescription, PopularityMonth};
-use kchess_ui_board::testing::{Opened, PageWindow, RecordingBoard, Started};
+use kchess_ui_app::fixtures::{hold_accounts, signed_in};
+use kchess_ui_board::analysis::Open;
+use kchess_ui_board::testing::{PageWindow, RecordingBoard, Started};
 use kchess_ui_nav::link::Link;
 
 use super::{Action, OpeningChoice, OpeningsPage};
@@ -218,7 +220,7 @@ fn a_line_is_trained_analysed_and_drilled_with_puzzles(cx: &mut gpui_kit::TestAp
     );
     assert_eq!(
         *openings.board.opened(),
-        [Opened::Line(line(&KIESERITZKY_LINE[..3]))]
+        [Open::Line(line(&KIESERITZKY_LINE[..3]))]
     );
 }
 
@@ -230,23 +232,9 @@ fn a_line_whose_lookups_fail_is_shown_without_them(cx: &mut gpui_kit::TestAppCon
         .fail::<calls::OpeningDescription>("Wikibooks is unreachable.")
         .fail::<calls::OpeningPopularity>("Lichess is unreachable.")
         .fail::<calls::PositionLookup>("Lichess is unreachable.");
-    openings.app.with_window(|_, cx| {
-        let settings = kchess_contracts::defaults::default_settings().core();
-        kchess_ui_app::accounts::handle(cx).update(cx, |accounts, cx| {
-            accounts.data = Some(kchess_contracts::types::AppData {
-                settings,
-                accounts: vec![kchess_contracts::types::Account {
-                    username: "alice".into(),
-                    connected: true,
-                    last_synced_at: None,
-                    synced_play_time: None,
-                    game_alerts: true,
-                }],
-                game_count: 0,
-            });
-            cx.notify();
-        });
-    });
+    openings
+        .app
+        .with_window(|_, cx| hold_accounts(signed_in(&["alice"]), cx));
     openings.open_kieseritzky();
     assert!(openings.visible(("opening-move", 8usize)));
     assert!(!openings.visible("description-more"));
@@ -265,6 +253,37 @@ fn a_line_whose_lookups_fail_is_shown_without_them(cx: &mut gpui_kit::TestAppCon
     openings.click(("opening-move", 2usize));
     assert!(openings.visible("description-more"));
     assert_eq!(openings.read(|page| page.popularity_months), 0);
+}
+
+#[gpui_kit::test]
+fn leaving_a_line_cancels_its_popularity_in_the_core(cx: &mut gpui_kit::TestAppContext) {
+    use gpui_kit::AppContext as _;
+    let unreachable = Some("http://127.0.0.1:9".to_string());
+    let mut app = Started::with_lichess(cx, unreachable);
+    let page = app.with_window(|window, cx| cx.new(|cx| OpeningsPage::new(window, cx)));
+    let popularity = app.with_window(|_, cx| {
+        cx.global::<super::AppCore>()
+            .bridge
+            .hold(<calls::OpeningPopularity as kchess_contracts::calls::CoreCall>::METHOD)
+    });
+    let mut show = |moves: &[&str]| {
+        let moves = Some(moves.iter().map(ToString::to_string).collect());
+        app.with_window(|window, cx| {
+            page.update(cx, |page, cx| page.show_line(moves, window, cx));
+        });
+        app.wait_for(
+            "only the shown line's popularity to be asked for",
+            |_, _| popularity.held() == 1,
+        );
+    };
+    show(&["e2e4"]);
+    show(&["e2e4", "e7e5"]);
+    app.with_window(|window, cx| {
+        page.update(cx, |page, cx| page.show_line(None, window, cx));
+    });
+    app.wait_for("the closed line's popularity to be cancelled", |_, _| {
+        popularity.held() == 0
+    });
 }
 
 impl Openings {

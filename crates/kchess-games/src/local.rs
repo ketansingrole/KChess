@@ -66,16 +66,12 @@ impl LocalController {
         &self.game
     }
 
-    fn has_play(&self) -> bool {
-        !self.game.moves().is_empty() || self.game.result().is_some()
-    }
-
     fn act(&mut self, input: LocalInput, now: f64) -> Result<Vec<LocalEffect>, LocalRefusal> {
         let mut effects = Vec::new();
         match input {
             LocalInput::Start { setup, clock } => {
                 let previous = self.game.archive_snapshot();
-                let had_play = self.has_play();
+                let had_play = self.game.has_play();
                 self.game
                     .start(setup, clock, now)
                     .map_err(LocalRefusal::Setup)?;
@@ -160,7 +156,7 @@ impl Controller for LocalController {
         effects.push(LocalEffect::SaveSession(self.game.session(context.now)));
         effects.push(LocalEffect::SaveHistory {
             snapshot: self.game.archive_snapshot(),
-            has_play: self.has_play(),
+            has_play: self.game.has_play(),
         });
         Outcome::issued(self.session, self.revision, Verdict::Applied, effects)
     }

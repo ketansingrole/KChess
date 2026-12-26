@@ -39,16 +39,3 @@ impl<T, E: std::fmt::Display> ResultExt<T> for Result<T, E> {
         .ok()
     }
 }
-
-pub(crate) trait IoResultExt {
-    fn ok_if_missing(self) -> std::io::Result<()>;
-}
-
-impl IoResultExt for std::io::Result<()> {
-    fn ok_if_missing(self) -> std::io::Result<()> {
-        match self {
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            other => other,
-        }
-    }
-}

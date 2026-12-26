@@ -8,13 +8,6 @@ use kchess_ui::theme::font;
 
 pub(super) const SITES: [GameSite; 2] = [GameSite::Lichess, GameSite::Chesscom];
 
-pub(super) fn site_label(site: GameSite) -> &'static str {
-    match site {
-        GameSite::Lichess => text::NAV_LICHESS.as_str(),
-        GameSite::Chesscom => "Chess.com",
-    }
-}
-
 pub(super) fn field_label(site: GameSite) -> &'static str {
     match site {
         GameSite::Lichess => text::players::LICHESS_USERNAME.as_str(),

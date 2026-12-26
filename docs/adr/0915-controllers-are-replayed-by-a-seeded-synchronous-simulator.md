@@ -10,9 +10,9 @@ controllers (ADR 0913) need a harness that two logical clients can drive, with l
 without wall-clock sleeps.
 
 ## Decision
-- `kchess_games::sim` (feature `test-support`) steps one controller synchronously. All
-  randomness comes from one seeded generator drawn in a fixed order, and the clock is a
-  millisecond count that moves only when the simulation steps.
+- `kchess_games::sim` (built for this crate's tests) steps one controller synchronously. All
+  randomness comes from one seeded generator (`kchess_testkit::random::Rng`) drawn in a fixed order, and
+  the clock is a millisecond count that moves only when the simulation steps.
 - Each step picks a client, lets it choose an input from the board it last saw, steps the
   controller and records the input, the verdict, the revision, the effect ids and a digest of
   the state. Other clients catch up with the new revision at random, so their boards lag.

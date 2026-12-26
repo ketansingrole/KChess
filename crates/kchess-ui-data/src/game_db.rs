@@ -715,23 +715,13 @@ mod tests {
     use kchess_contracts::types::{
         DatabaseInfo, DatabaseSource, GameDbImported, GameDbPhase, GameDbProgress, GameDbStatus,
     };
+    use kchess_ui_app::fixtures::database;
     use kchess_ui_app::scripted::Script;
 
     use super::{Chosen, GameDb, GameDbEvent, GameDbHandle, init};
 
     fn tata() -> DatabaseInfo {
-        DatabaseInfo {
-            id: "tata".into(),
-            name: "Tata Steel".into(),
-            source: DatabaseSource::Imported,
-            games: 3,
-            bytes: 3072,
-            updated_at: 0,
-            index_depth: 0,
-            attribution: None,
-            player: None,
-            lichess_rating: None,
-        }
+        database("tata", "Tata Steel", DatabaseSource::Imported, 3)
     }
 
     fn started(cx: &mut TestAppContext) -> (Script, Entity<GameDb>) {

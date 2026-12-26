@@ -1,20 +1,11 @@
 use crate::fixtures;
+use crate::support::signed_out_service;
 
 use std::sync::Arc;
 
-use fixtures::{MemoryStore, MemoryTokens, Recording, Reply, Request, lichess_service, serve};
-use kchess_core_lichess::lichess::accounts::Lichess;
+use fixtures::{Recording, Reply, Request, serve};
 use kchess_core_lichess::lichess::watch::tv_channel_games;
 use serde_json::{Value, json};
-
-fn service(base: &str, host: &Arc<Recording>) -> Arc<Lichess> {
-    lichess_service(
-        base,
-        host,
-        MemoryStore::with_accounts(&[]),
-        MemoryTokens::with(&[]),
-    )
-}
 
 fn line(value: Value) -> String {
     format!("{value}\n")
@@ -44,7 +35,7 @@ async fn a_tv_channels_games_show_where_their_moves_have_reached() {
     })
     .await;
     let host = Arc::new(Recording::default());
-    let games = tv_channel_games(&service(&fixture.base, &host), "rapid")
+    let games = tv_channel_games(&signed_out_service(&fixture.base, &host), "rapid")
         .await
         .unwrap();
     let asked = &fixture.to("/api/tv/rapid")[0];

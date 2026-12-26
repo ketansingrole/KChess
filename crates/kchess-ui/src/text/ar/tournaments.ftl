@@ -112,7 +112,6 @@ tournaments-no-early-draws = لا تعادلات مبكرة
 tournaments-clocks-started = بدأت الساعات
 tournaments-bulk-pairing = الإقران الجماعي { $f64 }
 tournaments-saved-the-games-to = حُفظت المباريات في { $name }
-tournaments-min-2 = { $m } د
 tournaments-the-usual-start = البداية المعتادة
 tournaments-scheduled-games =
     { $count ->
@@ -147,7 +146,6 @@ tournaments-games-start = تبدأ المباريات
 tournaments-clocks-start-2 = تبدأ الساعات
 tournaments-starting-position-fen = وضع البداية (FEN)
 tournaments-message-the-players-their-game = راسل اللاعبين بمباراتهم
-tournaments-min-3 = { $seconds } د
 tournaments-automatic = تلقائي
 tournaments-start-each-round-by-hand = بدء كل جولة يدوياً
 tournaments-1-week = أسبوع

@@ -2,11 +2,13 @@ use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::RwLock;
 
 use fluent_bundle::types::{FluentNumber, FluentNumberOptions};
 use fluent_bundle::{FluentArgs, FluentBundle, FluentResource, FluentValue};
 use gpui_kit::{IntoElement, SharedString};
+use kchess_domain::named::Named;
+use kchess_domain::perf::{Perf, Speed};
 use unic_langid::LanguageIdentifier;
 
 macro_rules! labels {
@@ -111,23 +113,7 @@ areas! {
     watch,
 }
 
-fn known_speed(name: &str) -> Option<Message> {
-    match name.to_ascii_lowercase().as_str() {
-        "ultrabullet" => Some(SPEED_ULTRABULLET),
-        "bullet" => Some(SPEED_BULLET),
-        "blitz" => Some(SPEED_BLITZ),
-        "rapid" => Some(SPEED_RAPID),
-        "classical" => Some(SPEED_CLASSICAL),
-        "correspondence" => Some(SPEED_CORRESPONDENCE),
-        _ => kchess_domain::variant::Variant::ALL
-            .iter()
-            .find(|variant| variant.label().eq_ignore_ascii_case(name))
-            .map(|variant| variant_named(*variant)),
-    }
-}
-
-pub fn speed_of(speed: kchess_domain::perf::Speed) -> Message {
-    use kchess_domain::perf::Speed;
+pub fn speed_of(speed: Speed) -> Message {
     match speed {
         Speed::UltraBullet => SPEED_ULTRABULLET,
         Speed::Bullet => SPEED_BULLET,
@@ -149,8 +135,7 @@ pub fn chesscom_speed_named(speed: kchess_contracts::types::ChesscomSpeed) -> Me
     }
 }
 
-pub fn perf_named(perf: kchess_domain::perf::Perf) -> Message {
-    use kchess_domain::perf::Perf;
+pub fn perf_named(perf: Perf) -> Message {
     match perf {
         Perf::Speed(speed) => speed_of(speed),
         Perf::Variant(variant) => variant_named(variant),
@@ -220,12 +205,18 @@ pub fn piece_named(name: &'static str) -> Message {
     }
 }
 
-pub fn speed_named(name: &'static str) -> Message {
-    known_speed(name).unwrap_or(Message::verbatim(name))
-}
-
-pub fn speed_text(name: &str) -> SharedString {
-    known_speed(name).map_or_else(|| SharedString::from(name.to_string()), Message::text)
+pub fn named_speed(speed: &Named<Speed>) -> SharedString {
+    let name = match speed {
+        Named::Known(speed) => return speed_of(*speed).text(),
+        Named::Other(name) => name,
+    };
+    Perf::ALL
+        .into_iter()
+        .find(|perf| perf.label().eq_ignore_ascii_case(name))
+        .map_or_else(
+            || SharedString::from(name.clone()),
+            |perf| perf_named(perf).text(),
+        )
 }
 
 pub struct Area {
@@ -264,36 +255,6 @@ pub enum Language {
 }
 
 impl Language {
-    const fn code(self) -> u8 {
-        match self {
-            Language::English => 0,
-            Language::Pseudo => 1,
-            Language::PseudoRightToLeft => 2,
-            Language::German => 3,
-            Language::Arabic => 4,
-            Language::Spanish => 5,
-            Language::French => 6,
-            Language::Portuguese => 7,
-            Language::Russian => 8,
-            Language::Hindi => 9,
-        }
-    }
-
-    const fn from_code(code: u8) -> Self {
-        match code {
-            1 => Language::Pseudo,
-            2 => Language::PseudoRightToLeft,
-            3 => Language::German,
-            4 => Language::Arabic,
-            5 => Language::Spanish,
-            6 => Language::French,
-            7 => Language::Portuguese,
-            8 => Language::Russian,
-            9 => Language::Hindi,
-            _ => Language::English,
-        }
-    }
-
     pub const fn is_right_to_left(self) -> bool {
         matches!(self, Language::PseudoRightToLeft | Language::Arabic)
     }
@@ -361,7 +322,7 @@ impl Language {
     }
 }
 
-static CHOSEN: AtomicU8 = AtomicU8::new(Language::English.code());
+static CHOSEN: RwLock<Language> = RwLock::new(Language::English);
 
 thread_local! {
     static ON_THIS_THREAD: std::cell::Cell<Option<Language>> = const { std::cell::Cell::new(None) };
@@ -381,8 +342,8 @@ thread_local! {
 pub fn use_language(language: Language) {
     if ON_THIS_THREAD.with(std::cell::Cell::get).is_some() {
         ON_THIS_THREAD.with(|chosen| chosen.set(Some(language)));
-    } else {
-        CHOSEN.store(language.code(), Ordering::Release);
+    } else if let Ok(mut chosen) = CHOSEN.write() {
+        *chosen = language;
     }
 }
 
@@ -397,7 +358,8 @@ pub fn use_language_on_this_thread(language: Option<Language>) {
 pub fn language() -> Language {
     ON_THIS_THREAD
         .with(std::cell::Cell::get)
-        .unwrap_or_else(|| Language::from_code(CHOSEN.load(Ordering::Acquire)))
+        .or_else(|| CHOSEN.read().ok().map(|chosen| *chosen))
+        .unwrap_or(Language::English)
 }
 
 pub fn follow_environment() {

@@ -53,9 +53,4 @@ mod tests {
             assert!(!space_talks(cx));
         });
     }
-
-    #[test]
-    fn the_clips_are_embedded() {
-        assert!(clip("Move.mp3").is_some());
-    }
 }
