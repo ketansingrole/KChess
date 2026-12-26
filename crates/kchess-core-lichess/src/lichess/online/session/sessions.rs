@@ -13,7 +13,7 @@ use kchess_contracts::error::{CoreError, ErrorKind, Result as CoreResult};
 
 use crate::lichess::decode::Object;
 use crate::lichess::online::ongoing::{Checking, NowPlaying, PlayingGame, ongoing_game};
-use crate::lichess::online::state::{Lane, OngoingGame, OnlineSession, Resumed};
+use crate::lichess::online::state::{OngoingGame, OnlineSession, Resumed};
 
 impl OnlineSession {
     pub(super) fn cancel_inner(&self) {
@@ -86,14 +86,7 @@ impl OnlineSession {
         };
         self.sync_streams();
         if let Some((session, account, game, phase, message)) = phase_report {
-            self.emit_state(
-                session,
-                &account,
-                &game,
-                Lane::Game,
-                phase,
-                message.as_ref(),
-            );
+            self.emit_state(session, &account, &game, phase, message.as_ref());
         } else {
             self.refresh_assistance();
         }
@@ -265,7 +258,6 @@ impl OnlineSession {
             session,
             &account,
             &game,
-            Lane::Game,
             OnlinePhase::Checking,
             Some(&kchess_contracts::said::CHECKING_LICHESS_FOR_AN_ONGOING_GAME),
         );
@@ -292,14 +284,7 @@ impl OnlineSession {
                     } else {
                         OnlinePhase::Disconnected
                     };
-                    self.emit_state(
-                        session,
-                        &account,
-                        &protected_game,
-                        Lane::Game,
-                        phase,
-                        Some(&cause.said),
-                    );
+                    self.emit_state(session, &account, &protected_game, phase, Some(&cause.said));
                 }
                 Err(cause)
             }
@@ -450,7 +435,7 @@ impl OnlineSession {
         };
         if let Some((session, account)) = kept_waiting {
             self.refresh_assistance();
-            self.emit_state(session, &account, "", Lane::Game, OnlinePhase::Idle, None);
+            self.emit_state(session, &account, "", OnlinePhase::Idle, None);
             self.watch(watched);
             return Ok(None);
         }
@@ -473,7 +458,7 @@ impl OnlineSession {
             st.protected_game.clear();
             (st.epoch, st.current_account.clone())
         };
-        self.emit_state(session, &account, "", Lane::Game, OnlinePhase::Idle, None);
+        self.emit_state(session, &account, "", OnlinePhase::Idle, None);
         self.start_lobby();
         self.watch(watched);
         Ok(None)
@@ -530,7 +515,6 @@ impl OnlineSession {
                 session,
                 account,
                 &game,
-                Lane::Game,
                 OnlinePhase::AuthRequired,
                 Some(&kchess_contracts::said::LICHESS_LOGIN_IS_UNAVAILABLE_RECONNECT),
             );

@@ -34,7 +34,6 @@ impl Rng {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Faults {
     pub late: u32,
-    pub lost: u32,
     pub max_lag: u64,
     pub max_tick_ms: u64,
 }
@@ -67,10 +66,6 @@ pub enum Entry {
         effect: EffectId,
         due: u64,
     },
-    Lost {
-        step: u64,
-        effect: EffectId,
-    },
     Digest {
         step: u64,
         digest: u64,
@@ -80,7 +75,6 @@ pub enum Entry {
 pub type Choose<C> = Box<dyn Fn(&mut Rng, &C, Revision) -> <C as Controller>::Input>;
 pub type Answer<C> =
     Box<dyn Fn(&Issued<<C as Controller>::Effect>) -> Option<<C as Controller>::Input>>;
-type Held<C> = Box<dyn Fn(&<C as Controller>::Effect) -> bool>;
 
 pub struct World<C: Controller> {
     pub context: Box<dyn Fn(u64) -> C::Context>,
@@ -93,17 +87,9 @@ struct Delivery<I> {
     due: u64,
     effect: EffectId,
     input: I,
-    held: bool,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Injection {
-    Lose,
-    Delay(u64),
 }
 
 pub struct Sim<C: Controller> {
-    seed: u64,
     rng: Rng,
     faults: Faults,
     world: World<C>,
@@ -112,8 +98,7 @@ pub struct Sim<C: Controller> {
     step: u64,
     now_ms: u64,
     pending: Vec<Delivery<C::Input>>,
-    hold: Option<Held<C>>,
-    injections: Vec<Injection>,
+    delays: Vec<u64>,
     journal: Vec<Entry>,
 }
 
@@ -132,7 +117,6 @@ where
     ) -> Sim<C> {
         let revision = controller.revision();
         Sim {
-            seed,
             rng: Rng::seeded(seed),
             faults,
             world,
@@ -141,14 +125,9 @@ where
             step: 0,
             now_ms: 0,
             pending: Vec::new(),
-            hold: None,
-            injections: Vec::new(),
+            delays: Vec::new(),
             journal: Vec::new(),
         }
-    }
-
-    pub fn seed(&self) -> u64 {
-        self.seed
     }
 
     pub fn controller(&self) -> &C {
@@ -163,23 +142,8 @@ where
         self.now_ms
     }
 
-    pub fn hold(&mut self, held: impl Fn(&C::Effect) -> bool + 'static) {
-        self.hold = Some(Box::new(held));
-    }
-
-    pub fn release(&mut self) {
-        self.hold = None;
-        for delivery in &mut self.pending {
-            delivery.held = false;
-        }
-    }
-
-    pub fn lose_next_answer(&mut self) {
-        self.injections.push(Injection::Lose);
-    }
-
     pub fn delay_next_answer(&mut self, steps: u64) {
-        self.injections.push(Injection::Delay(steps));
+        self.delays.push(steps);
     }
 
     pub fn pending(&self) -> usize {
@@ -212,10 +176,6 @@ where
         self.seen[client.0] = self.controller.revision();
     }
 
-    pub fn seen(&self, client: ClientId) -> Revision {
-        self.seen[client.0]
-    }
-
     fn advance(&mut self) {
         self.step += 1;
         self.now_ms += self.rng.below(self.faults.max_tick_ms + 1);
@@ -244,7 +204,7 @@ where
         let step = self.step;
         let (due, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut self.pending)
             .into_iter()
-            .partition(|delivery| delivery.due <= step && !delivery.held);
+            .partition(|delivery| delivery.due <= step);
         self.pending = waiting;
         for delivery in due {
             self.journal.push(Entry::Answered {
@@ -269,31 +229,17 @@ where
             let Some(input) = (self.world.answer)(issued) else {
                 continue;
             };
-            self.schedule(issued, input);
+            self.schedule(issued.id, input);
         }
     }
 
-    fn schedule(&mut self, issued: &Issued<C::Effect>, input: C::Input) {
-        let effect = issued.id;
-        let injected = (!self.injections.is_empty()).then(|| self.injections.remove(0));
-        let lost = match injected {
-            Some(Injection::Lose) => true,
-            Some(Injection::Delay(_)) => false,
-            None => self.rng.per_mille(self.faults.lost),
-        };
-        if lost {
-            self.journal.push(Entry::Lost {
-                step: self.step,
-                effect,
-            });
-            return;
-        }
-        let lag = match injected {
-            Some(Injection::Delay(steps)) => steps,
-            _ if self.rng.per_mille(self.faults.late) => {
-                1 + self.rng.below(self.faults.max_lag + 1)
-            }
-            _ => 0,
+    fn schedule(&mut self, effect: EffectId, input: C::Input) {
+        let lag = if !self.delays.is_empty() {
+            self.delays.remove(0)
+        } else if self.rng.per_mille(self.faults.late) {
+            1 + self.rng.below(self.faults.max_lag + 1)
+        } else {
+            0
         };
         let due = self.step + 1 + lag;
         if lag > 0 {
@@ -303,13 +249,7 @@ where
                 due,
             });
         }
-        let held = self.hold.as_ref().is_some_and(|held| held(&issued.effect));
-        self.pending.push(Delivery {
-            due,
-            effect,
-            input,
-            held,
-        });
+        self.pending.push(Delivery { due, effect, input });
     }
 }
 

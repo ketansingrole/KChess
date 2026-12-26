@@ -232,12 +232,7 @@ impl WatchPage {
         }
     }
 
-    #[doc(hidden)]
-    pub fn show_tab(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<Self>) {
-        self.choose_tab(tab, window, cx);
-    }
-
-    pub(crate) fn turn_to(&mut self, tab: Tab, cx: &mut Context<Self>) {
+    fn turn_to(&mut self, tab: Tab, cx: &mut Context<Self>) {
         self.tab = tab;
         crate::prefs::set(cx, ViewPreference::WatchTab(Some(tab)));
         if tab == Tab::Boards {

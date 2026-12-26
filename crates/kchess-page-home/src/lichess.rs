@@ -94,8 +94,7 @@ impl LichessActivity {
             account: String::new(),
             source: Source::Lichess,
             profile: LichessUser::default(),
-            history: cx
-                .new(|cx| RatingHistory::new(LICHESS_HINT, window, cx).without_mode_picker()),
+            history: cx.new(|cx| RatingHistory::new(LICHESS_HINT, window, cx)),
             overview: None,
             recent: Vec::new(),
             games: Loading::default(),
@@ -438,9 +437,7 @@ impl LichessActivity {
             })
             .cursor_pointer()
             .pressable_card(palette)
-            .on_click(move |_, window, cx| {
-                history.update(cx, |history, cx| history.show_mode(key, window, cx))
-            })
+            .on_click(move |_, _, cx| history.update(cx, |history, cx| history.show_mode(key, cx)))
             .child(
                 div()
                     .text_size(font::BODY)

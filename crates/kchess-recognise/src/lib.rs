@@ -47,7 +47,6 @@ impl std::fmt::Display for Refusal {
 impl std::error::Error for Refusal {}
 
 pub struct PieceSet {
-    pub name: String,
     pub pieces: Vec<(Piece, Vec<u8>)>,
 }
 
@@ -86,10 +85,6 @@ impl Recogniser {
             sets,
             drawn: Mutex::new(Vec::new()),
         }
-    }
-
-    pub fn set_names(&self) -> impl Iterator<Item = &str> {
-        self.sets.iter().map(|set| set.name.as_str())
     }
 
     pub fn read(&self, bytes: &[u8]) -> Result<Recognised, Refusal> {
@@ -351,8 +346,9 @@ fn locate(original: &Picture) -> Option<Located> {
     let averaged = period.map(|period| texture::smooth(original, period));
     let picture = averaged.as_ref().unwrap_or(original);
     let skip = 1 + period.map_or(0, |period| (period / 2.) as usize);
+    let flats = grid::flats_both_ways(picture);
     let first = |skip| -> Vec<grid::Grid> {
-        grid::candidates(picture, skip, grid::CUT)
+        grid::candidates(picture, &flats, skip, grid::CUT)
             .into_iter()
             .take(6)
             .collect()

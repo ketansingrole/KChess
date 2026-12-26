@@ -5,7 +5,6 @@ use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 
-use crate::comments;
 use crate::runner_retry::{
     self, Clock, DEQUEUED_FOR_CHECKS, Gh, MERGIFY, PATIENCE, QUEUE_COMMAND, SUMMARY_JOB,
     WORKFLOW_BOT,
@@ -19,8 +18,6 @@ const HOLD: &str = "hold";
 const NEEDS_MERGE: &str = "needs-merge";
 
 const ADR_INDEX: &str = "docs/adr/README.md";
-
-const MECHANICAL: [&str; 2] = [comments::BASELINE, ADR_INDEX];
 
 const MARKER: &str = "<!-- keep-queued";
 
@@ -222,7 +219,7 @@ fn keep_merged(
             unlabel(repo, pull, gh)?;
             Ok((format!("#{number} merges with {MAIN} as it is."), true))
         }
-        Merged::Wrote { commit, resolved } => {
+        Merged::Wrote(commit) => {
             remote_git(
                 checkout,
                 &[
@@ -234,10 +231,7 @@ fn keep_merged(
             unlabel(repo, pull, gh)?;
             let ci = start_ci(repo, &commit, &pull.branch, main, gh, clock)?;
             Ok((
-                format!(
-                    "#{number}: {MAIN} merged in as {commit}, writing {}; {ci}",
-                    resolved.join(", ")
-                ),
+                format!("#{number}: {MAIN} merged in as {commit}, writing {ADR_INDEX}; {ci}"),
                 false,
             ))
         }
@@ -257,10 +251,7 @@ fn keep_merged(
 #[derive(Debug, PartialEq)]
 enum Merged {
     Clean,
-    Wrote {
-        commit: String,
-        resolved: Vec<String>,
-    },
+    Wrote(String),
     NeedsPerson(Vec<String>),
 }
 
@@ -293,7 +284,7 @@ fn merge_main(repo: &Path, work: &Path, head: &str, main: &str, message: &str) -
     }
     let by_hand: Vec<String> = conflicted
         .iter()
-        .filter(|file| !MECHANICAL.contains(&file.as_str()))
+        .filter(|file| *file != ADR_INDEX)
         .cloned()
         .collect();
     if !by_hand.is_empty() {
@@ -305,14 +296,14 @@ fn merge_main(repo: &Path, work: &Path, head: &str, main: &str, message: &str) -
         &["worktree", "add", "--detach", "--quiet", &tree, head],
         &[0],
     )?;
-    let merged = merge_in(work, main, &conflicted, message);
+    let merged = merge_in(work, main, message);
     let removed = git(repo, &["worktree", "remove", "--force", &tree], &[0]);
     let merged = merged?;
     removed?;
     Ok(merged)
 }
 
-fn merge_in(work: &Path, main: &str, conflicted: &[String], message: &str) -> Result<Merged> {
+fn merge_in(work: &Path, main: &str, message: &str) -> Result<Merged> {
     let name = format!("user.name={BOT_NAME}");
     let email = format!("user.email={BOT_EMAIL}");
     let as_bot = ["-c", name.as_str(), "-c", email.as_str()];
@@ -321,50 +312,19 @@ fn merge_in(work: &Path, main: &str, conflicted: &[String], message: &str) -> Re
         &[&as_bot[..], &["merge", "--no-ff", "--no-commit", main]].concat(),
         &[0, 1],
     )?;
-    let stage =
-        |number: u8, file: &str| git(work, &["show", &format!(":{number}:{file}")], &[0]).ok();
+    let stage = |number: u8| git(work, &["show", &format!(":{number}:{ADR_INDEX}")], &[0]).ok();
     let person = |files: Vec<String>| -> Result<Merged> {
         git(work, &["merge", "--abort"], &[0])?;
         Ok(Merged::NeedsPerson(files))
     };
-    let mut baseline_sides = None;
-    for file in conflicted {
-        if file == ADR_INDEX {
-            let index = stage(2, file)
-                .zip(stage(3, file))
-                .and_then(|(ours, theirs)| {
-                    merge_adr_index(stage(1, file).as_deref(), &ours, &theirs)
-                });
-            let Some(index) = index else {
-                return person(vec![file.clone()]);
-            };
-            std::fs::write(work.join(file), index).map_err(|cause| format!("{file}: {cause}"))?;
-        } else {
-            let sides = stage(2, file)
-                .zip(stage(3, file))
-                .and_then(|(ours, theirs)| {
-                    Some((
-                        comments::parse_baseline(&ours).ok()?,
-                        comments::parse_baseline(&theirs).ok()?,
-                    ))
-                });
-            let Some(sides) = sides else {
-                return person(vec![file.clone()]);
-            };
-            baseline_sides = Some(sides);
-        }
-    }
-    if let Some((ours, theirs)) = baseline_sides {
-        let counts = comments::counts(&comments::sources(work)?);
-        if !within_either_side(&counts, &ours, &theirs) {
-            return person(vec![comments::BASELINE.into()]);
-        }
-        std::fs::write(work.join(comments::BASELINE), comments::render(&counts))
-            .map_err(|cause| format!("{}: {cause}", comments::BASELINE))?;
-    }
-    let mut add = vec!["add", "--"];
-    add.extend(conflicted.iter().map(String::as_str));
-    git(work, &add, &[0])?;
+    let index = stage(2)
+        .zip(stage(3))
+        .and_then(|(ours, theirs)| merge_adr_index(stage(1).as_deref(), &ours, &theirs));
+    let Some(index) = index else {
+        return person(vec![ADR_INDEX.into()]);
+    };
+    std::fs::write(work.join(ADR_INDEX), index).map_err(|cause| format!("{ADR_INDEX}: {cause}"))?;
+    git(work, &["add", "--", ADR_INDEX], &[0])?;
     let unmerged = git(work, &["diff", "--name-only", "--diff-filter=U"], &[0])?;
     if !unmerged.trim().is_empty() {
         return person(unmerged.lines().map(Into::into).collect());
@@ -381,8 +341,7 @@ fn merge_in(work: &Path, main: &str, conflicted: &[String], message: &str) -> Re
                 message,
                 "-m",
                 &format!(
-                    "`cargo xtask keep-queued` (.github/workflows/keep-queued.yml) wrote {}.",
-                    conflicted.join(" and ")
+                    "`cargo xtask keep-queued` (.github/workflows/keep-queued.yml) wrote {ADR_INDEX}."
                 ),
             ],
         ]
@@ -390,21 +349,7 @@ fn merge_in(work: &Path, main: &str, conflicted: &[String], message: &str) -> Re
         &[0],
     )?;
     let commit = git(work, &["rev-parse", "HEAD"], &[0])?.trim().to_string();
-    Ok(Merged::Wrote {
-        commit,
-        resolved: conflicted.to_vec(),
-    })
-}
-
-fn within_either_side(
-    counts: &BTreeMap<String, usize>,
-    ours: &BTreeMap<String, usize>,
-    theirs: &BTreeMap<String, usize>,
-) -> bool {
-    counts.iter().all(|(path, &lines)| {
-        let allowed = |side: &BTreeMap<String, usize>| side.get(path).copied().unwrap_or(0);
-        lines <= allowed(ours).max(allowed(theirs))
-    })
+    Ok(Merged::Wrote(commit))
 }
 
 struct Index<'a> {
@@ -1122,7 +1067,6 @@ mod tests {
         let repository = Repository::new(&[
             ("apps/a.rs", "// one\nfn a() {}\n"),
             ("crates/b.rs", "// one\n// two\nfn b() {}\n"),
-            (comments::BASELINE, "apps/a.rs 1\ncrates/b.rs 2\n"),
             (ADR_INDEX, &index(&["0001-a", "0002-b"])),
         ]);
         repository.git(&["checkout", "--quiet", "-b", "topic"]);
@@ -1133,33 +1077,23 @@ mod tests {
     }
 
     #[test]
-    fn main_merges_in_when_only_the_comment_baseline_and_the_adr_index_conflict() {
+    fn main_merges_in_when_only_the_adr_index_conflicts() {
         let (repository, head, main) = diverged(
             &[
                 ("apps/a.rs", "fn a() {}\n"),
-                (comments::BASELINE, "crates/b.rs 2\n"),
                 (ADR_INDEX, &index(&["0001-a", "0002-b", "0003-topic"])),
             ],
             &[
                 ("crates/b.rs", "// one\nfn b() {}\n"),
-                (comments::BASELINE, "apps/a.rs 1\ncrates/b.rs 1\n"),
                 (ADR_INDEX, &index(&["0001-a", "0002-b", "0003-main"])),
             ],
         );
-        let Merged::Wrote { commit, resolved } = repository.merge(&head, &main) else {
+        let Merged::Wrote(commit) = repository.merge(&head, &main) else {
             panic!("main did not merge in");
         };
         assert_eq!(
-            resolved,
-            vec![ADR_INDEX.to_string(), comments::BASELINE.to_string()]
-        );
-        assert_eq!(
             repository.git(&["rev-list", "--parents", "-n", "1", &commit]),
             format!("{commit} {head} {main}")
-        );
-        assert_eq!(
-            repository.read(&commit, comments::BASELINE),
-            "crates/b.rs 1"
         );
         assert_eq!(
             format!("{}\n", repository.read(&commit, ADR_INDEX)),
@@ -1203,24 +1137,6 @@ mod tests {
         assert_eq!(
             repository.merge(&head, &main),
             Merged::NeedsPerson(vec![ADR_INDEX.into()])
-        );
-    }
-
-    #[test]
-    fn a_merge_that_would_raise_the_comment_baseline_is_left_to_a_person() {
-        let (repository, head, main) = diverged(
-            &[
-                ("tooling/c.rs", "// new\nfn c() {}\n"),
-                (comments::BASELINE, "apps/a.rs 1\n"),
-            ],
-            &[
-                ("crates/b.rs", "// one\nfn b() {}\n"),
-                (comments::BASELINE, "apps/a.rs 1\ncrates/b.rs 1\n"),
-            ],
-        );
-        assert_eq!(
-            repository.merge(&head, &main),
-            Merged::NeedsPerson(vec![comments::BASELINE.into()])
         );
     }
 

@@ -78,7 +78,6 @@ players-online-status = status online
 players-your-record = seu retrospecto
 players-lichess-isnt-sending-this-players-rating = O Lichess não está enviando o histórico de rating deste jogador agora
 players-all-players = Todos os jogadores
-players-titled = Titulados ({ $titled })
 players-message-3 = Mensagem para { $username }
 players-titled-2 = Titulados ({ $titled })
 

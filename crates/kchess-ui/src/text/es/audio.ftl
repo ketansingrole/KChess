@@ -1,9 +1,6 @@
 # Español (es). Borrador automático pendiente de revisión por hablantes nativos.
 # Spanish, machine-drafted: a draft awaiting native review.
 
-## Microphone
-
-
 ## Playing
 
 audio-windows-media-controls-refused-kchesss-playing = Los controles multimedia de Windows rechazaron el estado de reproducción de KChess
@@ -45,7 +42,6 @@ audio-downloading-voice-model = Descargando modelo de voz · { $min } %…
 audio-downloading-voice-model-about-40-mb = Descargando modelo de voz · unos 40 MB…
 audio-preparing-voice-model = Preparando modelo de voz…
 audio-loading-voice-model = Cargando modelo de voz…
-audio-the-voice-model-could-not-download = No se pudo descargar el modelo de voz. Conéctate a internet y vuelve a intentarlo.
 
 ## Moves
 

@@ -15,7 +15,7 @@ impl ComputerPage {
     }
 
     pub(super) fn voice_listening(&self) -> bool {
-        self.voice_taking() || self.engine == Engine::Ready
+        self.engine == Engine::Ready
     }
 
     pub(super) fn sync_voice(&mut self, cx: &mut Context<Self>) {

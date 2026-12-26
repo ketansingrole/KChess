@@ -12,7 +12,7 @@ mod scripted {
     use kchess_contracts::events::CoreEvent;
     use kchess_contracts::types::{
         Account, AppData, GameFacts, OnlineAction, OnlineConnection, PresenceReport, Resumed,
-        Revised, StartResult, UsageReport, UserPresence,
+        StartResult, UsageReport, UserPresence,
     };
     use kchess_domain::online_game::model::Offer;
     use kchess_domain::online_game::server::ServerEvent;
@@ -70,20 +70,6 @@ mod scripted {
         cx: &mut gpui_kit::TestAppContext,
         more: impl FnOnce(&Script),
     ) -> (Started, Script, Entity<OnlineState>) {
-        open_on(Path::Shared, cx, more)
-    }
-
-    #[derive(Clone, Copy, PartialEq)]
-    enum Path {
-        Shared,
-        Own,
-    }
-
-    fn open_on(
-        path: Path,
-        cx: &mut gpui_kit::TestAppContext,
-        more: impl FnOnce(&Script),
-    ) -> (Started, Script, Entity<OnlineState>) {
         let (mut app, script) = Started::scripted_bare(cx);
         script
             .answer::<calls::LoadData>(data(&[ME]))
@@ -92,10 +78,6 @@ mod scripted {
             .answer::<calls::Challenges>(Vec::new())
             .answer::<calls::JoinedTournaments>(Vec::new())
             .answer::<calls::StayConnected>(())
-            .answer::<calls::WatchOnline>(Revised {
-                revision: 0,
-                value: None,
-            })
             .answer_online_game()
             .answer::<calls::OngoingGames>(Vec::new())
             .answer::<calls::OnlineChat>(Vec::new())
@@ -117,13 +99,11 @@ mod scripted {
         });
         app.cx().run_until_parked();
         app.with_window(|_, cx| {
-            if path == Path::Shared {
-                kchess_ui_app::online_game::init(cx);
-            }
+            kchess_ui_app::online_game::init(cx);
             super::super::init(cx)
         });
         app.cx().run_until_parked();
-        emit(&mut app, CoreEvent::OnlineRevised(numbered(1, idle(1))));
+        share(&mut app, &script, |game| game.report(&idle(1), 0.));
         let online = app.with_window(|_, cx| super::super::handle(cx));
         (app, script, online)
     }
@@ -169,14 +149,6 @@ mod scripted {
         app.cx().run_until_parked();
     }
 
-    fn report(app: &mut Started, script: &Script, revision: u64, report: OnlineConnection) {
-        emit(
-            app,
-            CoreEvent::OnlineRevised(numbered(revision, report.clone())),
-        );
-        share(app, script, |game| game.report(&report, 0.));
-    }
-
     fn restart_the_core(app: &mut Started, script: &Script) {
         script.restart_online_game();
         app.with_window(|_, cx| {
@@ -212,60 +184,12 @@ mod scripted {
         );
     }
 
-    fn numbered(revision: u64, report: OnlineConnection) -> Revised<Option<OnlineConnection>> {
-        Revised {
-            revision,
-            value: Some(report),
-        }
-    }
-
-    fn lost(session: u64) -> OnlineConnection {
-        serde_json::from_value(json!({
-            "session": session, "account": ME, "gameId": GAME, "lane": "game",
-            "phase": "disconnected",
-        }))
-        .expect("a connection report")
-    }
-
-    #[gpui_kit::test]
-    fn an_older_report_arriving_late_does_not_replace_a_newer_one(
-        cx: &mut gpui_kit::TestAppContext,
-    ) {
-        let (mut app, _script, online) = open_on(Path::Own, cx, |_| {});
-        emit(&mut app, CoreEvent::OnlineRevised(numbered(3, lost(1))));
-        assert_eq!(
-            read(&mut app, &online, |online| online.phase),
-            Phase::Disconnected
-        );
-        emit(&mut app, CoreEvent::OnlineRevised(numbered(2, idle(1))));
-        assert_eq!(
-            read(&mut app, &online, |online| online.phase),
-            Phase::Disconnected
-        );
-        emit(&mut app, CoreEvent::OnlineState(idle(1)));
-        assert_eq!(
-            read(&mut app, &online, |online| online.phase),
-            Phase::Disconnected
-        );
-        emit(&mut app, CoreEvent::OnlineRevised(numbered(4, idle(1))));
-        assert_eq!(read(&mut app, &online, |online| online.phase), Phase::Idle);
-    }
-
     #[gpui_kit::test]
     fn the_first_check_holds_the_page_in_checking_until_it_answers(
         cx: &mut gpui_kit::TestAppContext,
     ) {
-        the_first_check_holds_the_page(Path::Shared, cx);
-    }
-
-    #[gpui_kit::test]
-    fn the_first_check_holds_the_page_on_its_own_model(cx: &mut gpui_kit::TestAppContext) {
-        the_first_check_holds_the_page(Path::Own, cx);
-    }
-
-    fn the_first_check_holds_the_page(path: Path, cx: &mut gpui_kit::TestAppContext) {
         let mut held = None;
-        let (mut app, script, online) = open_on(path, cx, |script| {
+        let (mut app, script, online) = open_with(cx, |script| {
             script.answer::<calls::ResumeOnline>(None);
             held = Some(script.hold::<calls::ResumeOnline>());
         });
@@ -275,7 +199,7 @@ mod scripted {
             Phase::Checking
         );
         assert!(!read(&mut app, &online, |online| online.assistance_allowed()));
-        report(&mut app, &script, 2, idle(1));
+        share(&mut app, &script, |game| game.report(&idle(2), 0.));
         assert_eq!(
             read(&mut app, &online, |online| online.phase()),
             Phase::Checking,
@@ -289,25 +213,6 @@ mod scripted {
         );
     }
 
-    #[gpui_kit::test]
-    fn a_report_sent_while_the_snapshot_is_read_is_kept(cx: &mut gpui_kit::TestAppContext) {
-        let (mut app, script, online) = open_on(Path::Own, cx, |_| {});
-        script.answer::<calls::WatchOnline>(numbered(5, idle(1)));
-        let held = script.hold::<calls::WatchOnline>();
-        app.with_window(|_, cx| {
-            let events = cx.global::<AppCore>().events.clone();
-            events.update(cx, |_, cx| cx.emit(ClientEvent::Reconnected));
-        });
-        app.cx().run_until_parked();
-        emit(&mut app, CoreEvent::OnlineRevised(numbered(6, lost(1))));
-        held.release_one(0);
-        app.cx().run_until_parked();
-        assert_eq!(
-            read(&mut app, &online, |online| online.phase),
-            Phase::Disconnected
-        );
-    }
-
     fn idle(session: u64) -> OnlineConnection {
         serde_json::from_value(json!({
             "session": session, "account": ME, "gameId": "", "lane": "game", "phase": "idle",
@@ -317,16 +222,7 @@ mod scripted {
 
     #[gpui_kit::test]
     fn a_lost_move_is_never_sent_again(cx: &mut gpui_kit::TestAppContext) {
-        a_lost_move_is_sent_once(Path::Shared, cx);
-    }
-
-    #[gpui_kit::test]
-    fn a_lost_move_is_never_sent_again_from_its_own_model(cx: &mut gpui_kit::TestAppContext) {
-        a_lost_move_is_sent_once(Path::Own, cx);
-    }
-
-    fn a_lost_move_is_sent_once(path: Path, cx: &mut gpui_kit::TestAppContext) {
-        let (mut app, script, online) = open_on(path, cx, |script| {
+        let (mut app, script, online) = open_with(cx, |script| {
             script.fail::<calls::PlayOnline>("The connection dropped");
         });
         start_game(&mut app, &script, "");
@@ -374,6 +270,37 @@ mod scripted {
             (Some(kchess_contracts::said::RECONNECTING), false)
         );
         assert_eq!(script.count::<calls::PlayOnline>(), 1);
+    }
+
+    #[gpui_kit::test]
+    fn a_game_sounds_its_end_once_also_while_disconnected(cx: &mut gpui_kit::TestAppContext) {
+        use crate::sound::{Played, Sound};
+        for lost in [false, true] {
+            let (mut app, script, online) = open(cx);
+            start_game(&mut app, &script, "e2e4 e7e5");
+            if lost {
+                share(&mut app, &script, |game| game.unconfirmed(GAME, 0.));
+                assert_eq!(
+                    read(&mut app, &online, |online| online.phase()),
+                    Phase::Disconnected
+                );
+            }
+            app.with_window(|_, cx| cx.set_global(Played::default()));
+            for wtime in [1000, 900] {
+                stream(
+                    &mut app,
+                    &script,
+                    json!({ "type": "gameState", "id": GAME, "moves": "e2e4 e7e5",
+                        "wtime": wtime, "btime": 300_000, "status": "resign",
+                        "winner": "white" }),
+                );
+            }
+            assert_eq!(
+                app.with_window(|_, cx| cx.global::<Played>().0.clone()),
+                [Sound::Victory],
+                "lost: {lost}"
+            );
+        }
     }
 
     #[gpui_kit::test]
@@ -515,9 +442,25 @@ mod scripted {
 
     #[gpui_kit::test]
     fn a_game_opened_during_the_check_opens_once_it_answers(cx: &mut gpui_kit::TestAppContext) {
+        a_game_opened_during_a_check_opens(cx, |script| {
+            script.answer::<calls::ResumeOnline>(None);
+        });
+    }
+
+    #[gpui_kit::test]
+    fn a_game_opened_during_a_check_that_fails_still_opens(cx: &mut gpui_kit::TestAppContext) {
+        a_game_opened_during_a_check_opens(cx, |script| {
+            script.fail::<calls::ResumeOnline>("Lichess did not answer");
+        });
+    }
+
+    fn a_game_opened_during_a_check_opens(
+        cx: &mut gpui_kit::TestAppContext,
+        answer: impl FnOnce(&Script),
+    ) {
         let mut held = None;
         let (mut app, script, online) = open_with(cx, |script| {
-            script.answer::<calls::ResumeOnline>(None);
+            answer(script);
             held = Some(script.hold::<calls::ResumeOnline>());
         });
         act(&mut app, &online, |online, cx| online.open(ME, GAME, cx));
@@ -527,6 +470,38 @@ mod scripted {
         assert_eq!(
             script.calls::<calls::OpenGame>(),
             [vec![json!(ME), json!(GAME)]]
+        );
+    }
+
+    #[gpui_kit::test]
+    fn a_game_refused_after_a_check_that_found_one_leaves_the_found_game(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        let found = Resumed {
+            id: "Other123".into(),
+            account: ME.into(),
+        };
+        let mut held = None;
+        let (mut app, script, online) = open_with(cx, |script| {
+            script.answer::<calls::ResumeOnline>(Some(found.clone()));
+            script.fail::<calls::OpenGame>("Finish the live game");
+            held = Some(script.hold::<calls::ResumeOnline>());
+        });
+        act(&mut app, &online, |online, cx| online.open(ME, GAME, cx));
+        share(&mut app, &script, |game| game.found(&found, 0.));
+        assert_eq!(script.count::<calls::OpenGame>(), 0);
+        held.expect("the check is held").release_one(0);
+        app.cx().run_until_parked();
+        assert_eq!(
+            script.calls::<calls::OpenGame>(),
+            [vec![json!(ME), json!(GAME)]]
+        );
+        assert_eq!(
+            read(&mut app, &online, |online| (
+                online.id().to_string(),
+                online.phase()
+            )),
+            (found.id, Phase::Disconnected)
         );
     }
 
@@ -579,7 +554,11 @@ mod scripted {
 
 fn started(cx: &mut gpui_kit::TestAppContext) -> (Started, Script) {
     let (mut app, script) = Started::scripted_bare(cx);
-    app.with_window(|_, cx| super::init(cx));
+    script.answer_online_game();
+    app.with_window(|_, cx| {
+        kchess_ui_app::online_game::init(cx);
+        super::init(cx)
+    });
     app.cx().run_until_parked();
     (app, script)
 }

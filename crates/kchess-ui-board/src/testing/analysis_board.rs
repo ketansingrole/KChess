@@ -2,7 +2,6 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gpui_kit::{App, Window};
-use kchess_domain::links::GameLink;
 use kchess_domain::variant::Setup;
 use shakmaty::Color;
 
@@ -37,11 +36,6 @@ pub enum Opened {
         moves: Vec<String>,
     },
     StudyChanged(String),
-    LichessChapter {
-        study: String,
-        chapter: String,
-    },
-    Linked(GameLink),
     Exported {
         id: String,
         white: String,
@@ -106,8 +100,6 @@ impl From<Open> for Opened {
                 moves,
             },
             Open::StudyChanged(id) => Opened::StudyChanged(id),
-            Open::LichessChapter { study, chapter } => Opened::LichessChapter { study, chapter },
-            Open::Linked(link) => Opened::Linked(link),
             Open::Exported {
                 id,
                 white,

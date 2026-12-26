@@ -92,8 +92,6 @@ pub fn result_bar(entry: &LookupMove, min_label: u64, palette: &Palette) -> impl
 
 impl PositionExplorer {
     fn render_filters(&self, prefs: &Prefs, cx: &mut Context<Self>, palette: &Palette) -> Div {
-        let toggle =
-            |id: SharedString, label: String, on: bool| widgets::toggle_button(id, label, on);
         v_flex()
             .gap(space::S)
             .text_size(font::SMALL)
@@ -105,9 +103,9 @@ impl PositionExplorer {
                 |filters| {
                     filters.child(h_flex().flex_wrap().gap(space::XS).children(
                         Speed::ALL.iter().map(|&speed| {
-                            toggle(
+                            widgets::toggle_button(
                                 SharedString::from(format!("speed-{}", speed.as_str())),
-                                widgets::speed_label(speed).into(),
+                                widgets::speed_label(speed),
                                 prefs.speeds.contains(&speed),
                             )
                             .on_click(cx.listener(
@@ -132,7 +130,7 @@ impl PositionExplorer {
                                 0 => text::explorer::ANY_RATING.to_string(),
                                 elo => format!("{elo}+"),
                             };
-                            toggle(
+                            widgets::toggle_button(
                                 SharedString::from(format!("min-elo-{elo}")),
                                 label,
                                 prefs.min_elo == elo,
@@ -151,8 +149,8 @@ impl PositionExplorer {
                     h_flex()
                         .flex_wrap()
                         .gap(space::XS)
-                        .children(EXPLORER_RATINGS.map(|rating| {
-                            toggle(
+                        .children(EXPLORER_RATINGS.map(f64::from).map(|rating| {
+                            widgets::toggle_button(
                                 SharedString::from(format!("rating-{rating}")),
                                 format!("{rating}"),
                                 prefs.ratings.contains(&rating),

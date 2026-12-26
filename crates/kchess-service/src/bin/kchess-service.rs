@@ -18,41 +18,15 @@ use kchess_service::server::{ServeOptions, start};
 
 const IDLE_AFTER_LAST_CLIENT: Duration = Duration::from_secs(10);
 
-#[derive(serde::Serialize)]
-struct Version<R, P> {
-    release: R,
-    protocol: P,
-}
-
 fn main() -> std::process::ExitCode {
     let mut args = std::env::args().skip(1);
-    match args.next().as_deref() {
-        Some("serve") => {}
-        Some("version") => {
-            let version = Version {
-                release: kchess_service::protocol::release(),
-                protocol: kchess_service::protocol::protocol(),
-            };
-            match serde_json::to_string(&version) {
-                Ok(line) => println!("{line}"),
-                Err(cause) => {
-                    eprintln!("[service] The version could not be written: {cause}");
-                    return std::process::ExitCode::FAILURE;
-                }
-            }
-            return std::process::ExitCode::SUCCESS;
-        }
-        _ => {
-            eprintln!(
-                "usage: kchess-service serve --profile <dir> [--config <json>] [--idle-ms <ms>]\n       kchess-service version"
-            );
-            return std::process::ExitCode::from(2);
-        }
+    if args.next().as_deref() != Some("serve") {
+        eprintln!("usage: kchess-service serve --profile <dir> [--config <json>]");
+        return std::process::ExitCode::from(2);
     }
     let Serve {
         profile,
         config,
-        idle,
         runtime: runtime_dir,
     } = match serve_arguments(args) {
         Ok(arguments) => arguments,
@@ -79,7 +53,7 @@ fn main() -> std::process::ExitCode {
             data_dir: profile,
             ..config
         },
-        idle,
+        idle: IDLE_AFTER_LAST_CLIENT,
     };
     match runtime.block_on(start(options)) {
         Ok(serving) => {
@@ -94,13 +68,11 @@ fn main() -> std::process::ExitCode {
 struct Serve {
     profile: PathBuf,
     config: Config,
-    idle: Duration,
     runtime: Option<PathBuf>,
 }
 
 fn serve_arguments(mut args: impl Iterator<Item = String>) -> Result<Serve, String> {
-    let (mut profile, mut config, mut idle, mut runtime) =
-        (None, Config::default(), IDLE_AFTER_LAST_CLIENT, None);
+    let (mut profile, mut config, mut runtime) = (None, Config::default(), None);
     while let Some(flag) = args.next() {
         let value = args.next();
         match (flag.as_str(), value) {
@@ -110,12 +82,6 @@ fn serve_arguments(mut args: impl Iterator<Item = String>) -> Result<Serve, Stri
                     .map_err(|error| format!("invalid --config: {error}"))?;
             }
             ("--runtime", Some(path)) => runtime = Some(PathBuf::from(path)),
-            ("--idle-ms", Some(ms)) => {
-                let ms = ms
-                    .parse::<u64>()
-                    .map_err(|error| format!("invalid --idle-ms: {error}"))?;
-                idle = Duration::from_millis(ms);
-            }
             (flag, _) => return Err(format!("unknown or incomplete option {flag}")),
         }
     }
@@ -123,7 +89,6 @@ fn serve_arguments(mut args: impl Iterator<Item = String>) -> Result<Serve, Stri
     Ok(Serve {
         profile,
         config,
-        idle,
         runtime,
     })
 }

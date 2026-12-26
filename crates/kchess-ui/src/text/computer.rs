@@ -65,9 +65,7 @@ messages! {
     fn is_thinking(player: impl Argument) = "computer-is-thinking";
     fn are_thinking(band: impl Argument) = "computer-are-thinking";
     fn s_move(player: impl Argument) = "computer-s-move";
-    fn start(label: impl Argument) = "computer-start";
     fn the_saved_game_could_not_be(cause: impl Argument) = "computer-the-saved-game-could-not-be";
-    fn the_game_could_not_be_kept(cause: impl Argument) = "computer-the-game-could-not-be-kept";
     fn as_text(level: impl Argument, player: impl Argument) = "computer-as";
     fn moved(opponent_name: impl Argument) = "computer-moved";
     fn your_move(san: impl Argument) = "computer-your-move";

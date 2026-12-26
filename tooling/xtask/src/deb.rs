@@ -223,7 +223,7 @@ mod tests {
                     executable: false
                 })
             );
-            assert_eq!(tree.len(), 2, "{member}");
+            assert_eq!(tree.iter().count(), 2, "{member}");
         }
     }
 

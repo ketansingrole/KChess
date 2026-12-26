@@ -15,7 +15,8 @@ binary expands `wire_recordings!()`, which gives it `assert_wire` and `assert_wi
 own crate's `tests/wire` (through `CARGO_MANIFEST_DIR`), and `assert_recorded` for another crate's
 recording, as `kchess-core`'s tests read `kchess-core-lichess`'s. `assert_wire_steady` first
 replaces values that change from run to run (times, temporary paths) with one of the same kind.
-`KCHESS_WRITE_WIRE=1` writes the recordings instead of comparing.
+`KCHESS_WRITE_WIRE=1` writes the recordings instead of comparing. The macro also gives the binary
+`every_recording_is_named_by_a_test`, which fails on a recording left behind when its test goes.
 
 The puzzle, library, view-preference and system recordings replace what the core stamps itself
 before comparing: numbers under clock and size keys by a zero of the same JSON kind, generated

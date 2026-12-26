@@ -482,10 +482,6 @@ impl PlayersPage {
         cx.notify();
     }
 
-    fn active_account(cx: &App) -> Option<String> {
-        kchess_ui_app::accounts::handle(cx).read(cx).active(cx)
-    }
-
     fn shown_name(&self) -> Option<String> {
         self.username()
             .or_else(|| self.chesscom.as_ref().map(|player| player.username.clone()))
@@ -517,7 +513,9 @@ impl PlayersPage {
         if kchess_ui_app::accounts::handle(cx).read(cx).kid_mode(cx) {
             return;
         }
-        let (Some(username), Some(account)) = (self.username(), Self::active_account(cx)) else {
+        let (Some(username), Some(account)) =
+            (self.username(), kchess_ui_app::accounts::active(cx))
+        else {
             return;
         };
         let dialog = cx.new(|cx| MessageDialog::new(account, username.clone(), window, cx));

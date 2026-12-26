@@ -181,7 +181,6 @@ missed-puzzles = Verpasste Aufgaben
 your-games = Deine Partien
 recent-games = Letzte Partien
 no-games-yet = Noch keine Partien
-no-games-yet-detail = Die Partien, die du hier spielst, werden mit ihren Ergebnissen aufgelistet.
 start-here = Hier beginnen
 start-computer-detail = Jede Spielstärke, ohne Konto und ohne Verbindung.
 solve-puzzles = Aufgaben lösen

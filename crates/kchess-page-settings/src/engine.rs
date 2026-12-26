@@ -14,7 +14,7 @@ use kchess_ui::text;
 use kchess_ui::theme::font::TextRole as _;
 use kchess_ui::theme::icon_size;
 
-use super::{SettingsPage, choice, info};
+use super::{SettingsPage, choice};
 use crate::core::AppCore;
 use crate::reviews::ReviewHandle;
 use crate::theme::Palette;
@@ -439,7 +439,7 @@ impl SettingsPage {
         review_rows
             .card_under(
                 Some(
-                    info(
+                    widgets::setting_info(
                         text::settings::GAME_REVIEW,
                         Some(review_text(&review, auto).into()),
                         palette,

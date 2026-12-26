@@ -11,6 +11,7 @@ mod boundaries;
 mod calls_corpus;
 mod check;
 mod ci_times;
+#[cfg(test)]
 mod comments;
 mod deb;
 mod deltas;
@@ -210,8 +211,8 @@ const COMMANDS: &[Command] = &[
         forms: &[(
             "",
             "Keep the owner's pull requests in the merge queue: merge main into each that \
-             conflicts with it when only the comment baseline and the ADR index conflict (else \
-             ask for a person once, labelled `needs-merge`), and queue again once one dequeued \
+             conflicts with it when only the ADR index conflicts (else ask for a person once, \
+             labelled `needs-merge`), and queue again once one dequeued \
              for checks not shown to be its own while its CI is green (the Keep queued workflow)",
         )],
         run: keep_queued::run,
@@ -360,15 +361,6 @@ const COMMANDS: &[Command] = &[
              (kchess-contracts/tests/calls_corpus.json)",
         )],
         run: |_| calls_corpus::write(),
-    },
-    Command {
-        name: "comment-baseline",
-        forms: &[(
-            "",
-            "Write again the comment lines each Rust file may hold \
-             (tooling/xtask/comment-baseline.txt), after removing comments",
-        )],
-        run: comments::write_baseline,
     },
     Command {
         name: "privacy-policy",
@@ -527,12 +519,8 @@ fn has_flag(rest: &[String], flag: &str) -> bool {
 }
 
 fn help() -> String {
-    help_of(COMMANDS)
-}
-
-fn help_of(commands: &[Command]) -> String {
     let mut out = String::from("cargo xtask <command>\n\n");
-    for command in commands {
+    for command in COMMANDS {
         for (usage, about) in command.forms {
             let call = format!("  {} {usage}", command.name);
             let call = call.trim_end();

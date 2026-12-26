@@ -48,30 +48,22 @@ impl LookupCache for MemoryCache {
 
 struct Lookups {
     service: PositionLookups,
-    _cache: Arc<MemoryCache>,
     clock: Arc<AtomicI64>,
 }
 
 fn lookups(base: &str, start: i64) -> Lookups {
-    lookups_with(base, start, CancellationToken::new(), LOOKUP_TIMEOUT)
+    lookups_with(base, start, CancellationToken::new())
 }
 
-fn lookups_with(base: &str, start: i64, lifetime: CancellationToken, timeout: Duration) -> Lookups {
-    lookups_through(http_client().into(), base, start, lifetime, timeout)
+fn lookups_with(base: &str, start: i64, lifetime: CancellationToken) -> Lookups {
+    lookups_through(http_client().into(), base, start, lifetime)
 }
 
 fn lookups_over(http: Http, base: &str, start: i64) -> Lookups {
-    lookups_through(http, base, start, CancellationToken::new(), LOOKUP_TIMEOUT)
+    lookups_through(http, base, start, CancellationToken::new())
 }
 
-fn lookups_through(
-    http: Http,
-    base: &str,
-    start: i64,
-    lifetime: CancellationToken,
-    timeout: Duration,
-) -> Lookups {
-    let cache = Arc::new(MemoryCache::default());
+fn lookups_through(http: Http, base: &str, start: i64, lifetime: CancellationToken) -> Lookups {
     let clock = Arc::new(AtomicI64::new(start));
     let endpoints = Endpoints {
         explorer: base.to_string(),
@@ -83,16 +75,12 @@ fn lookups_through(
         Arc::new(Recording::default()),
         http,
         endpoints,
-        Arc::clone(&cache) as Arc<dyn LookupCache>,
+        Arc::new(MemoryCache::default()),
         Arc::new(move || now_clock.load(Ordering::SeqCst)),
         lifetime,
-        timeout,
+        LOOKUP_TIMEOUT,
     );
-    Lookups {
-        service,
-        _cache: cache,
-        clock,
-    }
+    Lookups { service, clock }
 }
 
 fn options(sent: Value) -> LookupOptions {
@@ -362,7 +350,7 @@ async fn lifetime_cancellation_ends_pending_and_deduplicated_lookups_without_sta
     })
     .await;
     let lifetime = CancellationToken::new();
-    let lookups = lookups_with(&fixture.base, 1_000, lifetime.clone(), LOOKUP_TIMEOUT);
+    let lookups = lookups_with(&fixture.base, 1_000, lifetime.clone());
     let service = Arc::new(lookups.service);
     service.lookup(Kind::Opening, INITIAL, None).await.unwrap();
     lookups.clock.store(100_000_000, Ordering::SeqCst);
