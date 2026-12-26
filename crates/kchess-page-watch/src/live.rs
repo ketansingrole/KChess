@@ -31,7 +31,7 @@ use crate::game::played::GameOrigin;
 use crate::game::view;
 use crate::theme::{Palette, radii};
 use crate::widgets::Pressable as _;
-use crate::widgets::{self, KeyboardFocus as _, Side};
+use crate::widgets::{self, KeyboardFocus as _};
 use head_to_head::{CrossRow, CrossRows, head_to_head, past_result, past_score};
 use kchess_ui::icon;
 use kchess_ui_nav::play_layout::{LAYOUT_GAP, PANEL_MAX, PANEL_MIN, panel_style};
@@ -638,11 +638,7 @@ impl WatchPage {
                 .gap(space::S)
                 .child(widgets::avatar(
                     icon("user"),
-                    if color == Color::White {
-                        Side::White
-                    } else {
-                        Side::Black
-                    },
+                    color,
                     turn == color && !finished,
                     palette,
                 ))

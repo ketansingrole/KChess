@@ -5,7 +5,7 @@ use crate::game::view;
 use crate::prefs::ViewPreference;
 use crate::theme::{Palette, radii};
 use crate::widgets::Pressable as _;
-use crate::widgets::{self, KeyboardFocus as _, Side, Tone};
+use crate::widgets::{self, KeyboardFocus as _, Tone};
 use crate::{WatchPage, label, player_of};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::select::Select;
@@ -388,16 +388,7 @@ fn player_line(
     widgets::player_line(
         h_flex()
             .gap(space::S)
-            .child(widgets::avatar(
-                icon("user"),
-                if color == Color::White {
-                    Side::White
-                } else {
-                    Side::Black
-                },
-                running,
-                palette,
-            ))
+            .child(widgets::avatar(icon("user"), color, running, palette))
             .child(widgets::spoken_as(
                 ("player-name", usize::from(color == Color::Black)),
                 label(player),

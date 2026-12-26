@@ -78,7 +78,7 @@ use crate::game::{chess960, view};
 use crate::played::PlayedHandle;
 use crate::settings::{SettingsChanged, SettingsHandle};
 use crate::theme::{Palette, radii};
-use crate::widgets::{KeyboardFocus as _, Side as PieceSide, Tone};
+use crate::widgets::{KeyboardFocus as _, Tone};
 use kchess_domain::games::Clock;
 use kchess_domain::games::local::{self, LocalClock, LocalGame};
 use kchess_games::controller::Controller as _;

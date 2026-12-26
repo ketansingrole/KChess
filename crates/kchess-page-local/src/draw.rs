@@ -69,16 +69,7 @@ impl Render for LocalPage {
                 widgets::player_line(
                     h_flex()
                         .gap(space::S)
-                        .child(widgets::avatar(
-                            icon("user"),
-                            if color == Color::White {
-                                PieceSide::White
-                            } else {
-                                PieceSide::Black
-                            },
-                            active,
-                            &palette,
-                        ))
+                        .child(widgets::avatar(icon("user"), color, active, &palette))
                         .child(name)
                         .children(pockets[usize::from(color == Color::Black)].take().or_else(
                             || {
