@@ -3,18 +3,12 @@ use super::*;
 #[test]
 #[ignore = "writes screenshots to KCHESS_SCREENSHOTS"]
 pub(super) fn crazyhouse() {
-    let out =
-        kchess_host::env::var_os("KCHESS_SCREENSHOTS").expect("KCHESS_SCREENSHOTS names a folder");
-    let out = Path::new(&out).join("crazyhouse");
-    std::fs::create_dir_all(&out).expect("the screenshot folder");
+    let out = folder("crazyhouse");
     for (name, appearance) in [("dark", Appearance::Dark), ("light", Appearance::Light)] {
         let profile = tempfile::tempdir().expect("a temporary profile");
         let (mut cx, window) = start(profile.path(), 1320., 880.);
         cx.update(|cx| crate::settings::change(cx, move |s| s.frontend.appearance = appearance));
-        cx.update_window(window, |_, window, cx| {
-            crate::shell::open(Page::Local, window, cx);
-        })
-        .expect("the window");
+        open(&mut cx, window, Page::Local);
         settle(&mut cx, window);
         cx.update_window(window, |_, window, cx| {
             let local = crate::shell::view::<crate::pages::local::LocalPage>(cx).expect("the page");
@@ -40,23 +34,15 @@ pub(super) fn crazyhouse() {
         })
         .expect("the window");
         settle(&mut cx, window);
-        cx.capture_screenshot(window)
-            .expect("a screenshot")
-            .save(out.join(format!("{name}.png")))
-            .expect("the screenshot saves");
-        let quit = cx.update(crate::quit::quit);
-        cx.foreground_executor().block_test(quit);
-        crate::profile::TEST_DATA_DIR.set(None);
+        shoot(&mut cx, window, out.join(format!("{name}.png")));
+        finish(&mut cx);
     }
 }
 
 #[test]
 #[ignore = "writes screenshots to KCHESS_SCREENSHOTS"]
 pub(super) fn figurines() {
-    let out =
-        kchess_host::env::var_os("KCHESS_SCREENSHOTS").expect("KCHESS_SCREENSHOTS names a folder");
-    let out = Path::new(&out).join("figurines");
-    std::fs::create_dir_all(&out).expect("the screenshot folder");
+    let out = folder("figurines");
     for (name, appearance) in [("dark", Appearance::Dark), ("light", Appearance::Light)] {
         let profile = tempfile::tempdir().expect("a temporary profile");
         let (mut cx, window) = start(profile.path(), 1320., 880.);
@@ -66,10 +52,7 @@ pub(super) fn figurines() {
                 s.frontend.figurine_notation = true;
             })
         });
-        cx.update_window(window, |_, window, cx| {
-            crate::shell::open(Page::Local, window, cx);
-        })
-        .expect("the window");
+        open(&mut cx, window, Page::Local);
         settle(&mut cx, window);
         cx.update_window(window, |_, _, cx| {
             let local = crate::shell::view::<crate::pages::local::LocalPage>(cx).expect("the page");
@@ -84,39 +67,22 @@ pub(super) fn figurines() {
         })
         .expect("the window");
         settle(&mut cx, window);
-        cx.capture_screenshot(window)
-            .expect("a screenshot")
-            .save(out.join(format!("{name}-board.png")))
-            .expect("the screenshot saves");
-        cx.update_window(window, |_, window, cx| {
-            crate::shell::open(Page::Settings, window, cx);
-        })
-        .expect("the window");
+        shoot(&mut cx, window, out.join(format!("{name}-board.png")));
+        open(&mut cx, window, Page::Settings);
         settle(&mut cx, window);
-        cx.capture_screenshot(window)
-            .expect("a screenshot")
-            .save(out.join(format!("{name}-settings.png")))
-            .expect("the screenshot saves");
-        let quit = cx.update(crate::quit::quit);
-        cx.foreground_executor().block_test(quit);
-        crate::profile::TEST_DATA_DIR.set(None);
+        shoot(&mut cx, window, out.join(format!("{name}-settings.png")));
+        finish(&mut cx);
     }
 }
 
 #[test]
 #[ignore = "writes screenshots to KCHESS_SCREENSHOTS"]
 pub(super) fn computer_variant() {
-    let out =
-        kchess_host::env::var_os("KCHESS_SCREENSHOTS").expect("KCHESS_SCREENSHOTS names a folder");
-    let out = Path::new(&out).join("computer-variant");
-    std::fs::create_dir_all(&out).expect("the screenshot folder");
+    let out = folder("computer-variant");
     for (width, height) in [(1320., 880.), SIZES[0]] {
         let profile = tempfile::tempdir().expect("a temporary profile");
         let (mut cx, window) = start(profile.path(), width, height);
-        cx.update_window(window, |_, window, cx| {
-            crate::shell::open(Page::Computer, window, cx);
-        })
-        .expect("the window");
+        open(&mut cx, window, Page::Computer);
         settle(&mut cx, window);
         cx.update_window(window, |_, window, cx| {
             let page =
@@ -132,22 +98,14 @@ pub(super) fn computer_variant() {
         })
         .expect("the window");
         settle(&mut cx, window);
-        cx.capture_screenshot(window)
-            .expect("a screenshot")
-            .save(out.join(format!("{width}.png")))
-            .expect("the screenshot saves");
+        shoot(&mut cx, window, out.join(format!("{width}.png")));
         cx.update_window(window, |_, window, cx| {
             window.click(gpui_kit::ElementId::from("game-options"), cx);
         })
         .expect("the window");
         settle(&mut cx, window);
-        cx.capture_screenshot(window)
-            .expect("a screenshot")
-            .save(out.join(format!("options-{width}.png")))
-            .expect("the screenshot saves");
-        let quit = cx.update(crate::quit::quit);
-        cx.foreground_executor().block_test(quit);
-        crate::profile::TEST_DATA_DIR.set(None);
+        shoot(&mut cx, window, out.join(format!("options-{width}.png")));
+        finish(&mut cx);
     }
 }
 
@@ -155,18 +113,12 @@ pub(super) fn computer_variant() {
 #[ignore = "writes screenshots to KCHESS_SCREENSHOTS"]
 pub(super) fn low_clock() {
     use crate::pages::local::LocalPage;
-    let out =
-        kchess_host::env::var_os("KCHESS_SCREENSHOTS").expect("KCHESS_SCREENSHOTS names a folder");
-    let out = Path::new(&out).join("low-clock");
-    std::fs::create_dir_all(&out).expect("the screenshot folder");
+    let out = folder("low-clock");
     for (name, appearance) in [("dark", Appearance::Dark), ("light", Appearance::Light)] {
         let profile = tempfile::tempdir().expect("a temporary profile");
         let (mut cx, window) = start(profile.path(), 1320., 880.);
         cx.update(|cx| crate::settings::change(cx, move |s| s.frontend.appearance = appearance));
-        cx.update_window(window, |_, window, cx| {
-            crate::shell::open(Page::Local, window, cx)
-        })
-        .expect("the window");
+        open(&mut cx, window, Page::Local);
         wait_until_the_saved_game_is_resumed(&mut cx, window);
         cx.update_window(window, |_, window, cx| {
             let local = crate::shell::view::<LocalPage>(cx).expect("the page");
@@ -184,13 +136,8 @@ pub(super) fn low_clock() {
         })
         .expect("the window");
         settle(&mut cx, window);
-        cx.capture_screenshot(window)
-            .expect("a screenshot")
-            .save(out.join(format!("{name}.png")))
-            .expect("the screenshot saves");
-        let quit = cx.update(crate::quit::quit);
-        cx.foreground_executor().block_test(quit);
-        crate::profile::TEST_DATA_DIR.set(None);
+        shoot(&mut cx, window, out.join(format!("{name}.png")));
+        finish(&mut cx);
     }
 }
 
@@ -198,10 +145,7 @@ pub(super) fn low_clock() {
 #[ignore = "writes screenshots to KCHESS_SCREENSHOTS"]
 pub(super) fn over_the_board() {
     use crate::pages::local::LocalPage;
-    let out =
-        kchess_host::env::var_os("KCHESS_SCREENSHOTS").expect("KCHESS_SCREENSHOTS names a folder");
-    let out = Path::new(&out).join("over-the-board");
-    std::fs::create_dir_all(&out).expect("the screenshot folder");
+    let out = folder("over-the-board");
     for (width, height) in SIZES {
         let profile = tempfile::tempdir().expect("a temporary profile");
         let (mut cx, window) = start(profile.path(), width, height);
@@ -235,10 +179,7 @@ pub(super) fn over_the_board() {
             })
             .expect("the window");
             settle(&mut cx, window);
-            cx.capture_screenshot(window)
-                .expect("a screenshot")
-                .save(out.join(format!("{width}-{mode}.png")))
-                .expect("the screenshot saves");
+            shoot(&mut cx, window, out.join(format!("{width}-{mode}.png")));
         }
         if width >= 1024. {
             cx.update_window(window, |_, window, cx| {
@@ -249,13 +190,8 @@ pub(super) fn over_the_board() {
             cx.update_window(window, |_, window, cx| window.click("chevron-left", cx))
                 .expect("the window");
             settle(&mut cx, window);
-            cx.capture_screenshot(window)
-                .expect("a screenshot")
-                .save(out.join(format!("{width}-review.png")))
-                .expect("the screenshot saves");
+            shoot(&mut cx, window, out.join(format!("{width}-review.png")));
         }
-        let quit = cx.update(crate::quit::quit);
-        cx.foreground_executor().block_test(quit);
-        crate::profile::TEST_DATA_DIR.set(None);
+        finish(&mut cx);
     }
 }

@@ -39,6 +39,7 @@ pub use kchess_contracts::types::Lane;
 
 const FINISHED_KEPT: usize = 64;
 
+#[derive(Default)]
 pub(crate) struct State {
     pub(crate) controller: Option<Handle>,
     pub(crate) game_controller: Option<Handle>,
@@ -51,7 +52,7 @@ pub(crate) struct State {
     pub(crate) elsewhere: std::collections::BTreeMap<String, u64>,
     pub(crate) elsewhere_changes: u64,
     pub(crate) finished: std::collections::VecDeque<String>,
-    pub(crate) recovery_unverified: bool,
+    pub(crate) recovery_verified: bool,
     pub(crate) accounts_unchecked: bool,
     pub(crate) current_account: String,
     pub(crate) pending_challenge: Option<String>,
@@ -142,7 +143,7 @@ impl State {
                 OnlinePhase::Connecting | OnlinePhase::Connected | OnlinePhase::Reconnecting
             ) && report.game_id == game.id
         });
-        let verified = !self.recovery_unverified && !self.accounts_unchecked;
+        let verified = self.recovery_verified && !self.accounts_unchecked;
         (streaming && connected && verified && self.resuming.is_none()).then(|| {
             let resumed = Resumed {
                 id: game.id.clone(),
@@ -257,52 +258,6 @@ impl State {
     pub(crate) fn stream_ended(&mut self, id: &str, handle_id: u64, finished: bool) {
         if finished && super::ongoing::finished_check(self, handle_id) {
             self.end_live(id);
-        }
-    }
-
-    pub(crate) fn new() -> State {
-        State {
-            controller: None,
-            game_controller: None,
-            next_handle: 0,
-            live: None,
-            ended: None,
-            move_in_flight: false,
-            protected_game: String::new(),
-            protected_account: String::new(),
-            elsewhere: std::collections::BTreeMap::new(),
-            elsewhere_changes: 0,
-            finished: std::collections::VecDeque::new(),
-            recovery_unverified: true,
-            accounts_unchecked: false,
-            current_account: String::new(),
-            pending_challenge: None,
-            epoch: 0,
-            resume_attempt: 0,
-            resuming: None,
-            game_reported: None,
-            reported: kchess_contracts::types::Revised {
-                revision: 0,
-                value: None,
-            },
-            attach_generation: 0,
-            attaching_account: String::new(),
-            attaching_game: String::new(),
-            queued_game: String::new(),
-            arenas: Vec::new(),
-            arenas_read: 0,
-            arenas_applied: 0,
-            arenas_expiry: None,
-            announced: Vec::new(),
-            lobby_account: String::new(),
-            watched: Vec::new(),
-            streams: std::collections::BTreeMap::new(),
-            watch_established: std::collections::BTreeSet::new(),
-            watch_refused: std::collections::BTreeSet::new(),
-            ongoing_timer: None,
-            rechecks: 0,
-            recheck: None,
-            presence: Vec::new(),
         }
     }
 }

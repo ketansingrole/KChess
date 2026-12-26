@@ -18,11 +18,18 @@ arenas, and either can fail.
 - The timeline reads the events of only the first `TIMELINE_TEAMS` (eight) teams Lichess
   lists, one request at a time as Lichess asks. Later teams are not read, and the timeline does
   not mention them.
+- Asked for no account, the core reads only the public list and keeps it for `PUBLIC_ARENAS_TTL`
+  (ten seconds). The next read for an account uses that copy up instead of asking Lichess for the
+  same list again; every other read asks Lichess. So a page can show the public list first and
+  the teams' events after it without one more request (ADR 0228).
 
 ## Consequences
 A change to the timeline must not drop the finished group, list an arena twice, or name a team in
-two problem lines.
+two problem lines. The merge stays in the core: a page replaces the public list with the full one,
+and never joins the two itself.
 
 ## Where
-- `crates/kchess-core-lichess/src/lichess/tournaments/list.rs`: `tournaments`, `team_events`,
-  `TIMELINE_TEAMS`
+- `crates/kchess-core-lichess/src/lichess/tournaments/list.rs`: `tournaments`, `public_arenas`,
+  `team_events`, `TIMELINE_TEAMS`
+- `crates/kchess-core-lichess/src/lichess/accounts/mod.rs`: `Lichess::keep_public_arenas`,
+  `Lichess::take_public_arenas`, `PUBLIC_ARENAS_TTL`

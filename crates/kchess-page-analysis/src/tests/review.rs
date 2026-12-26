@@ -220,6 +220,32 @@ fn practice_is_skipped_and_stopped(cx: &mut gpui_kit::TestAppContext) {
     assert!(board.read(|page| page.practice.is_none()));
 }
 
+fn practising(cx: &mut gpui_kit::TestAppContext) -> Board {
+    let mut board = reviewed(cx);
+    board.script.answer::<calls::AddMistakes>(MistakesAdded {
+        added: 1,
+        items: vec![blunder()],
+    });
+    board.click("practice-review-mistakes");
+    assert!(board.read(|page| page.practice.is_some()));
+    board.script.answer::<calls::ReviewGet>(None);
+    board
+}
+
+#[gpui_kit::test]
+fn practice_stops_when_its_position_is_deleted(cx: &mut gpui_kit::TestAppContext) {
+    let mut board = practising(cx);
+    board.press("delete");
+    assert!(board.read(|page| page.practice.is_none()));
+}
+
+#[gpui_kit::test]
+fn practice_stops_when_another_game_is_loaded(cx: &mut gpui_kit::TestAppContext) {
+    let mut board = practising(cx);
+    board.load("1. d4 d5 2. c4 e6 3. Nc3 Nf6 *");
+    assert!(board.read(|page| page.practice.is_none()));
+}
+
 fn chance(uci: &str, san: &str, share: f64) -> kchess_contracts::types::HumanChance {
     kchess_contracts::types::HumanChance {
         uci: uci.into(),

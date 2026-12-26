@@ -249,7 +249,7 @@ pub fn wikibooks_title<S: AsRef<str>>(moves: &[S]) -> Option<String> {
         return None;
     }
     let start = rules::setup_start(Variant::Standard, START)?;
-    let (_, line) = position::line(start, moves, false, false);
+    let (_, line) = position::line(start, moves, false);
     if line.len() != moves.len() {
         return None;
     }
@@ -265,7 +265,7 @@ pub fn wikibooks_title<S: AsRef<str>>(moves: &[S]) -> Option<String> {
 pub fn line_fens<S: AsRef<str>>(moves: &[S]) -> Option<Vec<String>> {
     let start = rules::setup_start(Variant::Standard, START)?;
     let first = rules::make_fen(&start);
-    let (_, line) = position::line(start, moves, false, false);
+    let (_, line) = position::line(start, moves, false);
     if line.len() != moves.len() {
         return None;
     }

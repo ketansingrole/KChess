@@ -9,7 +9,7 @@ used to end the online session, and ending a session cancels its seek stream and
 pending challenge. A second window opening the online page, or a window reconnecting to a core
 that kept running, therefore withdrew a seek or challenge another window was waiting on. The
 online game already keeps a seeking board seeking when a check ends with no game
-(`Run::read_connection`, `Model::checked`); only the core broke that.
+(`Run::read_connection`, `Shared::checked`); only the core broke that.
 
 ## Decision
 - When the check finds no game while the session waits for an opponent
@@ -27,5 +27,5 @@ of the architecture plan.
 - `crates/kchess-core-lichess/src/lichess/online/session/sessions.rs`: `OnlineSession::resume`
 - `crates/kchess-core-lichess/src/lichess/online/state.rs`: `State::waiting_for_opponent`
 - `crates/kchess-core-lichess/tests/lichess/lichess_online.rs`
-- `crates/kchess-domain/src/online_game.rs`: `Model::checked`
+- `crates/kchess-domain/src/online_game/shared.rs`: `Shared::checked`
 - `crates/kchess-domain/src/online_game/events.rs`: `Run::read_connection`

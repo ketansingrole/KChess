@@ -93,6 +93,7 @@ labels! {
     GOOD_MOVE = "puzzles-good-move";
     RATING = "puzzles-rating";
     THEMES = "puzzles-themes";
+    PLAYED = "puzzles-played";
     ANALYSE = "puzzles-analyse";
     MAKES_THIS_PUZZLE_UNRATED = "puzzles-makes-this-puzzle-unrated";
     LOADING = "puzzles-loading";
@@ -109,6 +110,7 @@ labels! {
     SAVED_ON_THIS_COMPUTER = "puzzles-saved-on-this-computer";
     SAVING = "puzzles-saving";
     SCORE = "puzzles-score";
+    KIND = "puzzles-kind";
     MOVES_2 = "puzzles-moves-2";
     ACCURACY = "puzzles-accuracy";
     BEST_COMBO = "puzzles-best-combo";
@@ -131,6 +133,8 @@ labels! {
     STREAK_BEST = "puzzles-streak-best";
     NO_STORM_RUNS_ON_LICHESS_IN = "puzzles-no-storm-runs-on-lichess-in";
     BEST_SCORE = "puzzles-best-score";
+    DAY = "puzzles-day";
+    RUNS = "puzzles-runs-each-day";
     BEST_COMBO_2 = "puzzles-best-combo-2";
     NO_LICHESS_ACCOUNT_CONNECTED = "puzzles-no-lichess-account-connected";
     YOUR_LICHESS_PUZZLE_RATING_STORM_AND = "puzzles-your-lichess-puzzle-rating-storm-and";
@@ -186,8 +190,6 @@ messages! {
     fn time_a_puzzle(time: impl Argument) = "puzzles-time-a-puzzle";
     fn faster_than_round(round: impl Argument, time: impl Argument) = "puzzles-faster-than-round";
     fn more_solved(count: Count) = "puzzles-more-solved";
-    fn moves(found: impl Argument, total: impl Argument, new: impl Argument) = "puzzles-moves";
-    fn wrong(wrong: impl Argument) = "puzzles-wrong";
     fn yesterday(time: impl Argument) = "puzzles-yesterday";
     fn solved_moves(hinted: impl Argument, moves_found: impl Argument, moves_tried: impl Argument) = "puzzles-solved-moves";
     fn solved_partial(solved_share: impl Argument, partial: impl Argument) = "puzzles-solved-partial";
@@ -197,7 +199,6 @@ messages! {
     fn no_puzzles_yet(label: impl Argument) = "puzzles-no-puzzles-yet";
     fn find_the_best_move_for(color: impl Argument) = "puzzles-find-the-best-move-for";
     fn train(name: impl Argument) = "puzzles-train";
-    fn puzzles(puzzles: impl Argument, running: impl Argument) = "puzzles-puzzles";
     fn best_2(best: impl Argument) = "puzzles-best-2";
     fn your_recent_runs(mode: impl Argument) = "puzzles-your-recent-runs";
     fn puzzle_rating(index: impl Argument, rating: impl Argument) = "puzzles-puzzle-rating";
@@ -205,7 +206,7 @@ messages! {
     fn not_saved(error: impl Argument) = "puzzles-not-saved";
     fn start(title: impl Argument) = "puzzles-start";
     fn puzzle_rating_history_from_to(round: impl Argument, round2: impl Argument) = "puzzles-puzzle-rating-history-from-to";
-    fn runs(runs: impl Argument) = "puzzles-runs";
+    fn runs(count: Count) = "puzzles-runs";
     fn where_you_are_strongest_and_weakest(days: impl Argument) = "puzzles-where-you-are-strongest-and-weakest";
     fn recently(prog: impl Argument, abs: impl Argument) = "puzzles-recently";
     fn last_days(days: impl Argument) = "puzzles-last-days";

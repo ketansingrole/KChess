@@ -15,7 +15,7 @@ impl TournamentsPage {
         let Some(detail) = self.open.as_ref().and_then(|open| open.detail.clone()) else {
             return;
         };
-        let Some(account) = Self::account(cx) else {
+        let Some(account) = kchess_ui_app::accounts::active(cx) else {
             Self::ask_connect(window, cx);
             return;
         };
@@ -50,7 +50,7 @@ impl TournamentsPage {
         let Some(detail) = self.open.as_ref().and_then(|open| open.detail.clone()) else {
             return;
         };
-        let Some(account) = Self::account(cx) else {
+        let Some(account) = kchess_ui_app::accounts::active(cx) else {
             return;
         };
         self.act(
@@ -181,7 +181,7 @@ impl TournamentsPage {
     }
 
     pub(super) fn start_create(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(account) = Self::account(cx) else {
+        let Some(account) = kchess_ui_app::accounts::active(cx) else {
             Self::ask_connect(window, cx);
             return;
         };
@@ -198,7 +198,7 @@ impl TournamentsPage {
     }
 
     pub(super) fn open_pairings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(account) = Self::account(cx) else {
+        let Some(account) = kchess_ui_app::accounts::active(cx) else {
             Self::ask_connect(window, cx);
             return;
         };
@@ -213,7 +213,7 @@ impl TournamentsPage {
     ) {
         window.push_notice(text::tournaments::created(&created.name), cx);
         self.refresh(cx);
-        self.show_event(created.system.as_str(), &created.id, cx);
+        self.show_event(created.system, &created.id, cx);
     }
 
     pub(super) fn edited(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -225,7 +225,7 @@ impl TournamentsPage {
         if !self.acting.needs_reconnect() {
             return None;
         }
-        let account = Self::account(cx).unwrap_or_default();
+        let account = kchess_ui_app::accounts::active(cx).unwrap_or_default();
         Some(
             widgets::reconnect_banner(
                 "tournaments-reconnect",
@@ -271,18 +271,8 @@ impl TournamentsPage {
                 row.child(div().flex_none().child(widgets::pills(
                     "tournaments-filter",
                     vec![
-                        Pill {
-                            icon: None,
-                            label: text::tournaments::PLAYABLE_HERE.into(),
-                            badge: None,
-                            disabled: false,
-                        },
-                        Pill {
-                            icon: None,
-                            label: text::tournaments::ALL.into(),
-                            badge: None,
-                            disabled: false,
-                        },
+                        Pill::labelled(text::tournaments::PLAYABLE_HERE),
+                        Pill::labelled(text::tournaments::ALL),
                     ],
                     usize::from(!self.playable_only),
                     choose,

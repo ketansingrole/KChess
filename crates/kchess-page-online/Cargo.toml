@@ -6,10 +6,6 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
-[features]
-# The board's test support, as the app's end-to-end tests build the page with it.
-test-support = ["kchess-ui-board/test-support"]
-
 [dependencies]
 kchess-ui-app.workspace = true
 kchess-ui-board.workspace = true
@@ -19,9 +15,7 @@ kchess-domain.workspace = true
 kchess-games.workspace = true
 kchess-ui-nav.workspace = true
 kchess-ui.workspace = true
-# The game asked for, checked as its contract type (`serde_json::to_value`), and a challenge's
-# time control as Lichess sent it (`serde_json::Number`).
-serde.workspace = true
+# A challenge's time control as Lichess sent it (`serde_json::Number`).
 serde_json.workspace = true
 shakmaty.workspace = true
 futures = "0.3"

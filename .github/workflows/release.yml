@@ -32,7 +32,6 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: ./.github/actions/install-gpui-libs
       # The release jobs run xtask's program as main's CI built it (`.github/actions/xtask`).
       - uses: ./.github/actions/xtask
       # Its CI ran `cargo xtask check` on this very commit.

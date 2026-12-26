@@ -94,7 +94,9 @@ impl Wanted {
         };
         let pieces = match query.pieces.as_deref() {
             Some(text) => Some(Placement::parse(text).ok_or_else(|| {
-                CoreError::new(kchess_contracts::said::WRITE_THE_PIECES_AS_EACH_SIDES_LIKE)
+                CoreError::new(
+                    kchess_contracts::said::CHECK_WRITE_THE_PIECES_AS_EACH_SIDES_LIKE_ND5,
+                )
             })?),
             None => None,
         };
@@ -108,12 +110,12 @@ impl Wanted {
             speed: query.speed,
             material,
             pieces,
-            theme: query.theme.map(Theme::from),
+            theme: query.theme,
             manoeuvre,
             annotator: query.annotator.as_deref().and_then(Remark::parse),
             comment: query.comment.as_deref().and_then(Remark::parse),
             players: Players::of(db, query)?,
-            structure: query.structure.map(Structure::from),
+            structure: query.structure,
         })
     }
 

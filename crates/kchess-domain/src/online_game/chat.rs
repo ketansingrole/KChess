@@ -1,10 +1,9 @@
-use serde::{Deserialize, Serialize};
-
 use super::model::ChatRoom;
 
-pub(crate) const KEPT: usize = 200;
+const KEPT: usize = 200;
+const STREAM_CATCHES_UP_WITHIN: f64 = 10_000.0;
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ChatEntry {
     pub user: Option<String>,
     pub text: Option<String>,
@@ -52,21 +51,7 @@ pub struct Chat {
     lines: Vec<ChatEntry>,
     heard: ChatHeard,
     ahead: Vec<ChatEntry>,
-}
-
-impl Serialize for Chat {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        self.lines.serialize(serializer)
-    }
-}
-
-impl<'de> Deserialize<'de> for Chat {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Chat, D::Error> {
-        Ok(Chat {
-            lines: Vec::deserialize(deserializer)?,
-            ..Chat::default()
-        })
-    }
+    read_at: f64,
 }
 
 impl std::ops::Deref for Chat {
@@ -88,7 +73,10 @@ impl Chat {
         self.heard.last = Default::default();
     }
 
-    pub fn line(&mut self, line: ChatEntry) {
+    pub fn line(&mut self, line: ChatEntry, now: f64) {
+        if now - self.read_at > STREAM_CATCHES_UP_WITHIN {
+            self.ahead.clear();
+        }
         let room = line.room;
         let owed = self.ahead.iter().position(|ahead| *ahead == line);
         if let Some(at) = owed {
@@ -109,7 +97,7 @@ impl Chat {
         }
     }
 
-    pub fn read(&mut self, heard: &ChatHeard, answer: &[ChatEntry]) {
+    pub fn read(&mut self, heard: &ChatHeard, answer: &[ChatEntry], now: f64) {
         let mut chat = Vec::new();
         let mut ahead = Vec::new();
         for room in [ChatRoom::Player, ChatRoom::Spectator] {
@@ -160,5 +148,129 @@ impl Chat {
         }
         self.lines = chat;
         self.ahead = ahead;
+        self.read_at = now;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line(room: ChatRoom, user: &str, text: &str) -> ChatEntry {
+        ChatEntry {
+            user: Some(user.into()),
+            text: Some(text.into()),
+            room,
+        }
+    }
+
+    fn player(user: &str, text: &str) -> ChatEntry {
+        line(ChatRoom::Player, user, text)
+    }
+
+    fn spectator(text: &str) -> ChatEntry {
+        line(ChatRoom::Spectator, "Carol", text)
+    }
+
+    #[test]
+    fn a_chat_reply_replaces_the_players_lines_and_keeps_the_spectators() {
+        let mut chat = Chat::default();
+        chat.line(player("Bob", "old"), 0.0);
+        chat.line(spectator("watching"), 0.0);
+        let asked = chat.heard();
+        chat.read(&asked, &[player("Bob", "new")], 1.0);
+        assert_eq!(chat[..], [player("Bob", "new"), spectator("watching")]);
+    }
+
+    #[test]
+    fn a_chat_reply_keeps_the_lines_heard_after_it_was_asked_for() {
+        let mut chat = Chat::default();
+        chat.line(player("Bob", "hi"), 0.0);
+        let asked = chat.heard();
+        chat.line(player("Alice", "hello"), 2.0);
+        chat.line(player("Bob", "good luck"), 3.0);
+        chat.read(
+            &asked,
+            &[player("Bob", "hi"), player("Alice", "hello")],
+            4.0,
+        );
+        assert_eq!(
+            chat[..],
+            [
+                player("Bob", "hi"),
+                player("Alice", "hello"),
+                player("Bob", "good luck")
+            ]
+        );
+    }
+
+    #[test]
+    fn a_chat_reply_brings_the_spectators_lines_the_stream_missed() {
+        let mut chat = Chat::default();
+        chat.line(spectator("first"), 0.0);
+        let asked = chat.heard();
+        chat.line(spectator("after"), 2.0);
+        chat.read(&asked, &[spectator("first"), spectator("missed")], 3.0);
+        assert_eq!(
+            chat[..],
+            [spectator("first"), spectator("missed"), spectator("after")]
+        );
+    }
+
+    #[test]
+    fn a_chat_reply_ahead_of_the_stream_shows_each_line_once() {
+        let said = |text: &str| player("Bob", text);
+        for heard_meanwhile in [false, true] {
+            let mut chat = Chat::default();
+            chat.line(said("a"), 0.0);
+            let asked = chat.heard();
+            if heard_meanwhile {
+                chat.line(said("b"), 2.0);
+            }
+            chat.read(&asked, &[said("a"), said("b"), said("c")], 3.0);
+            if !heard_meanwhile {
+                chat.line(said("b"), 4.0);
+            }
+            chat.line(said("c"), 5.0);
+            chat.line(said("d"), 6.0);
+            assert_eq!(
+                chat[..],
+                [said("a"), said("b"), said("c"), said("d")],
+                "heard meanwhile: {heard_meanwhile}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_first_chat_reply_shows_each_line_the_stream_brings_once() {
+        let said = |text: &str| player("Bob", text);
+        let mut chat = Chat::default();
+        let asked = chat.heard();
+        chat.read(&asked, &[said("earlier"), said("hello")], 1.0);
+        chat.line(said("hello"), 2.0);
+        chat.line(said("next"), 3.0);
+        assert_eq!(chat[..], [said("earlier"), said("hello"), said("next")]);
+    }
+
+    #[test]
+    fn a_line_said_again_later_is_shown_again() {
+        let hi = player("Bob", "hi");
+        let mut chat = Chat::default();
+        let asked = chat.heard();
+        chat.read(&asked, std::slice::from_ref(&hi), 100.0);
+        chat.line(hi.clone(), 60_000.0);
+        assert_eq!(chat[..], [hi.clone(), hi]);
+    }
+
+    #[test]
+    fn a_busy_spectators_room_keeps_the_players_lines() {
+        let mut chat = Chat::default();
+        chat.line(player("Bob", "good luck"), 0.0);
+        for count in 0..400 {
+            chat.line(spectator(&format!("watching {count}")), 1.0);
+        }
+        let players = chat.iter().filter(|line| line.players()).count();
+        assert_eq!(players, 1);
+        assert_eq!(chat.len(), 1 + KEPT);
     }
 }

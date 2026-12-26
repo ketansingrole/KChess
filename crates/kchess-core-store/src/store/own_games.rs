@@ -4,8 +4,7 @@ use sha2::{Digest as _, Sha256};
 use super::sql::Sql as _;
 use crate::host::Host;
 use kchess_contracts::error::Result;
-use kchess_domain::library::PlayedGame;
-use kchess_domain::pgn::{Game, PgnNode, make_pgn};
+use kchess_domain::pgn::{Game, PgnNode, make_pgn, played_game_pgn};
 use kchess_domain::result::GameResult;
 
 const FINISHED: &str = "CASE WHEN json_valid(body) THEN json_extract(body, '$.finished') END";
@@ -99,7 +98,7 @@ pub fn own_games(host: &dyn Host, db: &Connection, stored: Option<&str>) -> Resu
         .rev()
         .filter(|game| game.finished && !game.moves.is_empty())
     {
-        if let Some(text) = played_pgn(game) {
+        if let Some(text) = played_game_pgn(game) {
             add(&text);
         }
     }
@@ -202,8 +201,4 @@ fn pgn_from_columns(row: &rusqlite::Row<'_>) -> Result<String> {
         parent = game.add_move(parent, PgnNode::with(san, None, None, None));
     }
     Ok(make_pgn(&game))
-}
-
-fn played_pgn(game: &PlayedGame) -> Option<String> {
-    kchess_domain::pgn::played_game_pgn(game)
 }

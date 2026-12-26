@@ -1,13 +1,10 @@
 use serde::Deserialize;
 use serde_json::Number;
 
-use super::decode::{Entries, List, Loose, Millis, Text, present};
-use kchess_contracts::types::TournamentSystem;
-pub use kchess_contracts::types::{
-    NewArena, NewSwiss, PlayedTournament, TeamBattle, TeamPlayer, TeamStanding, TournamentClock,
-    TournamentClocks, TournamentCondition, TournamentDetail, TournamentExtras, TournamentFeatured,
-    TournamentGame, TournamentList, TournamentMe, TournamentPlayer, TournamentPodium,
-    TournamentStanding, TournamentStats, TournamentSummary, TournamentTeam, TournamentVerdicts,
+use super::decode::{List, Loose, Millis, Text, present};
+use kchess_contracts::types::{
+    Keyed, TournamentClock, TournamentClocks, TournamentCondition, TournamentPlayer,
+    TournamentStats, TournamentSystem, TournamentVerdicts,
 };
 use kchess_domain::js;
 use kchess_domain::named::Named;
@@ -306,7 +303,7 @@ struct RawLightUser {
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum RawBattleTeams {
-    Named(Entries<RawTeamName>),
+    Named(Keyed<RawTeamName>),
     Ids(Vec<String>),
 }
 

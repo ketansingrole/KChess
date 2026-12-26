@@ -13,9 +13,9 @@ after today. Spaced repetition makes a wrong answer due at once, which would bri
 straight back in the same sitting.
 
 ## Decision
-- The five outcomes (`Outcome`) are local only; rated Lichess results stay binary. Both the
-  session (`puzzle_session`) and the puzzle service classify through the same `classify`, so the
-  log and the session agree.
+- The five outcomes (`PuzzleAttemptOutcome`) are local only; rated Lichess results stay binary.
+  Both the session (`puzzle_session`) and the puzzle service classify through the same
+  `classify`, so the log and the session agree.
 - Each player move is scored by the first try at it, and a mistake does not end the scoring: wrong,
   right, wrong on a 3-move puzzle is 1 found, 2 wrong. A move wrong at the first try counts once,
   however many tries follow. A win is solved or hinted; otherwise a reveal before any wrong move
@@ -42,7 +42,7 @@ the same sitting. Counting days after today in the current run would let a clock
 extend a streak.
 
 ## Where
-- `crates/kchess-domain/src/trainer/puzzle_progress.rs`: `Outcome`, `Verdict`, `classify`, `moves`, `DayStreak`, `day_streak`, `review_card`
+- `crates/kchess-domain/src/trainer/puzzle_progress.rs`: `PuzzleAttemptOutcome`, `Verdict`, `classify`, `moves`, `DayStreak`, `day_streak`, `review_card`
 - `crates/kchess-domain/src/trainer/puzzle_session.rs`
 - `crates/kchess-core/src/puzzles/attempts.rs`
 - `crates/kchess-page-puzzles/src/train.rs`: `PuzzlesPage::review`, `PuzzlesPage::load_next`

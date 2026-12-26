@@ -121,7 +121,6 @@ analysis-saved-as-the-study = Enregistrée comme l’étude « { $name } »
 analysis-could-not-save-the-analysis = Impossible d’enregistrer l’analyse
 analysis-could-not-open-the-game = Impossible d’ouvrir la partie : { $cause }
 analysis-could-not-open-the-study = Impossible d’ouvrir l’étude : { $cause }
-analysis-that-study-could-not-be-read = Impossible de lire cette étude
 analysis-the-analysis-board-cannot-open-this = L’échiquier d’analyse ne peut pas ouvrir cette partie
 analysis-that-game-isnt-in-your-synced = Cette partie n’est pas dans vos parties Chess.com synchronisées
 analysis-add-player = Ajouter le joueur
@@ -129,10 +128,6 @@ analysis-sync = Synchroniser
 analysis-could-not-open-the-game-2 = Impossible d’ouvrir la partie
 analysis-that-game-could-not-be-read = Impossible de lire cette partie
 analysis-event = Événement
-
-## Moves
-
-
 
 ## Notes
 

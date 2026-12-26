@@ -1,4 +1,5 @@
 use super::*;
+use kchess_domain::position::LineMove;
 
 #[derive(Clone)]
 pub(super) struct Entry {
@@ -9,21 +10,11 @@ pub(super) struct Entry {
     pub(super) san: String,
 }
 
-pub(super) fn line_of(moves: &[String]) -> Vec<(String, String, String)> {
-    let Some(replay) = kchess_domain::replay::replay_setup(
-        kchess_domain::variant::Variant::Standard,
-        STANDARD_FEN,
-        moves,
-    ) else {
-        return Vec::new();
-    };
-    let positions = kchess_domain::replay::replay_positions(STANDARD_FEN, moves);
-    replay
-        .played
-        .into_iter()
-        .zip(positions.into_iter().skip(1))
-        .map(|(played, position)| (played.uci, played.san, position.fen))
-        .collect()
+pub(super) fn line_of(moves: &[String]) -> Vec<LineMove> {
+    let start = kchess_domain::rules::setup_start(Variant::Standard, STANDARD_FEN);
+    start.map_or_else(Vec::new, |start| {
+        kchess_domain::position::line(start, moves, false).1
+    })
 }
 
 pub(super) fn opening_at(moves: &[String]) -> Option<(String, String)> {
@@ -38,17 +29,17 @@ pub(super) fn opening_at(moves: &[String]) -> Option<(String, String)> {
 
 pub(super) fn entry(moves: &[String], name: Option<&str>) -> Option<Entry> {
     let steps = line_of(moves);
-    let (_, _, fen) = steps.last()?.clone();
-    let line: Vec<String> = steps.iter().map(|(uci, _, _)| uci.clone()).collect();
+    let fen = steps.last()?.fen.clone();
+    let line: Vec<String> = steps.iter().map(|step| step.uci.clone()).collect();
     let (opening, eco) = opening_at(&line)?;
     let san = steps
         .iter()
         .enumerate()
-        .map(|(index, (_, san, _))| {
+        .map(|(index, step)| {
             if index % 2 == 0 {
-                format!("{}.{san}", index / 2 + 1)
+                format!("{}.{}", index / 2 + 1, step.san)
             } else {
-                san.clone()
+                step.san.clone()
             }
         })
         .collect::<Vec<_>>()

@@ -143,10 +143,6 @@ fn legal(pos: &Chess, uci: &str) -> Option<Move> {
     rules::legal_move(&VariantPosition::Chess(pos.clone()), parsed)
 }
 
-fn uci_of(m: &Move) -> String {
-    rules::make_uci(m)
-}
-
 fn bare_king_against_major(pos: &Chess, color: Color) -> bool {
     let board = pos.board();
     let theirs = board.by_color(color);
@@ -214,17 +210,14 @@ fn mate_distance(pos: &Chess, limit: u32) -> Option<u32> {
 }
 
 fn successors(pos: &Chess) -> Vec<(String, Chess)> {
-    let mut out: Vec<(String, Chess)> = pos
-        .legal_moves()
+    sorted_moves(pos)
         .into_iter()
-        .map(|m| {
+        .map(|(uci, m)| {
             let mut next = pos.clone();
             next.play_unchecked(m);
-            (uci_of(&m), next)
+            (uci, next)
         })
-        .collect();
-    out.sort_by(|a, b| a.0.cmp(&b.0));
-    out
+        .collect()
 }
 
 fn best_defence(pos: &Chess, limit: u32) -> Option<String> {
@@ -476,7 +469,7 @@ fn sorted_moves(pos: &Chess) -> Vec<(String, Move)> {
     let mut moves: Vec<(String, Move)> = pos
         .legal_moves()
         .into_iter()
-        .map(|m| (uci_of(&m), m))
+        .map(|m| (rules::make_uci(&m), m))
         .collect();
     moves.sort_by(|a, b| a.0.cmp(&b.0));
     moves
@@ -596,7 +589,7 @@ pub fn try_move<S: AsRef<str>>(
     let Some(m) = legal(&r.pos, uci) else {
         return Ok(rejected);
     };
-    let played = uci_of(&m);
+    let played = rules::make_uci(&m);
     let mut next = r.pos.clone();
     next.play_unchecked(m);
     let accepted = match task {
@@ -605,7 +598,7 @@ pub fn try_move<S: AsRef<str>>(
             let expected = line
                 .get(moves.len())
                 .and_then(|e| legal(&r.pos, e))
-                .map(|e| uci_of(&e));
+                .map(|e| rules::make_uci(&e));
             let last = moves.len() + 1 >= line.len();
             expected.as_deref() == Some(played.as_str()) || (last && next.is_checkmate())
         }
@@ -669,158 +662,159 @@ pub fn group_title(group: &str) -> crate::said::Said {
         )
 }
 
-fn known_group(group: &str) -> bool {
-    LESSON_GROUPS.contains(&group) || ENDGAME_GROUPS.contains(&group)
-}
-
-pub fn problems(data: &Data) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut ids = std::collections::HashSet::new();
-    let id_ok = |id: &str| {
-        !id.is_empty()
-            && id.len() <= 40
-            && id
-                .chars()
-                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
-    };
-    for course in &data.courses {
-        if !id_ok(&course.id) || !ids.insert(course.id.clone()) {
-            out.push(format!("course id {:?}", course.id));
-        }
-        if !known_group(&course.group) {
-            out.push(format!("{}: group {:?}", course.id, course.group));
-        }
-        if course.chapters.is_empty() {
-            out.push(format!("{}: no chapters", course.id));
-        }
-        for chapter in &course.chapters {
-            if !id_ok(&chapter.id) || !ids.insert(chapter.id.clone()) {
-                out.push(format!("chapter id {:?}", chapter.id));
-            }
-            if chapter.steps.is_empty() {
-                out.push(format!("{}: no steps", chapter.id));
-            }
-            if chapter.steps.iter().all(|s| matches!(s.task, Task::Read)) {
-                out.push(format!("{}: nothing to play", chapter.id));
-            }
-            for (i, step) in chapter.steps.iter().enumerate() {
-                let at = format!("{} step {}", chapter.id, i + 1);
-                out.extend(
-                    step_problems(step)
-                        .into_iter()
-                        .map(|p| format!("{at}: {p}")),
-                );
-            }
-        }
-    }
-    out
-}
-
-fn step_problems(step: &Step) -> Vec<String> {
-    let mut out = Vec::new();
-    let Ok(start) = chess(&step.fen) else {
-        return vec![format!("illegal position {}", step.fen)];
-    };
-    if step.text.trim().is_empty() {
-        out.push("no text".into());
-    }
-    for shape in &step.shapes {
-        let squares = std::iter::once(&shape.orig).chain(shape.dest.as_ref());
-        if squares
-            .into_iter()
-            .any(|s| rules::parse_square(s).is_none())
-            || !["green", "red", "blue", "yellow"].contains(&shape.brush.as_str())
-        {
-            out.push(format!("shape {shape:?}"));
-        }
-    }
-    let begun = status(&step.fen, &step.task, &[] as &[String]);
-    match &step.task {
-        Task::Read => {}
-        Task::Line { moves } => {
-            if moves.is_empty() || moves.len() % 2 == 0 {
-                out.push("a line must end with your move".into());
-            }
-            let mut pos = start;
-            for uci in moves {
-                match legal(&pos, uci) {
-                    Some(m) if uci_of(&m) == *uci => pos.play_unchecked(m),
-                    _ => {
-                        out.push(format!("{uci} is not a legal move in this line"));
-                        break;
-                    }
-                }
-            }
-        }
-        Task::Mate { within } => {
-            if !(1..=3).contains(within) {
-                out.push("mate tasks are solved within 1 to 3 moves".into());
-            } else if !mates_within(&start, *within) {
-                out.push(format!("no forced mate in {within}"));
-            } else if *within > 1 && mates_within(&start, within - 1) {
-                out.push(format!("mates sooner than in {within}"));
-            }
-        }
-        Task::Visit { squares, within } => {
-            out.extend(visit_problems(&start, squares, *within));
-        }
-        Task::Play {
-            goal,
-            within,
-            squares,
-        } => {
-            if *within == 0 || *within > 60 {
-                out.push("within must be 1 to 60 moves".into());
-            }
-            let needs_squares = matches!(goal, Goal::Reach | Goal::Confine);
-            if needs_squares == squares.is_empty() || squares_of(squares).len() != squares.len() {
-                out.push("squares".into());
-            }
-            if begun.as_ref().is_ok_and(|s| s.over) {
-                out.push("already over".into());
-            }
-        }
-    }
-    if let Err(e) = begun {
-        out.push(e.into());
-    }
-    out
-}
-
-fn visit_problems(start: &Chess, squares: &[String], within: u32) -> Vec<String> {
-    let targets = squares_of(squares);
-    let unique: std::collections::HashSet<&Square> = targets.iter().collect();
-    if targets.is_empty()
-        || targets.len() > 16
-        || targets.len() != squares.len()
-        || unique.len() != targets.len()
-    {
-        return vec!["squares".into()];
-    }
-    if !(1..=30).contains(&within) {
-        return vec!["visit tasks take 1 to 30 moves".into()];
-    }
-    let ours = start.board().by_color(start.turn());
-    if targets.iter().any(|square| ours.contains(*square)) {
-        return vec!["a marked square holds your own piece".into()];
-    }
-    match shortest_visit(start, &targets, within) {
-        Visit::Unreachable => vec![format!(
-            "the squares cannot all be reached in {within} moves"
-        )],
-        Visit::TooCostly => vec![format!(
-            "finding a walk over the squares looks at over {MOST_VISIT_STATES} positions, too many for a hint"
-        )],
-        Visit::Found { .. } => Vec::new(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn m(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| (*s).to_string()).collect()
+    }
+
+    fn known_group(group: &str) -> bool {
+        LESSON_GROUPS.contains(&group) || ENDGAME_GROUPS.contains(&group)
+    }
+
+    fn problems(data: &Data) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut ids = std::collections::HashSet::new();
+        let id_ok = |id: &str| {
+            !id.is_empty()
+                && id.len() <= 40
+                && id
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        };
+        for course in &data.courses {
+            if !id_ok(&course.id) || !ids.insert(course.id.clone()) {
+                out.push(format!("course id {:?}", course.id));
+            }
+            if !known_group(&course.group) {
+                out.push(format!("{}: group {:?}", course.id, course.group));
+            }
+            if course.chapters.is_empty() {
+                out.push(format!("{}: no chapters", course.id));
+            }
+            for chapter in &course.chapters {
+                if !id_ok(&chapter.id) || !ids.insert(chapter.id.clone()) {
+                    out.push(format!("chapter id {:?}", chapter.id));
+                }
+                if chapter.steps.is_empty() {
+                    out.push(format!("{}: no steps", chapter.id));
+                }
+                if chapter.steps.iter().all(|s| matches!(s.task, Task::Read)) {
+                    out.push(format!("{}: nothing to play", chapter.id));
+                }
+                for (i, step) in chapter.steps.iter().enumerate() {
+                    let at = format!("{} step {}", chapter.id, i + 1);
+                    out.extend(
+                        step_problems(step)
+                            .into_iter()
+                            .map(|p| format!("{at}: {p}")),
+                    );
+                }
+            }
+        }
+        out
+    }
+
+    fn step_problems(step: &Step) -> Vec<String> {
+        let mut out = Vec::new();
+        let Ok(start) = chess(&step.fen) else {
+            return vec![format!("illegal position {}", step.fen)];
+        };
+        if step.text.trim().is_empty() {
+            out.push("no text".into());
+        }
+        for shape in &step.shapes {
+            let squares = std::iter::once(&shape.orig).chain(shape.dest.as_ref());
+            if squares
+                .into_iter()
+                .any(|s| rules::parse_square(s).is_none())
+                || !["green", "red", "blue", "yellow"].contains(&shape.brush.as_str())
+            {
+                out.push(format!("shape {shape:?}"));
+            }
+        }
+        let begun = status(&step.fen, &step.task, &[] as &[String]);
+        match &step.task {
+            Task::Read => {}
+            Task::Line { moves } => {
+                if moves.is_empty() || moves.len() % 2 == 0 {
+                    out.push("a line must end with your move".into());
+                }
+                let mut pos = start;
+                for uci in moves {
+                    match legal(&pos, uci) {
+                        Some(m) if rules::make_uci(&m) == *uci => pos.play_unchecked(m),
+                        _ => {
+                            out.push(format!("{uci} is not a legal move in this line"));
+                            break;
+                        }
+                    }
+                }
+            }
+            Task::Mate { within } => {
+                if !(1..=3).contains(within) {
+                    out.push("mate tasks are solved within 1 to 3 moves".into());
+                } else if !mates_within(&start, *within) {
+                    out.push(format!("no forced mate in {within}"));
+                } else if *within > 1 && mates_within(&start, within - 1) {
+                    out.push(format!("mates sooner than in {within}"));
+                }
+            }
+            Task::Visit { squares, within } => {
+                out.extend(visit_problems(&start, squares, *within));
+            }
+            Task::Play {
+                goal,
+                within,
+                squares,
+            } => {
+                if *within == 0 || *within > 60 {
+                    out.push("within must be 1 to 60 moves".into());
+                }
+                let needs_squares = matches!(goal, Goal::Reach | Goal::Confine);
+                if needs_squares == squares.is_empty() || squares_of(squares).len() != squares.len()
+                {
+                    out.push("squares".into());
+                }
+                if begun.as_ref().is_ok_and(|s| s.over) {
+                    out.push("already over".into());
+                }
+            }
+        }
+        if let Err(e) = begun {
+            out.push(e.into());
+        }
+        out
+    }
+
+    fn visit_problems(start: &Chess, squares: &[String], within: u32) -> Vec<String> {
+        let targets = squares_of(squares);
+        let unique: std::collections::HashSet<&Square> = targets.iter().collect();
+        if targets.is_empty()
+            || targets.len() > 16
+            || targets.len() != squares.len()
+            || unique.len() != targets.len()
+        {
+            return vec!["squares".into()];
+        }
+        if !(1..=30).contains(&within) {
+            return vec!["visit tasks take 1 to 30 moves".into()];
+        }
+        let ours = start.board().by_color(start.turn());
+        if targets.iter().any(|square| ours.contains(*square)) {
+            return vec!["a marked square holds your own piece".into()];
+        }
+        match shortest_visit(start, &targets, within) {
+            Visit::Unreachable => vec![format!(
+                "the squares cannot all be reached in {within} moves"
+            )],
+            Visit::TooCostly => vec![format!(
+                "finding a walk over the squares looks at over {MOST_VISIT_STATES} positions, too many for a hint"
+            )],
+            Visit::Found { .. } => Vec::new(),
+        }
     }
 
     #[test]
@@ -1069,24 +1063,20 @@ mod tests {
         }
     }
 
-    fn found(step: &Step) -> Vec<String> {
-        step_problems(step)
-    }
-
     #[test]
     fn a_line_has_an_odd_number_of_legal_moves() {
         let fen = "6k1/8/6K1/8/8/8/8/R7 w - - 0 1";
         let line = |moves: &[&str]| step(fen, Task::Line { moves: m(moves) });
-        assert!(found(&line(&["a1a8"])).is_empty());
+        assert!(step_problems(&line(&["a1a8"])).is_empty());
         let ends = |s: &Step| {
-            found(s)
+            step_problems(s)
                 .iter()
                 .any(|p| p.contains("must end with your move"))
         };
         assert!(!ends(&line(&["a1a8"])));
         assert!(ends(&line(&["a1a7", "g8f8"])));
         assert!(ends(&line(&[])));
-        let illegal = found(&line(&["a1a9"]));
+        let illegal = step_problems(&line(&["a1a9"]));
         assert_eq!(illegal, ["a1a9 is not a legal move in this line"]);
         let castle_as_king_move = step(
             "4k3/8/8/8/8/8/8/4K2R w K - 0 1",
@@ -1094,25 +1084,25 @@ mod tests {
                 moves: m(&["e1g1"]),
             },
         );
-        assert_eq!(found(&castle_as_king_move).len(), 1);
+        assert_eq!(step_problems(&castle_as_king_move).len(), 1);
     }
 
     #[test]
     fn a_mate_task_must_be_solvable_in_exactly_its_moves() {
         let fen = "6k1/8/6K1/8/8/8/8/R7 w - - 0 1";
         let mate = |within| step(fen, Task::Mate { within });
-        assert!(found(&mate(1)).is_empty());
-        assert_eq!(found(&mate(2)), ["mates sooner than in 2"]);
-        assert_eq!(found(&mate(3)), ["mates sooner than in 3"]);
+        assert!(step_problems(&mate(1)).is_empty());
+        assert_eq!(step_problems(&mate(2)), ["mates sooner than in 2"]);
+        assert_eq!(step_problems(&mate(3)), ["mates sooner than in 3"]);
         assert_eq!(
-            found(&mate(4)),
+            step_problems(&mate(4)),
             ["mate tasks are solved within 1 to 3 moves"]
         );
         assert_eq!(
-            found(&mate(0)),
+            step_problems(&mate(0)),
             ["mate tasks are solved within 1 to 3 moves"]
         );
         let none = step("4k3/8/8/8/8/8/8/K6R w - - 0 1", Task::Mate { within: 1 });
-        assert_eq!(found(&none), ["no forced mate in 1"]);
+        assert_eq!(step_problems(&none), ["no forced mate in 1"]);
     }
 }

@@ -1,9 +1,9 @@
 use crate::support;
 
 use kchess_contracts::types::{InsightsQueryFields, InsightsReport};
-use kchess_core_store::store::{games, insights};
+use kchess_core_store::store::{games, insights, reviews};
 use serde_json::{Value, json};
-use support::store::{Store, game, insights_query, list, profile};
+use support::store::{Store, game, insights_query, lichess_games, profile};
 
 fn fresh() -> Store {
     let store = profile();
@@ -13,21 +13,8 @@ fn fresh() -> Store {
 
 fn save_games(store: &Store, games: Vec<Value>) {
     store
-        .write(|c| games::save_games(c.host, c.db, "Alice", list(&json!(games)), Some(1)))
+        .write(|c| games::save_games(c.host, c.db, "Alice", &lichess_games(json!(games)), 1))
         .expect("saveGames");
-}
-
-fn insights(store: &Store) -> Value {
-    store
-        .read(|c| {
-            insights::insights(
-                c.host,
-                c.db,
-                &insights_query(&json!({ "account": "Alice" })),
-                kchess_core_base::time::now_ms() as f64,
-            )
-        })
-        .expect("insights")
 }
 
 #[test]
@@ -43,35 +30,29 @@ fn variant_games_are_counted_apart_from_standard_chess() {
             game("Nine600002", &[("perf", json!("chess960"))]),
         ],
     );
-    let standard = insights(&store);
-    assert_eq!(standard["total"], json!(2));
-    assert_eq!(standard["record"]["loss"], json!(1));
+    let standard = report(&store, json!({ "account": "Alice" }));
+    assert_eq!(standard.total, 2);
+    assert_eq!(standard.record.loss, 1);
     assert_eq!(
-        standard["variants"],
+        json!(standard.variants),
         json!(["chess960", "crazyhouse"]),
         "in KChess's order, not the order played"
     );
 
-    let only = |variant: &str| {
-        store
-            .read(|c| {
-                insights::insights(
-                    c.host,
-                    c.db,
-                    &insights_query(&json!({ "account": "Alice", "variant": variant })),
-                    kchess_core_base::time::now_ms() as f64,
-                )
-            })
-            .expect("insights")
-    };
-    assert_eq!(only("chess960")["total"], json!(2));
-    assert_eq!(only("crazyhouse")["total"], json!(1));
-    assert_eq!(only("standard")["total"], json!(2));
-    assert_eq!(only("atomic")["total"], json!(0));
+    let only =
+        |variant: &str| report(&store, json!({ "account": "Alice", "variant": variant })).total;
+    assert_eq!(only("chess960"), 2);
+    assert_eq!(only("crazyhouse"), 1);
+    assert_eq!(only("standard"), 2);
+    assert_eq!(only("atomic"), 0);
 }
 
 const NOW: f64 = 1_800_000_000_000.0;
 const DAY: f64 = 86_400_000.0;
+
+fn millis(at: f64) -> Value {
+    json!(at as i64)
+}
 
 fn report(store: &Store, query: Value) -> InsightsReport {
     report_of(store, &insights_query(&query))
@@ -80,7 +61,7 @@ fn report(store: &Store, query: Value) -> InsightsReport {
 fn report_of(store: &Store, query: &InsightsQueryFields) -> InsightsReport {
     store
         .db
-        .read(|c| insights::insights(c.host, c.db, query, NOW))
+        .read(|c| support::store::whole_insights(c.host, c.db, query, NOW))
         .expect("insights")
 }
 
@@ -90,8 +71,8 @@ fn the_last_days_filter_keeps_the_games_since_that_many_days_ago() {
     save_games(
         &store,
         vec![
-            game("TwoDaysAg", &[("createdAt", json!(NOW - 2.0 * DAY))]),
-            game("TenDaysAg", &[("createdAt", json!(NOW - 10.0 * DAY))]),
+            game("TwoDaysAg", &[("createdAt", millis(NOW - 2.0 * DAY))]),
+            game("TenDaysAg", &[("createdAt", millis(NOW - 10.0 * DAY))]),
         ],
     );
     for (days, total) in [(None, 2), (Some(0), 2), (Some(5), 1), (Some(20), 2)] {
@@ -101,6 +82,65 @@ fn the_last_days_filter_keeps_the_games_since_that_many_days_ago() {
         };
         assert_eq!(report_of(&store, &query).total, total, "days {days:?}");
     }
+}
+
+#[test]
+fn games_by_speed_counts_what_the_report_counts() {
+    let store = fresh();
+    let blitz = |id: &str, winner: Value| game(id, &[("winner", winner)]);
+    let rapid = |id: &str, winner: Value| {
+        game(
+            id,
+            &[
+                ("speed", json!("rapid")),
+                ("perf", json!("rapid")),
+                ("color", json!("black")),
+                ("winner", winner),
+            ],
+        )
+    };
+    save_games(
+        &store,
+        vec![
+            blitz("BlitzWon1", json!("white")),
+            blitz("BlitzLost", json!("black")),
+            blitz("BlitzDraw", Value::Null),
+            rapid("RapidWon1", json!("black")),
+            rapid("RapidLost", json!("white")),
+            game("Casual001", &[("rated", json!(false))]),
+            game("Nine60001", &[("perf", json!("chess960"))]),
+            game("Created01", &[("status", json!("created"))]),
+            game("Started01", &[("status", json!("started"))]),
+        ],
+    );
+    store.exec("INSERT INTO accounts (username, connected) VALUES ('Bob', 1)");
+    store
+        .write(|c| {
+            let theirs = json!([game("BobsGame1", &[("account", json!("Bob"))])]);
+            games::save_games(c.host, c.db, "Bob", &lichess_games(theirs), 1)
+        })
+        .expect("saveGames");
+
+    let by_speed = |account: &str| {
+        store
+            .db
+            .read(|c| insights::games_by_speed(c.db, account))
+            .expect("gamesBySpeed")
+    };
+    let counted = by_speed("Alice");
+    assert_eq!(
+        json!(counted),
+        json!([
+            { "speed": "blitz", "record": { "total": 4, "win": 2, "loss": 1, "draw": 1 } },
+            { "speed": "rapid", "record": { "total": 2, "win": 1, "loss": 1, "draw": 0 } },
+        ])
+    );
+    assert_eq!(
+        counted,
+        report(&store, json!({ "account": "Alice" })).by_speed
+    );
+    assert_eq!(by_speed("aLICE"), counted, "whatever the name's case");
+    assert_eq!(by_speed("Nobody"), []);
 }
 
 fn clocked_pgn(idle: bool) -> String {
@@ -162,6 +202,74 @@ fn time_use_averages_seconds_per_move_and_clocks_over_the_games() {
     assert_eq!(time.blunders, None);
 }
 
+fn write_review(store: &Store, key: &str, games: &[&str]) {
+    let evals: Vec<_> = (0..=82).map(|_| json!({ "cp": 0 })).collect();
+    let shuffle = ["g1f3", "g8f6", "f3g1", "f6g8"];
+    let moves: Vec<_> = (0..82).map(|ply| shuffle[ply % 4]).collect();
+    for id in games {
+        let review = serde_json::from_value(json!({
+            "key": key,
+            "gameId": id,
+            "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            "moves": moves,
+            "source": "local",
+            "complete": true,
+            "depth": 18,
+            "updatedAt": 1,
+            "evals": evals,
+        }))
+        .expect("a stored review");
+        store
+            .write(|c| reviews::write_review(c.host, c.db, review))
+            .expect("writeReview");
+    }
+}
+
+#[test]
+fn a_review_is_read_once_for_each_report_that_counts_its_games() {
+    let store = fresh();
+    let pgn = json!(clocked_pgn(false));
+    let by_mail = ("speed", json!("correspondence"));
+    save_games(
+        &store,
+        vec![
+            game("Clocked01", &[("pgn", pgn.clone())]),
+            game("Clocked02", &[("pgn", pgn.clone())]),
+            game("Clocked03", &[("pgn", pgn.clone())]),
+            game("Clocked04", &[("pgn", pgn.clone())]),
+            game("Unclocked", &[]),
+            game("ByMail001", &[("pgn", pgn), by_mail]),
+        ],
+    );
+    write_review(&store, "shared", &["Clocked01", "Clocked02", "Unclocked"]);
+    write_review(&store, "by-mail", &["ByMail001"]);
+    write_review(&store, "damaged", &["Clocked03"]);
+    store.exec("UPDATE reviews SET data = '{' WHERE key = 'damaged'");
+
+    let report = report(&store, json!({ "account": "Alice" }));
+
+    let time = report.time_use.expect("time use");
+    assert_eq!(
+        time.games, 4,
+        "neither the unclocked game nor the one by mail"
+    );
+    let blunders = time.blunders.expect("reviewed games");
+    assert_eq!(
+        (blunders.games, blunders.spare.moves),
+        (2, 82),
+        "the two clocked games of one review, not the damaged one"
+    );
+    let tactics = report.tactics.expect("tactics");
+    assert_eq!(tactics.games, 4, "every game with a readable review");
+    let left_out = store
+        .host
+        .logs()
+        .iter()
+        .filter(|line| line.contains("Review left out"))
+        .count();
+    assert_eq!(left_out, 1, "the damaged review is named once");
+}
+
 #[test]
 fn moves_that_took_no_time_have_no_share_of_it() {
     let store = fresh();
@@ -183,6 +291,24 @@ fn moves_that_took_no_time_have_no_share_of_it() {
     }
 }
 
+fn set_up(id: &str, fen: &str, color: &str, winner: Value, moves: &str, day: f64) -> Value {
+    game(
+        id,
+        &[
+            ("createdAt", millis(NOW - day * DAY)),
+            ("color", json!(color)),
+            ("winner", winner),
+            ("moves", json!(moves)),
+            (
+                "pgn",
+                json!(format!(
+                    "[Event \"Casual\"]\n[SetUp \"1\"]\n[FEN \"{fen}\"]\n\n{moves} *\n"
+                )),
+            ),
+        ],
+    )
+}
+
 #[test]
 fn endgames_count_the_won_and_drawn_positions_by_their_pieces() {
     use shakmaty::Chess;
@@ -191,24 +317,6 @@ fn endgames_count_the_won_and_drawn_positions_by_their_pieces() {
     const WON: &str = "8/8/8/8/8/8/1k6/R3K3 w - - 0 1";
     const DRAWN: &str = "8/8/8/8/8/8/kR6/4K3 b - - 0 1";
     let store = fresh();
-    let set_up = |id: &str, fen: &str, color: &str, winner: Value, moves: &str, day: f64| {
-        game(
-            id,
-            &[
-                ("createdAt", json!(NOW - day * DAY)),
-                ("color", json!(color)),
-                ("winner", winner),
-                ("status", json!("draw")),
-                ("moves", json!(moves)),
-                (
-                    "pgn",
-                    json!(format!(
-                        "[Event \"Casual\"]\n[SetUp \"1\"]\n[FEN \"{fen}\"]\n\n{moves} *\n"
-                    )),
-                ),
-            ],
-        )
-    };
     save_games(
         &store,
         vec![
@@ -229,7 +337,9 @@ fn endgames_count_the_won_and_drawn_positions_by_their_pieces() {
         let query = insights_query(&query);
         store
             .db
-            .read(|c| insights::replayed_games(c.db, &query, NOW, tables))
+            .read(|c| {
+                insights::replay(insights::replay_rows(c.db, &query, NOW)?.as_deref(), tables)
+            })
             .expect("endgames")
             .0
     };
@@ -271,23 +381,6 @@ fn structures_count_the_games_each_side_kept_one() {
     const TRADED: &str = "r1bq1rk1/pp2bppp/2n2n2/4p3/3P4/2NB1N2/PP3PPP/R1BQ1RK1 w - - 0 1";
     const ISOLATED_960: &str = "r1bq1rk1/pp2bppp/2n1pn2/8/3P4/2NB1N2/PP3PPP/1RBQ1K1R w KQ - 0 1";
     let store = fresh();
-    let set_up = |id: &str, fen: &str, color: &str, winner: Value, moves: &str, day: f64| {
-        game(
-            id,
-            &[
-                ("createdAt", json!(NOW - day * DAY)),
-                ("color", json!(color)),
-                ("winner", winner),
-                ("moves", json!(moves)),
-                (
-                    "pgn",
-                    json!(format!(
-                        "[Event \"Casual\"]\n[SetUp \"1\"]\n[FEN \"{fen}\"]\n\n{moves} *\n"
-                    )),
-                ),
-            ],
-        )
-    };
     save_games(
         &store,
         vec![
@@ -329,7 +422,7 @@ fn structures_count_the_games_each_side_kept_one() {
         let query = insights_query(&query);
         store
             .db
-            .read(|c| insights::replayed_games(c.db, &query, NOW, None))
+            .read(|c| insights::replay(insights::replay_rows(c.db, &query, NOW)?.as_deref(), None))
             .expect("structures")
             .1
     };
@@ -377,16 +470,16 @@ fn tactics_count_the_kinds_behind_the_players_mistakes() {
     save_games(
         &store,
         vec![
-            game("Forked01", &[("createdAt", json!(NOW - 3.0))]),
+            game("Forked01", &[("createdAt", millis(NOW - 3.0))]),
             game(
                 "Forked02",
-                &[("createdAt", json!(NOW - 2.0)), ("winner", json!("black"))],
+                &[("createdAt", millis(NOW - 2.0)), ("winner", json!("black"))],
             ),
             game(
                 "AsBlack1",
-                &[("createdAt", json!(NOW - 1.0)), ("color", json!("black"))],
+                &[("createdAt", millis(NOW - 1.0)), ("color", json!("black"))],
             ),
-            game("Unseen01", &[("createdAt", json!(NOW - 4.0))]),
+            game("Unseen01", &[("createdAt", millis(NOW - 4.0))]),
         ],
     );
     for game in ["Forked01", "Forked02", "AsBlack1"] {
@@ -417,7 +510,10 @@ fn a_saved_drill_learns_the_tactic_behind_it() {
     use kchess_contracts::types::MissedTactic;
     use kchess_core_store::store::library;
     let store = fresh();
-    save_games(&store, vec![game("Forked01", &[("createdAt", json!(NOW))])]);
+    save_games(
+        &store,
+        vec![game("Forked01", &[("createdAt", millis(NOW))])],
+    );
     store_review_blundering_the_fork(&store, "Forked01");
     let add = || {
         store

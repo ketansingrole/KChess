@@ -20,6 +20,21 @@ board-best = Bester
 board-excellent = Ausgezeichnet
 board-good = Gut
 board-inaccuracy = Ungenauigkeit
+board-inaccuracies-count =
+    { $count ->
+        [one] { $count } Ungenauigkeit
+       *[other] { $count } Ungenauigkeiten
+    }
+board-mistakes-count =
+    { $count ->
+        [one] { $count } Fehler
+       *[other] { $count } Fehler
+    }
+board-blunders-count =
+    { $count ->
+        [one] { $count } Patzer
+       *[other] { $count } Patzer
+    }
 board-mistake = Fehler
 board-blunder = Patzer
 board-could-not-open-the-game = Die Partie konnte nicht geöffnet werden
@@ -27,6 +42,7 @@ board-queen = Dame
 board-knight = Springer
 board-rook = Turm
 board-bishop = Läufer
+board-king = König
 board-white = weiß{" "}
 board-black = schwarz{" "}
 board-legal-move = , legaler Zug
@@ -57,6 +73,7 @@ board-black-mates-in = Schwarz setzt matt in { $moves }
 board-white-mates-in = Weiß setzt matt in { $moves }
 board-white-is-better = Weiß steht besser
 board-black-is-better = Schwarz steht besser
+board-equal = ausgeglichen
 board-evaluation = Bewertung
 board-play-line = Linie { $line } spielen
 board-line-still-calculating = Linie wird noch berechnet
@@ -110,7 +127,6 @@ board-reviewed = Ausgewertet
 board-game-against = Partie gegen { $opponent }
 board-rated = Gewertet
 board-casual = Ungewertet
-board-flip-board = Brett drehen ({ $key })
 board-checking-lichess-for-a-game-in = Lichess wird nach einer laufenden Partie gefragt…
 board-could-not-check-lichess-for-a = Konnte Lichess nicht nach einer laufenden Partie fragen
 board-paused-during-your-lichess-game = Während deiner Lichess-Partie pausiert
@@ -121,9 +137,9 @@ board-finish-this-puzzle-first = Löse zuerst diese Aufgabe
 board-hint-hidden = Tipp ausgeblendet
 board-hint-shown = Tipp angezeigt
 board-no-hint-now = Gerade kein Tipp
-board-say-next-for-the-next-puzzle = Sag „weiter“ für die nächste Aufgabe
-board-say-e-four-hint-or-next = Sag „E vier“, „Tipp“ oder „weiter“
-board-say-e-four-or-knight-f = Sag „E vier“ oder „Springer F drei“
+board-say-next-for-the-next-puzzle = Sag „next“ für die nächste Aufgabe
+board-say-e-four-hint-or-next = Sag „E four“, „hint“ oder „next“
+board-say-e-four-or-knight-f = Sag „E four“ oder „Knight F three“
 board-corr = Fern
 board-analyse-from-here = Ab hier analysieren
 board-go-to-start = Zum Anfang
@@ -134,7 +150,6 @@ board-enter-a-chess-move-in-san = Gib einen Schachzug in SAN oder UCI ein
 board-clock-2 = Uhr von { $owner }, { $text }
 board-lichess-needs-a-new-permission = Lichess braucht eine neue Berechtigung
 board-reconnect = Erneut verbinden
-board-zen-mode = Zen-Modus ({ $key })
 board-zen-mode-2 = Zen-Modus
 board-blindfold-hide-the-pieces = Blind: Figuren ausblenden
 board-moves-count =
@@ -142,6 +157,5 @@ board-moves-count =
         [one] { $count } Zug
        *[other] { $count } Züge
     }
-board-game-cannot-be-replayed = Diese Partie kann nicht nachgespielt werden
 board-the-pdf-could-not-be-made = Das PDF konnte nicht erstellt werden
 board-pdf-with-diagrams = PDF mit Diagrammen

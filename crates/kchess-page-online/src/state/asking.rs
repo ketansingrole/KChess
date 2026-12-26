@@ -2,15 +2,12 @@ use futures::FutureExt as _;
 
 use super::*;
 
-pub(super) type Asked = futures::future::LocalBoxFuture<'static, Result<Reply, CoreError>>;
+type Asked = futures::future::LocalBoxFuture<'static, Result<(), CoreError>>;
 
 impl OnlineState {
     pub(crate) fn perform(&mut self, op: Op, cx: &mut Context<Self>) -> Task<Option<bool>> {
-        if matches!(op, Op::Start(_)) {
-            self.sought = true;
-        }
-        if self.legacy.is_some() {
-            return self.perform_on_own_model(op, cx);
+        if let Op::Start(options) = &op {
+            self.sought = Some(Form::asked(options));
         }
         let Some(call) = self.admitted(op, cx) else {
             return Task::ready(None);
@@ -72,14 +69,13 @@ impl OnlineState {
                 }
                 Call::OnlineAction { id, action }
             }
-            Op::Chat(id) => Call::OnlineChat { id },
         }))
     }
 
     fn answered(
         &mut self,
         asked: &Call,
-        answer: Result<Reply, CoreError>,
+        answer: Result<(), CoreError>,
         sent: f64,
         current: bool,
         cx: &mut Context<Self>,
@@ -92,7 +88,7 @@ impl OnlineState {
             _ => true,
         };
         match answer {
-            Ok(_) => {
+            Ok(()) => {
                 if matches!(asked, Call::PlayOnline { .. }) && on_the_board {
                     self.move_ack = Some((now() - sent).round());
                     cx.notify();
@@ -117,12 +113,24 @@ impl OnlineState {
             return;
         }
         let heard = self.chat.heard();
-        let answer = request(cx.global::<AppCore>(), Call::OnlineChat { id: id.clone() });
+        let answer = cx.global::<AppCore>().request(calls::build(|| {
+            Ok(calls::OnlineChat {
+                id: GameId::new(id.clone())?,
+            })
+        }));
         cx.spawn(async move |this, cx| {
             let answer = answer.await;
             this.update(cx, |this, cx| match answer {
-                Ok(Reply::Chat(lines)) if id == this.id() => {
-                    this.chat.read(&heard, &lines);
+                Ok(lines) if id == this.id() => {
+                    let lines: Vec<ChatEntry> = lines
+                        .into_iter()
+                        .map(|line| ChatEntry {
+                            user: Some(line.user),
+                            text: Some(line.text),
+                            room: line.room,
+                        })
+                        .collect();
+                    this.chat.read(&heard, &lines, now());
                     cx.notify();
                 }
                 Ok(_) => {}
@@ -143,71 +151,37 @@ impl OnlineState {
 
 struct Refused;
 
-pub(super) fn request(core: &AppCore, call: Call) -> Asked {
-    let done = |_| Reply::Done;
+fn request(core: &AppCore, call: Call) -> Asked {
     match call {
         Call::StartOnline(options) => {
             let request = OnlineGameOptions::new(options)
                 .map(|options| core.request(calls::StartOnline { options }));
-            reply(async move { request?.await }, |started| Reply::Started {
-                challenge: started.url.is_some_and(|url| !url.is_empty()),
-            })
+            done(async move { request?.await })
         }
-        Call::CancelOnline => reply(core.request(calls::CancelOnline {}), done),
-        Call::ResumeOnline => reply(core.request(calls::ResumeOnline {}), Reply::Resumed),
-        Call::OpenGame { account, id } => reply(
-            core.request(calls::build(|| {
-                Ok(calls::OpenGame {
-                    account: Username::new(account)?,
-                    id: GameId::new(id)?,
-                })
-            })),
-            done,
-        ),
-        Call::PlayOnline { id, uci, after } => reply(
-            core.request(calls::build(|| {
-                Ok(calls::PlayOnline {
-                    id: GameId::new(id)?,
-                    r#move: Uci::new(uci)?,
-                    after: Some(after),
-                })
-            })),
-            done,
-        ),
-        Call::OnlineAction { id, action } => reply(
-            core.request(calls::build(|| {
-                Ok(calls::OnlineAction {
-                    id: GameId::new(id)?,
-                    action,
-                })
-            })),
-            done,
-        ),
-        Call::OnlineChat { id } => reply(
-            core.request(calls::build(|| {
-                Ok(calls::OnlineChat {
-                    id: GameId::new(id)?,
-                })
-            })),
-            |lines| {
-                Reply::Chat(
-                    lines
-                        .into_iter()
-                        .map(|line| ChatEntry {
-                            user: Some(line.user),
-                            text: Some(line.text),
-                            room: line.room,
-                        })
-                        .collect(),
-                )
-            },
-        ),
+        Call::CancelOnline => done(core.request(calls::CancelOnline {})),
+        Call::ResumeOnline => done(core.request(calls::ResumeOnline {})),
+        Call::OpenGame { account, id } => done(core.request(calls::build(|| {
+            Ok(calls::OpenGame {
+                account: Username::new(account)?,
+                id: GameId::new(id)?,
+            })
+        }))),
+        Call::PlayOnline { id, uci, after } => done(core.request(calls::build(|| {
+            Ok(calls::PlayOnline {
+                id: GameId::new(id)?,
+                r#move: Uci::new(uci)?,
+                after: Some(after),
+            })
+        }))),
+        Call::OnlineAction { id, action } => done(core.request(calls::build(|| {
+            Ok(calls::OnlineAction {
+                id: GameId::new(id)?,
+                action,
+            })
+        }))),
     }
 }
 
-fn reply<T: 'static>(
-    call: impl Future<Output = Result<T, CoreError>> + 'static,
-    read: impl FnOnce(T) -> Reply + 'static,
-) -> Asked {
-    call.map(|answer| answer.map(read)).boxed_local()
+fn done<T: 'static>(call: impl Future<Output = Result<T, CoreError>> + 'static) -> Asked {
+    call.map(|answer| answer.map(|_| ())).boxed_local()
 }

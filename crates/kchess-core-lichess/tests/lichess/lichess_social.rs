@@ -1,18 +1,8 @@
 use crate::fixtures;
+use crate::support::alice_service;
 
-use std::sync::Arc;
-
-use fixtures::{MemoryStore, MemoryTokens, Recording, Reply, lichess_service, serve};
-use kchess_core_lichess::lichess::accounts::{Lichess, Reply as Outcome};
-
-fn service(base: &str) -> Arc<Lichess> {
-    lichess_service(
-        base,
-        &Arc::new(Recording::default()),
-        MemoryStore::with_accounts(&[("Alice", true)]),
-        MemoryTokens::with(&[("Alice", "lip_alice")]),
-    )
-}
+use fixtures::{Reply, serve};
+use kchess_core_lichess::lichess::accounts::Reply as Outcome;
 
 #[tokio::test]
 async fn imported_games_read_from_their_pgn() {
@@ -24,7 +14,7 @@ async fn imported_games_read_from_their_pgn() {
         [White \"E\"]\n[Black \"F\"]\n[Result \"*\"]\n[SetUp \"1\"]\n\
         [FEN \"8/8/8/8/8/8/1k6/R3K3 w - - 0 1\"]\n\n*\n\n\n";
     let fixture = serve(|_| Reply::Text(200, "application/x-chess-pgn", IMPORTS.into())).await;
-    let lichess = service(&fixture.base);
+    let lichess = alice_service(&fixture.base);
     let Outcome::Done(games) = lichess.imported_games("Alice").await.unwrap() else {
         panic!("the login is connected");
     };

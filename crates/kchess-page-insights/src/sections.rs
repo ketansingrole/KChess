@@ -4,6 +4,7 @@ use crate::figures::{Rows, blunder_rate, record, seconds, spare_line};
 use kchess_ui::space;
 use kchess_ui::text;
 use kchess_ui::theme::font;
+use kchess_ui_data::game_db_list::structure_name;
 
 pub(crate) fn time_use(
     time: Option<&TimeUseReport>,
@@ -135,7 +136,7 @@ pub(crate) fn structure_parts(
             .iter()
             .enumerate()
             .map(|(index, line)| {
-                let name = line.structure.label();
+                let name = structure_name(line.structure).text();
                 let row =
                     widgets::result_row(name.to_string(), None, record(&line.record), palette);
                 let Some(own) = own else {
@@ -197,10 +198,7 @@ pub(crate) fn tactic_parts(
         .enumerate()
         .map(|(index, kind)| {
             let label = text::said(&kind.tactic.label());
-            let times = match kind.moves {
-                1 => "once".to_string(),
-                moves => text::insights::times(moves),
-            };
+            let times = text::insights::times(text::Count(kind.moves.unsigned_abs()));
             let row = widgets::result_row(
                 label.clone(),
                 Some(times.clone()),

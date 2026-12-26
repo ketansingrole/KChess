@@ -51,8 +51,8 @@ fn moves_from_before_the_read_are_saved_when_the_app_quits_first(
     });
     app.cx
         .update(|cx| board.update(cx, |page, _| page.saver().forget()));
-    import(&mut app, "1. e4 e5 2. Nf3 *");
-    app.find("tree-e2e4 e7e5 g1f3");
+    app.drag_square("e2", "e4", true);
+    app.find("tree-e2e4");
 
     let mut app = app.restart_while_quitting(|app| {
         app.with_window(|window, cx| {
@@ -60,7 +60,7 @@ fn moves_from_before_the_read_are_saved_when_the_app_quits_first(
         })
     });
     app.open("Analysis board");
-    app.find("tree-e2e4 e7e5 g1f3");
+    app.find("tree-e2e4");
 }
 
 fn export(app: &mut Harness, label: &str, file: &str) -> Vec<u8> {

@@ -9,7 +9,6 @@ async fn a_service_started_with_wrong_arguments_says_why_as_it_stops() {
             .expect("the service builds");
     for (wrong, said) in [
         (["--config", "{"], "invalid --config"),
-        (["--idle-ms", "soon"], "invalid --idle-ms"),
         (
             ["--colour", "blue"],
             "unknown or incomplete option --colour",

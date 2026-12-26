@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use kchess_core_store::store::{games, import, lookups};
 use rusqlite::Connection;
 use serde_json::{Value, json};
-use support::store::{Secrets, Store, encrypt, game_page};
+use support::store::{Secrets, Store, encrypt, game_page, usernames};
 
 fn earlier_database(sql: &str) -> (Store, PathBuf) {
     let earlier = Store::new(None, Secrets::OFF);
@@ -17,15 +17,6 @@ fn earlier_database(sql: &str) -> (Store, PathBuf) {
         .and_then(|connection| connection.execute_batch(sql))
         .expect("the earlier database is written");
     (earlier, path)
-}
-
-fn usernames(data: &Value) -> Vec<String> {
-    data["accounts"]
-        .as_array()
-        .expect("accounts")
-        .iter()
-        .map(|account| account["username"].as_str().unwrap_or("<null>").to_string())
-        .collect()
 }
 
 fn ids(page: &Value) -> Vec<String> {
@@ -158,13 +149,6 @@ fn an_earlier_main_database_is_imported_once_with_its_plaintext_tokens_encrypted
     assert_eq!(page["games"][0]["id"], json!("Legacy01"));
     assert_eq!(page["games"][0]["opponentRating"], json!(1500));
     assert_eq!(store.token("Carol").as_deref(), Some("lip_carol"));
-
-    assert_eq!(
-        store
-            .read(import::legacy_import_pending)
-            .expect("legacyImportPending"),
-        json!(false)
-    );
     store.close();
     Connection::open(&legacy)
         .and_then(|earlier| {
@@ -412,12 +396,6 @@ fn an_earlier_database_that_fails_to_read_is_not_half_imported() {
         Vec::<Value>::new()
     );
     assert_eq!(store.rows("SELECT id FROM settings"), Vec::<Value>::new());
-    assert_eq!(
-        store
-            .read(import::legacy_import_pending)
-            .expect("legacyImportPending"),
-        json!(true)
-    );
 }
 
 #[test]
@@ -433,12 +411,6 @@ fn an_older_schema_imports_what_it_has_once() {
         .read(|c| games::load_app_data(c.db))
         .expect("loadData");
     assert_eq!(usernames(&data), ["Heidi"]);
-    assert_eq!(
-        store
-            .read(import::legacy_import_pending)
-            .expect("legacyImportPending"),
-        json!(false)
-    );
 }
 
 #[test]
@@ -471,7 +443,7 @@ fn an_earlier_database_unreadable_at_first_is_merged_once_it_reads() {
         })
         .expect("saveSettings");
     store
-        .save_login("heidi", "lip_heidi_new", true)
+        .write(|c| games::save_login(c.db, "heidi", &encrypt("lip_heidi_new")))
         .expect("saveLogin");
 
     Connection::open(&legacy)
@@ -513,10 +485,9 @@ fn an_earlier_database_unreadable_at_first_is_merged_once_it_reads() {
         ]
     );
     assert_eq!(
-        store
-            .read(import::legacy_import_pending)
-            .expect("legacyImportPending"),
-        json!(false)
+        store.rows("SELECT id FROM legacy_import"),
+        Vec::<Value>::new(),
+        "the finished import does not run again"
     );
     let plaintext: i64 = Connection::open(&legacy)
         .and_then(|c| c.query_row("SELECT COUNT(*) FROM lichess_tokens", [], |row| row.get(0)))

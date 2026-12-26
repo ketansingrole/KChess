@@ -93,23 +93,7 @@ impl Global for SettingsHandle {}
 #[cfg(any(test, feature = "test-support"))]
 pub fn init_for_tests(cx: &mut App) -> Entity<AppSettings> {
     let (writes, _) = Writer::queued(CLOSED.as_str());
-    let stored = defaults();
-    let entity = cx.new(|_| AppSettings {
-        settings: stored.clone(),
-        queued: stored.clone(),
-        stored,
-        custom_themes: Vec::new(),
-        themes_dir: String::new(),
-        theme_problems: Vec::new(),
-        dirty: false,
-        pending: 0,
-        failed: false,
-        save_soon: Default::default(),
-        writes,
-        reads: Reads::default(),
-        last_edit: None,
-        edits: 0,
-    });
+    let entity = cx.new(|_| AppSettings::new(defaults(), no_themes(), writes));
     cx.set_global(SettingsHandle(entity.clone()));
     entity
 }
@@ -119,12 +103,16 @@ fn defaults() -> SettingsFields {
     kchess_contracts::defaults::default_settings().into_inner()
 }
 
-pub fn init(settings: Settings, themes: Result<CustomThemeReport, CoreError>, cx: &mut App) {
-    let report = themes.warn_on_err().unwrap_or_else(|| CustomThemeReport {
+fn no_themes() -> CustomThemeReport {
+    CustomThemeReport {
         themes: Vec::new(),
         dir: String::new(),
         problems: Vec::new(),
-    });
+    }
+}
+
+pub fn init(settings: Settings, themes: Result<CustomThemeReport, CoreError>, cx: &mut App) {
+    let report = themes.warn_on_err().unwrap_or_else(no_themes);
     let (stored, results) = mpsc::unbounded();
     let saving = Saving {
         core: Arc::clone(&cx.global::<AppCore>().bridge),
@@ -132,23 +120,7 @@ pub fn init(settings: Settings, themes: Result<CustomThemeReport, CoreError>, cx
         stored,
     };
     let writes = Writer::start(saving, CLOSED.as_str(), cx);
-    let settings = settings.into_inner();
-    let entity = cx.new(|_| AppSettings {
-        stored: settings.clone(),
-        queued: settings.clone(),
-        settings,
-        custom_themes: report.themes,
-        themes_dir: report.dir,
-        theme_problems: report.problems,
-        dirty: false,
-        pending: 0,
-        failed: false,
-        save_soon: Default::default(),
-        writes,
-        reads: Reads::default(),
-        last_edit: None,
-        edits: 0,
-    });
+    let entity = cx.new(|_| AppSettings::new(settings.into_inner(), report, writes));
     show_saves(entity.downgrade(), results, cx);
     crate::quit::on_quit(cx, {
         let entity = entity.clone();
@@ -175,6 +147,25 @@ pub fn reload(entity: &Entity<AppSettings>, cx: &mut App) {
 }
 
 impl AppSettings {
+    fn new(settings: SettingsFields, themes: CustomThemeReport, writes: Writer<Save>) -> Self {
+        AppSettings {
+            stored: settings.clone(),
+            queued: settings.clone(),
+            settings,
+            custom_themes: themes.themes,
+            themes_dir: themes.dir,
+            theme_problems: themes.problems,
+            dirty: false,
+            pending: 0,
+            failed: false,
+            save_soon: Default::default(),
+            writes,
+            reads: Reads::default(),
+            last_edit: None,
+            edits: 0,
+        }
+    }
+
     fn reload(&mut self, cx: &mut gpui_kit::Context<Self>) {
         let (read, sent) = (self.reads.start(), self.sent());
         cx.spawn(async move |entity, cx| {

@@ -157,18 +157,19 @@ impl AnalysisPage {
         cx: &mut Context<Self>,
     ) -> bool {
         let fen = setup.fen.as_str();
-        if setup.variant.standard_rules() {
-            self.orientation = orientation;
+        let loaded = if setup.variant.standard_rules() {
             self.load(Some(fen), cx);
-            return true;
-        }
-        let pgn = format!(
-            "[Variant \"{}\"]\n[FEN \"{fen}\"]\n[SetUp \"1\"]\n\n*",
-            setup.variant.label()
-        );
-        let loaded = self.load_pgn(&pgn, cx);
+            true
+        } else {
+            let pgn = format!(
+                "[Variant \"{}\"]\n[FEN \"{fen}\"]\n[SetUp \"1\"]\n\n*",
+                setup.variant.label()
+            );
+            self.load_pgn(&pgn, cx)
+        };
         if loaded {
             self.orientation = orientation;
+            self.redraw(cx);
         }
         loaded
     }
@@ -186,6 +187,7 @@ impl AnalysisPage {
     }
 
     pub(super) fn take_board(&mut self, tree: TreeNode, cx: &mut Context<Self>) {
+        self.stop_computer_practice(cx);
         self.navigation += 1;
         self.saver.open();
         self.persist_study(cx);
@@ -255,38 +257,21 @@ impl AnalysisPage {
             .or(novelty);
         if let Some((badge, hint)) = self.computer_shapes(dark) {
             state.badge = badge.or(state.badge);
-            state.arrows = Vec::new();
             state.hint = hint;
-            self.board
-                .update(cx, |board, cx| board.set_state(state, cx));
-            cx.notify();
-            return;
-        }
-        if let Some(practice::PracticeShapes { played, hint }) = self.practice_shapes() {
+        } else if let Some(practice::PracticeShapes { played, hint }) = self.practice_shapes() {
             state.arrows = played
                 .map(|(from, to)| Arrow::brush("red", from, to))
                 .into_iter()
                 .collect();
             state.hint = hint;
-            self.board
-                .update(cx, |board, cx| board.set_state(state, cx));
-            cx.notify();
-            return;
-        }
-        if let Some(hint) = self.quiz_hint() {
-            state.arrows = Vec::new();
+        } else if let Some(hint) = self.quiz_hint() {
             state.drawn = Some(Vec::new());
             state.hint = hint;
-            self.board
-                .update(cx, |board, cx| board.set_state(state, cx));
-            cx.notify();
-            return;
-        }
-        let engine_shown = (Self::engine_on(cx) || self.using_cloud(cx))
+        } else if (Self::engine_on(cx) || self.using_cloud(cx))
             && crate::prefs::get(cx).analysis_arrows.unwrap_or(true)
-            && game_over(Some(&position)).is_none();
-        let threat = self.threat_position().is_some();
-        if engine_shown {
+            && game_over(Some(&position)).is_none()
+        {
+            let threat = self.threat_position().is_some();
             state.arrows = self
                 .lines(cx)
                 .iter()

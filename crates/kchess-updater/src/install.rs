@@ -294,10 +294,7 @@ impl InstallLock {
     pub(crate) fn path(root: &Path, installed: &Path) -> PathBuf {
         let installed = std::fs::canonicalize(installed).unwrap_or_else(|_| installed.into());
         let digest = Sha256::digest(installed.as_os_str().as_encoded_bytes());
-        let name: String = digest[..8]
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect();
+        let name = kchess_delta::hex(&digest[..8]);
         root.join(format!("{INSTALLING}{name}.lock"))
     }
 

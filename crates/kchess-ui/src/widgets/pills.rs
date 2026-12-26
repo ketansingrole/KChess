@@ -69,6 +69,17 @@ pub struct Pill {
     pub disabled: bool,
 }
 
+impl Pill {
+    pub fn labelled(label: impl Into<SharedString>) -> Pill {
+        Pill {
+            icon: None,
+            label: label.into(),
+            badge: None,
+            disabled: false,
+        }
+    }
+}
+
 pub fn pills(
     id: &'static str,
     tabs: Vec<Pill>,

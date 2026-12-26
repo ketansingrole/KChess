@@ -1,4 +1,4 @@
-use super::draw::analyse_board;
+use super::analyse_board;
 use super::organise::ALL_ROUNDS;
 use super::{Broadcasts, SEARCH_DELAY, want_covers};
 use crate::core::AppCore;
@@ -10,6 +10,15 @@ use kchess_contracts::calls;
 use kchess_contracts::check::{BroadcastQuery, LichessId, Username};
 use kchess_ui::text;
 use std::time::Duration;
+
+impl Broadcasts {
+    fn show_round_chosen(&self, window: &mut Window, cx: &mut App) {
+        let round = SharedString::from(self.round.clone());
+        self.round_select.update(cx, |select, cx| {
+            select.set_selected_value(&round, window, cx)
+        });
+    }
+}
 
 impl WatchPage {
     pub(crate) fn search(&mut self, cx: &mut Context<Self>) {
@@ -98,10 +107,44 @@ impl WatchPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.leave_for_tour(cx);
+        self.read_tour(id, wanted, game, window, cx);
+    }
+
+    pub(super) fn open_listed(
+        &mut self,
+        tour: String,
+        live_round: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.leave_for_tour(cx);
+        if let Some(round) = live_round {
+            self.open_round(round, String::new(), window, cx);
+        }
+        self.read_tour(tour, None, String::new(), window, cx);
+    }
+
+    fn leave_for_tour(&mut self, cx: &mut Context<Self>) {
         self.broadcasts.redo = None;
         self.broadcasts.tabs.reset();
         self.stop(cx);
         self.check_owner(cx);
+    }
+
+    fn follows_round(&self, round: &str) -> bool {
+        let open = self.watching_round.starting() || self.watching_round.session().is_some();
+        open && !self.broadcasts.ended && self.broadcasts.round == round
+    }
+
+    fn read_tour(
+        &mut self,
+        id: String,
+        wanted: Option<String>,
+        game: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let epoch = self.epoch.current();
         let call = cx.global::<AppCore>().lookup(calls::build(|| {
             Ok(calls::BroadcastTour {
@@ -146,11 +189,20 @@ impl WatchPage {
                             .update(cx, |select, cx| select.set_items(items, window, cx));
                         this.broadcasts.tour = Some(tour);
                         if let Some(round) = round {
+                            if this.follows_round(&round) {
+                                this.broadcasts.show_round_chosen(window, cx);
+                                this.engine_games_changed(cx);
+                                cx.notify();
+                                return;
+                            }
                             let game = if linked { game.clone() } else { String::new() };
                             this.open_round(round, game, window, cx);
+                        } else {
+                            this.stop(cx);
                         }
                     }
                     Err(cause) => {
+                        this.stop(cx);
                         this.error = Some(kchess_ui_app::loading::failed("watch", &cause))
                     }
                 }
@@ -170,6 +222,9 @@ impl WatchPage {
     ) {
         self.target = None;
         let broadcasts = &mut self.broadcasts;
+        if broadcasts.round != round || broadcasts.selected != game {
+            broadcasts.return_to_game();
+        }
         broadcasts.round = round.clone();
         broadcasts.games.clear();
         broadcasts.clocks.clear();
@@ -177,10 +232,7 @@ impl WatchPage {
         broadcasts.selected = game;
         broadcasts.ply = None;
         broadcasts.ended = false;
-        let shown = SharedString::from(round.clone());
-        broadcasts.round_select.update(cx, |select, cx| {
-            select.set_selected_value(&shown, window, cx)
-        });
+        broadcasts.show_round_chosen(window, cx);
         let whole = (round == ALL_ROUNDS).then(|| {
             let tour = broadcasts.tour.as_ref();
             (
@@ -209,7 +261,11 @@ impl WatchPage {
                     .boxed_local(),
             },
             |this, cx| this.broadcasts.redraw(cx),
-            |_| {},
+            |this| {
+                if this.broadcasts.tour.is_none() {
+                    this.error = None;
+                }
+            },
             cx,
         );
     }

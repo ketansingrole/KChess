@@ -1,7 +1,6 @@
 # Deutsch (de). Maschinell entworfen, wartet auf die Durchsicht durch Muttersprachler.
 # German, machine-drafted: a draft awaiting native review.
 
-audio-deny = Ablehnen
 audio-windows-media-controls-refused-kchesss-playing = Die Mediensteuerung von Windows hat den Wiedergabestatus von KChess abgelehnt
 audio-kchess = KChess
 audio-windows-media-sessions-could-not-be = Die Mediensitzungen von Windows konnten nicht gelesen werden
@@ -32,15 +31,14 @@ audio-downloading-voice-model = Sprachmodell wird heruntergeladen · { $min } %�
 audio-downloading-voice-model-about-40-mb = Sprachmodell wird heruntergeladen · etwa 40 MB…
 audio-preparing-voice-model = Sprachmodell wird vorbereitet…
 audio-loading-voice-model = Sprachmodell wird geladen…
-audio-the-voice-model-could-not-download = Das Sprachmodell konnte nicht heruntergeladen werden. Verbinde dich mit dem Internet und versuche es erneut.
 audio-not-your-move = nicht dein Zug
 audio-choose-one-of-the-numbered-moves = Wähle einen der nummerierten Züge
 audio-say-a-move-or-choose-its = Sag einen Zug oder wähle seine Nummer
-audio-didnt-catch-that-repeat-or-try = Nicht verstanden. Wiederhole es oder versuche „Echo vier“ für E4.
+audio-didnt-catch-that-repeat-or-try = Nicht verstanden. Wiederhole es oder versuche „Echo four“ für E4.
 audio-heard-no-legal-move-matches = „{ $text }“ gehört: kein legaler Zug passt.
 audio-repeat = { $sans } wiederholen
-audio-did-you-mean-say-confirm-or = Meintest du { $san }? Sag „bestätigen“ oder wiederhole den Zug.
-audio-play-say-confirm-or-cancel = { $san } spielen? Sag „bestätigen“ oder „abbrechen“.
+audio-did-you-mean-say-confirm-or = Meintest du { $san }? Sag „confirm“ oder wiederhole den Zug.
+audio-play-say-confirm-or-cancel = { $san } spielen? Sag „confirm“ oder „cancel“.
 audio-several-moves-match-say-its-number = Mehrere Züge passen: sag die Nummer oder wähle ihn aus.
 audio-played = { $san } gespielt
 audio-cancel-move = Zug abbrechen

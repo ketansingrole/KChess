@@ -1,7 +1,3 @@
-use kchess_ui::text;
-
-use gpui_kit::App;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(
     not(any(target_os = "macos", target_os = "windows", test)),
@@ -46,56 +42,27 @@ impl Host {
     }
 }
 
-#[cfg(any(test, feature = "test-support"))]
-pub struct Pinned(pub Host);
-
-#[cfg(any(test, feature = "test-support"))]
-impl gpui_kit::Global for Pinned {}
-
-#[cfg(any(test, feature = "test-support"))]
-fn pinned_or_test_host(cx: &App) -> Host {
-    cx.try_global::<Pinned>()
-        .map_or(Host::TEST, |pinned| pinned.0)
-}
-
 #[track_caller]
-pub fn host(cx: &App) -> Host {
+pub fn host() -> Host {
     crate::slow_calls::call("the system's microphone access (microphone::host)");
     #[cfg(any(test, feature = "test-support"))]
-    {
-        HOST_READS.set(HOST_READS.get() + 1);
-        pinned_or_test_host(cx)
-    }
+    return Host::TEST;
     #[cfg(not(any(test, feature = "test-support")))]
-    {
-        let _ = cx;
-        Host::system()
-    }
+    Host::system()
 }
 
-#[cfg(any(test, feature = "test-support"))]
-thread_local! {
-    static HOST_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
-pub(crate) fn privacy_settings(cx: &App) -> Option<&'static str> {
+pub(crate) fn privacy_settings() -> Option<&'static str> {
     #[cfg(any(test, feature = "test-support"))]
-    return pinned_or_test_host(cx).privacy_settings;
+    return Host::TEST.privacy_settings;
     #[cfg(not(any(test, feature = "test-support")))]
-    {
-        let _ = cx;
-        privacy_settings_url()
-    }
+    privacy_settings_url()
 }
 
-pub fn ask(cx: &App, done: impl FnOnce(Access) + Send + 'static) {
+pub fn ask(done: impl FnOnce(Access) + Send + 'static) {
     #[cfg(any(test, feature = "test-support"))]
-    return done(host(cx).access);
+    return done(host().access);
     #[cfg(not(any(test, feature = "test-support")))]
-    {
-        let _ = cx;
-        request(done)
-    }
+    request(done)
 }
 
 fn privacy_settings_url() -> Option<&'static str> {
@@ -133,9 +100,8 @@ fn status() -> Access {
     allow(dead_code, reason = "only Windows keeps these switches")
 )]
 fn windows_access(machine: Option<&str>, user: Option<&str>, desktop: Option<&str>) -> Access {
-    let denies = |value: Option<&str>| {
-        value.is_some_and(|value| value.eq_ignore_ascii_case(text::audio::DENY.as_str()))
-    };
+    let denies =
+        |value: Option<&str>| value.is_some_and(|value| value.eq_ignore_ascii_case("Deny"));
     if denies(machine) {
         Access::Restricted
     } else if denies(user) || denies(desktop) {
@@ -253,22 +219,6 @@ mod mac {
 mod tests {
     use super::*;
 
-    #[gpui_kit::test]
-    fn a_pinned_microphone_answers_for_the_system(cx: &mut gpui_kit::TestAppContext) {
-        cx.update(|cx| {
-            assert_eq!(privacy_settings(cx), Some(MACOS_PRIVACY));
-            cx.set_global(Pinned(Host {
-                access: Access::Denied,
-                from_terminal: false,
-                privacy_settings: Some("settings:microphone"),
-            }));
-            assert_eq!(privacy_settings(cx), Some("settings:microphone"));
-        });
-        let (heard, hear) = std::sync::mpsc::channel();
-        cx.update(|cx| ask(cx, move |access| heard.send(access).expect("heard")));
-        assert!(hear.recv().expect("an answer") == Access::Denied);
-    }
-
     #[test]
     fn windows_switches_add_up_to_the_access_shown() {
         let (on, off) = (Some("Allow"), Some("Deny"));
@@ -278,6 +228,17 @@ mod tests {
         assert_eq!(windows_access(on, on, off), Access::Denied);
         assert_eq!(windows_access(off, on, on), Access::Restricted);
         assert_eq!(windows_access(off, off, off), Access::Restricted);
+    }
+
+    #[test]
+    fn a_blocked_microphone_is_seen_in_every_language() {
+        use kchess_ui::text::{Language, use_language_on_this_thread};
+        let access = Language::CHOOSABLE.map(|language| {
+            use_language_on_this_thread(Some(language));
+            windows_access(Some("Allow"), Some("Deny"), Some("Allow"))
+        });
+        use_language_on_this_thread(None);
+        assert_eq!(access, [Access::Denied; Language::CHOOSABLE.len()]);
     }
 
     #[cfg(target_os = "windows")]

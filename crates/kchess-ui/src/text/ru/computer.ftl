@@ -6,7 +6,7 @@ computer-your-current-game-is-still-in = Текущая партия ещё ид
 computer-new-game = Новая партия
 computer-your-computer-game-is-still-in = Партия с компьютером ещё идёт и будет потеряна
 computer-resign-this-game = Сдать эту партию?
-computer-stockfish-wins-the-game-stays-on = Победит Stockfish. Партия останется на доске, чтобы вы могли её просмотреть.
+computer-the-game-stays-on-the-board = Партия останется на доске, чтобы вы могли её просмотреть.
 computer-resign = Сдаться
 computer-your-current-game-is-still-in-2 = Текущая партия ещё идёт. Смена цвета начнёт новую.
 computer-switching-sides-starts-a-new-game = Смена цвета начинает новую партию
@@ -41,7 +41,6 @@ computer-switch-sides-play-2 = Поменять цвет (играть: { $other
 ## Options
 
 computer-variant = Вариант
-computer-start = Начало: { $label }
 computer-paste-a-fen-or-set-up = Вставьте FEN или расставьте позицию в редакторе доски
 computer-enter-a-number-from-0-to = Введите число от 0 до 959
 computer-start-from = Начать с
@@ -60,7 +59,6 @@ computer-new-game-against-stockfish = Новая партия против Stock
 ## Record
 
 computer-the-saved-game-could-not-be = Не удалось прочитать сохранённую партию: { $cause }
-computer-the-game-could-not-be-kept = Не удалось сохранить партию в «Ваших партиях»: { $cause }
 computer-as = { $level } за { $player }
 computer-stockfish-3 = Stockfish ({ $level })
 
@@ -80,6 +78,7 @@ computer-cancelled = Отменено
 computer-expected-confirm-or-cancel = ожидалось confirm или cancel
 computer-say-confirm-or-cancel = Скажите “confirm” или “cancel”
 computer-took-back-your-last-move = Ваш последний ход взят назад
+computer-nothing-to-take-back = Нечего брать назад
 computer-start-a-new-game-say-confirm = Начать новую партию? Скажите “confirm” или “cancel”.
 computer-resign-this-game-say-confirm-or = Сдать партию? Скажите “confirm” или “cancel”.
 computer-switch-sides-and-restart-say-confirm = Поменять цвет и начать заново? Скажите “confirm” или “cancel”.
