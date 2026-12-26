@@ -126,13 +126,52 @@ pub(super) fn length(query: &GameDbQueryFields, args: &mut Vec<SqlValue>) -> Vec
         .collect()
 }
 
+const IMPORT_IS_FINISHED: &str = "g.import_id <= ?1";
+const EVERY_IMPORT_IS_FINISHED: &str = "?1 >= 0";
+
+fn finds_games_by_one_index(query: &GameDbQueryFields) -> bool {
+    let through_an_index = [
+        query.player.is_some(),
+        query.opponent.is_some(),
+        query.event.is_some(),
+        query.eco.is_some(),
+        query.min_elo.is_some(),
+    ];
+    let reads_each_game = query.result.is_some()
+        || query.year_from.is_some()
+        || query.year_to.is_some()
+        || query.min_moves.is_some()
+        || query.max_moves.is_some();
+    !reads_each_game && through_an_index.into_iter().filter(|given| *given).count() == 1
+}
+
+fn holds_unfinished_games(db: &Connection) -> Result<bool> {
+    db.query_row(
+        "SELECT EXISTS (SELECT 1 FROM games WHERE import_id > ?1)",
+        [visible(db)?],
+        |row| row.get(0),
+    )
+    .sql()
+}
+
+pub(super) fn without_reading_imports(
+    db: &Connection,
+    query: &GameDbQueryFields,
+    clauses: String,
+) -> Result<String> {
+    if !finds_games_by_one_index(query) || holds_unfinished_games(db)? {
+        return Ok(clauses);
+    }
+    Ok(clauses.replace(IMPORT_IS_FINISHED, EVERY_IMPORT_IS_FINISHED))
+}
+
 pub(super) fn filters(
     query: &GameDbQueryFields,
     visible: i64,
     worded: bool,
 ) -> (String, Vec<SqlValue>) {
     let mut args = vec![SqlValue::Integer(visible)];
-    let mut clauses = vec!["g.import_id <= ?1".to_string()];
+    let mut clauses = vec![IMPORT_IS_FINISHED.to_string()];
     clauses.extend(named(query, worded, &mut args, "g."));
     if let Some(year) = query.year_from {
         args.push(SqlValue::Integer(i64::from(year)));
@@ -481,6 +520,7 @@ pub(crate) fn games(db: &Connection, query: &GameDbQueryFields) -> Result<GameDb
     let unchanging = db.unchecked_transaction().sql()?;
     let db = &*unchanging;
     let (clauses, mut args) = filters(query, visible(db)?, worded(db)?);
+    let clauses = without_reading_imports(db, query, clauses)?;
     let total: i64 = db
         .query_row(
             &count_sql(db, query, &clauses)?,
@@ -556,7 +596,7 @@ pub(super) fn count_sql(
         && query.min_moves.is_none()
         && query.max_moves.is_none();
     let through_replay_index = match query.min_elo {
-        Some(elo) if replay_index_covers => {
+        Some(elo) if replay_index_covers && clauses.contains(IMPORT_IS_FINISHED) => {
             rating_is_broad(db, elo)? && super::schema::replay_indexed(db)?
         }
         _ => false,
