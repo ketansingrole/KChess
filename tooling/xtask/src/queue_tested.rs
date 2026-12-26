@@ -1,9 +1,7 @@
-use crate::runner_retry::{Gh, attempt_jobs, failed_for_more_than_a_runner};
+use crate::runner_retry::{Gh, QUEUE_BRANCH, attempt_jobs, failed_for_more_than_a_runner};
 use crate::util::{Result, output, repository, say};
 
 pub const ARTIFACT_PREFIX: &str = "tested-tree-";
-
-const QUEUE_BRANCH: &str = "mergify/merge-queue/";
 
 const CI_WORKFLOW: &str = ".github/workflows/ci.yml";
 

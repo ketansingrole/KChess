@@ -102,9 +102,6 @@ impl Provider {
             job: None,
         }) {
             old.serving.cancel();
-            if let Some(job) = old.job {
-                job.cancel();
-            }
         }
         let inner = Arc::clone(&self.inner);
         crate::tasks::spawn(async move {
@@ -122,9 +119,6 @@ impl Provider {
     pub fn stop(&self) {
         if let Some(running) = lock(&self.inner.running).take() {
             running.serving.cancel();
-            if let Some(job) = running.job {
-                job.cancel();
-            }
         }
         self.inner.engine.close();
     }
@@ -275,7 +269,6 @@ async fn answer(
         uploaded = &mut upload => {
             job.cancel();
             let _ = search.await;
-            inner.engine.release();
             uploaded
         }
         searched = &mut search => {
@@ -286,7 +279,6 @@ async fn answer(
             } else {
                 upload.await
             };
-            inner.engine.release();
             searched.and(uploaded)
         }
     }

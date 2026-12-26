@@ -3,7 +3,6 @@ use std::future::Future;
 use kchess_contracts::error::Result;
 use kchess_contracts::types::{JobKind, JobOwner};
 
-use crate::admission::Class;
 use crate::core::Core;
 
 pub(crate) struct Run<S, D> {
@@ -24,7 +23,7 @@ impl Core {
         W: Future<Output = Result<T>>,
     {
         let ticket = self.jobs.admit(run.kind, JobOwner::Profile);
-        let Some(_permit) = ticket.admitted(&self.admission, Class::Background).await else {
+        let Some(_permit) = ticket.admitted(&self.admission).await else {
             let aborted = crate::tasks::aborted();
             ticket.finish(&Err(aborted.clone()));
             return Err(aborted);

@@ -96,7 +96,7 @@ fn account_items(
 ) -> PopupMenu {
     let several = connected.len() > 1;
     if let Some(active) = active {
-        menu = account_pages(menu, target, active, connected);
+        menu = account_pages(menu, active, connected);
     }
     menu = menu
         .item(
@@ -147,24 +147,15 @@ fn account_items(
     menu
 }
 
-fn account_pages(
-    mut menu: PopupMenu,
-    target: &WeakEntity<crate::accounts::Accounts>,
-    active: &String,
-    connected: &[String],
-) -> PopupMenu {
+fn account_pages(mut menu: PopupMenu, active: &String, connected: &[String]) -> PopupMenu {
     if connected.len() > 1 {
         menu = menu.label(text::app::PLAY_AS);
         for name in connected {
-            let (name, target) = (name.clone(), target.clone());
+            let name = name.clone();
             menu = menu.item(
                 PopupMenuItem::new(format!("@{name}"))
                     .checked(&name == active)
-                    .on_click(move |_, _, cx| {
-                        target
-                            .update(cx, |accounts, cx| accounts.set_active(&name, cx))
-                            .ok();
-                    }),
+                    .on_click(move |_, _, cx| crate::accounts::set_active_account(&name, cx)),
             );
         }
         menu = menu.separator();

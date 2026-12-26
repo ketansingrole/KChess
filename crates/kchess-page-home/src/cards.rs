@@ -76,12 +76,9 @@ pub(super) fn tiles(per_row: usize, palette: &Palette) -> Div {
         )
         .into_any_element(),
     ];
-    let mut tiles = tiles.into_iter().peekable();
-    let mut rows = Vec::new();
-    while tiles.peek().is_some() {
-        rows.push(h_flex().gap(GAP).children(tiles.by_ref().take(per_row)));
-    }
-    v_flex().gap(GAP).children(rows)
+    v_flex()
+        .gap(GAP)
+        .children(widgets::rows(tiles, per_row, GAP))
 }
 
 pub(super) fn today_card(today: &Today, palette: &Palette) -> Div {
@@ -118,11 +115,7 @@ pub(super) fn today_card(today: &Today, palette: &Palette) -> Div {
     };
     let repertoires = today.repertoires.iter().enumerate().map(|(index, due)| {
         let (study, color) = (due.study.clone(), due.color);
-        let side = if color == Color::White {
-            text::SIDE_WHITE
-        } else {
-            text::SIDE_BLACK
-        };
+        let side = text::side_title(color);
         row(
             ("home-due-repertoire", index).into(),
             format!("{} · {side}", due.name),
@@ -254,26 +247,6 @@ pub(super) fn recent_card(games: Vec<PlayedGame>, palette: &Palette) -> Div {
                                 .child(short_date(game.started_at)),
                         )
                 })),
-        )
-}
-
-pub(super) fn no_recent_games(palette: &Palette) -> Div {
-    widgets::card(palette)
-        .flex_1()
-        .min_w_0()
-        .gap(space::XS)
-        .child(widgets::heading(text::RECENT_GAMES, palette))
-        .child(
-            v_flex()
-                .flex_1()
-                .justify_center()
-                .py(space::XXL)
-                .child(widgets::empty_state(
-                    icon("history"),
-                    text::NO_GAMES_YET,
-                    text::NO_GAMES_YET_DETAIL,
-                    palette,
-                )),
         )
 }
 

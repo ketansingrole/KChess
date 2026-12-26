@@ -1,102 +1,6 @@
 # Français (fr). Ébauche traduite par machine, en attente de relecture par des locuteurs natifs.
 # French, machine-drafted: a draft awaiting native review.
 
-## Gallery
-
-ui-games = Parties
-ui-tournaments = Tournois
-ui-studies = Études
-ui-all = Tout
-ui-rated = Classé
-ui-casual = Amical
-ui-correspondence = Correspondance
-ui-text = Texte
-ui-heading-and-hint = Titre et indication
-ui-recent-games = Parties récentes
-ui-your-last-20-games-on-this = Vos 20 dernières parties sur cet ordinateur.
-ui-section-title-with-a-count = Titre de section avec un nombre
-ui-dotted-details = Détails à points
-ui-blitz = Blitz
-ui-badges = Badges
-ui-every-look = Tous les styles
-ui-won = Gagnée
-ui-lost = Perdue
-ui-low-time = Peu de temps
-ui-new = Nouveau
-ui-live = En direct
-ui-draft = Brouillon
-ui-with-an-icon = Avec une icône
-ui-arena = Arène
-ui-buttons = Boutons
-ui-show-all = Tout afficher
-ui-pills = Pastilles
-ui-tabs = Onglets
-ui-a-settings-choices = Choix d’un réglage
-ui-compact-with-a-count-and-a = Compact, avec un nombre et un choix désactivé
-ui-in-a-header = Dans un en-tête
-ui-wrapping = Retour à la ligne
-ui-status = État
-ui-banners-in-every-tone = Bannières de tous les tons
-ui-white-to-move = Trait aux Blancs
-ui-checkmate-8-rating = Échec et mat · +8 au classement
-ui-on-time = Au temps
-ui-loading-and-a-failure-to-retry = Chargement et échec à réessayer
-ui-loading-games = Chargement des parties…
-ui-the-games-could-not-be-loaded = Impossible de charger les parties.
-ui-a-card-loading-its-rows = Une carte qui charge ses lignes
-ui-a-page-loading-its-cards = Une page qui charge ses cartes
-ui-loading-insights = Chargement des statistiques…
-ui-surfaces = Surfaces
-ui-card-and-side-panel = Carte et panneau latéral
-ui-a-card = Une carte
-ui-a-side-panel = Un panneau latéral
-ui-its-parts-stack = Ses éléments s’empilent.
-ui-empty-state = État vide
-ui-no-studies-yet = Aucune étude
-ui-import-a-pgn-to-start-one = Importez un PGN pour en créer une.
-ui-results = Résultats
-ui-a-result-row = Une ligne de résultat
-ui-as-white = Avec les Blancs
-ui-try-again-in-a-failed-loads = Réessayer : à la place d’un chargement raté, près d’autres actions, dans une ligne
-ui-text-buttons-show-all-show-more = Boutons texte : Tout afficher, Afficher plus, Afficher moins
-ui-show-more = Afficher plus
-ui-show-less = Afficher moins
-ui-spinners-beside-a-caption-beside-text = Indicateurs près d’une légende, d’un texte et pour une page
-ui-tokens = Jetons
-ui-type-scale-theme-font = Échelle typographique (theme::font)
-ui-caption = Légende
-ui-small = Petit
-ui-body = Corps
-ui-large = Grand
-ui-title = Titre
-ui-heading = En-tête
-ui-display = Affiche
-ui-hero = Vedette
-ui-knight-to-f3 = Cavalier en f3
-ui-text-roles-theme-font-textrole = Rôles de texte (theme::font::TextRole)
-ui-label-a-rows-or-a-cards = Libellé : nom d’une ligne ou d’une carte
-ui-title-a-cards-heading = Titre : en-tête d’une carte
-ui-heading-a-pages-heading = En-tête : titre d’une page
-ui-spacing-space = Espacement (space)
-ui-corner-radii-and-elevation = Arrondis et élévation
-ui-box = Boîte
-ui-raised = En relief
-ui-overlay = Superposition
-ui-icon-sizes-theme-icon-size = Tailles d’icônes (theme::icon_size)
-ui-colour-roles-palette = Rôles de couleur (Palette)
-ui-inputs = Saisies
-ui-search-field = Champ de recherche
-ui-search-games = Rechercher des parties
-ui-secret-field = Champ secret
-ui-entry-code = Code d’accès
-ui-dialogs = Dialogues
-ui-a-dialogs-footer-what-went-wrong = Bas d’un dialogue : le problème, puis ses boutons dans l’ordre de la plateforme
-ui-rename-database = Renommer la base
-ui-a-databases-name-is-how-quick = Quick Pick retrouve une base par son nom.
-ui-that-name-is-taken = Ce nom est déjà pris.
-ui-cancel = Annuler
-ui-rename = Renommer
-
 ## Keys
 
 ui-ctrl = Ctrl
@@ -118,4 +22,3 @@ ui-tab = Tab
 
 ## Panel
 
-ui-try-again = Réessayer

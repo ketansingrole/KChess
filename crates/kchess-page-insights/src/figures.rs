@@ -119,7 +119,7 @@ pub(crate) fn result_parts(report: &InsightsReport) -> Vec<(text::Message, Rows)
                 .by_speed
                 .iter()
                 .map(|entry| {
-                    let name = text::speed_text(entry.speed.label());
+                    let name = text::named_speed(&entry.speed);
                     (name.to_string(), record(&entry.record))
                 })
                 .collect(),

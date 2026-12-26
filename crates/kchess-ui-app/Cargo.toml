@@ -49,7 +49,7 @@ gpui-kit = { version = "=1.0.0", features = ["test-support"] }
 # A real core for the tests, embedded over a fresh profile (`src/tests.rs`).
 kchess-core.workspace = true
 kchess-service.workspace = true
-# A stand-in Lichess for the test core (`start_core_with_lichess`).
+# The seeded delays of the core's answers and events in tests (`src/jitter.rs`).
 kchess-testkit.workspace = true
 tempfile = "3"
 tokio-util = { version = "0.7", features = ["rt"] }

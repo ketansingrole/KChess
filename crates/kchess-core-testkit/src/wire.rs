@@ -25,6 +25,11 @@ macro_rules! wire_recordings {
                 &$crate::wire::steadied(answer, paths),
             );
         }
+
+        #[test]
+        fn every_recording_is_named_by_a_test() {
+            $crate::wire::assert_all_named(env!("CARGO_MANIFEST_DIR"));
+        }
     };
 }
 
@@ -32,6 +37,34 @@ fn recording(crate_dir: &str, name: &str) -> PathBuf {
     PathBuf::from(crate_dir)
         .join("tests/wire")
         .join(format!("{name}.json"))
+}
+
+pub fn assert_all_named(crate_dir: &str) {
+    let own = Path::new(crate_dir).join("tests");
+    let mut sources = String::new();
+    read_sources(&own, &mut sources);
+    read_sources(&own.join("../../kchess-core/tests"), &mut sources);
+    let unnamed: Vec<String> = std::fs::read_dir(own.join("wire"))
+        .expect("the recordings")
+        .map(|entry| entry.expect("a recording").file_name())
+        .map(|file| file.to_string_lossy().trim_end_matches(".json").to_string())
+        .filter(|name| !sources.contains(&format!("\"{name}\"")))
+        .collect();
+    assert!(
+        unnamed.is_empty(),
+        "no test compares these recordings, delete them or test them: {unnamed:?}"
+    );
+}
+
+fn read_sources(folder: &Path, sources: &mut String) {
+    for entry in std::fs::read_dir(folder).expect("the tests") {
+        let path = entry.expect("a test").path();
+        if path.is_dir() {
+            read_sources(&path, sources);
+        } else if path.extension().is_some_and(|kind| kind == "rs") {
+            sources.push_str(&std::fs::read_to_string(&path).expect("a test"));
+        }
+    }
 }
 
 pub fn assert_in(crate_dir: &str, name: &str, answer: &impl Serialize) {

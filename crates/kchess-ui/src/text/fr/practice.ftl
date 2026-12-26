@@ -20,6 +20,8 @@ practice-kasparov-versus-the-world = Kasparov contre le monde
 
 practice-say-one-square-such-as-e = Dites une case, comme « E four » ou « Echo four »
 practice-try-again = réessayez
+practice-right = juste
+practice-not-right = faux
 practice-mode = Mode
 practice-board-from-the-side-of = Échiquier vu par les
 practice-say-e-four-or-echo-four = Dites « E four » ou « Echo four »
@@ -62,7 +64,11 @@ practice-drill-restarted = Exercice relancé
 practice-nothing-to-restart = Rien à relancer
 practice-checkmate-within-50-moves = Matez en 50 coups au plus.
 practice-hold-the-draw = Tenez la nulle.
-practice-moves = { $div_ceil } coups · { $join }
+practice-moves =
+    { $count ->
+        [one] { $count } coup · { $join }
+       *[other] { $count } coups · { $join }
+    }
 practice-say-e-four-hint-or-retry = Dites « E four », « hint » ou « retry »
 practice-to-use-the-drills = pour les exercices
 practice-stockfish-is-thinking = Stockfish réfléchit…
@@ -73,7 +79,8 @@ practice-restart = Recommencer
 
 practice-wins-let-go = Gains manqués
 practice-draws-let-go = Nulles manquées
-practice-only-draws = nulles seulement
+practice-only-draws = ne fait que nulle
+practice-loses = perd
 practice-against-you-played-here-which = Contre { $opponent }, vous avez joué { $number }{ $dots } { $san } ici, ce qui { $outcome }.
 practice-your-endgames = Vos finales
 practice-the-endgame-tablebases-find-the-endgames = Les tables de finales repèrent les finales que vous avez laissé filer
@@ -106,7 +113,6 @@ practice-you-guess = Vous devinez
 practice-open-file = Ouvrir un fichier…
 practice-played = Joué : { $played }
 practice-your-is-better = Votre { $san } est meilleur : { $verdict } · { $points }
-practice-your = { $format }Votre { $san } : { $grade } · { $points }
 practice-not-the-move-played = Pas le coup joué
 practice-say-e-four-or-knight-f = Dites « E four » ou « Knight F three »
 practice-no-moves-yet = Aucun coup
@@ -151,8 +157,6 @@ practice-shortest-paths = chemins les plus courts
 practice-so-far = { $jumps } jusqu’ici
 practice-skip = Passer
 practice-shortest-paths-reached = { $optimal } chemins les plus courts · { $reached } atteints
-practice-best-so-far-2 = Record : { $optimal }
-practice-best-2 = Record ({ $level }, { $length }) : { $best }
 
 ## Lesson
 
@@ -317,7 +321,6 @@ practice-too-few-of-games-as = { $whose ->
        *[other] Trop peu de parties de { $whose } avec les { $side }
     }
 practice-could-not-make-the-repertoire = Impossible de créer le répertoire
-practice-as-2 = { $name } avec les { $side }
 practice-your-games-as = Vos parties avec les { $side }
 practice-saved-to-studies = Enregistré dans Études
 practice-could-not-save-the-study = Impossible d’enregistrer l’étude
@@ -331,7 +334,6 @@ practice-restoring-repertoire-misses = restauration des erreurs de répertoire
 
 ## Repertoire
 
-practice-expected-nothing-line-ended = Rien d’attendu (variante finie)
 practice-expected = Attendu : { $join }
 practice-or = {" "}ou{" "}
 practice-lines-from = Variantes de

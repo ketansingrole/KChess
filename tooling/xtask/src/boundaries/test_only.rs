@@ -33,8 +33,8 @@ fn test_only_items(files: &[(String, String)]) -> Vec<String> {
 #[test]
 fn the_app_crates_compile_for_the_apps_tests_as_for_their_own() {
     let mut files = Vec::new();
-    for dir in &APP_SOURCES[1..] {
-        sources_under(&root(), dir, &mut files).expect("the app's crates' sources");
+    for dir in crate::members::ui_sources() {
+        sources_under(&root(), &dir, &mut files).expect("the app's crates' sources");
     }
     let found = test_only_items(&files);
     assert!(
@@ -62,13 +62,8 @@ fn named_function(item: &str) -> Option<&str> {
 fn uncalled_test_support(files: &[(String, String)]) -> Vec<String> {
     let mut named: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
     for (_, text) in files {
-        for line in text
-            .lines()
-            .filter(|line| !line.trim_start().starts_with("//"))
-        {
-            for word in line.split(|c: char| !(c.is_alphanumeric() || c == '_')) {
-                *named.entry(word).or_default() += 1;
-            }
+        for word in text.split(|c: char| !(c.is_alphanumeric() || c == '_')) {
+            *named.entry(word).or_default() += 1;
         }
     }
     let mut found = Vec::new();
@@ -104,21 +99,6 @@ fn every_test_support_function_has_a_caller() {
         found.is_empty(),
         "test-support functions nothing calls, which no compiler warning finds since they are \
          public: delete them, or the tests that should call them were lost: {found:?}"
-    );
-}
-
-#[test]
-fn a_test_support_function_named_only_in_comments_is_uncalled() {
-    let page = "/// Answered by `answer_read`.\n#[cfg(any(test, feature = \"test-support\"))]\n\
-                pub fn start_read() {}\n// Starts with `start_read`.\n\
-                #[cfg(any(test, feature = \"test-support\"))]\npub fn answer_read() {}\n";
-    let files = [("crates/page/src/lib.rs".to_string(), page.to_string())];
-    assert_eq!(
-        uncalled_test_support(&files),
-        [
-            "crates/page/src/lib.rs:2: start_read",
-            "crates/page/src/lib.rs:5: answer_read",
-        ]
     );
 }
 

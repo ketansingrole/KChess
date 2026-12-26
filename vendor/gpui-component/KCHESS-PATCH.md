@@ -21,9 +21,19 @@ from GPUI Kit's own translations (`TitleBar` in `src/title_bar.rs`), which have 
 follow a locale KChess never sets, so on Windows they stayed in English after the interface
 language changed (`e2e::audit::every_page_relabels_itself_when_the_language_changes`).
 `TitleBar::window_control_labels` takes the names from the caller (`WindowControlLabels`, which
-defaults to GPUI Kit's own), and `apps/gpui/src/launch.rs` passes KChess's text.
+defaults to GPUI Kit's own), and `crates/kchess-ui-nav/src/shell.rs` passes KChess's text.
 That audit keeps it: the crate's own tests read files of GPUI Kit's repository and do not build
 here.
+
+## The frame of a zoomed window
+
+KChess scales the whole window (`Window::set_zoom`, `vendor/gpui/KCHESS-PATCH.md`), so its layout
+and pointer are in zoomed pixels while `Window::window_bounds` stays in window points.
+`WindowBorder` (`src/window_border.rs`) and `PopupMenu`'s height (`src/menu/popup_menu.rs`) took
+the window's size from there, so at any size but 100% the right and bottom resize edges and the
+shadow of a client-decorated window (GNOME on Wayland) were in the wrong place. They now use
+`Window::viewport_size`, and the shadow keeps its size in window points, so the compositor is told
+one frame width at every zoom. `apps/gpui/src/gpui_patches.rs` checks the edges.
 
 ## A spinner the window turns
 

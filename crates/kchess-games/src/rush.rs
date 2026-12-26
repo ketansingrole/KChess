@@ -85,10 +85,6 @@ impl RushController {
         self.index
     }
 
-    pub fn between_puzzles(&self) -> bool {
-        self.between
-    }
-
     pub fn over(&self) -> bool {
         self.state.over.is_some()
     }

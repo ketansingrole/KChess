@@ -9,7 +9,6 @@ use kchess_contracts::voice::Phase;
 use kchess_core::{Config, Core, Host, Level, TestSwitches, TestVoiceModel};
 use kchess_core_base::test_host::TestHost;
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 
 const NAME: &str = "test-model";
 const MODEL_FILE: &[u8] = b"test model";
@@ -51,10 +50,7 @@ async fn the_core_downloads_the_model_and_reports_its_progress() {
     let zip = model_zip();
     let archive = fixtures.path().join("model.zip");
     std::fs::write(&archive, &zip).expect("archive");
-    let digest: String = Sha256::digest(&zip)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
+    let digest = kchess_delta::digest(&zip);
     let profile = tempfile::tempdir().expect("profile");
     let events = TestHost::new();
     let core = Core::open(
@@ -194,10 +190,7 @@ async fn every_client_hears_each_report_of_one_preparation_once() {
     let zip = model_zip();
     let archive = fixtures.path().join("model.zip");
     std::fs::write(&archive, &zip).expect("archive");
-    let digest: String = Sha256::digest(&zip)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
+    let digest = kchess_delta::digest(&zip);
     let profile = tempfile::tempdir().expect("profile");
     let events = TestHost::new();
     let (host, release) = HeldAtCheck::new(events.clone());

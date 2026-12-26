@@ -19,7 +19,6 @@ shakmaty-syzygy = "0.28"
 rusqlite = { version = "0.44", features = ["bundled", "hooks"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "stream", "json", "form", "http2", "gzip"] }
 bytes = "1"
-ruzstd = "0.9"
 getrandom = "0.4"
 sha2 = { version = "0.11", default-features = false }
 tokio-util = { version = "0.7", features = ["rt"] }
@@ -38,7 +37,7 @@ kchess-hack = { version = "0.1", path = "../kchess-hack" }
 [features]
 # Set by `cargo xtask package` through `kchess-core/packaged`: the development overrides are ignored.
 packaged = ["kchess-core-base/packaged", "kchess-core-store/packaged", "kchess-host/packaged"]
-# The hooks the core's tests drive it by (`own_hold`, `settle_own`); shipped builds leave them out.
+# The hook the core's tests drive it by (`settle_own`); shipped builds leave it out.
 test-support = []
 
 [dev-dependencies]
@@ -46,6 +45,8 @@ test-support = []
 kchess-core-base = { workspace = true, features = ["test-support"] }
 tokio = { version = "1", features = ["test-util"] }
 kchess-testkit.workspace = true
+# The compressed databases the tests import.
+ruzstd = "0.9"
 # The tests' host (`host`), which the other core crates' tests share.
 kchess-core-testkit.workspace = true
 

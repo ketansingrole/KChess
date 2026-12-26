@@ -9,7 +9,7 @@ pub(crate) struct Clock<'a> {
     pub(crate) wait_unless_past_deadline: &'a dyn Fn(Duration) -> bool,
 }
 
-pub(crate) const PATIENCE: Duration = Duration::from_secs(15 * 60);
+const PATIENCE: Duration = Duration::from_secs(15 * 60);
 
 const SETTLE: Duration = Duration::from_secs(90);
 
@@ -23,7 +23,7 @@ pub(crate) const NOT_ACQUIRED: &str = "was not acquired by Runner";
 
 pub(crate) const SUMMARY_JOB: &str = "ci-passed";
 
-const QUEUE_BRANCH: &str = "mergify/merge-queue/";
+pub(crate) const QUEUE_BRANCH: &str = "mergify/merge-queue/";
 
 pub(crate) const MERGIFY: &str = "mergify[bot]";
 
@@ -54,21 +54,24 @@ pub fn run(args: &[String]) -> Result {
         ));
     }
     let gh = |args: &[&str]| output("gh", args);
-    let deadline = Instant::now() + PATIENCE;
-    let now = unix_now;
-    let wait = |length: Duration| {
-        if Instant::now() + length > deadline {
-            return false;
-        }
-        std::thread::sleep(length);
-        true
-    };
-    let clock = Clock {
-        unix_now: &now,
-        wait_unless_past_deadline: &wait,
-    };
-    say(&retry(&repository(), id, attempt, &gh, &clock)?);
+    say(&with_clock(|clock| {
+        retry(&repository(), id, attempt, &gh, clock)
+    })?);
     Ok(())
+}
+
+pub(crate) fn with_clock<T>(work: impl FnOnce(&Clock) -> T) -> T {
+    let deadline = Instant::now() + PATIENCE;
+    work(&Clock {
+        unix_now: &unix_now,
+        wait_unless_past_deadline: &|length| {
+            if Instant::now() + length > deadline {
+                return false;
+            }
+            std::thread::sleep(length);
+            true
+        },
+    })
 }
 
 #[derive(Debug, PartialEq)]
@@ -393,21 +396,9 @@ fn requeue_one(repo: &str, number: u64, run: &Run, gh: Gh, clock: &Clock) -> Res
         return Ok(format!("#{number} is held (`hold`)."));
     }
     let (title, completed) = loop {
-        let check = gh(&[
-            "api",
-            &format!("repos/{repo}/commits/{sha}/check-runs?check_name=Mergify%20Merge%20Queue"),
-            "--jq",
-            r#".check_runs[0] | [.status // "", .output.title // "", .completed_at // ""] | @tsv"#,
-        ])?;
-        let [status, title, completed] =
-            check.trim_end_matches('\n').split('\t').collect::<Vec<_>>()[..]
-        else {
-            return Err(format!(
-                "GitHub described #{number}'s Mergify check as {check:?}."
-            ));
-        };
-        if matches!(status, "" | "completed") {
-            break (title.to_string(), completed.to_string());
+        let [status, title, completed] = mergify_check(repo, number, sha, gh)?;
+        if matches!(status.as_str(), "" | "completed") {
+            break (title, completed);
         }
         if !(clock.wait_unless_past_deadline)(LOOK_AGAIN) {
             return Ok(format!(
@@ -423,18 +414,10 @@ fn requeue_one(repo: &str, number: u64, run: &Run, gh: Gh, clock: &Clock) -> Res
     let Some(ended) = unix_seconds(&run.ended) else {
         return Err(format!("GitHub gave run's end as {:?}.", run.ended));
     };
-    let sent = gh(&[
-        "api",
-        "--paginate",
-        &format!("repos/{repo}/issues/{number}/comments?per_page=100"),
-        "--jq",
-        &format!(
-            r#".[] | select(.user.login == "{WORKFLOW_BOT}" and (.body | startswith("{QUEUE_COMMAND}"))) | .created_at"#
-        ),
-    ])?
-    .lines()
-    .filter(|sent| unix_seconds(sent).is_some_and(|sent| sent > ended - RUNNERS_FOR))
-    .count();
+    let sent = queue_comments(repo, number, gh)?
+        .lines()
+        .filter(|sent| unix_seconds(sent).is_some_and(|sent| sent > ended - RUNNERS_FOR))
+        .count();
     if sent >= REQUEUES {
         return Ok(format!(
             "#{number} was queued again for runners {sent} times in six hours; queue it by hand."
@@ -444,6 +427,34 @@ fn requeue_one(repo: &str, number: u64, run: &Run, gh: Gh, clock: &Clock) -> Res
         return Err(format!("GitHub gave #{number}'s dequeue as {completed:?}."));
     };
     queue_again(repo, number, sha, dequeued, gh, clock)
+}
+
+pub(crate) fn mergify_check(repo: &str, number: u64, sha: &str, gh: Gh) -> Result<[String; 3]> {
+    let check = gh(&[
+        "api",
+        &format!("repos/{repo}/commits/{sha}/check-runs?check_name=Mergify%20Merge%20Queue"),
+        "--jq",
+        r#".check_runs[0] | [.status // "", .output.title // "", .completed_at // ""] | @tsv"#,
+    ])?;
+    check
+        .trim_end_matches('\n')
+        .split('\t')
+        .map(str::to_string)
+        .collect::<Vec<_>>()
+        .try_into()
+        .map_err(|_| format!("GitHub described #{number}'s Mergify check as {check:?}."))
+}
+
+pub(crate) fn queue_comments(repo: &str, number: u64, gh: Gh) -> Result<String> {
+    gh(&[
+        "api",
+        "--paginate",
+        &format!("repos/{repo}/issues/{number}/comments?per_page=100"),
+        "--jq",
+        &format!(
+            r#".[] | select(.user.login == "{WORKFLOW_BOT}" and (.body | startswith("{QUEUE_COMMAND}"))) | .created_at"#
+        ),
+    ])
 }
 
 pub(crate) fn queue_again(

@@ -140,7 +140,6 @@ fn a_hundred_seeded_runs_score_each_puzzle_at_most_once_and_end_once() {
             late: 500,
             max_lag: 5,
             max_tick_ms: 900,
-            ..Faults::default()
         };
         let choice = [RushChoice::Storm, RushChoice::FiveMinutes][(seed % 2) as usize];
         let mut sim = Sim::new(seed, 1, faults, run(choice, 60), world);

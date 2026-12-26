@@ -66,7 +66,7 @@ fn theme_rows(dashboard: &PuzzleDashboard, sort: &str) -> Vec<ThemeRow> {
             let wins = count(results.first_wins);
             let fixed = count(results.replay_wins);
             ThemeRow {
-                key: key.clone(),
+                key: key.to_string(),
                 attempts,
                 first_try: (wins * 100 + attempts / 2)
                     .checked_div(attempts)
@@ -139,17 +139,7 @@ impl PuzzleStats {
             window,
             cx,
         );
-        let sort_select = select(
-            || {
-                SORTS
-                    .iter()
-                    .map(|(value, label)| Choice::new(*value, *label))
-                    .collect()
-            },
-            "weak".into(),
-            window,
-            cx,
-        );
+        let sort_select = select(|| Choice::list(&SORTS), "weak".into(), window, cx);
         let account_select = select(Vec::new, String::new(), window, cx);
         let subscriptions = vec![
             cx.subscribe(
@@ -391,7 +381,7 @@ pub(crate) fn storm_card(storm: &StormDashboard, profile: &LichessUser, palette:
         tile(
             text,
             perf.and_then(|perf| perf.score),
-            Some(text::puzzles::runs(widgets::format_count(runs)).into_any_element()),
+            Some(text::puzzles::runs(text::Count::of(runs)).into_any_element()),
         )
     };
     let days = &storm.days[..storm.days.len().min(8)];
@@ -432,10 +422,10 @@ fn storm_days(days: &[kchess_contracts::types::StormDay], palette: &Palette) -> 
                     .text_size(font::CAPTION)
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(palette.text_muted)
-                    .child(cell("DAY".into(), 110.))
-                    .child(cell("RUNS".into(), 70.))
+                    .child(cell(text::puzzles::DAY.heading().into(), 110.))
+                    .child(cell(text::puzzles::RUNS.heading().into(), 80.))
                     .child(cell(text::puzzles::BEST_SCORE.into(), 100.))
-                    .child(cell("ACCURACY".into(), 90.))
+                    .child(cell(text::puzzles::ACCURACY.heading().into(), 90.))
                     .child(cell(text::puzzles::BEST_COMBO_2.into(), 100.)),
             )
             .children(days.iter().map(|day| {
@@ -450,7 +440,7 @@ fn storm_days(days: &[kchess_contracts::types::StormDay], palette: &Palette) -> 
                     .border_t_1()
                     .border_color(palette.border)
                     .child(cell(day.id.replace('/', "-"), 110.))
-                    .child(cell(day.runs.to_string(), 70.))
+                    .child(cell(day.runs.to_string(), 80.))
                     .child(cell(day.score.to_string(), 100.))
                     .child(cell(format!("{accuracy}%"), 90.))
                     .child(cell(day.combo.to_string(), 100.))
@@ -742,10 +732,10 @@ impl PuzzleStats {
                         .text_size(font::CAPTION)
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(palette.text_muted)
-                        .child(div().flex_1().child("THEME"))
-                        .child(cell(60.).child("PLAYED"))
+                        .child(div().flex_1().child(text::puzzles::THEME.heading()))
+                        .child(cell(60.).child(text::puzzles::PLAYED.heading()))
                         .child(cell(76.).child(text::puzzles::FIRST_TRY))
-                        .child(cell(60.).child("PERF"))
+                        .child(cell(60.).child(text::database::PERF.heading()))
                         .child(div().w(px(THEME_ACTIONS_WIDTH))),
                 )
                 .children(

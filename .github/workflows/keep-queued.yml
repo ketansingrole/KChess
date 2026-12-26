@@ -2,10 +2,10 @@ name: Keep queued
 # The owner's pull requests join the merge queue by themselves once CI is green (`.mergify.yml`),
 # but a pull request Mergify dequeued stayed out until a person put it back. Of 36 dequeues in
 # 2026-12, 29 were conflicts with main, nearly all in files written by a tool or only ever
-# appended to (the comment baseline, the ADR index), and 7 were failed checks, most of them jobs
-# that never found a runner. `cargo xtask keep-queued` (ADR 0401, which says what it does and why)
+# appended to (a comment baseline since removed, the ADR index), and 7 were failed checks, most of
+# them jobs that never found a runner. `cargo xtask keep-queued` (ADR 0401, which says what it does and why)
 # looks at each of the owner's open pull requests: it merges main into one that conflicts with it
-# when only those files conflict, or asks for a person once, and queues one again that Mergify
+# when only the ADR index conflicts, or asks for a person once, and queues one again that Mergify
 # dequeued for a batch's failure while its own CI is green. It runs
 # - when main moves, which is when a pull request starts to conflict;
 # - when Mergify's merge queue check on a pull request ends `Dequeued`: Mergify is a GitHub App,
@@ -14,8 +14,8 @@ name: Keep queued
 # - every two hours, for an event GitHub lost, and by hand.
 #
 # It runs main's copy of this workflow and of xtask, never a pull request's code: it reads the
-# branches as files (git's merge, and the comment counts), and touches only branches of this
-# repository opened by its owner, so a fork is never merged or run.
+# branches as files (git's merge), and touches only branches of this repository opened by its
+# owner, so a fork is never merged or run.
 on:
   push:
     branches: [main]

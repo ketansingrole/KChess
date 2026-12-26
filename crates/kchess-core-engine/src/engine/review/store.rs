@@ -1,23 +1,15 @@
 use std::sync::Arc;
 
-use serde_json::Value;
-
 use super::{GameToReview, ReviewUpdate, StoredReview};
 use crate::store::{Database, StoreContext, reviews};
 use crate::time::now_ms;
-use kchess_contracts::error::{CoreError, Result};
+use kchess_contracts::error::Result;
 
 const MOST_GAMES_PER_PASS: usize = 300;
 
 #[derive(Clone)]
 #[doc(hidden)]
 pub struct ReviewStore(Arc<Database>);
-
-pub(crate) fn parse<T: serde::de::DeserializeOwned>(value: Value) -> Result<T> {
-    serde_json::from_value(value).map_err(|cause| {
-        CoreError::caused_by(kchess_contracts::said::COULD_NOT_READ_THE_REVIEW, cause)
-    })
-}
 
 impl ReviewStore {
     pub fn new(database: Arc<Database>) -> ReviewStore {
@@ -83,8 +75,7 @@ impl ReviewStore {
         since_ms: i64,
     ) -> Result<Vec<GameToReview>> {
         let accounts = accounts.to_vec();
-        let value = self
-            .0
+        self.0
             .read_async(move |ctx| {
                 reviews::games_to_review(
                     ctx.db,
@@ -93,7 +84,6 @@ impl ReviewStore {
                     MOST_GAMES_PER_PASS as f64,
                 )
             })
-            .await?;
-        parse(value)
+            .await
     }
 }

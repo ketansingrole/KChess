@@ -64,7 +64,7 @@ pub fn evaluate<S: AsRef<str>>(
     let start =
         rules::standard_from_fen(fen).ok_or(crate::refusal::Refusal::InvalidDrillPosition)?;
     let mut seen = rules::Repetitions::starting_at(&rules::make_fen(&start));
-    let (after, line) = position::line(start, moves, false, false);
+    let (after, line) = position::line(start, moves, false);
     let mut repeated = false;
     for step in &line {
         repeated |= seen.reached(&step.fen);
@@ -138,7 +138,7 @@ pub fn evaluate<S: AsRef<str>>(
 pub fn san_from<S: AsRef<str>>(fen: &str, moves: &[S]) -> Vec<String> {
     rules::standard_from_fen(fen)
         .map(|start| {
-            position::line(start, moves, false, false)
+            position::line(start, moves, false)
                 .1
                 .into_iter()
                 .map(|step| step.san)

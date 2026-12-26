@@ -57,9 +57,12 @@ linux_blackhole() {
 }
 
 mac_token=/var/run/kchess-bad-network.pf
+# pf only evaluates an anchor its main ruleset refers to, and macOS's /etc/pf.conf refers to
+# com.apple/* alone.
+mac_anchor=com.apple/kchess-bad-network
 
 mac_off() {
-  pfctl -a kchess-bad-network -F all 2>/dev/null || true
+  pfctl -a "$mac_anchor" -F all 2>/dev/null || true
   dnctl -q flush 2>/dev/null || true
   if [[ -f $mac_token ]]; then
     pfctl -X "$(cat "$mac_token")" 2>/dev/null || true
@@ -68,7 +71,7 @@ mac_off() {
 }
 
 mac_rules() {
-  printf 'dummynet in all pipe 1\ndummynet out all pipe 2\n' | pfctl -a kchess-bad-network -f - 2>/dev/null
+  printf 'dummynet in all pipe 1\ndummynet out all pipe 2\n' | pfctl -a "$mac_anchor" -f - 2>/dev/null
   if [[ ! -f $mac_token ]]; then
     pfctl -E 2>&1 | sed -n 's/^Token : //p' > "$mac_token"
   fi

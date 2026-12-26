@@ -64,25 +64,12 @@ impl Render for LocalPage {
         ];
         let mut line =
             |color: Color, middle: Option<AnyElement>| {
-                let name = if color == Color::White {
-                    text::SIDE_WHITE
-                } else {
-                    text::SIDE_BLACK
-                };
+                let name = text::side_title(color);
                 let active = live && display_turn == color;
                 widgets::player_line(
                     h_flex()
                         .gap(space::S)
-                        .child(widgets::avatar(
-                            icon("user"),
-                            if color == Color::White {
-                                PieceSide::White
-                            } else {
-                                PieceSide::Black
-                            },
-                            active,
-                            &palette,
-                        ))
+                        .child(widgets::avatar(icon("user"), color, active, &palette))
                         .child(name)
                         .children(pockets[usize::from(color == Color::Black)].take().or_else(
                             || {
@@ -147,8 +134,8 @@ impl LocalPage {
             crate::voice::moves::BoardBar {
                 id: "local-voice",
                 hint: text::local::EITHER_PLAYER_CAN_SAY_E_FOUR.as_str(),
-                active: self.voice_taking(),
-                listening: self.voice_taking(),
+                active: self.interactive(),
+                listening: self.interactive(),
                 grammar: kchess_domain::voice::grammar(kchess_domain::voice::Grammar::Move)
                     .to_vec(),
             },
@@ -246,7 +233,7 @@ impl LocalPage {
                     .when(narrow, |button| button.min_w(relative(0.45)))
                     .icon(icon("undo-2"))
                     .label(text::local::TAKE_BACK)
-                    .disabled(moves.is_empty() || self.timed_out())
+                    .disabled(moves.is_empty() || self.game().timed_out())
                     .on_click(cx.listener(|this, _, _, cx| this.takeback(cx))),
             )
             .when(timed && !over, |row| {
@@ -353,18 +340,17 @@ impl LocalPage {
                 )
                 .into_any_element()
                 .into(),
-            ]
-            .into_iter()
-            .chain([Button::new("local-analyse")
-                .ghost()
-                .small()
-                .w_full()
-                .icon(icon("microscope"))
-                .label(text::local::ANALYSE)
-                .disabled(moves.is_empty())
-                .on_click(cx.listener(|this, _, window, cx| this.analyse(window, cx)))
-                .into_any_element()
-                .into()]),
+                Button::new("local-analyse")
+                    .ghost()
+                    .small()
+                    .w_full()
+                    .icon(icon("microscope"))
+                    .label(text::local::ANALYSE)
+                    .disabled(moves.is_empty())
+                    .on_click(cx.listener(|this, _, window, cx| this.analyse(window, cx)))
+                    .into_any_element()
+                    .into(),
+            ],
         )
     }
 
@@ -456,7 +442,7 @@ impl LocalPage {
 
     pub(super) fn render_clock_face(&mut self, color: Color, cx: &mut Context<Self>) -> AnyElement {
         let palette = *cx.global::<Palette>();
-        let text = clock_face(self.game().remaining(color, self.now()));
+        let text = format_clock(self.game().remaining(color, self.now()));
         widgets::clock(color, text.into(), self.faces_active[face(color)], &palette)
             .into_any_element()
     }

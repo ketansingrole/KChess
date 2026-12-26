@@ -46,11 +46,7 @@ pub struct Navigator(pub Rc<dyn Shell>);
 
 impl Global for Navigator {}
 
-pub(crate) fn current_shell(cx: &App) -> Option<Rc<dyn Shell>> {
-    shell(cx)
-}
-
-fn shell(cx: &App) -> Option<Rc<dyn Shell>> {
+pub(crate) fn shell(cx: &App) -> Option<Rc<dyn Shell>> {
     cx.try_global::<Navigator>()
         .map(|Navigator(shell)| shell.clone())
 }

@@ -2,7 +2,6 @@
 # Arabic, machine-drafted: a draft awaiting native review.
 
 openings-train = تدريب { $name }
-openings-variations = تنويعات { $name } { $open }
 openings-search-openings = البحث في الافتتاحيات
 openings-recent = الأخيرة
 openings-popular = الشائعة

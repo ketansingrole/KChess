@@ -10,13 +10,13 @@ use gpui_kit::{AppContext as _, Entity};
 use kchess_contracts::calls;
 use kchess_contracts::types::Blunders;
 use kchess_contracts::types::OpeningRecord;
-use kchess_contracts::types::{
-    Account, AppData, DatabaseInfo, DatabaseSource, EndgameRecord, EndgameReport, GameDbStatus,
-    GameDbStructure, InsightsReport, MissedTactic, ProfileArea, StructureRecord, StructureReport,
-    TacticRecord, TacticsReport,
-};
 use kchess_contracts::types::{BlundersByTime, ClockAt, PhaseTime, TimeUseReport};
+use kchess_contracts::types::{
+    DatabaseSource, EndgameRecord, EndgameReport, GameDbStatus, GameDbStructure, InsightsReport,
+    MissedTactic, ProfileArea, StructureRecord, StructureReport, TacticRecord, TacticsReport,
+};
 use kchess_domain::time_use::Phase;
+use kchess_ui_app::fixtures::{database, signed_in};
 use kchess_ui_app::scripted::Script;
 use kchess_ui_board::testing::Started;
 use kchess_ui_nav::testing::OnlyPage;
@@ -33,32 +33,10 @@ fn open(
     Rc<OnlyPage>,
 ) {
     let (mut app, script) = Started::scripted(cx);
-    let settings = kchess_contracts::defaults::default_settings().core();
     script
-        .answer::<calls::LoadData>(AppData {
-            settings,
-            accounts: vec![Account {
-                username: "alice".into(),
-                connected: true,
-                last_synced_at: None,
-                synced_play_time: None,
-                game_alerts: true,
-            }],
-            game_count: 0,
-        })
+        .answer::<calls::LoadData>(signed_in(&["alice"]))
         .answer::<calls::GameDbStatus>(GameDbStatus {
-            databases: vec![DatabaseInfo {
-                id: "own".into(),
-                name: "Your games".into(),
-                source: DatabaseSource::Own,
-                games: 1,
-                bytes: 0,
-                updated_at: 0,
-                index_depth: 0,
-                attribution: None,
-                player: None,
-                lichess_rating: None,
-            }],
+            databases: vec![database("own", "Your games", DatabaseSource::Own, 1)],
             busy: false,
         })
         .answer::<calls::Insights>(report);
@@ -346,4 +324,67 @@ fn a_report_shows_time_use_and_offers_the_tablebases_it_lacks(cx: &mut gpui_kit:
     )));
     click(&mut app, window, "insights-endgame-tablebases");
     assert_eq!(*shell.opened.borrow(), ["Settings", "Settings:Storage"]);
+}
+
+#[test]
+fn a_losing_streak_is_counted_in_the_chosen_language() {
+    use crate::draw::streak_now;
+    use kchess_ui::text::{Language, use_language_on_this_thread};
+    let said = |language, current| {
+        use_language_on_this_thread(Some(language));
+        streak_now(current)
+    };
+    let shown = [
+        said(Language::English, -1),
+        said(Language::English, -2),
+        said(Language::German, -1),
+        said(Language::German, -2),
+        said(Language::Spanish, -2),
+    ];
+    use_language_on_this_thread(None);
+    assert_eq!(
+        shown,
+        [
+            "1 loss in a row now",
+            "2 losses in a row now",
+            "Jetzt 1 Niederlage in Folge",
+            "Jetzt 2 Niederlagen in Folge",
+            "2 derrotas seguidas ahora",
+        ]
+    );
+}
+
+#[gpui_kit::test]
+fn pawn_structures_are_named_in_the_chosen_language(cx: &mut gpui_kit::TestAppContext) {
+    use kchess_ui::text::{Language, use_language_on_this_thread};
+    let mut report = report();
+    if let Some(structures) = &mut report.structures {
+        structures.yours[0].structure = GameDbStructure::IsolatedQueenPawn;
+    }
+    use_language_on_this_thread(Some(Language::German));
+    let (mut app, _script, window, _page, _shell) = open(cx, report);
+    let shown = drawn(&mut app, window, |window, _| {
+        window.try_find_by_label("Isolierter Damenbauer").is_some()
+    });
+    use_language_on_this_thread(None);
+    assert!(shown);
+}
+
+#[gpui_kit::test]
+fn a_tactic_missed_once_says_so_in_the_chosen_language(cx: &mut gpui_kit::TestAppContext) {
+    use kchess_ui::text::{Language, use_language_on_this_thread};
+    use_language_on_this_thread(Some(Language::German));
+    let (mut app, _script, window, _page, _shell) = open(cx, report());
+    let label = drawn(&mut app, window, |window, _| {
+        window
+            .try_find(("insights-tactic", 0usize))
+            .and_then(|row| row.label().map(str::to_string))
+    });
+    use_language_on_this_thread(None);
+    assert!(
+        label
+            .as_deref()
+            .is_some_and(|label| label.ends_with(": einmal")),
+        "{label:?}"
+    );
 }

@@ -32,8 +32,8 @@ Their field names cannot change, and several carry a convention that name and ty
   `^` works on (`zero_fill_shr`). A game of a variant whose rules differ from standard chess
   prefixes the variant's key to the start (`variant|fen`), since the same moves are another game
   in Atomic.
-- Background review of synced games (`is_reviewable_perf`) takes only Lichess's standard speeds;
-  games Lichess files under a variant are not reviewed that way.
+- Background review of synced games (`synced_variant`) takes a game filed under one of Lichess's
+  speeds as standard chess; ADR 0455 says which variants it also takes.
 - `end_eval` scores a finished game's last position: checkmate is lost for the side to move, a
   variant won by the side to move (`won`, as in Antichess) is mate for it, everything else drawn.
 - `ReplayedPosition.end`, which `end_eval` reads, is named from the side to move: `checkmate`
@@ -49,8 +49,8 @@ written back unchanged so a later release's fields survive this one.
 
 ## Where
 - `crates/kchess-domain/src/records/review.rs`: `ReviewEval`, `ReviewAccuracy`, `StoredReview`,
-  `Unread`, `ReviewSide`, `review_key`, `is_reviewable_perf`, `cyrb53`, `zero_fill_shr`, `Score`,
+  `Unread`, `ReviewSide`, `review_key`, `cyrb53`, `zero_fill_shr`, `Score`,
   `end_eval`
-- `crates/kchess-core-engine/src/engine/review/background.rs`
+- `crates/kchess-core-engine/src/engine/review/background.rs`: `synced_variant`
 - `crates/kchess-domain/src/records.rs`: `a_review_key_names_a_variant_only_when_its_rules_differ`
-- `crates/kchess-domain/src/replay.rs`: `ReplayedPosition`, `end_of`, `variant_end_of`
+- `crates/kchess-domain/src/replay.rs`: `ReplayedPosition`, `end_of`
