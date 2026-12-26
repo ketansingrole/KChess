@@ -22,6 +22,7 @@ use support::reviews::{GameRow, ReviewDb, settings};
 
 const START: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const LIMIT: Duration = Duration::from_secs(20);
+const BEFORE_A_STALLED_SEARCH_TIMES_OUT: Duration = Duration::from_secs(9);
 const MODES: [&str; 6] = ["review", "review", "stall", "scoreless", "silent", "mute"];
 
 struct Game {
@@ -470,12 +471,18 @@ impl Run {
                 let current = self.reviews.review_status().current;
                 current.is_some_and(|current| current.key == key)
             };
+            let cancelled = tokio::time::Instant::now();
             self.passes(
                 "the cancelled review ends",
                 Duration::from_millis(100),
                 || !running(),
             )
             .await;
+            assert!(
+                cancelled.elapsed() < BEFORE_A_STALLED_SEARCH_TIMES_OUT,
+                "the cancelled review went on\n{}",
+                self.told()
+            );
             real(3).await;
             let shown = self.shown(&key);
             self.quiet.insert(key, shown);
