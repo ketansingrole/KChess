@@ -43,7 +43,9 @@ away: it waits behind running game exports and out a rate limit.
   the engine has finished or failed, the job goes on waiting for the lookup, so Lichess's analysis
   still takes over, and a failure is said only when Lichess has none either. That wait shows no
   progress and ends as soon as another review is asked for, the review is cancelled or a live game
-  starts (`unless_wanted_elsewhere`), which drops the lookup.
+  starts (`unless_wanted_elsewhere`), which drops the lookup. A review the engine has scored
+  (`Job::scored`) also gives way at once to an older request still waiting for the engine; one the
+  engine failed goes on asking, since the engine would fail the older one too.
 - Lichess is never asked twice at once about a game: a requested review of a game the automatic
   lookup is asking about waits for that lookup (`Lookup::asking_about`) beside its local passes and
   reads what it saved.

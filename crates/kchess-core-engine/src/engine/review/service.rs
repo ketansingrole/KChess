@@ -203,9 +203,11 @@ impl Reviews {
     pub fn restart_review_engine(&self) {
         let stopped = {
             let mut state = lock(&self.shared.state);
-            let stopped = state.running.clone().inspect(|running| {
-                running.cancelled.store(true, Ordering::SeqCst);
-            });
+            let stopped = state
+                .running
+                .clone()
+                .filter(|running| !running.scored.load(Ordering::SeqCst))
+                .inspect(|running| running.cancelled.store(true, Ordering::SeqCst));
             close_engine_locked(&self.shared, &state);
             let asked = stopped.filter(|job| !job.background.load(Ordering::SeqCst));
             if let Some(job) = &asked {

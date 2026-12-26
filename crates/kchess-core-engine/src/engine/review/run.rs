@@ -302,6 +302,8 @@ pub(super) async fn run_job(
         Ok(finished) => *finished,
         Err(cause) => !cause.aborted && !job.cancelled.load(Ordering::SeqCst),
     };
+    let scored = matches!(ended, Ok(true)) && review.complete;
+    job.scored.store(scored, Ordering::SeqCst);
     if !answered
         && worth_waiting
         && let Some(matched) = unless_wanted_elsewhere(s, job, asking).await?
@@ -322,16 +324,19 @@ async fn unless_wanted_elsewhere(
 ) -> Result<Option<StoredReview>> {
     show_no_progress(s);
     loop {
+        if engine_wanted_by_another(s, job) || should_yield(s, job).await? {
+            return Ok(None);
+        }
         tokio::select! {
             biased;
             found = &mut asking => return Ok(found),
-            () = s.changed.notified() => {
-                if should_yield(s, job).await? {
-                    return Ok(None);
-                }
-            }
+            () = s.changed.notified() => {}
         }
     }
+}
+
+fn engine_wanted_by_another(s: &Shared, job: &Job) -> bool {
+    job.scored.load(Ordering::SeqCst) && !lock(&s.state).asked.is_empty()
 }
 
 async fn review_locally(

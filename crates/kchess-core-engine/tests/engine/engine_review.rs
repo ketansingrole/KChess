@@ -1015,6 +1015,51 @@ async fn a_finished_review_waiting_on_lichess_gives_way_to_the_next_request() {
 }
 
 #[tokio::test]
+async fn an_older_request_is_scored_while_lichess_keeps_a_finished_review_waiting() {
+    let rig = rig("review", "older-waits", false, "off", true);
+    hold_lookups(&rig);
+    rig.reviews
+        .request_review(asked(&["d2d4", "d7d5"], |_| {}))
+        .await
+        .expect("the older request");
+    rig.reviews
+        .request_review(of_a_lichess_game(&SCHOLARS_MATE))
+        .await
+        .expect("the newer request");
+    let older = key_of(START, &["d2d4", "d7d5"]);
+    wait_until(WAIT, "the older game's review", || {
+        let complete = rig.host.complete_updates();
+        let mut keys = complete.iter().map(|review| &review.key);
+        keys.any(|key| *key == older).then_some(())
+    })
+    .await;
+    rig.reviews.stop_reviews().await;
+}
+
+#[tokio::test]
+async fn a_new_engine_does_not_cancel_a_review_the_last_one_finished() {
+    let rig = rig("review", "finished-restart", false, "off", true);
+    hold_lookups(&rig);
+    rig.reviews
+        .request_review(of_a_lichess_game(&SCHOLARS_MATE))
+        .await
+        .expect("the request");
+    wait_until(WAIT, "the complete review", || {
+        rig.host.complete_updates().into_iter().next()
+    })
+    .await;
+    queue_at_rest(&rig).await;
+    rig.reviews.restart_review_engine();
+    assert_eq!(rig.reviews.review_status().cancelled, None);
+    answer_lookups(&rig, &SCHOLARS_MATE);
+    wait_until(WAIT, "Lichess's analysis to take over", || {
+        (updates_of(&rig).pop()?.source == LICHESS).then_some(())
+    })
+    .await;
+    rig.reviews.stop_reviews().await;
+}
+
+#[tokio::test]
 async fn a_review_waiting_on_lichess_alone_ends_when_cancelled() {
     let rig = rig("review", "cancel-waiting", false, "off", true);
     rig.host.settings.lock().expect("settings").engine_path = "/no/such/engine".into();

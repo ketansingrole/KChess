@@ -57,6 +57,7 @@ pub(super) fn job_for(
         cancelled: AtomicBool::new(false),
         discarded: AtomicBool::new(false),
         answered: CancellationToken::new(),
+        scored: AtomicBool::new(false),
         requested: AtomicU64::new(requested),
         listing: std::sync::Mutex::new(None),
     }))

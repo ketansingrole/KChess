@@ -76,6 +76,7 @@ struct Job {
     cancelled: AtomicBool,
     discarded: AtomicBool,
     answered: CancellationToken,
+    scored: AtomicBool,
     requested: AtomicU64,
     listing: Mutex<Option<run::Listing>>,
 }
