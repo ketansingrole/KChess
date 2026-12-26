@@ -461,9 +461,13 @@ impl Run {
         self.wanted_again(index);
         let listed: Vec<JobId> = self.unfinished().iter().map(|job| job.id).collect();
         let ahead = self.reviews.request_review(game.request()).await;
-        let unfinished = self.unfinished();
-        if let Some(new) = unfinished.iter().find(|job| !listed.contains(&job.id)) {
-            self.job_of.insert(game.key(), new.id);
+        let listed_last = self
+            .unfinished()
+            .iter()
+            .map(|job| job.id)
+            .max_by_key(|id| id.0);
+        if let Some(new) = listed_last.filter(|id| !listed.contains(id)) {
+            self.job_of.insert(game.key(), new);
         }
         let stored = ahead.expect("the request");
         !stored.is_some_and(|review| review.complete)
