@@ -23,7 +23,6 @@ fn coach_block(
     board_entity: &Entity<PuzzleBoard>,
     puzzle: &Puzzle,
     status: PuzzleStatus,
-    playing: bool,
     rated: bool,
     cx: &App,
     palette: &Palette,
@@ -51,14 +50,21 @@ fn coach_block(
             mate_after: None,
         };
     let (id, label, request, on_answer): (_, _, _, Option<crate::ai::OnAnswer>) =
-        if let (true, Some(wrong)) = (playing, shown.last_wrong()) {
+        if status.is_over() {
+            (
+                "puzzle-why",
+                text::puzzles::EXPLAIN,
+                merged(&whole, AiKind::Solution, None),
+                None,
+            )
+        } else if let Some(wrong) = shown.last_wrong() {
             (
                 "puzzle-wrong",
                 text::puzzles::WHY_NOT,
                 merged(&current, AiKind::Wrong, Some(wrong)),
                 None,
             )
-        } else if playing {
+        } else {
             let board = board_entity.downgrade();
             let nudged: crate::ai::OnAnswer = std::rc::Rc::new(move |cx| {
                 board.update(cx, |board, _| board.nudged()).ok();
@@ -69,15 +75,6 @@ fn coach_block(
                 merged(&current, AiKind::Nudge, None),
                 Some(nudged),
             )
-        } else if status.is_over() {
-            (
-                "puzzle-why",
-                text::puzzles::EXPLAIN,
-                merged(&whole, AiKind::Solution, None),
-                None,
-            )
-        } else {
-            return None;
         };
     crate::ai::explain_block(
         id,
@@ -125,7 +122,6 @@ pub(crate) fn status_panel(
             board_entity,
             &puzzle,
             status,
-            playing,
             rated,
             cx,
             palette,
@@ -135,7 +131,7 @@ pub(crate) fn status_panel(
             (if finished {
                 finished_actions(&puzzle, shown.wrong_moves())
             } else {
-                playing_actions(board_entity, hinted, rated, playing)
+                playing_actions(board_entity, hinted, rated)
             })
             .into_iter()
             .map(Into::into)
@@ -172,11 +168,7 @@ pub(crate) fn status_panel(
 
 fn status_look(shown: &PuzzleBoard, player: Color) -> (Tone, Icon, String) {
     let (outcome, feedback, waiting) = (shown.outcome(), shown.feedback(), shown.waiting());
-    let color = if player == Color::White {
-        text::SIDE_WHITE
-    } else {
-        text::SIDE_BLACK
-    };
+    let color = text::side_title(player);
     match shown.status() {
         PuzzleStatus::Revealed => (
             Tone::Loss,
@@ -317,7 +309,6 @@ fn playing_actions(
     board_entity: &Entity<PuzzleBoard>,
     hinted: bool,
     rated: bool,
-    playing: bool,
 ) -> Vec<AnyElement> {
     vec![
         Button::new("puzzle-hint")
@@ -329,7 +320,6 @@ fn playing_actions(
             .when(rated, |button| {
                 button.tooltip(text::puzzles::MAKES_THIS_PUZZLE_UNRATED)
             })
-            .disabled(!playing)
             .on_click({
                 let board = board_entity.downgrade();
                 move |_, _, cx| {
@@ -342,7 +332,6 @@ fn playing_actions(
             .outline()
             .icon(icon("eye"))
             .label(text::puzzles::SOLUTION)
-            .disabled(!playing)
             .on_click({
                 let board = board_entity.downgrade();
                 move |_, _, cx| {

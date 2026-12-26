@@ -22,13 +22,6 @@ friends-selected = { $value } selected
 ## Page
 
 friends-lichess-username = Lichess username
-friends-the-players-followed-changed = the players followed changed
-friends-the-page-was-shown = the page was shown
-friends-page-read = page { $entity_id } read { $reads_started }
-friends-asks-for-the-saved-profile-of = { $value }: asks for the saved profile of { $name }
-friends-asks-lichess-for = { $value }: asks Lichess for { $chunk }
-friends-ends = { $value }: ends
-friends-a-follow-ended = a follow ended
 friends-stop-following-this-player = Stop following this player?
 friends-remove = Remove
 friends-deletes-s-stored-games-and-cached =

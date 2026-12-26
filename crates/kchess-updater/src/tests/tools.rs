@@ -1,8 +1,8 @@
 #[cfg(unix)]
-use super::super::Install;
+use super::super::{Install, developer_requirement};
 use super::super::{
-    Package, Signer, Tools, authenticode, codesign_details, codesign_verify, developer_requirement,
-    downloads_in, meets_requirement, signer, swap_file,
+    Package, Signer, Tools, authenticode, codesign_details, downloads_in, meets_requirement,
+    signer, swap_file,
 };
 use super::{processes, scratch};
 #[cfg(unix)]
@@ -86,27 +86,6 @@ fn authenticode_is_valid_only_when_powershell_says_so() {
     );
 }
 
-#[test]
-fn codesign_is_given_its_options_before_the_bundle() {
-    let tools = Tools::system();
-    let bundle = Path::new("/Applications/KChess.app");
-    let requirement = developer_requirement("com.kchess.app", "TEAM123456");
-    let verify = codesign_verify(&tools, bundle, Some(&requirement));
-    assert_eq!(verify.get_program(), "codesign");
-    let args: Vec<_> = verify.get_args().collect();
-    assert_eq!(
-        args,
-        [
-            "--verify",
-            "--deep",
-            "--strict",
-            "-R",
-            requirement.as_str(),
-            "/Applications/KChess.app"
-        ]
-    );
-}
-
 #[cfg(unix)]
 fn script(path: &Path, body: &str) -> PathBuf {
     use std::os::unix::fs::PermissionsExt as _;
@@ -117,31 +96,15 @@ fn script(path: &Path, body: &str) -> PathBuf {
 }
 
 #[cfg(unix)]
-fn gone() -> u32 {
-    let mut done = std::process::Command::new("true").spawn().unwrap();
-    let id = done.id();
-    done.wait().unwrap();
-    id
-}
-
-#[cfg(unix)]
-fn stand_ins(folder: &Path) -> Tools {
-    Tools {
-        codesign: folder.join("codesign").into(),
-        powershell: folder.join("powershell").into(),
-        ditto: folder.join("ditto").into(),
-        elevate: folder.join("pkexec").into(),
-        after: gone(),
-    }
-}
-
-#[cfg(unix)]
 #[test]
 fn a_bundle_is_signed_as_codesign_says() {
     use super::super::signed_as_running;
     let _processes = processes();
     let folder = scratch("codesign-stand-in");
-    let tools = stand_ins(&folder);
+    let tools = Tools {
+        codesign: folder.join("codesign").into(),
+        ..Tools::system()
+    };
     script(
         &folder.join("codesign"),
         &format!(

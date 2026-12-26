@@ -17,8 +17,6 @@ use crate::theme::Palette;
 use crate::widgets::{self, Look, format_bytes, format_count};
 use kchess_ui::icon;
 
-const DELETE_ALL_DATA: kchess_ui::text::Message = text::settings::THIS_SIGNS_YOUR_ACCOUNTS_OUT_ON;
-
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct DataRow {
     pub label: String,
@@ -103,12 +101,8 @@ fn total(usage: &UsageReport, field: fn(&UsageCell) -> i64) -> f64 {
         .sum()
 }
 
-fn muted(text: String, palette: &Palette) -> Div {
-    widgets::caption(text, palette)
-}
-
 fn head(text: &'static str, palette: &Palette) -> AnyElement {
-    muted(text.into(), palette).into_any_element()
+    widgets::caption(text, palette).into_any_element()
 }
 
 fn number_cell(child: AnyElement) -> Div {
@@ -156,13 +150,13 @@ fn usage_table(rows: Vec<DataRow>, palette: &Palette) -> Div {
                                     .map(|badge| widgets::badge(badge, Look::NeutralSoft, palette)),
                             ),
                     )
-                    .children(row.detail.map(|detail| muted(detail.into(), palette)))
+                    .children(row.detail.map(|detail| widgets::caption(detail, palette)))
                     .into_any_element(),
                 [
                     v_flex()
                         .items_end()
                         .child(format_bytes(row.stored))
-                        .child(muted(
+                        .child(widgets::caption(
                             text::games_count(text::Count::of(row.games)),
                             palette,
                         ))
@@ -223,7 +217,7 @@ impl SettingsPage {
             window,
             cx,
             text::settings::DELETE_ALL_OF_KCHESSS_DATA,
-            DELETE_ALL_DATA,
+            text::settings::THIS_SIGNS_YOUR_ACCOUNTS_OUT_ON,
             text::settings::DELETE_ALL_DATA,
             Self::delete_all_data,
         );
@@ -287,18 +281,9 @@ impl SettingsPage {
     fn export_diagnostics(&mut self, cx: &mut Context<Self>) {
         self.exports.exporting = true;
         self.exports.diagnostics_note = None;
-        let version = crate::host::version(cx);
-        let composing = cx.background_spawn(async move { crate::log::diagnostics(&version, None) });
-        let chosen = crate::export::choose_new_path(&crate::log::diagnostics_file_name(), cx);
-        let executor = cx.background_executor().clone();
+        let saving = crate::export::save_diagnostics(crate::host::version(cx), None, cx);
         cx.spawn(async move |this, cx| {
-            let saved = match chosen.await {
-                Some(Ok(path)) => {
-                    let text = composing.await;
-                    Some(crate::export::write_file(&executor, path, text.into_bytes()).await)
-                }
-                other => other,
-            };
+            let saved = saving.await;
             this.update(cx, |this, cx| {
                 this.exports.exporting = false;
                 this.exports.diagnostics_note = match saved {
@@ -446,7 +431,7 @@ impl SettingsPage {
                                     .id("storage-downloaded")
                                     .test_support()
                                     .aria_label(downloads.clone())
-                                    .child(muted(downloads, palette)),
+                                    .child(widgets::caption(downloads, palette)),
                             ),
                     )
                     .child(

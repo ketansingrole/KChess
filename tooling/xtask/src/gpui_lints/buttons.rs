@@ -60,7 +60,7 @@ impl Lints {
             }
         }
         if let Some(loading) = methods.iter().find(|method| **method == "loading") {
-            let mut icon = Calls("icon", false);
+            let mut icon = Calls(&["icon"], false);
             icon.visit_expr_method_call(call);
             if !icon.1 {
                 self.report(
@@ -90,9 +90,9 @@ impl Lints {
                 );
             }
         }
-        let mut name = Named(named);
+        let mut name = Calls(&["label", "accessibility_label"], named);
         name.visit_expr_method_call(call);
-        if !name.0 {
+        if !name.1 {
             self.report(
                 root.span(),
                 "unnamed_button",
@@ -103,20 +103,11 @@ impl Lints {
     }
 }
 
-struct Named(bool);
-
-impl<'ast> Visit<'ast> for Named {
-    fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
-        self.0 |= call.method == "label" || call.method == "accessibility_label";
-        visit::visit_expr_method_call(self, call);
-    }
-}
-
-struct Calls(&'static str, bool);
+struct Calls(&'static [&'static str], bool);
 
 impl<'ast> Visit<'ast> for Calls {
     fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
-        self.1 |= call.method == self.0;
+        self.1 |= self.0.iter().any(|name| call.method == name);
         visit::visit_expr_method_call(self, call);
     }
 }

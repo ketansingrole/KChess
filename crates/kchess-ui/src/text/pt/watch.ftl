@@ -55,7 +55,6 @@ watch-tournament-broadcasts = Transmissões de torneios
 watch-search-broadcasts = Buscar transmissões
 watch-reading-the-broadcasts = Lendo as transmissões…
 
-watch-all-broadcasts = Todas as transmissões
 watch-evaluation-bars = Barras de avaliação
 watch-round = Rodada
 watch-choose-a-round = Escolha uma rodada
@@ -187,7 +186,6 @@ watch-could-not-refresh-followed-players = Não foi possível atualizar os segui
 watch-no-followed-player-is-playing-right = Nenhum seguido está jogando agora
 watch-no-game = Nenhuma partida
 
-watch-won = { $white } venceu{ $format }
 watch-rated = Ranqueada
 watch-casual = Amistosa
 watch-result-pending = Resultado pendente
@@ -207,7 +205,6 @@ watch-this-match = Este match · { $games }
 watch-all-time = Todo o período · { $games }
 watch-stop = Parar
 
-watch-to = { $status } para { $location }: { $error }
 watch-the-picture-could-not-be-had-2 = Não foi possível obter a imagem { $url }: { $why }
 
 watch-matches-count =

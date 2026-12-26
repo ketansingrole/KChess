@@ -58,7 +58,6 @@ fn otb_clock(method: &str, args: &[Value]) -> Option<Out> {
         "otbClockLeft" => {
             clock_arg(args).and_then(|clock| Ok(json!(clock.left(side_arg(args, 1)?, at(2)?))))
         }
-        "otbClockExpire" => transition(args, |clock| Ok(clock.expire(at(1)?))),
         "otbClockPress" => transition(args, |clock| Ok(clock.press(side_arg(args, 1)?, at(2)?))),
         "otbClockPause" => transition(args, |clock| Ok(clock.pause(at(1)?))),
         "otbClockStart" => transition(args, |clock| Ok(clock.start(at(1)?))),

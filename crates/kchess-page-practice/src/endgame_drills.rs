@@ -21,7 +21,7 @@ use super::endgames::{Drill, drills};
 use super::engine_move::{EngineMove, HasEngine};
 use super::run::{self, TrainingItem};
 use crate::theme::Palette;
-use crate::voice::moves::{Offer, Said, Turn, VoiceMoves, offered_grammar};
+use crate::voice::moves::{Offer, Said, Turn};
 use crate::widgets::{self, Tone};
 use kchess_domain::voice::PuzzleCommand;
 use kchess_ui::icon;
@@ -67,8 +67,12 @@ impl HasEngine for EndgameDrills {
 }
 
 impl PlaysOut for EndgameDrills {
-    fn voice_moves(&mut self) -> &mut VoiceMoves {
-        &mut self.play.voice
+    fn play_mut(&mut self) -> &mut Play {
+        &mut self.play
+    }
+
+    fn setup(&self) -> kchess_domain::variant::Setup {
+        kchess_domain::variant::Setup::standard_at(self.status().fen)
     }
 
     fn on_move(&mut self, uci: &str, cx: &mut Context<Self>) {
@@ -87,13 +91,6 @@ impl PlaysOut for EndgameDrills {
         self.moved(cx);
     }
 
-    fn typed_move(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let setup = self.setup();
-        if let Some(uci) = self.play.move_box.take_at(&setup, window, cx) {
-            self.on_move(&uci, cx);
-        }
-    }
-
     fn redraw(&mut self, cx: &mut Context<Self>) {
         self.sync_voice(cx);
         let status = self.status();
@@ -107,13 +104,7 @@ impl PlaysOut for EndgameDrills {
             hint: self.hint.as_deref(),
             reveal: status.over,
         };
-        let Some(state) = shown.state(|_| {}, cx) else {
-            return;
-        };
-        self.play
-            .board
-            .update(cx, |board, cx| board.set_state(state, cx));
-        cx.notify();
+        self.play.redraw(&shown, |_| {}, cx);
     }
 
     fn voice_heard(&mut self, event: &crate::voice::VoiceEvent, cx: &mut Context<Self>) {
@@ -228,10 +219,6 @@ impl EndgameDrills {
         self.drill.player
     }
 
-    fn setup(&self) -> kchess_domain::variant::Setup {
-        kchess_domain::variant::Setup::standard_at(self.status().fen)
-    }
-
     fn your_turn(&self) -> bool {
         let status = self.status();
         !status.over && status.turn == kchess_domain::color::name(self.drill.player)
@@ -309,13 +296,8 @@ impl EndgameDrills {
     fn sync_voice(&mut self, cx: &mut Context<Self>) {
         let context = format!("{}:{}", self.drill.id, self.moves.len());
         let line = san_from(&self.drill.fen, &self.moves);
-        let (grammar, listening) = (
-            offered_grammar(&self.voice_offers()),
-            self.voice_listening(),
-        );
-        self.play
-            .voice
-            .sync(&context, Some(line), grammar, listening, cx);
+        let (offers, listening) = (self.voice_offers(), self.voice_listening());
+        self.play.sync_voice(&context, line, &offers, listening, cx);
     }
 
     fn record(&mut self, cx: &mut Context<Self>) {
@@ -454,7 +436,7 @@ impl Render for EndgameDrills {
                         banner.detail(value)
                     })
                     .when(missing, |banner| {
-                        banner.extra(kchess_ui_nav::engine_setup::actions("engine-setup", None))
+                        banner.extra(kchess_ui_nav::engine_setup::actions("engine-setup"))
                     }),
             )
             .children(engine_error(&self.engine, &palette))
@@ -482,7 +464,7 @@ impl Render for EndgameDrills {
                 text::practice::SAY_E_FOUR_HINT_OR_RETRY.as_str(),
             ),
             self.voice_listening(),
-            offered_grammar(&self.voice_offers()),
+            &self.voice_offers(),
             cx,
         );
         let board_column = board_column(

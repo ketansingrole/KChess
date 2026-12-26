@@ -27,7 +27,7 @@ use kchess_contracts::calls;
 use kchess_contracts::check::{MessageText, PresenceUsers, Username};
 use kchess_contracts::types::{
     ActivityDay, Crosstable, GameSite, LeaderboardEntry, LichessGame, LichessRelation, PerfResult,
-    PerfStats, PerfType, RelationAction, Reply, TopList, UserPresence,
+    PerfStats, RelationAction, Reply, TopList, UserPresence,
 };
 use kchess_ui_app::loading::{Epoch, Loading, Turn};
 use kchess_ui_app::log::ResultExt as _;
@@ -77,14 +77,6 @@ fn perfs() -> impl Iterator<Item = (&'static str, &'static str)> {
     PERF_TYPES
         .iter()
         .map(|key| (*key, perf_label(key).unwrap_or(key)))
-}
-
-fn perf_type(key: &str) -> PerfType {
-    PerfType::ALL
-        .iter()
-        .copied()
-        .find(|perf| perf.as_str() == key)
-        .unwrap_or(PerfType::Blitz)
 }
 
 fn played_perfs(profile: &LichessUser) -> Vec<(&'static str, &'static str)> {
@@ -366,9 +358,7 @@ impl PlayersPage {
             cx.notify();
             return;
         };
-        let board = cx.global::<AppCore>().lookup(calls::Leaderboard {
-            perf: perf_type(perf.key()),
-        });
+        let board = cx.global::<AppCore>().lookup(calls::Leaderboard { perf });
         self.board_loading.load(
             cx,
             "players",
@@ -482,10 +472,6 @@ impl PlayersPage {
         cx.notify();
     }
 
-    fn active_account(cx: &App) -> Option<String> {
-        kchess_ui_app::accounts::handle(cx).read(cx).active(cx)
-    }
-
     fn shown_name(&self) -> Option<String> {
         self.username()
             .or_else(|| self.chesscom.as_ref().map(|player| player.username.clone()))
@@ -517,7 +503,9 @@ impl PlayersPage {
         if kchess_ui_app::accounts::handle(cx).read(cx).kid_mode(cx) {
             return;
         }
-        let (Some(username), Some(account)) = (self.username(), Self::active_account(cx)) else {
+        let (Some(username), Some(account)) =
+            (self.username(), kchess_ui_app::accounts::active(cx))
+        else {
             return;
         };
         let dialog = cx.new(|cx| MessageDialog::new(account, username.clone(), window, cx));
@@ -802,6 +790,6 @@ fn board_choices() -> Vec<Choice> {
         LeaderboardCategory::Top.as_str(),
         text::players::ALL_CATEGORIES,
     ))
-    .chain(board_perfs().map(|perf| Choice::new(perf.key(), text::speed_text(perf.label()))))
+    .chain(board_perfs().map(|perf| Choice::new(perf.key(), text::perf_named(perf))))
     .collect()
 }

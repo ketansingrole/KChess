@@ -13,7 +13,7 @@ use kchess_contracts::error::{CoreError, ErrorKind, Result as CoreResult};
 
 use crate::lichess::decode::Object;
 use crate::lichess::online::ongoing::{Checking, NowPlaying, PlayingGame, ongoing_game};
-use crate::lichess::online::state::{Lane, OngoingGame, OnlineSession, Resumed};
+use crate::lichess::online::state::{OngoingGame, OnlineSession, Resumed};
 
 impl OnlineSession {
     pub(super) fn cancel_inner(&self) {
@@ -60,7 +60,7 @@ impl OnlineSession {
                 controller.token.cancel();
             }
             let report =
-                if !st.protected_game.is_empty() || (report_unverified && st.recovery_unverified) {
+                if !st.protected_game.is_empty() || (report_unverified && !st.recovery_verified) {
                     Some((
                         OnlinePhase::Disconnected,
                         st.protected_game.clone(),
@@ -86,14 +86,7 @@ impl OnlineSession {
         };
         self.sync_streams();
         if let Some((session, account, game, phase, message)) = phase_report {
-            self.emit_state(
-                session,
-                &account,
-                &game,
-                Lane::Game,
-                phase,
-                message.as_ref(),
-            );
+            self.emit_state(session, &account, &game, phase, message.as_ref());
         } else {
             self.refresh_assistance();
         }
@@ -217,7 +210,7 @@ impl OnlineSession {
                     st.attaching_account.clear();
                     st.attaching_game.clear();
                     st.resume_attempt += 1;
-                    st.recovery_unverified = true;
+                    st.recovery_verified = false;
                     let attempt = st.resume_attempt;
                     let this = self.clone();
                     let check = async move {
@@ -265,7 +258,6 @@ impl OnlineSession {
             session,
             &account,
             &game,
-            Lane::Game,
             OnlinePhase::Checking,
             Some(&kchess_contracts::said::CHECKING_LICHESS_FOR_AN_ONGOING_GAME),
         );
@@ -292,14 +284,7 @@ impl OnlineSession {
                     } else {
                         OnlinePhase::Disconnected
                     };
-                    self.emit_state(
-                        session,
-                        &account,
-                        &protected_game,
-                        Lane::Game,
-                        phase,
-                        Some(&cause.said),
-                    );
+                    self.emit_state(session, &account, &protected_game, phase, Some(&cause.said));
                 }
                 Err(cause)
             }
@@ -329,7 +314,7 @@ impl OnlineSession {
     fn recheck_wanted(&self, chain: u64) -> bool {
         let st = self.st();
         st.rechecks == chain
-            && st.recovery_unverified
+            && !st.recovery_verified
             && st.live.is_none()
             && st.controller.is_none()
             && st.protected_game.is_empty()
@@ -443,14 +428,14 @@ impl OnlineSession {
             let waiting = st.waiting_for_opponent();
             if waiting {
                 st.found_elsewhere(elsewhere.clone(), checking.began, true);
-                st.recovery_unverified = false;
+                st.recovery_verified = true;
                 st.accounts_unchecked = false;
             }
             waiting.then(|| (st.epoch, st.current_account.clone()))
         };
         if let Some((session, account)) = kept_waiting {
             self.refresh_assistance();
-            self.emit_state(session, &account, "", Lane::Game, OnlinePhase::Idle, None);
+            self.emit_state(session, &account, "", OnlinePhase::Idle, None);
             self.watch(watched);
             return Ok(None);
         }
@@ -459,7 +444,7 @@ impl OnlineSession {
                 return false;
             }
             st.found_elsewhere(elsewhere, checking.began, true);
-            st.recovery_unverified = false;
+            st.recovery_verified = true;
             st.accounts_unchecked = false;
             true
         });
@@ -473,7 +458,7 @@ impl OnlineSession {
             st.protected_game.clear();
             (st.epoch, st.current_account.clone())
         };
-        self.emit_state(session, &account, "", Lane::Game, OnlinePhase::Idle, None);
+        self.emit_state(session, &account, "", OnlinePhase::Idle, None);
         self.start_lobby();
         self.watch(watched);
         Ok(None)
@@ -530,7 +515,6 @@ impl OnlineSession {
                 session,
                 account,
                 &game,
-                Lane::Game,
                 OnlinePhase::AuthRequired,
                 Some(&kchess_contracts::said::LICHESS_LOGIN_IS_UNAVAILABLE_RECONNECT),
             );
@@ -590,7 +574,7 @@ impl OnlineSession {
         self.begin_game(&id, &auth);
         {
             let mut st = self.st();
-            st.recovery_unverified = false;
+            st.recovery_verified = true;
             st.accounts_unchecked = checking.others_unchecked;
         }
         Ok(Some(found))

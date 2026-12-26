@@ -4,7 +4,6 @@
 ## Draw
 
 openings-train = S’entraîner : { $name }
-openings-variations = { $open } les variantes de { $name }
 openings-search-openings = Rechercher des ouvertures
 openings-recent = Récentes
 openings-popular = Populaires

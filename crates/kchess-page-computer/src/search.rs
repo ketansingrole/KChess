@@ -30,18 +30,7 @@ impl ComputerPage {
         match effect {
             ComputerEffect::Search(search) => self.search_from(*search, cx),
             ComputerEffect::StopEngine => {
-                let stop = cx.global::<AppCore>().request(calls::StopEngine {});
-                cx.background_executor()
-                    .spawn(async move {
-                        if let Err(cause) = stop.await {
-                            crate::log::write(
-                                Level::Warn,
-                                "computer-game",
-                                &format!("Could not stop engine: {}", cause.message),
-                            );
-                        }
-                    })
-                    .detach();
+                kchess_ui_board::position_engine::stop_engine("computer-game", cx)
             }
             ComputerEffect::Moved { san, computer } => {
                 let by = if computer {

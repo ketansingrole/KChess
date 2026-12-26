@@ -17,7 +17,7 @@ impl ComputerPage {
     }
 
     fn opening(&self) -> Option<(SharedString, SharedString)> {
-        let opening = crate::game::opening_at(self.game().setup(), &self.moves(), self.ply())?;
+        let opening = crate::game::opening_at(self.game().setup(), self.moves(), self.ply())?;
         Some((opening.eco.into(), opening.name.into()))
     }
 
@@ -103,13 +103,11 @@ impl ComputerPage {
     }
 
     fn render_missing_engine(&self, cx: &Context<Self>) -> AnyElement {
-        let checking = self.engine == Engine::Checking;
         let check = Button::new("check-engine")
             .link()
             .small()
             .icon(icon("rotate-cw"))
             .label(text::computer::CHECK_AGAIN)
-            .loading(checking)
             .on_click(cx.listener(|this, _, _, cx| this.check_engine(cx)))
             .into_any_element();
         if self.setup_variant().standard_rules() {
@@ -139,7 +137,7 @@ impl ComputerPage {
             .gap(space::S)
             .child(widgets::avatar(
                 icon("cpu"),
-                side_of(!user),
+                !user,
                 live && turn != user && untimed,
                 palette,
             ))
@@ -332,7 +330,7 @@ impl ComputerPage {
                 .gap(space::S)
                 .child(widgets::avatar(
                     icon("user"),
-                    side_of(user),
+                    user,
                     live && turn == user && untimed,
                     palette,
                 ))
@@ -444,7 +442,7 @@ impl Render for ComputerPage {
                         crate::notation::figurine(cx),
                         &palette,
                     )
-                    .game(self.game().setup(), &moves, self.orientation()),
+                    .game(self.game().setup(), moves, self.orientation()),
                 ),
             )
             .child(widgets::move_controls(
@@ -475,13 +473,5 @@ impl ComputerPage {
             .into_iter()
             .chain(self.saver.problems(cx))
             .collect()
-    }
-}
-
-fn side_of(color: Color) -> Side {
-    if color == Color::White {
-        Side::White
-    } else {
-        Side::Black
     }
 }

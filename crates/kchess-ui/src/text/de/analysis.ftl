@@ -98,7 +98,6 @@ analysis-saved-as-the-study = Als Studie „{ $name }“ gespeichert
 analysis-could-not-save-the-analysis = Die Analyse konnte nicht gespeichert werden
 analysis-could-not-open-the-game = Die Partie konnte nicht geöffnet werden: { $cause }
 analysis-could-not-open-the-study = Die Studie konnte nicht geöffnet werden: { $cause }
-analysis-that-study-could-not-be-read = Diese Studie konnte nicht gelesen werden
 analysis-the-analysis-board-cannot-open-this = Das Analysebrett kann diese Partie nicht öffnen
 analysis-that-game-isnt-in-your-synced = Diese Partie ist nicht unter deinen synchronisierten Chess.com-Partien
 analysis-add-player = Spieler hinzufügen

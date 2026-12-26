@@ -85,11 +85,15 @@ pub(crate) struct Refusal {
 }
 
 impl Refusal {
-    fn new(problem: Problem, detail: impl Into<String>) -> Refusal {
+    pub(crate) fn new(problem: Problem, detail: impl Into<String>) -> Refusal {
         Refusal {
             problem,
             detail: detail.into(),
         }
+    }
+
+    pub(crate) fn unavailable(detail: impl Into<String>) -> Refusal {
+        Refusal::new(Problem::Unavailable, detail)
     }
 }
 
@@ -216,7 +220,7 @@ impl Stream {
                 self.done = Some(Err(Refusal::new(problem_of(code), code)));
             }
             Some("response.incomplete") => {
-                self.done = Some(Err(Refusal::new(Problem::Unavailable, "incomplete")));
+                self.done = Some(Err(Refusal::unavailable("incomplete")));
             }
             _ => {}
         }
@@ -241,9 +245,9 @@ async fn answered_in_time(
     };
     let (status, body) = tokio::time::timeout(ANSWER_TIMEOUT, read)
         .await
-        .map_err(|_| Refusal::new(Problem::Unavailable, "timeout"))?
-        .map_err(|cause| Refusal::new(Problem::Unavailable, cause.without_url().to_string()))?;
-    let body = body.ok_or_else(|| Refusal::new(Problem::Unavailable, "answer too long"))?;
+        .map_err(|_| Refusal::unavailable("timeout"))?
+        .map_err(|cause| Refusal::unavailable(cause.without_url().to_string()))?;
+    let body = body.ok_or_else(|| Refusal::unavailable("answer too long"))?;
     Ok((status, String::from_utf8_lossy(&body).into_owned()))
 }
 
@@ -362,7 +366,7 @@ impl Ai {
     ) -> std::result::Result<(u16, String), Refusal> {
         tokio::select! {
             answer = answered_in_time(sent) => answer,
-            () = self.lifetime.cancelled() => Err(Refusal::new(Problem::Unavailable, "closing")),
+            () = self.lifetime.cancelled() => Err(Refusal::unavailable("closing")),
         }
     }
 
@@ -394,8 +398,7 @@ impl Ai {
             };
             return Err(Refusal::new(problem, code));
         }
-        serde_json::from_str(&body)
-            .map_err(|_| Refusal::new(Problem::Unavailable, "unreadable token response"))
+        serde_json::from_str(&body).map_err(|_| Refusal::unavailable("unreadable token response"))
     }
 
     pub(crate) async fn exchange(
@@ -468,7 +471,7 @@ impl Ai {
             access: response.access_token,
             refresh: response
                 .refresh_token
-                .ok_or_else(|| Refusal::new(Problem::Unavailable, "no refresh token"))?,
+                .ok_or_else(|| Refusal::unavailable("no refresh token"))?,
         })
     }
 
@@ -482,8 +485,8 @@ impl Ai {
         if status != 200 {
             return Err(refused(status, &body));
         }
-        let parsed: Value = serde_json::from_str(&body)
-            .map_err(|_| Refusal::new(Problem::Unavailable, "unreadable models"))?;
+        let parsed: Value =
+            serde_json::from_str(&body).map_err(|_| Refusal::unavailable("unreadable models"))?;
         let listed = parsed["models"].as_array().cloned().unwrap_or_default();
         Ok(listed
             .iter()
@@ -526,9 +529,7 @@ impl Ai {
                 .json(&body)
                 .send()
                 .await
-                .map_err(|cause| {
-                    Refusal::new(Problem::Unavailable, cause.without_url().to_string())
-                })?;
+                .map_err(|cause| Refusal::unavailable(cause.without_url().to_string()))?;
             let status = response.status().as_u16();
             if status != 200 {
                 let text = crate::net::read_bounded(&mut response, BODY_LIMIT)
@@ -541,28 +542,30 @@ impl Ai {
             }
             let mut stream = Stream::default();
             let mut pending = Vec::new();
-            while let Some(chunk) = response.chunk().await.map_err(|cause| {
-                Refusal::new(Problem::Unavailable, cause.without_url().to_string())
-            })? {
+            while let Some(chunk) = response
+                .chunk()
+                .await
+                .map_err(|cause| Refusal::unavailable(cause.without_url().to_string()))?
+            {
                 pending.extend_from_slice(&chunk);
                 let whole = whole_characters_len(&pending);
                 stream.feed(&String::from_utf8_lossy(&pending[..whole]));
                 pending.drain(..whole);
                 if stream.text.len() > ANSWER_LIMIT {
-                    return Err(Refusal::new(Problem::Unavailable, "answer too long"));
+                    return Err(Refusal::unavailable("answer too long"));
                 }
             }
             match stream.done {
                 Some(Ok(())) => Ok(stream.text),
                 Some(Err(refusal)) => Err(refusal),
-                None => Err(Refusal::new(Problem::Unavailable, "stream ended early")),
+                None => Err(Refusal::unavailable("stream ended early")),
             }
         };
         tokio::select! {
-            _ = self.lifetime.cancelled() => Err(Refusal::new(Problem::Unavailable, "closing")),
+            _ = self.lifetime.cancelled() => Err(Refusal::unavailable("closing")),
             answer = tokio::time::timeout(ANSWER_TIMEOUT, answer) => match answer {
                 Ok(answer) => answer,
-                Err(_) => Err(Refusal::new(Problem::Unavailable, "timeout")),
+                Err(_) => Err(Refusal::unavailable("timeout")),
             },
         }
     }

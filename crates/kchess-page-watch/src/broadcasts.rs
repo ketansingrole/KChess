@@ -41,6 +41,8 @@ mod navigate;
 mod organise;
 mod tour;
 
+pub(crate) use draw::analyse_board;
+
 use organise::Directory;
 use tour::TourTabs;
 
@@ -152,10 +154,6 @@ pub(super) fn grid_evaluations(cx: &App) -> bool {
         && super::broadcast_engine::assistance(cx)
 }
 
-fn shows_load_error(searching: bool, load_failed: bool) -> bool {
-    !searching && load_failed
-}
-
 fn result_text(game: &BroadcastGame) -> String {
     if game.ongoing {
         return text::watch::LIVE.into();
@@ -183,7 +181,7 @@ pub(crate) struct Broadcasts {
     alert_error: Option<Said>,
     _alerts_seen: Subscription,
     round: String,
-    round_select: Entity<SelectState<Vec<Choice>>>,
+    pub(super) round_select: Entity<SelectState<Vec<Choice>>>,
     pub(super) games: Vec<BroadcastGame>,
     clocks: HashMap<String, Clocks>,
     pub selected: String,

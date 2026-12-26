@@ -26,7 +26,6 @@ local-ready = جاهز
 local-shared-board = رقعة مشتركة
 local-chess-clock = ساعة الشطرنج
 local-either-player-can-say-e-four = يمكن لأي لاعب أن يقول «E four» أو «Knight F three»
-local-to-move = دور { $white }
 local-take-back = تراجع
 local-resume = استئناف
 local-draw = تعادل
@@ -59,8 +58,6 @@ local-enter-a-number-from-0-to = أدخل رقماً من 0 إلى 959
 local-clock = الساعة
 local-blacks-minutes-odds = دقائق الأسود (أفضلية)
 local-leave-empty-for-equal-time = اتركه فارغاً لوقت متساوٍ
-local-at = { $variant } { $join } عند { $ply }{ $review }
-local-reviewed = ، رُوجعت
 local-black-to-move = دور الأسود
 local-moves-count =
     { $count ->

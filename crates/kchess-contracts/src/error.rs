@@ -59,14 +59,9 @@ impl CoreError {
     }
 
     pub fn aborted(said: impl Into<Said>) -> CoreError {
-        let said = said.into();
         CoreError {
-            message: said.english(),
-            said,
             aborted: true,
-            kind: None,
-            detail: None,
-            cause: None,
+            ..CoreError::new(said)
         }
     }
 

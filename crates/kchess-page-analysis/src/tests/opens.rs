@@ -192,7 +192,8 @@ fn a_lichess_game_is_fetched_and_opened(cx: &mut gpui_kit::TestAppContext) {
         .fail::<calls::ExportGame>("Lichess could not be reached");
     let before = notifications(&mut board);
     let link = kchess_domain::links::game_link("https://lichess.org/ijklmnop").expect("a link");
-    send(&mut board, Open::Linked(link));
+    board.in_window(move |window, cx| crate::open_linked(&link, window, cx));
+    board.after_animations();
     assert_eq!(notifications(&mut board), before + 1);
     assert!(board.pgn().contains("Develops"), "the board keeps its game");
 }
@@ -206,13 +207,8 @@ fn a_lichess_chapter_opens(cx: &mut gpui_kit::TestAppContext) {
             name: "Najdorf".into(),
             pgn: "1. e4 c5 2. Nf3 d6 *".into(),
         });
-    send(
-        &mut board,
-        Open::LichessChapter {
-            study: "abcdefgh".into(),
-            chapter: String::new(),
-        },
-    );
+    board.in_window(|window, cx| crate::open_study("abcdefgh", "", window, cx));
+    board.after_animations();
     assert!(board.pgn().contains("d6"), "{}", board.pgn());
 }
 

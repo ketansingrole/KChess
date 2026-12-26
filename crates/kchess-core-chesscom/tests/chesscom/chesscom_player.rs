@@ -1,41 +1,9 @@
-use std::sync::Arc;
-
 use kchess_contracts::types::{ChesscomPlayer, ChesscomRating, ChesscomSpeed};
-use kchess_core_base::host::Config;
-use kchess_core_chesscom::chesscom::Chesscom;
-use kchess_core_store::store::{Database, chesscom};
+use kchess_core_store::store::chesscom;
 use serde_json::json;
-use tokio_util::sync::CancellationToken;
 
-use crate::fixtures::{Fixture, Reply, Request, serve};
-use crate::support::Recording;
-
-struct Lookup {
-    _dir: tempfile::TempDir,
-    database: Arc<Database>,
-    chesscom: Chesscom,
-}
-
-fn lookup(fixture: &Fixture) -> Lookup {
-    let dir = tempfile::tempdir().unwrap();
-    let host = Arc::new(Recording::default());
-    let database = Arc::new(Database::new(
-        Config::new(dir.path().to_path_buf()),
-        host.clone(),
-    ));
-    let chesscom = Chesscom::new(
-        Arc::clone(&database),
-        host,
-        Some(fixture.base.clone()),
-        CancellationToken::new(),
-    )
-    .unwrap();
-    Lookup {
-        _dir: dir,
-        database,
-        chesscom,
-    }
-}
+use crate::fixtures::{Reply, Request, serve};
+use crate::support::profile;
 
 fn profile_body() -> String {
     json!({
@@ -76,8 +44,8 @@ async fn a_player_is_read_with_each_speeds_rating_best_and_record() {
         _ => Reply::Json(404, "{}".into()),
     })
     .await;
-    let lookup = lookup(&fixture);
-    let player = lookup.chesscom.profile("ALICE").await.expect("the player");
+    let profile = profile(&fixture);
+    let player = profile.chesscom.profile("ALICE").await.expect("the player");
     assert_eq!(
         player,
         ChesscomPlayer {
@@ -119,7 +87,7 @@ async fn a_player_is_read_with_each_speeds_rating_best_and_record() {
         .map(|request| request.path().to_string())
         .collect();
     assert_eq!(paths, ["/pub/player/alice", "/pub/player/alice/stats"]);
-    let accounts = lookup
+    let accounts = profile
         .database
         .read_async(|c| chesscom::accounts(c.db))
         .await

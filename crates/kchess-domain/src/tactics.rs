@@ -88,22 +88,11 @@ fn lead(pos: &VariantPosition, color: Color) -> i32 {
 
 fn named(pos: &VariantPosition, square: Square) -> Option<(Role, String)> {
     let piece = pos.board().piece_at(square)?;
-    let letter = match piece.role {
-        Role::Pawn => "",
-        role => role_letter(role),
+    let name = match piece.role {
+        Role::Pawn => square.to_string(),
+        role => format!("{}{square}", role.upper_char()),
     };
-    Some((piece.role, format!("{letter}{square}")))
-}
-
-fn role_letter(role: Role) -> &'static str {
-    match role {
-        Role::Pawn => "",
-        Role::Knight => "N",
-        Role::Bishop => "B",
-        Role::Rook => "R",
-        Role::Queen => "Q",
-        Role::King => "K",
-    }
+    Some((piece.role, name))
 }
 
 struct Step {
@@ -487,9 +476,9 @@ pub(crate) fn moment(review: &StoredReview, index: usize, fen: String) -> Option
     })
 }
 
-crate::wire_enum!(
+crate::union!(
     #[doc = "The tactic behind a mistake: one the move let the opponent play, or one it missed."]
-    MissedTactic, MISSED_TACTICS refused {
+    MissedTactic refused {
         Hanging = "hanging",
         AllowedFork = "allowedFork",
         AllowedPin = "allowedPin",

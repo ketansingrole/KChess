@@ -1,8 +1,6 @@
-use super::Board;
 use super::Page;
 use super::Tab;
 use super::args;
-use super::data;
 use super::mate_in_one;
 use super::open;
 use super::train::deal;
@@ -15,6 +13,9 @@ use kchess_contracts::types::PuzzleDashboard;
 use kchess_contracts::types::PuzzleProgress;
 use kchess_contracts::types::PuzzleTrainMode;
 use kchess_contracts::types::Reply;
+use kchess_ui_app::fixtures::signed_in;
+use kchess_ui_board::analysis::Open;
+use kchess_ui_board::testing::RecordingBoard;
 use kchess_ui_nav::page::PageTab as _;
 use kchess_ui_nav::page::PageView as _;
 use serde_json::json;
@@ -40,7 +41,7 @@ impl Page {
 
 #[gpui_kit::test]
 fn the_daily_puzzle_is_played_on_its_board(cx: &mut gpui_kit::TestAppContext) {
-    let day = crate::daily::utc_day();
+    let day = crate::dates::utc_today_iso();
     let mut page = open(cx, Tab::Daily, |core| {
         core.answer::<calls::PuzzleDaily>(mate_in_one("Daily1"));
         deal(core, vec![mate_in_one("Puz01")]);
@@ -71,7 +72,7 @@ fn the_daily_puzzle_is_played_on_its_board(cx: &mut gpui_kit::TestAppContext) {
     assert!(page.logged().is_empty());
 
     page.show();
-    if crate::daily::utc_day() == day {
+    if crate::dates::utc_today_iso() == day {
         assert_eq!(page.script.count::<calls::PuzzleDaily>(), 1);
     }
 }
@@ -152,7 +153,7 @@ fn history_lists_the_attempts_to_try_again(cx: &mut gpui_kit::TestAppContext) {
             ..PuzzleProgress::default()
         });
     });
-    let opened = Board::set(&mut page);
+    let board = page.in_window(|_, cx| RecordingBoard::install(cx));
     assert!(page.shows(("puzzle-retry", 0usize)));
     assert!(page.shows(("puzzle-retry", 1usize)));
     assert!(!page.shows("puzzle-history-refresh"));
@@ -169,7 +170,13 @@ fn history_lists_the_attempts_to_try_again(cx: &mut gpui_kit::TestAppContext) {
     assert!(!page.shows(("puzzle-retry", 1usize)));
 
     page.click(("puzzle-analyse", 0usize));
-    assert_eq!(*opened.borrow(), ["puzzle Hist01 0"]);
+    assert_eq!(
+        *board.opened(),
+        [Open::Puzzle {
+            puzzle: mate_in_one("Hist01"),
+            wrong_moves: Vec::new(),
+        }]
+    );
     page.click(("puzzle-retry", 0usize));
     assert_eq!(page.tab(), Tab::Train);
     assert_eq!(page.on_board().as_deref(), Some("Hist01"));
@@ -193,7 +200,7 @@ fn history_adds_what_lichess_recorded(cx: &mut gpui_kit::TestAppContext) {
     .expect("an entry");
     let mut page = open(cx, Tab::History, |core| {
         deal(core, vec![mate_in_one("Puz01")]);
-        core.answer::<calls::LoadData>(data(&["alice"]))
+        core.answer::<calls::LoadData>(signed_in(&["alice"]))
             .answer::<calls::PuzzleActivity>(Reply::Done(vec![entry]));
     });
     assert!(page.shows(("puzzle-retry", 0usize)));
@@ -229,7 +236,7 @@ fn stats_show_the_accounts_numbers_and_lead_to_training(cx: &mut gpui_kit::TestA
     .expect("a dashboard");
     let mut page = open(cx, Tab::Stats, |core| {
         deal(core, vec![mate_in_one("Puz01")]);
-        core.answer::<calls::LoadData>(data(&["alice"]))
+        core.answer::<calls::LoadData>(signed_in(&["alice"]))
             .answer::<calls::Profile>(
                 serde_json::from_value(json!({
                     "username": "alice",
@@ -297,7 +304,7 @@ fn stats_show_the_accounts_numbers_and_lead_to_training(cx: &mut gpui_kit::TestA
 #[gpui_kit::test]
 fn stats_without_the_permission_offer_reconnect(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx, Tab::Stats, |core| {
-        core.answer::<calls::LoadData>(data(&["alice", "bob"]))
+        core.answer::<calls::LoadData>(signed_in(&["alice", "bob"]))
             .fail::<calls::Profile>("Lichess is unreachable")
             .fail::<calls::RatingHistory>("Lichess is unreachable")
             .fail::<calls::StormDashboard>("Lichess is unreachable")

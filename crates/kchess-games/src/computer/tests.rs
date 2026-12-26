@@ -363,7 +363,6 @@ fn late_answers_never_move_in_a_game_that_has_gone_on() {
                 late: 600,
                 max_lag: 6,
                 max_tick_ms: 500,
-                ..Faults::default()
             },
             controller(),
             world(),

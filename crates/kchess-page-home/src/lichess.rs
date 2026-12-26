@@ -94,8 +94,7 @@ impl LichessActivity {
             account: String::new(),
             source: Source::Lichess,
             profile: LichessUser::default(),
-            history: cx
-                .new(|cx| RatingHistory::new(LICHESS_HINT, window, cx).without_mode_picker()),
+            history: cx.new(|cx| RatingHistory::new(LICHESS_HINT, window, cx)),
             overview: None,
             recent: Vec::new(),
             games: Loading::default(),
@@ -353,7 +352,6 @@ impl LichessActivity {
                 .child(div().text_color(palette.text_muted).child(letter))
         };
         let [games, wins, losses, draws] = self.counts();
-        let (sync_source, sync_account) = (self.source.clone(), self.account.clone());
         let account_line = h_flex()
             .flex_wrap()
             .items_baseline()
@@ -384,20 +382,22 @@ impl LichessActivity {
                     .child(widgets::heading(self.source.heading(), palette).text_size(font::TITLE))
                     .child(account_line),
             )
-            .child(
-                Button::new("home-sync")
-                    .outline()
-                    .small()
-                    .flex_none()
-                    .icon(icon("refresh-cw"))
-                    .label(text::SYNC_GAMES)
-                    .loading(busy)
-                    .disabled(!online || busy)
-                    .when(!online, |button| {
-                        button.tooltip(text::NEEDS_LICHESS_CONNECTION)
-                    })
-                    .on_click(move |_, window, cx| sync_source.sync(&sync_account, window, cx)),
-            )
+            .child(self.sync_button("home-sync", busy, online).flex_none())
+    }
+
+    fn sync_button(&self, id: &'static str, busy: bool, online: bool) -> Button {
+        let (source, account) = (self.source.clone(), self.account.clone());
+        Button::new(id)
+            .outline()
+            .small()
+            .icon(icon("refresh-cw"))
+            .label(text::SYNC_GAMES)
+            .loading(busy)
+            .disabled(!online || busy)
+            .when(!online, |button| {
+                button.tooltip(text::NEEDS_LICHESS_CONNECTION)
+            })
+            .on_click(move |_, window, cx| source.sync(&account, window, cx))
     }
 
     fn perf_card(
@@ -438,9 +438,7 @@ impl LichessActivity {
             })
             .cursor_pointer()
             .pressable_card(palette)
-            .on_click(move |_, window, cx| {
-                history.update(cx, |history, cx| history.show_mode(key, window, cx))
-            })
+            .on_click(move |_, _, cx| history.update(cx, |history, cx| history.show_mode(key, cx)))
             .child(
                 div()
                     .text_size(font::BODY)
@@ -485,9 +483,7 @@ impl LichessActivity {
     }
 
     fn render_recent(&self, busy: bool, online: bool, palette: &Palette) -> Div {
-        let (source, account_name) = (self.source.clone(), self.account.clone());
-        let all_source = source.clone();
-        let all_account = account_name.clone();
+        let (all_source, all_account) = (self.source.clone(), self.account.clone());
         widgets::card(palette)
             .flex_1()
             .min_w(px(300.))
@@ -530,23 +526,11 @@ impl LichessActivity {
                         palette,
                     )
                     .py(space::XXL)
-                    .child(
-                        h_flex().mt(space::S).child(
-                            Button::new("home-lichess-sync")
-                                .outline()
-                                .small()
-                                .icon(icon("refresh-cw"))
-                                .label(text::SYNC_GAMES)
-                                .loading(busy)
-                                .disabled(busy || !online)
-                                .when(!online, |button| {
-                                    button.tooltip(text::NEEDS_LICHESS_CONNECTION)
-                                })
-                                .on_click(move |_, window, cx| {
-                                    source.sync(&account_name, window, cx)
-                                }),
-                        ),
-                    ),
+                    .child(h_flex().mt(space::S).child(self.sync_button(
+                        "home-lichess-sync",
+                        busy,
+                        online,
+                    ))),
                 )
             })
             .child(

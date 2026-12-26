@@ -1,6 +1,5 @@
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{Sizable as _, v_flex};
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use kchess_contracts::calls;
 use kchess_ui::direction::h_flex;
@@ -17,6 +16,14 @@ use crate::widgets::{self, format_bytes};
 use kchess_contracts::types::{Job, JobDetail, PuzzleDbPhase, PuzzleDbProgress, PuzzleDbStatus};
 use kchess_ui::icon;
 use kchess_ui_app::live::Live;
+
+const DOWNLOAD_STARTED: PuzzleDbProgress = PuzzleDbProgress {
+    phase: PuzzleDbPhase::Downloading,
+    received: 0,
+    kept: 0,
+    total: None,
+    message: None,
+};
 
 pub struct PuzzleDb {
     status: Entity<Live<calls::PuzzleDbStatus>>,
@@ -46,6 +53,10 @@ pub fn init(cx: &mut App) {
     cx.set_global(PuzzleDbHandle(db));
 }
 
+pub fn ready(cx: &App) -> bool {
+    cx.global::<PuzzleDbHandle>().0.read(cx).installed(cx)
+}
+
 fn follow_jobs(cx: &mut Context<PuzzleDb>) -> Option<Subscription> {
     let jobs = kchess_ui_app::jobs::jobs(cx)?;
     Some(cx.observe(&jobs, |db, jobs, cx| {
@@ -69,13 +80,7 @@ impl PuzzleDb {
                     }
                     _ => self.progress.clone(),
                 };
-                self.progress = Some(progress.unwrap_or(PuzzleDbProgress {
-                    phase: PuzzleDbPhase::Downloading,
-                    received: 0,
-                    kept: 0,
-                    total: None,
-                    message: None,
-                }));
+                self.progress = Some(progress.unwrap_or(DOWNLOAD_STARTED));
                 cx.notify();
             }
             None => {
@@ -117,13 +122,7 @@ impl PuzzleDb {
 
     fn install(&mut self, cx: &mut Context<Self>) {
         self.action_failure = None;
-        self.progress = Some(PuzzleDbProgress {
-            phase: PuzzleDbPhase::Downloading,
-            received: 0,
-            kept: 0,
-            total: None,
-            message: None,
-        });
+        self.progress = Some(DOWNLOAD_STARTED);
         cx.notify();
         let install = cx.global::<AppCore>().request(calls::PuzzleDbInstall {});
         // gpui-lints: allow(unguarded_answer) one install at a time: `progress` hides the button until it ends
@@ -197,13 +196,7 @@ impl PuzzleDb {
     }
 
     pub fn progress_line(&self) -> (Option<f32>, String) {
-        let progress = self.progress.clone().unwrap_or(PuzzleDbProgress {
-            phase: PuzzleDbPhase::Downloading,
-            received: 0,
-            kept: 0,
-            total: None,
-            message: None,
-        });
+        let progress = self.progress.clone().unwrap_or(DOWNLOAD_STARTED);
         let received = progress.received as f64;
         let total = progress.total.map(|total| total as f64);
         let text = match progress.phase {
@@ -377,7 +370,7 @@ fn installed(handle: &Entity<PuzzleDb>, line: String, palette: &Palette) -> AnyE
         .into_any_element()
 }
 
-pub fn card(compact: bool, cx: &App, palette: &Palette) -> impl IntoElement + use<> {
+pub fn card(cx: &App, palette: &Palette) -> impl IntoElement + use<> {
     let handle = cx.global::<PuzzleDbHandle>().0.clone();
     let this = handle.read(cx);
     let act = |run| act(&handle, run);
@@ -420,23 +413,21 @@ pub fn card(compact: bool, cx: &App, palette: &Palette) -> impl IntoElement + us
         .w_full()
         .max_w(px(440.))
         .gap(space::XS)
-        .when(!compact, |card| {
-            card.p(space::L)
-                .border_1()
-                .border_color(palette.border)
-                .rounded(radii::BOX)
-                .bg(palette.bg)
-                .child(
-                    div()
-                        .text_label()
-                        .text_color(palette.highlighted)
-                        .child(text::data::PUZZLE_DATABASE),
-                )
-                .child(hint(
-                    text::data::FOR_OFFLINE_PUZZLES_STORM_STREAK_AND.into(),
-                ))
-        })
-        .child(div().when(!compact, |body| body.mt(space::S)).child(body))
+        .p(space::L)
+        .border_1()
+        .border_color(palette.border)
+        .rounded(radii::BOX)
+        .bg(palette.bg)
+        .child(
+            div()
+                .text_label()
+                .text_color(palette.highlighted)
+                .child(text::data::PUZZLE_DATABASE),
+        )
+        .child(hint(
+            text::data::FOR_OFFLINE_PUZZLES_STORM_STREAK_AND.into(),
+        ))
+        .child(div().mt(space::S).child(body))
         .children(this.shown_error(cx).map(|error| {
             div()
                 .text_size(font::SMALL)

@@ -1,4 +1,5 @@
 use crate::prefs::ViewPreference;
+use kchess_domain::variant::Setup;
 use kchess_ui::text::Message;
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -15,7 +16,6 @@ use crate::pages::analysis::AnalysisPage;
 use crate::pages::local::LocalPage;
 use crate::shell;
 
-const START_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const WARM_UP: Duration = Duration::from_secs(5);
 const DRAIN_EVERY: Duration = Duration::from_millis(250);
 const RUY_LOPEZ: [&str; 24] = kchess_domain::training::openings::RUY_LOPEZ_CHIGORIN;
@@ -254,7 +254,7 @@ fn set_up(scenario: Scenario, window: &mut Window, cx: &mut App) {
                 local.update(cx, |local, cx| {
                     SessionSaver::when_read(
                         local,
-                        |local, window, cx| local.replace_game(standard_start(), None, window, cx),
+                        |local, window, cx| local.replace_game(Setup::standard(), None, window, cx),
                         window,
                         cx,
                     );
@@ -274,7 +274,7 @@ fn set_up(scenario: Scenario, window: &mut Window, cx: &mut App) {
                                     increment: 3.,
                                 },
                             ));
-                            local.replace_game(standard_start(), clock, window, cx);
+                            local.replace_game(Setup::standard(), clock, window, cx);
                             local.play("e2e4", cx);
                         },
                         window,
@@ -349,7 +349,7 @@ fn return_from_login(url: &str) {
     let param = |name: &str| {
         query.split('&').find_map(|pair| {
             let (key, value) = pair.split_once('=')?;
-            (key == name).then(|| percent_decode(value))
+            (key == name).then(|| value.replace("%3A", ":").replace("%2F", "/"))
         })
     };
     let (Some(redirect), Some(state)) = (param("redirect_uri"), param("state")) else {
@@ -367,31 +367,6 @@ fn return_from_login(url: &str) {
     let _ = socket.read_to_end(&mut Vec::new());
 }
 
-fn percent_decode(value: &str) -> String {
-    let bytes = value.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while at < bytes.len() {
-        match bytes[at] {
-            b'%' if at + 2 < bytes.len() => {
-                let hex = std::str::from_utf8(&bytes[at + 1..at + 3]).unwrap_or("");
-                match u8::from_str_radix(hex, 16) {
-                    Ok(byte) => {
-                        out.push(byte);
-                        at += 3;
-                        continue;
-                    }
-                    Err(_) => out.push(b'%'),
-                }
-            }
-            b'+' => out.push(b' '),
-            byte => out.push(byte),
-        }
-        at += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
 fn tour() -> Vec<(Page, Message)> {
     let mut pages: Vec<(Page, Message)> =
         Page::all().map(|page| (page, page.info().label)).collect();
@@ -403,13 +378,6 @@ fn tour() -> Vec<(Page, Message)> {
             .collect();
     }
     pages
-}
-
-fn standard_start() -> kchess_domain::variant::Setup {
-    kchess_domain::variant::Setup {
-        variant: kchess_domain::variant::Variant::Standard,
-        fen: START_FEN.to_string(),
-    }
 }
 
 fn step(scenario: Scenario, ply: &mut usize, window: &mut Window, cx: &mut App) {
@@ -424,7 +392,7 @@ fn step(scenario: Scenario, ply: &mut usize, window: &mut Window, cx: &mut App) 
                 local.update(cx, |local, cx| {
                     if *ply == RUY_LOPEZ.len() {
                         *ply = 0;
-                        local.replace_game(standard_start(), None, window, cx);
+                        local.replace_game(Setup::standard(), None, window, cx);
                     } else {
                         local.play(RUY_LOPEZ[*ply], cx);
                         *ply += 1;
@@ -482,6 +450,15 @@ struct Totals {
     inputs: Vec<Duration>,
 }
 
+fn ms(duration: Duration) -> f64 {
+    duration.as_secs_f64() * 1000.
+}
+
+fn ranked_ms(sorted: &[Duration], p: f64) -> Option<f64> {
+    let last = sorted.len().checked_sub(1)?;
+    Some(ms(sorted[(last as f64 * p).round() as usize]))
+}
+
 impl Totals {
     fn add(&mut self, entries: Vec<ForegroundJournalEntry>) {
         for entry in entries {
@@ -530,23 +507,9 @@ impl Totals {
 
     fn report(mut self, scenario: &str, length: Duration) -> Value {
         let seconds = length.as_secs_f64();
-        let ms = |duration: Duration| duration.as_secs_f64() * 1000.;
         self.draws.sort();
-        let percentile = |p: f64| -> f64 {
-            if self.draws.is_empty() {
-                return 0.;
-            }
-            let index = ((self.draws.len() - 1) as f64 * p).round() as usize;
-            ms(self.draws[index])
-        };
         let draw_total: Duration = self.draws.iter().sum();
         self.latencies.sort();
-        let latency = |p: f64| -> f64 {
-            if self.latencies.is_empty() {
-                return 0.;
-            }
-            ms(self.latencies[((self.latencies.len() - 1) as f64 * p).round() as usize])
-        };
         let views: serde_json::Map<String, Value> = self
             .views
             .iter()
@@ -563,15 +526,8 @@ impl Totals {
             })
             .collect();
         self.inputs.sort();
-        let input = |p: f64| -> Option<f64> {
-            (!self.inputs.is_empty())
-                .then(|| ms(self.inputs[((self.inputs.len() - 1) as f64 * p).round() as usize]))
-        };
         let mut opens: Vec<Duration> = self.opens.values().flatten().copied().collect();
         opens.sort();
-        let open = |p: f64| -> Option<f64> {
-            (!opens.is_empty()).then(|| ms(opens[((opens.len() - 1) as f64 * p).round() as usize]))
-        };
         let page_open_ms: serde_json::Map<String, Value> = self
             .opens
             .iter_mut()
@@ -582,19 +538,19 @@ impl Totals {
             .collect();
         json!({
             "scenario": scenario,
-            "page_open_ms_p50": open(0.5),
-            "page_open_ms_p95": open(0.95),
+            "page_open_ms_p50": ranked_ms(&opens, 0.5),
+            "page_open_ms_p95": ranked_ms(&opens, 0.95),
             "page_open_ms": page_open_ms,
             "seconds": seconds,
             "draws_per_s": self.draws.len() as f64 / seconds,
-            "draw_ms_p50": percentile(0.5),
-            "draw_ms_p95": percentile(0.95),
-            "draw_ms_max": percentile(1.),
+            "draw_ms_p50": ranked_ms(&self.draws, 0.5).unwrap_or(0.),
+            "draw_ms_p95": ranked_ms(&self.draws, 0.95).unwrap_or(0.),
+            "draw_ms_max": ranked_ms(&self.draws, 1.).unwrap_or(0.),
             "draw_ms_per_s": ms(draw_total) / seconds,
-            "latency_ms_p50": latency(0.5),
-            "latency_ms_p95": latency(0.95),
-            "input_to_frame_ms_p50": input(0.5),
-            "input_to_frame_ms_p95": input(0.95),
+            "latency_ms_p50": ranked_ms(&self.latencies, 0.5).unwrap_or(0.),
+            "latency_ms_p95": ranked_ms(&self.latencies, 0.95).unwrap_or(0.),
+            "input_to_frame_ms_p50": ranked_ms(&self.inputs, 0.5),
+            "input_to_frame_ms_p95": ranked_ms(&self.inputs, 0.95),
             "request_layout_ms_per_s": ms(self.request_layout) / seconds,
             "prepaint_ms_per_s": ms(self.prepaint) / seconds,
             "paint_ms_per_s": ms(self.paint) / seconds,

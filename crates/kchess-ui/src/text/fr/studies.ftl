@@ -75,7 +75,6 @@ studies-could-not-send-to-lichess = Impossible d’envoyer à Lichess
 studies-made-the-study-without-this-board = Lichess a créé l’étude « { $chapter_name } » sans cet échiquier. Renvoyez-le pour l’y ajouter.
 studies-send-the-analysis-board-to = Envoyer l’échiquier d’analyse vers
 studies-send = Envoyer
-studies-edited-2 = Modifiée { $at }
 studies-download-latest = Télécharger la dernière
 studies-make-available-offline = Rendre disponible hors ligne
 studies-no-studies-on-this-account-yet = Aucune étude sur ce compte

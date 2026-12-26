@@ -115,6 +115,13 @@ pub struct CastlingRights {
 }
 
 impl CastlingRights {
+    const ALL: CastlingRights = CastlingRights {
+        white_short: true,
+        white_long: true,
+        black_short: true,
+        black_long: true,
+    };
+
     pub fn has(self, letter: &str) -> bool {
         match letter {
             "K" => self.white_short,
@@ -198,12 +205,7 @@ impl EditorSetup {
         EditorSetup {
             board: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR".into(),
             turn: Color::White,
-            castling: CastlingRights {
-                white_short: true,
-                white_long: true,
-                black_short: true,
-                black_long: true,
-            },
+            castling: CastlingRights::ALL,
             ep: String::new(),
         }
     }
@@ -256,12 +258,7 @@ impl EditorSetup {
         EditorSetup {
             board,
             turn,
-            castling: CastlingRights {
-                white_short: true,
-                white_long: true,
-                black_short: true,
-                black_long: true,
-            },
+            castling: CastlingRights::ALL,
             ep: String::new(),
         }
     }
@@ -325,13 +322,6 @@ fn castling_letters(board: &str, rights: &str) -> String {
 mod tests {
     use super::*;
 
-    const ALL: CastlingRights = CastlingRights {
-        white_short: true,
-        white_long: true,
-        black_short: true,
-        black_long: true,
-    };
-
     #[test]
     fn a_position_turned_around_puts_each_piece_opposite() {
         let read = EditorSetup::from_fen("1k6/8/8/8/8/8/1P6/R3K2R w - - 0 1").unwrap();
@@ -361,7 +351,7 @@ mod tests {
             "bbqnnrkr/pppppppp/8/8/8/8/PPPPPPPP/BBQNNRKR w KQkq - 0 1",
         ] {
             let setup = EditorSetup::from_fen(pasted).expect("a position");
-            assert_eq!(setup.castling, ALL, "{pasted}");
+            assert_eq!(setup.castling, CastlingRights::ALL, "{pasted}");
             assert_eq!(
                 setup.fen(),
                 "bbqnnrkr/pppppppp/8/8/8/8/PPPPPPPP/BBQNNRKR w KQkq - 0 1"

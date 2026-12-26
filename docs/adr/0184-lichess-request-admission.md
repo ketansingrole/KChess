@@ -16,9 +16,10 @@ answer to show when it is refused. Lichess takes players' logins in the query of
 `/api/challenge/{id}/start-clocks`.
 
 ## Decision
-- `Policy` runs at most `MAX_ACTIVE` (2) requests at once; `pump` hands freed slots to the
-  highest-priority waiter, interactive before the rest, first come first served among equals.
-  At most `MAX_WAITING` requests queue; more are refused.
+- `Policy` runs one ordinary request at a time (`ORDINARY_AT_ONCE`) and one action the player waits
+  on beside it (`ACTIONS_BESIDE`), as [0157](0157-lichess-asked-one-thing-at-a-time.md) decides;
+  `pump` hands freed slots to the highest-priority waiter, interactive before the rest, first come
+  first served among equals. At most `MAX_WAITING` requests queue; more are refused.
 - A 429 starts a cooldown of `Retry-After` clamped between `MIN_COOLDOWN` (1 s) and
   `MAX_COOLDOWN` (5 min), `DEFAULT_COOLDOWN` (60 s) when absent (`cooldown_for`). A 429 to a
   `Lane::Interactive` request sets `interactive_cooldown_until`, which every request waits out;
@@ -33,18 +34,17 @@ answer to show when it is refused. Lichess takes players' logins in the query of
   until their body is read, cancelled or fails (`BulkHold`); a failed answer frees it at once,
   and an export whose body goes silent ends after the stream's idle limit, passing the lane on.
 - Only GET and HEAD are sent again (`Policy::answered`): after a connection that broke without
-  an answer, after `RESENDS` (200 ms, then 1 s), and alongside a request still unanswered after
-  `HEDGE_AFTER` (5 s), at most `EXTRA_SENDS` (2) extra sends. Mutations and `Lane::Provide` are
+  an answer, after `RESENDS` (200 ms, then 1 s). Mutations and `Lane::Provide` are
   sent once. A failed request is logged without its query (`with_sources` over
-  `without_query`), and a 429 is logged with only its path (`url_path`).
+  `without_query`), and a 429 is logged with only its path.
 - Slots and queue places are owned values (`Slot`, `BulkWait`) whose `Drop` gives them back, so
   a caller cancelled or dropped mid-admission, even after its slot was granted, never keeps one.
 - Cooldowns are timed by each policy's own Tokio clock (`monotonic_clock`), started when the
   policy is built: never the wall clock, which a computer set back once kept a lookup origin
   refused as long as it went back, and never a start shared by the process, which let the real
   time between two test runtimes into the second one's cooldowns.
-- Lookup origins (`Policy::for_lookups`) run up to `MAX_LOOKUPS` (16) side by side, are not
-  metered, and fail at once during a cooldown with how long is left (`rate_limited`), so a saved
+- Lookup origins (`Policy::for_lookups`) run one at a time (`LOOKUPS_AT_ONCE`), are not metered,
+  and fail at once during a cooldown with how long is left (`rate_limited`), so a saved
   answer is shown instead.
 - The Lichess client and the external engine host each have their own `Policy`, so the engine's
   long-held requests never take Lichess's lanes.

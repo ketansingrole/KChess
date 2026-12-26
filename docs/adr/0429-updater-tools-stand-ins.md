@@ -14,7 +14,8 @@ plain unzip does not keep.
 ## Decision
 The programs, and the process a reopened app waits for (`after`), are fields of `Tools`, apart from
 the code that runs them. `Tools::system` names the platform's own programs and this process; the
-tests give stand-ins for the ones the platform lacks and run every platform's path on any. The
+tests give stand-ins for the ones the platform lacks. The macOS signature checks run on any Unix
+through a scripted `codesign`; no test runs `ditto`, `pkexec` or PowerShell through one yet. The
 macOS zip is unpacked with `ditto -x -k` (`unpack`), which keeps the bundle's links and attributes.
 
 ## Consequences

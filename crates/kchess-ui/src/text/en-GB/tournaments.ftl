@@ -126,7 +126,6 @@ tournaments-no-early-draws = No early draws
 tournaments-clocks-started = Clocks started
 tournaments-bulk-pairing = Bulk pairing { $f64 }
 tournaments-saved-the-games-to = Saved the games to { $name }
-tournaments-min-2 = { $m } min
 tournaments-the-usual-start = The usual start
 tournaments-scheduled-games =
     { $count ->
@@ -162,7 +161,6 @@ tournaments-message-the-players-their-game = Message the players their game
 
 ## Swiss
 
-tournaments-min-3 = { $seconds } min
 tournaments-automatic = Automatic
 tournaments-start-each-round-by-hand = Start each round by hand
 tournaments-1-week = 1 week

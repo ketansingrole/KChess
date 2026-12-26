@@ -38,16 +38,7 @@ impl GameDbService {
     ) -> Result<GameDbSaved> {
         let (id, target) = match into {
             edit::Into::Existing(id) => {
-                own::refuse(
-                    &id,
-                    kchess_contracts::said::YOUR_GAMES_HOLDS_ONLY_YOUR_OWN_GAMES,
-                )?;
-                let file = self.inner.file(&id);
-                if !file.is_file() {
-                    return Err(CoreError::new(
-                        kchess_contracts::said::THAT_DATABASE_IS_NOT_ON_THIS_COMPUTER,
-                    ));
-                }
+                let file = self.inner.accepts_games(&id)?;
                 let target = match replacing {
                     Some(old) => import::Target::Swap {
                         file,
@@ -59,12 +50,7 @@ impl GameDbService {
             }
             edit::Into::New(name) => {
                 let id = new_id(&name);
-                std::fs::create_dir_all(&self.inner.dir).map_err(|e| {
-                    CoreError::caused_by(
-                        kchess_contracts::said::COULD_NOT_CREATE_THE_DATABASES_FOLDER,
-                        e,
-                    )
-                })?;
+                self.inner.make_dir()?;
                 let target = self
                     .inner
                     .new_target(&id, name, DatabaseSource::Imported, None);
@@ -270,15 +256,7 @@ impl GameDbService {
                 ));
             }
             Some(into) => {
-                own::refuse(
-                    into,
-                    kchess_contracts::said::YOUR_GAMES_HOLDS_ONLY_YOUR_OWN_GAMES,
-                )?;
-                if !self.inner.file(into).is_file() {
-                    return Err(CoreError::new(
-                        kchess_contracts::said::THAT_DATABASE_IS_NOT_ON_THIS_COMPUTER,
-                    ));
-                }
+                self.inner.accepts_games(into)?;
                 into.clone()
             }
             None => new_id(name.as_deref().unwrap_or(&source.name)),
@@ -438,7 +416,7 @@ impl GameDbService {
         let lane = self.inner.reader(id)?;
         let merged = lane
             .run(move |db| {
-                let mut merger = Merger::new();
+                let mut merger = Merger::default();
                 for (read, &game) in ids.iter().enumerate() {
                     if merger.full() {
                         merger.no_room_for(ids.len() - read);
@@ -539,6 +517,53 @@ mod tests {
         );
         games.game(&id, 1).await.unwrap_err();
         assert!(games.game(&id, saved.game).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn a_save_clears_the_games_of_an_import_that_never_finished() {
+        let (profile, files) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (games, _host) = service(profile.path());
+        let id = imported(&games, source(files.path(), "g.pgn", GAMES.as_bytes()))
+            .await
+            .database
+            .id;
+        let file = games.inner.file(&id);
+        rusqlite::Connection::open(&file)
+            .unwrap()
+            .execute_batch(
+                "INSERT INTO imports (id, started_at) VALUES (50, 1);
+                 CREATE TEMP TABLE left_behind AS SELECT * FROM games;
+                 UPDATE left_behind SET id = id + 100, import_id = 50;
+                 INSERT INTO games SELECT * FROM left_behind;",
+            )
+            .unwrap();
+
+        let saved = games
+            .add_games(
+                super::edit::Into::Existing(id),
+                "[White \"New\"]\n\n1. d4 d5 *\n".into(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(saved.database.games, 4);
+        let db = rusqlite::Connection::open(&file).unwrap();
+        let ids: Vec<i64> = db
+            .prepare("SELECT id FROM games ORDER BY id")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(ids, [1, 2, 3, saved.game as i64]);
+        let unfinished: i64 = db
+            .query_row(
+                "SELECT count(*) FROM imports WHERE finished_at IS NULL",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(unfinished, 0);
     }
 
     #[tokio::test]

@@ -11,10 +11,11 @@ use std::time::Duration;
 
 use kchess_contracts::calls;
 use kchess_contracts::types::{Puzzle, PuzzleSolveResult, Reply};
+use kchess_ui_app::fixtures::signed_in;
 use kchess_ui_app::scripted::Script;
 use serde_json::{Value, json};
 
-use super::{Page, Tab, args, data, drawn, mate_in_one, open};
+use super::{Page, Tab, args, drawn, mate_in_one, open};
 use crate::PuzzlesPage;
 
 pub(super) fn deal(core: &Script, puzzles: Vec<Puzzle>) {
@@ -32,7 +33,7 @@ fn a_rated_result_goes_to_lichess_and_its_rating_change_is_shown(
     cx: &mut gpui_kit::TestAppContext,
 ) {
     let mut page = open(cx, Tab::Train, |core| {
-        core.answer::<calls::LoadData>(data(&["alice"]))
+        core.answer::<calls::LoadData>(signed_in(&["alice"]))
             .on::<calls::PuzzleNext>(|_| {
                 Ok(Reply::Done(
                     serde_json::from_value(json!({
@@ -109,7 +110,7 @@ pub(super) fn no_database(core: &Script) {
     });
 }
 
-fn practice(cx: &mut gpui_kit::TestAppContext) -> Page {
+pub(super) fn practice(cx: &mut gpui_kit::TestAppContext) -> Page {
     open(cx, Tab::Train, |core| {
         deal(core, vec![mate_in_one("Puz01"), mate_in_one("Puz02")]);
     })
@@ -384,7 +385,7 @@ fn rated_puzzles_ask_for_an_account(cx: &mut gpui_kit::TestAppContext) {
 #[gpui_kit::test]
 fn a_login_without_the_puzzle_permission_asks_to_reconnect(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx, Tab::Train, |core| {
-        core.answer::<calls::LoadData>(data(&["alice"]))
+        core.answer::<calls::LoadData>(signed_in(&["alice"]))
             .on::<calls::PuzzleNext>(|call| {
                 Ok(if call.request.account.is_empty() {
                     drawn(mate_in_one("anonymous"))
@@ -414,7 +415,7 @@ fn the_coach_helps_unless_the_puzzle_is_rated(cx: &mut gpui_kit::TestAppContext)
         .answer::<calls::AiExplain>(AiExplanation::Told {
             text: "Develop with tempo.".into(),
         })
-        .answer::<calls::LoadData>(data(&["alice"]))
+        .answer::<calls::LoadData>(signed_in(&["alice"]))
         .answer::<calls::PuzzleSolve>(Reply::Done(PuzzleSolveResult { rating_diff: None }));
     });
     page.click("puzzle-nudge-explain");

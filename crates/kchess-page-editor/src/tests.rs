@@ -3,7 +3,8 @@ use gpui_kit::component::input::{Redo, Undo};
 use gpui_kit::test::TestQueryExt as _;
 use gpui_kit::test::TestWindowExt as _;
 use kchess_domain::variant::{Setup, Variant};
-use kchess_ui_board::testing::{Opened, PageWindow, RecordingBoard, Started};
+use kchess_ui_board::analysis::Open;
+use kchess_ui_board::testing::{PageWindow, RecordingBoard, Started};
 use kchess_ui_nav::link::Link;
 use kchess_ui_nav::page::PageView as _;
 use shakmaty::{Color, Square};
@@ -166,7 +167,7 @@ fn the_position_is_analysed_and_played_through_links(cx: &mut gpui_kit::TestAppC
         format!("Computer:{:?}", Link::PlayComputerFrom(setup.clone())),
         format!("Local:{:?}", Link::PlayFriendFrom(setup.clone())),
     ];
-    let analysed = Opened::Setup {
+    let analysed = Open::Setup {
         setup: setup.clone(),
         orientation: Color::Black,
     };
@@ -245,12 +246,11 @@ fn the_editor_undoes_and_redoes_its_changes(cx: &mut gpui_kit::TestAppContext) {
 fn a_picture_read_from_the_wrong_side_is_turned_around(cx: &mut gpui_kit::TestAppContext) {
     let mut editor = open(cx);
     assert!(!editor.visible("editor-turn-around"));
-    editor.on_page(|page, window, cx| {
+    editor.on_page(|page, _, cx| {
         page.set_picture_position(
             "1k6/8/8/8/8/8/1P6/R3K2R w KQ - 0 1",
             Color::White,
             vec![Square::B2],
-            window,
             cx,
         )
     });
@@ -275,8 +275,8 @@ fn a_picture_read_from_the_wrong_side_is_turned_around(cx: &mut gpui_kit::TestAp
 }
 
 fn read_from_a_picture(editor: &mut Editor) {
-    editor.on_page(|page, window, cx| {
-        page.set_picture_position(PICTURE, Color::White, vec![Square::B2], window, cx)
+    editor.on_page(|page, _, cx| {
+        page.set_picture_position(PICTURE, Color::White, vec![Square::B2], cx)
     });
     editor.wait_for_fen(PICTURE);
 }

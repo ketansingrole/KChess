@@ -11,7 +11,6 @@ use shakmaty::Color;
 
 use crate::game::played::{GameOrigin, PlayedGame};
 use crate::theme::judgment_color;
-use kchess_domain::links::GameLink;
 
 pub fn classification_look(classification: &str, dark: bool) -> (&'static str, &'static str, Hsla) {
     match classification {
@@ -53,7 +52,7 @@ pub fn glyph_look(glyph: &str, dark: bool) -> Option<(&'static str, Hsla)> {
     })
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Opening {
     pub ply: usize,
     pub orientation: Option<Color>,
@@ -61,6 +60,7 @@ pub struct Opening {
     pub review: bool,
 }
 
+#[derive(Debug, PartialEq)]
 pub enum Open {
     Pgn {
         pgn: String,
@@ -86,11 +86,6 @@ pub enum Open {
         moves: Vec<String>,
     },
     StudyChanged(String),
-    LichessChapter {
-        study: String,
-        chapter: String,
-    },
-    Linked(GameLink),
     Exported {
         id: String,
         white: String,

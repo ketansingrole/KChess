@@ -39,17 +39,12 @@ services-lichess-games-synced = Parties Lichess synchronisées
 services-the-core-did-not-close-within = Le cœur ne s’est pas fermé en { $as_secs } s
 services-the-kchess-core-stopped = Le cœur de KChess s’est arrêté
 
-## Crashes
-
-
 ## Lichess engines
 
 services-connect-again-to-allow-lichess-engines = Reconnectez @{ $account } pour autoriser les moteurs Lichess
 
 ## Loading
 
-services-epoch = Époque
-services-loading = Chargement
 
 ## Played
 

@@ -38,11 +38,7 @@ impl EditorPage {
         let ghost = image.clone();
         let label = format!(
             "{} {}",
-            if color == Color::White {
-                text::SIDE_WHITE
-            } else {
-                text::SIDE_BLACK
-            },
+            text::side_title(color),
             text::piece_named(kchess_domain::material::name(role)).as_str()
         );
         div()
@@ -204,12 +200,7 @@ impl EditorPage {
                 "editor-turn",
                 [text::SIDE_WHITE, text::SIDE_BLACK]
                     .into_iter()
-                    .map(|text| Pill {
-                        icon: None,
-                        label: text.into(),
-                        badge: None,
-                        disabled: false,
-                    })
+                    .map(Pill::labelled)
                     .collect(),
                 usize::from(turn == Color::Black),
                 {
