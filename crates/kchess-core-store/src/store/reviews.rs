@@ -1,4 +1,5 @@
 use rusqlite::{Connection, OptionalExtension, params, types::Value as Sql};
+use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
@@ -9,6 +10,8 @@ use crate::time::now_ms;
 use kchess_contracts::error::{CoreError, Result};
 use kchess_contracts::types::{Keyed, ReviewSource, ReviewSummary, ReviewUpdate, StoredReview};
 use kchess_domain::js::truthy;
+use kchess_domain::named::Named;
+use kchess_domain::perf::Perf;
 use kchess_domain::review::GameAnalysis;
 
 fn parse_logged<T: DeserializeOwned>(host: &dyn Host, text: &str) -> Option<T> {
@@ -268,14 +271,26 @@ pub fn mark_checked(db: &Connection, ids: &[String], at: f64) -> Result<()> {
     })
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameToReview {
+    pub id: String,
+    pub account: String,
+    pub moves: String,
+    pub pgn: Option<String>,
+    pub perf: Named<Perf>,
+    pub created_at: i64,
+    pub checked: bool,
+}
+
 pub fn games_to_review(
     db: &Connection,
     accounts: &[String],
     since: f64,
     limit: f64,
-) -> Result<Value> {
+) -> Result<Vec<GameToReview>> {
     if accounts.is_empty() {
-        return Ok(json!([]));
+        return Ok(Vec::new());
     }
     let marks = vec!["?"; accounts.len()].join(", ");
     let sql = format!(
@@ -295,22 +310,19 @@ pub fn games_to_review(
     params_list.push(sql_number(Some(&json!(since))));
     params_list.push(sql_number(Some(&json!(limit))));
     let mut statement = db.prepare(&sql).sql()?;
-    let rows = statement
+    statement
         .query_map(rusqlite::params_from_iter(params_list.iter()), |row| {
-            Ok(json!({
-                "id": row.get::<_, String>(0)?,
-                "account": row.get::<_, String>(1)?,
-                "moves": row.get::<_, String>(2)?,
-                "pgn": row.get::<_, Option<String>>(3)?,
-                "perf": row.get::<_, String>(4)?,
-                "createdAt": row.get::<_, i64>(5)?,
-                "checked": row.get::<_, i64>(6)? == 1,
-            }))
+            Ok(GameToReview {
+                id: row.get(0)?,
+                account: row.get(1)?,
+                moves: row.get(2)?,
+                pgn: row.get(3)?,
+                perf: row.get::<_, String>(4)?.into(),
+                created_at: row.get(5)?,
+                checked: row.get(6)?,
+            })
         })
-        .sql()?;
-    let mut out = Vec::new();
-    for row in rows {
-        out.push(row.sql()?);
-    }
-    Ok(Value::Array(out))
+        .sql()?
+        .collect::<rusqlite::Result<_>>()
+        .sql()
 }

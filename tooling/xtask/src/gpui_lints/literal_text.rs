@@ -6,37 +6,7 @@ use super::{Finding, line, macro_exprs};
 
 pub(super) const LINT: &str = "literal_text";
 
-pub(crate) const MIGRATED: [&str; 29] = [
-    "crates/kchess-page-home/src/",
-    "apps/gpui/src/",
-    "crates/kchess-page-analysis/src/",
-    "crates/kchess-page-computer/src/",
-    "crates/kchess-page-local/src/",
-    "crates/kchess-page-books/src/",
-    "crates/kchess-page-openings/src/",
-    "crates/kchess-page-editor/src/",
-    "crates/kchess-page-puzzles/src/",
-    "crates/kchess-page-practice/src/",
-    "crates/kchess-page-settings/src/",
-    "crates/kchess-page-studies/src/",
-    "crates/kchess-page-history/src/",
-    "crates/kchess-page-database/src/",
-    "crates/kchess-page-online/src/",
-    "crates/kchess-page-tournaments/src/",
-    "crates/kchess-page-watch/src/",
-    "crates/kchess-page-insights/src/",
-    "crates/kchess-page-friends/src/",
-    "crates/kchess-page-players/src/",
-    "crates/kchess-page-teams/src/",
-    "crates/kchess-ui-board/src/",
-    "crates/kchess-ui-data/src/",
-    "crates/kchess-ui-explorer/src/",
-    "crates/kchess-ui-audio/src/",
-    "crates/kchess-ui-app/src/",
-    "crates/kchess-ui-nav/src/",
-    "crates/kchess-ui-reader/src/",
-    "crates/kchess-ui/src/",
-];
+const DEVELOPER_GALLERY: &str = "crates/kchess-ui/src/gallery.rs";
 
 const SINKS: [&str; 15] = [
     "child",
@@ -87,7 +57,8 @@ const QUIET_MACROS: [&str; 26] = [
 
 const DATA_FIELDS: [&str; 7] = ["keywords", "pgn", "fen", "players", "san", "uci", "url"];
 
-const QUIET_METHODS: [&str; 15] = [
+const ABBREVIATIONS: [&str; 4] = ["ECO", "FEN", "FIDE", "PGN"];
+const QUIET_METHODS: [&str; 16] = [
     "expect",
     "context",
     "with_context",
@@ -101,20 +72,20 @@ const QUIET_METHODS: [&str; 15] = [
     "strip_suffix",
     "starts_with",
     "ends_with",
+    "eq_ignore_ascii_case",
     "keywords",
     "get_string",
 ];
 
-pub(crate) fn migrated(path: &str) -> bool {
-    MIGRATED.iter().any(|prefix| path.starts_with(prefix)) && !supports_tests(path)
+pub(crate) fn applies_to(path: &str) -> bool {
+    !supports_tests(path) && path != DEVELOPER_GALLERY
 }
 
-fn supports_tests(path: &str) -> bool {
+pub(super) fn supports_tests(path: &str) -> bool {
     path.ends_with("_tests.rs")
         || path.contains("/page_tests/")
         || path.ends_with("/testing.rs")
         || path.contains("/testing/")
-        || path.ends_with("/test_app.rs")
 }
 
 pub(super) fn found(file: &syn::File) -> Vec<Finding> {
@@ -129,7 +100,10 @@ pub(crate) fn is_text(value: &str, in_sink: bool) -> bool {
         .split(|letter: char| !letter.is_ascii_alphabetic())
         .filter(|word| word.len() >= 2)
         .collect();
-    if words.is_empty() || is_constant_name(&bare) || is_code_name(&bare) {
+    if words.is_empty()
+        || (is_constant_name(&bare) && (!in_sink || ABBREVIATIONS.contains(&bare.as_str())))
+        || is_code_name(&bare)
+    {
         return false;
     }
     in_sink
@@ -497,6 +471,9 @@ mod tests {
         assert!(!is_text("{label}: {value}", false));
         assert!(!is_text("status-enter-{}", false));
         assert!(!is_text("KCHESS_DEBUG", false));
+        assert!(is_text("RESULT", true), "a heading in capitals");
+        assert!(!is_text("RESULT", false));
+        assert!(!is_text("FEN", true));
         assert!(!is_text("W", true));
         assert!(!is_text("ultraBullet", true));
         assert!(!is_text("ChessBoard", true));

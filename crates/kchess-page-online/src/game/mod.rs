@@ -17,7 +17,7 @@ use crate::settings::SettingsHandle;
 use crate::state::{OnlineHandle, OnlineState, Phase};
 use crate::theme::{Palette, radii};
 use crate::widgets::Pressable as _;
-use crate::widgets::{self, KeyboardFocus as _, Side, Tone};
+use crate::widgets::{self, KeyboardFocus as _, Tone};
 use kchess_contracts::ErrorKind;
 use kchess_contracts::types::{DeclineReason, OnlineAction, OnlinePhase};
 use kchess_domain::online_game::model::{GameFacts, Offer};

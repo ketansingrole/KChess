@@ -8,7 +8,7 @@ impl GuessMoves {
                 lines.iter().find(|line| {
                     line.pv
                         .first()
-                        .is_some_and(|first| guess::same_move(&self.canonical(first), uci))
+                        .is_some_and(|first| self.canonical(first) == uci)
                 })
             })?
         });
@@ -77,7 +77,7 @@ impl GuessMoves {
             guessed: None,
             played,
         };
-        if guess::same_move(&uci, &self.canonical(&game.moves[self.ply])) {
+        if uci == self.canonical(&game.moves[self.ply]) {
             return self.judged(
                 &uci,
                 Evals {

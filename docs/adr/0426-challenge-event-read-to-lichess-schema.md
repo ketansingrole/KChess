@@ -19,7 +19,7 @@ and the frontends' contracts reach it.
 - Unknown keys pass. An optional key is read with `present` and `if_present`: absent is None, and
   a present one, null included, must pass its check. A user's `title` is the one exception: null
   reads as no title. `challenger` and `destUser` are required and may be null (`nullable_user`).
-- Lengths count UTF-16 units (`utf16_units`, `within`): `status` 20, a user's id and name 40, a
+- Lengths count UTF-16 units (`js::within`): `status` 20, a user's id and name 40, a
   title 8, the variant key 30 and name 40, `speed` 20, `initialFen` 100. `id` and `rematchOf` are
   game ids, 8 to 12 ASCII letters and digits (`is_game_id`).
 - A time control is read by its `type`, and each type checks only its own numbers, so a present
@@ -37,5 +37,6 @@ A tighter or looser check changes which challenges the inbox lists; the tests in
 A new optional key must be read with `present`, unless Lichess sends it null.
 
 ## Where
-- `crates/kchess-domain/src/records/challenge.rs`: `read_challenge_event`, `StreamEvent`, `StreamChallenge`, `StreamUser`, `StreamTimeControl`, `challenge`, `time_control`, `if_present`, `within`, `utf16_units`, `is_game_id`, `ChallengeInfo`
+- `crates/kchess-domain/src/records/challenge.rs`: `read_challenge_event`, `StreamEvent`, `StreamChallenge`, `StreamUser`, `StreamTimeControl`, `challenge`, `time_control`, `if_present`, `is_game_id`, `ChallengeInfo`
 - `crates/kchess-domain/src/decode.rs`: `present`, `Loose`, `Object`
+- `crates/kchess-domain/src/js.rs`: `within`, `utf16_len`

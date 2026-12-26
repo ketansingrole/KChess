@@ -141,19 +141,11 @@ pub fn http_client() -> reqwest::Client {
 
 #[derive(Default)]
 pub struct MemoryStore {
-    pub cache_write_gate: Mutex<
-        Option<(
-            tokio::sync::oneshot::Sender<()>,
-            tokio::sync::oneshot::Receiver<()>,
-        )>,
-    >,
     pub accounts: Mutex<Vec<AccountRow>>,
     pub games: Mutex<Vec<LichessGame>>,
     pub cursors: Mutex<HashMap<String, i64>>,
-    pub pending: Mutex<HashMap<String, Vec<String>>>,
     pub cache: Mutex<HashMap<String, CachedValue>>,
     pub logins: Mutex<Vec<(String, String)>>,
-    pub dismissed: Mutex<Vec<String>>,
     pub reviews: Mutex<Vec<StoredReview>>,
     pub checked: Mutex<Vec<String>>,
 }
@@ -181,22 +173,14 @@ impl LichessStore for MemoryStore {
     fn dismissed_friends<'a>(
         &'a self,
     ) -> futures_util::future::BoxFuture<'a, CoreResult<Vec<String>>> {
-        Box::pin(async move { Ok(self.dismissed.lock().unwrap().clone()) })
+        Box::pin(async move { Ok(Vec::new()) })
     }
 
     fn pending_game_ids<'a>(
         &'a self,
-        account: &'a str,
+        _account: &'a str,
     ) -> futures_util::future::BoxFuture<'a, CoreResult<Vec<String>>> {
-        Box::pin(async move {
-            Ok(self
-                .pending
-                .lock()
-                .unwrap()
-                .get(&account.to_lowercase())
-                .cloned()
-                .unwrap_or_default())
-        })
+        Box::pin(async move { Ok(Vec::new()) })
     }
 
     fn save_games_page<'a>(
@@ -314,12 +298,6 @@ impl LichessStore for MemoryStore {
         current: &'a (dyn Fn() -> bool + Sync),
     ) -> futures_util::future::BoxFuture<'a, CoreResult<()>> {
         Box::pin(async move {
-            let gate = self.cache_write_gate.lock().unwrap().take();
-            if let Some((started, release)) = gate {
-                let _ = started.send(());
-                release.await.expect("release cache write");
-            }
-
             if !current() {
                 return Ok(());
             }
@@ -419,22 +397,6 @@ pub fn lichess_service(
     store: Arc<dyn LichessStore>,
     tokens: Arc<dyn TokenSource>,
 ) -> Arc<kchess_core_lichess::lichess::accounts::Lichess> {
-    lichess_service_with_idle(
-        base,
-        host,
-        store,
-        tokens,
-        kchess_core_lichess::lichess::stream::IDLE,
-    )
-}
-
-pub fn lichess_service_with_idle(
-    base: &str,
-    host: &Arc<Recording>,
-    store: Arc<dyn LichessStore>,
-    tokens: Arc<dyn TokenSource>,
-    idle: Duration,
-) -> Arc<kchess_core_lichess::lichess::accounts::Lichess> {
     use kchess_core_lichess::lichess::client::LichessClient;
     use kchess_core_lichess::lichess::policy::Policy;
     let policy = Policy::with_timeout(
@@ -444,7 +406,7 @@ pub fn lichess_service_with_idle(
         tokio_util::sync::CancellationToken::new(),
         Duration::from_secs(5),
     );
-    let client = LichessClient::with_base(base, policy).with_stream_idle(idle);
+    let client = LichessClient::with_base(base, policy);
     Arc::new(kchess_core_lichess::lichess::accounts::Lichess::new(
         client,
         capabilities_for(host),

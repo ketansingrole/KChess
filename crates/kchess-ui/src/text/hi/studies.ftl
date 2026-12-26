@@ -75,7 +75,6 @@ studies-could-not-send-to-lichess = Lichess को भेजा नहीं ज
 studies-made-the-study-without-this-board = Lichess ने इस बोर्ड के बिना “{ $chapter_name }” स्टडी बनाई। इसे वहाँ जोड़ने के लिए फिर भेजें।
 studies-send-the-analysis-board-to = विश्लेषण बोर्ड यहाँ भेजें
 studies-send = भेजें
-studies-edited-2 = { $at } संपादित
 studies-download-latest = नवीनतम डाउनलोड करें
 studies-make-available-offline = ऑफ़लाइन उपलब्ध करें
 studies-no-studies-on-this-account-yet = इस खाते पर अभी कोई स्टडी नहीं

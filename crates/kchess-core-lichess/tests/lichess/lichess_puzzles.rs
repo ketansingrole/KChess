@@ -1,4 +1,5 @@
 use crate::fixtures;
+use crate::support::alice_service;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -17,15 +18,6 @@ use kchess_domain::training::puzzle::PuzzleDifficulty;
 use serde_json::{Value, json};
 use tokio::sync::watch;
 
-fn service(base: &str) -> Arc<kchess_core_lichess::lichess::accounts::Lichess> {
-    lichess_service(
-        base,
-        &Arc::new(Recording::default()),
-        MemoryStore::with_accounts(&[("Alice", true)]),
-        MemoryTokens::with(&[("Alice", "lip_alice")]),
-    )
-}
-
 #[tokio::test]
 async fn reports_a_solved_puzzle_as_json_and_returns_the_rating_change() {
     let fixture = serve(|_| {
@@ -35,7 +27,7 @@ async fn reports_a_solved_puzzle_as_json_and_returns_the_rating_change() {
         )
     })
     .await;
-    let lichess = service(&fixture.base);
+    let lichess = alice_service(&fixture.base);
     let request = PuzzleSolveRequest::new(PuzzleSolveRequestFields {
         account: "Alice".into(),
         angle: "mateIn2".into(),
@@ -165,7 +157,7 @@ fn methods(fixture: &Fixture) -> Vec<String> {
 #[tokio::test]
 async fn a_result_brings_the_next_puzzle_and_the_rating_after_it() {
     let fixture = lichess_answers().await;
-    let lichess = service(&fixture.base);
+    let lichess = alice_service(&fixture.base);
     let request = PuzzleRequestFields {
         color: Some(Color::White),
         ..mixed()
@@ -191,7 +183,7 @@ async fn a_result_brings_the_next_puzzle_and_the_rating_after_it() {
 #[tokio::test]
 async fn a_batch_kept_from_a_result_is_drawn_from_once() {
     let fixture = lichess_answers().await;
-    let lichess = service(&fixture.base);
+    let lichess = alice_service(&fixture.base);
     let id = drawn_id(&lichess, mixed()).await;
     solve(&lichess, &id).await;
     let (first, second) = tokio::join!(drawn_id(&lichess, mixed()), drawn_id(&lichess, mixed()));
@@ -205,7 +197,7 @@ async fn a_kept_batch_shows_a_puzzle_not_drawn_recently() {
         Reply::Json(200, solved_with(batch("n001", "w"), id).to_string())
     })
     .await;
-    let lichess = service(&fixture.base);
+    let lichess = alice_service(&fixture.base);
     let id = drawn_id(&lichess, mixed()).await;
     assert_eq!(id, "n0010");
     solve(&lichess, &id).await;
@@ -231,7 +223,7 @@ async fn a_result_whose_next_puzzles_are_unusable_counts_and_the_next_one_is_ask
             Reply::Json(200, solved_with(answer.clone(), id).to_string())
         })
         .await;
-        let lichess = service(&fixture.base);
+        let lichess = alice_service(&fixture.base);
         let id = drawn_id(&lichess, mixed()).await;
         let result = solve(&lichess, &id).await;
         assert_eq!(result.rating_diff, Some(Some(12)), "{next}");
@@ -247,7 +239,7 @@ async fn a_kept_puzzle_of_the_other_colour_is_not_shown() {
         Reply::Json(200, solved_with(batch("n900", "b"), id).to_string())
     })
     .await;
-    let lichess = service(&fixture.base);
+    let lichess = alice_service(&fixture.base);
     let white = PuzzleRequestFields {
         color: Some(Color::White),
         ..mixed()
@@ -264,7 +256,7 @@ async fn a_failed_result_keeps_nothing_for_the_next_draw() {
         Reply::Json(400, solved_with(batch("n900", "w"), id).to_string())
     })
     .await;
-    let lichess = service(&fixture.base);
+    let lichess = alice_service(&fixture.base);
     let id = drawn_id(&lichess, mixed()).await;
     assert!(puzzle_solve(&lichess, &solution(&id)).await.is_err());
     assert_eq!(drawn_id(&lichess, mixed()).await, "n0020");
@@ -287,7 +279,7 @@ async fn another_choice_of_puzzles_drops_the_kept_batch() {
     };
     for other in [easier, forks, white] {
         let fixture = lichess_answers().await;
-        let lichess = service(&fixture.base);
+        let lichess = alice_service(&fixture.base);
         let id = drawn_id(&lichess, mixed()).await;
         solve(&lichess, &id).await;
         drawn_id(&lichess, other).await;
@@ -299,7 +291,7 @@ async fn another_choice_of_puzzles_drops_the_kept_batch() {
 #[tokio::test]
 async fn a_result_of_a_puzzle_not_drawn_last_drops_the_kept_batch_and_asks_for_none() {
     let fixture = lichess_answers().await;
-    let lichess = service(&fixture.base);
+    let lichess = alice_service(&fixture.base);
     let one_window = drawn_id(&lichess, mixed()).await;
     let other_window = drawn_id(&lichess, mixed()).await;
     solve(&lichess, &other_window).await;
@@ -322,7 +314,7 @@ async fn a_draw_asked_for_before_the_result_is_answered_leaves_nothing_kept() {
         }
     })
     .await;
-    let lichess = service(&fixture.base);
+    let lichess = alice_service(&fixture.base);
     let id = drawn_id(&lichess, mixed()).await;
     let (_, second, ()) = tokio::join!(solve(&lichess, &id), drawn_id(&lichess, mixed()), async {
         fixture.requested("/api/puzzle/batch/mix", 2).await;
@@ -341,7 +333,7 @@ async fn a_logout_or_a_reset_drops_the_kept_batch() {
         Lichess::reset,
     ] {
         let fixture = lichess_answers().await;
-        let lichess = service(&fixture.base);
+        let lichess = alice_service(&fixture.base);
         let id = drawn_id(&lichess, mixed()).await;
         solve(&lichess, &id).await;
         sign_out(&lichess);
@@ -374,7 +366,7 @@ async fn a_kept_batch_needs_the_login() {
 async fn a_kept_batch_is_dropped_after_two_minutes() {
     for (waited, sent) in [(119, 2), (121, 3)] {
         let fixture = lichess_answers().await;
-        let lichess = service(&fixture.base);
+        let lichess = alice_service(&fixture.base);
         let id = drawn_id(&lichess, mixed()).await;
         solve(&lichess, &id).await;
         tokio::time::pause();

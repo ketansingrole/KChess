@@ -7,8 +7,8 @@ A correspondence game's "your move" notification takes a typed move. A move type
 notification is played without the board in sight, so a slip would be played unseen. A live game
 has a clock and an opponent waiting, and is played on the board where both are in sight.
 
-Lichess's list of ongoing games gives only the board's placement, not a full FEN: no side to
-move, castling rights, en passant square or move counters. The game can also move on, or come back
+Lichess's list of ongoing games gives only the board's placement and the last move, not a full
+FEN: no side to move, castling rights, en passant square or move counters. The game can also move on, or come back
 to the same position, between the notification and the player's answer.
 
 ## Decision
@@ -25,14 +25,15 @@ to the same position, between the notification and the player's answer.
   answered once.
 - The listed placement is completed into a full FEN on the player's move: the side to move is the
   player's colour, castling is allowed where king and rook still stand on their starting squares,
-  with no en passant square and fresh counters. When that guess allows a castling the game no
+  the en passant square is the one a pawn passed when the last move took it two squares from its
+  start, and the counters are fresh. When that guess allows a castling the game no
   longer does, Lichess refuses the move, and the refusal is shown in the reply's notification.
 
 ## Consequences
 A change must keep the confirmation step and the once-only take, and must keep sending the
 confirmed `fen` and `plies` so the core can refuse a reply to a turn that has passed. The
-completed FEN can wrongly allow a castling or miss an en passant capture; Lichess's refusal is the
-safeguard, at the cost of a refused reply instead of a prevented one.
+completed FEN can wrongly allow a castling; Lichess's refusal is the safeguard, at the cost of a
+refused reply instead of a prevented one.
 
 Lichess cannot be asked to play a move only on a given turn, so a move from the player's other
 device (Alice's phone) between the core's turn check and its move may still beat it, and the reply

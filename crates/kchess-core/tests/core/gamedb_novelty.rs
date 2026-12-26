@@ -1,25 +1,12 @@
 use kchess_core::{Config, Core};
 use serde_json::{Value, json};
 
-use crate::support;
+use crate::support::{self, check_no_game_is_live, import};
 
 const START: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
 fn game(white: &str, black: &str, moves: &str) -> String {
     format!("[White \"{white}\"]\n[Black \"{black}\"]\n[Result \"1-0\"]\n\n{moves} 1-0\n\n")
-}
-
-async fn import(core: &Core, files: &std::path::Path, name: &str, pgn: &str) -> String {
-    let path = files.join(format!("{name}.pgn"));
-    std::fs::write(&path, pgn).expect("writes");
-    let imported = core
-        .call(
-            "gameDbImport",
-            vec![json!(path.to_string_lossy()), Value::Null, json!(name)],
-        )
-        .await
-        .expect("imports");
-    imported["database"]["id"].as_str().expect("an id").into()
 }
 
 async fn novelty(core: &Core, moves: &str, rest: Vec<Value>) -> Value {
@@ -46,9 +33,7 @@ async fn a_line_leaves_the_databases_at_its_first_unplayed_move() {
         .await
         .expect_err("help is withheld until no game is live");
     assert_eq!(refused.kind, Some(kchess_contracts::ErrorKind::Withheld));
-    core.call("resumeOnline", vec![])
-        .await
-        .expect("no game is live");
+    check_no_game_is_live(&core).await;
     let without_databases = novelty(&core, ruy, vec![]).await;
     assert_eq!(without_databases, json!({ "games": 0, "played": [] }));
     let club = import(
@@ -134,9 +119,7 @@ async fn an_unfinished_game_is_not_taken_off_the_moves_others_played() {
     );
     let core =
         Core::open(Config::new(profile.path().to_path_buf()), support::host()).expect("opens");
-    core.call("resumeOnline", vec![])
-        .await
-        .expect("no game is live");
+    check_no_game_is_live(&core).await;
     let unfinished =
         "[White \"Eve\"]\n[Black \"Finn\"]\n[Result \"*\"]\n\n1. e4 e5 2. Nf3 Nc6 *\n\n";
     let club = import(
@@ -176,9 +159,7 @@ async fn a_novelty_its_own_game_played_twice_is_still_new() {
     );
     let core =
         Core::open(Config::new(profile.path().to_path_buf()), support::host()).expect("opens");
-    core.call("resumeOnline", vec![])
-        .await
-        .expect("no game is live");
+    check_no_game_is_live(&core).await;
     import(
         &core,
         files.path(),

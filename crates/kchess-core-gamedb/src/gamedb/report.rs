@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use rusqlite::{Connection, OptionalExtension as _};
+use rusqlite::Connection;
 
 use super::search;
 use crate::store::sql::Sql as _;
@@ -74,13 +74,7 @@ fn most_played(played: HashMap<String, GameDbRecord>) -> Vec<GameDbOpening> {
 
 pub(crate) fn player(db: &Connection, name: &str) -> Result<GameDbPlayerReport> {
     let visible = search::visible(db)?;
-    let id: Option<i64> = db
-        .query_row("SELECT id FROM players WHERE name = ?1", [name], |row| {
-            row.get(0)
-        })
-        .optional()
-        .sql()?;
-    let Some(id) = id else {
+    let Some(id) = search::player_id(db, name)? else {
         return Err(CoreError::new(
             kchess_contracts::said::THAT_PLAYER_HAS_NO_GAMES_IN_THIS,
         ));

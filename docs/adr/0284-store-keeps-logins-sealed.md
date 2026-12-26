@@ -7,12 +7,12 @@ Status: Accepted. Recorded from code comments, 2026-12-10.
 in plaintext is a live login.
 
 ## Decision
-The store never sees a plaintext token: `save_login`, `import_token_ciphertext` and
-`token_ciphertext` take and return the sealed text the caller made with the operating system's
-credential store. `save_login` stores the login and connects its account in one transaction.
+The store never sees a plaintext token: `save_login` and `token_ciphertext` take and return
+the sealed text the caller made with the operating system's credential store. `save_login` stores
+the login and connects its account in one transaction.
 
 ## Consequences
 A new path that stores a login seals it first, outside the store.
 
 ## Where
-- `crates/kchess-core-store/src/store/games.rs`: `save_login`, `import_token_ciphertext`, `token_ciphertext`
+- `crates/kchess-core-store/src/store/games.rs`: `save_login`, `token_ciphertext`

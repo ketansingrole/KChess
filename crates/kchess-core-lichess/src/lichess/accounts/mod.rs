@@ -25,7 +25,7 @@ use kchess_contracts::error::{CoreError, ErrorKind, Result as CoreResult};
 use kchess_contracts::types::{
     CachedProfile, Crosstable, CrosstableMatchup, FollowedRatings, FollowedUser, FollowingProblem,
     FollowingReport, LichessGame, LichessUser, PerfMark, PerfResult, PerfStats, PerfStreak,
-    PerfType, RatingSeries, StoredReview, TournamentSummary, UsageKind,
+    RatingSeries, StoredReview, TournamentSummary, UsageKind,
 };
 use kchess_domain::color::Color;
 use kchess_domain::named::Named;
@@ -601,7 +601,7 @@ impl Lichess {
         F: FnOnce() -> Fut,
         Fut: Future<Output = CoreResult<Value>>,
     {
-        if let Some(value) = self.memory_value(key) {
+        if let Some(value) = self.profiles.get(key) {
             return Ok(value);
         }
         let epoch = self.account_epoch(account);
@@ -644,7 +644,7 @@ impl Lichess {
                         kchess_contracts::said::ACCOUNT_WAS_LOGGED_OUT,
                     ));
                 }
-                self.remember(key, &value);
+                self.profiles.insert(key.to_string(), value.clone());
                 Ok(value)
             }
             Err(failure) if failure.kind == Some(ErrorKind::NotFound) => Err(failure),
@@ -681,14 +681,6 @@ impl Lichess {
                 }
             }
         }
-    }
-
-    fn memory_value(&self, key: &str) -> Option<Value> {
-        self.profiles.get(key)
-    }
-
-    fn remember(&self, key: &str, value: &Value) {
-        self.profiles.insert(key.to_string(), value.clone());
     }
 
     pub async fn cached_profile(&self, username: &str) -> CoreResult<CachedProfile> {
@@ -850,11 +842,11 @@ impl Lichess {
         decoded(&raw, "profile")
     }
 
-    pub async fn player_perf(&self, username: &str, perf: PerfType) -> CoreResult<PerfStats> {
+    pub async fn player_perf(&self, username: &str, perf: Perf) -> CoreResult<PerfStats> {
         let path = format!(
             "/api/user/{}/perf/{}",
             path_segment(username),
-            path_segment(perf.as_str())
+            path_segment(perf.key())
         );
         let raw: PerfResponse = self
             .client

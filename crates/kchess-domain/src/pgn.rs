@@ -14,9 +14,7 @@ use parser::tokens;
 
 pub mod tag {
     pub const EVENT: &str = "Event";
-    pub const SITE: &str = "Site";
     pub const DATE: &str = "Date";
-    pub const ROUND: &str = "Round";
     pub const WHITE: &str = "White";
     pub const BLACK: &str = "Black";
     pub const RESULT: &str = "Result";
@@ -160,7 +158,7 @@ impl PgnNode {
 }
 
 impl Game {
-    fn new() -> Game {
+    pub fn empty() -> Game {
         Game {
             headers: [
                 ("Event", "?"),
@@ -177,10 +175,6 @@ impl Game {
             comments: None,
             nodes: vec![PgnNode::default()],
         }
-    }
-
-    pub fn empty() -> Game {
-        Game::new()
     }
 
     pub fn add_move(&mut self, parent: usize, node: PgnNode) -> usize {
@@ -248,10 +242,7 @@ impl Game {
         } else {
             value
         };
-        match self.headers.iter_mut().find(|(k, _)| k == name) {
-            Some(entry) => entry.1 = value,
-            None => self.headers.push((name.to_string(), value)),
-        }
+        self.put_header(name, value);
     }
 }
 
@@ -741,6 +732,14 @@ mod tests {
         }
         assert!(!pgn.contains("WhiteTimeControl"), "{pgn}");
         assert!(pgn.contains("1. e4 e5"), "{pgn}");
+    }
+
+    #[test]
+    fn a_played_game_with_the_same_clock_twice_names_it_once() {
+        let pgn = played_game_pgn(&played("300+3 / 300+3", GameResult::WhiteWins, 0.))
+            .expect("a legal game");
+        assert!(pgn.contains("[TimeControl \"300+3\"]"), "{pgn}");
+        assert!(!pgn.contains("WhiteTimeControl"), "{pgn}");
     }
 
     #[test]

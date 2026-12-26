@@ -141,7 +141,7 @@ impl Coordinates {
         drill = drill.child(run::hud(
             &self.run,
             f64::from(self.tally.score),
-            "correct",
+            text::practice::RIGHT.as_str(),
             palette,
         ));
         if self.mode == Mode::Name {
@@ -272,17 +272,10 @@ impl Coordinates {
                 text::practice::best_so_far(&best.unwrap_or(f64::from(self.tally.score)))
             };
             panel = panel.child(
-                widgets::StatusBanner::new(
-                    if is_best { Tone::Win } else { Tone::Plain },
-                    if is_best {
-                        icon("trophy")
-                    } else {
-                        icon("timer")
-                    },
-                    text::practice::correct_accuracy(self.tally.score, self.tally.accuracy())
-                        .into(),
+                run::result_banner(
+                    text::practice::correct_accuracy(self.tally.score, self.tally.accuracy()),
+                    is_best,
                 )
-                .announce()
                 .detail(detail.into()),
             );
         }
@@ -317,11 +310,7 @@ impl Coordinates {
             let best = self.run.best(&self.record_variant(cx));
             panel = panel.child(widgets::caption(
                 text::practice::best(
-                    match self.mode {
-                        Mode::Find => "find",
-                        Mode::Name if self.spoken() => "voice",
-                        Mode::Name => "name",
-                    },
+                    super::record_name(self.mode, self.spoken()),
                     run::length_label(length),
                     best.map_or_else(|| "—".to_string(), |best| best.to_string()),
                 ),
@@ -329,16 +318,8 @@ impl Coordinates {
             ));
         }
         panel = panel.child(
-            Button::new("coordinates-start")
-                .primary()
-                .large()
+            run::start_button("coordinates-start", self.run.stage())
                 .w_full()
-                .icon(icon("play"))
-                .label(if self.run.stage() == Stage::Over {
-                    text::practice::PLAY_AGAIN
-                } else {
-                    text::practice::START
-                })
                 .loading(self.voice.waiting_to_start())
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.square_box.clear(window, cx);

@@ -4,12 +4,11 @@ Status: Accepted. Recorded from code comments, 2026-12-11.
 
 ## Context
 The store's tests need a real `kchess.db` on disk, the one-time import of an earlier release's
-profile, and the login and token calls, without the OS keychain. They also need to seed rows as an
-earlier release wrote them and to read what the store stored, ciphertext included, outside its
-typed calls. Several facts they depend on cannot be read from the fixture's code:
+profile, and stored logins, without the OS keychain. They also need to seed rows as an earlier
+release wrote them and to read what the store stored, ciphertext included, outside its typed calls.
+Several facts they depend on cannot be read from the fixture's code:
 
-- A real keychain's ciphertext is opaque, so a test could not tell a stored token was encrypted. A
-  keychain can also be present yet locked, when stored ciphertext cannot be decrypted.
+- A real keychain's ciphertext is opaque, so a test could not tell a stored token was encrypted.
 - The core opens its database with `PRAGMA journal_mode = WAL`, so a second connection to the same
   file can read and write beside the core's. The schema exists only once the core has opened and
   migrated the file.
@@ -17,13 +16,13 @@ typed calls. Several facts they depend on cannot be read from the fixture's code
   where a test expects `1508`, and `serde_json::Value` equality tells the two apart.
 
 ## Decision
-`Store` keeps the profile in a temporary directory, kept until the value drops, so a test can
-close and reopen it (`reopen_with`) as a relaunch with another keychain. The fake secret store
-"encrypts" by prefixing `ENCRYPTED_PREFIX` (`enc:`); `Secrets` says whether encryption is
-available and whether ciphertext decrypts, so `Secrets::OFF` and a locked keychain are both
-expressible. `read` and `write` run the one-time import and the sealing of waiting legacy logins
-(once per start) before the call and answer the JSON a frontend sees. `rows`, `rows_with` and
-`exec` open their own connection only after the core has opened the file. `canonical` writes
+`Store` keeps the profile in a temporary directory, kept until the value drops, so a test can close
+and reopen it (`reopen_with`) as a relaunch with another keychain. The fake secret store "encrypts"
+by prefixing `ENCRYPTED_PREFIX` (`enc:`); `Secrets` says whether encryption is available to the
+import that seals waiting logins. The fixture refuses no login itself: that rule is tested where it
+lives, in `lichess/adapters.rs`. `read` and `write` run the one-time import and the sealing of
+waiting legacy logins (once per start) before the call and answer the JSON a frontend sees. `rows`
+and `exec` open their own connection only after the core has opened the file. `canonical` writes
 whole-number floats as integers before tests compare JSON.
 
 ## Consequences

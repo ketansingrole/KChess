@@ -1,14 +1,51 @@
 use super::*;
+use crate::pages::practice::PracticePage;
+use kchess_contracts::types::ColorName;
+use kchess_page_practice::Repertoire;
+
+fn against_stockfish(count: i64, moves: &[&str], result: &str) -> serde_json::Value {
+    serde_json::json!({
+        "id": format!("game-{count}"), "source": "computer",
+        "startedAt": 1_761_091_200_000_i64 + count * 86_400_000,
+        "updatedAt": 1_761_091_260_000_i64 + count * 86_400_000,
+        "white": "You", "black": "Stockfish", "result": result,
+        "reason": "Checkmate", "timeControl": "-", "finished": true,
+        "setup": { "variant": "standard", "fen": crate::game::STANDARD_FEN }, "moves": moves,
+    })
+}
+
+fn train_study(cx: &mut HeadlessAppContext, window: AnyWindowHandle, id: String, color: ColorName) {
+    cx.update_window(window, |_, window, cx| {
+        crate::prefs::set(
+            cx,
+            crate::prefs::ViewPreference::RepertoireColor(Some(color)),
+        );
+        kchess_ui_nav::link::follow(kchess_ui_nav::link::Link::TrainStudy(id), window, cx)
+    })
+    .expect("the window");
+    settle(cx, window);
+}
+
+fn with_trainer(
+    cx: &mut HeadlessAppContext,
+    window: AnyWindowHandle,
+    act: impl FnOnce(&mut Repertoire, &mut gpui_kit::Window, &mut gpui_kit::Context<Repertoire>),
+) {
+    cx.update_window(window, |_, window, cx| {
+        let trainer = crate::shell::view::<PracticePage>(cx)
+            .and_then(|page| page.read(cx).repertoire())
+            .expect("the repertoire trainer");
+        trainer.update(cx, |trainer, cx| act(trainer, window, cx))
+    })
+    .expect("the window");
+}
 
 #[test]
 #[ignore = "writes screenshots to KCHESS_SCREENSHOTS"]
 pub(super) fn repertoire_check() {
     use kchess_contracts::calls;
     use kchess_contracts::check::{DatabaseName, PgnFilePath};
-    let out =
-        kchess_host::env::var_os("KCHESS_SCREENSHOTS").expect("KCHESS_SCREENSHOTS names a folder");
-    let out = Path::new(&out).to_path_buf();
-    std::fs::create_dir_all(&out).expect("the screenshot folder");
+    let out = folder("");
     let lines: [(&str, [usize; 3]); 8] = [
         (
             "1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 Nf6 5. Nc3 a6",
@@ -55,65 +92,25 @@ pub(super) fn repertoire_check() {
         cx.foreground_executor()
             .block_test(imported)
             .expect("the games are imported");
-        let saved = cx.update(|cx| {
-            cx.global::<crate::studies::StudyHandle>()
-                .0
-                .read(cx)
-                .command(kchess_contracts::types::StudyCommandFields::Save {
-                    name: "Sicilian".into(),
-                    pgn: repertoire.into(),
-                    id: None,
-                    chapter_id: None,
-                })
+        let id = save_study(&mut cx, "Sicilian", repertoire);
+        train_study(&mut cx, window, id, ColorName::Black);
+        with_trainer(&mut cx, window, |trainer, window, cx| {
+            trainer.check_against_databases(window, cx)
         });
-        let id = cx
-            .foreground_executor()
-            .block_test(saved)
-            .expect("the study is saved")
-            .id
-            .expect("its id");
-        cx.update_window(window, |_, window, cx| {
-            crate::prefs::set(
-                cx,
-                crate::prefs::ViewPreference::RepertoireColor(Some(
-                    kchess_contracts::types::ColorName::Black,
-                )),
-            );
-            kchess_ui_nav::link::follow(kchess_ui_nav::link::Link::TrainStudy(id), window, cx)
-        })
-        .expect("the window");
         settle(&mut cx, window);
-        cx.update_window(window, |_, window, cx| {
-            let trainer = crate::shell::view::<crate::pages::practice::PracticePage>(cx)
-                .and_then(|page| page.read(cx).repertoire())
-                .expect("the repertoire trainer");
-            trainer.update(cx, |trainer, cx| {
-                trainer.check_against_databases(window, cx)
-            })
-        })
-        .expect("the window");
-        settle(&mut cx, window);
-        cx.capture_screenshot(window)
-            .expect("a screenshot")
-            .save(out.join(format!("repertoire-check-{name}.png")))
-            .expect("the screenshot saves");
-        let quit = cx.update(crate::quit::quit);
-        cx.foreground_executor().block_test(quit);
-        crate::profile::TEST_DATA_DIR.set(None);
+        shoot(
+            &mut cx,
+            window,
+            out.join(format!("repertoire-check-{name}.png")),
+        );
+        finish(&mut cx);
     }
 }
 
 #[test]
 #[ignore = "writes screenshots to KCHESS_SCREENSHOTS"]
 pub(super) fn repertoire_your_games() {
-    use kchess_contracts::calls;
-    use kchess_contracts::check::ArchivedGame;
-    use kchess_contracts::types::DatabaseSource;
-    let out = kchess_host::env::var("KCHESS_SCREENSHOTS")
-        .expect("KCHESS_SCREENSHOTS names the output folder");
-    let out = Path::new(&out).to_path_buf();
-    std::fs::create_dir_all(&out).expect("the screenshot folder");
-    let initial = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+    let out = folder("");
     let lines: [(&[&str], &[&str]); 6] = [
         (
             &["e2e4", "e7e5", "g1f3", "b8c6", "f1c4"],
@@ -141,95 +138,29 @@ pub(super) fn repertoire_your_games() {
         for (moves, results) in lines {
             for result in results {
                 count += 1;
-                let game = serde_json::json!({
-                    "id": format!("game-{count}"), "source": "computer",
-                    "startedAt": 1_761_091_200_000_i64 + count * 86_400_000,
-                    "updatedAt": 1_761_091_260_000_i64 + count * 86_400_000,
-                    "white": "You", "black": "Stockfish", "result": result,
-                    "reason": "Checkmate", "timeControl": "-", "finished": true,
-                    "setup": { "variant": "standard", "fen": initial }, "moves": moves,
-                });
-                let saved = cx.update(|cx| {
-                    cx.global::<crate::core::AppCore>()
-                        .request(calls::build(|| {
-                            Ok(calls::SaveArchivedGame {
-                                game: ArchivedGame::new(game)?,
-                            })
-                        }))
-                });
-                cx.foreground_executor()
-                    .block_test(saved)
-                    .expect("the game is saved");
+                save_archived(&mut cx, against_stockfish(count, moves, result));
             }
         }
-        let started = std::time::Instant::now();
-        while !cx.update(|cx| {
-            cx.global::<kchess_ui_data::game_db::GameDbHandle>()
-                .0
-                .read(cx)
-                .databases(cx)
-                .iter()
-                .any(|database| database.source == DatabaseSource::Own)
-        }) {
-            assert!(started.elapsed() < Duration::from_secs(30), "Your games");
-            settle(&mut cx, window);
-        }
-        let saved = cx.update(|cx| {
-            cx.global::<crate::studies::StudyHandle>()
-                .0
-                .read(cx)
-                .command(kchess_contracts::types::StudyCommandFields::Save {
-                    name: "1. e4".into(),
-                    pgn: repertoire.into(),
-                    id: None,
-                    chapter_id: None,
-                })
+        wait_for_own_games(&mut cx, window, |_| true);
+        let id = save_study(&mut cx, "1. e4", repertoire);
+        train_study(&mut cx, window, id, ColorName::White);
+        with_trainer(&mut cx, window, |trainer, window, cx| {
+            trainer.check_against_your_games(window, cx)
         });
-        let id = cx
-            .foreground_executor()
-            .block_test(saved)
-            .expect("the study is saved")
-            .id
-            .expect("its id");
-        cx.update_window(window, |_, window, cx| {
-            crate::prefs::set(
-                cx,
-                crate::prefs::ViewPreference::RepertoireColor(Some(
-                    kchess_contracts::types::ColorName::White,
-                )),
-            );
-            kchess_ui_nav::link::follow(kchess_ui_nav::link::Link::TrainStudy(id), window, cx)
-        })
-        .expect("the window");
         settle(&mut cx, window);
-        cx.update_window(window, |_, window, cx| {
-            let trainer = crate::shell::view::<crate::pages::practice::PracticePage>(cx)
-                .and_then(|page| page.read(cx).repertoire())
-                .expect("the repertoire trainer");
-            trainer.update(cx, |trainer, cx| {
-                trainer.check_against_your_games(window, cx)
-            })
-        })
-        .expect("the window");
-        settle(&mut cx, window);
-        cx.capture_screenshot(window)
-            .expect("a screenshot")
-            .save(out.join(format!("repertoire-your-games-{name}.png")))
-            .expect("the screenshot saves");
+        shoot(
+            &mut cx,
+            window,
+            out.join(format!("repertoire-your-games-{name}.png")),
+        );
+        finish(&mut cx);
     }
 }
 
 #[test]
 #[ignore = "writes screenshots to KCHESS_SCREENSHOTS"]
 pub(super) fn repertoire_from_games() {
-    use kchess_contracts::calls;
-    use kchess_contracts::check::ArchivedGame;
-    use kchess_contracts::types::DatabaseSource;
-    let out = kchess_host::env::var("KCHESS_SCREENSHOTS")
-        .expect("KCHESS_SCREENSHOTS names the output folder");
-    let out = Path::new(&out).to_path_buf();
-    std::fs::create_dir_all(&out).expect("the screenshot folder");
-    let initial = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+    let out = folder("");
     let lines: [(&[&str], usize); 7] = [
         (&["e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6", "b5a4"], 4),
         (&["e2e4", "e7e5", "g1f3", "g8f6", "f3e5", "d7d6"], 2),
@@ -247,67 +178,19 @@ pub(super) fn repertoire_from_games() {
         for (moves, times) in lines {
             for _ in 0..times {
                 count += 1;
-                let game = serde_json::json!({
-                    "id": format!("game-{count}"), "source": "computer",
-                    "startedAt": 1_761_091_200_000_i64 + count * 86_400_000,
-                    "updatedAt": 1_761_091_260_000_i64 + count * 86_400_000,
-                    "white": "You", "black": "Stockfish", "result": "1-0",
-                    "reason": "Checkmate", "timeControl": "-", "finished": true,
-                    "setup": { "variant": "standard", "fen": initial }, "moves": moves,
-                });
-                let saved = cx.update(|cx| {
-                    cx.global::<crate::core::AppCore>()
-                        .request(calls::build(|| {
-                            Ok(calls::SaveArchivedGame {
-                                game: ArchivedGame::new(game)?,
-                            })
-                        }))
-                });
-                cx.foreground_executor()
-                    .block_test(saved)
-                    .expect("the game is saved");
+                save_archived(&mut cx, against_stockfish(count, moves, "1-0"));
             }
         }
-        let started = std::time::Instant::now();
-        while !cx.update(|cx| {
-            cx.global::<kchess_ui_data::game_db::GameDbHandle>()
-                .0
-                .read(cx)
-                .databases(cx)
-                .iter()
-                .any(|database| database.source == DatabaseSource::Own)
-        }) {
-            assert!(started.elapsed() < Duration::from_secs(30), "Your games");
-            settle(&mut cx, window);
-        }
-        cx.update_window(window, |_, window, cx| {
-            crate::prefs::set(
-                cx,
-                crate::prefs::ViewPreference::RepertoireColor(Some(
-                    kchess_contracts::types::ColorName::White,
-                )),
-            );
-            kchess_ui_nav::link::follow(
-                kchess_ui_nav::link::Link::TrainStudy(String::new()),
-                window,
-                cx,
-            )
-        })
-        .expect("the window");
-        settle(&mut cx, window);
-        cx.capture_screenshot(window)
-            .expect("a screenshot")
-            .save(out.join(format!("repertoire-from-games-empty-{name}.png")))
-            .expect("the screenshot saves");
-        cx.update_window(window, |_, window, cx| {
-            let trainer = crate::shell::view::<crate::pages::practice::PracticePage>(cx)
-                .and_then(|page| page.read(cx).repertoire())
-                .expect("the repertoire trainer");
-            trainer.update(cx, |trainer, cx| {
-                trainer.make_from_games("own".into(), None, shakmaty::Color::White, window, cx)
-            })
-        })
-        .expect("the window");
+        wait_for_own_games(&mut cx, window, |_| true);
+        train_study(&mut cx, window, String::new(), ColorName::White);
+        shoot(
+            &mut cx,
+            window,
+            out.join(format!("repertoire-from-games-empty-{name}.png")),
+        );
+        with_trainer(&mut cx, window, |trainer, window, cx| {
+            trainer.make_from_games("own".into(), None, shakmaty::Color::White, window, cx)
+        });
         let started = std::time::Instant::now();
         while cx.update(|cx| {
             cx.global::<crate::studies::StudyHandle>()
@@ -320,10 +203,12 @@ pub(super) fn repertoire_from_games() {
             settle(&mut cx, window);
         }
         settle(&mut cx, window);
-        cx.capture_screenshot(window)
-            .expect("a screenshot")
-            .save(out.join(format!("repertoire-from-games-{name}.png")))
-            .expect("the screenshot saves");
+        shoot(
+            &mut cx,
+            window,
+            out.join(format!("repertoire-from-games-{name}.png")),
+        );
+        finish(&mut cx);
     }
 }
 
@@ -332,10 +217,7 @@ pub(super) fn repertoire_from_games() {
 pub(super) fn repertoire_opponent() {
     use kchess_contracts::calls;
     use kchess_contracts::types::{GameSite, PlayerGames, PlayerGamesFields};
-    let out = kchess_host::env::var("KCHESS_SCREENSHOTS")
-        .expect("KCHESS_SCREENSHOTS names the output folder");
-    let out = Path::new(&out).to_path_buf();
-    std::fs::create_dir_all(&out).expect("the screenshot folder");
+    let out = folder("");
     let repertoire = "1. e4 (1. d4 Nf6 2. c4 e6) c5 2. Nc3 (2. c3 Nf6) d6 *";
     for (name, appearance) in [("dark", Appearance::Dark), ("light", Appearance::Light)] {
         let profile = tempfile::tempdir().expect("a temporary profile");
@@ -361,52 +243,22 @@ pub(super) fn repertoire_opponent() {
             .expect("their games are downloaded")
             .database
             .id;
-        let saved = cx.update(|cx| {
-            cx.global::<crate::studies::StudyHandle>()
-                .0
-                .read(cx)
-                .command(kchess_contracts::types::StudyCommandFields::Save {
-                    name: "Sicilian".into(),
-                    pgn: repertoire.into(),
-                    id: None,
-                    chapter_id: None,
-                })
-        });
-        let id = cx
-            .foreground_executor()
-            .block_test(saved)
-            .expect("the study is saved")
-            .id
-            .expect("its id");
-        cx.update_window(window, |_, window, cx| {
-            crate::prefs::set(
+        let id = save_study(&mut cx, "Sicilian", repertoire);
+        train_study(&mut cx, window, id, ColorName::Black);
+        with_trainer(&mut cx, window, |trainer, window, cx| {
+            trainer.check_against_player(
+                database,
+                super::super::fake_lichess::SCOUTED.into(),
+                window,
                 cx,
-                crate::prefs::ViewPreference::RepertoireColor(Some(
-                    kchess_contracts::types::ColorName::Black,
-                )),
-            );
-            kchess_ui_nav::link::follow(kchess_ui_nav::link::Link::TrainStudy(id), window, cx)
-        })
-        .expect("the window");
+            )
+        });
         settle(&mut cx, window);
-        cx.update_window(window, |_, window, cx| {
-            let trainer = crate::shell::view::<crate::pages::practice::PracticePage>(cx)
-                .and_then(|page| page.read(cx).repertoire())
-                .expect("the repertoire trainer");
-            trainer.update(cx, |trainer, cx| {
-                trainer.check_against_player(
-                    database,
-                    super::super::fake_lichess::SCOUTED.into(),
-                    window,
-                    cx,
-                )
-            })
-        })
-        .expect("the window");
-        settle(&mut cx, window);
-        cx.capture_screenshot(window)
-            .expect("a screenshot")
-            .save(out.join(format!("repertoire-opponent-{name}.png")))
-            .expect("the screenshot saves");
+        shoot(
+            &mut cx,
+            window,
+            out.join(format!("repertoire-opponent-{name}.png")),
+        );
+        finish(&mut cx);
     }
 }

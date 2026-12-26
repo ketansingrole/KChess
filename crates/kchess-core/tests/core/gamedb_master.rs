@@ -2,13 +2,12 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use kchess_core::{Config, Core, TestSwitches};
+use kchess_core::Core;
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
-use tokio::sync::mpsc;
 
 use crate::fixtures::{self, Fixture, Reply};
-use crate::support;
+use crate::support::{self, check_no_game_is_live, leftovers, open_against};
 
 const ARCHIVE: &str = "/database/broadcast/";
 
@@ -50,7 +49,6 @@ fn file_name(month: &str) -> String {
 #[derive(Clone, Default)]
 struct Archive {
     files: Arc<Mutex<HashMap<String, Vec<u8>>>>,
-    streams: Arc<Mutex<HashMap<String, mpsc::UnboundedReceiver<String>>>>,
 }
 
 impl Archive {
@@ -83,9 +81,6 @@ impl Archive {
             let Some(name) = request.path().strip_prefix(ARCHIVE) else {
                 return Reply::Text(404, "text/plain", String::new());
             };
-            if let Some(stream) = archive.streams.lock().unwrap().remove(name) {
-                return Reply::StreamText(200, "application/octet-stream", stream);
-            }
             match archive.files.lock().unwrap().get(name) {
                 Some(body) => Reply::Bytes(
                     200,
@@ -97,34 +92,6 @@ impl Archive {
         })
         .await
     }
-}
-
-fn open(profile: &Path, base: &str) -> (Arc<Core>, Arc<support::Recording>) {
-    let host = support::host();
-    let config = Config {
-        test: Some(TestSwitches {
-            lichess_origin: Some(base.to_string()),
-            ..TestSwitches::default()
-        }),
-        ..Config::new(profile.to_path_buf())
-    };
-    (
-        Arc::new(Core::open(config, host.clone()).expect("opens")),
-        host,
-    )
-}
-
-fn leftovers(profile: &Path) -> Vec<String> {
-    std::fs::read_dir(profile.join("databases"))
-        .map(|entries| {
-            entries
-                .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
-                .filter(|name| {
-                    !name.ends_with(".kdb") && !name.ends_with("-wal") && !name.ends_with("-shm")
-                })
-                .collect()
-        })
-        .unwrap_or_default()
 }
 
 fn phases(host: &support::Recording) -> Vec<(String, Option<String>)> {
@@ -162,7 +129,7 @@ async fn the_master_games_install_by_month_and_a_later_call_brings_only_new_mont
     let archive = Archive::default();
     archive.publish(&["2026-08", "2026-09"], None);
     let fixture = archive.serve().await;
-    let (core, host) = open(profile.path(), &fixture.base);
+    let (core, host) = open_against(profile.path(), &fixture.base);
     let installed = core
         .call("gameDbMasterInstall", vec![])
         .await
@@ -215,9 +182,7 @@ async fn the_master_games_install_by_month_and_a_later_call_brings_only_new_mont
     assert_eq!(again["added"], 0);
     assert_eq!(again["database"]["games"], 6);
     assert_eq!(month_requests(&fixture, "2026-10"), 1);
-    core.call("resumeOnline", vec![])
-        .await
-        .expect("no game is live");
+    check_no_game_is_live(&core).await;
     let page = core
         .call(
             "gameDbGames",
@@ -247,7 +212,7 @@ async fn a_month_that_fails_its_checksum_is_removed_and_the_months_in_are_kept()
     let archive = Archive::default();
     archive.publish(&["2026-08", "2026-09"], None);
     let fixture = archive.serve().await;
-    let (core, host) = open(profile.path(), &fixture.base);
+    let (core, host) = open_against(profile.path(), &fixture.base);
     core.call("gameDbMasterInstall", vec![])
         .await
         .expect("installs");

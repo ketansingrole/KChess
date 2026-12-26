@@ -65,13 +65,18 @@ pseudo-locale run of the layout audit.
   updates) go through the catalog. `literal_text`
   (`tooling/xtask/src/gpui_lints/literal_text.rs`, run by `cargo xtask lints`) refuses a string
   literal in those files that reads as words: one with a capital, a space between words, or any
-  word passed straight to a text sink (`child`, `label`, `tooltip`, `heading`…). Data is left
-  alone: ids, icon names, constants' names, PGN, positions, markup, Windows paths, HTTP requests,
+  word passed straight to a text sink (`child`, `label`, `tooltip`, `heading`…), capitals included
+  (a table's heading is `Message::heading()`; only ECO, FEN, FIDE and PGN stay). Data is left
+  alone: ids, icon names, constants' names outside a sink, PGN, positions, markup, Windows paths, HTTP requests,
   GPUI key contexts, PGN header lookups, string comparisons, log lines and console output, panics
   and `expect`, tests, and search keywords (a `keywords` field or method, or a function whose name
   ends in `keywords`). A line that must keep its words says why on the line before
   (`// gpui-lints: allow(literal_text) …`). The lint reads syntax, so a lower-case word that never
   reaches a sink directly can slip past it; the pseudo-locale shows such a word in plain English.
+- **The component gallery's sample words are plain strings.** Only a development build opens it
+  (`dev:gallery`, ADR 0200) and no player reads them, so `crates/kchess-ui/src/gallery.rs` writes
+  them in place and `literal_text` leaves that one file alone. Until 2026-12-25 its 93 messages
+  were in the catalog and drafted in every language.
 - **The wording checks read the catalog.** `cargo xtask` already refused American spellings,
   curly apostrophes and boilerplate in literals; it now reads every catalog value as one, so
   moving words into Fluent does not move them out of those checks.

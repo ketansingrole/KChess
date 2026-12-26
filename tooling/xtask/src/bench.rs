@@ -141,8 +141,39 @@ pub fn run(args: &[String]) -> Result {
         std::fs::write(out, text).map_err(|e| format!("Could not write {}: {e}", out.display()))?;
     }
     print!("{}", summary(&options, &results));
-    gate(&options, &results)?;
-    within_budgets(&options, &results)
+    judged(&options, &results)
+}
+
+fn judged(options: &Options, results: &[Value]) -> Result {
+    let unmeasured = unmeasured(options, results);
+    if !unmeasured.is_empty() {
+        return Err(format!(
+            "Every run was left out, as the window was covered:\n  {}",
+            unmeasured.join("\n  ")
+        ));
+    }
+    gate(options, results)?;
+    within_budgets(options, results)
+}
+
+fn unmeasured(options: &Options, results: &[Value]) -> Vec<String> {
+    let measured = |label: &str, scenario: &str| {
+        results
+            .iter()
+            .any(|r| r["build"] == label && r["report"]["scenario"] == scenario)
+    };
+    options
+        .scenarios
+        .iter()
+        .flat_map(|scenario| {
+            options
+                .builds
+                .iter()
+                .map(move |(label, _)| (scenario, label))
+        })
+        .filter(|(scenario, label)| !measured(label, scenario))
+        .map(|(scenario, label)| format!("{scenario} on {label}"))
+        .collect()
 }
 
 fn within_budgets(options: &Options, results: &[Value]) -> Result {
@@ -176,15 +207,7 @@ fn over_budget(options: &Options, results: &[Value]) -> Vec<String> {
     }
     for scenario in &options.scenarios {
         for (metric, budget) in BUDGETS.into_iter().filter(|_| options.budgets) {
-            let figure = median(
-                results
-                    .iter()
-                    .filter(|r| {
-                        r["build"] == label.as_str() && r["report"]["scenario"] == scenario.as_str()
-                    })
-                    .filter_map(|r| r["report"][metric].as_f64())
-                    .collect(),
-            );
+            let figure = median_of(results, label, scenario, |report| &report[metric]);
             if let Some(figure) = figure.filter(|figure| *figure > budget) {
                 over.push(format!(
                     "{scenario} {metric}: {figure:.1} ms, over its {budget:.0} ms"
@@ -217,13 +240,7 @@ fn regressions(options: &Options, results: &[Value], ratio: f64) -> Vec<String> 
         &options.builds[options.builds.len() - 1].0,
     );
     let figure = |label: &str, scenario: &str, metric: &str| {
-        median(
-            results
-                .iter()
-                .filter(|r| r["build"] == label && r["report"]["scenario"] == scenario)
-                .filter_map(|r| r["report"][metric].as_f64())
-                .collect(),
-        )
+        median_of(results, label, scenario, |report| &report[metric])
     };
     let mut found = Vec::new();
     for scenario in &options.scenarios {
@@ -352,6 +369,21 @@ fn median(mut values: Vec<f64>) -> Option<f64> {
     }
 }
 
+fn median_of(
+    results: &[Value],
+    label: &str,
+    scenario: &str,
+    read: impl Fn(&Value) -> &Value,
+) -> Option<f64> {
+    median(
+        results
+            .iter()
+            .filter(|result| result["build"] == label && result["report"]["scenario"] == scenario)
+            .filter_map(|result| read(&result["report"]).as_f64())
+            .collect(),
+    )
+}
+
 fn summary(options: &Options, results: &[Value]) -> String {
     let mut text = String::new();
     for scenario in &options.scenarios {
@@ -360,18 +392,7 @@ fn summary(options: &Options, results: &[Value]) -> String {
             let medians: Vec<Option<f64>> = options
                 .builds
                 .iter()
-                .map(|(label, _)| {
-                    median(
-                        results
-                            .iter()
-                            .filter(|result| {
-                                result["build"] == label.as_str()
-                                    && result["report"]["scenario"] == scenario.as_str()
-                            })
-                            .filter_map(|result| result["report"][metric].as_f64())
-                            .collect(),
-                    )
-                })
+                .map(|(label, _)| median_of(results, label, scenario, |report| &report[metric]))
                 .collect();
             text.push_str(&format!("  {metric:<27}"));
             text.push_str(&row(options, &medians));
@@ -425,15 +446,9 @@ fn page_opens(
             .builds
             .iter()
             .map(|(label, _)| {
-                median(
-                    results
-                        .iter()
-                        .filter(|r| {
-                            r["build"] == label.as_str() && r["report"]["scenario"] == scenario
-                        })
-                        .filter_map(|r| r["report"][key][page.as_str()].as_f64())
-                        .collect(),
-                )
+                median_of(results, label, scenario, |report| {
+                    &report[key][page.as_str()]
+                })
             })
             .collect();
         text.push_str(&row(options, &medians));
@@ -540,5 +555,21 @@ mod tests {
               [480.0,360.0] against its smallest [1280.0,1240.0]"
             ]
         );
+    }
+
+    #[test]
+    fn a_scenario_whose_every_run_was_left_out_fails_the_benchmark() {
+        let options = Options {
+            fail_above: None,
+            ..two_builds()
+        };
+        let run =
+            |build: &str| json!({ "build": build, "report": {"scenario": "analysis-stepping"} });
+        assert!(judged(&options, &[run("main"), run("base")]).is_ok());
+        assert_eq!(
+            judged(&options, &[run("base")]).unwrap_err(),
+            "Every run was left out, as the window was covered:\n  analysis-stepping on main"
+        );
+        assert!(judged(&options, &[]).is_err());
     }
 }

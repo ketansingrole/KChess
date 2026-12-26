@@ -483,11 +483,6 @@ impl Inner {
 
     fn close(&self) {
         self.fail(search_cancelled());
-        self.clear_engine_options();
-    }
-
-    fn clear_engine_options(&self) {
-        lock(&self.options).clear();
     }
 
     async fn ensure_options(&self, options: &[(&str, &str)]) -> Result<()> {
@@ -511,10 +506,7 @@ impl Inner {
         for (name, value) in &pending {
             self.write(&format!("setoption name {name} value {value}"))?;
         }
-        if let Err(cause) = self.sync().await {
-            self.clear_engine_options();
-            return Err(cause);
-        }
+        self.sync().await?;
         let mut known = lock(&self.options);
         for (name, value) in pending {
             known.insert(name.to_string(), value.to_string());
@@ -666,15 +658,10 @@ async fn read_lines(inner: Arc<Inner>, stdout: ChildStdout) {
             }
         }
     }
-    let mut exited = inner.exit_tx.subscribe();
-    let exits = async {
-        while !*exited.borrow_and_update() {
-            if exited.changed().await.is_err() {
-                break;
-            }
-        }
-    };
-    if tokio::time::timeout(STOP_DEADLINE, exits).await.is_err() {
+    if tokio::time::timeout(STOP_DEADLINE, inner.closed())
+        .await
+        .is_err()
+    {
         inner.fail(CoreError::new(
             kchess_contracts::said::THE_ENGINE_STOPPED_ANSWERING,
         ));
@@ -780,10 +767,7 @@ fn exit_fields(status: &ExitStatus) -> (String, String) {
             .map_or_else(|| "none".to_string(), |signal| signal.to_string())
     };
     #[cfg(not(unix))]
-    let signal = {
-        let _ = status;
-        "none".to_string()
-    };
+    let signal = "none".to_string();
     (code, signal)
 }
 

@@ -1,17 +1,17 @@
 use serde::Serialize;
 
 use crate::js;
-use crate::review::js_exp;
+use crate::review;
 use crate::rules;
 use crate::variant::Variant;
 
 pub const MOVE_GLYPHS: [Glyph; 6] = [
-    Glyph::new(1.0, "!", crate::said::GOOD_MOVE),
-    Glyph::new(2.0, "?", crate::said::MISTAKE),
-    Glyph::new(3.0, "!!", crate::said::BRILLIANT_MOVE),
-    Glyph::new(4.0, "??", crate::said::BLUNDER),
-    Glyph::new(5.0, "!?", crate::said::INTERESTING_MOVE),
-    Glyph::new(6.0, "?!", crate::said::DUBIOUS_MOVE),
+    Glyph::new(1, "!", crate::said::GOOD_MOVE),
+    Glyph::new(2, "?", crate::said::MISTAKE),
+    Glyph::new(3, "!!", crate::said::BRILLIANT_MOVE),
+    Glyph::new(4, "??", crate::said::BLUNDER),
+    Glyph::new(5, "!?", crate::said::INTERESTING_MOVE),
+    Glyph::new(6, "?!", crate::said::DUBIOUS_MOVE),
 ];
 
 pub(crate) fn comment_parts(comment: &str) -> (String, Vec<&str>) {
@@ -139,35 +139,35 @@ pub fn with_comment_shapes(comment: &str, shapes: &[Shape]) -> String {
 
 #[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
 pub struct Glyph {
-    pub nag: f64,
+    pub nag: u32,
     pub glyph: &'static str,
     pub label: crate::said::Said,
 }
 
 impl Glyph {
-    const fn new(nag: f64, glyph: &'static str, label: crate::said::Said) -> Self {
+    const fn new(nag: u32, glyph: &'static str, label: crate::said::Said) -> Self {
         Self { nag, glyph, label }
     }
 }
 
-pub fn move_glyph(nags: &[f64]) -> Option<Glyph> {
+pub fn move_glyph(nags: &[u32]) -> Option<Glyph> {
     MOVE_GLYPHS
         .iter()
         .find(|glyph| nags.contains(&glyph.nag))
         .cloned()
 }
 
-fn is_move_glyph(nag: f64) -> bool {
+fn is_move_glyph(nag: u32) -> bool {
     MOVE_GLYPHS.iter().any(|glyph| glyph.nag == nag)
 }
 
-pub fn set_move_glyph(nags: &[f64], nag: Option<f64>) -> Option<Vec<f64>> {
-    let others: Vec<f64> = nags
+pub fn set_move_glyph(nags: &[u32], nag: Option<u32>) -> Option<Vec<u32>> {
+    let others: Vec<u32> = nags
         .iter()
         .copied()
         .filter(|n| !is_move_glyph(*n))
         .collect();
-    let next: Vec<f64> = match nag.filter(|n| *n != 0.0 && !n.is_nan()) {
+    let next: Vec<u32> = match nag.filter(|n| *n != 0) {
         Some(glyph) => std::iter::once(glyph).chain(others).collect(),
         None => others,
     };
@@ -272,8 +272,7 @@ pub fn winning_chances(line: Option<Score>) -> f64 {
             0.0
         };
     }
-    let cp = line.cp.unwrap_or(0.0).clamp(-1000.0, 1000.0);
-    2.0 / (1.0 + js_exp(-0.00368208 * cp)) - 1.0
+    review::winning_chances(line.cp, None)
 }
 
 #[derive(Clone, Debug, Default)]
@@ -319,6 +318,14 @@ pub fn add_move_plan(input: &MoveInput) -> Option<AddedMove> {
         child_path: path_of(&child_path),
         child,
     })
+}
+
+pub fn child_path(parent: &str, uci: &str) -> String {
+    if parent.is_empty() {
+        uci.to_string()
+    } else {
+        format!("{parent} {uci}")
+    }
 }
 
 pub fn line_end(path: &str, chain: &[String]) -> String {

@@ -28,3 +28,6 @@ use kchess_ui::widgets;
 #[cfg(any(test, feature = "test-support"))]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 pub mod testing;
+
+#[cfg(test)]
+mod tests;

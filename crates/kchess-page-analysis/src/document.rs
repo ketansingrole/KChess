@@ -1,9 +1,7 @@
 use super::{AnalysisPage, edits};
 use crate::game::played::{DatabaseGame, PlayedGame};
-use crate::game::tree::TreePgn as _;
 use crate::game::tree::moves_of;
 use crate::study_bar::StudyBar;
-use crate::widgets;
 use gpui_kit::*;
 use kchess_contracts::said::Said;
 use kchess_domain::result::GameResult;
@@ -16,7 +14,7 @@ use shakmaty::Color;
 impl AnalysisPage {
     #[doc(hidden)]
     pub fn pgn(&self) -> String {
-        self.root.pgn_text()
+        self.root.to_pgn()
     }
 
     #[doc(hidden)]
@@ -35,7 +33,7 @@ impl AnalysisPage {
     }
 
     pub(crate) fn unsaved_study_edits(&self) -> bool {
-        !self.study.is_empty() && self.root.pgn_text() != self.study_pgn
+        !self.study.is_empty() && self.root.to_pgn() != self.study_pgn
     }
 
     pub(crate) fn study_failure(&self) -> Option<Said> {
@@ -134,7 +132,7 @@ impl AnalysisPage {
                 .as_ref()
                 .and_then(|origin| origin.game_id.clone())
                 .filter(|id| !kchess_domain::chesscom::is_game_id(id)),
-            pgn: Some(self.root.pgn_text()),
+            pgn: Some(self.root.to_pgn()),
             shown: Some(moves_of(&self.path)),
         }
     }
@@ -145,7 +143,7 @@ impl AnalysisPage {
     }
 
     pub(crate) fn copy_pgn(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let pgn = self.root.pgn_text();
+        let pgn = self.root.to_pgn();
         self.copy(pgn, "PGN", window, cx);
     }
 
@@ -155,7 +153,7 @@ impl AnalysisPage {
     }
 
     pub(super) fn copy_line(&mut self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let pgn = self.root.line_to(path).pgn_text();
+        let pgn = self.root.line_to(path).to_pgn();
         self.copy(pgn, text::analysis::LINE.as_str(), window, cx);
     }
 
@@ -178,8 +176,7 @@ impl AnalysisPage {
         self.remove(&at, cx);
         let page = cx.entity().downgrade();
         window.push_notice(
-            widgets::action_notification(
-                Notice::new().title(text::analysis::MOVES_DELETED),
+            Notice::new().title(text::analysis::MOVES_DELETED).action(
                 "undo-delete-moves",
                 text::analysis::UNDO.as_str(),
                 move |window, cx| {

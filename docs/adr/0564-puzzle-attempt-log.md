@@ -24,15 +24,16 @@ neither can afford to read the whole log. SQLite uses no index for a filter such
   so each can use it. `idx_puzzle_attempts_outcome` and `idx_puzzle_attempts_puzzle` let
   `schedule` find the missed puzzles and their attempts without reading the whole log.
 - Outcome and mode are stored as their wire words. `word_column` turns a word no build of KChess
-  writes into an error, so `attempt_from` refuses such a row and the `Outcome::parse` in
-  `schedule` always succeeds. `MISSED_PUZZLES` names the outcomes that are not a solve
+  writes into an error, so `attempt_from` refuses such a row and `schedule` reads each
+  attempt's outcome from it. `MISSED_PUZZLES` names the outcomes that are not a solve
   (`partial`, `missed`, `revealed`) rather than excluding `solved` and `hinted`.
 - Wrong first tries are stored as space-separated `index:uci` words.
 
 ## Consequences
 A schema change appends a column with a default or an index, and must stay harmless when run
-again at every open; renaming or dropping a column loses players' history. A new `Outcome` must
-be added to `MISSED_PUZZLES` when it is not a solve, or its puzzles never come back for review.
+again at every open; renaming or dropping a column loses players' history. A new
+`PuzzleAttemptOutcome` must be added to `MISSED_PUZZLES` when it is not a solve, or its puzzles
+never come back for review.
 A new query over first attempts should keep to the columns of `idx_puzzle_attempts_first` and
 avoid optional filters, or progress starts reading the whole log.
 

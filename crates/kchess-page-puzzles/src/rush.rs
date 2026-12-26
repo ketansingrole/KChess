@@ -81,7 +81,6 @@ pub(crate) struct PuzzleRush {
     generation: Epoch,
     board: Entity<PuzzleBoard>,
     layout: PlayLayout,
-    timers: Vec<Task<()>>,
     stats: Entity<PuzzleStats>,
     _subscriptions: Vec<Subscription>,
 }
@@ -126,7 +125,6 @@ impl PuzzleRush {
             generation: Epoch::default(),
             board,
             layout: PlayLayout::under(tab_bar_height::<crate::Tab, _>, cx),
-            timers: Vec::new(),
             stats,
             _subscriptions: subscriptions,
         };
@@ -169,7 +167,6 @@ impl PuzzleRush {
 
     fn stop_timers(&mut self) {
         self.generation.invalidate();
-        self.timers.clear();
         self.bonus = None;
     }
 
@@ -279,24 +276,15 @@ impl PuzzleRush {
         cx: &mut Context<Self>,
         then: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
     ) {
-        let generation = self.generation.current();
-        self.timers
-            .push(kchess_ui_app::timer::after(wait, cx, move |this, cx| {
-                if this.generation.is_current(generation) {
-                    then(this, cx);
-                }
-            }));
+        self.generation
+            .hold(kchess_ui_app::timer::after(wait, cx, then));
     }
 
     fn run_clock(&mut self, cx: &mut Context<Self>) {
-        let generation = self.generation.current();
-        self.timers.push(crate::timer::every(
+        self.generation.hold(crate::timer::every(
             crate::timer::TICK,
             cx,
-            move |this, cx| {
-                if !this.generation.is_current(generation) || this.stage != Stage::Running {
-                    return false;
-                }
+            |this: &mut Self, cx| {
                 this.step(RushInput::Tick, cx);
                 true
             },
@@ -362,10 +350,6 @@ impl PuzzleRush {
             Err(message) => self.error = Some(message),
         }
         cx.notify();
-    }
-
-    fn clock_text(ms: f64) -> String {
-        format_run_clock(ms)
     }
 
     fn render_choice(
@@ -447,10 +431,10 @@ impl PuzzleRush {
                         .text_size(font::CAPTION)
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(palette.text_muted)
-                        .child(div().flex_1().child("WHEN"))
-                        .child(cell("KIND".into(), 90.))
-                        .child(cell("SCORE".into(), 60.))
-                        .child(cell("ACCURACY".into(), 80.)),
+                        .child(div().flex_1().child(text::settings::WHEN.heading()))
+                        .child(cell(text::puzzles::KIND.heading().into(), 90.))
+                        .child(cell(text::puzzles::SCORE.heading().into(), 76.))
+                        .child(cell(text::puzzles::ACCURACY.heading().into(), 80.)),
                 )
                 .children(recent.iter().map(|run| {
                     let when = crate::dates::local_format(
@@ -473,7 +457,7 @@ impl PuzzleRush {
                             },
                             90.,
                         ))
-                        .child(cell(run.score.to_string(), 60.))
+                        .child(cell(run.score.to_string(), 76.))
                         .child(cell(
                             kchess_ui_app::runs::number(run, "accuracy")
                                 .map_or_else(|| "—".into(), |accuracy| format!("{accuracy}%")),
@@ -501,7 +485,7 @@ impl PuzzleRush {
             .justify_between()
             .items_end()
             .children(left.map(|left| {
-                crate::widgets::timer(Self::clock_text(left), px(32.)).text_color(if low {
+                crate::widgets::timer(format_run_clock(left), px(32.)).text_color(if low {
                     palette.error
                 } else {
                     palette.highlighted
@@ -661,7 +645,7 @@ impl PuzzleRush {
                     ))
                     .child(result_figure(
                         text::puzzles::TIME.as_str(),
-                        Self::clock_text(run.elapsed()),
+                        format_run_clock(run.elapsed()),
                         palette,
                     )),
             )
@@ -693,11 +677,7 @@ impl PuzzleRush {
         palette: &Palette,
     ) -> AnyElement {
         let config = self.config();
-        let db_ready = cx
-            .global::<crate::puzzle_db::PuzzleDbHandle>()
-            .0
-            .read(cx)
-            .installed(cx);
+        let db_ready = crate::puzzle_db::ready(cx);
         let choices = h_flex().flex_wrap().gap(space::S).children(
             self.choices
                 .iter()
@@ -744,7 +724,7 @@ impl PuzzleRush {
                 ),
             )
             .when(!db_ready, |card| {
-                card.child(crate::puzzle_db::card(false, cx, palette))
+                card.child(crate::puzzle_db::card(cx, palette))
             })
             .children(recent_table);
         let stacked = kchess_ui_nav::size_class::SizeClass::of_page(window).is_compact();
@@ -833,12 +813,7 @@ impl PuzzleRush {
     pub(crate) fn actions(&self, cx: &App) -> Vec<RushAction> {
         match self.stage {
             Stage::Menu => {
-                let ready = cx
-                    .global::<crate::puzzle_db::PuzzleDbHandle>()
-                    .0
-                    .read(cx)
-                    .installed(cx);
-                if ready {
+                if crate::puzzle_db::ready(cx) {
                     vec![RushAction::Start]
                 } else {
                     Vec::new()

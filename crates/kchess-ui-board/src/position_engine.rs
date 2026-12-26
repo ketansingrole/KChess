@@ -48,6 +48,21 @@ pub(crate) fn stop_analysis(
     })
 }
 
+pub fn stop_engine(scope: &'static str, cx: &App) {
+    let stop = cx.global::<AppCore>().request(calls::StopEngine {});
+    cx.background_executor()
+        .spawn(async move {
+            if let Err(cause) = stop.await {
+                crate::log::write(
+                    Level::Warn,
+                    scope,
+                    &format!("Stopping the engine failed: {}", cause.message),
+                );
+            }
+        })
+        .detach();
+}
+
 pub(crate) fn start_error(cause: CoreError) -> Option<kchess_contracts::said::Said> {
     (!cause.aborted).then_some(cause.said)
 }
@@ -225,13 +240,13 @@ impl EngineLook {
     ) {
         self.long = long;
         self.reported = false;
-        self.ends = Some(Self::end_after(LOOK_START, done, cx));
+        self.ends = Some(kchess_ui_app::timer::after(LOOK_START, cx, done));
     }
 
     pub fn reported<V: 'static>(&mut self, done: fn(&mut V, &mut Context<V>), cx: &mut Context<V>) {
         if self.ends.is_some() && !self.reported {
             self.reported = true;
-            self.ends = Some(Self::end_after(self.long, done, cx));
+            self.ends = Some(kchess_ui_app::timer::after(self.long, cx, done));
         }
     }
 
@@ -243,14 +258,6 @@ impl EngineLook {
     #[cfg(any(test, feature = "test-support"))]
     pub fn running(&self) -> bool {
         self.ends.is_some()
-    }
-
-    fn end_after<V: 'static>(
-        after: Duration,
-        done: fn(&mut V, &mut Context<V>),
-        cx: &mut Context<V>,
-    ) -> Task<()> {
-        kchess_ui_app::timer::after(after, cx, done)
     }
 }
 

@@ -5,7 +5,8 @@ use kchess_ui::text;
 use kchess_ui::theme::font;
 use std::time::Instant;
 
-use gpui_kit::component::v_flex;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::{Sizable as _, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use kchess_games::drill::TimedRun;
@@ -15,7 +16,7 @@ use kchess_ui_app::runs::Records;
 use crate::theme::{Palette, Tint, radii, tint};
 use crate::voice::VoiceOutcome;
 use crate::widgets::Pressable as _;
-use crate::widgets::{self, KeyboardFocus as _, Pill};
+use crate::widgets::{self, KeyboardFocus as _, Pill, Tone};
 use kchess_ui::icon;
 use kchess_ui::theme::font::TextRole as _;
 
@@ -239,6 +240,27 @@ pub(crate) fn hud(
         )
 }
 
+pub(crate) fn start_button(id: &'static str, stage: Stage) -> Button {
+    Button::new(id)
+        .primary()
+        .large()
+        .icon(icon("play"))
+        .label(if stage == Stage::Over {
+            text::practice::PLAY_AGAIN
+        } else {
+            text::practice::START
+        })
+}
+
+pub(crate) fn result_banner(title: String, is_best: bool) -> widgets::StatusBanner {
+    let (tone, icon) = if is_best {
+        (Tone::Win, icon("trophy"))
+    } else {
+        (Tone::Plain, icon("timer"))
+    };
+    widgets::StatusBanner::new(tone, icon, title.into()).announce()
+}
+
 pub(crate) struct TrainingItem {
     pub id: String,
     pub title: String,
@@ -358,7 +380,6 @@ pub(crate) fn sparkline(scores: Vec<f64>, palette: &Palette) -> impl IntoElement
 
 #[cfg(test)]
 mod tests {
-    use super::Tally;
     use super::judged;
     use super::length_label;
     use super::record_variant;
@@ -371,25 +392,6 @@ mod tests {
         assert_eq!(judged(false, None, "e4"), VoiceOutcome::Invalid);
         assert_eq!(judged(false, Some("e4"), "e4"), VoiceOutcome::Correct);
         assert_eq!(judged(false, Some("e5"), "e4"), VoiceOutcome::Wrong);
-    }
-
-    #[test]
-    fn a_tally_counts_answers_and_rounds_its_accuracy() {
-        let mut tally = Tally::default();
-        assert_eq!(tally.accuracy(), 0);
-        tally.record(true);
-        tally.record(true);
-        tally.record(false);
-        assert_eq!(
-            tally,
-            Tally {
-                score: 2,
-                mistakes: 1
-            }
-        );
-        assert_eq!(tally.accuracy(), 67);
-        tally.record(true);
-        assert_eq!(tally.accuracy(), 75);
     }
 
     #[test]

@@ -16,6 +16,10 @@ pub mod background;
 pub mod board_size;
 pub mod core;
 pub mod crashes;
+pub mod file_prompt;
+#[cfg(any(test, feature = "test-support"))]
+pub mod fixtures;
+mod follow;
 pub mod interface_language;
 #[cfg(any(test, feature = "test-support"))]
 mod jitter;

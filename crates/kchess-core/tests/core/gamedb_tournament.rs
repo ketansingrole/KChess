@@ -1,41 +1,14 @@
-use std::path::Path;
-use std::sync::Arc;
-
-use kchess_core::{Config, Core, TestSwitches};
+use kchess_core::Core;
 use serde_json::{Value, json};
 
 use crate::fixtures::{self, Reply};
-use crate::support;
+use crate::support::{leftovers, open_against};
 
 fn game(white: &str, black: &str, moves: &str) -> String {
     format!(
         "[Event \"Club Arena\"]\n[Site \"https://lichess.org/x\"]\n[Date \"2026.11.01\"]\n\
          [White \"{white}\"]\n[Black \"{black}\"]\n[Result \"1-0\"]\n\n{moves} 1-0\n\n\n"
     )
-}
-
-fn open(profile: &Path, base: &str) -> Arc<Core> {
-    let config = Config {
-        test: Some(TestSwitches {
-            lichess_origin: Some(base.to_string()),
-            ..TestSwitches::default()
-        }),
-        ..Config::new(profile.to_path_buf())
-    };
-    Arc::new(Core::open(config, support::host()).expect("opens"))
-}
-
-fn leftovers(profile: &Path) -> Vec<String> {
-    std::fs::read_dir(profile.join("databases"))
-        .map(|entries| {
-            entries
-                .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
-                .filter(|name| {
-                    !name.ends_with(".kdb") && !name.ends_with("-wal") && !name.ends_with("-shm")
-                })
-                .collect()
-        })
-        .unwrap_or_default()
 }
 
 async fn databases(core: &Core) -> Vec<Value> {
@@ -67,7 +40,7 @@ async fn an_events_games_make_a_new_database_or_join_one_already_here() {
         _ => Reply::Json(404, json!({ "error": "Not found" }).to_string()),
     })
     .await;
-    let core = open(profile.path(), &fixture.base);
+    let (core, _) = open_against(profile.path(), &fixture.base);
     let installed = core
         .call(
             "gameDbTournamentInstall",

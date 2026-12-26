@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use rusqlite::{Connection, OptionalExtension as _, params};
+use rusqlite::{Connection, params};
 
 use super::{schema, search};
 use crate::store::sql::{Sql as _, transaction};
@@ -46,14 +46,7 @@ pub(crate) fn groups(db: &Connection) -> Result<Vec<GameDbNameGroup>> {
 
 pub(crate) fn merge(file: &Path, into: &str, names: &[String]) -> Result<u64> {
     let db = schema::open_write(file)?;
-    let id_of = |name: &str| -> Result<Option<i64>> {
-        db.query_row("SELECT id FROM players WHERE name = ?1", [name], |row| {
-            row.get(0)
-        })
-        .optional()
-        .sql()
-    };
-    let Some(into_id) = id_of(into)? else {
+    let Some(into_id) = search::player_id(&db, into)? else {
         return Err(CoreError::new(
             kchess_contracts::said::THAT_NAME_IS_NOT_IN_THIS_DATABASE,
         ));
@@ -61,7 +54,9 @@ pub(crate) fn merge(file: &Path, into: &str, names: &[String]) -> Result<u64> {
     let mut changed = 0u64;
     transaction(&db, || {
         for name in names.iter().filter(|name| name.as_str() != into) {
-            let Some(gone) = id_of(name)? else { continue };
+            let Some(gone) = search::player_id(&db, name)? else {
+                continue;
+            };
             changed += db
                 .prepare_cached(
                     "UPDATE games SET
