@@ -141,6 +141,8 @@ struct Seen {
     on_lichess: Vec<StoredReview>,
     saved_from_lichess: HashSet<String>,
     shown_from_lichess: HashSet<String>,
+    being_deleted: Option<&'static str>,
+    asked_between_discard_and_purge: HashSet<String>,
     deleted: HashSet<String>,
     purged: HashSet<String>,
     updates: Vec<String>,
@@ -192,6 +194,10 @@ impl Host {
             if !id.starts_with("Game") {
                 seen.wrong.push(format!("Lichess was asked about {id}"));
             }
+        }
+        if seen.being_deleted == Some(account) {
+            seen.asked_between_discard_and_purge
+                .extend(ids.iter().cloned());
         }
         seen.lookups += 1;
         let epoch = seen.epochs.get(account).copied().unwrap_or(0);
@@ -471,7 +477,11 @@ impl Run {
 
     async fn delete(&mut self, account: &'static str) {
         self.trace.push(format!("delete {account}"));
-        *self.seen().epochs.entry(account.to_string()).or_default() += 1;
+        {
+            let mut seen = self.seen();
+            *seen.epochs.entry(account.to_string()).or_default() += 1;
+            seen.being_deleted = Some(account);
+        }
         self.reviews.discard_account_reviews(&[account.to_string()]);
         self.world
             .store
@@ -480,12 +490,19 @@ impl Run {
             .await
             .expect("the account's games are deleted");
         let mut seen = lock(&self.world.seen);
+        seen.being_deleted = None;
+        let asked_too_late = std::mem::take(&mut seen.asked_between_discard_and_purge);
         for (index, game) in GAMES.iter().enumerate() {
             if game.account != Some(account) {
                 continue;
             }
             let key = game.key();
-            if self.synced.remove(&index) {
+            let was_synced = self.synced.remove(&index);
+            if game.id.is_some_and(|id| asked_too_late.contains(id)) {
+                seen.saved_from_lichess.remove(&key);
+                continue;
+            }
+            if was_synced {
                 seen.saved_from_lichess.remove(&key);
                 seen.shown_from_lichess.remove(&key);
                 seen.purged.insert(key.clone());
@@ -637,9 +654,10 @@ impl Run {
             );
         }
         for key in purged {
+            let written = self.world.store.review(&key);
             assert!(
-                self.world.store.review(&key).is_none(),
-                "a deleted game's review was written\n{}",
+                written.is_none(),
+                "a deleted game's review was written: {written:?}\n{}",
                 self.told()
             );
         }
