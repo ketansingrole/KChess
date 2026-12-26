@@ -171,10 +171,21 @@ const COMMANDS: &[Command] = &[
         forms: &[(
             "<tree>",
             "Print tested=true when a merge queue run of CI passed the app's and the headless \
-             tests on every platform for the git tree <tree>, else tested=false (CI's changes \
-             job, on a push to main)",
+             tests on every platform for the git tree <tree>, else tested=false, and \
+             superseded=true when it did not but did for main's tip, which holds this commit and \
+             runs those jobs (CI's changes job, on a push to main)",
         )],
         run: queue_tested::run,
+    },
+    Command {
+        name: "macos-passed",
+        forms: &[(
+            "<tree>",
+            "Print gpui-macos-passed= and headless-macos-passed=, true for each macOS job that \
+             already passed for the git tree <tree> in a merge queue run of CI that failed only \
+             for want of a runner (CI's changes job, in the merge queue)",
+        )],
+        run: queue_tested::macos,
     },
     Command {
         name: "ci-times",

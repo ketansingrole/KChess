@@ -20,7 +20,8 @@ permissions:
   contents: read
 
 # A pull request's newer push replaces its run; every run on main runs to the end, so each
-# commit has a result (`cargo xtask release-verify` needs its release commit's).
+# commit has a result (`cargo xtask release-verify` needs its release commit's). An earlier commit
+# of a merge queue batch has none from `gpui` and `headless`, which its last commit runs (`changes`).
 concurrency:
   group: ci-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -64,7 +65,10 @@ jobs:
   # `false` leaves macOS out: a run that could not tell takes the runners.
   #
   # Whether the merge queue tested this very tree: a push to main then builds only what its
-  # caches lack.
+  # caches lack. If not, whether it is `superseded`: a batch lands as several pushes seconds apart,
+  # and the queue tested only the last. When main's tip is a later commit that the queue tested and
+  # that runs `gpui` and `headless` itself, this push leaves both out (10 such pushes took about 590
+  # runner-minutes in the 10 days to 2026-12-26, 209 of them on macOS). A run started again does not.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -77,6 +81,7 @@ jobs:
     outputs:
       code: ${{ steps.docs.outputs.code }}
       build: ${{ steps.docs.outputs.build }}
+      superseded: ${{ steps.tested.outputs.superseded || 'false' }}
       release: ${{ steps.docs.outputs.release }}
       release-profile: ${{ steps.docs.outputs.release-profile }}
       # Whether this run tests a pull request (or a branch dispatched as one).
@@ -85,6 +90,8 @@ jobs:
       rust-caches: ${{ steps.docs.outputs.rust-caches }}
       macos: ${{ steps.macos.outputs.macos }}
       tested: ${{ steps.tested.outputs.tested || 'false' }}
+      gpui-macos-passed: ${{ steps.macos-passed.outputs.gpui-macos-passed || 'false' }}
+      headless-macos-passed: ${{ steps.macos-passed.outputs.headless-macos-passed || 'false' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -175,6 +182,16 @@ jobs:
           tree="$(git rev-parse 'HEAD^{tree}')"
           echo "$tree" > "$RUNNER_TEMP/tested-tree"
           echo "tree=$tree" >> "$GITHUB_OUTPUT"
+      # Which macOS jobs an earlier queue run of this very tree passed before it failed only for want
+      # of another runner (ADR 0938): this run leaves those out. Before this run names the tree
+      # itself, as it would find itself unfinished. Run again by hand, it runs every job.
+      - id: macos-passed
+        if: steps.tree.outputs.tree != '' && github.run_attempt == 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TREE: ${{ steps.tree.outputs.tree }}
+        run: target/debug/xtask macos-passed "$TREE" | tee -a "$GITHUB_OUTPUT"
       - if: steps.tree.outputs.tree != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -384,7 +401,7 @@ jobs:
   # the rest beside it on Windows and macOS.
   gpui:
     needs: changes
-    if: needs.changes.outputs.build == 'true'
+    if: needs.changes.outputs.build == 'true' && needs.changes.outputs.superseded != 'true'
     permissions:
       contents: read
       # The drop-caches action.
@@ -396,6 +413,8 @@ jobs:
         # No macOS runner for a pull request's own run (`changes`).
         exclude:
           - os: ${{ needs.changes.outputs.macos == 'false' && 'macos-latest' || 'none' }}
+          # Nor for one that passed on this tree in the merge queue (`changes`).
+          - os: ${{ needs.changes.outputs.gpui-macos-passed == 'true' && 'macos-latest' || 'none' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -409,20 +428,20 @@ jobs:
         with:
           shared-key: gpui
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - id: vendor
-        uses: ./.github/actions/vendor-gpui
+          vendored-gpui: true
+      - uses: ./.github/actions/vendor-gpui
         with:
-          name: vendor-gpui-v2
+          rust-cache-hit: ${{ steps.cache.outputs.cache-hit }}
       # Main does not test again the tree the merge queue tested (`changes`, ADR 0938): the job
       # only builds, by running as ever, when a cache of its own is to be saved.
       - id: tests
         shell: bash
         env:
           TESTED: ${{ needs.changes.outputs.tested }}
-          CACHED: ${{ steps.cache.outputs.cache-hit == 'true' && steps.vendor.outputs.restored == 'true' }}
+          CACHED: ${{ steps.cache.outputs.cache-hit == 'true' }}
         run: |
           if [ "$TESTED" = true ] && [ "$CACHED" = true ]; then run=false; else run=true; fi
-          echo "Tests: $run (tested in the merge queue: $TESTED; caches found whole: $CACHED)"
+          echo "Tests: $run (tested in the merge queue: $TESTED; cache found whole: $CACHED)"
           echo "run=$run" >> "$GITHUB_OUTPUT"
       # The app's tests under `cargo test`: each starts GPUI, so a process per test (nextest) is slower.
       # They mostly wait on the app's timers and tasks (2026-11-09, three threads: 57 s of CPU in
@@ -527,9 +546,7 @@ jobs:
           rust-cache: gpui
       - uses: ./.github/actions/vendor-gpui
         with:
-          name: vendor-gpui-v2
-          save: true
-          restored: ${{ steps.vendor.outputs.restored }}
+          keep: true
           rust-cache-hit: ${{ steps.cache.outputs.cache-hit }}
 
   # Everything else on Windows and macOS, beside `gpui` rather than after it: the workspace's lints
@@ -544,7 +561,7 @@ jobs:
   # three cores to 776 s. On a runner of its own, with runners free and their queue seconds long.
   headless:
     needs: changes
-    if: needs.changes.outputs.build == 'true'
+    if: needs.changes.outputs.build == 'true' && needs.changes.outputs.superseded != 'true'
     permissions:
       contents: read
       # The drop-caches action.
@@ -555,6 +572,8 @@ jobs:
         os: [windows-latest, macos-latest]
         exclude:
           - os: ${{ needs.changes.outputs.macos == 'false' && 'macos-latest' || 'none' }}
+          # Nor for one that passed on this tree in the merge queue (`changes`).
+          - os: ${{ needs.changes.outputs.headless-macos-passed == 'true' && 'macos-latest' || 'none' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -571,21 +590,21 @@ jobs:
         with:
           shared-key: headless
           save-if: ${{ github.ref == 'refs/heads/main' }}
+          vendored-gpui: true
       # The vendored GPUI's lint build, kept as the gpui job keeps its test build.
-      - id: vendor
-        uses: ./.github/actions/vendor-gpui
+      - uses: ./.github/actions/vendor-gpui
         with:
-          name: vendor-headless
+          rust-cache-hit: ${{ steps.cache.outputs.cache-hit }}
       # Main does not test again the tree the merge queue tested (`changes`, ADR 0938): the job
       # only builds, by running as ever, when a cache of its own is to be saved.
       - id: tests
         shell: bash
         env:
           TESTED: ${{ needs.changes.outputs.tested }}
-          CACHED: ${{ steps.cache.outputs.cache-hit == 'true' && steps.vendor.outputs.restored == 'true' }}
+          CACHED: ${{ steps.cache.outputs.cache-hit == 'true' }}
         run: |
           if [ "$TESTED" = true ] && [ "$CACHED" = true ]; then run=false; else run=true; fi
-          echo "Tests: $run (tested in the merge queue: $TESTED; caches found whole: $CACHED)"
+          echo "Tests: $run (tested in the merge queue: $TESTED; cache found whole: $CACHED)"
           echo "run=$run" >> "$GITHUB_OUTPUT"
       - if: steps.tests.outputs.run == 'true'
         uses: ./.github/actions/headless-tests
@@ -595,9 +614,7 @@ jobs:
           rust-cache: headless
       - uses: ./.github/actions/vendor-gpui
         with:
-          name: vendor-headless
-          save: true
-          restored: ${{ steps.vendor.outputs.restored }}
+          keep: true
           rust-cache-hit: ${{ steps.cache.outputs.cache-hit }}
 
   # The packages as the Release workflow makes them (ad hoc signed on macOS), with the fast
@@ -647,11 +664,11 @@ jobs:
         with:
           shared-key: package-fast
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - id: vendor
-        if: needs.changes.outputs.release-profile != 'true'
+          vendored-gpui: true
+      - if: needs.changes.outputs.release-profile != 'true'
         uses: ./.github/actions/vendor-gpui
         with:
-          name: vendor-package-fast
+          rust-cache-hit: ${{ steps.cache.outputs.cache-hit }}
       - run: cargo xtask package
         env:
           # Stockfish's release check; shared runners hit GitHub's anonymous rate limit.
@@ -671,9 +688,7 @@ jobs:
       - if: needs.changes.outputs.release-profile != 'true'
         uses: ./.github/actions/vendor-gpui
         with:
-          name: vendor-package-fast
-          save: true
-          restored: ${{ steps.vendor.outputs.restored }}
+          keep: true
           rust-cache-hit: ${{ steps.cache.outputs.cache-hit }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -752,11 +767,11 @@ jobs:
         with:
           shared-key: package-fast
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - id: vendor
-        uses: ./.github/actions/vendor-gpui
+          vendored-gpui: true
+      - uses: ./.github/actions/vendor-gpui
         with:
-          name: vendor-package-fast
-      - if: steps.cache.outputs.cache-hit != 'true' || steps.vendor.outputs.restored != 'true'
+          rust-cache-hit: ${{ steps.cache.outputs.cache-hit }}
+      - if: steps.cache.outputs.cache-hit != 'true'
         run: cargo xtask package --build-only
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         uses: ./.github/actions/drop-caches
@@ -764,9 +779,7 @@ jobs:
           rust-cache: package-fast
       - uses: ./.github/actions/vendor-gpui
         with:
-          name: vendor-package-fast
-          save: true
-          restored: ${{ steps.vendor.outputs.restored }}
+          keep: true
           rust-cache-hit: ${{ steps.cache.outputs.cache-hit }}
 
   # Every way a Windows installation upgrades to this commit's installer.

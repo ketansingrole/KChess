@@ -8,8 +8,8 @@ description: >-
   hash off (`add-rust-environment-hash-key: false`, #301) also dropped the lockfile's, which left
   one key per job forever: never saved again, a cache that only grew staler. The vendored GPUI's
   sources too (`env-vars`): the registry crates built on it (`gpui-base`, `gpui-kit`) are in this
-  cache, and `.github/actions/vendor-gpui` is saved with them
-  (`workflows::vendor_gpui_is_saved_with_its_rust_cache`).
+  cache, and with `vendored-gpui` its own build is (`.github/actions/vendor-gpui`,
+  `workflows::vendored_gpui_is_kept_in_its_jobs_rust_cache`).
 
 inputs:
   shared-key:
@@ -21,6 +21,9 @@ inputs:
   workspace:
     description: The Cargo workspace, whose rust-toolchain.toml names the toolchain kept.
     default: '.'
+  vendored-gpui:
+    description: "'true' for a job that keeps the vendored GPUI's build (`.github/actions/vendor-gpui`)."
+    default: 'false'
 
 outputs:
   cache-hit:
@@ -53,3 +56,4 @@ runs:
         save-if: ${{ inputs.save-if }}
         workspaces: ${{ inputs.workspace }}
         env-vars: KCHESS_VENDORED_GPUI
+        cache-directories: ${{ inputs.vendored-gpui == 'true' && '.vendored-gpui' || '' }}
