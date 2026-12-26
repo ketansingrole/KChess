@@ -17,6 +17,14 @@ use kchess_contracts::types::{Job, JobDetail, PuzzleDbPhase, PuzzleDbProgress, P
 use kchess_ui::icon;
 use kchess_ui_app::live::Live;
 
+const DOWNLOAD_STARTED: PuzzleDbProgress = PuzzleDbProgress {
+    phase: PuzzleDbPhase::Downloading,
+    received: 0,
+    kept: 0,
+    total: None,
+    message: None,
+};
+
 pub struct PuzzleDb {
     status: Entity<Live<calls::PuzzleDbStatus>>,
     progress: Option<PuzzleDbProgress>,
@@ -72,13 +80,7 @@ impl PuzzleDb {
                     }
                     _ => self.progress.clone(),
                 };
-                self.progress = Some(progress.unwrap_or(PuzzleDbProgress {
-                    phase: PuzzleDbPhase::Downloading,
-                    received: 0,
-                    kept: 0,
-                    total: None,
-                    message: None,
-                }));
+                self.progress = Some(progress.unwrap_or(DOWNLOAD_STARTED));
                 cx.notify();
             }
             None => {
@@ -120,13 +122,7 @@ impl PuzzleDb {
 
     fn install(&mut self, cx: &mut Context<Self>) {
         self.action_failure = None;
-        self.progress = Some(PuzzleDbProgress {
-            phase: PuzzleDbPhase::Downloading,
-            received: 0,
-            kept: 0,
-            total: None,
-            message: None,
-        });
+        self.progress = Some(DOWNLOAD_STARTED);
         cx.notify();
         let install = cx.global::<AppCore>().request(calls::PuzzleDbInstall {});
         // gpui-lints: allow(unguarded_answer) one install at a time: `progress` hides the button until it ends
@@ -200,13 +196,7 @@ impl PuzzleDb {
     }
 
     pub fn progress_line(&self) -> (Option<f32>, String) {
-        let progress = self.progress.clone().unwrap_or(PuzzleDbProgress {
-            phase: PuzzleDbPhase::Downloading,
-            received: 0,
-            kept: 0,
-            total: None,
-            message: None,
-        });
+        let progress = self.progress.clone().unwrap_or(DOWNLOAD_STARTED);
         let received = progress.received as f64;
         let total = progress.total.map(|total| total as f64);
         let text = match progress.phase {
