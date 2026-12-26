@@ -21,6 +21,17 @@
     "answer": {}
   },
   {
+    "method": "accountsStorage",
+    "args": [],
+    "answer": {
+      "alice": {
+        "games": 2,
+        "bytes": 420,
+        "cacheBytes": 0
+      }
+    }
+  },
+  {
     "method": "activity",
     "args": [
       "Alice"
@@ -5303,7 +5314,6 @@
     "args": [],
     "answer": {
       "accounts": {},
-      "storage": {},
       "dbBytes": 0
     }
   },

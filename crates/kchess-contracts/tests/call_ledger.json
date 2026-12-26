@@ -28,6 +28,13 @@
       "events": [],
       "replaySafe": true
     },
+    "accountsStorage": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
     "activity": {
       "authority": "lichess",
       "effect": "query",
