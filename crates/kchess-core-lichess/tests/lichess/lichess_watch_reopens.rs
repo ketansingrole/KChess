@@ -365,9 +365,12 @@ async fn a_dropped_games_replay_never_takes_the_board_back_and_its_clock_ran_on(
 
 #[tokio::test(start_paused = true)]
 async fn a_dropped_round_is_sent_again_whole_and_a_game_cut_short_is_left_out() {
-    let boards =
-        |moves: &str| -> String { (0..64).map(|n| pgn(&format!("Gam{n:05}"), moves)).collect() };
-    let half = pgn("Gam00000", "1. e4 e5 2. Nf3");
+    let boards = |moves: &str| -> String {
+        (0..64)
+            .map(|n| pgn(&format!("Game{n:04}"), moves))
+            .collect()
+    };
+    let half = pgn("Game0000", "1. e4 e5 2. Nf3");
     let first = [boards("1. e4").as_str(), &half[..half.len() - 12]].concat();
     let second = boards("1. e4 e5");
     let watching = over(move |path, nth| match (path, nth) {
@@ -388,7 +391,7 @@ async fn a_dropped_round_is_sent_again_whole_and_a_game_cut_short_is_left_out() 
 #[tokio::test(start_paused = true)]
 async fn a_long_outage_says_so_then_ends_once_its_time_is_up() {
     let tv = lines(&[featured(AFTER_E4, 180, 180)]);
-    let round = pgn("Gam00000", "1. e4");
+    let round = pgn("Game0000", "1. e4");
     let script = move |path: &str, nth: usize| match (path, nth) {
         (TV, 1) => Feed::DropsAfter(20, tv.clone()),
         (ROUND, 1) => Feed::DropsAfter(20, round.clone()),
@@ -466,7 +469,7 @@ async fn a_game_that_is_over_and_a_round_that_closed_are_not_opened_again() {
     assert_eq!(watching.wire.asked(GAME), [0]);
     assert_eq!(watching.told().last(), Some(&(WatchPhase::Ended, None)));
 
-    let watching = over(|_, _| Feed::Closes(pgn("Gam00000", "1. e4"))).round();
+    let watching = over(|_, _| Feed::Closes(pgn("Game0000", "1. e4"))).round();
     pass(600).await;
     assert_eq!(watching.wire.asked(ROUND), [0]);
     assert_eq!(watching.round_said().last(), Some(&(Some(true), None)));
@@ -475,9 +478,9 @@ async fn a_game_that_is_over_and_a_round_that_closed_are_not_opened_again() {
 #[tokio::test(start_paused = true)]
 async fn a_busy_lichess_is_left_alone_for_as_long_as_it_asks() {
     let watching = over(|path, nth| match (path, nth) {
-        (ROUND, 1) => Feed::DropsAfter(20, pgn("Gam00000", "1. e4")),
+        (ROUND, 1) => Feed::DropsAfter(20, pgn("Game0000", "1. e4")),
         (ROUND, 2) => Feed::BusyFor(200),
-        _ => Feed::StaysOpen(pgn("Gam00000", "1. e4 e5")),
+        _ => Feed::StaysOpen(pgn("Game0000", "1. e4 e5")),
     })
     .round();
     pass(600).await;
@@ -491,7 +494,7 @@ async fn a_busy_lichess_is_left_alone_for_as_long_as_it_asks() {
 async fn a_feed_left_while_it_is_away_is_not_opened_again() {
     let script = |path: &str, _: usize| match path {
         EXPORT => Feed::Refused(404),
-        ROUND => Feed::DropsAfter(20, pgn("Gam00000", "1. e4")),
+        ROUND => Feed::DropsAfter(20, pgn("Game0000", "1. e4")),
         TV => Feed::DropsAfter(20, lines(&[featured(AFTER_E4, 180, 180)])),
         _ => Feed::DropsAfter(20, lines(&[described("started")])),
     };
@@ -514,7 +517,7 @@ async fn a_feed_left_while_it_is_away_is_not_opened_again() {
 
 #[tokio::test(start_paused = true)]
 async fn a_link_that_keeps_dropping_is_asked_for_less_and_less_often() {
-    let watching = over(|_, _| Feed::DropsAfter(1, pgn("Gam00000", "1. e4"))).round();
+    let watching = over(|_, _| Feed::DropsAfter(1, pgn("Game0000", "1. e4"))).round();
     pass(600).await;
     let asked = watching.wire.asked(ROUND);
     assert_eq!(asked[..5], [0, 2, 5, 10, 19]);
