@@ -318,6 +318,46 @@ fn an_opening_is_drilled_and_saved_as_a_study(cx: &mut gpui_kit::TestAppContext)
     assert_eq!(studies, 1, "the study saved is listed");
 }
 
+#[gpui_kit::test]
+fn an_opening_drill_goes_on_after_leaving_the_page_while_replies_load(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut page = open(cx, Tab::Openings, |script| {
+        repertoire_core(script);
+        script.fail::<calls::PositionLookup>("Lichess is unreachable");
+    });
+    let hold = page.script.hold::<calls::PositionLookup>();
+    page.in_window(|window, cx| {
+        let choice = kchess_contracts::types::OpeningChoice {
+            name: "Ruy Lopez".into(),
+            moves: ["e2e4", "e7e5", "g1f3"].map(String::from).to_vec(),
+        };
+        kchess_ui_nav::link::follow(Link::TrainOpening(choice), window, cx);
+    });
+    assert!(page.banner().is_none(), "only that replies are loading");
+    assert!(!page.enabled("save-opening"));
+    page.drag_square("e2", "e4", true);
+    page.wait(REPLY);
+    page.drag_square("g1", "f3", true);
+    assert_eq!(page.feedback_title(), "Nf3 ✓");
+    assert!(!page.enabled("show-move"), "nothing to play yet");
+
+    page.click(("practice-tabs", 0usize));
+    assert_ne!(page.tab(), Tab::Openings);
+    hold.release();
+    page.settle();
+    page.in_window(|window, cx| crate::open_tab(Tab::Openings, window, cx));
+    page.wait(Duration::from_millis(100));
+    assert_eq!(page.tab(), Tab::Openings);
+    assert_eq!(page.feedback_title(), "End of this line");
+    assert!(page.enabled("save-opening"));
+    assert_eq!(page.script.count::<calls::PositionLookup>(), 1);
+    page.wait(REPLY);
+    assert_eq!(page.feedback_title(), "New line");
+    page.drag_square("e2", "e4", true);
+    assert_eq!(page.feedback_title(), "e4 ✓");
+}
+
 fn played(
     uci: &str,
     san: &str,
