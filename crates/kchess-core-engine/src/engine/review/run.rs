@@ -318,7 +318,8 @@ pub(super) async fn run_job(
     {
         return publish(s, job, matched).await.map(|()| true);
     }
-    if matches!(ended, Ok(true)) && !review.complete {
+    let cancelled = job.cancelled.load(Ordering::SeqCst);
+    if matches!(ended, Ok(true)) && !review.complete && !cancelled {
         left_incomplete(s, job);
     }
     ended

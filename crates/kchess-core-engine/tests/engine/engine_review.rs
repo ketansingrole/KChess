@@ -1296,3 +1296,26 @@ async fn an_automatic_review_asked_for_goes_ahead_of_older_requests() {
     assert_eq!(first.key, key_of(START, &["e2e4", "e7e5"]));
     rig.reviews.stop_reviews().await;
 }
+
+#[tokio::test]
+async fn a_new_engine_takes_a_game_the_last_one_scored_nothing_for_as_lichess_was_asked() {
+    let rig = rig("scoreless", "scoreless-waits", false, "off", true);
+    hold_lookups(&rig);
+    let jobs = Jobs::default();
+    rig.reviews.use_jobs(jobs.clone());
+    rig.reviews
+        .request_review(of_a_lichess_game(&["e2e4", "e7e5"]))
+        .await
+        .expect("the request");
+    wait_until(WAIT, "the engine's passes to end", || {
+        let statuses = rig.host.statuses.lock().expect("statuses");
+        let ran = statuses.iter().any(|status| status.current.is_some());
+        (ran && statuses.last()?.current.is_none()).then_some(())
+    })
+    .await;
+    rig.reviews.restart_review_engine();
+    rig.reviews.retry_skipped_reviews();
+    review_job(&jobs, JobPhase::Cancelled).await;
+    assert!(rig.reviews.review_status().failed.is_none());
+    rig.reviews.stop_reviews().await;
+}
