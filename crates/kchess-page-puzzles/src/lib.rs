@@ -551,8 +551,17 @@ impl PuzzlesPage {
         {
             rush.update(cx, |rush, cx| rush.leave(cx));
         }
+        if self.shown_tab == Some(Tab::History) {
+            self.leave_history(cx);
+        }
         self.shown_tab = Some(tab);
         cx.notify();
+    }
+
+    fn leave_history(&self, cx: &App) {
+        if let Some(history) = &self.history {
+            history.read(cx).leave();
+        }
     }
 
     fn make_tab_view(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -890,6 +899,7 @@ impl PageView for PuzzlesPage {
 
     fn hidden(this: &Entity<Self>, _window: &mut Window, cx: &mut App) {
         this.update(cx, |puzzles, cx| {
+            puzzles.leave_history(cx);
             if puzzles.shown_tab == Some(Tab::Sets)
                 && let Some(sets) = &puzzles.sets
             {
