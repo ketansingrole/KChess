@@ -46,5 +46,5 @@ not the epoch.
   `RawTeamName`, `RawTeamBattle`, `first_units`, `parse_date`, `compatibility`
 - `crates/kchess-core-lichess/src/lichess/tournaments/arena.rs`: `arena_extras`, `arena_answer`,
   `arena_detail_summary`
-- `crates/kchess-core-lichess/src/lichess/decode.rs`: `Text`, `List`, `Entries`
+- `crates/kchess-core-lichess/src/lichess/decode.rs`: `Text`, `List`
 - `crates/kchess-core/tests/core/simulation/tournaments.rs`

@@ -5,7 +5,7 @@ use serde_json::json;
 
 use super::account::account;
 use super::bench::{BENCH_USERNAME, tv_line};
-use super::{ndjson_lines, pgn, reply, stream};
+use super::{START_FEN, ndjson_lines, pgn, reply, stream};
 
 const TV_RAPID: &str = "kcTvRap1";
 const TV_ATOMIC: &str = "kcTvAto1";
@@ -18,7 +18,6 @@ const STREAMER: &str = "Stella";
 const SIMUL_HOST: &str = "Simone";
 const SIMUL_GAME: &str = "kcSimul1";
 
-const START: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const AFTER_E4_C5: &str = "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2";
 const AFTER_E4_D5_EXD5_QXD5_NC3: &str =
     "rnb1kbnr/ppp1pppp/8/3q4/8/2N5/PPPP1PPP/R1BQKBNR b KQkq - 1 3";
@@ -92,7 +91,7 @@ pub(super) fn tv(
 ) -> Option<std::io::Result<()>> {
     let games = [
         ("rapid", TV_RAPID, "standard", AFTER_E4_C5, "e4 c5"),
-        ("atomic", TV_ATOMIC, "atomic", START, ""),
+        ("atomic", TV_ATOMIC, "atomic", START_FEN, ""),
         ("featured", TV_FEATURED, "standard", AFTER_E4_C5, "e4 c5"),
         (
             "blitz",

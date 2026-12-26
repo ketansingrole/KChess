@@ -41,7 +41,7 @@ answer to show when it is refused. Lichess takes players' logins in the query of
 - Only GET and HEAD are sent again (`Policy::answered`): after a connection that broke without
   an answer, after `RESENDS` (200 ms, then 1 s). Mutations and `Lane::Provide` are
   sent once. A failed request is logged without its query (`with_sources` over
-  `without_query`), and a 429 is logged with only its path (`url_path`).
+  `without_query`), and a 429 is logged with only its path.
 - Slots and queue places are owned values (`Slot`, `BulkWait`) whose `Drop` gives them back, so
   a caller cancelled or dropped mid-admission, even after its slot was granted, never keeps one.
 - Cooldowns are timed by each policy's own Tokio clock (`monotonic_clock`), started when the

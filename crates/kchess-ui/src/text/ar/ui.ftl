@@ -17,4 +17,3 @@ ui-end = End
 ui-page-up = Page Up
 ui-page-down = Page Down
 ui-tab = Tab
-ui-try-again = حاول مجدداً

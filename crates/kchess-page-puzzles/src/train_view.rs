@@ -568,12 +568,7 @@ fn mode_pills(
         "puzzle-mode",
         MODES
             .iter()
-            .map(|(_, label)| Pill {
-                icon: None,
-                label: (*label).into(),
-                badge: None,
-                disabled: false,
-            })
+            .map(|(_, label)| Pill::labelled(*label))
             .collect(),
         MODES.iter().position(|(key, _)| *key == mode).unwrap_or(0),
         move |index, _, cx| {

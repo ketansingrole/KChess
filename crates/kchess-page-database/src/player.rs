@@ -10,7 +10,7 @@ use kchess_ui::relabel::Placeholder as _;
 use kchess_ui::space;
 use kchess_ui::text;
 use kchess_ui_board::widgets;
-use kchess_ui_data::player_search::{self, NameField, NameGroup, NameMatches};
+use kchess_ui_data::player_search::{self, NameField, NameGroup, NameMatches, site_label};
 
 use crate::game_db::GameDbHandle;
 use crate::theme::Palette;
@@ -31,13 +31,6 @@ const CHESSCOM_SPEEDS: [Speed; 4] = [
     Speed::Rapid,
     Speed::Correspondence,
 ];
-
-fn site_label(site: GameSite) -> &'static str {
-    match site {
-        GameSite::Lichess => text::NAV_LICHESS.as_str(),
-        GameSite::Chesscom => "Chess.com",
-    }
-}
 
 fn speeds(site: GameSite) -> &'static [Speed] {
     match site {
@@ -115,11 +108,7 @@ impl PlayerDialog {
                 cx,
             )
         });
-        let choices: Vec<Choice> = PERIODS
-            .iter()
-            .map(|(value, label)| Choice::new(*value, *label))
-            .collect();
-        let period_select = cx.new(|cx| SelectState::new(choices, None, window, cx));
+        let period_select = cx.new(|cx| SelectState::new(Choice::list(&PERIODS), None, window, cx));
         let mut dialog = PlayerDialog {
             site: GameSite::Lichess,
             username,
@@ -338,12 +327,7 @@ impl Render for PlayerDialog {
             "player-site",
             SITES
                 .iter()
-                .map(|site| Pill {
-                    icon: None,
-                    label: SharedString::new_static(site_label(*site)),
-                    badge: None,
-                    disabled: false,
-                })
+                .map(|site| Pill::labelled(site_label(*site)))
                 .collect(),
             chosen,
             move |index, _, cx| {

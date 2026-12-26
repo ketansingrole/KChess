@@ -11,13 +11,6 @@ use kchess_contracts::types::{
 use kchess_domain::gamedb::manoeuvre::Manoeuvre;
 use kchess_domain::gamedb::patterns::{Material, Placement};
 
-pub(super) fn choices(items: &[(&str, kchess_ui::text::Message)]) -> Vec<Choice> {
-    items
-        .iter()
-        .map(|(value, label)| Choice::new(*value, label.text()))
-        .collect()
-}
-
 fn moves(text: &str) -> Option<u32> {
     text.trim()
         .parse::<u32>()

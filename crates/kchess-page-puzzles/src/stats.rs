@@ -66,7 +66,7 @@ fn theme_rows(dashboard: &PuzzleDashboard, sort: &str) -> Vec<ThemeRow> {
             let wins = count(results.first_wins);
             let fixed = count(results.replay_wins);
             ThemeRow {
-                key: key.clone(),
+                key: key.to_string(),
                 attempts,
                 first_try: (wins * 100 + attempts / 2)
                     .checked_div(attempts)
@@ -139,17 +139,7 @@ impl PuzzleStats {
             window,
             cx,
         );
-        let sort_select = select(
-            || {
-                SORTS
-                    .iter()
-                    .map(|(value, label)| Choice::new(*value, *label))
-                    .collect()
-            },
-            "weak".into(),
-            window,
-            cx,
-        );
+        let sort_select = select(|| Choice::list(&SORTS), "weak".into(), window, cx);
         let account_select = select(Vec::new, String::new(), window, cx);
         let subscriptions = vec![
             cx.subscribe(

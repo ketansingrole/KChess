@@ -14,12 +14,18 @@ use kchess_contracts::types::{
     ChapterInput, LichessStudy, LichessStudyCopy, LichessStudyDownload, StudyExport,
     StudySyncRequest, UsageKind,
 };
-use kchess_domain::{js, position};
+use kchess_domain::{calendar, js, position};
 
 const STUDY_PGN_LIMIT: TextLimit<'static> = TextLimit {
     utf16_units: 4_000_000,
     message: &kchess_contracts::said::THAT_STUDY_IS_TOO_LARGE_TO_IMPORT,
 };
+const STUDY_PGN_QUERY: [(&str, &str); 4] = [
+    ("comments", "true"),
+    ("variations", "true"),
+    ("clocks", "false"),
+    ("orientation", "true"),
+];
 const MAX_CHAPTERS: usize = 64;
 const MAX_STUDIES: usize = 300;
 
@@ -109,16 +115,10 @@ pub async fn lichess_study_chapters(
     lichess
         .as_account(account, UsageKind::Study, |auth| async move {
             let path = format!("/api/study/{}.pgn", path_segment(id));
-            let query = [
-                ("comments", "true".to_string()),
-                ("variations", "true".to_string()),
-                ("clocks", "false".to_string()),
-                ("orientation", "true".to_string()),
-            ];
             let (text, modified) = lichess
                 .client()
                 .get(&path, &auth)
-                .query(&query)
+                .query(&STUDY_PGN_QUERY)
                 .accept("application/x-chess-pgn")
                 .read_text_and_header(Some(STUDY_PGN_LIMIT), "last-modified")
                 .await?;
@@ -152,16 +152,10 @@ pub async fn export_all_studies(
     lichess
         .as_account(account, UsageKind::Study, |auth| async move {
             let path = format!("/api/study/by/{}/export.pgn", path_segment(owner));
-            let query = [
-                ("comments", "true"),
-                ("variations", "true"),
-                ("clocks", "false"),
-                ("orientation", "true"),
-            ];
             let (text, modified) = lichess
                 .client()
                 .get(&path, &auth)
-                .query(&query)
+                .query(&STUDY_PGN_QUERY)
                 .accept("application/x-chess-pgn")
                 .lane(Lane::Export)
                 .read_text_and_header(Some(ALL_STUDIES_LIMIT), "last-modified")
@@ -239,25 +233,11 @@ fn http_date_ms(text: &str) -> Option<f64> {
         .split(':')
         .map(|part| part.parse::<i64>().ok());
     let (hour, minute, second) = (clock.next()??, clock.next()??, clock.next()??);
-    if parts.next()? != "GMT" || !(1..=31).contains(&day) || hour > 23 || minute > 59 || second > 60
-    {
+    if parts.next()? != "GMT" || hour > 23 || minute > 59 || second > 60 {
         return None;
     }
-    let days = proleptic_gregorian_days_since_1970(year, month, day);
+    let days = calendar::days_from_civil(year, month, day)?;
     Some(((days * 86_400 + hour * 3_600 + minute * 60 + second) * 1_000) as f64)
-}
-
-fn proleptic_gregorian_days_since_1970(year: i64, month: i64, day: i64) -> i64 {
-    let (y, m) = if month <= 2 {
-        (year - 1, month + 9)
-    } else {
-        (year, month - 3)
-    };
-    let era = y.div_euclid(400);
-    let of_era = y - era * 400;
-    let of_year = (153 * m + 2) / 5 + day - 1;
-    let of_cycle = of_era * 365 + of_era / 4 - of_era / 100 + of_year;
-    era * 146_097 + of_cycle - 719_468
 }
 
 pub async fn delete_chapter(
@@ -311,16 +291,10 @@ pub async fn public_study_chapter(
             path_segment(chapter)
         )
     };
-    let query = [
-        ("comments", "true".to_string()),
-        ("variations", "true".to_string()),
-        ("clocks", "false".to_string()),
-        ("orientation", "true".to_string()),
-    ];
     let text = lichess
         .client()
         .get(&path, &lichess.anonymous(UsageKind::Study))
-        .query(&query)
+        .query(&STUDY_PGN_QUERY)
         .accept("application/x-chess-pgn")
         .read_text(Some(STUDY_PGN_LIMIT))
         .await?;
@@ -460,33 +434,44 @@ async fn fill_made_study(
     .chapters;
     let held = landed(&held_chapters(current), &after)?;
     if let Some(first) = after.get(held) {
-        let name = map_get(&first.headers, "ChapterName")
-            .or_else(|| map_get(&first.headers, "Event"))
-            .unwrap_or("New chapter")
-            .to_string();
+        let name = chapter_title(first);
         let rest: Vec<&str> = after[held..].iter().map(|game| game.pgn.as_str()).collect();
         let rest = rest.join("\n\n");
         done_or_reconnect!(
             lichess
                 .as_account(&request.account, UsageKind::Study, |auth| async move {
-                    import_pgn(lichess, &auth, &request.study_id, &name, &rest).await
+                    import_pgn(lichess, &auth, &request.study_id, name, &rest).await
                 })
                 .await?
         );
     }
+    held_all(lichess, request, after.len()).await
+}
+
+async fn held_all(
+    lichess: &Lichess,
+    request: &StudySyncRequest,
+    wanted: usize,
+) -> CoreResult<Reply<Vec<ChapterInput>>> {
     let chapters = done_or_reconnect!(
         lichess_study_chapters(lichess, &request.account, &request.study_id).await?
     )
     .chapters;
-    if chapters.len() < after.len() {
+    if chapters.len() < wanted {
         return Err(CoreError::new(
             kchess_contracts::said::lichess_holds_only_of_chapters_upload_again(
                 chapters.len().to_string(),
-                after.len().to_string(),
+                wanted.to_string(),
             ),
         ));
     }
     Ok(Reply::Done(chapters))
+}
+
+fn chapter_title(chapter: &Chapter) -> &str {
+    map_get(&chapter.headers, "ChapterName")
+        .or_else(|| map_get(&chapter.headers, "Event"))
+        .unwrap_or("New chapter")
 }
 
 #[derive(Default, Deserialize)]
@@ -648,36 +633,20 @@ pub async fn sync_lichess_study(
                     .await?;
             }
             for game in after.iter().skip(before.len() + appended) {
-                let name = map_get(&game.headers, "ChapterName")
-                    .or_else(|| map_get(&game.headers, "Event"))
-                    .unwrap_or("New chapter")
-                    .to_string();
-                let path = format!("/api/study/{}/import-pgn", path_segment(&request.study_id));
-                let imported: Object<Imported> = lichess
-                    .client()
-                    .post(&path, &auth)
-                    .form(&[("pgn", game.pgn.as_str()), ("name", name.as_str())])
-                    .read_json()
-                    .await?;
-                imported_all(&imported, 1)?;
+                import_pgn(
+                    lichess,
+                    &auth,
+                    &request.study_id,
+                    chapter_title(game),
+                    &game.pgn,
+                )
+                .await?;
             }
             Ok(())
         })
         .await?;
     done_or_reconnect!(result);
-    let chapters = done_or_reconnect!(
-        lichess_study_chapters(lichess, &request.account, &request.study_id).await?
-    )
-    .chapters;
-    if chapters.len() < wanted {
-        return Err(CoreError::new(
-            kchess_contracts::said::lichess_holds_only_of_chapters_upload_again(
-                chapters.len().to_string(),
-                wanted.to_string(),
-            ),
-        ));
-    }
-    Ok(Reply::Done(chapters))
+    held_all(lichess, request, wanted).await
 }
 
 fn movetext(pgn: &str) -> &str {

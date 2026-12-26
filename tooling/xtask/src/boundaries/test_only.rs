@@ -33,8 +33,8 @@ fn test_only_items(files: &[(String, String)]) -> Vec<String> {
 #[test]
 fn the_app_crates_compile_for_the_apps_tests_as_for_their_own() {
     let mut files = Vec::new();
-    for dir in &APP_SOURCES[1..] {
-        sources_under(&root(), dir, &mut files).expect("the app's crates' sources");
+    for dir in crate::members::ui_sources() {
+        sources_under(&root(), &dir, &mut files).expect("the app's crates' sources");
     }
     let found = test_only_items(&files);
     assert!(

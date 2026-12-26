@@ -5,8 +5,7 @@ use kchess_contracts::types::{
     Judgment, ReviewRequest, ReviewRequestFields, ReviewSide, ReviewStatus, StoredReview,
 };
 use kchess_domain::pgn::parse_pgn;
-use kchess_domain::records::review::review_key;
-use kchess_domain::replay::replay_positions_in;
+use kchess_domain::records::review::line_review_key;
 use kchess_domain::review::{analyse, san_to_uci};
 use kchess_domain::variant::Variant;
 
@@ -27,12 +26,7 @@ impl Line {
             .variant
             .filter(|variant| variant.fairy_name().is_some())
             .unwrap_or_default();
-        let positions = replay_positions_in(variant, &self.fen, &self.moves);
-        if positions.len() < 2 {
-            return None;
-        }
-        let moves = &self.moves[..positions.len() - 1];
-        Some(review_key(&positions[0].fen, moves, Some(variant)))
+        line_review_key(variant, &self.fen, &self.moves)
     }
 }
 

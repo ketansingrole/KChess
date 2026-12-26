@@ -419,32 +419,13 @@ impl Policy {
         } else {
             None
         };
-        let (response, place) = match self.admitted(request, lane, cancel).await {
-            Ok(admitted) => admitted,
-            Err(cause) => {
-                drop(hold);
-                return Err(cause);
-            }
-        };
+        let (response, place) = self.admitted(request, lane, cancel).await?;
         self.record(usage, 1, 0);
-        let place = place.filter(|_| lane.keeps_its_place_while_read());
-        if !response.status().is_success() {
-            drop(hold);
-            return Ok(Admitted {
-                response,
-                hold: Hold {
-                    export: None,
-                    place,
-                },
-            });
-        }
-        Ok(Admitted {
-            response,
-            hold: Hold {
-                export: hold,
-                place,
-            },
-        })
+        let hold = Hold {
+            export: hold.filter(|_| response.status().is_success()),
+            place: place.filter(|_| lane.keeps_its_place_while_read()),
+        };
+        Ok(Admitted { response, hold })
     }
 
     async fn admitted(
@@ -459,7 +440,7 @@ impl Policy {
         {
             return Err(rate_limited(left));
         }
-        let url = request.url().to_string();
+        let path = request.url().path().to_string();
         let slot = if lane.takes_a_place() {
             Some(self.admit(lane, cancel).await?)
         } else {
@@ -491,7 +472,7 @@ impl Policy {
             }
             let retry = crate::net::retry_after(response.headers())
                 .map_or("none".to_string(), |wait| wait.as_secs_f64().to_string());
-            let path: String = url_path(&url).chars().take(80).collect();
+            let path: String = path.chars().take(80).collect();
             self.host.log(
                 Level::Warn,
                 "request-policy",
@@ -692,13 +673,6 @@ fn with_sources(cause: &dyn std::error::Error) -> String {
         source = next.source();
     }
     text
-}
-
-fn url_path(url: &str) -> &str {
-    let after_scheme = url.find("://").map_or(url, |at| &url[at + 3..]);
-    let path_start = after_scheme.find('/').unwrap_or(after_scheme.len());
-    let path = &after_scheme[path_start..];
-    path.split(['?', '#']).next().unwrap_or("")
 }
 
 #[cfg(test)]
@@ -913,21 +887,36 @@ mod tests {
             .and_then(|listener| listener.local_addr())
             .map(|address| address.port())
             .expect("a free port");
-        let mut cause = kchess_host::http::client()
+        let host = TestHost::new();
+        let policy = Policy::new(
+            Arc::clone(&host) as Arc<dyn Host>,
+            Arc::new(Unmetered),
+            kchess_host::http::client().build().unwrap(),
+            CancellationToken::new(),
+        );
+        let request = policy
+            .http()
+            .request(
+                reqwest::Method::POST,
+                format!("http://127.0.0.1:{port}/api/challenge/g/start-clocks?token1=lip_secret"),
+            )
             .build()
-            .unwrap()
-            .post(format!(
-                "http://127.0.0.1:{port}/api/challenge/g/start-clocks?token1=lip_secret"
-            ))
-            .send()
+            .unwrap();
+        let usage = policy.usage("alice", UsageKind::Other);
+        let Err(failed) = policy
+            .send(
+                request,
+                Lane::Interactive,
+                &usage,
+                &CancellationToken::new(),
+            )
             .await
-            .expect_err("nothing listens there");
-        if let Some(url) = cause.url_mut() {
-            url.set_query(None);
-        }
-        let text = with_sources(&cause);
-        assert!(!text.contains("lip_secret"), "{text}");
-        assert!(text.contains("/start-clocks"), "{text}");
+        else {
+            panic!("something listens there");
+        };
+        assert_eq!(failed.kind, Some(ErrorKind::Offline));
+        assert!(host.logged("/start-clocks"), "{:?}", host.logs());
+        assert!(!host.logged("lip_secret"), "{:?}", host.logs());
     }
 
     #[test]

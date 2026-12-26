@@ -537,9 +537,6 @@ impl Render for Endgames {
 
 #[cfg(test)]
 mod tests {
-    use super::drills;
-    use crate::courses::courses;
-
     #[test]
     fn your_endgames_drill_keeps_its_id_when_its_game_is_numbered_afresh() {
         use kchess_contracts::types::YourEndgame;
@@ -570,18 +567,6 @@ mod tests {
         assert_ne!(
             super::your_drill(&elsewhere).id,
             super::your_drill(&endgame).id
-        );
-    }
-
-    #[test]
-    fn the_shared_courses_and_drills_load() {
-        assert!(!drills().is_empty() && !courses().is_empty());
-        assert!(courses().iter().all(|course| !course.chapters.is_empty()));
-        assert!(
-            courses()
-                .iter()
-                .flat_map(|course| &course.chapters)
-                .all(|chapter| !chapter.steps.is_empty())
         );
     }
 

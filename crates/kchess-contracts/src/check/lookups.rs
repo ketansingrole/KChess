@@ -1,14 +1,11 @@
 use serde::Deserialize;
 use serde_json::Value;
 
-use kchess_domain::color::Color;
+use kchess_domain::color::{Color, ColorName};
 use kchess_domain::misc::patterns;
-use kchess_domain::variant::{VARIANTS, Variant};
 
 use super::*;
-use crate::types::{
-    LookupMode, LookupOptions, LookupOptionsFields, PositionLookupKind, SPEEDS, Speed,
-};
+use crate::types::{LookupMode, LookupOptions, LookupOptionsFields, PositionLookupKind, SPEEDS};
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(expecting = "an object")]
@@ -16,21 +13,14 @@ struct SentFilters {
     speeds: Option<Vec<String>>,
     ratings: Option<Vec<u64>>,
     player: Option<String>,
-    color: Option<SentSide>,
+    color: Option<ColorName>,
     modes: Option<Vec<LookupMode>>,
     since: Option<String>,
     until: Option<String>,
     database: Option<String>,
     #[serde(rename = "minElo")]
     min_elo: Option<u64>,
-    variant: Option<String>,
-}
-
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(rename_all = "lowercase")]
-enum SentSide {
-    White,
-    Black,
+    variant: Option<Variant>,
 }
 
 pub const EXPLORER_RATINGS: [u32; 9] = [400, 1000, 1200, 1400, 1600, 1800, 2000, 2200, 2500];
@@ -51,6 +41,7 @@ impl TryFrom<Value> for LookupOptions {
         }
         let sent: SentFilters = decode(value, |keys| match keys {
             [] => Some(crate::said::CHECK_INVALID_EXPLORER_FILTERS),
+            ["variant"] => Some(crate::said::CHECK_INVALID_VARIANT),
             _ => None,
         })?;
         let speeds = match sent.speeds {
@@ -59,11 +50,7 @@ impl TryFrom<Value> for LookupOptions {
                     one_of(speed, SPEEDS, None, "speeds")?;
                 }
                 max_items(&speeds, 6, None, "speeds")?;
-                let read = speeds.into_iter().map(|speed| {
-                    serde_json::from_value::<Speed>(Value::String(speed))
-                        .map_err(|error| crate::said::Said::data(error.to_string()))
-                });
-                Some(read.collect::<Result<_, _>>()?)
+                Some(speeds.into_iter().map(wire).collect::<Result<_, _>>()?)
             }
             None => None,
         };
@@ -117,32 +104,17 @@ impl TryFrom<Value> for LookupOptions {
                 )?;
             }
         }
-        let variant = match &sent.variant {
-            Some(key) => {
-                one_of(
-                    key,
-                    VARIANTS,
-                    Some(crate::said::CHECK_INVALID_VARIANT),
-                    "variant",
-                )?;
-                Variant::from_key(key)
-            }
-            None => None,
-        };
         Ok(LookupOptions(LookupOptionsFields {
             speeds,
             ratings,
             player: sent.player,
-            color: sent.color.map(|side| match side {
-                SentSide::White => Color::White,
-                SentSide::Black => Color::Black,
-            }),
+            color: sent.color.map(Color::from),
             modes: sent.modes,
             since: sent.since,
             until: sent.until,
             database: sent.database,
             min_elo: sent.min_elo.map(|elo| elo as u32),
-            variant,
+            variant: sent.variant,
         }))
     }
 }

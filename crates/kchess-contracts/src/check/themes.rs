@@ -14,59 +14,26 @@ const NAME: crate::said::Said = crate::said::CHECK_A_THEME_NEEDS_A_NAME;
 struct SentTheme {
     id: String,
     name: String,
-    light: Option<SentPalette>,
-    dark: Option<SentPalette>,
+    light: Option<ThemePalette>,
+    dark: Option<ThemePalette>,
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(expecting = "an object", rename_all = "camelCase")]
-struct SentPalette {
-    bg: String,
-    text: String,
-    primary: String,
-    muted: Option<String>,
-    elevated: Option<String>,
-    accented: Option<String>,
-    border: Option<String>,
-    text_muted: Option<String>,
-    success: Option<String>,
-    warning: Option<String>,
-    error: Option<String>,
-    info: Option<String>,
-}
-
-impl SentPalette {
-    fn checked(self) -> Result<ThemePalette, Refusal> {
-        let optional = [
-            &self.muted,
-            &self.elevated,
-            &self.accented,
-            &self.border,
-            &self.text_muted,
-            &self.success,
-            &self.warning,
-            &self.error,
-            &self.info,
-        ];
-        [&self.bg, &self.text, &self.primary]
-            .into_iter()
-            .chain(optional.into_iter().flatten())
-            .try_for_each(|color| matches(color, patterns::hex_color, Some(HEX), "", ""))?;
-        Ok(ThemePalette {
-            bg: self.bg,
-            text: self.text,
-            primary: self.primary,
-            muted: self.muted,
-            elevated: self.elevated,
-            accented: self.accented,
-            border: self.border,
-            text_muted: self.text_muted,
-            success: self.success,
-            warning: self.warning,
-            error: self.error,
-            info: self.info,
-        })
-    }
+fn hex_colours(palette: &ThemePalette) -> Result<(), Refusal> {
+    let optional = [
+        &palette.muted,
+        &palette.elevated,
+        &palette.accented,
+        &palette.border,
+        &palette.text_muted,
+        &palette.success,
+        &palette.warning,
+        &palette.error,
+        &palette.info,
+    ];
+    [&palette.bg, &palette.text, &palette.primary]
+        .into_iter()
+        .chain(optional.into_iter().flatten())
+        .try_for_each(|color| matches(color, patterns::hex_color, Some(HEX), "", ""))
 }
 
 impl TryFrom<Value> for ThemeFile {
@@ -85,8 +52,8 @@ impl TryFrom<Value> for ThemeFile {
         let name = js::trim(&sent.name).to_owned();
         min_chars(&name, 1, Some(NAME), "")?;
         max_chars(&name, 40, Some(crate::said::CHECK_THE_NAME_IS_TOO_LONG), "")?;
-        let light = sent.light.map(SentPalette::checked).transpose()?;
-        let dark = sent.dark.map(SentPalette::checked).transpose()?;
+        let (light, dark) = (sent.light, sent.dark);
+        light.iter().chain(&dark).try_for_each(hex_colours)?;
         let palette = Some(crate::said::CHECK_ADD_A_DARK_OR_LIGHT_PALETTE);
         ensure(light.is_some() || dark.is_some(), palette, "", String::new)?;
         Ok(ThemeFile(AppTheme {

@@ -42,8 +42,8 @@ fn fixed_formats(files: &[(String, String)]) -> Vec<String> {
 #[test]
 fn every_date_the_app_writes_follows_the_system_region() {
     let mut files = Vec::new();
-    for dir in APP_SOURCES {
-        sources_under(&root(), dir, &mut files).unwrap();
+    for dir in app_sources() {
+        sources_under(&root(), &dir, &mut files).unwrap();
     }
     let found = fixed_formats(&files);
     assert!(found.is_empty(), "{}", found.join("\n"));

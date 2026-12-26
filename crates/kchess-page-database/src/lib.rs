@@ -53,7 +53,6 @@ use crate::live_game::Refused;
 use crate::loading::Loading;
 use crate::theme::{Palette, radii};
 use crate::widgets::Choice;
-use search::choices;
 
 const PAGE_SIZES: [usize; 4] = [20, 50, 100, 200];
 const SIDES: [(&str, kchess_ui::text::Message); 3] = [
@@ -192,14 +191,14 @@ impl DatabasePage {
             .unwrap_or(PAGE_SIZES[0]);
         let database_select = cx.new(|cx| SelectState::new(Vec::new(), None, window, cx));
         let side_select =
-            cx.new(|cx| kchess_ui::relabel::select(|_| choices(&SIDES), None, window, cx));
+            cx.new(|cx| kchess_ui::relabel::select(|_| Choice::list(&SIDES), None, window, cx));
         let rating_select =
-            cx.new(|cx| kchess_ui::relabel::select(|_| choices(&RATINGS), None, window, cx));
+            cx.new(|cx| kchess_ui::relabel::select(|_| Choice::list(&RATINGS), None, window, cx));
         let sort_select =
-            cx.new(|cx| kchess_ui::relabel::select(|_| choices(&SORTS), None, window, cx));
+            cx.new(|cx| kchess_ui::relabel::select(|_| Choice::list(&SORTS), None, window, cx));
         let size_select = cx.new(|cx| kchess_ui::relabel::select(size_choices, None, window, cx));
         let speed_select =
-            cx.new(|cx| kchess_ui::relabel::select(|_| choices(&SPEEDS), None, window, cx));
+            cx.new(|cx| kchess_ui::relabel::select(|_| Choice::list(&SPEEDS), None, window, cx));
         let structure_select =
             cx.new(|cx| kchess_ui::relabel::select(structure_choices, None, window, cx));
         let theme_select = cx.new(|cx| kchess_ui::relabel::select(theme_choices, None, window, cx));

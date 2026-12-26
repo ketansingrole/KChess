@@ -81,7 +81,6 @@ pub(crate) struct PuzzleRush {
     generation: Epoch,
     board: Entity<PuzzleBoard>,
     layout: PlayLayout,
-    timers: Vec<Task<()>>,
     stats: Entity<PuzzleStats>,
     _subscriptions: Vec<Subscription>,
 }
@@ -126,7 +125,6 @@ impl PuzzleRush {
             generation: Epoch::default(),
             board,
             layout: PlayLayout::under(tab_bar_height::<crate::Tab, _>, cx),
-            timers: Vec::new(),
             stats,
             _subscriptions: subscriptions,
         };
@@ -169,7 +167,6 @@ impl PuzzleRush {
 
     fn stop_timers(&mut self) {
         self.generation.invalidate();
-        self.timers.clear();
         self.bonus = None;
     }
 
@@ -279,24 +276,15 @@ impl PuzzleRush {
         cx: &mut Context<Self>,
         then: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
     ) {
-        let generation = self.generation.current();
-        self.timers
-            .push(kchess_ui_app::timer::after(wait, cx, move |this, cx| {
-                if this.generation.is_current(generation) {
-                    then(this, cx);
-                }
-            }));
+        self.generation
+            .hold(kchess_ui_app::timer::after(wait, cx, then));
     }
 
     fn run_clock(&mut self, cx: &mut Context<Self>) {
-        let generation = self.generation.current();
-        self.timers.push(crate::timer::every(
+        self.generation.hold(crate::timer::every(
             crate::timer::TICK,
             cx,
-            move |this, cx| {
-                if !this.generation.is_current(generation) || this.stage != Stage::Running {
-                    return false;
-                }
+            |this: &mut Self, cx| {
                 this.step(RushInput::Tick, cx);
                 true
             },
@@ -689,11 +677,7 @@ impl PuzzleRush {
         palette: &Palette,
     ) -> AnyElement {
         let config = self.config();
-        let db_ready = cx
-            .global::<crate::puzzle_db::PuzzleDbHandle>()
-            .0
-            .read(cx)
-            .installed(cx);
+        let db_ready = crate::puzzle_db::ready(cx);
         let choices = h_flex().flex_wrap().gap(space::S).children(
             self.choices
                 .iter()
@@ -829,12 +813,7 @@ impl PuzzleRush {
     pub(crate) fn actions(&self, cx: &App) -> Vec<RushAction> {
         match self.stage {
             Stage::Menu => {
-                let ready = cx
-                    .global::<crate::puzzle_db::PuzzleDbHandle>()
-                    .0
-                    .read(cx)
-                    .installed(cx);
-                if ready {
+                if crate::puzzle_db::ready(cx) {
                     vec![RushAction::Start]
                 } else {
                     Vec::new()

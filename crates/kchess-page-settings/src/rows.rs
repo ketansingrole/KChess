@@ -361,14 +361,7 @@ pub(super) fn option(
 }
 
 pub(super) fn grid(count: usize, options: Vec<AnyElement>) -> impl IntoElement {
-    let mut rows = Vec::new();
-    let mut options = options.into_iter().peekable();
-    while options.peek().is_some() {
-        rows.push(
-            h_flex()
-                .gap(OPTION_GAP)
-                .children(options.by_ref().take(count)),
-        );
-    }
-    v_flex().gap(OPTION_GAP).children(rows)
+    v_flex()
+        .gap(OPTION_GAP)
+        .children(widgets::rows(options, count, OPTION_GAP))
 }

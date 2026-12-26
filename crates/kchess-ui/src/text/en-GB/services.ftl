@@ -42,8 +42,6 @@ services-connect-again-to-allow-lichess-engines = Connect @{ $account } again to
 
 ## Loading
 
-services-epoch = Epoch
-services-loading = Loading
 
 ## Played
 

@@ -1,4 +1,5 @@
 use super::*;
+use kchess_ui_app::log::ResultExt as _;
 
 const PRESENCE_NAMES_PER_REQUEST: usize = 50;
 
@@ -248,13 +249,7 @@ pub(crate) fn stop_watching(session: Option<u64>, cx: &mut App) {
         })
     }));
     cx.background_spawn(async move {
-        if let Err(cause) = stopping.await {
-            crate::log::write(
-                kchess_contracts::Level::Warn,
-                "watch",
-                &format!("stopping watch failed: {}", cause.message),
-            );
-        }
+        stopping.await.warn_on_err();
     })
     .detach();
 }

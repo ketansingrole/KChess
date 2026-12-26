@@ -31,10 +31,9 @@ use crate::game::played::GameOrigin;
 use crate::game::view;
 use crate::theme::{Palette, radii};
 use crate::widgets::Pressable as _;
-use crate::widgets::{self, KeyboardFocus as _, Side};
+use crate::widgets::{self, KeyboardFocus as _};
 use head_to_head::{CrossRow, CrossRows, head_to_head, past_result, past_score};
 use kchess_ui::icon;
-use kchess_ui_board::analysis::Opening;
 use kchess_ui_nav::play_layout::{LAYOUT_GAP, PANEL_MAX, PANEL_MIN, panel_style};
 
 fn plays_variant(frame: &WatchFrame) -> bool {
@@ -119,7 +118,7 @@ pub(crate) fn info_line(
         .as_ref()
         .filter(|speed| !speed.as_str().is_empty())
     {
-        parts.push(text::speed_text(speed.label()).to_string());
+        parts.push(text::named_speed(speed).to_string());
     }
     parts.extend(variant);
     parts.join(" · ")
@@ -639,11 +638,7 @@ impl WatchPage {
                 .gap(space::S)
                 .child(widgets::avatar(
                     icon("user"),
-                    if color == Color::White {
-                        Side::White
-                    } else {
-                        Side::Black
-                    },
+                    color,
                     turn == color && !finished,
                     palette,
                 ))
@@ -787,20 +782,7 @@ impl WatchPage {
             if let Ok(pgn) = pgn {
                 let ply = self.live.game.shown_ply();
                 window.defer(cx, move |window, cx| {
-                    kchess_ui_board::analysis::open(
-                        kchess_ui_board::analysis::Open::Pgn {
-                            pgn,
-                            opening: Opening {
-                                ply,
-                                orientation: Some(orientation),
-                                origin: Some(origin.clone()),
-                                review: false,
-                            },
-                            unreadable: false,
-                        },
-                        window,
-                        cx,
-                    );
+                    crate::broadcasts::analyse_board(pgn, ply, orientation, origin, window, cx)
                 });
                 return;
             }
