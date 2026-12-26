@@ -1,18 +1,16 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use kchess_domain::color;
 use kchess_domain::misc::patterns;
 
 use super::*;
 use crate::types::{
-    LocalLadderQuery, LocalLadderQueryFields, LocalPuzzleQuery, LocalPuzzleQueryFields,
-    PUZZLE_DIFFICULTIES, PUZZLE_TRAIN_MODES, Puzzle, PuzzleAttemptInput, PuzzleAttemptInputFields,
-    PuzzleProgressQuery, PuzzleProgressQueryFields, PuzzleRequest, PuzzleRequestFields,
-    PuzzleSetAnswer, PuzzleSetAnswerFields, PuzzleSolveRequest, PuzzleSolveRequestFields,
-    PuzzleWrongMove, RUN_KINDS, RunDetailValue, RunInput, RunInputFields, VOICE_OUTCOMES,
-    VOICE_SOURCES, VoiceAttemptInput, VoiceAttemptInputFields, VoiceUpdate, VoiceUpdateFields,
-    VoiceWord,
+    LocalLadderQuery, LocalLadderQueryFields, LocalPuzzleQuery, LocalPuzzleQueryFields, Puzzle,
+    PuzzleAttemptInput, PuzzleAttemptInputFields, PuzzleProgressQuery, PuzzleProgressQueryFields,
+    PuzzleRequest, PuzzleRequestFields, PuzzleSetAnswer, PuzzleSetAnswerFields, PuzzleSolveRequest,
+    PuzzleSolveRequestFields, PuzzleTrainMode, PuzzleWrongMove, RunDetailValue, RunInput,
+    RunInputFields, RunKind, VoiceAttemptInput, VoiceAttemptInputFields, VoiceUpdate,
+    VoiceUpdateFields,
 };
 
 const ATTEMPT: crate::said::Said = crate::said::CHECK_INVALID_PUZZLE_ATTEMPT;
@@ -27,15 +25,10 @@ fn local_day(text: &str, msg: crate::said::Said) -> Result<(), Refusal> {
     matches(text, patterns::local_day, Some(msg), "", "")
 }
 
-fn integer(value: Value, min: u64, max: u64, msg: crate::said::Said) -> Result<u64, Refusal> {
+fn integer(value: Value, max: u64, msg: crate::said::Said) -> Result<u64, Refusal> {
     let n: u64 = decode(value, plain).map_err(|_| msg.clone())?;
-    within(n, min, max, Some(msg), "")?;
+    within(n, 1, max, Some(msg), "")?;
     Ok(n)
-}
-
-fn wire<T: serde::de::DeserializeOwned>(text: String) -> Result<T, Refusal> {
-    serde_json::from_value(Value::String(text))
-        .map_err(|error| crate::said::Said::data(error.to_string()))
 }
 
 fn narrow(n: u64) -> u32 {
@@ -94,7 +87,7 @@ impl TryFrom<Value> for Days {
     type Error = Refusal;
 
     fn try_from(value: Value) -> Result<Self, Refusal> {
-        integer(value, 1, 365, crate::said::CHECK_INVALID_NUMBER_OF_DAYS).map(|n| Days(narrow(n)))
+        integer(value, 365, crate::said::CHECK_INVALID_NUMBER_OF_DAYS).map(|n| Days(narrow(n)))
     }
 }
 
@@ -106,117 +99,62 @@ impl TryFrom<Value> for ActivityMax {
     type Error = Refusal;
 
     fn try_from(value: Value) -> Result<Self, Refusal> {
-        integer(value, 1, 200, crate::said::CHECK_INVALID_NUMBER_OF_PUZZLES)
+        integer(value, 200, crate::said::CHECK_INVALID_NUMBER_OF_PUZZLES)
             .map(|n| ActivityMax(narrow(n)))
     }
-}
-
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(expecting = "an object")]
-struct SentPuzzleRequest {
-    account: String,
-    angle: String,
-    difficulty: String,
-    color: Option<String>,
 }
 
 impl TryFrom<Value> for PuzzleRequest {
     type Error = Refusal;
 
     fn try_from(value: Value) -> Result<Self, Refusal> {
-        let sent: SentPuzzleRequest = decode(value, |keys| match keys {
+        let mut request: PuzzleRequestFields = decode(value, |keys| match keys {
             ["account"] => Some(crate::said::CHECK_INVALID_ACCOUNT),
             ["angle"] => Some(THEME),
             ["difficulty"] => Some(crate::said::CHECK_INVALID_DIFFICULTY),
             ["color"] => Some(crate::said::CHECK_INVALID_COLOUR),
             _ => Some(crate::said::CHECK_INVALID_PUZZLE_REQUEST),
         })?;
-        let account = match sent.account.is_empty() {
-            true => sent.account,
-            false => username(&sent.account)?,
-        };
-        angle(&sent.angle)?;
-        let difficulty = Some(crate::said::CHECK_INVALID_DIFFICULTY);
-        one_of(&sent.difficulty, PUZZLE_DIFFICULTIES, difficulty, "")?;
-        let color = match sent.color {
-            Some(name) => {
-                let side = color::from_name(&name);
-                ensure(
-                    side.is_some(),
-                    Some(crate::said::CHECK_INVALID_COLOUR),
-                    "",
-                    String::new,
-                )?;
-                side
-            }
-            None => None,
-        };
-        Ok(PuzzleRequest(PuzzleRequestFields {
-            account,
-            angle: sent.angle,
-            difficulty: wire(sent.difficulty)?,
-            color,
-        }))
+        if !request.account.is_empty() {
+            request.account = username(&request.account)?;
+        }
+        angle(&request.angle)?;
+        Ok(PuzzleRequest(request))
     }
-}
-
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(expecting = "an object")]
-struct SentPuzzleSolve {
-    account: String,
-    angle: String,
-    id: String,
-    win: bool,
-    rated: bool,
 }
 
 impl TryFrom<Value> for PuzzleSolveRequest {
     type Error = Refusal;
 
     fn try_from(value: Value) -> Result<Self, Refusal> {
-        let sent: SentPuzzleSolve = decode(value, |keys| match keys {
+        let mut solve: PuzzleSolveRequestFields = decode(value, |keys| match keys {
             ["account"] => Some(USERNAME),
             ["angle"] => Some(THEME),
             ["id"] => Some(crate::said::CHECK_INVALID_PUZZLE),
             _ => Some(crate::said::CHECK_INVALID_PUZZLE_RESULT),
         })?;
-        let account = username(&sent.account)?;
-        angle(&sent.angle)?;
+        solve.account = username(&solve.account)?;
+        angle(&solve.angle)?;
         let msg = Some(crate::said::CHECK_INVALID_PUZZLE);
-        matches(&sent.id, patterns::puzzle_id, msg, "", "")?;
-        Ok(PuzzleSolveRequest(PuzzleSolveRequestFields {
-            account,
-            angle: sent.angle,
-            id: sent.id,
-            win: sent.win,
-            rated: sent.rated,
-        }))
+        matches(&solve.id, patterns::puzzle_id, msg, "", "")?;
+        Ok(PuzzleSolveRequest(solve))
     }
-}
-
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(expecting = "an object", rename_all = "camelCase")]
-struct SentLocalQuery {
-    theme: Option<String>,
-    min_rating: Option<u64>,
-    max_rating: Option<u64>,
-    count: u64,
 }
 
 impl TryFrom<Value> for LocalPuzzleQuery {
     type Error = Refusal;
 
     fn try_from(value: Value) -> Result<Self, Refusal> {
-        let sent: SentLocalQuery = decode(value, |keys| match keys {
+        let query: LocalPuzzleQueryFields = decode(value, |keys| match keys {
             ["theme"] => Some(THEME),
             ["minRating" | "maxRating"] => Some(crate::said::CHECK_INVALID_RATING),
             ["count"] => Some(crate::said::CHECK_INVALID_PUZZLE_COUNT),
             _ => Some(crate::said::CHECK_INVALID_PUZZLE_QUERY),
         })?;
-        if let Some(theme) = &sent.theme {
+        if let Some(theme) = &query.theme {
             angle(theme)?;
         }
-        for rating in sent.min_rating.iter().chain(&sent.max_rating) {
+        for rating in query.min_rating.iter().chain(&query.max_rating) {
             within(
                 *rating,
                 0,
@@ -226,64 +164,47 @@ impl TryFrom<Value> for LocalPuzzleQuery {
             )?;
         }
         within(
-            sent.count,
+            query.count,
             1,
             300,
             Some(crate::said::CHECK_INVALID_PUZZLE_COUNT),
             "",
         )?;
-        Ok(LocalPuzzleQuery(LocalPuzzleQueryFields {
-            theme: sent.theme,
-            min_rating: sent.min_rating.map(narrow),
-            max_rating: sent.max_rating.map(narrow),
-            count: narrow(sent.count),
-        }))
+        Ok(LocalPuzzleQuery(query))
     }
-}
-
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(expecting = "an object")]
-struct SentLadderQuery {
-    from: u64,
-    to: u64,
-    count: u64,
 }
 
 impl TryFrom<Value> for LocalLadderQuery {
     type Error = Refusal;
 
     fn try_from(value: Value) -> Result<Self, Refusal> {
-        let sent: SentLadderQuery = decode(value, |keys| match keys {
+        let query: LocalLadderQueryFields = decode(value, |keys| match keys {
             ["from" | "to"] => Some(crate::said::CHECK_INVALID_RATING),
             ["count"] => Some(crate::said::CHECK_INVALID_PUZZLE_COUNT),
             _ => Some(crate::said::CHECK_INVALID_PUZZLE_QUERY),
         })?;
         within(
-            sent.from,
+            query.from,
             0,
             4000,
             Some(crate::said::CHECK_INVALID_RATING),
             "",
         )?;
         within(
-            sent.to,
+            query.to,
             0,
             4000,
             Some(crate::said::CHECK_INVALID_RATING),
             "",
         )?;
         within(
-            sent.count,
+            query.count,
             1,
             300,
             Some(crate::said::CHECK_INVALID_PUZZLE_COUNT),
             "",
         )?;
-        Ok(LocalLadderQuery(LocalLadderQueryFields {
-            from: narrow(sent.from),
-            to: narrow(sent.to),
-            count: narrow(sent.count),
-        }))
+        Ok(LocalLadderQuery(query))
     }
 }
 
@@ -302,26 +223,19 @@ struct SentAttemptPuzzle {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(expecting = "an object")]
-struct SentWrongMove {
-    index: u64,
-    uci: String,
-}
-
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(expecting = "an object")]
 struct SentAttempt {
     puzzle: SentAttemptPuzzle,
-    mode: String,
+    mode: PuzzleTrainMode,
     retry: bool,
     win: bool,
     revealed: bool,
     hinted: bool,
-    found: u64,
-    wrong: u64,
-    total: u64,
+    found: u32,
+    wrong: u32,
+    total: u32,
     day: String,
     #[serde(rename = "wrongMoves")]
-    wrong_moves: Option<Vec<SentWrongMove>>,
+    wrong_moves: Option<Vec<PuzzleWrongMove>>,
     #[serde(default)]
     key: Option<String>,
 }
@@ -363,7 +277,6 @@ impl TryFrom<Value> for PuzzleAttemptInput {
                 "",
             )?;
         }
-        one_of(&sent.mode, PUZZLE_TRAIN_MODES, MSG, "")?;
         within(sent.found, 0, 32, MSG, "")?;
         within(sent.wrong, 0, 32, MSG, "")?;
         within(sent.total, 1, 32, MSG, "")?;
@@ -376,12 +289,7 @@ impl TryFrom<Value> for PuzzleAttemptInput {
             }
         }
         save_key(sent.key.as_deref(), MSG)?;
-        let SentAttempt {
-            puzzle,
-            wrong_moves,
-            key,
-            ..
-        } = sent;
+        let puzzle = sent.puzzle;
         Ok(PuzzleAttemptInput(PuzzleAttemptInputFields {
             puzzle: Puzzle {
                 id: puzzle.id,
@@ -394,34 +302,19 @@ impl TryFrom<Value> for PuzzleAttemptInput {
                 game_id: puzzle.game_id,
                 variant: crate::Variant::Standard,
             },
-            mode: wire(sent.mode)?,
+            mode: sent.mode,
             retry: sent.retry,
             win: sent.win,
             revealed: sent.revealed,
             hinted: sent.hinted,
-            found: narrow(sent.found),
-            wrong: narrow(sent.wrong),
-            total: narrow(sent.total),
+            found: sent.found,
+            wrong: sent.wrong,
+            total: sent.total,
             day: sent.day,
-            wrong_moves: wrong_moves.map(|moves| {
-                moves
-                    .into_iter()
-                    .map(|entry| PuzzleWrongMove {
-                        index: narrow(entry.index),
-                        uci: entry.uci,
-                    })
-                    .collect()
-            }),
-            key,
+            wrong_moves: sent.wrong_moves,
+            key: sent.key,
         }))
     }
-}
-
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(expecting = "an object")]
-struct SentProgressQuery {
-    today: String,
-    limit: u64,
 }
 
 impl TryFrom<Value> for PuzzleProgressQuery {
@@ -429,13 +322,10 @@ impl TryFrom<Value> for PuzzleProgressQuery {
 
     fn try_from(value: Value) -> Result<Self, Refusal> {
         const MSG: crate::said::Said = crate::said::CHECK_INVALID_PUZZLE_HISTORY_QUERY;
-        let sent: SentProgressQuery = decode(value, |_| Some(MSG))?;
-        local_day(&sent.today, MSG)?;
-        within(sent.limit, 1, 500, Some(MSG), "")?;
-        Ok(PuzzleProgressQuery(PuzzleProgressQueryFields {
-            today: sent.today,
-            limit: narrow(sent.limit),
-        }))
+        let query: PuzzleProgressQueryFields = decode(value, |_| Some(MSG))?;
+        local_day(&query.today, MSG)?;
+        within(query.limit, 1, 500, Some(MSG), "")?;
+        Ok(PuzzleProgressQuery(query))
     }
 }
 
@@ -475,12 +365,7 @@ impl TryFrom<Value> for RunInput {
             ["detail", _] => None,
             _ => Some(crate::said::CHECK_INVALID_RUN),
         })?;
-        one_of(
-            &sent.kind,
-            RUN_KINDS,
-            Some(crate::said::CHECK_INVALID_KIND_OF_RUN),
-            "",
-        )?;
+        let kind = RunKind::from_key(&sent.kind).ok_or(crate::said::CHECK_INVALID_KIND_OF_RUN)?;
         let msg = Some(crate::said::CHECK_INVALID_RUN);
         matches(&sent.variant, patterns::run_variant, msg.clone(), "", "")?;
         ensure(
@@ -504,7 +389,7 @@ impl TryFrom<Value> for RunInput {
         max_items(&sent.detail.0, 20, msg.clone(), "")?;
         save_key(sent.key.as_deref(), msg)?;
         Ok(RunInput(RunInputFields {
-            kind: wire(sent.kind)?,
+            kind,
             variant: sent.variant,
             score: sent.score,
             detail: sent.detail,
@@ -528,34 +413,21 @@ impl TryFrom<Value> for PuzzleSetId {
     }
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(expecting = "an object")]
-struct SentSetAnswer {
-    set: String,
-    round: u64,
-    place: u64,
-    solved: bool,
-    ms: u64,
-}
-
 impl TryFrom<Value> for PuzzleSetAnswer {
     type Error = Refusal;
 
     fn try_from(value: Value) -> Result<Self, Refusal> {
         let msg = || Some(crate::said::CHECK_INVALID_PUZZLE_RESULT);
-        let sent: SentSetAnswer =
+        let answer: PuzzleSetAnswerFields =
             decode(value, |_| Some(crate::said::CHECK_INVALID_PUZZLE_RESULT))?;
-        save_key(Some(&sent.set), Some(crate::said::CHECK_INVALID_PUZZLE_SET))?;
-        within(sent.round, 1, 1000, msg(), "")?;
-        within(sent.place, 0, 299, msg(), "")?;
-        within(sent.ms, 0, 3_600_000, msg(), "")?;
-        Ok(PuzzleSetAnswer(PuzzleSetAnswerFields {
-            set: sent.set,
-            round: narrow(sent.round),
-            place: narrow(sent.place),
-            solved: sent.solved,
-            ms: narrow(sent.ms),
-        }))
+        save_key(
+            Some(&answer.set),
+            Some(crate::said::CHECK_INVALID_PUZZLE_SET),
+        )?;
+        within(answer.round, 1, 1000, msg(), "")?;
+        within(answer.place, 0, 299, msg(), "")?;
+        within(answer.ms, 0, 3_600_000, msg(), "")?;
+        Ok(PuzzleSetAnswer(answer))
     }
 }
 
@@ -567,7 +439,7 @@ impl TryFrom<Value> for VoiceId {
     type Error = Refusal;
 
     fn try_from(value: Value) -> Result<Self, Refusal> {
-        integer(value, 1, MAX_EXACT_JSON_INTEGER, VOICE).map(|n| VoiceId(n as i64))
+        integer(value, MAX_EXACT_JSON_INTEGER, VOICE).map(|n| VoiceId(n as i64))
     }
 }
 
@@ -579,30 +451,9 @@ impl TryFrom<Value> for VoiceLimit {
     type Error = Refusal;
 
     fn try_from(value: Value) -> Result<Self, Refusal> {
-        integer(value, 1, 5000, crate::said::CHECK_INVALID_NUMBER_OF_ENTRIES)
+        integer(value, 5000, crate::said::CHECK_INVALID_NUMBER_OF_ENTRIES)
             .map(|n| VoiceLimit(narrow(n)))
     }
-}
-
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(expecting = "an object")]
-struct SentWord {
-    word: String,
-    conf: f64,
-}
-
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(expecting = "an object", rename_all = "camelCase")]
-struct SentVoiceAttempt {
-    source: String,
-    heard: String,
-    confidence: f64,
-    words: Vec<SentWord>,
-    outcome: String,
-    parsed: Option<String>,
-    expected: Option<String>,
-    fen: Option<String>,
-    retry_of: Option<u64>,
 }
 
 fn score(n: f64, path: &str) -> Result<(), Refusal> {
@@ -613,26 +464,24 @@ impl TryFrom<Value> for VoiceAttemptInput {
     type Error = Refusal;
 
     fn try_from(value: Value) -> Result<Self, Refusal> {
-        let sent: SentVoiceAttempt = decode(value, |keys| match keys {
+        let attempt: VoiceAttemptInputFields = decode(value, |keys| match keys {
             ["words"] | ["words", "[]"] => None,
             _ => Some(VOICE),
         })?;
-        one_of(&sent.source, VOICE_SOURCES, Some(VOICE), "")?;
-        max_chars(&sent.heard, 200, None, "heard")?;
-        score(sent.confidence, "confidence")?;
-        for word in &sent.words {
+        max_chars(&attempt.heard, 200, None, "heard")?;
+        score(attempt.confidence, "confidence")?;
+        for word in &attempt.words {
             max_chars(&word.word, 40, None, "words.word")?;
             score(word.conf, "words.conf")?;
         }
-        max_items(&sent.words, 40, Some(VOICE), "")?;
-        one_of(&sent.outcome, VOICE_OUTCOMES, Some(VOICE), "")?;
-        if let Some(parsed) = &sent.parsed {
+        max_items(&attempt.words, 40, Some(VOICE), "")?;
+        if let Some(parsed) = &attempt.parsed {
             max_chars(parsed, 120, None, "parsed")?;
         }
-        if let Some(expected) = &sent.expected {
+        if let Some(expected) = &attempt.expected {
             max_chars(expected, 20, None, "expected")?;
         }
-        if let Some(position) = &sent.fen {
+        if let Some(position) = &attempt.fen {
             fen(
                 position,
                 None,
@@ -640,56 +489,22 @@ impl TryFrom<Value> for VoiceAttemptInput {
                 "fen",
             )?;
         }
-        if let Some(retry) = sent.retry_of {
-            within(retry, 1, MAX_EXACT_JSON_INTEGER, Some(VOICE), "")?;
+        if let Some(retry) = attempt.retry_of {
+            within(retry, 1, MAX_EXACT_JSON_INTEGER as i64, Some(VOICE), "")?;
         }
-        Ok(VoiceAttemptInput(VoiceAttemptInputFields {
-            source: wire(sent.source)?,
-            heard: sent.heard,
-            confidence: sent.confidence,
-            words: sent
-                .words
-                .into_iter()
-                .map(|word| VoiceWord {
-                    word: word.word,
-                    conf: word.conf,
-                })
-                .collect(),
-            outcome: wire(sent.outcome)?,
-            parsed: sent.parsed,
-            expected: sent.expected,
-            fen: sent.fen,
-            retry_of: sent.retry_of.map(|id| id as i64),
-        }))
+        Ok(VoiceAttemptInput(attempt))
     }
-}
-
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(expecting = "an object")]
-struct SentVoiceUpdate {
-    outcome: Option<String>,
-    expected: Option<String>,
 }
 
 impl TryFrom<Value> for VoiceUpdate {
     type Error = Refusal;
 
     fn try_from(value: Value) -> Result<Self, Refusal> {
-        let sent: SentVoiceUpdate = decode(value, |_| Some(VOICE))?;
-        let outcome = match sent.outcome {
-            Some(outcome) => {
-                one_of(&outcome, VOICE_OUTCOMES, Some(VOICE), "")?;
-                Some(wire(outcome)?)
-            }
-            None => None,
-        };
-        if let Some(expected) = &sent.expected {
+        let update: VoiceUpdateFields = decode(value, |_| Some(VOICE))?;
+        if let Some(expected) = &update.expected {
             max_chars(expected, 20, None, "expected")?;
         }
-        Ok(VoiceUpdate(VoiceUpdateFields {
-            outcome,
-            expected: sent.expected,
-        }))
+        Ok(VoiceUpdate(update))
     }
 }
 

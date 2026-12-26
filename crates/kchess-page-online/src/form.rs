@@ -286,16 +286,9 @@ pub(super) fn time_grid(minutes_now: f64, palette: &Palette) -> Div {
                 .into_any_element()
         })
         .collect();
-    let mut rows = Vec::new();
-    let mut cells = cells.into_iter().peekable();
-    while cells.peek().is_some() {
-        rows.push(
-            h_flex()
-                .gap(space::S)
-                .children(cells.by_ref().take(columns)),
-        );
-    }
-    v_flex().gap(space::S).children(rows)
+    v_flex()
+        .gap(space::S)
+        .children(widgets::rows(cells, columns, space::S))
 }
 
 pub(super) fn opponent_head(computer: bool, palette: &Palette) -> Div {
@@ -431,11 +424,4 @@ pub(super) fn form_footer(
                     crate::state::handle(cx).update(cx, |online, cx| online.start(None, cx))
                 }),
         )
-}
-
-pub(super) fn variant_choices(_: &App) -> Vec<Choice> {
-    Variant::ALL
-        .iter()
-        .map(|variant| Choice::new(variant.as_str(), text::variant_named(*variant).as_str()))
-        .collect()
 }

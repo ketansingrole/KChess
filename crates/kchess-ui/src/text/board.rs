@@ -116,7 +116,6 @@ labels! {
     RECONNECT = "board-reconnect";
     ZEN_MODE_2 = "board-zen-mode-2";
     BLINDFOLD_HIDE_THE_PIECES = "board-blindfold-hide-the-pieces";
-    GAME_CANNOT_BE_REPLAYED = "board-game-cannot-be-replayed";
     THE_PDF_COULD_NOT_BE_MADE = "board-the-pdf-could-not-be-made";
     PDF_WITH_DIAGRAMS = "board-pdf-with-diagrams";
 }
@@ -142,9 +141,7 @@ messages! {
     fn automatic_saving(cause: impl Argument) = "board-automatic-saving";
     fn vs_2(white: impl Argument, black: impl Argument) = "board-vs-2";
     fn game_against(opponent: impl Argument) = "board-game-against";
-    fn flip_board(key: impl Argument) = "board-flip-board";
     fn clock_2(owner: impl Argument, text: impl Argument) = "board-clock-2";
-    fn zen_mode(key: impl Argument) = "board-zen-mode";
     fn moves_count(count: Count) = "board-moves-count";
     fn inaccuracies_count(count: Count) = "board-inaccuracies-count";
     fn mistakes_count(count: Count) = "board-mistakes-count";

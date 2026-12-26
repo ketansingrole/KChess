@@ -1,4 +1,6 @@
+use std::path::Path;
 use std::time::Duration;
+use tokio::io::AsyncWriteExt as _;
 use tokio::time::Instant;
 
 use kchess_contracts::types::UsageKind;
@@ -6,10 +8,12 @@ use reqwest::StatusCode;
 use reqwest::header::{
     ACCEPT_RANGES, CONTENT_LENGTH, CONTENT_RANGE, ETAG, HeaderMap, IF_RANGE, LAST_MODIFIED, RANGE,
 };
+use sha2::{Digest as _, Sha256};
 use tokio_util::sync::CancellationToken;
 
 use crate::meter::Meter;
 use kchess_contracts::error::{CoreError, ErrorKind, Result};
+use kchess_contracts::said::Said;
 
 pub use crate::tasks::ABORTED;
 
@@ -170,6 +174,39 @@ impl Body<'_> {
         }
         Ok(bytes)
     }
+
+    pub async fn save_to(
+        mut self,
+        path: &Path,
+        not_saved: &Said,
+        mut wrote: impl FnMut(u64),
+    ) -> Result<Saved> {
+        let refused = |cause| CoreError::caused_by(not_saved.clone(), cause);
+        let mut file = tokio::fs::File::create(path).await.map_err(refused)?;
+        let mut hasher = Sha256::new();
+        let written: Result<()> = async {
+            while let Some(chunk) = self.next().await? {
+                hasher.update(&chunk);
+                file.write_all(&chunk).await.map_err(refused)?;
+                wrote(chunk.len() as u64);
+            }
+            Ok(())
+        }
+        .await;
+        let flushed = file.flush().await.map_err(refused);
+        drop(file);
+        written?;
+        flushed?;
+        Ok(Saved {
+            sha256: kchess_delta::hex(&hasher.finalize()),
+            bytes: self.received,
+        })
+    }
+}
+
+pub struct Saved {
+    pub sha256: String,
+    pub bytes: u64,
 }
 
 impl Drop for Body<'_> {

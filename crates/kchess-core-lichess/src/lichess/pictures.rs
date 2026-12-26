@@ -98,7 +98,7 @@ impl Pictures {
 
     pub async fn fetch(&self, address: &str) -> Result<LichessPicture> {
         let mut url = Url::parse(address).ok().filter(on_lichess).ok_or_else(|| {
-            CoreError::new(kchess_contracts::said::NOT_A_PICTURE_ON_LICHESS)
+            CoreError::new(kchess_contracts::said::CHECK_NOT_A_PICTURE_ON_LICHESS)
                 .with_kind(ErrorKind::Refused)
         })?;
         let usage = self.policy.usage("", UsageKind::Watch);

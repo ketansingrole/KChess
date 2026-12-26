@@ -6,10 +6,6 @@ use super::Out;
 
 pub fn call(method: &str, args: &[Value]) -> Option<Out> {
     Some(match method {
-        "presetThemes" => Ok(theme::presets().clone()),
-        "defaultThemeColors" => Ok(Value::Object(theme::default_colors(
-            args.first().and_then(Value::as_bool).unwrap_or(false),
-        ))),
         "themeColors" => {
             let palette = args.first().unwrap_or(&Value::Null);
             let dark = args.get(1).and_then(Value::as_bool).unwrap_or(false);

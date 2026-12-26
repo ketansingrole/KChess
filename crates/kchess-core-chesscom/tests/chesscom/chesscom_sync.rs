@@ -1,14 +1,8 @@
-use std::sync::Arc;
-
-use kchess_core_base::host::Config;
-use kchess_core_chesscom::chesscom::Chesscom;
-use kchess_core_store::store::Database;
+use kchess_core_testkit::store::game_page;
 use serde_json::{Value, json};
-use tokio_util::sync::CancellationToken;
 
-use crate::fixtures::{Fixture, Reply, Request, serve};
-use crate::support::Recording;
-use crate::support::store::game_page;
+use crate::fixtures::{Reply, Request, serve};
+use crate::support::{Profile, profile};
 
 const PAST: &str = "2020/01";
 
@@ -38,33 +32,6 @@ fn game(number: u64, white: &str, black: &str, white_result: &str, black_result:
 
 fn month_body(games: &[Value]) -> String {
     json!({ "games": games }).to_string()
-}
-
-struct Profile {
-    _dir: tempfile::TempDir,
-    database: Arc<Database>,
-    chesscom: Chesscom,
-}
-
-fn profile(fixture: &Fixture) -> Profile {
-    let dir = tempfile::tempdir().unwrap();
-    let host = Arc::new(Recording::default());
-    let database = Arc::new(Database::new(
-        Config::new(dir.path().to_path_buf()),
-        host.clone(),
-    ));
-    let chesscom = Chesscom::new(
-        Arc::clone(&database),
-        host,
-        Some(fixture.base.clone()),
-        CancellationToken::new(),
-    )
-    .unwrap();
-    Profile {
-        _dir: dir,
-        database,
-        chesscom,
-    }
 }
 
 impl Profile {

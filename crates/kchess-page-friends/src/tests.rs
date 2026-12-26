@@ -9,37 +9,24 @@ use kchess_contracts::types::{
     FollowingReport, GameLibraryOverview, GameRecord, LichessUser, PresenceReport, Reply,
     TimelineEntry, UsageReport, UserPresence,
 };
+use kchess_ui_app::fixtures::{account, app_data};
 use kchess_ui_app::scripted::Script;
 use kchess_ui_board::testing::{PageWindow, Started};
 use kchess_ui_nav::page::PageView;
 
-use super::{Action, FriendsPage, PRESENCE_EVERY};
+use super::{Action, FriendsPage, PRESENCE_EVERY, key};
 
 const ACCOUNT: &str = "alice";
 const DANA: &str = "dana";
 const ERIN: &str = "erin";
 const DAY: f64 = 1_761_600_000_000.0;
 
-fn account(username: &str, connected: bool) -> Account {
-    Account {
-        username: username.into(),
-        connected,
-        last_synced_at: None,
-        synced_play_time: None,
-        game_alerts: true,
-    }
-}
-
 #[derive(Clone, Default)]
 struct Kept(Arc<Mutex<Vec<Account>>>);
 
 impl Kept {
     fn data(&self) -> AppData {
-        AppData {
-            settings: kchess_contracts::defaults::default_settings().core(),
-            accounts: self.0.lock().expect("the accounts").clone(),
-            game_count: 0,
-        }
+        app_data(self.0.lock().expect("the accounts").clone())
     }
 
     fn add(&self, username: &str) {
@@ -271,6 +258,10 @@ impl Friends {
             input.update(cx, |input, cx| input.set_value(name, window, cx));
             input.read(cx).focus_handle(cx).focus(window, cx);
         });
+    }
+
+    fn online(&mut self, name: &str) -> bool {
+        self.read(|page| page.status.get(&key(name)).is_some_and(|seen| seen.online))
     }
 
     fn names(&mut self, count: usize) -> Vec<String> {
@@ -548,7 +539,7 @@ fn the_list_keeps_its_order_as_players_come_online(cx: &mut gpui_kit::TestAppCon
     assert_eq!(friends.names(2), ["@dana", "@erin"]);
     plays(&friends, ERIN);
     friends.wait(PRESENCE_EVERY);
-    assert!(friends.read(|page| page.online(ERIN) && !page.online(DANA)));
+    assert!(friends.online(ERIN) && !friends.online(DANA));
     assert_eq!(friends.names(2), ["@dana", "@erin"]);
 }
 
@@ -590,4 +581,89 @@ fn the_order_waits_for_every_part_of_a_long_list(cx: &mut gpui_kit::TestAppConte
     hold.release();
     friends.settle();
     assert_eq!(friends.names(1), ["@player059"]);
+}
+
+#[gpui_kit::test]
+fn a_player_who_comes_online_stays_online(cx: &mut gpui_kit::TestAppContext) {
+    let mut friends = open(cx, &[ERIN, DANA]);
+    let hold = friends.script.hold::<calls::Presence>();
+    friends.wait(PRESENCE_EVERY);
+    plays(&friends, ERIN);
+    friends.wait(PRESENCE_EVERY);
+    assert_eq!(hold.held(), 2);
+    hold.release_one(1);
+    friends.settle();
+    assert!(friends.online(ERIN));
+    hold.release();
+    friends.settle();
+    assert!(friends.online(ERIN), "the earlier poll came last");
+}
+
+#[gpui_kit::test]
+fn an_earlier_record_does_not_cover_a_later_one(cx: &mut gpui_kit::TestAppContext) {
+    let mut friends = open(cx, &[DANA]);
+    let hold = friends.script.hold::<calls::GameLibraryOverview>();
+    friends.on_page(|page, _, cx| page.load_versus(cx));
+    let mut won_twice = won_once();
+    won_twice.entry(DANA.into()).and_modify(|record| {
+        record.total = 2;
+        record.win = 2;
+    });
+    friends
+        .script
+        .answer::<calls::GameLibraryOverview>(GameLibraryOverview {
+            by_account: BTreeMap::new(),
+            versus: won_twice,
+        });
+    friends.on_page(|page, _, cx| page.load_versus(cx));
+    assert_eq!(hold.held(), 2);
+    hold.release_one(1);
+    friends.settle();
+    hold.release();
+    friends.settle();
+    assert_eq!(
+        friends.read(|page| page.versus.get(&key(DANA)).map(|record| record.win)),
+        Some(2)
+    );
+}
+
+#[gpui_kit::test]
+fn the_spinner_shows_until_the_latest_profile_read_ends(cx: &mut gpui_kit::TestAppContext) {
+    let mut friends = open(cx, &[DANA]);
+    assert!(!friends.read(|page| page.loading));
+    friends.on_page(|page, _, _| page.profiles_asked = None);
+    let hold = friends.script.hold::<calls::Profiles>();
+    for _ in 0..2 {
+        friends.on_page(|page, _, cx| page.load_profiles(cx));
+        friends.settle();
+    }
+    assert_eq!(hold.held(), 2);
+    hold.release_one(0);
+    friends.settle();
+    assert!(friends.read(|page| page.loading));
+    hold.release();
+    friends.settle();
+    assert!(!friends.read(|page| page.loading));
+}
+
+#[gpui_kit::test]
+fn a_failed_timeline_can_be_tried_again(cx: &mut gpui_kit::TestAppContext) {
+    const RETRY: &str = "friends-timeline-retry";
+    let mut friends = open(cx, &[DANA]);
+    friends
+        .script
+        .fail::<calls::Timeline>("Lichess is not answering");
+    friends.on_page(|page, _, cx| page.load_timeline(cx));
+    friends.settle();
+    let height = friends.drawn(|window, _| f32::from(window.find(RETRY).bounds().size.height));
+    assert!(height >= 24., "{height}");
+    friends
+        .script
+        .answer::<calls::Timeline>(vec![timeline_entry(ERIN, "Played 2 rapid games", DAY)]);
+    friends.click(RETRY);
+    assert!(!friends.shows(RETRY));
+    assert_eq!(
+        friends.read(|page| page.timeline.as_ref().map(Vec::len)),
+        Some(1)
+    );
 }

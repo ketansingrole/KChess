@@ -95,7 +95,7 @@ pub(super) struct StreakValue {
     pub(super) v: i64,
 }
 
-pub(super) fn perf_stats(perf: PerfType, raw: PerfResponse) -> PerfStats {
+pub(super) fn perf_stats(perf: Perf, raw: PerfResponse) -> PerfStats {
     let results = |list: Option<PerfResults>| -> Vec<PerfResult> {
         list.map(|list| list.results)
             .unwrap_or_default()

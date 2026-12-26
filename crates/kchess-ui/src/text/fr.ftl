@@ -200,7 +200,6 @@ missed-puzzles = Problèmes ratés
 your-games = Vos parties
 recent-games = Parties récentes
 no-games-yet = Aucune partie
-no-games-yet-detail = Les parties jouées ici sont listées avec leurs résultats.
 start-here = Commencez ici
 start-computer-detail = Tous les niveaux, sans compte ni connexion.
 solve-puzzles = Résoudre des problèmes

@@ -11,7 +11,6 @@ use icu_datetime::options::{TimePrecision, YearStyle};
 use icu_decimal::DecimalFormatter;
 use icu_locale_core::extensions::unicode::{Value, key};
 use icu_locale_core::{Locale, locale};
-use icu_plurals::{PluralCategory, PluralRules};
 use icu_time::{DateTime, Time};
 
 pub const TEXT_LANGUAGE: Locale = locale!("en");
@@ -62,8 +61,6 @@ pub struct Formats {
     day_time: Formatter<MDT>,
     date_time: Formatter<YMDT>,
     numbers: DecimalFormatter,
-    plurals: PluralRules,
-    text_plurals: PluralRules,
 }
 
 impl Formats {
@@ -91,8 +88,6 @@ impl Formats {
             )
             .ok()?,
             numbers: DecimalFormatter::try_new((&locale).into(), Default::default()).ok()?,
-            plurals: PluralRules::try_new_cardinal((&locale).into()).ok()?,
-            text_plurals: PluralRules::try_new_cardinal((&text_language()).into()).ok()?,
             locale,
         })
     }
@@ -126,14 +121,6 @@ impl Formats {
         let mut exact = Decimal::from(scaled);
         exact.multiply_pow10(-i16::from(fraction_digits));
         self.numbers.format(&exact).to_string()
-    }
-
-    pub fn plural(&self, count: u64) -> PluralCategory {
-        self.plurals.category_for(count)
-    }
-
-    pub fn text_plural(&self, count: u64) -> PluralCategory {
-        self.text_plurals.category_for(count)
     }
 }
 

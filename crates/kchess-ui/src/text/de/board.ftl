@@ -127,7 +127,6 @@ board-reviewed = Ausgewertet
 board-game-against = Partie gegen { $opponent }
 board-rated = Gewertet
 board-casual = Ungewertet
-board-flip-board = Brett drehen ({ $key })
 board-checking-lichess-for-a-game-in = Lichess wird nach einer laufenden Partie gefragt…
 board-could-not-check-lichess-for-a = Konnte Lichess nicht nach einer laufenden Partie fragen
 board-paused-during-your-lichess-game = Während deiner Lichess-Partie pausiert
@@ -151,7 +150,6 @@ board-enter-a-chess-move-in-san = Gib einen Schachzug in SAN oder UCI ein
 board-clock-2 = Uhr von { $owner }, { $text }
 board-lichess-needs-a-new-permission = Lichess braucht eine neue Berechtigung
 board-reconnect = Erneut verbinden
-board-zen-mode = Zen-Modus ({ $key })
 board-zen-mode-2 = Zen-Modus
 board-blindfold-hide-the-pieces = Blind: Figuren ausblenden
 board-moves-count =
@@ -159,6 +157,5 @@ board-moves-count =
         [one] { $count } Zug
        *[other] { $count } Züge
     }
-board-game-cannot-be-replayed = Diese Partie kann nicht nachgespielt werden
 board-the-pdf-could-not-be-made = Das PDF konnte nicht erstellt werden
 board-pdf-with-diagrams = PDF mit Diagrammen

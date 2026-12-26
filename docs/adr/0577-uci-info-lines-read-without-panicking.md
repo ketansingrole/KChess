@@ -25,4 +25,5 @@ New code in the module must not index. A change that accepts bound scores would 
 provisional score as the evaluation. Callers get scores from White's side whichever side moves.
 
 ## Where
-- `crates/kchess-domain/src/training/uci_info.rs`: `parse_info`, `cannot_start_with_info`, `is_uci_move`
+- `crates/kchess-domain/src/training/uci_info.rs`: `parse_info`, `cannot_start_with_info`
+- `crates/kchess-domain/src/rules.rs`: `is_uci_move`

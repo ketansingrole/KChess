@@ -310,8 +310,33 @@ pub(crate) fn picked<T: DeserializeOwned>(
 ) -> Result<T, Refusal> {
     let text: String = decode(value, plain).map_err(|error| msg.clone().unwrap_or(error))?;
     one_of(&text, options, msg, "")?;
+    wire(text)
+}
+
+pub(crate) fn wire<T: DeserializeOwned>(text: String) -> Result<T, Refusal> {
     serde_json::from_value(Value::String(text))
         .map_err(|error| crate::said::Said::data(error.to_string()))
+}
+
+pub(crate) fn file_path(
+    value: Value,
+    extensions: &[&str],
+    msg: crate::said::Said,
+) -> Result<String, Refusal> {
+    let path: String = decode(value, plain).map_err(|_| msg.clone())?;
+    let lower = path.to_ascii_lowercase();
+    ensure(
+        std::path::Path::new(&path).is_absolute()
+            && path.len() <= 4096
+            && !path.contains('\0')
+            && extensions
+                .iter()
+                .any(|extension| lower.ends_with(extension)),
+        Some(msg),
+        "",
+        String::new,
+    )?;
+    Ok(path)
 }
 
 #[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq, Hash, schemars::JsonSchema)]
@@ -428,6 +453,14 @@ pub(crate) fn username(text: &str) -> Result<String, Refusal> {
     let trimmed = js::trim(text);
     matches(trimmed, patterns::username, Some(USERNAME), "", "")?;
     Ok(trimmed.to_owned())
+}
+
+pub(crate) fn usernames(value: Value) -> Result<Vec<String>, Refusal> {
+    let names: Vec<String> = decode(value, |keys| match keys {
+        [] => Some(crate::said::CHECK_INVALID_USERS),
+        _ => Some(USERNAME),
+    })?;
+    names.iter().map(|name| username(name)).collect()
 }
 
 #[derive(Serialize, Debug, Clone, PartialEq, Eq, Hash, Default, schemars::JsonSchema)]

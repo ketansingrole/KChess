@@ -16,12 +16,7 @@ pub struct TestCore {
 
 #[cfg(any(test, feature = "real-core"))]
 pub fn start_core(cx: &mut App) -> TestCore {
-    start_core_with_lichess(cx, None)
-}
-
-#[cfg(any(test, feature = "real-core"))]
-pub(crate) fn start_core_with_lichess(cx: &mut App, origin: Option<String>) -> TestCore {
-    open(cx, origin, false)
+    open(cx, None, false)
 }
 
 #[cfg(any(test, feature = "real-core"))]

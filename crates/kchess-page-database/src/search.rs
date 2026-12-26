@@ -2,68 +2,14 @@ use super::{DatabasePage, MOST_MOVES};
 use crate::core::AppCore;
 use crate::widgets::Choice;
 use gpui_kit::component::input::InputState;
+use gpui_kit::component::select::SelectState;
 use gpui_kit::*;
 use kchess_contracts::calls;
 use kchess_contracts::types::{
-    GameDbQuery, GameDbQueryFields, GameDbResult, GameDbSide, GameDbSort, GameDbStructure,
-    GameDbTheme, Speed,
+    GameDbQuery, GameDbQueryFields, GameDbResult, GameDbSide, GameDbStructure, GameDbTheme, Speed,
 };
 use kchess_domain::gamedb::manoeuvre::Manoeuvre;
 use kchess_domain::gamedb::patterns::{Material, Placement};
-
-pub(super) fn choices(items: &[(&str, kchess_ui::text::Message)]) -> Vec<Choice> {
-    items
-        .iter()
-        .map(|(value, label)| Choice::new(*value, label.text()))
-        .collect()
-}
-
-pub(super) fn sort_of(key: &str) -> GameDbSort {
-    match key {
-        "oldest" => GameDbSort::Oldest,
-        "rating" => GameDbSort::Rating,
-        "interest" => GameDbSort::Interest,
-        _ => GameDbSort::Newest,
-    }
-}
-
-pub(super) fn sort_key(sort: GameDbSort) -> &'static str {
-    match sort {
-        GameDbSort::Oldest => "oldest",
-        GameDbSort::Rating => "rating",
-        GameDbSort::Interest => "interest",
-        GameDbSort::Newest => "newest",
-    }
-}
-
-pub(super) fn speed_of(key: &str) -> Option<Speed> {
-    Some(match key {
-        "ultraBullet" => Speed::UltraBullet,
-        "bullet" => Speed::Bullet,
-        "blitz" => Speed::Blitz,
-        "rapid" => Speed::Rapid,
-        "classical" => Speed::Classical,
-        "correspondence" => Speed::Correspondence,
-        _ => return None,
-    })
-}
-
-pub(super) fn structure_of(key: &str) -> Option<GameDbStructure> {
-    Some(match key {
-        "isolatedQueenPawn" => GameDbStructure::IsolatedQueenPawn,
-        "hangingPawns" => GameDbStructure::HangingPawns,
-        "carlsbad" => GameDbStructure::Carlsbad,
-        "maroczyBind" => GameDbStructure::MaroczyBind,
-        "stonewall" => GameDbStructure::Stonewall,
-        _ => return None,
-    })
-}
-
-pub(super) fn theme_of(key: &str) -> Option<GameDbTheme> {
-    super::THEMES
-        .into_iter()
-        .find(|theme| theme.as_str() == key)
-}
 
 fn moves(text: &str) -> Option<u32> {
     text.trim()
@@ -102,6 +48,12 @@ fn page_window(page: usize, page_size: usize) -> (u32, u32) {
         u32::try_from(page_size).unwrap_or(20),
     )
 }
+
+type FilterSelect<'a> = (
+    &'static str,
+    &'a Entity<SelectState<Vec<Choice>>>,
+    &'static str,
+);
 
 #[derive(Default)]
 struct TypedFilters {
@@ -178,8 +130,8 @@ impl DatabasePage {
         }
     }
 
-    fn kept_filters(&self, cx: &App) -> std::collections::BTreeMap<String, String> {
-        let typed_in = [
+    pub(super) fn filter_inputs(&self) -> [(&'static str, &Entity<InputState>); 11] {
+        [
             ("player", &self.player_input),
             ("event", &self.event_input),
             ("from", &self.from_input),
@@ -192,15 +144,23 @@ impl DatabasePage {
             ("annotator", &self.annotator_input),
             ("comment", &self.comment_input),
         ]
-        .map(|(key, input)| (key, typed(&input.read(cx).value())));
-        let chosen = [
+    }
+
+    fn filter_selects(&self) -> [FilterSelect<'_>; 5] {
+        [
             ("side", &self.side_select, "either"),
             ("rating", &self.rating_select, "0"),
             ("speed", &self.speed_select, "any"),
             ("structure", &self.structure_select, "any"),
             ("theme", &self.theme_select, "any"),
         ]
-        .map(|(key, select, unset)| {
+    }
+
+    fn kept_filters(&self, cx: &App) -> std::collections::BTreeMap<String, String> {
+        let typed_in = self
+            .filter_inputs()
+            .map(|(key, input)| (key, typed(&input.read(cx).value())));
+        let chosen = self.filter_selects().map(|(key, select, unset)| {
             let value = select
                 .read(cx)
                 .selected_value()
@@ -220,30 +180,12 @@ impl DatabasePage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        for (key, input) in [
-            ("player", &self.player_input),
-            ("event", &self.event_input),
-            ("from", &self.from_input),
-            ("to", &self.to_input),
-            ("minMoves", &self.min_moves_input),
-            ("maxMoves", &self.max_moves_input),
-            ("material", &self.material_input),
-            ("pieces", &self.pieces_input),
-            ("manoeuvre", &self.manoeuvre_input),
-            ("annotator", &self.annotator_input),
-            ("comment", &self.comment_input),
-        ] {
+        for (key, input) in self.filter_inputs() {
             if let Some(text) = kept.get(key) {
                 input.update(cx, |input, cx| input.set_value(text.clone(), window, cx));
             }
         }
-        for (key, select) in [
-            ("side", &self.side_select),
-            ("rating", &self.rating_select),
-            ("speed", &self.speed_select),
-            ("structure", &self.structure_select),
-            ("theme", &self.theme_select),
-        ] {
+        for (key, select, _) in self.filter_selects() {
             if let Some(value) = kept.get(key) {
                 select.update(cx, |state, cx| {
                     state.set_selected_value(&SharedString::from(value.clone()), window, cx)
@@ -251,15 +193,11 @@ impl DatabasePage {
             }
         }
         let value = |key: &str| kept.get(key).map(String::as_str).unwrap_or_default();
-        self.side = match value("side") {
-            "white" => GameDbSide::White,
-            "black" => GameDbSide::Black,
-            _ => GameDbSide::Either,
-        };
+        self.side = GameDbSide::from_key(value("side")).unwrap_or(GameDbSide::Either);
         self.min_elo = value("rating").parse::<u32>().ok().filter(|elo| *elo > 0);
-        self.speed = speed_of(value("speed"));
-        self.structure = structure_of(value("structure"));
-        self.theme = theme_of(value("theme"));
+        self.speed = Speed::from_key(value("speed"));
+        self.structure = GameDbStructure::from_key(value("structure"));
+        self.theme = GameDbTheme::from_key(value("theme"));
         self.more = self.more_filtered(cx);
     }
 
@@ -387,30 +325,12 @@ impl DatabasePage {
     }
 
     pub(super) fn clear_filters(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        for input in [
-            &self.player_input,
-            &self.event_input,
-            &self.from_input,
-            &self.to_input,
-            &self.min_moves_input,
-            &self.max_moves_input,
-            &self.material_input,
-            &self.pieces_input,
-            &self.manoeuvre_input,
-            &self.annotator_input,
-            &self.comment_input,
-        ] {
+        for (_, input) in self.filter_inputs() {
             input.update(cx, |input, cx| input.set_value("", window, cx));
         }
-        for (select, value) in [
-            (&self.side_select, "either"),
-            (&self.rating_select, "0"),
-            (&self.speed_select, "any"),
-            (&self.structure_select, "any"),
-            (&self.theme_select, "any"),
-        ] {
+        for (_, select, unset) in self.filter_selects() {
             select.update(cx, |state, cx| {
-                state.set_selected_value(&SharedString::new_static(value), window, cx)
+                state.set_selected_value(&SharedString::new_static(unset), window, cx)
             });
         }
         self.side = GameDbSide::Either;

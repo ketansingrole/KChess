@@ -12,7 +12,7 @@ use crate::theme::{Palette, Tint, radii, tint};
 use crate::widgets::KeyboardFocus as _;
 use crate::widgets::Pressable as _;
 
-const LICHESS_POCKET_ORDER: [Role; 5] = [
+pub(crate) const LICHESS_POCKET_ORDER: [Role; 5] = [
     Role::Pawn,
     Role::Knight,
     Role::Bishop,
@@ -43,11 +43,7 @@ pub fn pocket(board: &Entity<ChessBoard>, color: Color, cx: &App) -> Option<AnyE
         .collect();
     let palette = *cx.global::<Palette>();
     let set = looks::piece_set(&crate::settings::frontend(cx).piece_set).to_string();
-    let side = if color == Color::White {
-        text::SIDE_WHITE
-    } else {
-        text::SIDE_BLACK
-    };
+    let side = text::side_title(color);
     let cell = px(28.);
     let slots = LICHESS_POCKET_ORDER.into_iter().map(|role| {
         let count = *held.get(role);

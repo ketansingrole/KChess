@@ -1,4 +1,5 @@
 use gpui_kit::{BoxShadow, Hsla, Pixels, point, px, rgb, rgba};
+use kchess_domain::theme::Rgb;
 
 fn solid(hex: u32) -> Hsla {
     rgb(hex).into()
@@ -125,20 +126,16 @@ pub fn badge_text(fill: Hsla) -> Hsla {
     }
 }
 
-pub fn contrast(a: Hsla, b: Hsla) -> f32 {
-    let luminance = |color: Hsla| {
+fn contrast(a: Hsla, b: Hsla) -> f64 {
+    let rgb = |color: Hsla| {
         let color = color.to_rgb();
-        let channel = |value: f32| {
-            if value <= 0.04045 {
-                value / 12.92
-            } else {
-                ((value + 0.055) / 1.055).powf(2.4)
-            }
-        };
-        0.2126 * channel(color.r) + 0.7152 * channel(color.g) + 0.0722 * channel(color.b)
+        Rgb(
+            f64::from(color.r) * 255.,
+            f64::from(color.g) * 255.,
+            f64::from(color.b) * 255.,
+        )
     };
-    let (a, b) = (luminance(a), luminance(b));
-    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    rgb(a).contrast(rgb(b))
 }
 
 pub fn hint() -> Hsla {

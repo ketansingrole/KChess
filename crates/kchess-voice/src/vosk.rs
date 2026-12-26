@@ -16,7 +16,7 @@ type SetLogLevel = unsafe extern "C" fn(c_int);
 
 pub(crate) struct Vosk {
     functions: Functions,
-    _library: Option<Library>,
+    _library: Library,
 }
 
 struct Functions {
@@ -31,42 +31,38 @@ struct Functions {
     recognizer_free: Free,
 }
 
-trait Symbols {
-    /// # Safety
-    /// `T` must be the function's real signature from `vosk_api.h`.
-    unsafe fn symbol<T: Copy>(&self, name: &[u8]) -> Result<T, String>;
-}
-
-impl Symbols for Library {
-    unsafe fn symbol<T: Copy>(&self, name: &[u8]) -> Result<T, String> {
-        // SAFETY: the caller guarantees `T` matches the C declaration; the copied pointer is only
-        // used while the library (kept in `Vosk`) stays loaded.
-        unsafe { self.get::<T>(name) }
-            .map(|symbol| *symbol)
-            .map_err(|cause| format!("libvosk lacks {}: {cause}", String::from_utf8_lossy(name)))
-    }
+/// # Safety
+/// `T` must be the function's real signature from `vosk_api.h`.
+unsafe fn symbol<T: Copy>(library: &Library, name: &[u8]) -> Result<T, String> {
+    // SAFETY: the caller guarantees `T` matches the C declaration; the copied pointer is only
+    // used while the library (kept in `Vosk`) stays loaded.
+    unsafe { library.get::<T>(name) }
+        .map(|symbol| *symbol)
+        .map_err(|cause| format!("libvosk lacks {}: {cause}", String::from_utf8_lossy(name)))
 }
 
 impl Functions {
     /// # Safety
-    /// `symbols` must serve each name with the signature `vosk_api.h` declares for it.
-    unsafe fn bind(symbols: &impl Symbols) -> Result<Functions, String> {
+    /// `library` must serve each name with the signature `vosk_api.h` declares for it.
+    unsafe fn bind(library: &Library) -> Result<Functions, String> {
         // SAFETY: each type below is copied from the matching declaration in vosk_api.h, which
-        // the caller guarantees `symbols` serves.
+        // the caller guarantees `library` serves.
         unsafe {
-            let set_log_level: SetLogLevel = symbols.symbol(b"vosk_set_log_level\0")?;
+            let set_log_level: SetLogLevel = symbol(library, b"vosk_set_log_level\0")?;
             set_log_level(-1);
             Ok(Functions {
-                model_new: symbols.symbol(b"vosk_model_new\0")?,
-                model_free: symbols.symbol(b"vosk_model_free\0")?,
-                recognizer_new_grm: symbols.symbol(b"vosk_recognizer_new_grm\0")?,
-                recognizer_set_words: symbols.symbol(b"vosk_recognizer_set_words\0")?,
-                recognizer_accept_waveform_s: symbols
-                    .symbol(b"vosk_recognizer_accept_waveform_s\0")?,
-                recognizer_result: symbols.symbol(b"vosk_recognizer_result\0")?,
-                recognizer_partial_result: symbols.symbol(b"vosk_recognizer_partial_result\0")?,
-                recognizer_final_result: symbols.symbol(b"vosk_recognizer_final_result\0")?,
-                recognizer_free: symbols.symbol(b"vosk_recognizer_free\0")?,
+                model_new: symbol(library, b"vosk_model_new\0")?,
+                model_free: symbol(library, b"vosk_model_free\0")?,
+                recognizer_new_grm: symbol(library, b"vosk_recognizer_new_grm\0")?,
+                recognizer_set_words: symbol(library, b"vosk_recognizer_set_words\0")?,
+                recognizer_accept_waveform_s: symbol(
+                    library,
+                    b"vosk_recognizer_accept_waveform_s\0",
+                )?,
+                recognizer_result: symbol(library, b"vosk_recognizer_result\0")?,
+                recognizer_partial_result: symbol(library, b"vosk_recognizer_partial_result\0")?,
+                recognizer_final_result: symbol(library, b"vosk_recognizer_final_result\0")?,
+                recognizer_free: symbol(library, b"vosk_recognizer_free\0")?,
             })
         }
     }
@@ -82,7 +78,7 @@ impl Vosk {
         let functions = unsafe { Functions::bind(&library) }?;
         Ok(Vosk {
             functions,
-            _library: Some(library),
+            _library: library,
         })
     }
 
@@ -208,19 +204,5 @@ impl Recognizer<'_> {
                 self.pointer.as_ptr(),
             ))
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::cell::{Cell, RefCell};
-
-    use super::*;
-
-    thread_local! {
-        static LOG_LEVEL: Cell<Option<c_int>> = const { Cell::new(None) };
-        static FREED: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
-        static WORDS: Cell<Option<c_int>> = const { Cell::new(None) };
-        static NO_MODEL: Cell<bool> = const { Cell::new(false) };
     }
 }

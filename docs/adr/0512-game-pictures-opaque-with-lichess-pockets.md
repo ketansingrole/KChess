@@ -13,8 +13,9 @@ bishop, rook, queen. A black piece drawn straight on the dark bar does not read.
 - Every frame starts from a base that fills the whole picture with the bar colour, so each
   pixel is opaque and its premultiplied value is its plain value. `rgba_image` hands the pixmap's
   bytes to the encoders as they are, without converting.
-- `POCKET_ROLES` keeps Lichess's pocket order, and `Painter::draw_pockets` draws each pocket
-  piece on a light tile (`kchess_ui::theme::chess::pocket_tile`).
+- `LICHESS_POCKET_ORDER` keeps Lichess's pocket order for the board's own pockets and the
+  picture's, and `Painter::draw_pockets` draws each pocket piece on a light
+  tile (`kchess_ui::theme::chess::pocket_tile`).
 - A GIF's first frame is whole. Each later one holds only the rectangle that changed since the
   previous drawn frame, with the unchanged pixels in it transparent, over the previous frame,
   which stays (`DisposalMethod::Keep`). The `gif` crate writes it: `image`'s encoder clears every
@@ -33,7 +34,7 @@ order departs from what a Lichess player sees; drawing pocket pieces without the
 black ones unreadable.
 
 ## Where
-- `crates/kchess-ui-board/src/game_image.rs`: `rgba_image`, `painter`, `POCKET_ROLES`,
-  `Painter::draw_pockets`
+- `crates/kchess-ui-board/src/game_image.rs`: `rgba_image`, `painter`, `Painter::draw_pockets`
 - `crates/kchess-ui-board/src/game_image/animation.rs`: `Animation`, `changes`,
   `keep_changes_visible`
+- `crates/kchess-ui-board/src/board/pocket.rs`: `LICHESS_POCKET_ORDER`

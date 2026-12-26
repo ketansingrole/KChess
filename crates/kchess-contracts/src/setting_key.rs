@@ -1,32 +1,6 @@
-use crate::types::{
-    Appearance, CloseAction, CoordinateMode, EngineLevel, PieceAnimation, PromotionMode,
-    ReviewAuto, SettingsFields,
-};
+use std::any::Any;
 
-trait AsSwitch {
-    fn as_switch(&self) -> Option<bool> {
-        None
-    }
-}
-
-impl AsSwitch for bool {
-    fn as_switch(&self) -> Option<bool> {
-        Some(*self)
-    }
-}
-
-impl AsSwitch for String {}
-impl AsSwitch for f64 {}
-impl AsSwitch for Vec<EngineLevel> {}
-impl AsSwitch for Appearance {}
-impl AsSwitch for CloseAction {}
-impl AsSwitch for CoordinateMode {}
-impl AsSwitch for PieceAnimation {}
-impl AsSwitch for PromotionMode {}
-impl AsSwitch for ReviewAuto {}
-impl AsSwitch for crate::types::SoundTheme {}
-impl AsSwitch for crate::types::SpeakMoves {}
-impl AsSwitch for crate::types::SpeechRate {}
+use crate::types::SettingsFields;
 
 macro_rules! setting_keys {
     ($($variant:ident = $stored:literal => $part:ident . $field:ident,)+) => {
@@ -65,7 +39,7 @@ macro_rules! setting_keys {
 
             pub fn switch(self, settings: &SettingsFields) -> Option<bool> {
                 match self {
-                    $(SettingKey::$variant => settings.$part.$field.as_switch(),)+
+                    $(SettingKey::$variant => (&settings.$part.$field as &dyn Any).downcast_ref().copied(),)+
                 }
             }
         }

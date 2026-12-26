@@ -178,10 +178,6 @@ board-game-against = { $opponent } के खिलाफ़ गेम
 board-rated = रेटेड
 board-casual = अनरेटेड
 
-## Page
-
-board-flip-board = बोर्ड पलटें ({ $key })
-
 ## Live game
 
 board-checking-lichess-for-a-game-in = Lichess पर जारी गेम जाँचा जा रहा है…
@@ -225,7 +221,6 @@ board-reconnect = फिर जुड़ें
 
 ## Setting rows
 
-board-zen-mode = ज़ेन मोड ({ $key })
 board-zen-mode-2 = ज़ेन मोड
 board-blindfold-hide-the-pieces = आँखें बंद: मोहरे छिपाएँ
 
@@ -236,6 +231,5 @@ board-moves-count =
         [one] { $count } चाल
        *[other] { $count } चालें
     }
-board-game-cannot-be-replayed = वह गेम दोबारा नहीं चलाया जा सकता
 board-the-pdf-could-not-be-made = PDF नहीं बन सका
 board-pdf-with-diagrams = आरेखों वाला PDF

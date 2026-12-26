@@ -96,7 +96,6 @@ messages! {
     fn min(round: impl Argument) = "players-min";
     fn block_2(name: impl Argument) = "players-block-2";
     fn stops_seeing_their_messages_challenges_and(account: impl Argument) = "players-stops-seeing-their-messages-challenges-and";
-    fn titled(titled: impl Argument) = "players-titled";
     fn message_sent_to(username: impl Argument) = "players-message-sent-to";
     fn sent_from_as_a_lichess_private(account: impl Argument) = "players-sent-from-as-a-lichess-private";
     fn connect_again_to_allow_sending_messages(account: impl Argument) = "players-connect-again-to-allow-sending-messages";

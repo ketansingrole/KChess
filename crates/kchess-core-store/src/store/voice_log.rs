@@ -9,6 +9,7 @@ use super::sql::Sql as _;
 use crate::host::{Host, Level};
 use crate::time::now_ms;
 use kchess_contracts::error::{CoreError, Result};
+use kchess_domain::js::integral;
 
 const MAX_ENTRIES: i64 = 5000;
 
@@ -147,7 +148,8 @@ pub fn clear_voice_history(db: &Connection) -> Result<()> {
 pub fn voice_history_document(host: &dyn Host, db: &Connection) -> Result<String> {
     let mut entries = Vec::new();
     for attempt in voice_history(host, db, MAX_ENTRIES as u32)? {
-        let time = iso_time(attempt.at as f64)?;
+        let time = kchess_domain::calendar::iso_millis(attempt.at)
+            .ok_or_else(|| CoreError::new(kchess_contracts::said::INVALID_TIME_VALUE))?;
         let mut entry = serde_json::to_value(attempt).map_err(|cause| {
             CoreError::caused_by(
                 kchess_contracts::said::COULD_NOT_SAVE_THE_VOICE_HISTORY,
@@ -160,59 +162,22 @@ pub fn voice_history_document(host: &dyn Host, db: &Connection) -> Result<String
         entries.push(entry);
     }
     let document = json!({ "exportedAt": now_ms(), "entries": entries });
-    let mut out = String::new();
-    write_pretty(&document, 0, &mut out);
+    let mut out = serde_json::to_string_pretty(&integral(document)).map_err(|cause| {
+        CoreError::caused_by(
+            kchess_contracts::said::COULD_NOT_SAVE_THE_VOICE_HISTORY,
+            cause,
+        )
+    })?;
     out.push('\n');
     Ok(out)
-}
-
-fn write_pretty(value: &Value, depth: usize, out: &mut String) {
-    let indent = |out: &mut String, level: usize| out.push_str(&"  ".repeat(level));
-    match value {
-        Value::Array(items) if !items.is_empty() => {
-            out.push_str("[\n");
-            for (i, item) in items.iter().enumerate() {
-                indent(out, depth + 1);
-                write_pretty(item, depth + 1, out);
-                out.push_str(if i + 1 < items.len() { ",\n" } else { "\n" });
-            }
-            indent(out, depth);
-            out.push(']');
-        }
-        Value::Object(map) if !map.is_empty() => {
-            out.push_str("{\n");
-            for (i, (key, item)) in map.iter().enumerate() {
-                indent(out, depth + 1);
-                out.push_str(&serde_json::to_string(key).unwrap_or_default());
-                out.push_str(": ");
-                write_pretty(item, depth + 1, out);
-                out.push_str(if i + 1 < map.len() { ",\n" } else { "\n" });
-            }
-            indent(out, depth);
-            out.push('}');
-        }
-        other => out.push_str(&js_json(other)),
-    }
-}
-
-fn iso_time(ms: f64) -> Result<String> {
-    Some(ms)
-        .filter(|ms| ms.is_finite())
-        .and_then(|ms| kchess_domain::calendar::iso_millis(ms.trunc() as i64))
-        .ok_or_else(|| CoreError::new(kchess_contracts::said::INVALID_TIME_VALUE))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::store::test_connection as database;
 
     use crate::test_host::TestHost;
-
-    fn database() -> Connection {
-        let db = Connection::open_in_memory().expect("database");
-        crate::store::migrations::migrate(&db).expect("migrate");
-        db
-    }
 
     fn save(db: &Connection, sent: Value) -> i64 {
         let attempt: VoiceAttemptInput = serde_json::from_value(sent).expect("attempt");
@@ -306,7 +271,7 @@ mod tests {
         let host = TestHost::default();
         db.execute(
             "INSERT INTO voice_log (at, source, heard, confidence, words, outcome)
-             VALUES (1700000000123, 'local', 'e4', 0.5, 'not json', 'played'),
+             VALUES (1700000000123, 'local', 'e4', 1, 'not json', 'played'),
                     (1700000000124, 'vosk', 'e5', 0.5, '[]', 'played')",
             [],
         )
@@ -315,6 +280,7 @@ mod tests {
         let text = document.as_str();
         assert!(text.ends_with("}\n"));
         assert!(text.contains("\n  \"entries\": [\n    {\n"));
+        assert!(text.contains("\n      \"confidence\": 1,\n"));
         let parsed: Value = serde_json::from_str(text).expect("json");
         assert_eq!(
             parsed["entries"][0]["time"],

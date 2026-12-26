@@ -76,7 +76,9 @@ mod under_board;
 mod visualise;
 
 #[cfg(feature = "test-support")]
-pub use {coordinates::Coordinates, mistakes::MistakeAction, visualise::Visualise};
+pub use {
+    coordinates::Coordinates, mistakes::MistakeAction, repertoire::Repertoire, visualise::Visualise,
+};
 
 use gpui_kit::component::v_flex;
 use gpui_kit::*;

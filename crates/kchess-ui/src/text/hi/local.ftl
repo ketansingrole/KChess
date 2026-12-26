@@ -31,7 +31,6 @@ local-ready = तैयार
 local-shared-board = साझा बोर्ड
 local-chess-clock = शतरंज घड़ी
 local-either-player-can-say-e-four = कोई भी खिलाड़ी “E four” या “Knight F three” कह सकता है
-local-to-move = { $white } की चाल
 local-take-back = चाल वापस लें
 local-resume = फिर शुरू करें
 local-draw = ड्रॉ
@@ -73,8 +72,6 @@ local-leave-empty-for-equal-time = बराबर समय के लिए �
 
 ## Page tests
 
-local-at = { $variant } { $join }, { $ply } पर{ $review }
-local-reviewed = , समीक्षित
 local-black-to-move = काले की चाल
 
 ## Counts

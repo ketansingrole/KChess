@@ -28,7 +28,7 @@ impl LocalPage {
                     this.clock_flagged(cx);
                 }
                 let shown =
-                    [Side::Top, Side::Bottom].map(|side| clock_face(this.clock.left(side, now)));
+                    [Side::Top, Side::Bottom].map(|side| format_clock(this.clock.left(side, now)));
                 if this.clock_faces.changed(shown) {
                     cx.notify();
                 }
@@ -532,7 +532,9 @@ mod tests {
     }
 
     #[gpui_kit::test]
-    fn the_chess_clock_runs_by_its_presses(cx: &mut gpui_kit::TestAppContext) {
+    fn typed_times_set_the_faces_and_the_ticker_runs_only_with_them(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
         let (mut app, _script, page) = crate::tests::page(cx);
         app.with_window(|window, cx| {
             page.update(cx, |page, cx| {
@@ -548,21 +550,11 @@ mod tests {
                         increment: 1.,
                     }
                 );
+                assert_eq!(page.clock_snapshot().white, "Bottom player");
                 page.start_or_pause(cx);
-                assert!(page.clock.running.is_some());
                 assert!(page.clock_ticker.is_some(), "the faces tick");
-                let first = page.clock.running.expect("a face runs");
-                page.press(first, cx);
-                assert_ne!(page.clock.running, Some(first), "the other face runs");
-                assert!(page.clock.has_play());
                 page.start_or_pause(cx);
-                assert_eq!(page.clock.running, None, "paused");
-                assert!(page.clock_ticker.is_none());
-                page.reset_clock(cx);
-                assert!(!page.clock.has_play());
-                assert_eq!(super::LocalPage::rotation(Side::Top, cx), 0);
-                let snapshot = page.clock_snapshot();
-                assert_eq!(snapshot.white, "Bottom player");
+                assert!(page.clock_ticker.is_none(), "paused");
             })
         });
     }

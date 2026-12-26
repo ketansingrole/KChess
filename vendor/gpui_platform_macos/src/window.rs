@@ -1774,7 +1774,6 @@ impl PlatformWindow for MacWindow {
         state.move_traffic_light();
     }
 
-    // KChess patch: as `set_traffic_light_position`, with `centre.y` the buttons' middle.
     // KChess patch: the window's smallest content size, changed after it opened.
     fn set_min_size(&self, size: Option<Size<Pixels>>) {
         let native_window = self.0.lock().native_window;
@@ -1787,6 +1786,7 @@ impl PlatformWindow for MacWindow {
         }
     }
 
+    // KChess patch: as `set_traffic_light_position`, with `centre.y` the buttons' middle.
     fn set_traffic_light_centre(&self, centre: Point<Pixels>) {
         let mut state = self.0.lock();
         state.traffic_light_position = Some(centre);

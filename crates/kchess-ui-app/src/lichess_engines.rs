@@ -62,10 +62,6 @@ fn say(window: &mut Window, cx: &mut App, message: impl Into<SharedString>) {
     window.push_notice(message.into(), cx);
 }
 
-fn reconnect_message(account: &str) -> String {
-    text::services::connect_again_to_allow_lichess_engines(account)
-}
-
 impl LichessEngines {
     pub fn find(&self, choice: &LichessEngineChoice) -> Option<&Registered> {
         self.engines.as_ref()?.iter().find(|registered| {
@@ -149,7 +145,11 @@ impl LichessEngines {
                 this.busy = false;
                 match answer {
                     Ok(Reply::Done(value)) => done(value, window, cx),
-                    Ok(Reply::NeedsReconnect) => say(window, cx, reconnect_message(&account)),
+                    Ok(Reply::NeedsReconnect) => say(
+                        window,
+                        cx,
+                        text::services::connect_again_to_allow_lichess_engines(&account),
+                    ),
                     Err(cause) => say(
                         window,
                         cx,

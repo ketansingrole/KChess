@@ -26,6 +26,10 @@ pub fn utf16_len(s: &str) -> usize {
     s.chars().map(char::len_utf16).sum()
 }
 
+pub(crate) fn within(text: String, max: usize) -> Option<String> {
+    (utf16_len(&text) <= max).then_some(text)
+}
+
 pub fn slice_utf16(s: &str, max: usize) -> &str {
     let mut units = 0;
     for (index, c) in s.char_indices() {
@@ -292,7 +296,7 @@ fn property_order(map: &Map<String, Value>) -> Vec<&String> {
         .collect()
 }
 
-fn array_index(key: &str) -> Option<u32> {
+pub(crate) fn array_index(key: &str) -> Option<u32> {
     let canonical = key == "0" || (!key.starts_with('0') && !key.is_empty());
     if !canonical || !key.bytes().all(|b| b.is_ascii_digit()) {
         return None;

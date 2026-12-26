@@ -22,12 +22,6 @@ struct Folder {
     merged: bool,
 }
 
-#[derive(Debug, PartialEq)]
-enum Why {
-    Merged(Duration),
-    Idle(Duration),
-}
-
 pub fn sweep(root: &Path, dry_run: bool) -> Vec<String> {
     sweep_at(root, SystemTime::now(), dry_run, free_space)
 }
@@ -53,11 +47,7 @@ fn sweep_at(
     folders.retain(|folder| match why(folder, now) {
         Some(why) => {
             if dry_run || delete(&folder.target) {
-                messages.push(format!(
-                    "{verb} {}: {}.",
-                    folder.target.display(),
-                    describe(&why)
-                ));
+                messages.push(format!("{verb} {}: {why}.", folder.target.display()));
             }
             false
         }
@@ -156,21 +146,14 @@ fn folders_a_build_writes(target: &Path) -> Vec<PathBuf> {
     folders
 }
 
-fn why(folder: &Folder, now: SystemTime) -> Option<Why> {
+fn why(folder: &Folder, now: SystemTime) -> Option<String> {
     let idle = now.duration_since(folder.built?).unwrap_or_default();
     if folder.merged && idle >= MERGED_IDLE {
-        Some(Why::Merged(idle))
+        Some(format!("its work is on main, not built for {}", ago(idle)))
     } else if idle >= IDLE {
-        Some(Why::Idle(idle))
+        Some(format!("not built for {}", ago(idle)))
     } else {
         None
-    }
-}
-
-fn describe(why: &Why) -> String {
-    match why {
-        Why::Merged(idle) => format!("its work is on main, not built for {}", ago(*idle)),
-        Why::Idle(idle) => format!("not built for {}", ago(*idle)),
     }
 }
 
@@ -233,55 +216,12 @@ fn remove_all_but(folder: &Path, kept: &[PathBuf]) {
 }
 
 pub fn free_space(path: &Path) -> Option<u64> {
-    stated_free_space(std::env::var_os(FREE_SPACE_VAR)).or_else(|| measured_free_space(path))
+    stated_free_space(std::env::var_os(FREE_SPACE_VAR))
+        .or_else(|| kchess_host::disk::free_bytes(path))
 }
 
 fn stated_free_space(value: Option<std::ffi::OsString>) -> Option<u64> {
     value?.to_str()?.trim().parse().ok()
-}
-
-fn measured_free_space(path: &Path) -> Option<u64> {
-    let mut command = if cfg!(windows) {
-        let mut command = std::process::Command::new("powershell");
-        command.args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-Command",
-            &format!(
-                "[System.IO.DriveInfo]::new('{}').AvailableFreeSpace",
-                drive_letter(&path.display().to_string())?
-            ),
-        ]);
-        command
-    } else {
-        let mut command = std::process::Command::new("df");
-        command.arg("-Pk").arg(path);
-        command
-    };
-    let out = command.output().ok().filter(|out| out.status.success())?;
-    let text = String::from_utf8_lossy(&out.stdout);
-    if cfg!(windows) {
-        text.trim().parse().ok()
-    } else {
-        df_available(&text)
-    }
-}
-
-fn drive_letter(path: &str) -> Option<char> {
-    let mut chars = path.strip_prefix(r"\\?\").unwrap_or(path).chars();
-    let letter = chars.next().filter(char::is_ascii_alphabetic)?;
-    (chars.next() == Some(':')).then_some(letter)
-}
-
-fn df_available(text: &str) -> Option<u64> {
-    let kilobytes: u64 = text
-        .lines()
-        .nth(1)?
-        .split_whitespace()
-        .nth(3)?
-        .parse()
-        .ok()?;
-    kilobytes.checked_mul(1024)
 }
 
 #[cfg(test)]
@@ -292,29 +232,32 @@ mod tests {
 
     const HOUR: Duration = Duration::from_secs(3600);
 
+    fn commit(at: &Path, message: &str) {
+        git(
+            at,
+            &[
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                message,
+            ],
+            &[0],
+        )
+        .unwrap();
+    }
+
     fn repo() -> (tempfile::TempDir, PathBuf, PathBuf) {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("root");
         std::fs::create_dir(&root).unwrap();
-        let run = |at: &Path, args: &[&str]| git(at, args, &[0]).unwrap().trim().to_string();
-        let commit = |at: &Path, message: &str| {
-            run(
-                at,
-                &[
-                    "-c",
-                    "user.name=t",
-                    "-c",
-                    "user.email=t@t",
-                    "-c",
-                    "commit.gpgsign=false",
-                    "commit",
-                    "-q",
-                    "--allow-empty",
-                    "-m",
-                    message,
-                ],
-            );
-        };
+        let run = |at: &Path, args: &[&str]| git(at, args, &[0]).unwrap();
         run(&root, &["init", "-q"]);
         commit(&root, "first");
         run(&root, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
@@ -409,24 +352,7 @@ mod tests {
     #[test]
     fn low_space_takes_recent_folders_too_but_never_one_being_built() {
         let (_dir, root, other) = repo();
-        git(
-            &other,
-            &[
-                "-c",
-                "user.name=t",
-                "-c",
-                "user.email=t@t",
-                "-c",
-                "commit.gpgsign=false",
-                "commit",
-                "-q",
-                "--allow-empty",
-                "-m",
-                "unmerged",
-            ],
-            &[0],
-        )
-        .unwrap();
+        commit(&other, "unmerged");
         let theirs = built(&other);
         let lock = File::options()
             .write(true)

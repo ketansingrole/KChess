@@ -179,7 +179,7 @@ impl PuzzlesPage {
                 cx,
             ))
             .into_any_element(),
-            Phase::NoDatabase => crate::puzzle_db::card(false, cx, palette).into_any_element(),
+            Phase::NoDatabase => crate::puzzle_db::card(cx, palette).into_any_element(),
             Phase::Exhausted if self.session.replay().is_some() => empty(
                 icon("check"),
                 text::puzzles::NO_MISTAKES_LEFT_TO_REPLAY.into(),
@@ -568,12 +568,7 @@ fn mode_pills(
         "puzzle-mode",
         MODES
             .iter()
-            .map(|(_, label)| Pill {
-                icon: None,
-                label: (*label).into(),
-                badge: None,
-                disabled: false,
-            })
+            .map(|(_, label)| Pill::labelled(*label))
             .collect(),
         MODES.iter().position(|(key, _)| *key == mode).unwrap_or(0),
         move |index, _, cx| {

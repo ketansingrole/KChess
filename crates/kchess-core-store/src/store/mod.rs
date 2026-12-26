@@ -547,9 +547,15 @@ pub struct StoreContext<'a> {
     clippy::expect_used,
     reason = "tests only: a database in memory that fails to open fails the test"
 )]
-pub(crate) fn in_memory<T>(work: impl FnOnce(&StoreContext) -> T) -> T {
+pub(crate) fn test_connection() -> Connection {
     let db = Connection::open_in_memory().expect("open");
     migrations::migrate(&db).expect("migrate");
+    db
+}
+
+#[cfg(test)]
+pub(crate) fn in_memory<T>(work: impl FnOnce(&StoreContext) -> T) -> T {
+    let db = test_connection();
     let config = Config::new(std::path::PathBuf::new());
     let cache = StoreCache::default();
     work(&StoreContext {

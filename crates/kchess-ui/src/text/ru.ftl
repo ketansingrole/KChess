@@ -230,7 +230,6 @@ missed-puzzles = Нерешённые задачи
 your-games = Ваши партии
 recent-games = Недавние партии
 no-games-yet = Партий пока нет
-no-games-yet-detail = Здесь будут сыгранные партии и их результаты.
 start-here = Начните здесь
 start-computer-detail = Любая сила, без аккаунта и сети.
 solve-puzzles = Решать задачи

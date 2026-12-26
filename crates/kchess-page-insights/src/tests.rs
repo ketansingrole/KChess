@@ -10,13 +10,13 @@ use gpui_kit::{AppContext as _, Entity};
 use kchess_contracts::calls;
 use kchess_contracts::types::Blunders;
 use kchess_contracts::types::OpeningRecord;
-use kchess_contracts::types::{
-    Account, AppData, DatabaseInfo, DatabaseSource, EndgameRecord, EndgameReport, GameDbStatus,
-    GameDbStructure, InsightsReport, MissedTactic, ProfileArea, StructureRecord, StructureReport,
-    TacticRecord, TacticsReport,
-};
 use kchess_contracts::types::{BlundersByTime, ClockAt, PhaseTime, TimeUseReport};
+use kchess_contracts::types::{
+    DatabaseSource, EndgameRecord, EndgameReport, GameDbStatus, GameDbStructure, InsightsReport,
+    MissedTactic, ProfileArea, StructureRecord, StructureReport, TacticRecord, TacticsReport,
+};
 use kchess_domain::time_use::Phase;
+use kchess_ui_app::fixtures::{database, signed_in};
 use kchess_ui_app::scripted::Script;
 use kchess_ui_board::testing::Started;
 use kchess_ui_nav::testing::OnlyPage;
@@ -33,32 +33,10 @@ fn open(
     Rc<OnlyPage>,
 ) {
     let (mut app, script) = Started::scripted(cx);
-    let settings = kchess_contracts::defaults::default_settings().core();
     script
-        .answer::<calls::LoadData>(AppData {
-            settings,
-            accounts: vec![Account {
-                username: "alice".into(),
-                connected: true,
-                last_synced_at: None,
-                synced_play_time: None,
-                game_alerts: true,
-            }],
-            game_count: 0,
-        })
+        .answer::<calls::LoadData>(signed_in(&["alice"]))
         .answer::<calls::GameDbStatus>(GameDbStatus {
-            databases: vec![DatabaseInfo {
-                id: "own".into(),
-                name: "Your games".into(),
-                source: DatabaseSource::Own,
-                games: 1,
-                bytes: 0,
-                updated_at: 0,
-                index_depth: 0,
-                attribution: None,
-                player: None,
-                lichess_rating: None,
-            }],
+            databases: vec![database("own", "Your games", DatabaseSource::Own, 1)],
             busy: false,
         })
         .answer::<calls::Insights>(report);

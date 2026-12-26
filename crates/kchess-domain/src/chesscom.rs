@@ -52,7 +52,7 @@ impl ArchivedMonth {
 
 pub const ACCOUNT_SUFFIX: &str = "@chess.com";
 
-pub(crate) fn is_username(name: &str) -> bool {
+pub fn is_username(name: &str) -> bool {
     (3..=25).contains(&name.len())
         && name
             .bytes()
@@ -209,6 +209,7 @@ mod tests {
         assert_eq!(username_of("ab@chess.com"), None);
         assert_eq!(username_of("a b@chess.com"), None);
         assert!(is_username("magnus_carlsen-1"));
+        assert!(is_username("abc"));
         assert!(!is_username("ab"));
     }
 }

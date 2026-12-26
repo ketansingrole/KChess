@@ -1,4 +1,4 @@
-use serde::de::{DeserializeOwned, Error};
+use serde::de::Error;
 use serde::{Deserialize, Deserializer};
 
 pub(crate) use kchess_core_base::decode::{Loose, Object, object, present, read};
@@ -42,21 +42,6 @@ pub(crate) type List<T> = Loose<Vec<Loose<T>>>;
 
 pub(crate) fn each<T>(list: &List<T>) -> impl Iterator<Item = &T> {
     list.0.iter().flatten().filter_map(|entry| entry.0.as_ref())
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Entries<T>(pub Vec<(String, T)>);
-
-impl<T> Default for Entries<T> {
-    fn default() -> Self {
-        Entries(Vec::new())
-    }
-}
-
-impl<'de, T: DeserializeOwned> Deserialize<'de> for Entries<T> {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        kchess_contracts::types::ordered_map::deserialize(deserializer).map(Entries)
-    }
 }
 
 #[cfg(test)]

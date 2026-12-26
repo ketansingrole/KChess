@@ -28,8 +28,7 @@ impl RowHeights {
     }
 }
 
-#[doc(hidden)]
-pub fn estimated_row(card_width: Pixels) -> Pixels {
+pub(super) fn estimated_row(card_width: Pixels) -> Pixels {
     card_width + px(150.)
 }
 
@@ -118,23 +117,14 @@ impl StudiesPage {
             .filter(|part| !part.is_empty())
             .collect::<Vec<_>>()
             .join(" · ");
-        let chapters = study.chapters.len();
         let cloud = study.cloud.as_ref();
-        let location = format!(
-            "{}{}",
+        let location = super::lichess::location(
             if cloud.is_none() {
                 text::studies::ON_THIS_DEVICE
             } else {
                 text::studies::OFFLINE_LICHESS
             },
-            if chapters > 0 {
-                format!(
-                    " · {}",
-                    text::studies::chapters_count(text::Count::of(chapters as f64))
-                )
-            } else {
-                String::new()
-            }
+            study.chapters.len(),
         );
         let upload_label = if cloud.is_some_and(|cloud| cloud.structure_changed) {
             text::studies::UPLOAD_AS_NEW_CLOUD_STUDY

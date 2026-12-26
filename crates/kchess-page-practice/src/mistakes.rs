@@ -51,10 +51,7 @@ fn title(game: &MistakeGame) -> String {
         game.white.as_deref().unwrap_or_default(),
         game.black.as_deref().unwrap_or_default(),
     );
-    match game
-        .player
-        .map(|player| player.fold_wb(text::SIDE_WHITE, text::SIDE_BLACK))
-    {
+    match game.player.map(text::side_title) {
         Some(player) => {
             let opponent = if player == text::SIDE_WHITE {
                 black
@@ -818,6 +815,7 @@ impl Render for Mistakes {
 
 #[cfg(test)]
 mod tests {
+    use super::Judgment;
     use super::MistakeGame;
     use super::judgment_counts;
     use super::title;
@@ -972,14 +970,15 @@ mod tests {
 
     #[test]
     fn counts_read_worst_first() {
-        let drill = |judgment: &str| -> kchess_contracts::types::Drill {
-            serde_json::from_value(json!({
-                "id": "k:1", "fen": "", "solution": [], "judgment": judgment,
-                "dueAt": 0, "streak": 0, "attempts": 0,
-            }))
-            .expect("a drill")
+        let drill = |judgment: Judgment| kchess_contracts::types::Drill {
+            judgment: judgment.into(),
+            ..drill()
         };
-        let items = [drill("mistake"), drill("blunder"), drill("blunder")];
+        let items = [
+            drill(Judgment::Mistake),
+            drill(Judgment::Blunder),
+            drill(Judgment::Blunder),
+        ];
         let items: Vec<_> = items.iter().collect();
         let counts: Vec<String> = judgment_counts(&items)
             .into_iter()

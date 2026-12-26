@@ -14,19 +14,13 @@ pub struct Merged {
     pub no_room: usize,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Added {
-    Merged,
-    Elsewhere,
-    NoRoom,
-}
-
 struct Slot {
     node: TreeNode,
     played: usize,
     children: Vec<usize>,
 }
 
+#[derive(Default)]
 pub struct Merger {
     slots: Vec<Slot>,
     start: Option<(Variant, String)>,
@@ -35,23 +29,7 @@ pub struct Merger {
     no_room: usize,
 }
 
-impl Default for Merger {
-    fn default() -> Self {
-        Merger::new()
-    }
-}
-
 impl Merger {
-    pub fn new() -> Merger {
-        Merger {
-            slots: Vec::new(),
-            start: None,
-            merged: 0,
-            elsewhere: 0,
-            no_room: 0,
-        }
-    }
-
     pub fn full(&self) -> bool {
         self.merged >= MAX_GAMES
     }
@@ -64,16 +42,16 @@ impl Merger {
         self.elsewhere += 1;
     }
 
-    pub fn add(&mut self, game: &Game) -> Added {
+    pub fn add(&mut self, game: &Game) {
         let Some(tree) = tree_from_game(game) else {
             self.elsewhere += 1;
-            return Added::Elsewhere;
+            return;
         };
         let start = (tree.variant(), tree.fen.clone());
         match &self.start {
             Some(first) if *first != start => {
                 self.elsewhere += 1;
-                return Added::Elsewhere;
+                return;
             }
             Some(_) => {}
             None => {
@@ -87,11 +65,10 @@ impl Merger {
         }
         if self.full() || self.moves() + self.moves_missing_from(&tree) > MAX_NODES {
             self.no_room += 1;
-            return Added::NoRoom;
+            return;
         }
         self.join(&tree, label(game));
         self.merged += 1;
-        Added::Merged
     }
 
     pub fn finish(mut self) -> Option<Merged> {
@@ -206,7 +183,7 @@ impl Merger {
 }
 
 pub fn merge_games<'a>(games: impl IntoIterator<Item = &'a Game>) -> Option<Merged> {
-    let mut merger = Merger::new();
+    let mut merger = Merger::default();
     for game in games {
         merger.add(game);
     }

@@ -43,7 +43,6 @@ computer-switch-sides-play-2 = पक्ष बदलें ({ $other } से �
 ## Options
 
 computer-variant = वैरिएंट
-computer-start = { $label } शुरुआत
 computer-paste-a-fen-or-set-up = FEN पेस्ट करें, या बोर्ड एडिटर में स्थिति सजाएँ
 computer-enter-a-number-from-0-to = 0 से 959 तक कोई संख्या लिखें
 computer-start-from = यहाँ से शुरू
@@ -62,7 +61,6 @@ computer-new-game-against-stockfish = Stockfish के खिलाफ़ नय
 ## Record
 
 computer-the-saved-game-could-not-be = सहेजा गेम पढ़ा नहीं जा सका: { $cause }
-computer-the-game-could-not-be-kept = गेम “आपके गेम” में नहीं रखा जा सका: { $cause }
 computer-as = { $player } के रूप में { $level }
 computer-stockfish-3 = Stockfish ({ $level })
 

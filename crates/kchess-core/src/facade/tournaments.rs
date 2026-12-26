@@ -190,10 +190,8 @@ enum Forget {
     Lookup,
 }
 
-fn done<E: Into<kchess_contracts::error::CoreError>>(
-    reply: std::result::Result<Reply<()>, E>,
-) -> Result<Reply<bool>> {
-    Ok(reply.map_err(Into::into)?.map(|()| true))
+fn done(reply: Result<Reply<()>>) -> Result<Reply<bool>> {
+    Ok(reply?.map(|()| true))
 }
 
 impl TournamentsApi for Core {

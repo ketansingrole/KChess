@@ -66,16 +66,12 @@ impl LocalController {
         &self.game
     }
 
-    fn has_play(&self) -> bool {
-        !self.game.moves().is_empty() || self.game.result().is_some()
-    }
-
     fn act(&mut self, input: LocalInput, now: f64) -> Result<Vec<LocalEffect>, LocalRefusal> {
         let mut effects = Vec::new();
         match input {
             LocalInput::Start { setup, clock } => {
                 let previous = self.game.archive_snapshot();
-                let had_play = self.has_play();
+                let had_play = self.game.has_play();
                 self.game
                     .start(setup, clock, now)
                     .map_err(LocalRefusal::Setup)?;
@@ -160,7 +156,7 @@ impl Controller for LocalController {
         effects.push(LocalEffect::SaveSession(self.game.session(context.now)));
         effects.push(LocalEffect::SaveHistory {
             snapshot: self.game.archive_snapshot(),
-            has_play: self.has_play(),
+            has_play: self.game.has_play(),
         });
         Outcome::issued(self.session, self.revision, Verdict::Applied, effects)
     }
@@ -334,6 +330,28 @@ mod tests {
             controller.step(LocalInput::Tick, &at(63_000.0)).verdict,
             Verdict::Unchanged
         );
+    }
+
+    #[test]
+    fn a_pause_and_its_end_each_save_the_game() {
+        let mut controller = fresh(1);
+        let clock = LocalClock::even(Clock {
+            minutes: 1.0,
+            increment: 0.0,
+        });
+        controller.step(
+            LocalInput::Start {
+                setup: Setup::standard(),
+                clock: Some(clock),
+            },
+            &at(0.0),
+        );
+        play(&mut controller, "e2e4", 0.0);
+        for (paused, now) in [(true, 1_000.0), (false, 90_000.0)] {
+            let outcome = controller.step(LocalInput::TogglePause, &at(now));
+            assert_eq!(controller.game().paused(), paused);
+            assert_eq!(kinds(&outcome), ["save session", "save history"]);
+        }
     }
 
     #[test]

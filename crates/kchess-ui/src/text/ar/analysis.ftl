@@ -98,7 +98,6 @@ analysis-saved-as-the-study = حُفظت كدراسة «{ $name }»
 analysis-could-not-save-the-analysis = تعذّر حفظ التحليل
 analysis-could-not-open-the-game = تعذّر فتح المباراة: { $cause }
 analysis-could-not-open-the-study = تعذّر فتح الدراسة: { $cause }
-analysis-that-study-could-not-be-read = تعذّرت قراءة هذه الدراسة
 analysis-the-analysis-board-cannot-open-this = لا يمكن للوحة التحليل فتح هذه المباراة
 analysis-that-game-isnt-in-your-synced = هذه المباراة ليست ضمن مبارياتك المتزامنة في Chess.com
 analysis-add-player = إضافة لاعب

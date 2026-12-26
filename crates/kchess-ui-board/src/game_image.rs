@@ -11,20 +11,13 @@ use resvg::usvg;
 use resvg::usvg::fontdb;
 use shakmaty::{Board, ByColor, ByRole, Color, Piece, Position as _, Role, Square};
 
-use crate::board::looks;
+use crate::board::{LICHESS_POCKET_ORDER, looks};
 use animation::Animation;
 
 const NAME_BAR: u32 = 28;
 const MAX_GIF_FRAMES: usize = 600;
 const POCKET_PIECE: u32 = NAME_BAR - 4;
 const MAX_POCKET_COUNT: u8 = 30;
-const POCKET_ROLES: [Role; 5] = [
-    Role::Pawn,
-    Role::Knight,
-    Role::Bishop,
-    Role::Rook,
-    Role::Queen,
-];
 
 struct Shown {
     board: Board,
@@ -92,17 +85,21 @@ fn name_generic_families(fonts: &mut fontdb::Database) {
     fonts.set_serif_family(serif);
 }
 
-fn escape(text: &str) -> String {
-    text.chars()
-        .take(48)
-        .map(|c| match c {
-            '&' => "&amp;".to_string(),
-            '<' => "&lt;".to_string(),
-            '>' => "&gt;".to_string(),
-            '"' => "&quot;".to_string(),
-            c => c.to_string(),
-        })
-        .collect()
+pub(crate) fn escape(text: &str) -> String {
+    let mut safe = String::new();
+    for c in text.chars().filter(|c| !c.is_control()) {
+        match c {
+            '&' => safe.push_str("&amp;"),
+            '<' => safe.push_str("&lt;"),
+            '>' => safe.push_str("&gt;"),
+            c => safe.push(c),
+        }
+    }
+    safe
+}
+
+fn short(text: &str) -> String {
+    escape(&text.chars().take(48).collect::<String>())
 }
 
 pub(crate) fn svg_tree(svg: &[u8]) -> Result<usvg::Tree, String> {
@@ -206,9 +203,9 @@ fn painter(options: &ImageOptions) -> Result<Painter, String> {
          <g font-family='Helvetica, Arial, sans-serif' font-weight='600' font-size='{font}' fill='#e8e6e3'>\
          <text x='8' y='{}'>{}</text><text x='8' y='{}'>{}</text></g></svg>",
         baseline(0),
-        escape(top),
+        short(top),
         baseline(size + NAME_BAR),
-        escape(bottom),
+        short(bottom),
     );
     let mut base = rasterize(names.as_bytes(), size, height)?;
     base.draw_pixmap(
@@ -267,7 +264,7 @@ impl Painter {
             let bar_top = if top { 0 } else { NAME_BAR + 8 * self.square };
             let y = (bar_top + (NAME_BAR - POCKET_PIECE) / 2) as i32;
             let mut x = width.saturating_sub(4) as i32;
-            for role in POCKET_ROLES.into_iter().rev() {
+            for role in LICHESS_POCKET_ORDER.into_iter().rev() {
                 let held = *pockets.get(color).get(role);
                 if held == 0 {
                     continue;
@@ -349,7 +346,7 @@ fn positions(options: &ImageOptions, up_to: usize) -> Result<Vec<Shown>, String>
     let mut position = options
         .setup
         .position()
-        .ok_or(text::board::GAME_CANNOT_BE_REPLAYED.as_str())?;
+        .ok_or(text::board::THAT_GAME_CANNOT_BE_REPLAYED.as_str())?;
     let mut list = vec![Shown {
         board: position.board().clone(),
         last: None,
@@ -438,7 +435,7 @@ fn rotated_text(
             size = line.size,
             weight = if line.bold { 700 } else { 500 },
             opacity = line.opacity,
-            text = escape(&line.text),
+            text = short(&line.text),
         ));
         y += GAP;
     }
@@ -463,7 +460,7 @@ pub fn position_image(options: &ImageOptions, ply: usize) -> Result<RgbaImage, S
     let paint = painter(options)?;
     let shown = positions(options, ply)?
         .pop()
-        .ok_or(text::board::GAME_CANNOT_BE_REPLAYED.as_str())?;
+        .ok_or(text::board::THAT_GAME_CANNOT_BE_REPLAYED.as_str())?;
     rgba_image(paint.draw(&shown))
 }
 
@@ -534,6 +531,17 @@ mod tests {
         }];
         let pixmap = rotated_text(&lines, "#000000", 90, 1.).unwrap();
         assert!(inked(&pixmap) > 0);
+    }
+
+    #[test]
+    fn a_control_character_in_a_name_does_not_stop_the_picture() {
+        let lines = [TextLine {
+            text: "A\u{1}nn & \"Bo\" <3".into(),
+            size: 48.,
+            bold: false,
+            opacity: 1.,
+        }];
+        assert!(rotated_text(&lines, "#000000", 0, 1.).is_ok());
     }
 
     #[test]

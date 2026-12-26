@@ -42,7 +42,6 @@ teams-remove = Retirer @{ $name } ?
 teams-leaves-on-lichess = @{ $name } quitte { $name2 } sur Lichess.
 teams-remove-2 = Retirer
 teams-message-members = Écrire aux membres
-teams-all-teams = Toutes les équipes
 teams-connect-again-to-allow-taking-part = Reconnectez @{ $account } pour participer aux équipes
 teams-led-by = Dirigée par { $join }
 teams-request-sent = Demande envoyée

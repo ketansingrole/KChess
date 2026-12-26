@@ -5,7 +5,6 @@
 
 use std::sync::Mutex;
 
-use kchess_contracts::CoreError;
 use kchess_contracts::calls::{self, CoreCall};
 use kchess_contracts::core_api::{self, METHODS, check_arguments, dispatch};
 use kchess_contracts::types::Assistance::{self, Allowed, LiveGame, Unverified};
@@ -107,10 +106,7 @@ fn a_save_may_be_based_on_a_large_chapter() {
 #[derive(Default)]
 struct Recorder {
     blocked: Mutex<Vec<Assistance>>,
-    refused: Mutex<Vec<String>>,
     changed: Mutex<Vec<&'static [ProfileArea]>>,
-    next_failure: Mutex<Option<CoreError>>,
-    failed: Mutex<Vec<String>>,
 }
 
 impl Recorder {
@@ -182,10 +178,7 @@ mod recorder {
 
         fn ran(&self, method: &str) -> Result<Value, CoreError> {
             self.1.lock().unwrap().push(method.into());
-            match self.0.next_failure.lock().unwrap().take() {
-                Some(cause) => Err(cause),
-                None => Ok(Value::Null),
-            }
+            Ok(Value::Null)
         }
     }
 
@@ -193,23 +186,11 @@ mod recorder {
         fn assistance(&self) -> Assistance {
             self.0.blocked.lock().unwrap().pop().unwrap_or(Allowed)
         }
-        fn refused_arguments(&self, method: &str, cause: &str) {
-            self.0
-                .refused
-                .lock()
-                .unwrap()
-                .push(format!("{method}: {cause}"));
-        }
+        fn refused_arguments(&self, method: &str, cause: &str) {}
         fn changed(&self, areas: &'static [ProfileArea]) {
             self.0.changed.lock().unwrap().push(areas);
         }
-        fn failed(&self, method: &str, cause: &CoreError) {
-            self.0
-                .failed
-                .lock()
-                .unwrap()
-                .push(format!("{method}: {}", cause.message));
-        }
+        fn failed(&self, method: &str, cause: &CoreError) {}
     }
 
     impl AnswerEveryMethod for Api {

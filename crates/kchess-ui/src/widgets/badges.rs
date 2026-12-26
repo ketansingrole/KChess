@@ -4,15 +4,6 @@ use crate::space;
 use crate::theme::font;
 use crate::theme::icon_size;
 
-pub fn action_notification(
-    note: crate::notice::Notice,
-    id: &'static str,
-    label: &'static str,
-    run: impl Fn(&mut Window, &mut App) + 'static,
-) -> crate::notice::Notice {
-    note.action(id, label, run)
-}
-
 pub fn format_count(count: f64) -> String {
     crate::locale::count(count.max(0.).round() as u64)
 }
@@ -40,6 +31,10 @@ pub fn format_bytes(bytes: f64) -> String {
     let value = bytes / 1024f64.powi(exponent as i32);
     let digits = if exponent == 0 || value >= 100. { 0 } else { 1 };
     units[exponent](text::Decimal::new(value, digits))
+}
+
+pub fn time_since(timestamp: f64) -> String {
+    time_ago(timestamp, kchess_host::now_ms() as f64)
 }
 
 pub fn time_ago(timestamp: f64, now: f64) -> String {

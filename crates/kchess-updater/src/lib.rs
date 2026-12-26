@@ -19,10 +19,11 @@ use std::time::Duration;
 use futures::StreamExt as _;
 use kchess_contracts::said::{self, Said};
 use kchess_contracts::{CoreError, Level};
+use kchess_host::disk::IoResultExt as _;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
-use crate::log::{IoResultExt as _, ResultExt as _};
+use crate::log::ResultExt as _;
 
 pub fn install_path() -> Option<PathBuf> {
     install::installed().and_then(installed_files)
@@ -86,11 +87,7 @@ pub enum Package {
 
 impl Package {
     pub fn for_platform() -> Option<Self> {
-        Self::for_os(std::env::consts::OS)
-    }
-
-    fn for_os(os: &str) -> Option<Self> {
-        match os {
+        match std::env::consts::OS {
             "macos" => Some(Self::MacZip),
             "windows" => Some(Self::WindowsInstaller),
             "linux" => Some(Self::AppImage),

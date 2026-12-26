@@ -148,7 +148,6 @@ messages! {
     fn connect_again_to_allow_organising_tournaments(account: impl Argument) = "tournaments-connect-again-to-allow-organising-tournaments";
     fn bulk_pairing(f64: impl Argument) = "tournaments-bulk-pairing";
     fn saved_the_games_to(name: impl Argument) = "tournaments-saved-the-games-to";
-    fn min_2(m: impl Argument) = "tournaments-min-2";
     fn scheduled_games(count: Count) = "tournaments-scheduled-games";
     fn connect_again_to_allow_bulk_pairings(account: impl Argument) = "tournaments-connect-again-to-allow-bulk-pairings";
     fn cancel_the_pairing_at(pair_at: impl Argument) = "tournaments-cancel-the-pairing-at";
@@ -159,7 +158,6 @@ messages! {
     fn white_in_game(index: impl Argument) = "tournaments-white-in-game";
     fn black_in_game(index: impl Argument) = "tournaments-black-in-game";
     fn remove_game(index: impl Argument) = "tournaments-remove-game";
-    fn min_3(seconds: impl Argument) = "tournaments-min-3";
     fn wait_seconds(seconds: impl Argument) = "tournaments-wait-seconds";
     fn wait_minutes(minutes: impl Argument) = "tournaments-wait-minutes";
     fn wait_hours(hours: impl Argument) = "tournaments-wait-hours";

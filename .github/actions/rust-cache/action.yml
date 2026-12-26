@@ -21,9 +21,6 @@ inputs:
   workspace:
     description: The Cargo workspace, whose rust-toolchain.toml names the toolchain kept.
     default: '.'
-  cache-on-failure:
-    description: Save the cache when the job failed too.
-    default: 'false'
 
 outputs:
   cache-hit:
@@ -51,12 +48,8 @@ runs:
       # on it, so the cache of those builds is a new one.
       env:
         KCHESS_VENDORED_GPUI: ${{ hashFiles('vendor/**') }}
-        # Rotate the fast package cache once so it and the new vendor-package-fast cache
-        # start with artifacts from the same build.
-        KCHESS_PACKAGE_CACHE: ${{ inputs.shared-key == 'package-fast' && 'vendor-v1' || '' }}
       with:
         shared-key: ${{ inputs.shared-key }}
         save-if: ${{ inputs.save-if }}
         workspaces: ${{ inputs.workspace }}
-        cache-on-failure: ${{ inputs.cache-on-failure }}
-        env-vars: KCHESS_VENDORED_GPUI KCHESS_PACKAGE_CACHE
+        env-vars: KCHESS_VENDORED_GPUI

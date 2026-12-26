@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::{Deref, DerefMut};
@@ -17,12 +15,12 @@ use shakmaty::{Chess, Position};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::time::Instant;
 
+use crate::fixtures::{form_field, form_fields};
+
 #[path = "lichess_sim_chat.rs"]
 pub mod chat;
 #[path = "lichess_sim_teams.rs"]
 pub mod teams;
-#[path = "lichess_sim_tv.rs"]
-pub mod tv;
 
 pub const ORIGIN: &str = "http://lichess.test";
 const HEARTBEAT: Duration = Duration::from_secs(6);
@@ -45,7 +43,6 @@ pub struct Faults {
     pub throttle: u32,
     pub unavailable: u32,
     pub phone: u32,
-    pub accept: u32,
 }
 
 impl Faults {
@@ -62,7 +59,6 @@ impl Faults {
             throttle: rng.below(15) as u32,
             unavailable: rng.below(20) as u32,
             phone: rng.below(60) as u32,
-            accept: 30 + rng.below(60) as u32,
         }
     }
 }
@@ -109,23 +105,6 @@ pub enum Speed {
     Correspondence,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Standing {
-    Open,
-    Accepted,
-    Declined,
-    Canceled,
-}
-
-#[derive(Clone, Debug)]
-pub struct Challenge {
-    pub id: String,
-    pub incoming: bool,
-    pub speed: Speed,
-    pub standing: Standing,
-    script: Vec<&'static str>,
-}
-
 struct Open {
     sender: UnboundedSender<Chunk>,
     silent: Arc<AtomicBool>,
@@ -133,16 +112,8 @@ struct Open {
 
 impl Open {
     fn new() -> (Open, UnboundedReceiver<Chunk>) {
-        Open::with_keepalive(true)
-    }
-
-    fn quiet() -> (Open, UnboundedReceiver<Chunk>) {
-        Open::with_keepalive(false)
-    }
-
-    fn with_keepalive(keepalive: bool) -> (Open, UnboundedReceiver<Chunk>) {
         let (sender, receiver) = unbounded_channel();
-        let silent = Arc::new(AtomicBool::new(!keepalive));
+        let silent = Arc::new(AtomicBool::new(false));
         let (beating, quiet) = (sender.downgrade(), Arc::clone(&silent));
         tokio::spawn(async move {
             loop {
@@ -173,10 +144,7 @@ struct Game {
     script: Vec<&'static str>,
     played: usize,
     over: bool,
-    aborted: bool,
     tournament: Option<(Kind, String)>,
-    simul: bool,
-    bot: bool,
     streams: Vec<Open>,
     chat: chat::Chat,
 }
@@ -188,25 +156,10 @@ impl Game {
             script,
             played: 0,
             over: false,
-            aborted: false,
             tournament: None,
-            simul: false,
-            bot: false,
             streams: Vec::new(),
             chat: chat::Chat::default(),
         }
-    }
-
-    fn players_talk(&self) -> bool {
-        self.tournament.is_none() && !self.simul
-    }
-
-    fn bob_chats(&self) -> bool {
-        self.players_talk() && !self.bot
-    }
-
-    fn won_by_alice(&self) -> bool {
-        self.over && !self.aborted
     }
 
     fn placement(&self) -> String {
@@ -232,9 +185,7 @@ impl Game {
         let moves = self.script[..self.played].join(" ");
         let mut state = json!({ "type": "gameState", "moves": moves, "wtime": 600000,
                                 "btime": 600000, "winc": 0, "binc": 0, "status": "started" });
-        if self.aborted {
-            state["status"] = json!("aborted");
-        } else if self.over {
+        if self.over {
             state["status"] = json!("mate");
             state["winner"] = json!("white");
         }
@@ -253,9 +204,6 @@ impl Game {
             "initialFen": "startpos",
             "state": self.state(),
         });
-        if self.bot {
-            full["black"]["title"] = json!("BOT");
-        }
         match self.speed {
             Speed::Rapid => full["clock"] = json!({ "initial": 600000, "increment": 0 }),
             Speed::Correspondence => full["daysPerTurn"] = json!(DAYS),
@@ -267,9 +215,7 @@ impl Game {
         let mut game = json!({ "gameId": id, "id": id, "speed": self.speed_name(),
                                "color": "white", "fen": self.placement(),
                                "compat": { "board": true, "bot": false } });
-        if self.aborted {
-            game["status"] = json!({ "id": 25, "name": "aborted" });
-        } else if self.over {
+        if self.over {
             game["status"] = json!({ "id": 30, "name": "mate" });
             game["winner"] = json!("white");
         }
@@ -277,9 +223,6 @@ impl Game {
             Some((Kind::Arena { .. }, id)) => game["tournamentId"] = json!(id),
             Some((Kind::Swiss { .. }, id)) => game["swissId"] = json!(id),
             None => {}
-        }
-        if self.simul {
-            game["source"] = json!("simul");
         }
         game
     }
@@ -338,123 +281,6 @@ impl Bulk {
         }
         bulk
     }
-}
-
-struct Board {
-    id: String,
-    opponent: String,
-    script: Vec<&'static str>,
-    played: usize,
-    over: bool,
-    streams: Vec<Open>,
-}
-
-impl Board {
-    fn position(&self, ply: usize) -> String {
-        positions(&self.script)[ply].clone()
-    }
-
-    fn winner(&self) -> Option<&'static str> {
-        let white_moved_last = !self.played.is_multiple_of(2);
-        self.over
-            .then_some(if white_moved_last { "white" } else { "black" })
-    }
-
-    fn description(&self, host: &str) -> Value {
-        let (status, id) = if self.over {
-            ("mate", 30)
-        } else {
-            ("started", 20)
-        };
-        let mut game = json!({
-            "id": self.id, "variant": { "key": "standard", "name": "Standard" },
-            "speed": "rapid", "perf": "rapid", "rated": false, "source": "simul",
-            "initialFen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
-            "fen": full_fen(&self.script[..self.played]), "turns": self.played,
-            "player": if self.played.is_multiple_of(2) { "white" } else { "black" },
-            "status": { "id": id, "name": status },
-            "players": {
-                "white": { "user": { "name": host, "id": host.to_lowercase() }, "rating": 2400 },
-                "black": { "user": { "name": self.opponent, "id": self.opponent.to_lowercase() },
-                           "rating": 1500 }
-            }
-        });
-        if self.played > 0 {
-            game["lastMove"] = json!(self.script[self.played - 1]);
-        }
-        if let Some(winner) = self.winner() {
-            game["winner"] = json!(winner);
-        }
-        game
-    }
-}
-
-fn positions(script: &[&str]) -> Vec<String> {
-    let mut position = Chess::default();
-    let mut all = vec![format!("{} w", position.board())];
-    for uci in script {
-        let played = UciMove::from_ascii(uci.as_bytes())
-            .ok()
-            .and_then(|uci| uci.to_move(&position).ok())
-            .expect("the script is legal");
-        position.play_unchecked(played);
-        let side = if position.turn() == shakmaty::Color::White {
-            "w"
-        } else {
-            "b"
-        };
-        all.push(format!("{} {side}", position.board()));
-    }
-    all
-}
-
-fn full_fen(moves: &[&str]) -> String {
-    let mut position = Chess::default();
-    for uci in moves {
-        let played = UciMove::from_ascii(uci.as_bytes())
-            .ok()
-            .and_then(|uci| uci.to_move(&position).ok())
-            .expect("the script is legal");
-        position.play_unchecked(played);
-    }
-    shakmaty::fen::Fen::from_position(&position, shakmaty::EnPassantMode::Legal).to_string()
-}
-
-struct Simul {
-    id: String,
-    host: String,
-    starts: Instant,
-    started: bool,
-    finished: bool,
-    applicants: usize,
-    boards: Vec<Board>,
-    focus: usize,
-}
-
-impl Simul {
-    fn json(&self) -> Value {
-        let mut host = json!({ "id": self.host.to_lowercase(), "name": self.host,
-                               "rating": 2400, "title": "FM" });
-        if self.started && !self.finished {
-            host["gameId"] = json!(self.boards[self.focus].id);
-        }
-        json!({ "id": self.id, "host": host, "name": self.host,
-                "fullName": format!("{} simul", self.host),
-                "variants": [{ "key": "standard", "icon": "#", "name": "Standard" }],
-                "isCreated": !self.started, "isRunning": self.started && !self.finished,
-                "isFinished": self.finished, "text": "",
-                "nbApplicants": if self.started { 0 } else { self.applicants },
-                "nbPairings": if self.started { self.boards.len() } else { 0 } })
-    }
-}
-
-#[derive(Clone, Debug)]
-pub struct SimulBoard {
-    pub id: String,
-    pub positions: Vec<String>,
-    pub played: usize,
-    pub over: bool,
-    pub winner: Option<&'static str>,
 }
 
 struct Event {
@@ -564,13 +390,8 @@ impl Event {
             if !game.over {
                 continue;
             }
-            let fire = if wins >= 2 { 2 } else { 1 };
-            if game.won_by_alice() {
-                score += 2 * fire;
-                wins += 1;
-            } else {
-                wins = 0;
-            }
+            score += if wins >= 2 { 4 } else { 2 };
+            wins += 1;
         }
         score
     }
@@ -649,7 +470,7 @@ impl Event {
             .games
             .iter()
             .filter_map(|id| games.get(id))
-            .filter(|game| game.won_by_alice())
+            .filter(|game| game.over)
             .count() as f64;
         let mut players = self.field.clone();
         players.push(SwissPlayer {
@@ -722,20 +543,14 @@ struct World {
     asked: BTreeMap<(String, String, Duration), u64>,
     faults: Faults,
     games: BTreeMap<String, Game>,
-    challenges: BTreeMap<String, Challenge>,
     event_streams: Vec<Open>,
     silent: Vec<Open>,
     seen: Vec<Seen>,
     moves: Vec<Sent>,
     phone_moves: Vec<(String, usize, Instant)>,
-    answers: Vec<(String, &'static str, bool)>,
-    outgoing_scripts: Vec<Vec<&'static str>>,
     event: Option<Event>,
     bulks: Vec<Bulk>,
-    simul: Option<Simul>,
     teams: teams::Teams,
-    tv: Option<tv::Tv>,
-    tv_feeds: Vec<Open>,
     wall_epoch: i64,
     unknown: BTreeMap<String, usize>,
 }
@@ -782,20 +597,14 @@ impl SimLichess {
                 asked: BTreeMap::new(),
                 faults,
                 games: BTreeMap::new(),
-                challenges: BTreeMap::new(),
                 event_streams: Vec::new(),
                 silent: Vec::new(),
                 seen: Vec::new(),
                 moves: Vec::new(),
                 phone_moves: Vec::new(),
-                answers: Vec::new(),
-                outgoing_scripts: Vec::new(),
                 event: None,
                 bulks: Vec::new(),
-                simul: None,
                 teams: teams::Teams::default(),
-                tv: None,
-                tv_feeds: Vec::new(),
                 wall_epoch: std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .expect("a clock after 1970")
@@ -861,42 +670,6 @@ impl SimLichess {
         self
     }
 
-    pub fn in_swiss(self, id: &str) -> SimLichess {
-        let kind = Kind::Swiss {
-            rounds: 1,
-            interval: Duration::ZERO,
-        };
-        self.in_event(id, kind, "Swiss001")
-    }
-
-    pub fn in_arena(self, id: &str) -> SimLichess {
-        let kind = Kind::Arena {
-            length: Duration::from_secs(3_600),
-        };
-        self.in_event(id, kind, "Arena001")
-    }
-
-    pub fn against_bot(self, id: &str) -> SimLichess {
-        if let Some(game) = self.world().games.get_mut(id) {
-            game.bot = true;
-        }
-        self
-    }
-
-    pub fn in_simul(self, id: &str) -> SimLichess {
-        if let Some(game) = self.world().games.get_mut(id) {
-            game.simul = true;
-        }
-        self
-    }
-
-    fn in_event(self, id: &str, kind: Kind, event: &str) -> SimLichess {
-        if let Some(game) = self.world().games.get_mut(id) {
-            game.tournament = Some((kind, event.to_string()));
-        }
-        self
-    }
-
     pub fn with_spectators(self, id: &str) -> SimLichess {
         const GALLERY: [&str; 3] = ["Carol", "Dave", "Erin"];
         let mut own = Rng::new(self.world().rng.next_u64());
@@ -934,114 +707,6 @@ impl SimLichess {
         self
     }
 
-    pub fn with_tv(self, channel: &str, scripts: Vec<Vec<&'static str>>) -> SimLichess {
-        let games = scripts
-            .into_iter()
-            .enumerate()
-            .map(|(at, script)| tv::TvGame::new(&format!("Tv{at:06}"), positions(&script), script))
-            .collect();
-        self.world().tv = Some(tv::Tv {
-            channel: channel.to_string(),
-            games,
-            at: 0,
-            done: false,
-        });
-        let mut own = Rng::new(self.world().rng.next_u64());
-        let mut gallery = Rng::new(self.world().rng.next_u64());
-        let this = self.clone();
-        tokio::spawn(async move {
-            let count = this.world().tv.as_ref().map_or(0, |tv| tv.games.len());
-            for at in 0..count {
-                if at > 0 {
-                    let mut world = this.turn(&mut own);
-                    let featured = {
-                        let tv = world.tv.as_mut().expect("the channel");
-                        tv.at = at;
-                        tv.featured().featured()
-                    };
-                    world.tell_tv(&featured);
-                }
-                loop {
-                    let think = {
-                        let world = this.turn(&mut own);
-                        if world.tv.as_ref().expect("the channel").featured().over() {
-                            break;
-                        }
-                        let rng = &mut *world.rng;
-                        if rng.chance(25) {
-                            30_000 + rng.below(60_000)
-                        } else {
-                            1_000 + rng.below(7_000)
-                        }
-                    };
-                    tokio::time::sleep(Duration::from_millis(think as u64)).await;
-                    let mut world = this.turn(&mut own);
-                    let moved = {
-                        let tv = world.tv.as_mut().expect("the channel");
-                        let game = &mut tv.games[at];
-                        game.played += 1;
-                        if game.over() {
-                            game.chat.end();
-                        }
-                        game.moved()
-                    };
-                    world.tell_tv(&moved);
-                }
-                let rest = 5_000 + own.below(15_000);
-                tokio::time::sleep(Duration::from_millis(rest as u64)).await;
-            }
-            if let Some(tv) = this.world().tv.as_mut() {
-                tv.done = true;
-            }
-        });
-        let this = self.clone();
-        tokio::spawn(async move {
-            const GALLERY: [&str; 3] = ["Carol", "Dave", "Erin"];
-            let busy = gallery.chance(25);
-            let mut count = 0;
-            loop {
-                let gap = if busy { 300 } else { 10_000 };
-                tokio::time::sleep(Duration::from_millis(gallery.below(gap) as u64)).await;
-                let mut world = this.turn(&mut gallery);
-                let rng = &mut *world.rng;
-                let user = GALLERY[rng.below(GALLERY.len())];
-                let lines = if rng.chance(20) { 1 + rng.below(3) } else { 1 };
-                let again: Vec<bool> = (0..lines).map(|_| rng.chance(10)).collect();
-                let Some(tv) = world.tv.as_mut().filter(|tv| !tv.done) else {
-                    return;
-                };
-                let game = &mut tv.games[tv.at];
-                for again in again {
-                    count += 1;
-                    let text = format!("{user} on {}, {count}", game.id);
-                    game.chat.say(chat::SPECTATOR, user, &text);
-                    if again {
-                        game.chat.say(chat::SPECTATOR, user, &text);
-                    }
-                }
-            }
-        });
-        self
-    }
-
-    pub fn tv_done(&self) -> bool {
-        self.world().tv.as_ref().is_none_or(|tv| tv.done)
-    }
-
-    pub fn tv_featured(&self) -> Option<String> {
-        let world = self.world();
-        world.tv.as_ref().map(|tv| tv.featured().id.clone())
-    }
-
-    pub fn tv_chat(&self, id: &str) -> Vec<(String, String)> {
-        let world = self.world();
-        world
-            .tv
-            .as_ref()
-            .and_then(|tv| tv.game(id))
-            .map_or_else(Vec::new, |game| game.chat.room(chat::SPECTATOR))
-    }
-
     pub fn with_chat_history(self, id: &str, lines: &[(&'static str, &str, &str)]) -> SimLichess {
         {
             let mut world = self.world();
@@ -1065,11 +730,6 @@ impl SimLichess {
             .games
             .get(id)
             .map_or_else(Vec::new, |game| game.chat.dropped.clone())
-    }
-
-    pub fn with_outgoing(self, scripts: Vec<Vec<&'static str>>) -> SimLichess {
-        self.world().outgoing_scripts = scripts;
-        self
     }
 
     pub fn with_arena(self, id: &str, length: Duration, script: Vec<&'static str>) -> SimLichess {
@@ -1176,134 +836,6 @@ impl SimLichess {
         self.world().wall_ms()
     }
 
-    pub fn with_simul(
-        self,
-        id: &str,
-        host: &str,
-        taking: Duration,
-        scripts: Vec<Vec<&'static str>>,
-    ) -> SimLichess {
-        let boards = scripts
-            .into_iter()
-            .enumerate()
-            .map(|(n, script)| Board {
-                id: format!("Sm{n:06}"),
-                opponent: format!("Player{n}"),
-                script,
-                played: 0,
-                over: false,
-                streams: Vec::new(),
-            })
-            .collect();
-        let starts = Instant::now() + taking;
-        self.world().simul = Some(Simul {
-            id: id.to_string(),
-            host: host.to_string(),
-            starts,
-            started: false,
-            finished: false,
-            applicants: 0,
-            boards,
-            focus: 0,
-        });
-        let mut own = self.world().request_rng("SIMUL", id, false);
-        self.run_simul(&mut own);
-        self
-    }
-
-    pub fn stream_fell_silent(&self) -> bool {
-        !self.world().silent.is_empty()
-    }
-
-    pub fn simul_boards(&self) -> Vec<SimulBoard> {
-        let world = self.world();
-        let Some(simul) = &world.simul else {
-            return Vec::new();
-        };
-        simul
-            .boards
-            .iter()
-            .map(|board| SimulBoard {
-                id: board.id.clone(),
-                positions: positions(&board.script),
-                played: board.played,
-                over: board.over,
-                winner: board.winner(),
-            })
-            .collect()
-    }
-
-    pub fn simul_state(&self) -> (bool, bool, usize) {
-        let world = self.world();
-        let simul = world.simul.as_ref().expect("a simul");
-        (simul.started, simul.finished, simul.applicants)
-    }
-
-    fn run_simul(&self, rng: &mut Rng) {
-        let this = self.clone();
-        let mut own = Rng::new(rng.next_u64());
-        tokio::spawn(async move {
-            loop {
-                let wait = 1_000 + own.below(3_000) as u64;
-                tokio::time::sleep(Duration::from_millis(wait)).await;
-                let mut world = this.turn(&mut own);
-                let world = &mut *world;
-                let Some(simul) = world.simul.as_mut() else {
-                    return;
-                };
-                if !simul.started {
-                    if Instant::now() < simul.starts {
-                        if world.rng.chance(40) {
-                            simul.applicants += 1;
-                        }
-                        continue;
-                    }
-                    simul.started = true;
-                }
-                let at = simul.focus;
-                let host = simul.host.clone();
-                let board = &simul.boards[at];
-                let reply =
-                    (!board.over && board.played.is_multiple_of(2)).then(|| board.id.clone());
-                let count = simul.boards.len();
-                if let Some(next) = (1..=count)
-                    .map(|step| (at + step) % count)
-                    .find(|n| !simul.boards[*n].over)
-                {
-                    simul.focus = next;
-                }
-                if let Some(id) = reply {
-                    world.simul_move(&id, &host);
-                    let still_on = world
-                        .simul
-                        .as_ref()
-                        .and_then(|simul| simul.boards.iter().find(|board| board.id == id))
-                        .is_some_and(|board| !board.over);
-                    if still_on {
-                        let most = if world.rng.chance(20) { 90_000 } else { 8_000 };
-                        let think = Duration::from_millis(1_000 + world.rng.below(most) as u64);
-                        let mut opponent = Rng::new(world.rng.next_u64());
-                        let (sim, id, host) = (this.clone(), id.clone(), host.clone());
-                        tokio::spawn(async move {
-                            tokio::time::sleep(think).await;
-                            let mut world = sim.turn(&mut opponent);
-                            world.simul_move(&id, &host);
-                        });
-                    }
-                }
-                let simul = world.simul.as_mut().expect("the simul");
-                if simul.boards.iter().all(|board| board.over) {
-                    simul.finished = true;
-                    return;
-                }
-                if simul.boards[simul.focus].over {
-                    let on = simul.boards.iter().position(|board| !board.over);
-                    simul.focus = on.unwrap_or(simul.focus);
-                }
-            }
-        });
-    }
-
     pub fn bulks(&self) -> Vec<Bulk> {
         self.world().bulks.clone()
     }
@@ -1337,10 +869,6 @@ impl SimLichess {
             .is_some_and(|game| game.speed == Speed::Correspondence)
     }
 
-    pub fn aborted(&self, id: &str) -> bool {
-        self.world().games.get(id).is_some_and(|game| game.aborted)
-    }
-
     pub fn live_games(&self) -> Vec<String> {
         let world = self.world();
         world
@@ -1363,62 +891,8 @@ impl SimLichess {
         self.world().phone_moves.clone()
     }
 
-    pub fn challenge(&self, id: &str) -> Option<Challenge> {
-        self.world().challenges.get(id).cloned()
-    }
-
-    pub fn challenges(&self) -> Vec<Challenge> {
-        self.world().challenges.values().cloned().collect()
-    }
-
-    pub fn answers(&self, id: &str) -> Vec<(&'static str, bool)> {
-        let world = self.world();
-        world
-            .answers
-            .iter()
-            .filter(|(challenge, _, _)| challenge == id)
-            .map(|(_, action, done)| (*action, *done))
-            .collect()
-    }
-
     pub fn unknown(&self) -> BTreeMap<String, usize> {
         self.world().unknown.clone()
-    }
-
-    pub fn bob_challenges(
-        &self,
-        id: &str,
-        speed: Speed,
-        script: Vec<&'static str>,
-        withdraw: Option<Duration>,
-    ) {
-        {
-            let mut world = self.world();
-            world.challenges.insert(
-                id.to_string(),
-                Challenge {
-                    id: id.to_string(),
-                    incoming: true,
-                    speed,
-                    standing: Standing::Open,
-                    script,
-                },
-            );
-            let event = world.challenge_event("challenge", id);
-            world.broadcast(&event);
-        }
-        if let Some(after) = withdraw {
-            let (this, id) = (self.clone(), id.to_string());
-            let mut own = Rng::new(self.world().rng.next_u64());
-            tokio::spawn(async move {
-                tokio::time::sleep(after).await;
-                let mut world = this.turn(&mut own);
-                if world.settle(&id, Standing::Canceled) {
-                    let event = world.challenge_event("challengeCanceled", &id);
-                    world.broadcast(&event);
-                }
-            });
-        }
     }
 
     fn pair_while_open(&self, rng: &mut Rng) {
@@ -1491,11 +965,7 @@ impl SimLichess {
         action: &str,
         body: &str,
     ) -> Result<reqwest::Response, NetError> {
-        let team = reqwest::Url::parse(&format!("{ORIGIN}/?{body}"))
-            .expect("a form")
-            .query_pairs()
-            .find(|(key, _)| key == "team")
-            .map(|(_, team)| team.into_owned());
+        let team = form_field(body, "team");
         let first_join = {
             let mut world = self.turn(rng);
             let percent = world.faults.unavailable;
@@ -1600,11 +1070,7 @@ impl SimLichess {
         url: reqwest::Url,
         body: &str,
     ) -> Result<reqwest::Response, NetError> {
-        let form: BTreeMap<String, String> = reqwest::Url::parse(&format!("{ORIGIN}/?{body}"))
-            .expect("a form")
-            .query_pairs()
-            .into_owned()
-            .collect();
+        let form: BTreeMap<String, String> = form_fields(body).into_iter().collect();
         let name = |login: &str| match login {
             "lip_alice" => Some("Alice".to_string()),
             "lip_bob" => Some("Bob".to_string()),
@@ -1768,28 +1234,13 @@ impl SimLichess {
         }
         let lose = world.faults.lose_answer;
         let lost = method == "POST" && world.rng.chance(lose);
-        let id: String = (0..8)
-            .map(|_| char::from(b'a' + world.rng.below(26) as u8))
-            .collect();
         let now = world.wall_ms();
         world.teams.tick(now);
-        let answered = world.teams.answer(user, method, &url, body, now, id);
+        let (status, value) = world.teams.answer(user, method, url.path(), body, now);
         if lost {
             return Err(lost_answer());
         }
-        Ok(match answered {
-            teams::Body::Json(status, value) => json_answer(url, status, value),
-            teams::Body::Lines(lines) => {
-                let text: String = lines.iter().map(|line| format!("{line}\n")).collect();
-                answer(
-                    url,
-                    200,
-                    &[("content-type", "application/x-ndjson")],
-                    stream::iter([Ok(Bytes::from(text))]),
-                )
-                .unwrap()
-            }
-        })
+        Ok(json_answer(url, status, value))
     }
 
     fn turn<'a>(&'a self, rng: &'a mut Rng) -> Turn<'a> {
@@ -1858,66 +1309,9 @@ impl SimLichess {
             }
         });
     }
-
-    fn answer_later(&self, rng: &mut Rng, id: &str) {
-        let mut own = Rng::new(rng.next_u64());
-        let (think, accepts) = {
-            let mut world = self.turn(&mut own);
-            let think = world.pause(Some(Speed::Rapid)) * 2;
-            let chance = world.faults.accept;
-            let accepts = world.rng.chance(chance);
-            if !accepts && world.rng.chance(50) {
-                return;
-            }
-            (think, accepts)
-        };
-        let (this, id) = (self.clone(), id.to_string());
-        tokio::spawn(async move {
-            tokio::time::sleep(think).await;
-            let mut world = this.turn(&mut own);
-            if accepts {
-                if world.settle(&id, Standing::Accepted) {
-                    world.start_game(&id);
-                }
-            } else if world.settle(&id, Standing::Declined) {
-                let event = world.challenge_event("challengeDeclined", &id);
-                world.broadcast(&event);
-            }
-        });
-    }
 }
 
 impl World {
-    fn simul_move(&mut self, id: &str, host: &str) {
-        let Some(simul) = self.simul.as_mut() else {
-            return;
-        };
-        let Some(at) = simul.boards.iter().position(|board| board.id == id) else {
-            return;
-        };
-        let board = &mut simul.boards[at];
-        if board.over || board.played == board.script.len() {
-            return;
-        }
-        board.played += 1;
-        board.over = board.played == board.script.len();
-        let uci = board.script[board.played - 1];
-        let mut line = json!({ "fen": board.position(board.played), "lm": uci,
-                               "wc": 600, "bc": 600 });
-        if board.over {
-            line = board.description(host);
-        }
-        let over = board.over;
-        let streams = std::mem::take(&mut board.streams);
-        let kept = self.write(streams, &line);
-        let board = &mut self.simul.as_mut().expect("the simul").boards[at];
-        if over {
-            drop(kept);
-        } else {
-            board.streams = kept;
-        }
-    }
-
     fn wall_ms(&self) -> i64 {
         self.wall_epoch + (Instant::now() - self.epoch).as_millis() as i64
     }
@@ -1964,28 +1358,13 @@ impl World {
         let kept = self.write(streams, &line);
         let game = self.games.get_mut(id).expect("the game");
         game.streams = if over { Vec::new() } else { kept };
-        let (bot, chatty, bob_chats, ply) =
-            (game.bot, game.chat.chatty, game.bob_chats(), game.played);
+        let (chatty, ply) = (game.chat.chatty, game.played);
         if over {
             game.chat.end();
             let finish = json!({ "type": "gameFinish", "game": game.reference(id) });
             self.broadcast(&finish);
-            if bot && chatty {
-                for room in [chat::PLAYER, chat::SPECTATOR] {
-                    self.say(id, room, "Bob", "Good game, thanks for playing!");
-                }
-            }
         } else if chatty {
-            if bot && ply == 1 {
-                self.say(id, chat::PLAYER, "Bob", "Hi! I'm Bob, a bot. Good luck!");
-                self.say(
-                    id,
-                    chat::SPECTATOR,
-                    "Bob",
-                    "Hi! I'm Bob, a bot. Enjoy the game!",
-                );
-            }
-            if bob_chats && self.rng.chance(25) {
+            if self.rng.chance(25) {
                 self.say(id, chat::PLAYER, "Bob", &format!("Bob after ply {ply}"));
             }
             if self.rng.chance(25) {
@@ -2010,82 +1389,6 @@ impl World {
             game.streams.extend(kept);
         }
         true
-    }
-
-    fn abort(&mut self, id: &str) {
-        let Some(game) = self.games.get_mut(id) else {
-            return;
-        };
-        game.over = true;
-        game.aborted = true;
-        game.chat.end();
-        let line = game.state();
-        let streams = std::mem::take(&mut game.streams);
-        self.write(streams, &line);
-        let finish = json!({ "type": "gameFinish", "game": self.games[id].reference(id) });
-        self.broadcast(&finish);
-    }
-
-    fn settle(&mut self, id: &str, to: Standing) -> bool {
-        match self.challenges.get_mut(id) {
-            Some(challenge) if challenge.standing == Standing::Open => {
-                challenge.standing = to;
-                true
-            }
-            _ => false,
-        }
-    }
-
-    fn start_game(&mut self, id: &str) {
-        let Some(challenge) = self.challenges.get(id) else {
-            return;
-        };
-        let game = Game::new(challenge.speed, challenge.script.clone());
-        let start = json!({ "type": "gameStart", "game": game.reference(id) });
-        self.games.insert(id.to_string(), game);
-        self.broadcast(&start);
-    }
-
-    fn challenge_json(&self, id: &str) -> Value {
-        let challenge = &self.challenges[id];
-        let alice = json!({ "id": "alice", "name": "Alice", "rating": 1500 });
-        let bob = json!({ "id": "bob", "name": "Bob", "rating": 1500 });
-        let (challenger, dest, color) = if challenge.incoming {
-            (bob, alice, "black")
-        } else {
-            (alice, bob, "white")
-        };
-        let (speed, time_control) = match challenge.speed {
-            Speed::Rapid => (
-                "rapid",
-                json!({ "type": "clock", "limit": 600, "increment": 0, "show": "10+0" }),
-            ),
-            Speed::Correspondence => (
-                "correspondence",
-                json!({ "type": "correspondence", "daysPerTurn": DAYS }),
-            ),
-        };
-        let status = match challenge.standing {
-            Standing::Open => "created",
-            Standing::Accepted => "accepted",
-            Standing::Declined => "declined",
-            Standing::Canceled => "canceled",
-        };
-        json!({ "id": id, "url": format!("{ORIGIN}/{id}"), "status": status,
-                "challenger": challenger, "destUser": dest,
-                "variant": { "key": "standard", "name": "Standard" }, "rated": false,
-                "speed": speed, "timeControl": time_control, "color": color,
-                "perf": { "name": speed } })
-    }
-
-    fn challenge_event(&self, kind: &str, id: &str) -> Value {
-        json!({ "type": kind, "challenge": self.challenge_json(id),
-                "compat": { "board": true, "bot": false } })
-    }
-
-    fn tell_tv(&mut self, line: &Value) {
-        let feeds = std::mem::take(&mut self.tv_feeds);
-        self.tv_feeds = self.write(feeds, line);
     }
 
     fn broadcast(&mut self, line: &Value) {
@@ -2284,19 +1587,6 @@ impl SimLichess {
         {
             return self.game_stream(rng, url, id);
         }
-        if method == "GET"
-            && let Some(id) = path.strip_prefix("/api/stream/game/")
-        {
-            return self.watch_stream(rng, url, id);
-        }
-        if method == "GET"
-            && let Some(channel) = (path == "/api/tv/feed").then_some("best").or_else(|| {
-                path.strip_prefix("/api/tv/")
-                    .and_then(|rest| rest.strip_suffix("/feed"))
-            })
-        {
-            return self.tv_feed(rng, url, channel);
-        }
         if method == "GET" && path == "/api/stream/event" {
             return Ok(self.event_stream(rng, url));
         }
@@ -2318,22 +1608,6 @@ impl SimLichess {
             && let Some((id, uci)) = rest.split_once("/move/")
         {
             return self.move_of(rng, url, id, uci);
-        }
-        if method == "GET"
-            && let Some(id) = path
-                .strip_prefix("/api/challenge/")
-                .and_then(|rest| rest.strip_suffix("/show"))
-        {
-            let world = self.world();
-            if !world.challenges.contains_key(id) {
-                return not_found(url);
-            }
-            return Ok(json_answer(url, 200, world.challenge_json(id)));
-        }
-        if method == "POST"
-            && let Some(rest) = path.strip_prefix("/api/challenge/")
-        {
-            return self.challenge_post(rng, url, rest, body);
         }
         for piece in ["tournament", "swiss"] {
             if method == "POST"
@@ -2364,18 +1638,7 @@ impl SimLichess {
                 200,
                 json!({ "id": "alice", "username": "Alice" }),
             )),
-            ("GET", "/api/challenge") => {
-                let listed = |incoming: bool| -> Vec<Value> {
-                    world
-                        .challenges
-                        .values()
-                        .filter(|c| c.incoming == incoming && c.standing == Standing::Open)
-                        .map(|c| world.challenge_json(&c.id))
-                        .collect()
-                };
-                let (inbox, outbox) = (listed(true), listed(false));
-                Ok(json_answer(url, 200, json!({ "in": inbox, "out": outbox })))
-            }
+            ("GET", "/api/challenge") => Ok(json_answer(url, 200, json!({ "in": [], "out": [] }))),
             ("GET", event_path)
                 if world.event.as_ref().is_some_and(|event| {
                     event_path == format!("/api/{}/{}", event.path(), event.id)
@@ -2453,23 +1716,6 @@ impl SimLichess {
                 )
                 .unwrap())
             }
-            ("GET", "/api/simul") => {
-                let mut lists: BTreeMap<&str, Vec<Value>> = BTreeMap::new();
-                for key in ["pending", "created", "started", "finished"] {
-                    lists.insert(key, Vec::new());
-                }
-                if let Some(simul) = &world.simul {
-                    let key = if simul.finished {
-                        "finished"
-                    } else if simul.started {
-                        "started"
-                    } else {
-                        "created"
-                    };
-                    lists.get_mut(key).expect("a list").push(simul.json());
-                }
-                Ok(json_answer(url, 200, json!(lists)))
-            }
             ("GET", "/api/bulk-pairing") => {
                 let bulks: Vec<Value> = world
                     .bulks
@@ -2522,72 +1768,14 @@ impl SimLichess {
         Ok(ndjson_answer(url, receiver))
     }
 
-    fn watch_stream(
-        &self,
-        rng: &mut Rng,
-        url: reqwest::Url,
-        id: &str,
-    ) -> Result<reqwest::Response, NetError> {
-        let mut world = self.turn(rng);
-        let percent = world.faults.unavailable;
-        if world.rng.chance(percent) {
-            return Ok(json_answer(url, 503, json!({ "error": "unavailable" })));
-        }
-        let Some(simul) = world.simul.as_ref() else {
-            return not_found(url);
-        };
-        let host = simul.host.clone();
-        let Some(at) = simul.boards.iter().position(|board| board.id == id) else {
-            return not_found(url);
-        };
-        let board = &simul.boards[at];
-        let (description, over) = (board.description(&host), board.over);
-        let (stream, receiver) = Open::quiet();
-        let streams = world.write(vec![stream], &description);
-        if !over {
-            world.simul.as_mut().expect("the simul").boards[at]
-                .streams
-                .extend(streams);
-        }
-        Ok(ndjson_answer(url, receiver))
-    }
-
-    fn tv_feed(
-        &self,
-        rng: &mut Rng,
-        url: reqwest::Url,
-        channel: &str,
-    ) -> Result<reqwest::Response, NetError> {
-        let mut world = self.turn(rng);
-        let percent = world.faults.unavailable;
-        if world.rng.chance(percent) {
-            return Ok(json_answer(url, 503, json!({ "error": "unavailable" })));
-        }
-        let featured = match world.tv.as_ref() {
-            Some(tv) if tv.channel == channel || channel == "best" => tv.featured().featured(),
-            _ => return not_found(url),
-        };
-        let (stream, receiver) = Open::quiet();
-        let streams = world.write(vec![stream], &featured);
-        world.tv_feeds.extend(streams);
-        Ok(ndjson_answer(url, receiver))
-    }
-
     fn event_stream(&self, rng: &mut Rng, url: reqwest::Url) -> reqwest::Response {
         let mut world = self.turn(rng);
-        let mut replayed: Vec<Value> = world
+        let replayed: Vec<Value> = world
             .games
             .iter()
             .filter(|(_, game)| !game.over)
             .map(|(id, game)| json!({ "type": "gameStart", "game": game.reference(id) }))
             .collect();
-        let open: Vec<String> = world
-            .challenges
-            .values()
-            .filter(|c| c.standing == Standing::Open)
-            .map(|c| c.id.clone())
-            .collect();
-        replayed.extend(open.iter().map(|id| world.challenge_event("challenge", id)));
         let (stream, receiver) = Open::new();
         let mut streams = vec![stream];
         for line in replayed {
@@ -2644,19 +1832,6 @@ impl SimLichess {
             if world.rng.chance(percent) {
                 return Ok(json_answer(url, 503, json!({ "error": "unavailable" })));
             }
-            let tv_chat = world
-                .tv
-                .as_ref()
-                .and_then(|tv| tv.game(id))
-                .filter(|_| method == "GET" && read == chat::SPECTATOR)
-                .map(|game| &game.chat);
-            if let Some(chat) = tv_chat {
-                return if chat.room(chat::SPECTATOR).is_empty() {
-                    not_found(url)
-                } else {
-                    Ok(json_answer(url, 200, chat.spectators_json()))
-                };
-            }
             let Some(game) = world.games.get(id) else {
                 return not_found(url);
             };
@@ -2668,12 +1843,12 @@ impl SimLichess {
                 };
                 return Ok(json_answer(url, 200, lines));
             }
-            let room = match teams::field(body, "room").as_deref() {
+            let room = match form_field(body, "room").as_deref() {
                 Some(chat::PLAYER) => chat::PLAYER,
                 Some(chat::SPECTATOR) => chat::SPECTATOR,
                 _ => return Ok(json_answer(url, 400, json!({ "error": "Invalid room" }))),
             };
-            let text = teams::field(body, "text").unwrap_or_default();
+            let text = form_field(body, "text").unwrap_or_default();
             let heard = world.say(id, room, "Alice", &text);
             let percent = world.faults.lose_answer;
             (
@@ -2705,105 +1880,9 @@ impl SimLichess {
         tokio::spawn(async move {
             tokio::time::sleep(wait).await;
             let mut world = this.turn(&mut own);
-            if world
-                .games
-                .get(&id)
-                .is_some_and(|game| !game.over && game.bob_chats())
-            {
+            if world.games.get(&id).is_some_and(|game| !game.over) {
                 world.say(&id, chat::PLAYER, "Bob", &format!("Bob to {text}"));
             }
         });
-    }
-
-    fn challenge_post(
-        &self,
-        rng: &mut Rng,
-        url: reqwest::Url,
-        rest: &str,
-        body: &str,
-    ) -> Result<reqwest::Response, NetError> {
-        let mut world = self.turn(rng);
-        let percent = world.faults.unavailable;
-        if world.rng.chance(percent) {
-            return Ok(json_answer(url, 503, json!({ "error": "unavailable" })));
-        }
-        let withdrawal_answer_lost = |world: &mut World| {
-            let percent = world.faults.lose_answer;
-            world.rng.chance(percent)
-        };
-        let Some((id, action)) = rest.split_once('/') else {
-            if rest != "bob" || world.outgoing_scripts.is_empty() {
-                return Ok(json_answer(url, 400, json!({ "error": "No such player" })));
-            }
-            let id = format!("Ch{:06}", world.challenges.len() + 1);
-            let script = world.outgoing_scripts.remove(0);
-            let speed = if teams::field(body, "days").is_some() {
-                Speed::Correspondence
-            } else {
-                Speed::Rapid
-            };
-            world.challenges.insert(
-                id.clone(),
-                Challenge {
-                    id: id.clone(),
-                    incoming: false,
-                    speed,
-                    standing: Standing::Open,
-                    script,
-                },
-            );
-            let event = world.challenge_event("challenge", &id);
-            world.broadcast(&event);
-            let created = world.challenge_json(&id);
-            drop(world);
-            self.answer_later(rng, &id);
-            return Ok(json_answer(url, 200, created));
-        };
-        let (action, wanted, to): (&'static str, bool, Standing) = match action {
-            "accept" => ("accept", true, Standing::Accepted),
-            "decline" => ("decline", true, Standing::Declined),
-            "cancel" => ("cancel", false, Standing::Canceled),
-            _ => return not_found(url),
-        };
-        let fits = world
-            .challenges
-            .get(id)
-            .is_some_and(|challenge| challenge.incoming == wanted);
-        let unplayed = world
-            .games
-            .get(id)
-            .is_some_and(|game| game.played == 0 && !game.over);
-        if fits && action == "cancel" && unplayed {
-            world.abort(id);
-            if let Some(challenge) = world.challenges.get_mut(id) {
-                challenge.standing = Standing::Canceled;
-            }
-            world.answers.push((id.to_string(), action, true));
-            if withdrawal_answer_lost(&mut world) {
-                return Err(lost_answer());
-            }
-            return Ok(json_answer(url, 200, json!({ "ok": true })));
-        }
-        let done = fits && world.settle(id, to);
-        world.answers.push((id.to_string(), action, done));
-        if !done {
-            return not_found(url);
-        }
-        match to {
-            Standing::Accepted => world.start_game(id),
-            Standing::Canceled => {
-                let event = world.challenge_event("challengeCanceled", id);
-                world.broadcast(&event);
-            }
-            Standing::Declined => {
-                let event = world.challenge_event("challengeDeclined", id);
-                world.broadcast(&event);
-            }
-            Standing::Open => {}
-        }
-        if to == Standing::Canceled && withdrawal_answer_lost(&mut world) {
-            return Err(lost_answer());
-        }
-        Ok(json_answer(url, 200, json!({ "ok": true })))
     }
 }

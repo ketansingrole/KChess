@@ -75,67 +75,65 @@ fn review_label(done: usize, total: usize, waiting: usize) -> String {
 
 pub(crate) fn running(cx: &App) -> Vec<Activity> {
     let mut list = Vec::new();
-    if let Some(handle) = cx.try_global::<GameDbHandle>() {
-        let db = handle.0.read(cx);
-        if db.busy(cx) {
-            let (share, label) = db.progress_line();
-            list.push(Activity {
-                id: "activity-games",
-                icon: "database",
-                label,
-                share,
-                open: open_database,
-            });
-        }
+    let db = cx.global::<GameDbHandle>().0.read(cx);
+    if db.busy(cx) {
+        let (share, label) = db.progress_line();
+        list.push(Activity {
+            id: "activity-games",
+            icon: "database",
+            label,
+            share,
+            open: open_database,
+        });
     }
-    if let Some(handle) = cx.try_global::<crate::puzzle_db::PuzzleDbHandle>() {
-        let db = handle.0.read(cx);
-        if db.busy(cx) {
-            let (share, progress) = db.progress_line();
-            list.push(Activity {
-                id: "activity-puzzles",
-                icon: "puzzle",
-                label: text::activity_puzzles(progress),
-                share,
-                open: open_storage,
-            });
-        }
+    let db = cx.global::<crate::puzzle_db::PuzzleDbHandle>().0.read(cx);
+    if db.busy(cx) {
+        let (share, progress) = db.progress_line();
+        list.push(Activity {
+            id: "activity-puzzles",
+            icon: "puzzle",
+            label: text::activity_puzzles(progress),
+            share,
+            open: open_storage,
+        });
     }
-    if let Some(handle) = cx.try_global::<kchess_ui_data::downloads::DownloadsHandle>() {
-        list.extend(downloads(handle.0.read(cx)));
-    }
-    if let Some(handle) = cx.try_global::<crate::reviews::ReviewHandle>() {
-        let status = &handle.0.read(cx).status;
-        if let Some(current) = &status.current {
-            list.push(Activity {
-                id: "activity-review",
-                icon: "microscope",
-                label: review_label(current.done, current.total, status.waiting),
-                share: (current.total > 0).then_some(current.done as f32 / current.total as f32),
-                open: open_engine,
-            });
-        }
+    list.extend(downloads(
+        cx.global::<kchess_ui_data::downloads::DownloadsHandle>()
+            .0
+            .read(cx),
+    ));
+    let status = &cx
+        .global::<crate::reviews::ReviewHandle>()
+        .0
+        .read(cx)
+        .status;
+    if let Some(current) = &status.current {
+        list.push(Activity {
+            id: "activity-review",
+            icon: "microscope",
+            label: review_label(current.done, current.total, status.waiting),
+            share: (current.total > 0).then_some(current.done as f32 / current.total as f32),
+            open: open_engine,
+        });
     }
     let accounts = crate::accounts::handle(cx).read(cx);
-    {
-        if accounts.syncing() {
-            list.push(Activity {
-                id: "activity-sync",
-                icon: "refresh-cw",
-                label: text::ACTIVITY_SYNCING_GAMES.to_string(),
-                share: None,
-                open: open_accounts,
-            });
-        }
-        if accounts.busy {
-            list.push(Activity {
-                id: "activity-account",
-                icon: "user",
-                label: text::ACTIVITY_UPDATING_ACCOUNT.to_string(),
-                share: None,
-                open: open_accounts,
-            });
-        }
+    if accounts.syncing() {
+        list.push(Activity {
+            id: "activity-sync",
+            icon: "refresh-cw",
+            label: text::ACTIVITY_SYNCING_GAMES.to_string(),
+            share: None,
+            open: open_accounts,
+        });
+    }
+    if accounts.busy {
+        list.push(Activity {
+            id: "activity-account",
+            icon: "user",
+            label: text::ACTIVITY_UPDATING_ACCOUNT.to_string(),
+            share: None,
+            open: open_accounts,
+        });
     }
     let online = crate::online::handle(cx).read(cx);
     if online.busy {
