@@ -370,6 +370,10 @@ impl Window {
         u128::from(self.end()) * u128::from(games) <= u128::from(matches) * u128::from(matches)
     }
 
+    fn likely_filled_by(self, matches: u64, games: u64) -> u64 {
+        self.end().saturating_mul(4).saturating_mul(games) / matches
+    }
+
     fn is_in_last_quarter(self, matches: u64) -> bool {
         self.offset > matches / 4 * 3
     }
@@ -381,6 +385,7 @@ impl Window {
 
 pub(super) struct PageSql {
     pub(super) sql: String,
+    pub(super) among_the_first_games: Option<String>,
     pub(super) rows: usize,
     pub(super) from_the_end: bool,
 }
@@ -445,16 +450,28 @@ pub(super) fn page_sql(
             clauses.push_str(&bound);
         }
     }
+    let first_games = window.likely_filled_by(matches, games);
+    let tries_the_first_games = query.player.is_some()
+        && !matches!(order.key, OrderKey::Interest)
+        && first_games <= matches / 4;
     let (source, order) = (order.source(in_order), order.sql(sorts_matches));
     for bound in [window.limit, window.offset] {
         args.push(SqlValue::Integer(i64::try_from(bound).unwrap_or(i64::MAX)));
     }
     let (limit, offset) = (args.len() - 1, args.len());
-    Ok(Some(PageSql {
-        sql: format!(
+    let page_of = |source: &str| {
+        format!(
             "SELECT g.id FROM {source} WHERE {clauses}
              ORDER BY {order} LIMIT ?{limit} OFFSET ?{offset}"
-        ),
+        )
+    };
+    Ok(Some(PageSql {
+        sql: page_of(source),
+        among_the_first_games: tries_the_first_games.then(|| {
+            page_of(&format!(
+                "(SELECT * FROM games g ORDER BY {order} LIMIT {first_games}) g"
+            ))
+        }),
         rows: usize::try_from(rows).unwrap_or(usize::MAX),
         from_the_end,
     }))
@@ -479,13 +496,21 @@ pub(crate) fn games(db: &Connection, query: &GameDbQueryFields) -> Result<GameDb
             offset: query.offset,
         });
     };
-    let mut ids = db
-        .prepare(&page.sql)
-        .sql()?
-        .query_map(params_from_iter(args.iter()), |row| row.get(0))
-        .sql()?
-        .collect::<rusqlite::Result<Vec<i64>>>()
-        .sql()?;
+    let found = |sql: &str| {
+        db.prepare(sql)
+            .sql()?
+            .query_map(params_from_iter(args.iter()), |row| row.get(0))
+            .sql()?
+            .collect::<rusqlite::Result<Vec<i64>>>()
+            .sql()
+    };
+    let mut ids = match &page.among_the_first_games {
+        Some(sql) => found(sql)?,
+        None => Vec::new(),
+    };
+    if ids.len() < page.rows {
+        ids = found(&page.sql)?;
+    }
     ids.truncate(page.rows);
     if page.from_the_end {
         ids.reverse();
