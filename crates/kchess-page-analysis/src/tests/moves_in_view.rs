@@ -9,7 +9,7 @@ use shakmaty::{Chess, Position as _};
 
 use super::{Board, open};
 use crate::game::tree::{TreeNode, child_path, path_of};
-use crate::move_rows::{Blocks, Rows};
+use crate::move_rows::{Blocks, Row, Rows};
 
 const COMMENT: &str = "White keeps the pressure on the queenside and prepares the break in the centre, \
     which Black can only meet by giving up the bishop pair or by waiting for the endgame.";
@@ -406,6 +406,11 @@ fn near(one: Pixels, other: Pixels) -> bool {
     (one - other).abs() <= px(0.5)
 }
 
+fn goes_on_from_the_row_before(row: Option<&Row>) -> bool {
+    matches!(row, Some(Row::Interruption { piece, .. })
+        if piece.cuts.iter().any(|cut| cut.steps.start > 0))
+}
+
 fn assert_like_the_whole_list(
     board: &mut Board,
     before: gpui_kit::Point<Pixels>,
@@ -414,7 +419,7 @@ fn assert_like_the_whole_list(
 ) -> bool {
     let starts_lines_anew = board.read(|page| {
         let rows = Rows::of(&page.root, Blocks::InPieces);
-        (0..rows.len()).any(|row| rows.goes_on_from_the_row_before(row))
+        (0..rows.len()).any(|row| goes_on_from_the_row_before(rows.row(row)))
     });
     if starts_lines_anew {
         return false;

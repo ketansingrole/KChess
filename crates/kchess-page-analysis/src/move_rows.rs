@@ -398,12 +398,6 @@ impl<'a> Rows<'a> {
         })
     }
 
-    #[cfg(test)]
-    pub(super) fn goes_on_from_the_row_before(&self, row: usize) -> bool {
-        matches!(self.rows.get(row), Some(Row::Interruption { piece, .. })
-            if piece.cuts.iter().any(|cut| cut.steps.start > 0))
-    }
-
     pub(super) fn block(&self, row: usize, current: Option<(usize, &str)>) -> Option<Block> {
         let Row::Interruption { at, piece, nth } = self.rows.get(row)? else {
             return None;
