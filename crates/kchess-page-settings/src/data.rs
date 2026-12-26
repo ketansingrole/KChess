@@ -4,7 +4,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use kchess_contracts::calls;
 use kchess_contracts::said::Said;
-use kchess_contracts::types::{Account, UsageCell, UsageReport};
+use kchess_contracts::types::{Account, AccountStorage, Keyed, UsageCell, UsageReport};
 use kchess_ui::direction::h_flex;
 use kchess_ui::notice::PushNotice as _;
 use kchess_ui::space;
@@ -28,7 +28,11 @@ pub(crate) struct DataRow {
     pub requests: f64,
 }
 
-pub(crate) fn data_rows(accounts: &[Account], usage: &UsageReport) -> Vec<DataRow> {
+pub(crate) fn data_rows(
+    accounts: &[Account],
+    usage: &UsageReport,
+    storage: &Keyed<AccountStorage>,
+) -> Vec<DataRow> {
     let known = |name: &str| {
         accounts
             .iter()
@@ -39,7 +43,7 @@ pub(crate) fn data_rows(accounts: &[Account], usage: &UsageReport) -> Vec<DataRo
         .map(|account| account.username.to_lowercase())
         .collect();
     let counted = usage.accounts.iter().map(|(name, _)| name);
-    for name in counted.chain(usage.storage.iter().map(|(name, _)| name)) {
+    for name in counted.chain(storage.iter().map(|(name, _)| name)) {
         if !names.iter().any(|known| known == name) {
             names.push(name.to_string());
         }
@@ -53,7 +57,7 @@ pub(crate) fn data_rows(accounts: &[Account], usage: &UsageReport) -> Vec<DataRo
                 .get(&name)
                 .map(|used| used.total)
                 .unwrap_or_default();
-            let kept = usage.storage.get(&name).copied().unwrap_or_default();
+            let kept = storage.get(&name).copied().unwrap_or_default();
             let label = if name.is_empty() {
                 text::settings::APP_NO_ACCOUNT.to_string()
             } else {
@@ -127,7 +131,7 @@ fn table_row(account: AnyElement, cells: [AnyElement; 3], palette: &Palette) -> 
         .child(number_cell(count))
 }
 
-fn usage_table(rows: Vec<DataRow>, palette: &Palette) -> Div {
+fn usage_table(rows: Vec<DataRow>, storage_known: bool, palette: &Palette) -> Div {
     v_flex()
         .child(table_row(
             head(text::settings::ACCOUNT.as_str(), palette),
@@ -153,14 +157,18 @@ fn usage_table(rows: Vec<DataRow>, palette: &Palette) -> Div {
                     .children(row.detail.map(|detail| widgets::caption(detail, palette)))
                     .into_any_element(),
                 [
-                    v_flex()
-                        .items_end()
-                        .child(format_bytes(row.stored))
-                        .child(widgets::caption(
-                            text::games_count(text::Count::of(row.games)),
-                            palette,
-                        ))
-                        .into_any_element(),
+                    if storage_known {
+                        v_flex()
+                            .items_end()
+                            .child(format_bytes(row.stored))
+                            .child(widgets::caption(
+                                text::games_count(text::Count::of(row.games)),
+                                palette,
+                            ))
+                            .into_any_element()
+                    } else {
+                        widgets::caption(text::settings::LOADING, palette).into_any_element()
+                    },
                     div().child(format_bytes(row.downloaded)).into_any_element(),
                     div().child(format_count(row.requests)).into_any_element(),
                 ],
@@ -394,12 +402,17 @@ impl SettingsPage {
     }
 
     pub(super) fn accounts_card(&self, cx: &mut Context<Self>, palette: &Palette) -> Div {
-        let (rows, usage) = {
+        let (rows, usage, storage_known) = {
             let accounts = kchess_ui_app::accounts::handle(cx);
             let accounts = accounts.read(cx);
             (
-                data_rows(accounts.all(), &accounts.usage),
+                data_rows(
+                    accounts.all(),
+                    &accounts.usage,
+                    accounts.storage().unwrap_or(&Keyed::default()),
+                ),
                 accounts.usage.clone(),
+                accounts.storage().is_some(),
             )
         };
         let downloaded = total(&usage, |used| used.bytes_in);
@@ -444,6 +457,14 @@ impl SettingsPage {
                     ),
             )
             .map(|card| {
+                if rows.is_empty() && !storage_known {
+                    return card.child(widgets::loading_rows(
+                        "storage-accounts-loading",
+                        text::settings::LOADING,
+                        2,
+                        palette,
+                    ));
+                }
                 if rows.is_empty() {
                     return card.child(widgets::empty_state(
                         icon("database"),
@@ -452,7 +473,7 @@ impl SettingsPage {
                         palette,
                     ));
                 }
-                card.child(usage_table(rows, palette))
+                card.child(usage_table(rows, storage_known, palette))
             })
     }
 
