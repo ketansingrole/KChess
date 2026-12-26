@@ -311,6 +311,14 @@ impl Chesscom {
         })
     }
 
+    fn player_json(name: &str, answer: &Answer) -> Result<Value> {
+        match answer.status {
+            StatusCode::OK => Self::json(answer),
+            StatusCode::NOT_FOUND | StatusCode::GONE => Err(no_such_player(name)),
+            _ => Err(unreachable()),
+        }
+    }
+
     async fn player(&self, name: &str, current: Current<'_>) -> Result<String> {
         let answer = self
             .get(
@@ -319,25 +327,18 @@ impl Chesscom {
                 current,
             )
             .await?;
-        match answer.status {
-            StatusCode::OK => Ok(spelled(&Self::json(&answer)?, name)),
-            StatusCode::NOT_FOUND | StatusCode::GONE => Err(no_such_player(name)),
-            _ => Err(unreachable()),
-        }
+        Ok(spelled(&Self::player_json(name, &answer)?, name))
     }
 
     pub async fn profile(&self, name: &str) -> Result<ChesscomPlayer> {
         let current = || !self.lifetime.is_cancelled();
         let player = name.to_lowercase();
-        let read = |answer: Answer| match answer.status {
-            StatusCode::OK => Self::json(&answer),
-            StatusCode::NOT_FOUND | StatusCode::GONE => Err(no_such_player(name)),
-            _ => Err(unreachable()),
-        };
         let path = format!("/pub/player/{player}");
-        let profile = read(self.get(&path, (None, None), &current).await?)?;
-        let stats = read(
-            self.get(&format!("{path}/stats"), (None, None), &current)
+        let profile = Self::player_json(name, &self.get(&path, (None, None), &current).await?)?;
+        let stats = Self::player_json(
+            name,
+            &self
+                .get(&format!("{path}/stats"), (None, None), &current)
                 .await?,
         )?;
         Ok(player_of(name, &profile, &stats))
@@ -485,12 +486,7 @@ impl Chesscom {
                 current,
             )
             .await?;
-        match list.status {
-            StatusCode::OK => {}
-            StatusCode::NOT_FOUND | StatusCode::GONE => return Err(no_such_player(name)),
-            _ => return Err(unreachable()),
-        }
-        let index = Self::json(&list)?;
+        let index = Self::player_json(name, &list)?;
         let listed = index
             .get("archives")
             .and_then(Value::as_array)

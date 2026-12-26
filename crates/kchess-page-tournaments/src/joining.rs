@@ -271,18 +271,8 @@ impl TournamentsPage {
                 row.child(div().flex_none().child(widgets::pills(
                     "tournaments-filter",
                     vec![
-                        Pill {
-                            icon: None,
-                            label: text::tournaments::PLAYABLE_HERE.into(),
-                            badge: None,
-                            disabled: false,
-                        },
-                        Pill {
-                            icon: None,
-                            label: text::tournaments::ALL.into(),
-                            badge: None,
-                            disabled: false,
-                        },
+                        Pill::labelled(text::tournaments::PLAYABLE_HERE),
+                        Pill::labelled(text::tournaments::ALL),
                     ],
                     usize::from(!self.playable_only),
                     choose,

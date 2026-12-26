@@ -40,8 +40,6 @@ kchess-ui-app = { workspace = true, features = ["test-support"] }
 kchess-ui-board = { workspace = true, features = ["test-support"] }
 # The free space the tests pin (`kchess_ui_data::room::PinnedFreeSpace`).
 kchess-ui-data = { workspace = true, features = ["test-support"] }
-# A shell holding only this page (`kchess_ui_nav::testing::OnlyPage`).
-kchess-ui-nav = { workspace = true, features = ["test-support"] }
 
 [lints]
 workspace = true

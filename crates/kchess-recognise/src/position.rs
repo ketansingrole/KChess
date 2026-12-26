@@ -121,7 +121,7 @@ pub(crate) fn assemble(reads: &[Read], printed: bool, numbered: Option<bool>) ->
     };
     let fen = format!(
         "{} {} {} - 0 1",
-        board_fen(&board),
+        board,
         if turn == Color::White { 'w' } else { 'b' },
         castling(&board)
     );
@@ -204,33 +204,6 @@ fn settle(placed: &mut [Placed]) {
     }
 }
 
-fn board_fen(board: &Board) -> String {
-    let mut fen = String::new();
-    for rank in (0..8u32).rev() {
-        let mut empty = 0;
-        for file in 0..8u32 {
-            let square = Square::from_coords(shakmaty::File::new(file), shakmaty::Rank::new(rank));
-            match board.piece_at(square) {
-                Some(piece) => {
-                    if empty > 0 {
-                        fen.push_str(&empty.to_string());
-                        empty = 0;
-                    }
-                    fen.push(piece.char());
-                }
-                None => empty += 1,
-            }
-        }
-        if empty > 0 {
-            fen.push_str(&empty.to_string());
-        }
-        if rank > 0 {
-            fen.push('/');
-        }
-    }
-    fen
-}
-
 fn castling(board: &Board) -> String {
     let rights: String = [
         ('K', Square::E1, Square::H1, Color::White),
@@ -273,6 +246,25 @@ mod tests {
         }
     }
 
+    fn reads_of(board: &Board, flipped: bool) -> Vec<Read> {
+        (0..64)
+            .map(|index| {
+                let (column, row) = (index % 8, index / 8);
+                let (file, rank) = if flipped {
+                    (7 - column, row)
+                } else {
+                    (column, 7 - row)
+                };
+                let square =
+                    Square::from_coords(shakmaty::File::new(file), shakmaty::Rank::new(rank));
+                match board.piece_at(square) {
+                    Some(piece) => read(piece, &[]),
+                    None => Read::Empty { doubtful: false },
+                }
+            })
+            .collect()
+    }
+
     const fn piece(color: Color, role: Role) -> Piece {
         Piece { color, role }
     }
@@ -280,26 +272,8 @@ mod tests {
     #[test]
     fn the_start_position_from_either_side() {
         let start = Board::default();
-        let reads = |flipped: bool| -> Vec<Read> {
-            (0..64)
-                .map(|index| {
-                    let (column, row) = ((index % 8) as u32, (index / 8) as u32);
-                    let (file, rank) = if flipped {
-                        (7 - column, row)
-                    } else {
-                        (column, 7 - row)
-                    };
-                    let square =
-                        Square::from_coords(shakmaty::File::new(file), shakmaty::Rank::new(rank));
-                    match start.piece_at(square) {
-                        Some(piece) => read(piece, &[]),
-                        None => Read::Empty { doubtful: false },
-                    }
-                })
-                .collect()
-        };
         for flipped in [false, true] {
-            let recognised = assemble(&reads(flipped), false, None);
+            let recognised = assemble(&reads_of(&start, flipped), false, None);
             assert_eq!(
                 recognised.fen,
                 "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
@@ -316,17 +290,7 @@ mod tests {
             .unwrap()
             .into_setup()
             .board;
-        let reads: Vec<Read> = (0..64)
-            .map(|index| {
-                let (column, row) = ((index % 8) as u32, (index / 8) as u32);
-                let square =
-                    Square::from_coords(shakmaty::File::new(column), shakmaty::Rank::new(7 - row));
-                match board.piece_at(square) {
-                    Some(piece) => read(piece, &[]),
-                    None => Read::Empty { doubtful: false },
-                }
-            })
-            .collect();
+        let reads = reads_of(&board, false);
         let recognised = assemble(&reads, true, None);
         assert!(recognised.white_at_bottom);
         assert_eq!(recognised.fen, "8/8/2K5/8/P4k2/8/8/8 w - - 0 1");

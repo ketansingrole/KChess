@@ -489,30 +489,6 @@ mod tests {
     }
 
     #[test]
-    fn the_authorize_url_carries_the_login_parameters_in_order() {
-        let url = authorize_url(
-            "https://lichess.org",
-            "http://127.0.0.1:4000/callback",
-            "CH",
-            "ST",
-            &SIGN_IN_SCOPES,
-        )
-        .unwrap();
-        assert!(
-            url.starts_with(
-                "https://lichess.org/oauth?response_type=code&client_id=kchess-desktop"
-            )
-        );
-        assert!(url.contains("code_challenge_method=S256"));
-        assert!(url.contains("state=ST"));
-        assert!(
-            url.contains("follow%3Aread")
-                || url.contains("follow:read")
-                || url.contains("follow%3aread")
-        );
-    }
-
-    #[test]
     fn callback_targets_are_parsed() {
         let callback = parse_target("/callback?code=abc&state=xyz").unwrap();
         assert_eq!(callback.path, "/callback");

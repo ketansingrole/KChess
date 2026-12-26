@@ -10,6 +10,7 @@ use kchess_hack as _;
 
 pub mod build;
 pub mod loopback;
+pub mod migrations;
 pub mod random;
 pub mod rules_corpus;
 

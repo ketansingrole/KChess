@@ -2,7 +2,7 @@ use super::*;
 use crate::test_host::TestHost;
 use kchess_contracts::types::{
     GameDbImported, GameDbPage, GameDbQueryFields, GameDbResult, GameDbSide, GameDbSort,
-    GameDbStructure, LookupOptionsFields, PositionLookupKind, SavedLookup, Speed,
+    GameDbStructure, LichessGame, LookupOptionsFields, PositionLookupKind, SavedLookup, Speed,
 };
 use kchess_domain::pgn::{make_pgn, parse_pgn};
 use kchess_domain::rules;
@@ -991,7 +991,7 @@ impl Own {
         Own::new(self.profile).await
     }
 
-    async fn sync(&self, games: Vec<serde_json::Value>) {
+    async fn sync(&self, games: Vec<LichessGame>) {
         self.database
             .write_async(move |ctx| {
                 crate::store::games::save_games_page(ctx.host, ctx.db, "Alice", &games, &[])
@@ -1034,7 +1034,7 @@ impl Own {
 
 const NEVER_QUIET: Duration = Duration::from_secs(3_600);
 
-fn synced(id: &str, sans: &[&str], with_pgn: bool) -> serde_json::Value {
+fn synced(id: &str, sans: &[&str], with_pgn: bool) -> LichessGame {
     let numbered: Vec<String> = sans
         .chunks(2)
         .enumerate()
@@ -1046,14 +1046,15 @@ fn synced(id: &str, sans: &[&str], with_pgn: bool) -> serde_json::Value {
          [WhiteElo \"1900\"]\n[BlackElo \"1850\"]\n\n{} 1-0\n",
         numbered.join(" ")
     );
-    serde_json::json!({
+    serde_json::from_value(serde_json::json!({
         "account": "Alice", "id": id, "createdAt": 1_759_276_800_000_i64,
         "lastMoveAt": 1_759_277_000_000_i64, "rated": true, "speed": "blitz", "perf": "blitz",
         "status": "resign", "winner": "white", "color": "white", "opponent": "Bob",
         "opponentRating": 1850, "playerRating": 1900, "ratingDiff": 6,
         "moves": sans.join(" "),
         "pgn": if with_pgn { serde_json::Value::String(pgn) } else { serde_json::Value::Null },
-    })
+    }))
+    .unwrap()
 }
 
 #[tokio::test]
@@ -1932,7 +1933,7 @@ async fn a_cancelled_import_leaves_no_database() {
 async fn closing_ends_a_rebuild_and_leaves_nothing_half_written() {
     let own = Own::new(tempfile::tempdir().unwrap()).await;
     let moves = ["e4", "e5", "Nf3", "Nc6", "Bb5", "a6"];
-    let many: Vec<serde_json::Value> = (0..3_000)
+    let many: Vec<LichessGame> = (0..3_000)
         .map(|n| synced(&format!("g{n}"), &moves, true))
         .collect();
     own.sync(many).await;

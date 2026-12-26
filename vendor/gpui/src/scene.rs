@@ -192,7 +192,7 @@ impl Scene {
         for index in layer.primitives.into_iter().flatten() {
             if let PaintOperation::Primitive(primitive) = &mut self.paint_operations[index] {
                 // KChess patch: the paint operation keeps the order, for `replay`.
-                *primitive = primitive.clone().with_order(order);
+                primitive.set_order(order);
                 let primitive = primitive.clone();
                 self.push_primitive(primitive, order);
             }
@@ -248,7 +248,7 @@ impl Scene {
     }
 
     /// Returns whether the primitive was kept, rather than clipped away.
-    fn try_insert_primitive(&mut self, primitive: Primitive) -> bool {
+    fn try_insert_primitive(&mut self, mut primitive: Primitive) -> bool {
         let clipped_bounds = primitive.clipped_bounds();
         if clipped_bounds.is_empty() {
             return false;
@@ -273,8 +273,9 @@ impl Scene {
                 .insert(clipped_bounds, kind, kind.max_shared_kind());
             self.push_primitive(primitive.clone(), order);
             // KChess patch: the paint operation keeps the order, for `replay`.
+            primitive.set_order(order);
             self.paint_operations
-                .push(PaintOperation::Primitive(primitive.with_order(order)));
+                .push(PaintOperation::Primitive(primitive));
             return true;
         }
         self.paint_operations
@@ -334,7 +335,8 @@ impl Scene {
                 match operation {
                     PaintOperation::Primitive(primitive) => {
                         let order = primitive.order() - span.lowest + base;
-                        let primitive = primitive.clone().with_order(order);
+                        let mut primitive = primitive.clone();
+                        primitive.set_order(order);
                         self.push_primitive(primitive.clone(), order);
                         self.paint_operations
                             .push(PaintOperation::Primitive(primitive));
@@ -652,9 +654,9 @@ impl Primitive {
         }
     }
 
-    /// KChess patch: the primitive drawn at `order` instead.
-    pub(crate) fn with_order(mut self, order: DrawOrder) -> Primitive {
-        match &mut self {
+    /// KChess patch: draws the primitive at `order` instead.
+    pub(crate) fn set_order(&mut self, order: DrawOrder) {
+        match self {
             Primitive::Shadow(shadow) => shadow.order = order,
             Primitive::Quad(quad) => quad.order = order,
             Primitive::Path(path) => path.order = order,
@@ -665,7 +667,6 @@ impl Primitive {
             Primitive::Surface(surface) => surface.order = order,
             Primitive::NativeView(native_view) => native_view.order = order,
         }
-        self
     }
 }
 

@@ -150,10 +150,10 @@ impl BooksPage {
             crate::engine_view::engine_lines(
                 crate::engine_view::EngineLines {
                     beside: false,
-                    fen: &kchess_domain::rules::make_fen(study.position()),
+                    fen: kchess_domain::rules::make_fen(study.position()),
                     variant: Variant::Standard,
                     orientation: study.orientation,
-                    lines: self.engine.lines(),
+                    lines: self.engine.lines().to_vec(),
                     wanted: LINES as usize,
                     searching: self.engine.searching(),
                     ended: ended

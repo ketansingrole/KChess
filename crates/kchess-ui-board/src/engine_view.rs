@@ -153,47 +153,31 @@ pub fn eval_bar(
     meter.child(bar)
 }
 
-pub struct EngineLines<'a> {
+pub struct EngineLines {
     pub beside: bool,
-    pub fen: &'a str,
+    pub fen: String,
     pub variant: kchess_domain::variant::Variant,
     pub orientation: Color,
-    pub lines: &'a [EngineLine],
+    pub lines: Vec<EngineLine>,
     pub wanted: usize,
     pub searching: bool,
     pub ended: Option<&'static str>,
 }
 
 pub fn engine_lines(
-    shown: EngineLines<'_>,
+    shown: EngineLines,
     on_play: PlayLine,
     palette: &Palette,
     figurine: crate::notation::Figurine,
 ) -> AnyElement {
-    let EngineLines {
-        beside,
-        fen,
-        variant,
-        lines,
-        wanted,
-        searching,
-        ended,
-        orientation,
-    } = shown;
-    let awaited = if searching {
-        lines_possible(variant, fen, wanted)
+    let awaited = if shown.searching {
+        lines_possible(shown.variant, &shown.fen, shown.wanted)
     } else {
         0
     };
     LinesView {
-        beside,
-        fen: fen.to_string(),
-        variant,
-        orientation,
-        lines: lines.to_vec(),
-        wanted,
+        shown,
         awaited,
-        ended,
         on_play,
         palette: *palette,
         figurine,
@@ -238,14 +222,8 @@ impl LinePreview {
 
 #[derive(IntoElement)]
 struct LinesView {
-    beside: bool,
-    fen: String,
-    variant: kchess_domain::variant::Variant,
-    orientation: Color,
-    lines: Vec<EngineLine>,
-    wanted: usize,
+    shown: EngineLines,
     awaited: usize,
-    ended: Option<&'static str>,
     on_play: PlayLine,
     palette: Palette,
     figurine: crate::notation::Figurine,
@@ -259,24 +237,24 @@ impl LinesView {
     ) -> Vec<AnyElement> {
         let palette = &self.palette;
         let mut rows: Vec<AnyElement> = Vec::new();
-        if let Some(ended) = self.ended {
+        if let Some(ended) = self.shown.ended {
             rows.push(
                 h_flex()
-                    .h(PV_ROW * self.wanted.max(1) as f32)
+                    .h(PV_ROW * self.shown.wanted.max(1) as f32)
                     .justify_center()
                     .text_color(palette.text_muted)
                     .child(ended)
                     .into_any_element(),
             );
         } else {
-            for (index, line) in self.lines.iter().enumerate() {
+            for (index, line) in self.shown.lines.iter().enumerate() {
                 rows.push(self.line_row(index, line, previewed, preview));
             }
-            for index in self.lines.len()..self.awaited {
+            for index in self.shown.lines.len()..self.awaited {
                 rows.push(pending_row(index, palette));
             }
-            if rows.len() < self.wanted {
-                let empty = self.wanted - rows.len();
+            if rows.len() < self.shown.wanted {
+                let empty = self.shown.wanted - rows.len();
                 rows.push(div().h(PV_ROW * empty as f32).into_any_element());
             }
         }
@@ -292,7 +270,7 @@ impl LinesView {
     ) -> AnyElement {
         let palette = &self.palette;
         let pv = line.pv.clone();
-        let moves = pv_san(&self.fen, &pv, 12, self.variant);
+        let moves = pv_san(&self.shown.fen, &pv, 12, self.shown.variant);
         let eval_pv = pv.clone();
         h_flex()
             .h(PV_ROW)
@@ -304,7 +282,7 @@ impl LinesView {
             .child(
                 div()
                     .id((
-                        if self.beside {
+                        if self.shown.beside {
                             "second-pv-eval"
                         } else {
                             "pv-eval"
@@ -360,8 +338,8 @@ impl LinesView {
         let fill = tint(palette.primary, Tint::Soft);
         let state = crate::board::BoardState::preview(
             &played.fen,
-            self.variant,
-            self.orientation,
+            self.shown.variant,
+            self.shown.orientation,
             Some(&played.uci),
         );
         let reached = pv[..(at + 1).min(pv.len())].to_vec();
@@ -369,7 +347,7 @@ impl LinesView {
         div()
             .id(SharedString::from(format!(
                 "{}-{index}-{at}",
-                if self.beside { "second-pv" } else { "pv" }
+                if self.shown.beside { "second-pv" } else { "pv" }
             )))
             .test_support()
             .role(Role::Button)
@@ -436,7 +414,13 @@ fn pending_row(index: usize, palette: &Palette) -> AnyElement {
 
 impl RenderOnce for LinesView {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let (fen, variant, lines, ended) = (&self.fen, self.variant, &self.lines, self.ended);
+        let EngineLines {
+            fen,
+            variant,
+            lines,
+            ended,
+            ..
+        } = &self.shown;
         let palette = &self.palette;
         let preview =
             window.use_keyed_state("engine-line-preview", cx, |_, _| LinePreview::default());
@@ -452,7 +436,7 @@ impl RenderOnce for LinesView {
         };
         let board = previewed.and(preview.read(cx).board.clone());
         let previewed_move = previewed.and_then(|(line, at)| {
-            pv_san(fen, &lines[line].pv, 12, variant)
+            pv_san(fen, &lines[line].pv, 12, *variant)
                 .into_iter()
                 .nth(at)
                 .map(|played| played.label)
@@ -463,7 +447,7 @@ impl RenderOnce for LinesView {
             .flex_none()
             .child(
                 v_flex()
-                    .id(if self.beside {
+                    .id(if self.shown.beside {
                         "second-engine-lines"
                     } else {
                         "engine-lines"

@@ -1,11 +1,13 @@
 use gpui_kit::Pixels;
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use kchess_contracts::calls;
-use kchess_contracts::types::{AnalysisRequestFields, AnalysisUpdate, EngineManaged, EngineStatus};
+use kchess_contracts::types::{AnalysisRequestFields, AnalysisUpdate};
 use kchess_domain::records::context::analysis_context;
 use kchess_domain::variant::Setup;
+use kchess_ui_app::fixtures::engine_status;
+use kchess_ui_board::analysis::Open;
 use kchess_ui_board::live_game::Pause;
-use kchess_ui_board::testing::{Opened, PageWindow, RecordingBoard, Started};
+use kchess_ui_board::testing::{PageWindow, RecordingBoard, Started};
 use kchess_ui_nav::link::Link;
 use kchess_ui_nav::page::PageView as _;
 use shakmaty::Color;
@@ -14,22 +16,6 @@ use super::testing::{BACK_RANK, ENDING, ITALIAN, book};
 use super::{BooksPage, diagram_id};
 
 const START_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-
-fn engine_status(ready: bool) -> EngineStatus {
-    EngineStatus {
-        ready,
-        path: String::new(),
-        bundled: true,
-        managed: EngineManaged {
-            installed: false,
-            path: String::new(),
-            version: None,
-            bytes: 0,
-        },
-        can_download: false,
-        identity: ready.then(|| "stockfish".into()),
-    }
-}
 
 struct Books {
     driver: PageWindow<BooksPage>,
@@ -345,7 +331,7 @@ fn a_diagram_goes_on_to_the_editor_and_the_analysis_board(cx: &mut gpui_kit::Tes
     books.click("books-analyse");
     assert_eq!(
         *books.board.opened(),
-        [Opened::Setup {
+        [Open::Setup {
             setup: Setup::standard_at(mate),
             orientation: Color::Black,
         }]

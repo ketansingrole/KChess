@@ -39,7 +39,7 @@ const NO_LONGER_OPEN: kchess_contracts::said::Said =
 
 impl OnlineApi for Core {
     async fn start_online(&self, options: OnlineGameOptions) -> Result<StartResult> {
-        self.services.online().start(options.options()).await
+        self.services.online().start(options.get()).await
     }
 
     async fn resume_online(&self) -> Result<Option<Resumed>> {
@@ -166,7 +166,7 @@ impl OnlineApi for Core {
     }
 
     async fn create_game_link(&self, options: OnlineGameOptions) -> Result<Reply<GameLinks>> {
-        let options = options.into_options();
+        let options = options.into_inner();
         let account = match options.account.clone() {
             Some(account) => account,
             None => self

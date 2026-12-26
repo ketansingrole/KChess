@@ -17,7 +17,8 @@ use kchess_contracts::types::GameDbSort;
 use kchess_contracts::types::GameDbStructure;
 use kchess_contracts::types::LichessArchive;
 use kchess_contracts::types::LichessHeld;
-use kchess_ui_board::testing::Opened;
+use kchess_ui_board::analysis::{Open, Opening};
+use kchess_ui_board::game::played::{DatabaseGame, GameOrigin};
 use kchess_ui_nav::link::Link;
 use kchess_ui_nav::page::PageView as _;
 use std::rc::Rc;
@@ -32,26 +33,12 @@ use kchess_contracts::types::{
     GameDbStatus, GameDbStyle, GameDbTheme, GameDbTrait, GameResult, GameSite, PlayerGames,
     PlayerGamesFields, ProfileArea, Speed,
 };
+use kchess_ui_app::fixtures::database;
 use kchess_ui_board::testing::{PageWindow, RecordingBoard, Started};
 
 use super::DatabasePage;
 
 const TATA: &str = "tata";
-
-fn database(id: &str, name: &str, source: DatabaseSource, games: u64) -> DatabaseInfo {
-    DatabaseInfo {
-        id: id.into(),
-        name: name.into(),
-        source,
-        games,
-        bytes: games * 1024,
-        updated_at: 0,
-        index_depth: 0,
-        attribution: None,
-        player: None,
-        lichess_rating: None,
-    }
-}
 
 fn tata() -> DatabaseInfo {
     database(TATA, "Tata Steel", DatabaseSource::Imported, 3)
@@ -587,11 +574,30 @@ fn the_pager_reads_the_next_page_and_never_past_the_last(cx: &mut gpui_kit::Test
     assert_eq!(page.read(|page| page.page), 0);
 }
 
+fn carlsen_gukesh() -> Open {
+    Open::Pgn {
+        pgn: "game 1".into(),
+        opening: Opening {
+            origin: Some(GameOrigin {
+                white: Some("Carlsen, Magnus".into()),
+                black: Some("Gukesh D".into()),
+                database: Some(DatabaseGame {
+                    database: TATA.into(),
+                    game: 1,
+                }),
+                ..GameOrigin::default()
+            }),
+            ..Opening::default()
+        },
+        unreadable: false,
+    }
+}
+
 #[gpui_kit::test]
 fn a_game_clicked_opens_on_the_board(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx, vec![tata()]);
     page.click(("database-game", 1usize));
-    assert_eq!(*page.board.opened(), [Opened::pgn("game 1")]);
+    assert_eq!(*page.board.opened(), [carlsen_gukesh()]);
     let read = page.script.calls::<calls::GameDbGame>();
     assert_eq!(read[0][0].as_str(), Some(TATA));
     assert_eq!(read[0][1].as_u64(), Some(1));
@@ -890,7 +896,7 @@ fn a_player_s_report_reads_their_games_and_opens_them(cx: &mut gpui_kit::TestApp
         Some("Ruy Lopez, 2 games, Won 2 · Drawn 0 · Lost 0 · 100%")
     );
     page.click_label("Won against Gukesh D");
-    assert_eq!(*page.board.opened(), [Opened::pgn("game 1")]);
+    assert_eq!(*page.board.opened(), [carlsen_gukesh()]);
     page.after_animations();
     assert!(!page.shows("report-summary"), "the report closed");
 
@@ -974,7 +980,7 @@ fn an_event_s_table_reads_its_standings_and_opens_games(cx: &mut gpui_kit::TestA
         Some("1. Carlsen, Magnus, 1½ points, won 1, drew 1, lost 0")
     );
     page.click_label("Carlsen, Magnus against Gukesh D, round 1: 1");
-    assert_eq!(*page.board.opened(), [Opened::pgn("game 1")]);
+    assert_eq!(*page.board.opened(), [carlsen_gukesh()]);
     page.after_animations();
 
     page.click(("database-game-actions", 1usize));
@@ -1019,8 +1025,8 @@ fn a_large_event_shows_its_standings_alone(cx: &mut gpui_kit::TestAppContext) {
     assert!(page.dialog_open());
 }
 
-fn merged_chapter() -> Opened {
-    Opened::StudyLine {
+fn merged_chapter() -> Open {
+    Open::StudyLine {
         study: "s1".into(),
         chapter: "c1".into(),
         moves: Vec::new(),

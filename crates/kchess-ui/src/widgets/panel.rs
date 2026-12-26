@@ -31,11 +31,7 @@ fn text_id(text: &SharedString) -> ElementId {
 #[track_caller]
 pub fn spoken(text: impl Into<SharedString>) -> Stateful<Div> {
     let text = text.into();
-    div()
-        .id(text_id(&text))
-        .role(Role::Label)
-        .aria_value(text.clone())
-        .child(text)
+    spoken_as(text_id(&text), text)
 }
 
 pub fn spoken_as(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Stateful<Div> {
@@ -154,7 +150,7 @@ pub fn retry_line(
 pub fn try_again_inline(id: impl Into<ElementId>) -> Button {
     text_button(id)
         .icon(icon("rotate-cw"))
-        .label(crate::text::ui::TRY_AGAIN)
+        .label(text::TRY_AGAIN)
 }
 
 pub fn try_again_beside(id: impl Into<ElementId>) -> Button {
@@ -162,7 +158,7 @@ pub fn try_again_beside(id: impl Into<ElementId>) -> Button {
         .small()
         .outline()
         .icon(icon("rotate-cw"))
-        .label(crate::text::ui::TRY_AGAIN)
+        .label(text::TRY_AGAIN)
 }
 
 pub fn loaded_list<T>(
@@ -316,13 +312,7 @@ pub fn section_title(
         .items_baseline()
         .justify_between()
         .gap(space::S)
-        .child(
-            div()
-                .flex_none()
-                .text_title()
-                .text_color(palette.highlighted)
-                .child(spoken_heading(title, SECTION_LEVEL)),
-        )
+        .child(heading(title, palette).flex_none())
         .children(count.map(|count| {
             div()
                 .min_w_0()
@@ -339,6 +329,19 @@ pub fn columns(width: Pixels, min: Pixels, gap: Pixels) -> (usize, Pixels) {
     let count = ((width + gap) / (min + gap)).floor().max(1.) as usize;
     let item = (width - gap * (count as f32 - 1.)) / count as f32;
     (count, item)
+}
+
+pub fn rows<E: IntoElement>(
+    items: impl IntoIterator<Item = E>,
+    count: usize,
+    gap: Pixels,
+) -> Vec<Div> {
+    let mut items = items.into_iter().peekable();
+    let mut rows = Vec::new();
+    while items.peek().is_some() {
+        rows.push(h_flex().gap(gap).children(items.by_ref().take(count)));
+    }
+    rows
 }
 
 pub fn bar_segment(segment: Div, (first, last): (bool, bool), radius: Pixels) -> Div {
@@ -449,13 +452,7 @@ pub fn empty_state(
         .items_center()
         .gap(space::S)
         .child(glyph.size(icon_size::XL).text_color(palette.text_muted))
-        .child(
-            div()
-                .text_title()
-                .text_center()
-                .text_color(palette.highlighted)
-                .child(spoken_heading(title, SECTION_LEVEL)),
-        )
+        .child(heading(title, palette).text_center())
         .child(
             div()
                 .text_size(font::LARGE)

@@ -37,6 +37,8 @@ mod release;
 mod review_guard;
 mod runner_retry;
 mod scheduled_report;
+#[cfg(test)]
+mod scratch_repository;
 mod slow;
 mod source_check;
 mod store_notes;

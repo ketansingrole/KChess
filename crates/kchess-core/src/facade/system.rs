@@ -15,7 +15,7 @@ impl SystemApi for Core {
     async fn free_space(&self) -> Result<Option<u64>> {
         let data_dir = self.data_dir();
         Ok(
-            tokio::task::spawn_blocking(move || crate::disk::free_bytes(&data_dir))
+            tokio::task::spawn_blocking(move || kchess_host::disk::free_bytes(&data_dir))
                 .await
                 .ok()
                 .flatten(),

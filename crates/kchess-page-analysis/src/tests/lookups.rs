@@ -6,23 +6,13 @@ use kchess_contracts::types::{
     GameDbStatus, GameDbTally, GameDbTheme, GameDbThemeCount, GameDbYear, GameResult, NoveltyMove,
     ProfileArea,
 };
+use kchess_ui_app::fixtures::database;
 use std::time::Duration;
 
 use super::{Board, GAME, open_board};
 
 fn tata() -> DatabaseInfo {
-    DatabaseInfo {
-        id: "tata".into(),
-        name: "Tata Steel".into(),
-        source: DatabaseSource::Imported,
-        games: 3,
-        bytes: 3072,
-        updated_at: 0,
-        index_depth: 0,
-        attribution: None,
-        player: None,
-        lichess_rating: None,
-    }
+    database("tata", "Tata Steel", DatabaseSource::Imported, 3)
 }
 
 pub(super) fn with_databases(

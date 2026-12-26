@@ -182,6 +182,5 @@ board-moves-count =
         [one] { $count } lance
        *[other] { $count } lances
     }
-board-game-cannot-be-replayed = Essa partida não pode ser reproduzida
 board-the-pdf-could-not-be-made = Não foi possível criar o PDF
 board-pdf-with-diagrams = PDF com diagramas

@@ -1,18 +1,21 @@
 use super::correspondence_started;
 use super::describe_control;
+use super::{Form, Rematch, rematch_options};
 use kchess_contracts::calls;
 use kchess_contracts::types::ChallengeTimeControl;
 use kchess_ui_app::scripted::Script;
 use kchess_ui_board::testing::Started;
 use serde_json::Number;
+
+use scripted::{emit, idle};
+
 mod scripted {
     use gpui_kit::Entity;
     use gpui_kit::component::WindowExt as _;
     use kchess_contracts::calls;
     use kchess_contracts::events::CoreEvent;
     use kchess_contracts::types::{
-        Account, AppData, GameFacts, OnlineAction, OnlineConnection, PresenceReport, Resumed,
-        StartResult, UsageReport, UserPresence,
+        GameFacts, OnlineAction, OnlineConnection, PresenceReport, Resumed, UserPresence,
     };
     use kchess_domain::online_game::model::Offer;
     use kchess_domain::online_game::server::ServerEvent;
@@ -23,26 +26,10 @@ mod scripted {
     use serde_json::{Value, json};
 
     use super::super::{OnlineState, Phase};
+    use crate::tests::script_online;
 
     const ME: &str = "alice";
     const GAME: &str = "Game1234";
-
-    fn data(accounts: &[&str]) -> AppData {
-        AppData {
-            settings: kchess_contracts::defaults::default_settings().core(),
-            accounts: accounts
-                .iter()
-                .map(|username| Account {
-                    username: (*username).into(),
-                    connected: true,
-                    last_synced_at: None,
-                    synced_play_time: None,
-                    game_alerts: true,
-                })
-                .collect(),
-            game_count: 0,
-        }
-    }
 
     fn everyone_online_and_playing(names: &[String]) -> PresenceReport {
         PresenceReport {
@@ -71,28 +58,10 @@ mod scripted {
         more: impl FnOnce(&Script),
     ) -> (Started, Script, Entity<OnlineState>) {
         let (mut app, script) = Started::scripted_bare(cx);
-        script
-            .answer::<calls::LoadData>(data(&[ME]))
-            .answer::<calls::Usage>(UsageReport::default())
-            .answer::<calls::ChesscomAccounts>(Vec::new())
-            .answer::<calls::Challenges>(Vec::new())
-            .answer::<calls::JoinedTournaments>(Vec::new())
-            .answer::<calls::StayConnected>(())
-            .answer_online_game()
-            .answer::<calls::OngoingGames>(Vec::new())
-            .answer::<calls::OnlineChat>(Vec::new())
-            .answer::<calls::StartOnline>(StartResult::default())
-            .answer::<calls::CancelOnline>(())
-            .answer::<calls::PlayOnline>(())
-            .answer::<calls::OnlineAction>(())
-            .answer::<calls::SendChat>(())
-            .answer::<calls::OpenGame>(())
-            .answer::<calls::AcceptChallenge>(())
-            .answer::<calls::DeclineChallenge>(())
-            .answer::<calls::CancelChallenge>(())
-            .on::<calls::Presence>(|call| {
-                Ok(everyone_online_and_playing(call.usernames.as_slice()))
-            });
+        script_online(&script, &[ME]);
+        script.on::<calls::Presence>(|call| {
+            Ok(everyone_online_and_playing(call.usernames.as_slice()))
+        });
         more(&script);
         app.with_window(|_, cx| {
             kchess_ui_app::accounts::handle(cx).update(cx, |accounts, cx| accounts.refresh(cx))
@@ -126,7 +95,7 @@ mod scripted {
         app.with_window(|_, cx| read(online.read(cx)))
     }
 
-    fn emit(app: &mut Started, event: CoreEvent) {
+    pub(super) fn emit(app: &mut Started, event: CoreEvent) {
         app.with_window(|_, cx| {
             let events = cx.global::<AppCore>().events.clone();
             events.update(cx, |_, cx| cx.emit(ClientEvent::Event(event)));
@@ -213,7 +182,7 @@ mod scripted {
         );
     }
 
-    fn idle(session: u64) -> OnlineConnection {
+    pub(super) fn idle(session: u64) -> OnlineConnection {
         serde_json::from_value(json!({
             "session": session, "account": ME, "gameId": "", "lane": "game", "phase": "idle",
         }))
@@ -563,23 +532,6 @@ fn started(cx: &mut gpui_kit::TestAppContext) -> (Started, Script) {
     (app, script)
 }
 
-fn emit(app: &mut Started, event: kchess_contracts::events::CoreEvent) {
-    app.with_window(|_, cx| {
-        let events = cx.global::<kchess_ui_app::core::AppCore>().events.clone();
-        events.update(cx, |_, cx| {
-            cx.emit(kchess_ui_app::core::ClientEvent::Event(event))
-        });
-    });
-    app.cx().run_until_parked();
-}
-
-fn idle(session: u64) -> kchess_domain::online_game::connection::OnlineConnection {
-    serde_json::from_value(serde_json::json!({
-        "session": session, "account": "me", "gameId": "", "lane": "game", "phase": "idle",
-    }))
-    .expect("a connection report")
-}
-
 fn clock(limit: u64, increment: u64) -> ChallengeTimeControl {
     ChallengeTimeControl::Clock {
         limit: Number::from(limit),
@@ -603,6 +555,47 @@ fn controls_read_like_lichess() {
     };
     assert_eq!(describe_control(&days), "1 day per move");
     assert_eq!(describe_control(&ChallengeTimeControl::Unlimited), "∞");
+}
+
+#[test]
+fn a_rematch_with_a_clock_kchess_cannot_ask_for_is_refused() {
+    use kchess_contracts::said;
+    let rematch = Rematch {
+        target: "Bob".into(),
+        account: "alice".into(),
+        color: shakmaty::Color::Black,
+        rated: true,
+        minutes: Some(5.),
+        increment: Some(3.),
+        days: None,
+        variant: None,
+        fen: None,
+    };
+    let form = Form::default();
+    let asked = rematch_options(rematch.clone(), &form).expect("a whole clock");
+    assert_eq!((asked.minutes, asked.increment, asked.days), (5, 3, None));
+    let refusal = |changed: Rematch| rematch_options(changed, &form).map_err(|cause| cause.said);
+    assert_eq!(
+        refusal(Rematch {
+            minutes: Some(1.5),
+            ..rematch.clone()
+        }),
+        Err(said::CHECK_INVALID_TIME_CONTROL)
+    );
+    assert_eq!(
+        refusal(Rematch {
+            increment: Some(0.5),
+            ..rematch.clone()
+        }),
+        Err(said::CHECK_INVALID_INCREMENT)
+    );
+    assert_eq!(
+        refusal(Rematch {
+            days: Some(1.5),
+            ..rematch.clone()
+        }),
+        Err(said::CHECK_INVALID_DAYS_PER_MOVE)
+    );
 }
 
 #[gpui_kit::test]
@@ -714,17 +707,7 @@ fn the_current_answer_for_games_in_progress_lands(cx: &mut gpui_kit::TestAppCont
     let (mut app, script) = started(cx);
     settled(&mut app);
     script
-        .answer::<calls::LoadData>(kchess_contracts::types::AppData {
-            settings: kchess_contracts::defaults::default_settings().core(),
-            accounts: vec![kchess_contracts::types::Account {
-                username: "alice".into(),
-                connected: true,
-                last_synced_at: None,
-                synced_play_time: None,
-                game_alerts: true,
-            }],
-            game_count: 0,
-        })
+        .answer::<calls::LoadData>(kchess_ui_app::fixtures::signed_in(&["alice"]))
         .fail::<calls::OngoingGames>("Lichess did not answer");
     app.with_window(|_, cx| {
         kchess_ui_app::accounts::handle(cx).update(cx, |accounts, cx| accounts.refresh(cx))

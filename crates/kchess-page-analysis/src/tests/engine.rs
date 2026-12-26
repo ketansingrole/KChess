@@ -1,7 +1,6 @@
 use super::Board;
 use super::open;
 use super::open_board;
-use super::stockfish;
 use kchess_contracts::CoreEvent;
 use kchess_contracts::calls;
 use kchess_contracts::types::AnalysisReason;
@@ -9,6 +8,7 @@ use kchess_contracts::types::AnalysisUpdate;
 use kchess_contracts::types::CloudEval;
 use kchess_contracts::types::CloudLine;
 use kchess_contracts::types::EngineLine;
+use kchess_ui_app::fixtures::engine_status;
 
 fn line(rank: u32, cp: f64, pv: &[&str]) -> EngineLine {
     EngineLine {
@@ -129,7 +129,7 @@ fn the_engine_switch_turns_analysis_off_and_on(cx: &mut gpui_kit::TestAppContext
 #[gpui_kit::test]
 fn without_stockfish_the_panel_says_where_to_set_it_up(cx: &mut gpui_kit::TestAppContext) {
     let mut board = open_board(cx, Default::default(), |script| {
-        script.answer::<calls::EngineStatus>(stockfish(false));
+        script.answer::<calls::EngineStatus>(engine_status(false));
     });
     assert_eq!(
         board.read_with(|page, cx| page.engine_status(cx)),

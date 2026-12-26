@@ -160,16 +160,9 @@ pub(crate) fn group(
     columns: Columns,
     palette: &Palette,
 ) -> AnyElement {
-    let mut rows = Vec::new();
-    let mut cards = cards.into_iter().peekable();
-    while cards.peek().is_some() {
-        rows.push(
-            h_flex()
-                .items_stretch()
-                .gap(CARD_GAP)
-                .children(cards.by_ref().take(columns.count)),
-        );
-    }
+    let rows = widgets::rows(cards, columns.count, CARD_GAP)
+        .into_iter()
+        .map(|row| row.items_stretch());
     v_flex()
         .gap(space::S)
         .child(widgets::heading(title, palette))

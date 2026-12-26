@@ -34,8 +34,8 @@ crate::union!(
     }
 );
 
-crate::wire_enum!(
-    ChatRoom, CHAT_ROOMS refused crate::said::CHECK_INVALID_CHAT_ROOM {
+crate::union!(
+    ChatRoom refused crate::said::CHECK_INVALID_CHAT_ROOM {
         Player = "player",
         Spectator = "spectator",
     }
@@ -239,7 +239,7 @@ pub enum Op {
     Action(OnlineAction),
 }
 
-crate::wire_enum!(#[doc = "An action the player can take in an online game, such as resigning, aborting, offering or declining a takeback or draw, claiming a result, going berserk, or giving the opponent 15 seconds."] OnlineAction, ONLINE_ACTIONS refused crate::said::CHECK_INVALID_GAME_ACTION {
+crate::union!(#[doc = "An action the player can take in an online game, such as resigning, aborting, offering or declining a takeback or draw, claiming a result, going berserk, or giving the opponent 15 seconds."] OnlineAction refused crate::said::CHECK_INVALID_GAME_ACTION {
     Resign = "resign",
     Abort = "abort",
     Takeback = "takeback",
