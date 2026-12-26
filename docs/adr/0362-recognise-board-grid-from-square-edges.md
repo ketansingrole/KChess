@@ -28,6 +28,12 @@ falling, and the score is the smaller of the two sums; the pixel either side of 
 left out. So a square's edge, rising past half its length and falling past the other half, scores
 high, and neither a piece's outline nor the board's edge against the page does.
 
+One reading scores edges dozens of times over the same picture, so `grid::flats` works out
+each row's flat stretches once for the picture and once for it turned on its side
+(`flats_both_ways`), and every `edges` call reads those. A stretch that is not flat, and the end
+of a row where none fits, is NaN: a step to or from it passes neither comparison and adds nothing,
+so `edges` adds every boundary without branching, which is most of the time saved.
+
 `grid::search` takes each boundary's strength as the strongest within a pixel of it, square-rooted
 so that seven fair edges beat three strong ones, and finds the seven evenly spaced inner edges
 that score highest together, letting a board reach `CUT` (0.2) of a square past the picture's
@@ -54,6 +60,7 @@ either side of each edge. A board cut by more than a fifth of a square, or stret
 8%, is not found.
 
 ## Where
+- `crates/kchess-recognise/src/grid.rs`: `flats`
 - `crates/kchess-recognise/src/grid.rs`: `edges`
 - `crates/kchess-recognise/src/grid.rs`: `SPAN`
 - `crates/kchess-recognise/src/grid.rs`: `CUT`
