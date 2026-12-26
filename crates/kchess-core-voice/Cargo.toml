@@ -44,6 +44,8 @@ test-support = []
 kchess-core-voice = { workspace = true, features = ["test-support"] }
 # The test host (`kchess_core_base::test_host`), which shipped builds leave out.
 kchess-core-base = { workspace = true, features = ["test-support"] }
+# Paused time, for the test of a slow download.
+tokio = { version = "1", features = ["test-util"] }
 # The model zip the tests serve.
 zip = { version = "9", default-features = false, features = ["deflate"] }
 # The wire recordings' check (`wire`).
