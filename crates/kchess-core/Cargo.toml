@@ -8,11 +8,10 @@ publish.workspace = true
 
 [dependencies]
 # The errors and log levels the core shares with its frontends, and the method table the facade
-# is checked against (tests/facade_dispatch.rs).
+# is checked against (`tests/core/facade_dispatch.rs`).
 kchess-contracts.workspace = true
 # What every area stands on: tasks, clocks, network, downloads, host, secrets.
 kchess-core-base.workspace = true
-kchess-games.workspace = true
 # The services in crates of their own (`kchess-core-*`), named here under their old paths.
 kchess-core-store.workspace = true
 kchess-core-lichess.workspace = true
@@ -21,7 +20,7 @@ kchess-core-voice.workspace = true
 kchess-core-gamedb.workspace = true
 kchess-core-engine.workspace = true
 kchess-domain.workspace = true
-# A game database's positions (`gamedb::explore`), and random legal games for the compression
+# The tablebases' positions (`facade/games.rs`), and random legal games for the compression
 # benchmark (`examples/http_compression.rs`).
 shakmaty.workspace = true
 # Lowercase hex and the SHA-256 of a file (`hex`, `file_digest`).
@@ -33,27 +32,18 @@ kchess-host.workspace = true
 rusqlite = { version = "0.44", features = ["bundled", "hooks"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "io-util", "process", "net"] }
 # `gzip`: API answers (JSON, NDJSON, PGN) arrive compressed; byte-exact downloads and live
-# streams opt out (`no_gzip`, `policy::is_live_stream`).
+# streams opt out (`no_gzip`, `Lane::Live`).
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "stream", "json", "form", "http2", "gzip"] }
-futures-util = "0.3"
-# The chunks `download::Resumable` hands on, as reqwest reads them (already in Cargo.lock).
-bytes = "1"
-# Pure-Rust zstd decoder for the puzzle database (no C library to build).
-ruzstd = "0.9"
-# Random study and chapter ids (already in Cargo.lock through rustls and tempfile).
+# The secret an offered engine is registered with (already in Cargo.lock through rustls and
+# tempfile).
 getrandom = "0.4"
-# Engine download: SHA-256 digest check (`sha2`), archive extraction (`flate2` inflates gzip,
-# `zip` with deflate only, no symlinks), and a private staging directory (`tempfile`).
+# The key an AI answer is kept under (`facade::ai`).
 sha2 = { version = "0.11", default-features = false }
-flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
-zip = { version = "9", default-features = false, features = ["deflate"] }
-tempfile = "3"
 # Offline endgame tablebases (`tablebase`): probes the Syzygy tables of up to five pieces
 # (GPL-3.0-or-later, as KChess is; no memory map, so a table read is an ordinary file read).
 shakmaty-syzygy = "0.28"
 
-# Lichess OAuth PKCE: the S256 challenge is base64url(SHA-256(verifier)) (`base64` 0.23 is already
-# in Cargo.lock through reqwest; MIT/Apache-2.0, GPL-compatible).
+# The claims in an AI account's token (`ai.rs`).
 base64 = "0.23"
 
 # `CancellationToken`: cancels the engine controllers and scheduler. Already in
@@ -65,16 +55,15 @@ kchess-hack = { version = "0.1", path = "../kchess-hack" }
 # Set by `cargo xtask package` for every shipped build: the development overrides (test switch,
 # engine and helper paths, update feed) are ignored (`kchess-host`).
 packaged = ["kchess-host/packaged", "kchess-core-base/packaged", "kchess-core-store/packaged", "kchess-core-lichess/packaged", "kchess-core-chesscom/packaged", "kchess-core-voice/packaged", "kchess-core-gamedb/packaged", "kchess-core-engine/packaged"]
-# The hooks its tests drive it by (`Core::*_for_tests`, `embedded_by`), and those of the services
-# they reach; shipped builds leave them out.
-test-support = ["kchess-core-gamedb/test-support", "kchess-core-lichess/test-support"]
+# The hooks its tests drive it by (`Core::*_for_tests`, `embedded_by`), and those of the game
+# databases they reach; shipped builds leave them out.
+test-support = ["kchess-core-gamedb/test-support"]
 
 [dev-dependencies]
 # Its own test hooks (`test-support`), for its integration tests.
 kchess-core = { workspace = true, features = ["test-support"] }
-# The services' hooks its own `test-support` turns on.
+# The game databases' hooks its own `test-support` turns on.
 kchess-core-gamedb = { workspace = true, features = ["test-support"] }
-kchess-core-lichess = { workspace = true, features = ["test-support"] }
 # The test host (`kchess_core_base::test_host`), which shipped builds leave out.
 kchess-core-base = { workspace = true, features = ["test-support"] }
 kchess-testkit.workspace = true
@@ -83,6 +72,14 @@ kchess-testkit.workspace = true
 kchess-core-testkit = { workspace = true, features = ["lichess", "engine"] }
 # A clock the tests stop and move on (`#[tokio::test(start_paused = true)]`, `time.rs`).
 tokio = { version = "1", features = ["test-util"] }
+futures-util = "0.3"
+bytes = "1"
+tempfile = "3"
+# The archives the tests' servers send: a compressed puzzle database, databases and voice models.
+ruzstd = "0.9"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+# A gzip-compressed answer, for the compression benchmark (`examples/http_compression.rs`).
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 
 # A scripted UCI engine for the core's tests, the app's and the command line's: the engine
 # service's (`kchess-core-engine/tests/support/fake_uci.rs`), whose tests run its own tests.

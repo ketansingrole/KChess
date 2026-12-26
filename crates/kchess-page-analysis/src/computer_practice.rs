@@ -16,6 +16,7 @@ use kchess_domain::games::Host;
 use kchess_domain::games::computer::Effect;
 use kchess_domain::games::practice::{Line, Practice, Rating, Request};
 use kchess_domain::variant::Setup;
+use kchess_games::analysis::AnalysisEngine;
 use kchess_ui::direction::h_flex;
 use shakmaty::{Color, Square};
 
@@ -52,20 +53,20 @@ fn from_square(uci: &str) -> Option<Square> {
     uci.get(0..2)?.parse().ok()
 }
 
+fn practice_host(started: Instant, engine: &AnalysisEngine, cx: &App) -> Host {
+    Host {
+        now: started.elapsed().as_secs_f64() * 1000.,
+        allowed: AnalysisPage::assistance_allowed(cx),
+        ready: engine.local_ready() == Some(true),
+    }
+}
+
 impl AnalysisPage {
     #[cfg(any(test, feature = "test-support"))]
     pub fn computer_practice_for_test(&self) -> Option<(Vec<String>, Option<Rating>)> {
         let practice = &self.computer.as_ref()?.practice;
         let rating = practice.last_move().and_then(|(_, rating)| rating);
         Some((practice.moves().to_vec(), rating))
-    }
-
-    fn practice_host(&self, started: Instant, cx: &App) -> Host {
-        Host {
-            now: started.elapsed().as_secs_f64() * 1000.,
-            allowed: Self::assistance_allowed(cx),
-            ready: self.engine.local_ready() == Some(true),
-        }
     }
 
     #[doc(hidden)]
@@ -86,7 +87,7 @@ impl AnalysisPage {
         };
         let moves = super::moves_of(&self.path);
         let started = Instant::now();
-        let host = self.practice_host(started, cx);
+        let host = practice_host(started, &self.engine, cx);
         let practice = match Practice::new(setup, moves, &host) {
             Ok(practice) => practice,
             Err(cause) => {
@@ -119,7 +120,7 @@ impl AnalysisPage {
         self.orientation = computer.orientation_before;
         let effects = computer.practice.stop();
         if effects.contains(&Effect::StopEngine) {
-            stop_engine(cx);
+            crate::position_engine::stop_engine("practice", cx);
         }
         self.analyse(cx);
         self.redraw(cx);
@@ -146,11 +147,7 @@ impl AnalysisPage {
             return None;
         }
         let computer = self.computer.as_mut()?;
-        let host = Host {
-            now: computer.started.elapsed().as_secs_f64() * 1000.,
-            allowed: Self::assistance_allowed(cx),
-            ready: self.engine.local_ready() == Some(true),
-        };
+        let host = practice_host(computer.started, &self.engine, cx);
         let (played, effects) = computer.practice.play(uci, &host);
         if !played {
             self.redraw(cx);
@@ -190,7 +187,7 @@ impl AnalysisPage {
             if let Some(computer) = &mut self.computer {
                 computer.search = None;
             }
-            stop_engine(cx);
+            crate::position_engine::stop_engine("practice", cx);
         }
         self.redraw(cx);
     }
@@ -223,11 +220,7 @@ impl AnalysisPage {
         let Some(computer) = &mut self.computer else {
             return false;
         };
-        let host = Host {
-            now: computer.started.elapsed().as_secs_f64() * 1000.,
-            allowed: Self::assistance_allowed(cx),
-            ready: self.engine.local_ready() == Some(true),
-        };
+        let host = practice_host(computer.started, &self.engine, cx);
         let Some(request) = computer.practice.next(&host) else {
             return false;
         };
@@ -255,11 +248,7 @@ impl AnalysisPage {
             return;
         };
         computer.search = None;
-        let host = Host {
-            now: computer.started.elapsed().as_secs_f64() * 1000.,
-            allowed: Self::assistance_allowed(cx),
-            ready: self.engine.local_ready() == Some(true),
-        };
+        let host = practice_host(computer.started, &self.engine, cx);
         let effects = match reply {
             Ok(line) => computer.practice.answer(
                 request,
@@ -289,11 +278,7 @@ impl AnalysisPage {
         let Some(computer) = &mut self.computer else {
             return;
         };
-        let host = Host {
-            now: computer.started.elapsed().as_secs_f64() * 1000.,
-            allowed: Self::assistance_allowed(cx),
-            ready: self.engine.local_ready() == Some(true),
-        };
+        let host = practice_host(computer.started, &self.engine, cx);
         let effects = computer.practice.takeback(&host);
         if effects.is_empty() {
             return;
@@ -499,21 +484,6 @@ fn glyph_after(rating: Rating, glyph: &'static str) -> &'static str {
     } else {
         glyph
     }
-}
-
-fn stop_engine(cx: &mut App) {
-    let stop = cx.global::<AppCore>().request(calls::StopEngine {});
-    cx.background_executor()
-        .spawn(async move {
-            if let Err(cause) = stop.await {
-                crate::log::write(
-                    Level::Warn,
-                    "practice",
-                    &format!("Stopping the engine failed: {}", cause.message),
-                );
-            }
-        })
-        .detach();
 }
 
 #[cfg(test)]

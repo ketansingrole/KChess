@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::puzzle_progress::{Outcome, Verdict, classify, moves};
+use super::puzzle_progress::{PuzzleAttemptOutcome, Verdict, classify, moves};
 use crate::color::Color;
 use crate::js;
 use crate::misc::constants::ErrorKind;
@@ -31,13 +31,13 @@ pub struct Tally {
 }
 
 impl Tally {
-    fn count(&mut self, outcome: Outcome, found: u32, tried: u32) {
+    fn count(&mut self, outcome: PuzzleAttemptOutcome, found: u32, tried: u32) {
         let slot = match outcome {
-            Outcome::Solved => &mut self.solved,
-            Outcome::Hinted => &mut self.hinted,
-            Outcome::Partial => &mut self.partial,
-            Outcome::Missed => &mut self.missed,
-            Outcome::Revealed => &mut self.revealed,
+            PuzzleAttemptOutcome::Solved => &mut self.solved,
+            PuzzleAttemptOutcome::Hinted => &mut self.hinted,
+            PuzzleAttemptOutcome::Partial => &mut self.partial,
+            PuzzleAttemptOutcome::Missed => &mut self.missed,
+            PuzzleAttemptOutcome::Revealed => &mut self.revealed,
         };
         *slot += 1.0;
         self.moves_found += f64::from(found);
@@ -424,7 +424,7 @@ impl Session<'_> {
         }
     }
 
-    fn load_begin(&mut self, selection: &Selection, online: bool) {
+    fn load_begin(&mut self, selection: &Selection) {
         self.end_attempt();
         self.internal.load_gen += 1;
         let generation = self.internal.load_gen;
@@ -435,14 +435,6 @@ impl Session<'_> {
         if let Some(replay) = &self.state.replay {
             if selection.account.is_empty() {
                 self.state.phase = Phase::NoAccount;
-                return;
-            }
-            if !online {
-                self.fail(
-                    selection,
-                    crate::said::YOU_ARE_OFFLINE_CHOOSE_DOWNLOADED,
-                    Some(ErrorKind::Offline),
-                );
                 return;
             }
             let request = if !replay.listed {
@@ -482,14 +474,6 @@ impl Session<'_> {
         }
         if selection.mode == PuzzleTrainMode::Rated && selection.account.is_empty() {
             self.state.phase = Phase::NoAccount;
-            return;
-        }
-        if !online {
-            self.fail(
-                selection,
-                crate::said::YOU_ARE_OFFLINE_CHOOSE_DOWNLOADED,
-                Some(ErrorKind::Offline),
-            );
             return;
         }
         self.call = Some(Call {
@@ -552,28 +536,23 @@ impl Session<'_> {
                     replay.remaining = remaining;
                     replay.name = name;
                     replay.listed = true;
-                    self.load_begin(&selection, true);
+                    self.load_begin(&selection);
                 }
                 Answer::NeedsReconnect => self.state.phase = Phase::Reconnect,
                 _ => self.exhausted(),
             },
-            Stage::Anonymous => {
-                if answer == Answer::NeedsReconnect {
-                    return;
-                }
-                match answer {
-                    Answer::Drawn {
-                        puzzle: Some(puzzle),
-                        ..
-                    } => {
-                        self.show(puzzle, &selection, false);
-                        if let Some(attempt) = self.internal.attempt.as_mut() {
-                            attempt.anonymous = true;
-                        }
+            Stage::Anonymous => match answer {
+                Answer::Drawn {
+                    puzzle: Some(puzzle),
+                    ..
+                } => {
+                    self.show(puzzle, &selection, false);
+                    if let Some(attempt) = self.internal.attempt.as_mut() {
+                        attempt.anonymous = true;
                     }
-                    _ => self.exhausted(),
                 }
-            }
+                _ => self.exhausted(),
+            },
         }
     }
 
@@ -692,7 +671,6 @@ impl Session<'_> {
             .as_ref()
             .is_some_and(|attempt| attempt.key == token.key);
         let current = token.generation == self.internal.load_gen
-            && token.version == self.internal.session_version
             && attempt_current
             && now.account == token.selection.account
             && now.mode == token.selection.mode
@@ -730,7 +708,9 @@ impl Session<'_> {
             _ => None,
         };
         if let Some(diff) = rating_diff {
-            self.state.session.rating_change += diff;
+            if token.version == self.internal.session_version {
+                self.state.session.rating_change += diff;
+            }
             if let Some(rating) = self.state.rating {
                 self.state.rating = Some(rating + diff);
             }
@@ -805,9 +785,9 @@ impl PuzzleSession {
         self.step(day, |session| session.invalidate())
     }
 
-    pub fn load_begin(&mut self, selection: &Selection, online: bool, day: &str) -> Step {
+    pub fn load_begin(&mut self, selection: &Selection, day: &str) -> Step {
         let selection = &effective(&mut self.state, selection);
-        self.step(day, |session| session.load_begin(selection, online))
+        self.step(day, |session| session.load_begin(selection))
     }
 
     pub fn start_replay(
@@ -815,7 +795,6 @@ impl PuzzleSession {
         days: u32,
         theme: &str,
         selection: &Selection,
-        online: bool,
         day: &str,
     ) -> Step {
         self.state.replay = Some(Replay {
@@ -827,7 +806,7 @@ impl PuzzleSession {
             listed: false,
             base: selection.clone(),
         });
-        self.load_begin(selection, online, day)
+        self.load_begin(selection, day)
     }
 
     pub fn stop_replay(&mut self, day: &str) -> Step {
@@ -938,7 +917,7 @@ mod tests {
     #[test]
     fn a_shown_puzzle_is_not_replaced_by_an_earlier_load() {
         let mut session = PuzzleSession::new();
-        let call = session.load_begin(&selection(), true, "").call.unwrap();
+        let call = session.load_begin(&selection(), "").call.unwrap();
         session.show(puzzle("chosen"), &selection(), "");
         let late = Ok(Answer::Local(vec![puzzle("loaded")]));
         session.load_settled(call.resume, late, &selection(), "");
@@ -956,7 +935,7 @@ mod tests {
         session.show(puzzle("two"), &selection(), "");
         assert_eq!(session.current().map(|p| p.id.as_str()), Some("two"));
         assert_eq!(session.puzzle_key(), first + 2);
-        let call = session.load_begin(&selection(), true, "").call.unwrap();
+        let call = session.load_begin(&selection(), "").call.unwrap();
         assert_eq!(session.phase(), Phase::Loading);
         session.load_settled(call.resume, Ok(Answer::Local(Vec::new())), &selection(), "");
         assert_eq!(session.phase(), Phase::Exhausted);
@@ -967,7 +946,7 @@ mod tests {
         let failed = |message: &str, kind| {
             let message = Said::data(message);
             let mut session = PuzzleSession::new();
-            let call = session.load_begin(&selection(), true, "").call.unwrap();
+            let call = session.load_begin(&selection(), "").call.unwrap();
             let failure = Failure { message, kind };
             session.load_settled(call.resume, Err(failure), &selection(), "");
             session.phase()
@@ -982,13 +961,6 @@ mod tests {
 
     #[test]
     fn a_reply_settles_only_the_call_of_its_stage() {
-        let names = [Stage::Offline, Stage::Draw, Stage::Anonymous, Stage::Solve].map(|stage| {
-            serde_json::to_value(resume(stage, 0, &selection())).unwrap()["stage"].clone()
-        });
-        assert_eq!(
-            names,
-            ["offline", "draw", "anonymous", "solve"].map(|name| json!(name))
-        );
         let mut session = PuzzleSession::new();
         session.show(puzzle("shown"), &selection(), "");
         let token = resume(Stage::Solve, session.internal.load_gen, &selection());
@@ -1012,10 +984,7 @@ mod tests {
     fn a_replay_plays_the_failed_puzzles_one_by_one() {
         let chosen = signed_in(PuzzleTrainMode::Rated);
         let mut session = PuzzleSession::new();
-        let call = session
-            .start_replay(30, "fork", &chosen, true, "")
-            .call
-            .unwrap();
+        let call = session.start_replay(30, "fork", &chosen, "").call.unwrap();
         assert_eq!(
             call.request,
             Request::PuzzleReplay(ReplayQuery {
@@ -1050,14 +1019,14 @@ mod tests {
             ("fork", Some("one"))
         );
         assert!(solve.rated);
-        let call = session.load_begin(&chosen, true, "").call.unwrap();
+        let call = session.load_begin(&chosen, "").call.unwrap();
         assert_eq!(call.request, Request::PuzzleById("two".into()));
         let drawn = Ok(Answer::Drawn {
             puzzle: Some(puzzle("two")),
             rating: None,
         });
         session.load_settled(call.resume, drawn, &chosen, "");
-        assert!(session.load_begin(&chosen, true, "").call.is_none());
+        assert!(session.load_begin(&chosen, "").call.is_none());
         assert_eq!(session.phase(), Phase::Exhausted);
         assert!(session.replay().is_some(), "the page says they are done");
     }
@@ -1066,10 +1035,7 @@ mod tests {
     fn another_choice_ends_a_replay() {
         let chosen = signed_in(PuzzleTrainMode::Practice);
         let mut session = PuzzleSession::new();
-        let call = session
-            .start_replay(30, "fork", &chosen, true, "")
-            .call
-            .unwrap();
+        let call = session.start_replay(30, "fork", &chosen, "").call.unwrap();
         let harder = Selection {
             difficulty: PuzzleDifficulty::Harder,
             ..chosen.clone()
@@ -1085,7 +1051,7 @@ mod tests {
                 .is_none()
         );
         assert!(session.replay().is_none());
-        let call = session.load_begin(&harder, true, "").call.unwrap();
+        let call = session.load_begin(&harder, "").call.unwrap();
         assert!(matches!(call.request, Request::PuzzleNext(_)));
     }
 
@@ -1093,10 +1059,7 @@ mod tests {
     fn a_replay_sends_results_unrated_when_offline_was_chosen() {
         let chosen = signed_in(PuzzleTrainMode::Offline);
         let mut session = PuzzleSession::new();
-        let call = session
-            .start_replay(7, "mix", &chosen, true, "")
-            .call
-            .unwrap();
+        let call = session.start_replay(7, "mix", &chosen, "").call.unwrap();
         let listed = Ok(Answer::Replay {
             remaining: vec!["one".into()],
             name: "Healthy mix".into(),
@@ -1116,10 +1079,7 @@ mod tests {
         };
         assert!(!solve.rated);
         let mut session = PuzzleSession::new();
-        let call = session
-            .start_replay(7, "mix", &chosen, true, "")
-            .call
-            .unwrap();
+        let call = session.start_replay(7, "mix", &chosen, "").call.unwrap();
         session.load_settled(call.resume, Ok(Answer::NeedsReconnect), &chosen, "");
         assert_eq!(session.phase(), Phase::Reconnect);
     }
@@ -1188,6 +1148,26 @@ mod tests {
         session.state.phase = Phase::Exhausted;
         session.played(1, false, Some("e2e4"));
         assert_eq!(tries(&session), 1);
+    }
+
+    #[test]
+    fn a_result_that_answers_after_a_reset_is_shown_but_not_tallied() {
+        let rated = signed_in(PuzzleTrainMode::Rated);
+        let mut session = PuzzleSession::new();
+        session.show(puzzle("first"), &rated, "");
+        session.state.rating = Some(1500.0);
+        let sent = session.report_begin(true, None, &rated);
+        let call = sent.call.expect("a rated result is sent to Lichess");
+        session.reset_session();
+        let late = Ok(Answer::Solved {
+            rating_diff: Some(12.0),
+        });
+        session.report_settled(call.resume, late, &rated);
+        let state = session.state();
+        let report = state.last_report.as_ref().expect("the answer");
+        assert_eq!(report.rating_diff, Some(12.0));
+        assert_eq!(state.rating, Some(1512.0));
+        assert_eq!(state.session.rating_change, 0.0);
     }
 
     #[test]

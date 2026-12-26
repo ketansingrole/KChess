@@ -29,7 +29,7 @@ A change to the Stockfish pin changes the tag and the CI cache key, so a kept fo
 anew. A debug and a release fetch build the fetcher separately.
 
 ## Where
-- `tooling/xtask/src/engines.rs`: `pinned_release_in`, `stockfish`, `run`, `run_with`
+- `tooling/xtask/src/engines.rs`: `pinned_release_in`, `stockfish`, `run`
 - `tooling/xtask/src/app.rs`
 - `tooling/xtask/src/package/mod.rs`
 - `crates/kchess-core/examples/fetch_stockfish.rs`

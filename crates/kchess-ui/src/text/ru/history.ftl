@@ -14,6 +14,7 @@ history-connect-again-to-see-your = Подключите @{ $account } снов�
 history-loading = Загрузка…
 history-on = { $none } на @{ $account }
 history-games-you-mark-on-lichess-are = Здесь будут партии, отмеченные на Lichess.
+history-games-you-import-on-lichess-are = Здесь будут партии, импортированные на Lichess.
 
 ## Page
 
@@ -32,10 +33,8 @@ history-draws = Ничьи
 history-unfinished = Неоконченные
 history-white-won = Победы белых
 history-black-won = Победы чёрных
-history-event = Турнир
 history-result = Результат
 history-date = Дата
-history-termination = Окончание
 history-opponent-or-opening = Соперник или дебют
 history-time-control =
     { $white } / { $black }
@@ -67,7 +66,6 @@ history-casual = Без рейтинга
 history-all-accounts = Все аккаунты
 history-per-page = По { $size } на странице
 history-that-game-could-not-be-read = Не удалось прочитать партию
-history-accuracy = точность { $accuracy }%
 history-previous-game = Предыдущая партия
 history-next-game = Следующая партия
 history-vs = против

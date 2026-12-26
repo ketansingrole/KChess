@@ -148,7 +148,7 @@ pub(crate) fn read_joined(host: &dyn Host, db: &Connection) -> Result<Vec<Joined
     ))
 }
 
-pub(crate) fn read_session(
+pub fn read_session(
     host: &dyn Host,
     db: &Connection,
     kind: SessionKind,

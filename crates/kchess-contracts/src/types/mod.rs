@@ -36,6 +36,7 @@ pub use kchess_domain::records::review::{
 };
 pub use kchess_domain::result::GameResult;
 pub use kchess_domain::tactics::MissedTactic;
+pub use kchess_domain::trainer::puzzle_progress::PuzzleAttemptOutcome;
 pub use kchess_domain::training::endgames::{EndgameGoal, SlippedTo};
 pub use kchess_domain::training::puzzle::{
     PUZZLE_DIFFICULTIES, PUZZLE_TRAIN_MODES, Puzzle, PuzzleColor, PuzzleDifficulty, PuzzleTrainMode,

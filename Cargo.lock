@@ -4834,7 +4834,6 @@ dependencies = [
  "kchess-core-voice",
  "kchess-delta",
  "kchess-domain",
- "kchess-games",
  "kchess-hack",
  "kchess-host",
  "kchess-testkit",
@@ -4982,7 +4981,6 @@ dependencies = [
  "http",
  "kchess-contracts",
  "kchess-core-base",
- "kchess-core-lichess",
  "kchess-core-store",
  "kchess-core-testkit",
  "kchess-domain",
@@ -5006,7 +5004,6 @@ dependencies = [
  "futures-util",
  "kchess-contracts",
  "kchess-core-base",
- "kchess-core-store",
  "kchess-core-testkit",
  "kchess-delta",
  "kchess-domain",
@@ -5457,7 +5454,6 @@ dependencies = [
  "kchess-domain",
  "kchess-games",
  "kchess-hack",
- "kchess-host",
  "kchess-ui",
  "kchess-ui-app",
  "kchess-ui-board",
@@ -5603,7 +5599,6 @@ version = "2026.12.2"
 dependencies = [
  "gpui-kit",
  "kchess-contracts",
- "kchess-games",
  "kchess-hack",
  "kchess-ui",
  "kchess-ui-app",
@@ -5689,7 +5684,6 @@ dependencies = [
  "kchess-hack",
  "kchess-host",
  "kchess-testkit",
- "serde",
  "serde_json",
  "tempfile",
  "tokio",
@@ -5700,15 +5694,11 @@ name = "kchess-standin"
 version = "2026.12.2"
 dependencies = [
  "jiff 1.1.1",
- "kchess-delta",
  "kchess-domain",
  "kchess-hack",
  "kchess-host",
  "kchess-testkit",
- "ruzstd",
  "serde_json",
- "sha2",
- "zip",
 ]
 
 [[package]]
@@ -5736,7 +5726,6 @@ dependencies = [
  "icu_datetime",
  "icu_decimal",
  "icu_locale_core",
- "icu_plurals",
  "icu_time",
  "jiff 1.1.1",
  "kchess-contracts",

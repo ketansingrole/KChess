@@ -102,6 +102,17 @@ impl Computer {
         self.wait(kchess_ui_board::game::session::SAVE_DELAY + Duration::from_millis(1));
     }
 
+    fn say(&mut self, text: &str) -> String {
+        self.update(|page, window, cx| {
+            let heard = page.voice.control.hear_clearly(text);
+            page.voice_heard(&heard, window, cx)
+        });
+        self.app.cx().run_until_parked();
+        self.read(|page| page.voice.control.feedback.clone())
+            .expect("a phrase is answered")
+            .to_string()
+    }
+
     fn act(&mut self, action: Action) {
         self.on_page(|page, window, cx| page.act(action, window, cx));
     }
@@ -147,7 +158,7 @@ fn open_with(
 #[gpui_kit::test]
 fn a_clicked_move_is_played_and_the_engine_replies(cx: &mut gpui_kit::TestAppContext) {
     let mut computer = open(cx);
-    assert!(computer.read(ComputerPage::takes_moves));
+    assert!(computer.read(ComputerPage::interactive));
     assert!(!computer.enabled("takeback"));
     computer.click_square("e2", true);
     computer.click_square("e4", true);
@@ -156,7 +167,7 @@ fn a_clicked_move_is_played_and_the_engine_replies(cx: &mut gpui_kit::TestAppCon
     assert_eq!(asked.len(), 1, "one search, after your move");
     assert_eq!(asked[0][0], serde_json::json!(["e2e4"]));
     assert!(computer.enabled("takeback"));
-    assert!(computer.read(ComputerPage::takes_moves), "your move again");
+    assert!(computer.read(ComputerPage::interactive), "your move again");
 }
 
 #[gpui_kit::test]
@@ -195,7 +206,7 @@ fn resigning_asks_first_then_ends_the_game(cx: &mut gpui_kit::TestAppContext) {
         "a finished game cannot be resigned"
     );
     assert!(computer.shows("review-game"));
-    assert!(!computer.read(ComputerPage::takes_moves));
+    assert!(!computer.read(ComputerPage::interactive));
 }
 
 #[gpui_kit::test]
@@ -254,7 +265,7 @@ fn a_game_played_to_its_end_is_kept_once(cx: &mut gpui_kit::TestAppContext) {
 fn an_unfinished_game_is_resumed(cx: &mut gpui_kit::TestAppContext) {
     let mut computer = open_with(cx, Some(saved_game(2)), |_| {});
     assert_eq!(computer.moves(), ["e4", "e5"]);
-    assert!(computer.read(ComputerPage::takes_moves));
+    assert!(computer.read(ComputerPage::interactive));
     assert_eq!(computer.script.count::<calls::BestMove>(), 0, "your move");
     computer.play("d2d4");
     assert_eq!(computer.moves(), ["e4", "e5", "d4", "Nc6"]);
@@ -271,7 +282,7 @@ fn a_saved_game_goes_on_from_its_last_legal_move(cx: &mut gpui_kit::TestAppConte
     session.ply = session.moves.len();
     let mut computer = open_with(cx, Some(SessionDocument::Computer(session)), |_| {});
     assert_eq!(computer.moves(), ["e4", "e5"]);
-    assert!(computer.read(ComputerPage::takes_moves));
+    assert!(computer.read(ComputerPage::interactive));
     computer.play("d2d4");
     assert_eq!(computer.moves(), ["e4", "e5", "d4", "Nc6"]);
 }
@@ -303,7 +314,7 @@ fn a_position_sent_by_link_asks_before_replacing_a_game(cx: &mut gpui_kit::TestA
     assert!(computer.moves().is_empty());
     assert_eq!(computer.read(|page| page.setup_fen()), fen);
     assert_eq!(computer.read(ComputerPage::user_color), Color::Black);
-    assert!(computer.read(ComputerPage::takes_moves));
+    assert!(computer.read(ComputerPage::interactive));
 }
 
 #[gpui_kit::test]
@@ -363,7 +374,7 @@ fn an_opening_lookup_for_a_game_given_up_starts_no_search(cx: &mut gpui_kit::Tes
     let page = computer.page.clone();
     computer.in_window(|window, cx| {
         page.update(cx, |page, cx| {
-            let chosen = super::Chosen {
+            let chosen = super::NewGame {
                 setup: Setup::standard(),
                 clock: None,
                 color: Color::Black,
@@ -402,7 +413,7 @@ fn a_new_game_is_played_at_the_level_and_side_asked(cx: &mut gpui_kit::TestAppCo
     let asked = computer.script.calls::<calls::BestMove>();
     assert_eq!(asked.len(), 1, "{asked:?}");
     assert_eq!(asked[0][1].as_str(), Some(level.as_str()), "{asked:?}");
-    assert!(computer.read(ComputerPage::takes_moves));
+    assert!(computer.read(ComputerPage::interactive));
 
     assert_eq!(*computer.shell.opened.borrow(), ["Computer"]);
 }
@@ -452,7 +463,7 @@ fn take_back_undoes_your_move(cx: &mut gpui_kit::TestAppContext) {
     computer.click("takeback");
     assert!(computer.moves().is_empty());
     assert!(!computer.enabled("takeback"));
-    assert!(computer.read(ComputerPage::takes_moves));
+    assert!(computer.read(ComputerPage::interactive));
 }
 
 #[gpui_kit::test]
@@ -467,7 +478,7 @@ fn a_takeback_while_the_engine_thinks_stops_its_search(cx: &mut gpui_kit::TestAp
     drop(held);
     computer.app.cx().run_until_parked();
     assert!(computer.moves().is_empty(), "the late answer is not played");
-    assert!(computer.read(ComputerPage::takes_moves));
+    assert!(computer.read(ComputerPage::interactive));
 }
 
 #[gpui_kit::test]
@@ -509,41 +520,63 @@ fn moves_can_be_stepped_through(cx: &mut gpui_kit::TestAppContext) {
     computer.click("skip-back");
     assert!(!computer.enabled("skip-back"));
     assert!(
-        !computer.read(ComputerPage::takes_moves),
+        !computer.read(ComputerPage::interactive),
         "not at the latest move"
     );
     computer.click("chevron-right");
     assert_eq!(computer.read(ComputerPage::ply), 1);
     computer.click("skip-forward");
     assert_eq!(computer.read(ComputerPage::ply), 2);
-    assert!(computer.read(ComputerPage::takes_moves));
+    assert!(computer.read(ComputerPage::interactive));
 }
 
 #[gpui_kit::test]
 fn commands_said_aloud_take_back_and_resign(cx: &mut gpui_kit::TestAppContext) {
     let mut computer = open(cx);
-    let say = |computer: &mut Computer, text: &str| {
-        computer.update(|page, window, cx| {
-            let heard = page.voice.control.hear_clearly(text);
-            page.voice_heard(&heard, window, cx)
-        });
-        computer.app.cx().run_until_parked();
-    };
     computer.play("e2e4");
-    say(&mut computer, "take back");
+    computer.say("take back");
     assert!(computer.moves().is_empty());
 
     computer.play("d2d4");
-    say(&mut computer, "resign");
+    computer.say("resign");
     assert!(computer.shows("cancel"));
-    say(&mut computer, "cancel");
+    computer.say("cancel");
     assert!(!computer.shows("cancel"));
     assert!(computer.shows("resign"), "cancelling kept the game going");
-    say(&mut computer, "resign");
+    computer.say("resign");
     assert!(computer.shows("cancel"));
-    say(&mut computer, "confirm");
+    computer.say("confirm");
     assert!(!computer.shows("resign"));
     assert!(computer.read(|page| page.game().result().is_some()));
+}
+
+#[gpui_kit::test]
+fn a_command_said_aloud_is_answered_by_what_it_did(cx: &mut gpui_kit::TestAppContext) {
+    let mut computer = open(cx);
+    assert_eq!(computer.say("take back"), "Nothing to take back");
+    assert_eq!(computer.say("resign"), "No moves yet");
+    assert!(!computer.shows("cancel"), "no game to resign");
+    assert_eq!(computer.say("new game"), "Done");
+    assert_eq!(computer.say("switch sides"), "Done");
+    assert!(!computer.shows("cancel"), "no game to lose");
+    assert!(computer.read(|page| page.user_color() == Color::Black));
+    assert_eq!(computer.moves(), ["e4"]);
+    assert_eq!(computer.say("take back"), "Nothing to take back");
+
+    computer.play("e7e5");
+    assert_eq!(
+        computer.say("new game"),
+        "Start a new game? Say “confirm” or “cancel”."
+    );
+    assert!(computer.shows("cancel"));
+    computer.say("cancel");
+    computer.act(Action::Resign);
+    computer.click("ok");
+    let over = "The game is over. Say “new game” to play again.";
+    assert_eq!(computer.say("resign"), over);
+    assert!(!computer.shows("cancel"), "a finished game is not resigned");
+    assert_eq!(computer.say("new game"), "Done");
+    assert!(computer.read(|page| page.game().result().is_none()));
 }
 
 #[gpui_kit::test]
@@ -560,12 +593,12 @@ fn no_move_is_taken_before_the_saved_game_is_restored(cx: &mut gpui_kit::TestApp
     computer.click_square("e2", true);
     computer.click_square("e4", true);
     assert!(computer.moves().is_empty());
-    assert!(!computer.read(ComputerPage::takes_moves));
+    assert!(!computer.read(ComputerPage::interactive));
     computer.update(|page, window, cx| {
         kchess_ui_board::game::session::SessionSaver::answer(page, window, cx)
     });
     computer.app.cx().run_until_parked();
-    assert!(computer.read(ComputerPage::takes_moves));
+    assert!(computer.read(ComputerPage::interactive));
 }
 
 #[gpui_kit::test]
@@ -585,7 +618,7 @@ fn a_position_sent_by_link_is_played(cx: &mut gpui_kit::TestAppContext) {
         (Variant::Chess960, CHESS960.to_string())
     );
     assert_eq!(computer.read(ComputerPage::user_color), Color::White);
-    assert!(computer.read(ComputerPage::takes_moves));
+    assert!(computer.read(ComputerPage::interactive));
     computer.click_label("Enter a chess move in SAN or UCI");
     computer.type_text("O-O-O");
     computer.press("enter");
@@ -620,7 +653,7 @@ fn a_missing_engine_is_said_and_checked_again(cx: &mut gpui_kit::TestAppContext)
     });
     assert!(computer.read(|page| page.engine == Engine::Missing));
     assert!(computer.shows_label("Stockfish isn't set up"));
-    assert!(!computer.read(ComputerPage::takes_moves));
+    assert!(!computer.read(ComputerPage::interactive));
     computer.play("e2e4");
     assert!(computer.moves().is_empty());
 
@@ -630,7 +663,7 @@ fn a_missing_engine_is_said_and_checked_again(cx: &mut gpui_kit::TestAppContext)
     computer.click("check-engine");
     assert!(computer.read(|page| page.engine == Engine::Ready));
     assert!(!computer.shows("check-engine"));
-    assert!(computer.read(ComputerPage::takes_moves));
+    assert!(computer.read(ComputerPage::interactive));
 }
 
 #[gpui_kit::test]
@@ -658,7 +691,7 @@ fn a_failed_search_is_said_and_tried_again(cx: &mut gpui_kit::TestAppContext) {
     computer.app.cx().run_until_parked();
     assert_eq!(computer.moves(), ["e4", "e5"]);
     assert!(computer.read(|page| page.error.is_none()));
-    assert!(computer.read(ComputerPage::takes_moves));
+    assert!(computer.read(ComputerPage::interactive));
 }
 
 #[gpui_kit::test]
@@ -693,7 +726,7 @@ fn searches_that_keep_failing_wait_for_try_again(cx: &mut gpui_kit::TestAppConte
     assert_eq!(computer.script.count::<calls::BestMove>(), 3);
     assert!(!computer.shows("try-again"));
     assert!(computer.read(|page| page.error.is_none()));
-    assert!(computer.read(ComputerPage::takes_moves));
+    assert!(computer.read(ComputerPage::interactive));
 }
 
 #[gpui_kit::test]
@@ -723,14 +756,14 @@ fn an_earlier_engine_check_does_not_stop_a_new_game(cx: &mut gpui_kit::TestAppCo
         page.engine_checked(earlier, false, cx);
     });
     assert!(computer.read(|page| page.engine == Engine::Ready));
-    assert!(computer.read(ComputerPage::takes_moves));
+    assert!(computer.read(ComputerPage::interactive));
 }
 
 #[gpui_kit::test]
 fn a_live_game_holds_the_engine_back(cx: &mut gpui_kit::TestAppContext) {
     let mut computer = open(cx);
     computer.pause(Some(Pause::LiveGame));
-    assert!(!computer.read(ComputerPage::takes_moves));
+    assert!(!computer.read(ComputerPage::interactive));
     computer.play("e2e4");
     assert!(computer.moves().is_empty(), "no move while a game is live");
 
@@ -740,7 +773,7 @@ fn a_live_game_holds_the_engine_back(cx: &mut gpui_kit::TestAppContext) {
     computer.pause(None);
     assert_eq!(computer.script.count::<calls::BestMove>(), 1);
     assert_eq!(computer.moves(), ["e4"]);
-    assert!(computer.read(ComputerPage::takes_moves));
+    assert!(computer.read(ComputerPage::interactive));
 }
 
 #[gpui_kit::test]
@@ -915,4 +948,13 @@ fn game_options_start_a_variant_from_a_position(cx: &mut gpui_kit::TestAppContex
             .is_none_or(|value| value.is_empty())
     );
     assert!(computer.enabled("start-game"));
+}
+
+#[test]
+fn the_variant_position_field_names_the_variant_in_the_chosen_language() {
+    use kchess_ui::text::{Language, use_language_on_this_thread};
+    use_language_on_this_thread(Some(Language::French));
+    let shown = super::options::variant_placeholder(Some(Variant::KingOfTheHill));
+    use_language_on_this_thread(None);
+    assert_eq!(shown, "Départ Roi de la colline");
 }

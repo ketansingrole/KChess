@@ -60,6 +60,3 @@ books-previous = पिछला
 books-previous-diagram = पिछला आरेख
 books-next = अगला
 books-next-diagram = अगला आरेख
-
-## Testing
-

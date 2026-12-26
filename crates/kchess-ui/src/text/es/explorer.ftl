@@ -20,7 +20,6 @@ explorer-guess-the-moves = Adivina las jugadas
 explorer-from-a-game-database-on-this = De una base de partidas de este equipo. Las estadísticas describen partidas, no la calidad de las jugadas.
 explorer-sends-this-position-to-lichess-results = Envía esta posición a Lichess; lo ya consultado sigue disponible sin conexión. Las estadísticas describen partidas, no la calidad de las jugadas.
 explorer-explorer-filters = Filtros del explorador
-explorer-games = · { $f64 } partidas
 explorer-plies-to-a-pawn-move-or = Medias jugadas hasta un movimiento de peón o captura; no es la distancia al mate. Las victorias malditas y derrotas benditas cuentan la regla de 50 jugadas.
 explorer-dtz = DTZ { $dtz }
 explorer-saved-lookup = Consulta guardada

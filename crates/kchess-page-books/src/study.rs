@@ -57,6 +57,7 @@ impl BooksPage {
         let (book, drawn) = (book.clone(), drawn.clone());
         self.restore = None;
         self.reading_diagram = Some((page, index));
+        self.last_chosen = Some((page, index));
         let read = cx.background_spawn(async move { book::read_diagram(&book, &drawn, area) });
         self.reading = Some(cx.spawn_in(window, async move |this, cx| {
             let read = read.await;
@@ -94,7 +95,7 @@ impl BooksPage {
             state.circles = read.doubtful.iter().map(|&at| Circle::yellow(at)).collect();
             self.board
                 .update(cx, |board, cx| board.set_state(state, cx));
-            self.unreadable_fen = Some((read.fen.clone(), orientation, read.doubtful.clone()));
+            self.unreadable_fen = Some((read.fen.clone(), orientation));
             return;
         };
         self.problem = None;
@@ -108,28 +109,24 @@ impl BooksPage {
             doubtful: read.doubtful.clone(),
             moves: Vec::new(),
         });
-        self.changed(cx);
+        self.engine_changed(cx);
     }
 
     fn step_diagram(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
         let viewport = self.list.viewport_bounds();
-        let on_board = self
-            .study
-            .as_ref()
-            .map(|study| (study.page, study.diagram))
-            .filter(|&(page, _)| {
-                self.list
-                    .bounds_for_item(page)
-                    .is_some_and(|item| item.intersects(&viewport))
-            });
-        let page = on_board.map_or(self.page, |(page, _)| page);
+        let last_chosen = self.last_chosen.filter(|&(page, _)| {
+            self.list
+                .bounds_for_item(page)
+                .is_some_and(|item| item.intersects(&viewport))
+        });
+        let page = last_chosen.map_or(self.page, |(page, _)| page);
         let then = if forward { Then::First } else { Then::Last };
         let Some(drawn) = self.drawn.get(&page) else {
             self.then = Some((page, then));
             return self.read_on(page, window, cx);
         };
         let count = drawn.diagrams.len();
-        let next = match (on_board.map(|(_, diagram)| diagram), forward) {
+        let next = match (last_chosen.map(|(_, diagram)| diagram), forward) {
             (Some(at), true) if at + 1 < count => Some(at + 1),
             (Some(at), false) if at > 0 => Some(at - 1),
             (None, true) if count > 0 => Some(0),
@@ -167,14 +164,14 @@ impl BooksPage {
             let san = kchess_domain::rules::san_and_play(&mut after, legal);
             study.moves.push((uci.clone(), san, after));
         }
-        self.changed(cx);
+        self.engine_changed(cx);
     }
 
     pub(crate) fn take_back(&mut self, cx: &mut Context<Self>) {
         if let Some(study) = &mut self.study {
             study.moves.pop();
         }
-        self.changed(cx);
+        self.engine_changed(cx);
     }
 
     pub(crate) fn back_to(&mut self, ply: usize, cx: &mut Context<Self>) {
@@ -185,14 +182,14 @@ impl BooksPage {
             return;
         }
         study.moves.truncate(ply);
-        self.changed(cx);
+        self.engine_changed(cx);
     }
 
     pub(crate) fn restart(&mut self, cx: &mut Context<Self>) {
         if let Some(study) = &mut self.study {
             study.moves.clear();
         }
-        self.changed(cx);
+        self.engine_changed(cx);
     }
 
     pub(crate) fn switch_side(&mut self, cx: &mut Context<Self>) {
@@ -220,14 +217,14 @@ impl BooksPage {
                 self.problem = Some(text::books::THE_SIDE_TO_MOVE_CANNOT_BE.into());
             }
         }
-        self.changed(cx);
+        self.engine_changed(cx);
     }
 
     pub(crate) fn flip(&mut self, cx: &mut Context<Self>) {
         if let Some(study) = &mut self.study {
             study.orientation = !study.orientation;
         }
-        self.changed(cx);
+        self.engine_changed(cx);
     }
 
     pub(crate) fn to_edit(&self) -> Option<(Setup, Color)> {
@@ -236,7 +233,7 @@ impl BooksPage {
                 kchess_domain::rules::make_fen(study.position()),
                 study.orientation,
             ),
-            (None, Some((fen, orientation, _))) => (fen.clone(), *orientation),
+            (None, Some((fen, orientation))) => (fen.clone(), *orientation),
             (None, None) => return None,
         };
         let setup = Setup {
@@ -266,10 +263,6 @@ impl BooksPage {
         } else {
             None
         }
-    }
-
-    pub(crate) fn changed(&mut self, cx: &mut Context<Self>) {
-        self.engine_changed(cx);
     }
 
     pub(crate) fn redraw_board(&mut self, cx: &mut Context<Self>) {

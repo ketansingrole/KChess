@@ -5,7 +5,7 @@ use std::process::Command;
 
 use kchess_delta::{Asset, installed};
 
-use super::{Built, Identity, elf};
+use super::{Built, Identity, elf, stage_folder};
 use crate::deb::{ar, gzip, tarball, xz};
 use crate::pinned::{APPIMAGE_RUNTIME, APPIMAGETOOL};
 use crate::util::{Result, download, output, pinned, root, run_with, say};
@@ -38,10 +38,6 @@ pub fn desktop_entry(identity: &Identity, exec: &str) -> String {
         identity.linux_exe,
         super::SYNOPSIS
     )
-}
-
-fn stage_folder(identity: &Identity, built: &Built, folder: &Path) -> Result {
-    super::stage_folder(built, folder, identity.linux_exe)
 }
 
 fn reach_older_systems(folder: &Path) -> Result {
@@ -101,7 +97,7 @@ fn appimage_with(
     let (url, sha256) = &tools.runtime;
     pinned(APPIMAGE_RUNTIME.name, url, sha256, &runtime, &tools.fetch)?;
     let dir = stage.join("AppDir");
-    stage_folder(identity, built, &dir)?;
+    stage_folder(built, &dir, identity.linux_exe)?;
     reach_older_systems(&dir)?;
     bundle_libraries(&dir)?;
     let icon = format!("{}.png", identity.linux_exe);
@@ -254,7 +250,7 @@ pub fn control(identity: &Identity, installed_kb: u64, glibc: (u32, u32)) -> Str
 
 fn deb(identity: &Identity, built: &Built, stage: &Path, out: &Path) -> Result<PathBuf> {
     let folder = stage.join("deb").join(identity.name);
-    stage_folder(identity, built, &folder)?;
+    stage_folder(built, &folder, identity.linux_exe)?;
     reach_older_systems(&folder)?;
     let opt = format!("opt/{}", identity.name);
     let mut entries = Vec::new();
@@ -439,10 +435,10 @@ fn snapcraft_pack(destructive: Option<&str>) -> Command {
     command
 }
 
-fn snap(identity: &Identity, built: &Built, stage: &Path, out: &Path) -> Result<PathBuf> {
+pub fn snap(identity: &Identity, built: &Built, stage: &Path, out: &Path) -> Result<PathBuf> {
     let project = stage.join("snap");
     let app = project.join("app");
-    stage_folder(identity, built, &app)?;
+    stage_folder(built, &app, identity.linux_exe)?;
     std::fs::copy(
         root().join("apps/gpui/build/icon.png"),
         app.join("kchess.png"),
@@ -472,15 +468,6 @@ fn snap(identity: &Identity, built: &Built, stage: &Path, out: &Path) -> Result<
         .or_else(|_| std::fs::copy(&packed, &package).map(|_| ()))
         .map_err(|cause| format!("Cannot move the Snap to {}: {cause}", package.display()))?;
     Ok(package)
-}
-
-pub fn package_snap(
-    identity: &Identity,
-    built: &Built,
-    stage: &Path,
-    out: &Path,
-) -> Result<Vec<PathBuf>> {
-    snap(identity, built, stage, out).map(|snap| vec![snap])
 }
 
 #[cfg(test)]

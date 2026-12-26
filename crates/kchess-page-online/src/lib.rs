@@ -102,6 +102,7 @@ pub struct OnlinePage {
     target: Entity<InputState>,
     account_select: Entity<SelectState<Vec<Choice>>>,
     variant_select: Entity<SelectState<Vec<Choice>>>,
+    synced_form: (String, Variant),
     chat_input: Entity<InputState>,
     chat_read: usize,
     chat_game: String,
@@ -212,7 +213,8 @@ impl OnlinePage {
                 &settings,
                 |this, _, _: &crate::settings::SettingsChanged, cx| this.redraw(cx),
             ),
-            cx.observe(&online, |this, online, cx| {
+            cx.observe_in(&online, window, |this, online, window, cx| {
+                this.sync_form(window, cx);
                 let games = &online.read(cx).ongoing;
                 this.previews
                     .retain(|id| games.iter().any(|game| game.game_id == *id));
@@ -246,6 +248,7 @@ impl OnlinePage {
             target,
             account_select,
             variant_select,
+            synced_form: (form.target, form.variant),
             chat_input,
             chat_read: 0,
             chat_game: String::new(),
@@ -292,19 +295,6 @@ impl OnlinePage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        crate::state::handle(cx).update(cx, |online, cx| {
-            online.form.rated = rated;
-            cx.notify();
-        });
-        self.challenge_keeping_rated(username, window, cx);
-    }
-
-    pub(crate) fn challenge_keeping_rated(
-        &mut self,
-        username: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
         let online = crate::state::handle(cx);
         if online.read(cx).busy_with_game() {
             crate::state::notice(cx, text::online::FINISH_OR_CANCEL_YOUR_GAME_BEFORE);
@@ -318,15 +308,34 @@ impl OnlinePage {
                 form.minutes = 10.;
                 form.increment = 0.;
             }
+            form.rated = rated;
             form.correspondence = false;
             form.computer = false;
             form.color = ChallengeColor::Random;
-            form.target = username.clone();
+            form.target = username;
             cx.notify();
         });
-        self.target
-            .update(cx, |input, cx| input.set_value(username, window, cx));
+        self.sync_form(window, cx);
         online.update(cx, |online, cx| online.start(None, cx));
+    }
+
+    fn sync_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let form = &crate::state::handle(cx).read(cx).form;
+        let held = (form.target.clone(), form.variant);
+        if self.synced_form == held {
+            return;
+        }
+        self.synced_form = held.clone();
+        let (target, variant) = (held.0, SharedString::from(held.1.as_str()));
+        if self.target.read(cx).value() != target {
+            self.target
+                .update(cx, |input, cx| input.set_value(target, window, cx));
+        }
+        if self.variant_select.read(cx).selected_value() != Some(&variant) {
+            self.variant_select.update(cx, |select, cx| {
+                select.set_selected_value(&variant, window, cx)
+            });
+        }
     }
 
     fn sync_accounts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -464,7 +473,6 @@ impl OnlinePage {
             .map(text::said)
             .filter(|status| !status.is_empty())
             .unwrap_or_else(|| text::online::LOOKING_FOR_AN_OPPONENT.to_string());
-        let label = Some(text::variant_named(online.form.variant).as_str());
         h_flex().flex_1().items_center().justify_center().child(
             widgets::card(palette)
                 .w(px(420.))
@@ -472,8 +480,9 @@ impl OnlinePage {
                 .gap(space::M)
                 .child(widgets::spinner(widgets::SpinnerSize::Page).color(palette.primary))
                 .child(widgets::heading(status, palette))
-                .when(online.sought(), |card| {
-                    card.child(widgets::hint(summary(&online.form, label), palette))
+                .when_some(online.sought(), |card, form| {
+                    let label = Some(text::variant_named(form.variant).as_str());
+                    card.child(widgets::hint(summary(form, label), palette))
                 })
                 .child(
                     Button::new("online-cancel")

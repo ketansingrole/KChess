@@ -1,5 +1,5 @@
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::SystemTime;
 
 use crate::util::{Result, download, pinned, root, run, say};
@@ -59,53 +59,24 @@ fn outdated(staged: Option<SystemTime>, built: Option<SystemTime>) -> bool {
 }
 
 pub fn stage(profile: &str) -> Result<PathBuf> {
-    stage_with(
-        &Runtime {
-            pin: pin()?,
-            cache: root().join("target/vosk"),
-            built: root().join("target").join(profile),
-            licenses: root().join("crates/kchess-voice/licenses"),
-            target: staged(),
-            fetch: download,
-        },
-        profile,
-    )
-}
-
-struct Runtime<F> {
-    pin: Pin,
-    cache: PathBuf,
-    built: PathBuf,
-    licenses: PathBuf,
-    target: PathBuf,
-    fetch: F,
-}
-
-fn stage_with(runtime: &Runtime<impl Fn(&str, &Path) -> Result>, profile: &str) -> Result<PathBuf> {
-    let Runtime {
-        pin,
-        cache,
-        built,
-        licenses,
-        target,
-        fetch,
-    } = runtime;
-    let cache = cache.join(pin.archive.file);
+    let pin = pin()?;
+    let target = staged();
+    let cache = root().join("target/vosk").join(pin.archive.file);
     let url = pin.archive.url();
     pinned(
         &format!("libvosk ({url})"),
         &url,
         pin.archive.sha256,
         &cache,
-        fetch,
+        download,
     )?;
     let mut archive =
         zip::ZipArchive::new(std::fs::File::open(&cache).map_err(|cause| cause.to_string())?)
             .map_err(|cause| cause.to_string())?;
-    let _ = std::fs::remove_dir_all(target);
-    std::fs::create_dir_all(target).map_err(|cause| cause.to_string())?;
+    let _ = std::fs::remove_dir_all(&target);
+    std::fs::create_dir_all(&target).map_err(|cause| cause.to_string())?;
     let executable = kchess_delta::installed::program(kchess_delta::installed::VOICE_HELPER);
-    let helper = built.join(&executable);
+    let helper = root().join("target").join(profile).join(&executable);
     if !helper.exists() {
         return Err(format!(
             "Cargo did not produce {}: build kchess-voice first.",
@@ -127,7 +98,7 @@ fn stage_with(runtime: &Runtime<impl Fn(&str, &Path) -> Result>, profile: &str) 
             run("lipo", &[&path, "-thin", "arm64", "-output", &path])?;
         }
     }
-    for entry in std::fs::read_dir(licenses)
+    for entry in std::fs::read_dir(root().join("crates/kchess-voice/licenses"))
         .map_err(|cause| cause.to_string())?
         .flatten()
     {
@@ -147,5 +118,5 @@ fn stage_with(runtime: &Runtime<impl Fn(&str, &Path) -> Result>, profile: &str) 
     say(&format!(
         "Staged the voice runtime in target/voice-runtime ({profile})."
     ));
-    Ok(target.clone())
+    Ok(target)
 }

@@ -17,7 +17,6 @@ data-copy-anyway = Всё равно копировать
 ## Event rows
 
 data-starts = начало { $time }
-data-players = { $name }, { $clock } { $rated }, игроков: { $as_f64 }, { $state }{ $playable }
 data-rated = Рейтинговый
 data-casual = Без рейтинга
 
@@ -70,13 +69,10 @@ data-for-offline-puzzles-storm-streak-and = Для задач без сети, S
 data-puzzle = Задачи
 data-all = Всё
 data-rating-history-from-to = История рейтинга { $label } с { $round } по { $round2 }
-data-rating-history = История рейтинга
 data-rating-history-2 = История рейтинга: { $label }
-data-speed = Контроль
 data-period = Период
 data-no-rating-points = Нет точек рейтинга
 data-try-another-mode-or-date-range = Выберите другой режим или период
-data-now = { $now } сейчас ·
 data-over-range = за период
 
 ## Room

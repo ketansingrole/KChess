@@ -1,7 +1,6 @@
 # Português (Brasil). Rascunho feito por máquina, aguardando revisão de falantes nativos.
 # Portuguese (Brazil), machine-drafted: a draft awaiting native review.
 
-audio-deny = Negar
 
 audio-windows-media-controls-refused-kchesss-playing = Os controles de mídia do Windows recusaram o estado de reprodução do KChess
 audio-kchess = KChess
@@ -36,7 +35,6 @@ audio-downloading-voice-model = Baixando modelo de voz · { $min }%…
 audio-downloading-voice-model-about-40-mb = Baixando modelo de voz · cerca de 40 MB…
 audio-preparing-voice-model = Preparando modelo de voz…
 audio-loading-voice-model = Carregando modelo de voz…
-audio-the-voice-model-could-not-download = O modelo de voz não pôde ser baixado. Conecte-se à internet e tente de novo.
 
 audio-not-your-move = não é sua vez
 audio-choose-one-of-the-numbered-moves = Escolha um dos lances numerados

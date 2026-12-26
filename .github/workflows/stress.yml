@@ -67,7 +67,7 @@ jobs:
           KCHESS_SCREENSHOTS: ${{ runner.temp }}/settings
         run: >-
           cargo nextest run -p kchess-gpui --locked --run-ignored only
-          -E 'test(pages_revisited) | test(e2e::screens::settings_reveal)'
+          -E 'test(pages_revisited) | test(e2e::screens::settings::settings_reveal)'
 
   # A scheduled run's failure opens an issue naming the tests that failed on each platform, and five
   # passes in a row close it (.github/actions/scheduled-report, ADR 0940): the longest run of green

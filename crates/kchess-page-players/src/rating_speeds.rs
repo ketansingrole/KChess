@@ -67,10 +67,6 @@ fn slot_key(key: &str) -> &str {
     }
 }
 
-fn slot_color(slot: usize, dark: bool) -> Hsla {
-    kchess_ui::theme::categorical(slot, dark)
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Speed {
     pub key: String,
@@ -290,7 +286,7 @@ impl RatingSpeeds {
             .enumerate()
             .map(|(index, speed)| Series {
                 name: speed.name.clone().into(),
-                color: Some(slot_color(speed.slot, dark)),
+                color: Some(kchess_ui::theme::categorical(speed.slot, dark)),
                 values: rows.iter().map(|(_, values)| values[index]).collect(),
                 area: false,
             })
@@ -329,7 +325,7 @@ impl RatingSpeeds {
             .and_then(|perf| perf.prog)
             .filter(|change| *change != 0);
         let key = speed.key.clone();
-        let color = slot_color(speed.slot, palette.dark);
+        let color = kchess_ui::theme::categorical(speed.slot, palette.dark);
         let action = if hidden {
             text::ACTIVITY_SHOW
         } else {

@@ -50,7 +50,8 @@ pub struct TeamsPage {
     found_page: usize,
     found: Option<TeamList>,
     found_loading: Loading,
-    mine: Option<(String, Vec<LichessTeam>)>,
+    loaded_for: Option<Option<String>>,
+    mine: Option<Vec<LichessTeam>>,
     mine_loading: Loading,
     updates: Option<TeamUpdatePage>,
     updates_page: usize,
@@ -69,10 +70,6 @@ impl Focusable for TeamsPage {
 
 fn members(count: u64) -> String {
     text::teams::members_count(text::Count::of(count as f64))
-}
-
-fn ago(millis: i64) -> String {
-    widgets::time_ago(millis as f64, kchess_games::now_ms() as f64)
 }
 
 fn team_row(
@@ -119,7 +116,7 @@ fn update_row(id: impl Into<ElementId>, update: &TeamUpdate, palette: &Palette) 
     if let Some(team) = &update.team {
         about.push(team.name.clone());
     }
-    about.push(ago(update.date));
+    about.push(widgets::time_since(update.date as f64));
     v_flex()
         .id(id)
         .test_support()
@@ -168,11 +165,7 @@ impl TeamsPage {
                 },
             ),
             cx.observe(&accounts, |this, _, cx| {
-                let account = Self::account(cx);
-                let shown = this.mine.as_ref().map(|(name, _)| name.clone());
-                if account != shown && (this.mine.is_some() || this.mine_loading.busy()) {
-                    this.load_account(cx);
-                }
+                this.follow_account(cx);
                 cx.notify();
             }),
         ];
@@ -182,6 +175,7 @@ impl TeamsPage {
             found_page: 0,
             found: None,
             found_loading: Loading::default(),
+            loaded_for: None,
             mine: None,
             mine_loading: Loading::default(),
             updates: None,
@@ -194,10 +188,6 @@ impl TeamsPage {
         }
     }
 
-    fn account(cx: &App) -> Option<String> {
-        crate::accounts::handle(cx).read(cx).active(cx)
-    }
-
     fn shown(&mut self, cx: &mut Context<Self>) {
         self.load_account(cx);
         if self.found.is_none() && !self.found_loading.busy() {
@@ -208,8 +198,28 @@ impl TeamsPage {
         }
     }
 
+    fn follow_account(&mut self, cx: &mut Context<Self>) {
+        let account = kchess_ui_app::accounts::active(cx);
+        if self
+            .loaded_for
+            .as_ref()
+            .is_none_or(|loaded| *loaded == account)
+        {
+            return;
+        }
+        self.mine = None;
+        self.updates = None;
+        self.load_account(cx);
+        if let Some(id) = self.view.id.clone() {
+            self.view.reset(Some(id.clone()));
+            self.load_team(&id, cx);
+        }
+    }
+
     fn load_account(&mut self, cx: &mut Context<Self>) {
-        let Some(account) = Self::account(cx) else {
+        let account = kchess_ui_app::accounts::active(cx);
+        self.loaded_for = Some(account.clone());
+        let Some(account) = account else {
             self.mine_loading.stop();
             self.updates_loading.stop();
             self.mine = None;
@@ -218,7 +228,7 @@ impl TeamsPage {
         };
         let teams = cx.global::<AppCore>().lookup(calls::build(|| {
             Ok(calls::TeamsOf {
-                username: Username::new(account.clone())?,
+                username: Username::new(account)?,
             })
         }));
         self.mine_loading.load(
@@ -226,16 +236,13 @@ impl TeamsPage {
             "teams",
             |this: &mut Self| &mut this.mine_loading,
             teams,
-            move |this, answer, _| match answer {
-                Ok(teams) => this.mine = Some((account, teams)),
-                Err(_) => this.mine = None,
-            },
+            |this, answer, _| this.mine = answer.ok(),
         );
         self.load_updates(0, cx);
     }
 
     fn load_updates(&mut self, page: usize, cx: &mut Context<Self>) {
-        let Some(account) = Self::account(cx) else {
+        let Some(account) = kchess_ui_app::accounts::active(cx) else {
             return;
         };
         self.updates_page = page;
@@ -305,7 +312,7 @@ impl TeamsPage {
     }
 
     fn mine_card(&self, cx: &mut Context<Self>, palette: &Palette) -> Option<Div> {
-        Self::account(cx)?;
+        kchess_ui_app::accounts::active(cx)?;
         let card = widgets::card(palette)
             .gap(space::S)
             .child(widgets::heading(text::teams::YOUR_TEAMS, palette));
@@ -318,10 +325,7 @@ impl TeamsPage {
         };
         Some(widgets::loaded_list(
             card,
-            (
-                self.mine.as_ref().map(|(_, teams)| teams),
-                self.mine_loading.error(),
-            ),
+            (self.mine.as_ref(), self.mine_loading.error()),
             (
                 "teams-mine-retry",
                 cx.listener(|this, _, _, cx| this.load_account(cx)),
@@ -347,7 +351,7 @@ impl TeamsPage {
     }
 
     fn updates_card(&self, cx: &mut Context<Self>, palette: &Palette) -> Option<Div> {
-        let account = Self::account(cx)?;
+        let account = kchess_ui_app::accounts::active(cx)?;
         let card = widgets::card(palette)
             .gap(space::S)
             .child(widgets::heading(text::teams::MESSAGES_HEADING, palette));
@@ -447,7 +451,7 @@ impl Render for TeamsPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = *cx.global::<Palette>();
         let body = if self.view.id.is_some() {
-            self.team_view(window, cx, &palette)
+            self.team_view(cx, &palette)
         } else {
             let search = widgets::search_input(&self.search, text::teams::SEARCH_TEAMS);
             v_flex()
@@ -528,12 +532,6 @@ impl PageView for TeamsPage {
     fn search_fields(&self) -> Vec<Entity<InputState>> {
         vec![self.search.clone()]
     }
-}
-
-#[cfg(any(test, feature = "test-support"))]
-pub fn open_team(id: &str, window: &mut Window, cx: &mut App) {
-    let id = id.to_string();
-    kchess_ui_nav::shell::show::<TeamsPage>(window, cx, move |page, _, cx| page.show_team(&id, cx));
 }
 
 #[cfg(test)]

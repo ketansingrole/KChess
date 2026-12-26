@@ -102,18 +102,7 @@ impl EngineMove {
         if !std::mem::take(&mut self.running) {
             return;
         }
-        let stop = cx.global::<AppCore>().request(calls::StopEngine {});
-        cx.background_executor()
-            .spawn(async move {
-                if let Err(cause) = stop.await {
-                    crate::log::write(
-                        Level::Warn,
-                        "practice",
-                        &format!("Stopping the engine failed: {}", cause.message),
-                    );
-                }
-            })
-            .detach();
+        crate::position_engine::stop_engine("practice", cx);
     }
 }
 

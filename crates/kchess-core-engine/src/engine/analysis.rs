@@ -5,7 +5,6 @@ use std::time::Duration;
 use tokio::sync::Notify;
 use tokio::time::{Instant, sleep_until};
 
-use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
 use super::EngineContext;
@@ -15,7 +14,6 @@ use super::slot::EngineSlot;
 use super::uci::{UciController, truncate_for_log};
 use crate::external_engine::{Analysed, AnalysedPv, ExternalEngineHost, Work};
 use crate::tasks::{aborted as signal_aborted, lock};
-use kchess_contracts::check::check;
 use kchess_contracts::error::{CoreError, ErrorKind, Result};
 use kchess_contracts::types::AnalysisRequest;
 #[doc(hidden)]
@@ -70,15 +68,6 @@ pub struct Configured {
     pub second: String,
 }
 
-impl From<&str> for Configured {
-    fn from(first: &str) -> Configured {
-        Configured {
-            first: first.to_string(),
-            second: String::new(),
-        }
-    }
-}
-
 #[derive(Clone)]
 pub(crate) struct AnalysisEngine {
     shared: Arc<Shared>,
@@ -122,18 +111,6 @@ impl Analysis {
         for engine in others {
             engine.stop_analysis(false);
         }
-    }
-
-    #[doc(hidden)]
-    pub fn start_analysis(
-        &self,
-        raw: Value,
-        configured: impl Into<Configured>,
-        send: AnalysisSink,
-    ) -> Result<u64> {
-        let request = check::<AnalysisRequest>(raw).map_err(CoreError::new)?;
-        let (engine, pending) = self.admit(request)?;
-        Ok(engine.start_pending(pending, configured.into(), send, None))
     }
 
     fn admit(&self, request: AnalysisRequest) -> Result<(AnalysisEngine, PendingAnalysis)> {
@@ -695,71 +672,44 @@ impl Asked<'_> {
     }
 
     async fn remotely(&self, session: &Arc<Session>, remote: &Remote) -> Result<()> {
-        analyse_remote(
-            session,
-            self.request,
-            self.root,
-            self.moves,
-            remote,
+        self.still_wanted()?;
+        lock(&session.progress).engine = format!("lichess:{}", remote.id);
+        let white_to_move = kchess_domain::rules::fen_turn(&self.request.fen).is_white();
+        let depth = if self.request.infinite == Some(true) {
+            REMOTE_INFINITE_DEPTH
+        } else {
+            DEPTH_LIMIT
+        };
+        let work = Work {
+            session_id: format!("kchess-{}", session.id),
+            threads: remote.max_threads.max(1),
+            hash: remote.max_hash.clamp(1, REMOTE_HASH),
+            multi_pv: self.request.lines.clamp(1, 5),
+            variant: self.fairy().unwrap_or("chess").to_string(),
+            initial_fen: self.root.to_string(),
+            moves: self.moves.to_vec(),
+            depth: Some(depth),
+            ..Work::default()
+        };
+        let wanted = self.request.lines;
+        let mut on_report = |report: Analysed| {
+            for (index, pv) in report.pvs.iter().enumerate() {
+                let line = info_line(&report, index, pv, white_to_move);
+                session.on_info(&line, white_to_move, wanted, self.token);
+            }
+        };
+        let search = remote.host.analyse(
+            &remote.id,
+            &remote.client_secret,
+            &work,
             self.token,
-        )
-        .await
+            &mut on_report,
+        );
+        session.streamed(self.token, search).await?;
+        self.still_wanted()?;
+        session.emit(Some(Reason::Completed), None);
+        Ok(())
     }
-}
-
-async fn analyse_remote(
-    session: &Arc<Session>,
-    request: &AnalysisRequest,
-    root: &str,
-    moves: &[String],
-    remote: &Remote,
-    token: &CancellationToken,
-) -> Result<()> {
-    if token.is_cancelled() {
-        return Err(signal_aborted());
-    }
-    lock(&session.progress).engine = format!("lichess:{}", remote.id);
-    let white_to_move = kchess_domain::rules::fen_turn(&request.fen).is_white();
-    let depth = if request.infinite == Some(true) {
-        REMOTE_INFINITE_DEPTH
-    } else {
-        DEPTH_LIMIT
-    };
-    let work = Work {
-        session_id: format!("kchess-{}", session.id),
-        threads: remote.max_threads.max(1),
-        hash: remote.max_hash.clamp(1, REMOTE_HASH),
-        multi_pv: request.lines.clamp(1, 5),
-        variant: request
-            .variant
-            .and_then(Variant::fairy_name)
-            .unwrap_or("chess")
-            .to_string(),
-        initial_fen: root.to_string(),
-        moves: moves.to_vec(),
-        depth: Some(depth),
-        ..Work::default()
-    };
-    let wanted = request.lines;
-    let mut on_report = |report: Analysed| {
-        for (index, pv) in report.pvs.iter().enumerate() {
-            let line = info_line(&report, index, pv, white_to_move);
-            session.on_info(&line, white_to_move, wanted, token);
-        }
-    };
-    let search = remote.host.analyse(
-        &remote.id,
-        &remote.client_secret,
-        &work,
-        token,
-        &mut on_report,
-    );
-    session.streamed(token, search).await?;
-    if token.is_cancelled() {
-        return Err(signal_aborted());
-    }
-    session.emit(Some(Reason::Completed), None);
-    Ok(())
 }
 
 fn info_line(report: &Analysed, index: usize, pv: &AnalysedPv, white_to_move: bool) -> String {

@@ -118,10 +118,7 @@ impl Services {
             lifetime.clone(),
             super::lookups::LOOKUP_TIMEOUT,
         )
-        .with_login(Arc::new(DbExplorerLogin::new(
-            Arc::clone(&database),
-            tokens,
-        )));
+        .with_login(DbExplorerLogin::new(Arc::clone(&database), tokens));
         Ok(Services {
             lichess,
             online,

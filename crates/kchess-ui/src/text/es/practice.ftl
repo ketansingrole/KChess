@@ -20,6 +20,8 @@ practice-kasparov-versus-the-world = Kaspárov contra el mundo
 
 practice-say-one-square-such-as-e = Di una casilla, como “E four” o “Echo four”
 practice-try-again = otra vez
+practice-right = correcto
+practice-not-right = incorrecto
 practice-mode = Modo
 practice-board-from-the-side-of = Tablero desde las
 practice-say-e-four-or-echo-four = Di “E four” o “Echo four”
@@ -62,7 +64,11 @@ practice-drill-restarted = Ejercicio reiniciado
 practice-nothing-to-restart = Nada que reiniciar
 practice-checkmate-within-50-moves = Da mate en 50 jugadas como máximo.
 practice-hold-the-draw = Aguanta las tablas.
-practice-moves = { $div_ceil } jugadas · { $join }
+practice-moves =
+    { $count ->
+        [one] { $count } jugada · { $join }
+       *[other] { $count } jugadas · { $join }
+    }
 practice-say-e-four-hint-or-retry = Di “E four”, “hint” o “retry”
 practice-to-use-the-drills = para usar los ejercicios
 practice-stockfish-is-thinking = Stockfish está pensando…
@@ -73,7 +79,8 @@ practice-restart = Reiniciar
 
 practice-wins-let-go = Victorias desperdiciadas
 practice-draws-let-go = Tablas desperdiciadas
-practice-only-draws = solo tablas
+practice-only-draws = solo hace tablas
+practice-loses = pierde
 practice-against-you-played-here-which = Contra { $opponent } jugaste aquí { $number }{ $dots } { $san }, que { $outcome }.
 practice-your-endgames = Tus finales
 practice-the-endgame-tablebases-find-the-endgames = Las tablebases encuentran los finales que se te escaparon
@@ -106,7 +113,6 @@ practice-you-guess = Adivinas
 practice-open-file = Abrir archivo…
 practice-played = Se jugó { $played }
 practice-your-is-better = Tu { $san } es mejor: { $verdict } · { $points }
-practice-your = { $format }Tu { $san }: { $grade } · { $points }
 practice-not-the-move-played = No es la jugada hecha
 practice-say-e-four-or-knight-f = Di “E four” o “Knight F three”
 practice-no-moves-yet = Aún no hay jugadas
@@ -151,8 +157,6 @@ practice-shortest-paths = caminos más cortos
 practice-so-far = { $jumps } hasta ahora
 practice-skip = Saltar
 practice-shortest-paths-reached = { $optimal } caminos óptimos · { $reached } logrados
-practice-best-so-far-2 = Mejor hasta ahora: { $optimal }
-practice-best-2 = Mejor ({ $level }, { $length }): { $best }
 
 ## Lesson
 
@@ -317,7 +321,6 @@ practice-too-few-of-games-as = { $whose ->
        *[other] Muy pocas partidas de { $whose } con { $side }
     }
 practice-could-not-make-the-repertoire = No se pudo crear el repertorio
-practice-as-2 = { $name } con { $side }
 practice-your-games-as = Tus partidas con { $side }
 practice-saved-to-studies = Guardado en Estudios
 practice-could-not-save-the-study = No se pudo guardar el estudio
@@ -331,7 +334,6 @@ practice-restoring-repertoire-misses = restaurando fallos del repertorio
 
 ## Repertoire
 
-practice-expected-nothing-line-ended = No se esperaba nada (línea terminada)
 practice-expected = Se esperaba { $join }
 practice-or = {" "}o{" "}
 practice-lines-from = Líneas de

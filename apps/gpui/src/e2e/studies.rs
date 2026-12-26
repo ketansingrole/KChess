@@ -12,12 +12,11 @@ fn wait_for_value(app: &mut Harness, label: &str, expected: &str) {
 
 const TWO_CHAPTERS: &str = "[Event \"King pawn\"]\n\n1. e4 e5 *\n\n[Event \"Queen pawn\"]\n\n1. d4 {Offline notes} d5 (1... Nf6) *";
 
-fn import_study(app: &mut Harness, name: &str, pgn: &str) {
+fn import_study(app: &mut Harness) {
     app.open("Studies");
-    let empty = app.shows("empty-import");
-    app.click(if empty { "empty-import" } else { "import-pgn" });
-    app.fill_in_dialog("PGN", pgn);
-    app.fill_in_dialog("Study name", name);
+    app.click("empty-import");
+    app.fill_in_dialog("PGN", TWO_CHAPTERS);
+    app.fill_in_dialog("Study name", "Pawn openings");
     app.click("import-run");
     app.find("open-imported");
 }
@@ -26,7 +25,7 @@ fn import_study(app: &mut Harness, name: &str, pgn: &str) {
 fn closing_a_study_whose_save_was_refused_keeps_the_board(cx: &mut gpui_kit::TestAppContext) {
     use crate::pages::analysis::AnalysisPage;
     let mut app = Harness::start(cx);
-    import_study(&mut app, "Pawn openings", TWO_CHAPTERS);
+    import_study(&mut app);
     app.click("open-imported");
     wait_for_value(&mut app, "Study chapter", "1. Chapter 1");
     app.find("tree-e2e4 e7e5");
@@ -94,7 +93,7 @@ fn closing_a_study_whose_save_was_refused_keeps_the_board(cx: &mut gpui_kit::Tes
 fn a_move_made_while_a_study_closes_is_saved(cx: &mut gpui_kit::TestAppContext) {
     use crate::pages::analysis::AnalysisPage;
     let mut app = Harness::start(cx);
-    import_study(&mut app, "Pawn openings", TWO_CHAPTERS);
+    import_study(&mut app);
     app.click("open-imported");
     app.find("tree-e2e4");
     let closed = std::rc::Rc::new(std::cell::Cell::new(None));

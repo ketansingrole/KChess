@@ -1,10 +1,9 @@
 use serde_json::{Value, json};
 
 use kchess_domain::editor::{self, CastlingRights, EditorSetup};
-use kchess_domain::rules;
 use kchess_domain::voice::{self, Grammar};
 
-use super::Out;
+use super::{Out, rules, side};
 
 type Result<T> = std::result::Result<T, String>;
 
@@ -90,20 +89,7 @@ fn number(args: &[Value], i: usize) -> Result<f64> {
 
 fn spoken_move(args: &[Value]) -> Out {
     let text = text(args, 0)?;
-    let setup = args
-        .get(1)
-        .and_then(Value::as_object)
-        .ok_or("setup must be an object")?;
-    let variant = setup
-        .get("variant")
-        .and_then(Value::as_str)
-        .ok_or("setup.variant")?;
-    let fen = setup
-        .get("fen")
-        .and_then(Value::as_str)
-        .ok_or("setup.fen")?;
-    let pos =
-        rules::setup_start(super::variant(variant)?, fen).ok_or("setup is not a legal position")?;
+    let pos = rules::setup_position(args, 1)?;
     Ok(json!(voice::spoken_move(text, &pos)))
 }
 
@@ -161,14 +147,6 @@ fn setup_fen(args: &[Value]) -> Out {
             .to_string(),
     };
     Ok(Value::String(setup.fen()))
-}
-
-fn side(turn: &str) -> shakmaty::Color {
-    if turn == "white" {
-        shakmaty::Color::White
-    } else {
-        shakmaty::Color::Black
-    }
 }
 
 fn random_square(args: &[Value]) -> Out {

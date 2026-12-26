@@ -1,9 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use crate::util::{Result, root, sources_under};
-
-pub const BASELINE: &str = "tooling/xtask/comment-baseline.txt";
+use crate::util::{Result, sources_under};
 
 const SCANNED: [&str; 3] = ["apps", "crates", "tooling"];
 
@@ -190,78 +188,4 @@ pub fn counts(files: &[(String, String)]) -> BTreeMap<String, usize> {
         .map(|(path, text)| (path.clone(), commented_lines(text)))
         .filter(|(_, lines)| *lines > 0)
         .collect()
-}
-
-pub fn parse_baseline(text: &str) -> Result<BTreeMap<String, usize>> {
-    text.lines()
-        .filter(|line| !line.trim().is_empty())
-        .map(|line| {
-            let (path, lines) = line
-                .rsplit_once(' ')
-                .ok_or_else(|| format!("{BASELINE}: `{line}` is not `<path> <lines>`"))?;
-            let lines = lines
-                .parse()
-                .map_err(|_| format!("{BASELINE}: `{line}` is not `<path> <lines>`"))?;
-            Ok((path.to_owned(), lines))
-        })
-        .collect()
-}
-
-pub fn render(counts: &BTreeMap<String, usize>) -> String {
-    counts
-        .iter()
-        .map(|(path, lines)| format!("{path} {lines}\n"))
-        .collect()
-}
-
-pub fn total(counts: &BTreeMap<String, usize>) -> usize {
-    counts.values().sum()
-}
-
-pub struct Drift {
-    pub risen: Vec<String>,
-    pub fallen: Vec<String>,
-}
-
-pub fn drift(baseline: &BTreeMap<String, usize>, counts: &BTreeMap<String, usize>) -> Drift {
-    let risen = counts
-        .iter()
-        .filter_map(|(path, &lines)| {
-            let allowed = baseline.get(path).copied().unwrap_or(0);
-            (lines > allowed).then(|| format!("{path}: {lines} comment lines, {allowed} allowed"))
-        })
-        .collect();
-    let fallen = baseline
-        .iter()
-        .filter_map(|(path, &allowed)| {
-            let lines = counts.get(path).copied().unwrap_or(0);
-            (lines < allowed).then(|| format!("{path}: {lines} comment lines, {allowed} allowed"))
-        })
-        .collect();
-    Drift { risen, fallen }
-}
-
-pub fn write_baseline(_: &[String]) -> Result {
-    let repo = root();
-    let path = repo.join(BASELINE);
-    let old = std::fs::read_to_string(&path)
-        .ok()
-        .and_then(|text| parse_baseline(&text).ok())
-        .unwrap_or_default();
-    let counts = counts(&sources(&repo)?);
-    let Drift { risen, fallen } = drift(&old, &counts);
-    std::fs::write(&path, render(&counts)).map_err(|cause| format!("{BASELINE}: {cause}"))?;
-    println!(
-        "{BASELINE}: {} → {} comment lines in {} files",
-        total(&old),
-        total(&counts),
-        counts.len()
-    );
-    if !fallen.is_empty() {
-        println!("lowered for {} files", fallen.len());
-    }
-    if !old.is_empty() && !risen.is_empty() {
-        println!("raised for: {}", risen.join(", "));
-    }
-    Ok(())
 }

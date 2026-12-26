@@ -196,6 +196,18 @@ pub fn loading(text: impl Into<SharedString>, palette: &Palette) -> Div {
         .child(spoken(text))
 }
 
+#[track_caller]
+pub fn loading_or_error(
+    error: Option<SharedString>,
+    text: impl Into<SharedString>,
+    palette: &Palette,
+) -> Div {
+    match error {
+        Some(error) => div().text_color(palette.error).child(error),
+        None => loading(text, palette),
+    }
+}
+
 fn placeholder_color(palette: &Palette) -> Hsla {
     if palette.dark {
         palette.border_accented
@@ -449,7 +461,7 @@ pub fn empty_state(
                 .text_size(font::LARGE)
                 .text_center()
                 .text_color(palette.text_muted)
-                .child(spoken(description)),
+                .child(spoken(description).test_support()),
         )
 }
 

@@ -245,12 +245,11 @@ fn the_editor_undoes_and_redoes_its_changes(cx: &mut gpui_kit::TestAppContext) {
 fn a_picture_read_from_the_wrong_side_is_turned_around(cx: &mut gpui_kit::TestAppContext) {
     let mut editor = open(cx);
     assert!(!editor.visible("editor-turn-around"));
-    editor.on_page(|page, window, cx| {
+    editor.on_page(|page, _, cx| {
         page.set_picture_position(
             "1k6/8/8/8/8/8/1P6/R3K2R w KQ - 0 1",
             Color::White,
             vec![Square::B2],
-            window,
             cx,
         )
     });
@@ -272,6 +271,59 @@ fn a_picture_read_from_the_wrong_side_is_turned_around(cx: &mut gpui_kit::TestAp
     editor.set_board("Starting position");
     editor.wait_for_fen(START_FEN);
     assert!(!editor.visible("editor-turn-around"));
+}
+
+fn read_from_a_picture(editor: &mut Editor) {
+    editor.on_page(|page, _, cx| {
+        page.set_picture_position(PICTURE, Color::White, vec![Square::B2], cx)
+    });
+    editor.wait_for_fen(PICTURE);
+}
+
+const PICTURE: &str = "1k6/8/8/8/8/8/1P6/R3K2R w KQ - 0 1";
+
+#[gpui_kit::test]
+fn flipping_the_board_does_not_change_the_side_a_picture_was_read_from(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut editor = open(cx);
+    read_from_a_picture(&mut editor);
+    editor.act(Action::Flip);
+    assert_eq!(
+        editor.label("editor-turn-around").as_deref(),
+        Some("Picture was from Black's side")
+    );
+    editor.click("editor-turn-around");
+    editor.wait_for_fen("R2K3R/6P1/8/8/8/8/8/6k1 w - - 0 1");
+    assert_eq!(
+        editor.label("editor-turn-around").as_deref(),
+        Some("Picture was from White's side")
+    );
+}
+
+#[gpui_kit::test]
+fn undoing_a_turned_picture_turns_the_board_and_its_marks_back(cx: &mut gpui_kit::TestAppContext) {
+    let mut editor = open(cx);
+    read_from_a_picture(&mut editor);
+    editor.click("editor-turn-around");
+    editor.wait_for_fen("R2K3R/6P1/8/8/8/8/8/6k1 w - - 0 1");
+    let shown =
+        |editor: &mut Editor| editor.read(|page| (page.orientation, page.marked().to_vec()));
+    editor.press("secondary-z");
+    editor.wait_for_fen(PICTURE);
+    assert_eq!(shown(&mut editor), (Color::White, vec![Square::B2]));
+    assert_eq!(
+        editor.label("editor-turn-around").as_deref(),
+        Some("Picture was from Black's side")
+    );
+    editor.press("shift-secondary-z");
+    editor.wait_for_fen("R2K3R/6P1/8/8/8/8/8/6k1 w - - 0 1");
+    assert_eq!(shown(&mut editor), (Color::Black, vec![Square::G7]));
+
+    editor.press("secondary-z");
+    editor.press("secondary-z");
+    editor.wait_for_fen(START_FEN);
+    assert!(!editor.visible("editor-turn-around"), "no picture yet");
 }
 
 #[gpui_kit::test]
@@ -495,4 +547,18 @@ fn the_letters_pick_a_piece_x_the_eraser_and_escape_the_pointer(cx: &mut gpui_ki
     assert_eq!(tool(&mut editor), EditTool::Trash);
     editor.press("escape");
     assert_eq!(tool(&mut editor), EditTool::Pointer);
+}
+
+#[gpui_kit::test]
+fn a_piece_placed_by_voice_is_named_in_the_chosen_language(cx: &mut gpui_kit::TestAppContext) {
+    use kchess_ui::text::{Language, use_language_on_this_thread};
+    let mut editor = open(cx);
+    use_language_on_this_thread(Some(Language::German));
+    editor.on_page(|page, window, cx| {
+        let heard = page.voice.hear_clearly("white knight f three");
+        page.voice_heard(&heard, window, cx);
+    });
+    let said = editor.read(|page| page.voice.feedback.clone());
+    use_language_on_this_thread(None);
+    assert_eq!(said.as_deref(), Some("Weiß Springer auf F3"));
 }

@@ -22,7 +22,7 @@ use gpui_kit::component::{ResizableState, h_resizable, resizable_panel, v_flex, 
 use gpui_kit::*;
 use kchess_contracts::calls;
 use kchess_ui_reader::book::{Book, Cover, DrawnPage};
-use shakmaty::{Color, Square};
+use shakmaty::Color;
 
 use crate::board::{BoardEvent, BoardState, ChessBoard};
 use crate::engine::engine_of;
@@ -64,11 +64,12 @@ pub struct BooksPage {
     reading: Option<Task<()>>,
     then: Option<(usize, Then)>,
     reading_diagram: Option<(usize, usize)>,
+    last_chosen: Option<(usize, usize)>,
     restore: Option<(usize, usize)>,
     covers: HashMap<String, Cover>,
     covering: Option<Task<()>>,
     study: Option<Study>,
-    unreadable_fen: Option<(String, Color, Vec<Square>)>,
+    unreadable_fen: Option<(String, Color)>,
     problem: Option<SharedString>,
     board: Entity<ChessBoard>,
     engine: PositionEngine,
@@ -146,6 +147,7 @@ impl BooksPage {
             reading: None,
             then: None,
             reading_diagram: None,
+            last_chosen: None,
             restore: None,
             covers: HashMap::new(),
             covering: None,
@@ -197,11 +199,6 @@ impl BooksPage {
     #[cfg(any(test, feature = "test-support"))]
     pub fn board_fen(&self, cx: &App) -> String {
         self.board.read(cx).state().fen.clone()
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn page(&self) -> usize {
-        self.page
     }
 }
 

@@ -16,6 +16,7 @@ use kchess_domain::js::utf16_len;
 use kchess_domain::library::{MAX_ARCHIVED_GAMES, MAX_MISTAKES};
 use kchess_domain::misc::MAX_DOCUMENT;
 use kchess_domain::training::repetition;
+use kchess_domain::variant::Variant;
 
 pub(crate) const STUDY_LIBRARY_MAX_TEXT: usize = 1_800_000;
 
@@ -28,14 +29,6 @@ pub(crate) const SCHEDULE: &str = "repertoire:schedule";
 
 const GAMES_FULL: kchess_contracts::said::Said =
     kchess_contracts::said::THIS_GAME_WAS_NOT_SAVED_YOUR_GAMES_HAS_NO_ROOM;
-
-pub fn session(
-    host: &dyn Host,
-    db: &Connection,
-    kind: SessionKind,
-) -> Result<Option<SessionDocument>> {
-    read_session(host, db, kind)
-}
 
 pub fn run_study_command(
     db: &Connection,
@@ -127,7 +120,7 @@ pub(crate) use super::documents::{assert_replaceable, read_document, write_docum
 pub(crate) use super::json_codec::js_json;
 pub use super::library_import::{cached_library, library, with_library};
 pub(crate) use super::library_import::{
-    read_joined, read_misses, read_mistakes, read_schedule_lines, read_session,
+    read_joined, read_misses, read_mistakes, read_schedule_lines,
 };
 pub(crate) use super::studies::{check_based_on, study_command};
 
@@ -345,16 +338,20 @@ fn drills_from(
     Ok(found)
 }
 
-fn line_review_key(fen: &str, moves: &[String]) -> Option<String> {
-    let positions = kchess_domain::replay::replay_positions(fen, moves);
-    let start = positions.first()?;
-    if positions.len() < 2 {
+fn game_review_key(game: &PlayedGame) -> Option<String> {
+    line_review_key(game.setup.variant, &game.setup.fen, &game.moves)
+}
+
+fn line_review_key(variant: Variant, fen: &str, moves: &[String]) -> Option<String> {
+    let start = kchess_domain::replay::fen_after_in(variant, fen, moves, 0)?;
+    let positions = kchess_domain::replay::replay_positions_count_in(variant, fen, moves);
+    if positions < 2 {
         return None;
     }
     Some(kchess_domain::records::review::review_key(
-        &start.fen,
-        &moves[..positions.len() - 1],
-        None,
+        &start,
+        &moves[..positions - 1],
+        Some(variant),
     ))
 }
 
@@ -370,7 +367,7 @@ fn played_games<'a>(
     if played.is_none() {
         let mut games = std::collections::HashMap::new();
         for game in super::library_import::read_games(host, db)? {
-            if let Some(key) = line_review_key(&game.setup.fen, &game.moves) {
+            if let Some(key) = game_review_key(&game) {
                 games.entry(key).or_insert(game);
             }
         }
@@ -673,7 +670,7 @@ mod tests {
     use super::*;
     use crate::store::documents::{DAMAGED_STUDIES, read_document_text};
     use crate::store::library_import;
-    use crate::store::library_import::read_studies;
+    use crate::store::library_import::{read_session, read_studies};
 
     use crate::test_host::QUIET;
 
@@ -784,6 +781,86 @@ mod tests {
         now: f64,
     ) -> Result<Value> {
         super::review_repertoire_line(host, db, key, line, correct, now).map(json_of)
+    }
+
+    fn key_of_every_position_described(fen: &str, moves: &[String]) -> Option<String> {
+        let positions = kchess_domain::replay::replay_positions(fen, moves);
+        let start = positions.first()?;
+        (positions.len() > 1).then(|| {
+            let played = &moves[..positions.len() - 1];
+            kchess_domain::records::review::review_key(&start.fen, played, None)
+        })
+    }
+
+    const UNPLAYABLE_EN_PASSANT: &str =
+        "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2";
+    const EN_PASSANT_DROPPED: &str = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2";
+
+    #[test]
+    fn a_line_keeps_the_review_key_of_its_described_positions() {
+        let chess960 = "bqnbnrkr/pppppppp/8/8/8/8/PPPPPPPP/BQNBNRKR w HFhf - 0 1";
+        let castling = "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 200 1";
+        let crazyhouse = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR[Qn] w KQkq - 0 1";
+        let three_check = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 3+3 0 1";
+        let horde = "rnbqkbnr/pppppppp/8/1PP2PP1/PPPPPPPP/PPPPPPPP/PPPPPPPP/PPPPPPPP w kq - 0 1";
+        let cases: [(&str, &[&str], bool); 14] = [
+            (START, &["e2e4", "e7e5", "g1f3"], true),
+            (START, &["e2e4"], true),
+            (START, &[], false),
+            (START, &["e2e4", "e7e5", "e1e3", "d2d4"], true),
+            (START, &["e2e4", " e7e5"], true),
+            (START, &["e2e5"], false),
+            ("not a position", &["e2e4"], false),
+            (UNPLAYABLE_EN_PASSANT, &["g1f3", "b8c6"], true),
+            (chess960, &["c1b3", "c8b6", "g1f1"], true),
+            (castling, &["e1h1", "e8c8"], true),
+            (crazyhouse, &["e2e4", "N@e5"], true),
+            (three_check, &["e2e4", "e7e5"], true),
+            (horde, &["e4e5"], false),
+            (START, &["f2f3", "e7e5", "g2g4", "d8h4"], true),
+        ];
+        for (fen, moves, keyed) in cases {
+            let moves: Vec<String> = moves.iter().map(ToString::to_string).collect();
+            let key = line_review_key(Variant::Standard, fen, &moves);
+            assert_eq!(
+                key,
+                key_of_every_position_described(fen, &moves),
+                "{fen} {moves:?}"
+            );
+            assert_eq!(key.is_some(), keyed, "{fen} {moves:?}");
+        }
+    }
+
+    #[test]
+    fn a_drill_names_the_players_of_a_game_from_a_start_stored_as_typed() {
+        let db = study_db();
+        let moves = ["d1h5", "b8c6", "f1c4", "g8f6", "h5f7"];
+        let game = kchess_domain::library::decode_archived_game(&json!({
+            "id": "game-1", "source": "computer", "startedAt": 5, "updatedAt": 6,
+            "white": "You", "black": "Stockfish", "result": "1-0", "reason": "Checkmate",
+            "timeControl": "-", "finished": true,
+            "setup": { "variant": "standard", "fen": UNPLAYABLE_EN_PASSANT }, "moves": moves,
+        }))
+        .expect("a played game");
+        write_game(&db, &game).expect("saved");
+        let key = kchess_domain::records::review::review_key(EN_PASSANT_DROPPED, &moves, None);
+        let mut evals = vec![json!({ "cp": 30, "depth": 20, "best": "a2a3" }); 3];
+        evals
+            .push(json!({ "cp": 30, "depth": 20, "best": "g7g6", "pv": ["g7g6", "h5f3", "g8f6"] }));
+        evals.push(json!({ "mate": 1, "depth": 20, "best": "h5f7", "pv": ["h5f7"] }));
+        evals.push(json!({ "mate": 0, "depth": 20 }));
+        let review = json!({
+            "key": key, "fen": EN_PASSANT_DROPPED, "moves": moves, "source": "local",
+            "complete": true, "depth": 20, "updatedAt": 7, "evals": evals,
+        });
+        let review = serde_json::from_value(review).expect("a stored review");
+        super::super::reviews::write_review(&QUIET, &db, review).expect("review");
+        add_mistakes(&QUIET, &db, &key, None, 8.0).expect("drills");
+        let games = mistake_games(&QUIET, &db).expect("games");
+        assert_eq!(games.len(), 1);
+        assert_eq!(games[0].white.as_deref(), Some("You"));
+        assert_eq!(games[0].black.as_deref(), Some("Stockfish"));
+        assert_eq!(games[0].played_at, 5.0);
     }
 
     #[test]
@@ -1204,7 +1281,7 @@ mod tests {
         let key = json!(kchess_domain::records::review::review_key(
             fen,
             &moves,
-            Some(kchess_domain::variant::Variant::Crazyhouse)
+            Some(Variant::Crazyhouse)
         ));
         let mut evals: Vec<Value> = (0..4)
             .map(|_| json!({ "cp": 30, "depth": 20, "best": "a2a3" }))
@@ -1234,6 +1311,16 @@ mod tests {
         let answered =
             answer_mistake(&db, drill["id"].as_str().unwrap(), true, 2.0).expect("answer");
         assert_eq!(answered[0]["variant"], json!("crazyhouse"), "{answered}");
+        let played = kchess_domain::library::decode_archived_game(&json!({
+            "id": "here", "source": "computer", "startedAt": 5, "updatedAt": 6,
+            "white": "You", "black": "Stockfish", "result": "*", "reason": "", "finished": false,
+            "setup": { "variant": "crazyhouse", "fen": fen }, "moves": moves, "timeControl": "-",
+        }))
+        .expect("a played game");
+        write_game(&db, &played).expect("save");
+        let games = mistake_games(&QUIET, &db).expect("the drills' games");
+        assert_eq!(games[0].white.as_deref(), Some("You"));
+        assert_eq!(games[0].played_at, 5.0);
     }
 
     #[test]

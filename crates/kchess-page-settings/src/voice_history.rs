@@ -369,32 +369,23 @@ fn stat_tile(value: String, label: &'static str, palette: &Palette) -> Div {
         .child(widgets::caption(label, palette))
 }
 
-fn stat_tiles(entries: &[Entry], palette: &Palette) -> Div {
-    let stats = stats(entries);
-    h_flex()
-        .flex_wrap()
-        .gap(space::S)
-        .child(stat_tile(stats.phrases.to_string(), "phrases", palette))
-        .child(stat_tile(
+pub(crate) fn figures(stats: &Stats) -> [(String, text::Message); 5] {
+    [
+        (stats.phrases.to_string(), text::settings::PHRASES_HEARD),
+        (
             format!("{}%", stats.understood_percent),
-            "understood",
-            palette,
-        ))
-        .child(stat_tile(
-            stats.repeats.to_string(),
-            text::settings::HAD_TO_REPEAT.as_str(),
-            palette,
-        ))
-        .child(stat_tile(
-            stats.unclear.to_string(),
-            text::settings::TOO_UNCLEAR.as_str(),
-            palette,
-        ))
-        .child(stat_tile(
-            stats.noise.to_string(),
-            text::settings::WITH_UNKNOWN_SOUNDS.as_str(),
-            palette,
-        ))
+            text::settings::PHRASES_UNDERSTOOD,
+        ),
+        (stats.repeats.to_string(), text::settings::HAD_TO_REPEAT),
+        (stats.unclear.to_string(), text::settings::TOO_UNCLEAR),
+        (stats.noise.to_string(), text::settings::WITH_UNKNOWN_SOUNDS),
+    ]
+}
+
+fn stat_tiles(entries: &[Entry], palette: &Palette) -> Div {
+    h_flex().flex_wrap().gap(space::S).children(
+        figures(&stats(entries)).map(|(value, label)| stat_tile(value, label.as_str(), palette)),
+    )
 }
 
 fn weak_words_column(entries: &[Entry], palette: &Palette) -> Div {

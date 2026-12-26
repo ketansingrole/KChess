@@ -25,16 +25,13 @@ friends-selected = { $value } sélectionnés
 ## Page
 
 friends-lichess-username = Pseudo Lichess
-friends-the-players-followed-changed = les joueurs suivis ont changé
-friends-the-page-was-shown = la page a été affichée
-friends-page-read = page { $entity_id } lue { $reads_started }
-friends-asks-for-the-saved-profile-of = { $value } : demande le profil enregistré de { $name }
-friends-asks-lichess-for = { $value } : demande { $chunk } à Lichess
-friends-ends = { $value } : fin
-friends-a-follow-ended = un abonnement a pris fin
 friends-stop-following-this-player = Ne plus suivre ce joueur ?
 friends-remove = Retirer
-friends-deletes-s-stored-games-and-cached = Supprime de cet appareil les { $games } parties enregistrées et le profil en cache de @{ $name } ({ $stored }). Vous restez abonné, et une nouvelle synchronisation retélécharge tout.
+friends-deletes-s-stored-games-and-cached =
+    { $games ->
+        [one] Supprime de cet appareil { $games } partie enregistrée et le profil en cache de @{ $name } ({ $stored }). Vous restez abonné, et une nouvelle synchronisation retélécharge tout.
+       *[other] Supprime de cet appareil les { $games } parties enregistrées et le profil en cache de @{ $name } ({ $stored }). Vous restez abonné, et une nouvelle synchronisation retélécharge tout.
+    }
 friends-clear-this-players-synced-data = Effacer les données de ce joueur ?
 friends-clear-data = Effacer
 friends-import-followed-players-from-lichess = Importer vos abonnements Lichess
