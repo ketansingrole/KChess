@@ -244,19 +244,6 @@ impl Held {
     }
 }
 
-pub fn themes_held<P: Position + Clone>(
-    start: &P,
-    moves: &[shakmaty::Move],
-) -> Vec<(Theme, Color)> {
-    let mut pos = start.clone();
-    let mut held = Held::starting(pos.board());
-    for m in moves {
-        pos.play_unchecked(*m);
-        held.look(pos.board());
-    }
-    held.lasted()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -348,6 +335,16 @@ mod tests {
         for theme in Theme::ALL {
             assert_eq!(on(theme, start), [false, false], "{theme:?}");
         }
+    }
+
+    fn themes_held(start: &VariantPosition, moves: &[shakmaty::Move]) -> Vec<(Theme, Color)> {
+        let mut pos = start.clone();
+        let mut held = Held::starting(pos.board());
+        for m in moves {
+            pos.play_unchecked(*m);
+            held.look(pos.board());
+        }
+        held.lasted()
     }
 
     #[test]

@@ -59,7 +59,7 @@ impl BooksPage {
         );
         self.board
             .update(cx, |board, cx| board.set_state(start, cx));
-        self.changed(cx);
+        self.engine_changed(cx);
         self.cover_books(window, cx);
     }
 

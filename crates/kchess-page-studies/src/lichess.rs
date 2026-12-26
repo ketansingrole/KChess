@@ -16,7 +16,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use kchess_ui::direction::h_flex;
 
-use super::{CARD_GAP, CARD_MIN, StudiesPage, summary};
+use super::{CARD_GAP, CARD_MIN, StudiesPage, summarize_study};
 use crate::core::AppCore;
 use crate::studies::{StudyHandle, StudyLibrary};
 use crate::theme::Palette;
@@ -271,10 +271,7 @@ impl StudiesPage {
                 let result = answer.await;
                 cx.update(|window, cx| match result {
                     Ok(result) => {
-                        library.update(cx, |library, cx| {
-                            library.apply(&result);
-                            cx.notify();
-                        });
+                        library.update(cx, |library, cx| library.apply(&result, cx));
                         match result.id {
                             Some(saved) => then(saved, result.conflict == Some(true), window, cx),
                             None => fail(
@@ -633,7 +630,7 @@ impl StudiesPage {
         let copy = self.offline_copy(&id, cx);
         let board = copy
             .as_ref()
-            .and_then(|copy| summary(&copy.pgn).map(|summary| summary.fen))
+            .and_then(|copy| summarize_study(&copy.pgn).map(|summary| summary.fen))
             .map(|fen| self.preview(&fen, cx).into());
         let chapters = copy
             .as_ref()
@@ -811,10 +808,7 @@ fn apply_download(
         Some(study.chapters.clone())
     };
     let before = chapters(cx);
-    library.update(cx, |library, cx| {
-        library.apply(result);
-        cx.notify();
-    });
+    library.update(cx, |library, cx| library.apply(result, cx));
     if before.is_some() && before != chapters(cx) {
         kchess_ui_board::analysis::open(
             kchess_ui_board::analysis::Open::StudyChanged(saved.to_string()),

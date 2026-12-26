@@ -178,10 +178,6 @@ board-game-against = Partie contre { $opponent }
 board-rated = Classée
 board-casual = Amicale
 
-## Page
-
-board-flip-board = Retourner l’échiquier ({ $key })
-
 ## Live game
 
 board-checking-lichess-for-a-game-in = Recherche d’une partie en cours sur Lichess…
@@ -225,7 +221,6 @@ board-reconnect = Reconnecter
 
 ## Setting rows
 
-board-zen-mode = Mode zen ({ $key })
 board-zen-mode-2 = Mode zen
 board-blindfold-hide-the-pieces = À l’aveugle : masquer les pièces
 

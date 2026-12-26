@@ -86,7 +86,6 @@ players-online-status = estado en línea
 players-your-record = tu balance
 players-lichess-isnt-sending-this-players-rating = Lichess no envía ahora el historial de puntuación de este jugador
 players-all-players = Todos los jugadores
-players-titled = Titulados ({ $titled })
 players-message-3 = Escribir a { $username }
 players-titled-2 = Titulados ({ $titled })
 

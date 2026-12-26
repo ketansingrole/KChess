@@ -508,7 +508,7 @@ impl<'c> Request<'c> {
             heartbeats: self.heartbeats,
             ..LineOptions::default()
         };
-        let outcome = read_lines(Box::pin(body), Some(&self.cancel), &options, on_line).await;
+        let outcome = read_lines(Box::pin(body), &self.cancel, &options, on_line).await;
         hold.release(connection_broke(&outcome) || matches!(outcome, Ok(Followed::Stalled)));
         outcome
     }
@@ -582,12 +582,6 @@ impl LichessClient {
             policy,
             stream_idle: super::stream::IDLE,
         }
-    }
-
-    #[must_use]
-    pub fn with_stream_idle(mut self, idle: Duration) -> LichessClient {
-        self.stream_idle = idle;
-        self
     }
 
     pub(crate) fn policy(&self) -> &Arc<Policy> {

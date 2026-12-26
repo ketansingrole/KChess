@@ -200,7 +200,6 @@ missed-puzzles = Missed puzzles
 your-games = Your games
 recent-games = Recent games
 no-games-yet = No games yet
-no-games-yet-detail = The games you play here are listed with their results.
 start-here = Start here
 start-computer-detail = Any strength, with no account or connection.
 solve-puzzles = Solve puzzles

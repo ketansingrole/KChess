@@ -715,15 +715,11 @@ impl Pages {
 
     pub fn choose(&mut self, page: Page, window: &mut Window, cx: &mut App) {
         let current = self.current;
-        if page != current
-            && let Some(left) = self.views.get(&current).cloned()
-        {
-            left.hidden(window, cx);
+        if page != current {
+            self.shown.hidden(window, cx);
         }
         self.show(page, window, cx);
-        if let Some(shown) = self.views.get(&page).cloned() {
-            shown.shown(page == current, window, cx);
-        }
+        self.shown.shown(page == current, window, cx);
     }
 
     pub fn holds_focus(&self, window: &Window, cx: &App) -> bool {
@@ -739,9 +735,7 @@ impl Pages {
     }
 
     pub fn page_focused(&self, window: &Window, cx: &App) -> bool {
-        self.views
-            .get(&self.current)
-            .is_some_and(|shown| kchess_ui::keys::page_has_keys(&shown.focus(cx), window, cx))
+        kchess_ui::keys::page_has_keys(&self.shown.focus(cx), window, cx)
     }
 
     pub fn get<V: PageView>(&self) -> Option<Entity<V>> {
@@ -760,55 +754,44 @@ impl Pages {
         self.shown.view()
     }
 
-    fn current_page(&self) -> Option<&Rc<dyn AnyPage>> {
-        self.views.get(&self.current)
-    }
-
     pub fn can_step(&self, direction: Direction, cx: &App) -> bool {
-        self.current_page()
-            .is_some_and(|page| page.can_step(direction, cx))
+        self.shown.can_step(direction, cx)
     }
 
     pub fn step(&self, direction: Direction, window: &mut Window, cx: &mut App) {
-        if let Some(page) = self.current_page().cloned() {
-            page.step(direction, window, cx);
-        }
+        self.shown.step(direction, window, cx);
     }
 
     pub fn location(&self, cx: &App) -> Option<SharedString> {
-        self.current_page().and_then(|page| page.location(cx))
+        self.shown.location(cx)
     }
 
     pub fn observe_current(
         &self,
         on_change: impl FnMut(&mut App) + 'static,
         cx: &mut App,
-    ) -> Option<Subscription> {
-        let page = self.current_page()?.clone();
-        Some(page.observe(Box::new(on_change), cx))
+    ) -> Subscription {
+        self.shown.observe(Box::new(on_change), cx)
     }
 
-    pub fn search_fields(&self, cx: &App) -> Option<(FocusHandle, Vec<Entity<InputState>>)> {
-        let page = self.current_page()?;
-        Some((page.focus(cx), page.search_fields(cx)))
+    pub fn search_fields(&self, cx: &App) -> (FocusHandle, Vec<Entity<InputState>>) {
+        (self.shown.focus(cx), self.shown.search_fields(cx))
     }
 
     pub fn zen(&self, cx: &App) -> bool {
-        self.current_page().is_some_and(|page| page.zen(cx))
+        self.shown.zen(cx)
     }
 
     pub fn zen_key(&self, cx: &App) -> bool {
-        self.current_page().is_some_and(|page| page.zen_key(cx))
+        self.shown.zen_key(cx)
     }
 
     pub fn commands(&self, cx: &App) -> Vec<PageCommand> {
-        self.current_page()
-            .map(|page| page.commands(cx))
-            .unwrap_or_default()
+        self.shown.commands(cx)
     }
 
-    pub fn current_handle(&self) -> Option<PageHandle> {
-        self.current_page().cloned().map(PageHandle)
+    pub fn current_handle(&self) -> PageHandle {
+        PageHandle(self.shown.clone())
     }
 }
 

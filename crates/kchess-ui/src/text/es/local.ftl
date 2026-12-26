@@ -31,7 +31,6 @@ local-ready = Listo
 local-shared-board = Tablero compartido
 local-chess-clock = Reloj de ajedrez
 local-either-player-can-say-e-four = Cualquier jugador puede decir “E four” o “Knight F three”
-local-to-move = Juegan { $white }
 local-take-back = Deshacer jugada
 local-resume = Reanudar
 local-draw = Tablas
@@ -73,8 +72,6 @@ local-leave-empty-for-equal-time = Deja vacío para igual tiempo
 
 ## Page tests
 
-local-at = { $variant } { $join } en { $ply }{ $review }
-local-reviewed = , revisada
 local-black-to-move = Juegan negras
 
 ## Counts

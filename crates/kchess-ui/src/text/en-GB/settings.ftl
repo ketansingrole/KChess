@@ -3,9 +3,6 @@
 settings-disconnect-your-lichess-account = Disconnect your Lichess account?
 settings-disconnect = Disconnect
 settings-will-be-signed-out-and-its = @{ $username } will be signed out and its synced games removed from this device. Your games on Lichess are not affected.
-settings-stop-tracking-this-account = Stop tracking this account?
-settings-stop-tracking = Stop tracking
-settings-and-its-synced-games-will-be = @{ $username } and its synced games will be removed from this device.
 settings-your-settings-already-match-lichess = Your settings already match Lichess
 settings-use-s-lichess-settings = Use @{ $username }'s Lichess settings?
 settings-apply = Apply
@@ -18,7 +15,6 @@ settings-use-lichess-settings = Use Lichess settings
 settings-sync = Sync
 settings-games-stored-downloaded = { $games } games · { $stored } stored · { $username } downloaded
 settings-connected = Connected
-settings-tracked = Tracked
 settings-plays-online = Plays online
 settings-reconnect-to-allow-newer-features = Reconnect to allow newer features
 settings-connect-my-account = Connect my account
@@ -262,7 +258,6 @@ settings-connect-again-to-allow-lichess-engines = Connect @{ $account } again to
 
 ## Speech model
 
-settings-could-not-check-the-voice-model = Could not check the voice model
 settings-delete-the-speech-model = Delete the speech model?
 settings-voice-input-stops-working-until-you = Voice input stops working until you download it again (about 50 MB).
 settings-voice-input = Voice input

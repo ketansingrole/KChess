@@ -406,6 +406,26 @@ fn channels_that_fail_say_why_in_the_list(cx: &mut gpui_kit::TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn an_earlier_channel_list_does_not_replace_a_later_one(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx);
+    let list = |name: &str| from(json!([channel("blitz", name, None)]));
+    let held = page.script.hold::<calls::TvChannels>();
+    page.script.answer::<calls::TvChannels>(list("Early"));
+    page.on_page(|page, _, cx| page.load_channels(cx));
+    page.script.answer::<calls::TvChannels>(list("Later"));
+    page.on_page(|page, _, cx| page.load_channels(cx));
+    page.settle();
+    assert_eq!(held.held(), 2);
+    held.release_one(1);
+    page.settle();
+    assert!(page.shows_label("Later"));
+    held.release();
+    page.settle();
+    assert!(page.shows_label("Later"));
+    assert!(!page.shows_label("Early"));
+}
+
+#[gpui_kit::test]
 fn a_channels_earlier_games_open_on_the_analysis_board(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx);
     let past = |id: &str, extra: Value| {

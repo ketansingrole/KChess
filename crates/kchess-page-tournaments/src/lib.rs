@@ -98,16 +98,8 @@ fn system_about(system: TournamentSystem) -> &'static str {
     }
 }
 
-fn system_named(name: &str) -> TournamentSystem {
-    if name == TournamentSystem::Swiss.as_str() {
-        TournamentSystem::Swiss
-    } else {
-        TournamentSystem::Arena
-    }
-}
-
 struct Open {
-    system: String,
+    system: TournamentSystem,
     id: String,
     detail: Option<TournamentDetail>,
     received: Instant,
@@ -123,9 +115,9 @@ struct Open {
 }
 
 impl Open {
-    fn new(system: &str, id: &str) -> Open {
+    fn new(system: TournamentSystem, id: &str) -> Open {
         Open {
-            system: system.to_string(),
+            system,
             id: id.to_string(),
             detail: None,
             received: Instant::now(),
@@ -142,7 +134,7 @@ impl Open {
     }
 
     fn shows_results(&self) -> bool {
-        self.system == "arena"
+        self.system == TournamentSystem::Arena
             && self
                 .detail
                 .as_ref()
@@ -175,7 +167,7 @@ pub struct TournamentsPage {
     loading: kchess_ui_app::loading::Loading,
     joined: Entity<Live<calls::JoinedTournaments>>,
     open: Option<Open>,
-    redo: Option<(String, String)>,
+    redo: Option<(TournamentSystem, String)>,
     password: Entity<InputState>,
     acting: kchess_ui_app::loading::Loading,
     saving_trf: bool,
@@ -296,18 +288,14 @@ impl TournamentsPage {
         })
     }
 
-    fn account(cx: &App) -> Option<String> {
-        kchess_ui_app::accounts::handle(cx).read(cx).active(cx)
-    }
-
     fn account_arg(cx: &App) -> Result<OptionalAccount, kchess_contracts::CoreError> {
-        OptionalAccount::new(Self::account(cx).unwrap_or_default())
+        OptionalAccount::new(kchess_ui_app::accounts::active(cx).unwrap_or_default())
     }
 
     fn refresh(&mut self, cx: &mut Context<Self>) {
         let turn = self.loading.start();
         cx.notify();
-        if self.list.is_none() && Self::account(cx).is_some() {
+        if self.list.is_none() && kchess_ui_app::accounts::active(cx).is_some() {
             self.read_public_list_first(turn, cx);
         } else {
             self.read_list(turn, cx);
@@ -370,20 +358,31 @@ impl TournamentsPage {
         self.joined.read(cx).value().map_or(&[], Vec::as_slice)
     }
 
-    fn is_joined(&self, system: &str, id: &str, account: Option<&str>, cx: &App) -> bool {
+    fn is_joined(
+        &self,
+        system: TournamentSystem,
+        id: &str,
+        account: Option<&str>,
+        cx: &App,
+    ) -> bool {
         let now = kchess_games::now_ms() as f64;
         let Some(account) = account else {
             return false;
         };
         self.joined(cx).iter().any(|entry| {
-            entry.system.as_str() == system
+            entry.system == system
                 && entry.id == id
                 && entry.joined_by(account)
                 && entry.until > now
         })
     }
 
-    pub(crate) fn show_event(&mut self, system: &str, id: &str, cx: &mut Context<Self>) {
+    pub(crate) fn show_event(
+        &mut self,
+        system: TournamentSystem,
+        id: &str,
+        cx: &mut Context<Self>,
+    ) {
         self.redo = None;
         let same = self
             .open
@@ -400,12 +399,17 @@ impl TournamentsPage {
         let swiss = self
             .joined(cx)
             .iter()
-            .any(|entry| entry.id == id && entry.system.as_str() == "swiss")
+            .any(|entry| entry.id == id && entry.system == TournamentSystem::Swiss)
             || self
                 .list
                 .as_ref()
                 .is_some_and(|list| list.swiss.iter().any(|entry| entry.id == id));
-        self.show_event(if swiss { "swiss" } else { "arena" }, id, cx);
+        let system = if swiss {
+            TournamentSystem::Swiss
+        } else {
+            TournamentSystem::Arena
+        };
+        self.show_event(system, id, cx);
     }
 
     fn close_event(&mut self, cx: &mut Context<Self>) {
@@ -441,10 +445,10 @@ impl TournamentsPage {
             return;
         };
         let epoch = open.epoch.start();
-        let (system, id, page) = (open.system.clone(), open.id.clone(), open.page);
+        let (system, id, page) = (open.system, open.id.clone(), open.page);
         let call = cx.global::<AppCore>().lookup(calls::build(|| {
             Ok(calls::Tournament {
-                system: system_named(&system),
+                system,
                 id: TournamentId::new(id.clone())?,
                 account: account?,
                 page: Some(Bounded::new(page as u64)?),
@@ -515,7 +519,7 @@ impl TournamentsPage {
         let turn = open.results_reads.start();
         open.results_error = None;
         let nb = (open.page * RESULTS_PAGE).min(MAX_RESULTS);
-        let (system, id) = (open.system.clone(), open.id.clone());
+        let (system, id) = (open.system, open.id.clone());
         let call = cx.global::<AppCore>().lookup(calls::build(|| {
             Ok(calls::TournamentResults {
                 id: TournamentId::new(id.clone())?,
@@ -549,7 +553,7 @@ impl TournamentsPage {
             return;
         };
         let turn = open.teams_reads.start();
-        let (system, id) = (open.system.clone(), open.id.clone());
+        let (system, id) = (open.system, open.id.clone());
         let call = cx.global::<AppCore>().lookup(calls::build(|| {
             Ok(calls::TournamentTeams {
                 id: TournamentId::new(id.clone())?,
@@ -598,7 +602,7 @@ impl Render for TournamentsPage {
         let body = if showing_event {
             self.event_view(cx, &palette)
         } else {
-            self.schedule_view(window, cx, &palette)
+            self.schedule_view(cx, &palette)
         };
         div()
             .id("tournaments-page")
@@ -762,10 +766,10 @@ impl PageView for TournamentsPage {
             self.redo = self
                 .open
                 .as_ref()
-                .map(|event| (event.system.clone(), event.id.clone()));
+                .map(|event| (event.system, event.id.clone()));
             self.close_event(cx);
         } else if let Some(saved) = self.redo.take() {
-            self.show_event(&saved.0, &saved.1, cx);
+            self.show_event(saved.0, &saved.1, cx);
         }
     }
 
@@ -790,7 +794,7 @@ impl PageView for TournamentsPage {
 
     fn follow(&mut self, link: Link, _window: &mut Window, cx: &mut Context<Self>) {
         match link {
-            Link::Tournament { system, id } => self.show_event(system.as_str(), &id, cx),
+            Link::Tournament { system, id } => self.show_event(system, &id, cx),
             Link::TournamentById(id) => self.show_known_event(&id, cx),
             _ => {}
         }
@@ -826,7 +830,7 @@ impl PageView for TournamentsPage {
     }
 }
 
-pub fn open_event(system: &'static str, id: &str, window: &mut Window, cx: &mut App) {
+pub fn open_event(system: TournamentSystem, id: &str, window: &mut Window, cx: &mut App) {
     let id = id.to_string();
     kchess_ui_nav::shell::show::<TournamentsPage>(window, cx, move |page, _, cx| {
         page.show_event(system, &id, cx)

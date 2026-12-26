@@ -79,17 +79,6 @@ fn sync_all(window: &mut Window, cx: &mut App) {
     accounts::handle(cx).update(cx, |accounts, cx| accounts.sync(None, window, cx));
 }
 
-#[cfg(any(test, feature = "test-support"))]
-thread_local! {
-    static PROFILE_READS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
-    static READS_STARTED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
-#[cfg(any(test, feature = "test-support"))]
-fn note(line: String) {
-    PROFILE_READS.with_borrow_mut(|reads| reads.push(line));
-}
-
 pub struct FriendsPage {
     input: Entity<InputState>,
     names: player_search::NameMatches,
@@ -134,10 +123,6 @@ fn rank(name: &str, status: &HashMap<String, UserPresence>) -> u8 {
     }
 }
 
-fn ago(millis: f64) -> String {
-    widgets::time_ago(millis, kchess_games::now_ms() as f64)
-}
-
 impl FriendsPage {
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> FriendsPage {
         kchess_ui_app::prefs::observe(cx, |prefs| prefs.players_recent.clone());
@@ -166,7 +151,7 @@ impl FriendsPage {
                 let count = accounts.read(cx).tracked().len();
                 if count != this.followed {
                     this.followed = count;
-                    this.load_profiles(text::friends::THE_PLAYERS_FOLLOWED_CHANGED.as_str(), cx);
+                    this.load_profiles(cx);
                     this.refresh_status(cx);
                     this.load_timeline(cx);
                 }
@@ -209,24 +194,6 @@ impl FriendsPage {
         }
     }
 
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn online(&self, name: &str) -> bool {
-        self.status
-            .get(&key(name))
-            .is_some_and(|presence| presence.online)
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn import_error(&self, cx: &App) -> Option<String> {
-        self.importer.as_ref()?.read(cx).error()
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn record(&self, name: &str) -> Option<String> {
-        let versus = self.versus.get(&key(name))?;
-        Some(format!("{}W {}L {}D", versus.win, versus.loss, versus.draw))
-    }
-
     fn friends(cx: &App) -> Vec<Account> {
         accounts::handle(cx).read(cx).tracked()
     }
@@ -234,7 +201,7 @@ impl FriendsPage {
     pub(crate) fn shown(&mut self, cx: &mut Context<Self>) {
         self.order = None;
         accounts::handle(cx).update(cx, |accounts, cx| accounts.refresh(cx));
-        self.load_profiles(text::friends::THE_PAGE_WAS_SHOWN.as_str(), cx);
+        self.load_profiles(cx);
         self.refresh_status(cx);
         self.load_versus(cx);
         self.load_timeline(cx);
@@ -281,21 +248,7 @@ impl FriendsPage {
         });
     }
 
-    fn load_profiles(
-        &mut self,
-        #[cfg_attr(not(any(test, feature = "test-support")), expect(unused_variables))]
-        cause: &'static str,
-        cx: &mut Context<Self>,
-    ) {
-        #[cfg(any(test, feature = "test-support"))]
-        let read = {
-            let read = text::friends::page_read(
-                &cx.entity_id(),
-                READS_STARTED.replace(READS_STARTED.get() + 1),
-            );
-            note(format!("{read}: {cause}"));
-            read
-        };
+    fn load_profiles(&mut self, cx: &mut Context<Self>) {
         let mut names: Vec<String> = Self::friends(cx)
             .into_iter()
             .map(|friend| friend.username)
@@ -322,8 +275,6 @@ impl FriendsPage {
         self.profiles_work = Some(cx.spawn(async move |this, cx| {
             let mut fresh = HashSet::new();
             for name in &names {
-                #[cfg(any(test, feature = "test-support"))]
-                note(text::friends::asks_for_the_saved_profile_of(&read, name));
                 if let Some(saved) = core
                     .request(calls::build(|| {
                         Ok(calls::CachedProfile {
@@ -353,8 +304,6 @@ impl FriendsPage {
                 .cloned()
                 .collect();
             for chunk in stale.chunks(PROFILES_CHUNK) {
-                #[cfg(any(test, feature = "test-support"))]
-                note(text::friends::asks_lichess_for(&read, format!("{chunk:?}")));
                 if let Some(users) = core
                     .request(calls::build(|| {
                         Ok(calls::Profiles {
@@ -375,8 +324,6 @@ impl FriendsPage {
                     .ok();
                 }
             }
-            #[cfg(any(test, feature = "test-support"))]
-            note(text::friends::ends(&read));
             this.update(cx, |this, cx| {
                 this.loading = false;
                 accounts::handle(cx).update(cx, |accounts, cx| accounts.refresh(cx));
@@ -454,7 +401,7 @@ impl FriendsPage {
                 if added {
                     input.update(cx, |input, cx| input.set_value("", window, cx));
                     page.update(cx, |page, cx| {
-                        page.load_profiles(text::friends::A_FOLLOW_ENDED.as_str(), cx);
+                        page.load_profiles(cx);
                         page.refresh_status(cx);
                     })
                     .ok();
@@ -464,7 +411,7 @@ impl FriendsPage {
     }
 
     fn ask_remove(name: String, games: f64, stored: f64, window: &mut Window, cx: &mut App) {
-        let account = accounts::handle(cx).read(cx).active(cx);
+        let account = accounts::active(cx);
         let (count, size) = (text::Count::of(games), widgets::format_bytes(stored));
         let description = match account.as_ref() {
             Some(account) => {

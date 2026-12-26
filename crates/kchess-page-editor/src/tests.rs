@@ -245,12 +245,11 @@ fn the_editor_undoes_and_redoes_its_changes(cx: &mut gpui_kit::TestAppContext) {
 fn a_picture_read_from_the_wrong_side_is_turned_around(cx: &mut gpui_kit::TestAppContext) {
     let mut editor = open(cx);
     assert!(!editor.visible("editor-turn-around"));
-    editor.on_page(|page, window, cx| {
+    editor.on_page(|page, _, cx| {
         page.set_picture_position(
             "1k6/8/8/8/8/8/1P6/R3K2R w KQ - 0 1",
             Color::White,
             vec![Square::B2],
-            window,
             cx,
         )
     });
@@ -275,8 +274,8 @@ fn a_picture_read_from_the_wrong_side_is_turned_around(cx: &mut gpui_kit::TestAp
 }
 
 fn read_from_a_picture(editor: &mut Editor) {
-    editor.on_page(|page, window, cx| {
-        page.set_picture_position(PICTURE, Color::White, vec![Square::B2], window, cx)
+    editor.on_page(|page, _, cx| {
+        page.set_picture_position(PICTURE, Color::White, vec![Square::B2], cx)
     });
     editor.wait_for_fen(PICTURE);
 }

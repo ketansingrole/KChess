@@ -7,8 +7,7 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-# What the app's end-to-end tests drive: whether the game takes moves, the engine checks, the
-# game's start and spoken commands.
+# What the app's end-to-end tests drive: the engine checks, the game's start and spoken commands.
 test-support = ["kchess-ui-board/test-support"]
 
 [dependencies]
@@ -20,8 +19,6 @@ kchess-domain.workspace = true
 kchess-games.workspace = true
 kchess-ui-nav.workspace = true
 kchess-ui.workspace = true
-# An engine level's stored name (`serde_json::to_value`), for the level picker.
-serde_json.workspace = true
 shakmaty.workspace = true
 # Pinned with the app's (apps/gpui/Cargo.toml).
 gpui-kit = "=1.0.0"
@@ -35,6 +32,8 @@ gpui-kit = { version = "=1.0.0", features = ["test-support"] }
 # shell holding only it (`kchess_ui_board::testing::PageWindow`).
 kchess-ui-app = { workspace = true, features = ["test-support"] }
 kchess-ui-board = { workspace = true, features = ["test-support"] }
+# Calls and answers of the scripted core (`tests`).
+serde_json.workspace = true
 
 [lints]
 workspace = true

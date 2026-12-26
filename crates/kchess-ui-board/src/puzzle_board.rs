@@ -55,7 +55,6 @@ pub struct PuzzleBoard {
     move_box: crate::game::surface::MoveBox,
     material: bool,
     waiting: bool,
-    mistakes: u32,
     outcome: Option<bool>,
     revealed: bool,
     hinted: bool,
@@ -80,10 +79,6 @@ pub struct PuzzleBoard {
 }
 
 impl EventEmitter<PuzzleBoardEvent> for PuzzleBoard {}
-
-fn counts_as_solved(mistakes: u32, revealed: bool, nudged: bool) -> bool {
-    mistakes == 0 && !revealed && !nudged
-}
 
 impl PuzzleBoard {
     pub fn around(&self) -> Pixels {
@@ -116,7 +111,6 @@ impl PuzzleBoard {
             move_box,
             material,
             waiting: false,
-            mistakes: 0,
             outcome: None,
             revealed: false,
             hinted: false,
@@ -149,7 +143,6 @@ impl PuzzleBoard {
         self.viewing = None;
         self.waiting = false;
         self.outcome = outcome;
-        self.mistakes = u32::from(outcome == Some(false));
         self.revealed = false;
         self.last_wrong = None;
         self.tried.clear();
@@ -371,7 +364,6 @@ impl PuzzleBoard {
         }
         if !correct {
             self.board.update(cx, |board, cx| board.undo_move(cx));
-            self.mistakes += 1;
             self.feedback = Feedback::Wrong;
             self.flash = true;
             self.hinted = false;
@@ -408,8 +400,7 @@ impl PuzzleBoard {
             uci: uci.to_string(),
         });
         if solved {
-            let clean = counts_as_solved(self.mistakes, self.revealed, self.nudged);
-            self.decide(clean, cx);
+            self.decide(!self.nudged, cx);
             crate::sound::play(crate::sound::Sound::GenericNotify, cx);
             cx.emit(PuzzleBoardEvent::Done);
         } else if let Some(reply) = reply {

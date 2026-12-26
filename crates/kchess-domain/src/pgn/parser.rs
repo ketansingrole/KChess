@@ -254,7 +254,7 @@ impl Parser {
             games: Vec::new(),
             found: false,
             state: State::Bom,
-            game: Game::new(),
+            game: Game::empty(),
             stack: Frames::new(),
             comment_buf: Vec::new(),
         }
@@ -263,7 +263,7 @@ impl Parser {
     pub(super) fn reset_game(&mut self) {
         self.found = false;
         self.state = State::Pre;
-        self.game = Game::new();
+        self.game = Game::empty();
         self.stack.reset();
         self.comment_buf.clear();
     }
@@ -465,7 +465,7 @@ impl Parser {
             self.handle_comment();
         }
         if self.found {
-            let game = std::mem::replace(&mut self.game, Game::new());
+            let game = std::mem::replace(&mut self.game, Game::empty());
             self.games.push(game);
         }
         self.reset_game();

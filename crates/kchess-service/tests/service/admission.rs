@@ -236,7 +236,6 @@ async fn two_windows_share_one_core_and_see_each_others_writes() {
     let (gpui, _gpui_events) = connect(profile.path(), "gpui").await;
     let (second, mut second_events) = connect(profile.path(), "second").await;
     assert_ne!(gpui.connection(), second.connection());
-    assert_eq!(second.release(), protocol::release());
 
     gpui.call(
         "studyCommand",

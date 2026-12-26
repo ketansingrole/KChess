@@ -32,4 +32,6 @@ before is taken as this message. A change to how Lichess stores message text mus
 - `crates/kchess-core-lichess/src/lichess/teams.rs`: `write`, `answer_team_request`,
   `message_team`, `with_lichess_line_ends`, `CLOCK_SKEW_MS`
 - `crates/kchess-core-lichess/src/lichess/settle.rs`: `settle`
-- `crates/kchess-core/tests/support/lichess_sim_teams.rs`
+- `crates/kchess-core-lichess/tests/lichess/lichess_teams.rs`:
+  `an_answer_to_a_join_request_that_failed_counts_once_the_request_is_gone`,
+  `a_team_message_that_failed_counts_once_the_team_holds_it`

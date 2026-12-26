@@ -1,9 +1,10 @@
 use futures_util::future::join;
 use kchess_contracts::CoreEvent;
 use kchess_contracts::types::ChatLine;
-use kchess_domain::online_game::model::{
-    ChatEntry, ChatRoom, Ctx, Effect, GamePhase, Model, Op, Reply,
-};
+use kchess_domain::online_game::chat::{Chat, ChatEntry};
+use kchess_domain::online_game::facts::Watched;
+use kchess_domain::online_game::model::{ChatRoom, Effect, GamePhase};
+use kchess_domain::online_game::server::ServerEvent;
 use kchess_testkit::random::{self, Rng};
 use serde_json::json;
 use std::time::Duration;
@@ -25,17 +26,10 @@ const SAID_BEFORE_KCHESS_OPENED: [(&str, &str, &str); 3] = [
     (chat::SPECTATOR, "Carol", "Following this one"),
 ];
 
-fn alice_chatting() -> Ctx {
-    Ctx {
-        now: 0.0,
-        active_account: "alice".into(),
-        chat_enabled: true,
-    }
-}
-
 struct Panel<'a> {
     profile: &'a Profile,
-    model: Model,
+    window: Watched,
+    chat: Chat,
     events_read: usize,
     load_failures: Vec<Option<String>>,
     dropped: Vec<(usize, usize)>,
@@ -46,7 +40,8 @@ impl<'a> Panel<'a> {
     fn new(profile: &'a Profile) -> Panel<'a> {
         Panel {
             profile,
-            model: Model::idle(),
+            window: Watched::starting(),
+            chat: Chat::default(),
             events_read: 0,
             load_failures: Vec::new(),
             dropped: Vec::new(),
@@ -55,7 +50,7 @@ impl<'a> Panel<'a> {
     }
 
     fn players_shown(&self) -> usize {
-        self.model.chat.iter().filter(|line| line.players()).count()
+        self.chat.iter().filter(|line| line.players()).count()
     }
 
     fn note_change(&mut self, before: usize) {
@@ -63,65 +58,78 @@ impl<'a> Panel<'a> {
         if after < before.min(chat::KEPT) {
             self.dropped.push((before, after));
         }
-        let watching = self.model.chat.len() - after;
-        if self.model.online_phase == GamePhase::Playing && watching > 0 {
+        let watching = self.chat.len() - after;
+        if self.window.facts().phase == GamePhase::Playing && watching > 0 {
             self.kibitzed.push(watching);
         }
     }
 
     fn hear(&mut self) -> Vec<String> {
-        let events = self.profile.events();
+        let profile = self.profile;
+        let events = profile.host.events.lock().unwrap();
         let mut loads = Vec::new();
         for (name, payload) in &events[self.events_read..] {
             let before = self.players_shown();
-            let outcome = match CoreEvent::from_wire(name, payload.clone()) {
-                Some(CoreEvent::OnlineEvent(event)) => self.model.event(&event, &alice_chatting()),
-                Some(CoreEvent::OnlineState(report)) => {
-                    self.model.connection(&report, &alice_chatting())
+            match CoreEvent::from_wire(name, payload.clone()) {
+                Some(CoreEvent::OnlineGameRevised(told)) => {
+                    for effect in self.window.told(told.value) {
+                        match effect {
+                            Effect::ResetView => self.chat.clear(),
+                            Effect::LoadChat { id } => loads.push(id),
+                            _ => {}
+                        }
+                    }
+                }
+                Some(CoreEvent::OnlineEvent(ServerEvent::ChatLine(line)))
+                    if line
+                        .id
+                        .as_ref()
+                        .is_none_or(|id| *id == self.window.facts().id) =>
+                {
+                    self.chat.line(
+                        ChatEntry {
+                            user: line.username,
+                            text: line.text,
+                            room: line.room.unwrap_or(ChatRoom::Player),
+                        },
+                        0.0,
+                    );
                 }
                 _ => continue,
-            };
-            self.note_change(before);
-            for effect in outcome.effects {
-                if let Effect::LoadChat { id } = effect {
-                    loads.push(id);
-                }
             }
+            self.note_change(before);
         }
         self.events_read = events.len();
         loads
     }
 
     async fn load(&mut self, id: String) -> Vec<String> {
-        let begun = self.model.begin(Op::Chat(id.clone()), &alice_chatting());
-        let Some(pending) = begun.pending else {
-            return Vec::new();
-        };
+        let asked = self.chat.heard();
         let answer = self
             .profile
             .core
-            .call("onlineChat", vec![json!(id)])
+            .call("onlineChat", vec![json!(&id)])
             .await
             .map(|lines| serde_json::from_value::<Vec<ChatLine>>(lines).expect("chat lines"));
         let more = self.hear();
         self.load_failures
             .push(answer.as_ref().err().map(|cause| cause.message.clone()));
-        let reply = match answer {
-            Ok(lines) => Reply::Chat(
-                lines
-                    .into_iter()
-                    .map(|line| ChatEntry {
-                        user: Some(line.user),
-                        text: Some(line.text),
-                        room: line.room,
-                    })
-                    .collect(),
-            ),
-            Err(_) => Reply::Failed,
+        let Ok(lines) = answer else {
+            return more;
         };
-        let before = self.players_shown();
-        self.model.settle(&pending, reply, &alice_chatting());
-        self.note_change(before);
+        let lines: Vec<ChatEntry> = lines
+            .into_iter()
+            .map(|line| ChatEntry {
+                user: Some(line.user),
+                text: Some(line.text),
+                room: line.room,
+            })
+            .collect();
+        if id == self.window.facts().id {
+            let before = self.players_shown();
+            self.chat.read(&asked, &lines, 0.0);
+            self.note_change(before);
+        }
         more
     }
 
@@ -134,8 +142,7 @@ impl<'a> Panel<'a> {
     }
 
     fn shown(&self, room: ChatRoom) -> Vec<(String, String)> {
-        self.model
-            .chat
+        self.chat
             .iter()
             .filter(|line| line.room == room)
             .map(|line| {
@@ -364,5 +371,13 @@ fn random_live_chats_show_what_lichess_has() {
     random::check(10, |rng| {
         let seed = rng.next_u64();
         simulate(seed, rng, Kind::Live);
+    });
+}
+
+#[test]
+fn random_correspondence_chats_show_what_lichess_has() {
+    random::check(10, |rng| {
+        let seed = rng.next_u64();
+        simulate(seed, rng, Kind::Correspondence);
     });
 }

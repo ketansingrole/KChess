@@ -23,7 +23,6 @@ labels! {
     DOWNLOADING_VOICE_MODEL_ABOUT_40_MB = "audio-downloading-voice-model-about-40-mb";
     PREPARING_VOICE_MODEL = "audio-preparing-voice-model";
     LOADING_VOICE_MODEL = "audio-loading-voice-model";
-    THE_VOICE_MODEL_COULD_NOT_DOWNLOAD = "audio-the-voice-model-could-not-download";
     NOT_YOUR_MOVE = "audio-not-your-move";
     CHOOSE_ONE_OF_THE_NUMBERED_MOVES = "audio-choose-one-of-the-numbered-moves";
     SAY_A_MOVE_OR_CHOOSE_ITS = "audio-say-a-move-or-choose-its";

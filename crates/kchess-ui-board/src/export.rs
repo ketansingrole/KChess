@@ -69,8 +69,7 @@ fn write_with(
 }
 
 pub fn saved_notice(title: impl Into<SharedString>, path: PathBuf) -> Notice {
-    crate::widgets::action_notification(
-        Notice::new().title(title),
+    Notice::new().title(title).action(
         "show-in-folder",
         text::board::SHOW_IN_FOLDER.as_str(),
         move |_, cx| cx.reveal_path(&path),

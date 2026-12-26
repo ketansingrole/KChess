@@ -25,7 +25,7 @@ const LICHESS_LEADER_CHOICES: [u64; 12] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20
 
 impl TournamentsPage {
     pub(super) fn made_here(detail: &TournamentDetail, cx: &App) -> bool {
-        match (&detail.created_by, Self::account(cx)) {
+        match (&detail.created_by, kchess_ui_app::accounts::active(cx)) {
             (Some(maker), Some(account)) => maker.eq_ignore_ascii_case(&account),
             _ => false,
         }
@@ -203,7 +203,9 @@ impl TournamentsPage {
     }
 
     pub(super) fn edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (Some(detail), Some(account)) = (self.open_detail(), Self::account(cx)) else {
+        let (Some(detail), Some(account)) =
+            (self.open_detail(), kchess_ui_app::accounts::active(cx))
+        else {
             return;
         };
         let page = cx.entity().downgrade();
@@ -215,7 +217,7 @@ impl TournamentsPage {
     }
 
     pub(super) fn start_create_swiss(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(account) = Self::account(cx) else {
+        let Some(account) = kchess_ui_app::accounts::active(cx) else {
             Self::ask_connect(window, cx);
             return;
         };
@@ -232,7 +234,9 @@ impl TournamentsPage {
     }
 
     pub(super) fn edit_team_battle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (Some(detail), Some(account)) = (self.open_detail(), Self::account(cx)) else {
+        let (Some(detail), Some(account)) =
+            (self.open_detail(), kchess_ui_app::accounts::active(cx))
+        else {
             return;
         };
         let Some(battle) = detail.team_battle.clone() else {
@@ -250,7 +254,9 @@ impl TournamentsPage {
     }
 
     pub(super) fn schedule_round(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (Some(detail), Some(account)) = (self.open_detail(), Self::account(cx)) else {
+        let (Some(detail), Some(account)) =
+            (self.open_detail(), kchess_ui_app::accounts::active(cx))
+        else {
             return;
         };
         let page = cx.entity().downgrade();
@@ -265,7 +271,9 @@ impl TournamentsPage {
     }
 
     pub(super) fn end(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (Some(detail), Some(account)) = (self.open_detail(), Self::account(cx)) else {
+        let (Some(detail), Some(account)) =
+            (self.open_detail(), kchess_ui_app::accounts::active(cx))
+        else {
             return;
         };
         let page = cx.entity().downgrade();

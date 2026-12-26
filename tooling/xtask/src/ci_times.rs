@@ -173,7 +173,11 @@ fn report_for(days: u64, now: u64, gh: Gh) -> Result<String> {
         .filter(|(job, _)| flaky_ids.contains(&job.id))
         .cloned()
         .collect();
-    let mut out = report(days, &since, &repo, &runs, &jobs, &failed, &flaky);
+    let mut out = format!("## CI times: the last {days} days (since {since})\n\n");
+    out += &run_times(&runs, &jobs);
+    out += &job_times(&jobs);
+    out += &recurring_table(&repo, &runs, &failed);
+    out += &flaky_tables(&repo, &flaky);
     out += &attempts_table(
         &repo,
         &runs,
@@ -541,23 +545,6 @@ fn row(label: &str, mut minutes: Vec<f64>, extra: &str) -> String {
         percentile(&minutes, 0.9),
         minutes.last().copied().unwrap_or(0.0),
     )
-}
-
-fn report(
-    days: u64,
-    since: &str,
-    repo: &str,
-    runs: &[Run],
-    jobs: &[Job],
-    failed: &[(Job, Vec<String>)],
-    flaky: &[(Job, Vec<String>)],
-) -> String {
-    let mut out = format!("## CI times: the last {days} days (since {since})\n\n");
-    out += &run_times(runs, jobs);
-    out += &job_times(jobs);
-    out += &recurring_table(repo, runs, failed);
-    out += &flaky_tables(repo, flaky);
-    out
 }
 
 fn run_times(runs: &[Run], jobs: &[Job]) -> String {

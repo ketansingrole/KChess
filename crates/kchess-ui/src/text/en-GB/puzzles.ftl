@@ -22,8 +22,6 @@ puzzles-counted-in-your-lichess-puzzle-rating = Counted in your Lichess puzzle r
 puzzles-tried-again-not-counted = Tried again: not counted
 puzzles-recorded-by-lichess-only-the-result = Recorded by Lichess: only the result is known
 puzzles-lichess-puzzle-unrated = Lichess puzzle, unrated
-puzzles-moves = { $found }/{ $total } moves{ $new }
-puzzles-wrong = {" "}· { $wrong } wrong
 puzzles-yesterday = Yesterday { $time }
 puzzles-today = Today
 puzzles-solved-moves = { $hinted } solved · { $moves_found }/{ $moves_tried } moves
@@ -106,7 +104,6 @@ puzzles-makes-this-puzzle-unrated = Makes this puzzle unrated
 ## Race
 
 puzzles-loading = Loading…
-puzzles-puzzles = { $puzzles } puzzles{ $running }
 puzzles-nobody-raced = Nobody raced
 
 ## Rush

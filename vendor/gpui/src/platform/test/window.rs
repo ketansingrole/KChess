@@ -51,8 +51,6 @@ pub(crate) struct TestWindowState {
     insets_callback: Option<Box<dyn FnMut(WindowInsets)>>,
     virtual_keyboard_requests: usize,
     virtual_keyboard_dismissals: usize,
-    // KChess patch: how often the window was asked to zoom (see `zoom_requests`).
-    zoom_requests: usize,
     // KChess patch: the smallest size asked for (`Window::set_min_size`).
     min_size: Option<Size<Pixels>>,
     // KChess patch: what the client-side frame asked of the platform (`frame_requests`).
@@ -163,7 +161,6 @@ impl TestWindow {
             insets_callback: None,
             virtual_keyboard_requests: 0,
             virtual_keyboard_dismissals: 0,
-            zoom_requests: 0,
             min_size: None,
             frame_requests: TestFrameRequests::default(),
             moved_callback: None,
@@ -275,12 +272,6 @@ impl TestWindow {
 
     pub fn virtual_keyboard_dismissals(&self) -> usize {
         self.0.lock().virtual_keyboard_dismissals
-    }
-
-    /// KChess patch: how often the window was asked to zoom or restore, by `zoom` or by a title
-    /// bar's double click, so a test can see one gesture zoom it exactly once.
-    pub fn zoom_requests(&self) -> usize {
-        self.0.lock().zoom_requests
     }
 
     /// KChess patch: what the client-side frame asked of the platform.
@@ -614,15 +605,8 @@ impl PlatformWindow for TestWindow {
         unimplemented!()
     }
 
-    // KChess patch: counted (`zoom_requests`) rather than panicking.
-    fn zoom(&self) {
-        self.0.lock().zoom_requests += 1;
-    }
-
-    // KChess patch: counted too, as the platform zooms or minimizes the window here.
-    fn titlebar_double_click(&self, _is_resizable: bool, _is_minimizable: bool) {
-        self.0.lock().zoom_requests += 1;
-    }
+    // KChess patch: does nothing rather than panicking.
+    fn zoom(&self) {}
 
     fn toggle_fullscreen(&self) {
         let platform = {

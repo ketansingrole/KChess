@@ -27,7 +27,7 @@ impl Resumes for ComputerPage {
     fn resume(&mut self, saved: Option<Sessions>, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(mut saved) = saved {
             if let Some(game) = saved.computer.take() {
-                match ComputerGame::resume(Some(game.into()), &self.host()) {
+                match ComputerGame::resume(Some(game), &self.host()) {
                     Ok(game) => {
                         self.end_sound = crate::sound::EndSound::opened(game.over());
                         self.session = new_session(game);

@@ -1,12 +1,10 @@
 use std::net::TcpStream;
-use std::time::Duration;
 
 use kchess_testkit::Request;
 use serde_json::{Value, json};
 
-use super::{GAME, Handle, Stand, ndjson_lines, reply};
+use super::{Handle, Stand, ndjson_lines, reply};
 
-const OLD_LOGIN_SCOPES: &str = "board:play,challenge:read,challenge:write";
 const AUTO_QUEEN_ALWAYS: u8 = 3;
 const COORDINATES_OUTSIDE: u8 = 2;
 
@@ -24,14 +22,7 @@ pub(super) fn public_accounts(
                 let known = token
                     .strip_prefix("lip_e2e_")
                     .and_then(|code| sessions.get(code))
-                    .map(|session| {
-                        let scopes = if session.lock().old_login {
-                            OLD_LOGIN_SCOPES.to_string()
-                        } else {
-                            stand.every_scope.clone()
-                        };
-                        json!({ "scopes": scopes, "expires": null })
-                    })
+                    .map(|_| json!({ "scopes": stand.every_scope, "expires": null }))
                     .unwrap_or(Value::Null);
                 (token.to_string(), known)
             })
@@ -81,24 +72,15 @@ pub(super) fn own_account(
 ) -> Option<std::io::Result<()>> {
     let path = request.path();
     Some(match (request.method.as_str(), path) {
-        ("GET", p) if p == format!("/api/board/game/{GAME}/chat") => {
-            let lines: Vec<Value> = session
-                .lock()
-                .chat
-                .iter()
-                .map(|(user, text)| json!({ "user": user, "text": text }))
-                .collect();
-            reply(out, &json!(lines))
-        }
         ("GET", p) if p.ends_with("/chat") => reply(out, &json!([])),
         ("GET", p) if p.starts_with("/api/crosstable/") => {
             reply(out, &json!({ "users": {}, "nbGames": 0 }))
         }
         ("GET", p) if p.starts_with("/api/games/user/") => {
-            hold_games(session);
             let synced = session.lock().synced.clone();
             ndjson_lines(out, &synced)
         }
+        ("GET", "/api/external-engine") => reply(out, &json!([])),
         ("GET", "/api/account/kid") => {
             let kid = session.lock().kid;
             reply(out, &json!({ "kid": kid }))
@@ -121,12 +103,6 @@ pub(super) fn own_account(
         ),
         _ => return None,
     })
-}
-
-pub(super) fn hold_games(session: &Handle) {
-    while session.lock().hold_games {
-        std::thread::sleep(Duration::from_millis(5));
-    }
 }
 
 pub(super) fn account(username: &str) -> Value {
