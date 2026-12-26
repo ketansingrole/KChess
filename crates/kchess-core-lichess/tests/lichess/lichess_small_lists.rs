@@ -17,13 +17,14 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 const ROUND_TRIP: Duration = Duration::from_millis(100);
+const A_GAME_EVERY: Duration = Duration::from_millis(50);
 const DOWNLOADS_LICHESS_ALLOWS_AT_ONCE: usize = 2;
 const COUNTED_AFTER_ITS_CONNECTION_BROKE: Duration = Duration::from_secs(59);
 const EXPORTED: &str = "/api/games/user/Someone";
 
 struct Counted {
     at_once: Arc<AtomicUsize>,
-    lichess_saw_it_end: Arc<AtomicBool>,
+    lichess_saw_it_end: AtomicBool,
 }
 
 impl Drop for Counted {
@@ -98,21 +99,27 @@ impl Transport for Wire {
             lichess.most_at_once.fetch_max(now, Ordering::SeqCst);
             let counted = Counted {
                 at_once: Arc::clone(&lichess.at_once),
-                lichess_saw_it_end: Arc::new(AtomicBool::new(true)),
+                lichess_saw_it_end: AtomicBool::new(true),
             };
             tokio::time::sleep(ROUND_TRIP).await;
-            let mut export = lichess.export.subscribe();
+            let export = lichess.export.subscribe();
             let runs_on = url.path() == EXPORTED;
-            let body = futures_util::stream::once(async move {
-                let counted = counted;
-                if runs_on {
-                    let told = *export.wait_for(|told| *told != Export::Runs).await.unwrap();
-                    if told == Export::Breaks {
+            let sending = Some((counted, export));
+            let body = futures_util::stream::unfold(sending, move |sending| async move {
+                let (counted, export) = sending?;
+                if !runs_on {
+                    return Some((Ok("\n".into()), None));
+                }
+                tokio::time::sleep(A_GAME_EVERY).await;
+                let told = *export.borrow();
+                match told {
+                    Export::Runs => Some((Ok("\n".into()), Some((counted, export)))),
+                    Export::Ends => None,
+                    Export::Breaks => {
                         counted.lichess_saw_it_end.store(false, Ordering::SeqCst);
-                        return Err(std::io::Error::other("connection reset by peer"));
+                        Some((Err(std::io::Error::other("connection reset by peer")), None))
                     }
                 }
-                Ok("\n".into())
             });
             answer(url, 200, &[], body)
         })
@@ -158,7 +165,7 @@ async fn every_small_list(lichess: &Lichess) -> CoreResult<()> {
         async { lichess.bookmarked_games("Alice").await.map(drop) },
         async { watch::tv_channel_games(lichess, "blitz").await.map(drop) },
         async { watch::official_broadcasts(lichess).await.map(drop) },
-        async { watch::my_rounds(lichess, "Alice").await.map(drop) },
+        async { watch::my_broadcast_rounds(lichess, "Alice").await.map(drop) },
         async {
             tournaments::played_tournaments(lichess, "Bob")
                 .await
