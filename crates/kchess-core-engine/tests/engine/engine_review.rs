@@ -1194,14 +1194,25 @@ async fn a_game_asked_for_shares_the_automatic_lookup_that_asks_about_it() {
 #[tokio::test]
 async fn a_game_deleted_as_its_review_begins_is_not_looked_up() {
     let rig = rig("review", "deleted-as-it-begins", false, "off", true);
+    let jobs = Jobs::default();
+    rig.reviews.use_jobs(jobs.clone());
     rig.store.add_account("tester");
     rig.reviews
         .request_review(of_a_lichess_game(&["e2e4", "e7e5"]))
         .await
         .expect("the request");
-    tokio::task::yield_now().await;
+    let phase = || jobs.snapshot().value.first().map(|job| job.phase);
+    while phase() == Some(JobPhase::Queued) {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(phase(), Some(JobPhase::Running));
     rig.reviews.discard_account_reviews(&["tester".to_string()]);
-    queue_at_rest(&rig).await;
+    wait_until(WAIT, "the discarded review to end", || {
+        phase()
+            .is_none_or(|phase| phase.is_terminal())
+            .then_some(())
+    })
+    .await;
     assert_eq!(lookups(&rig), 0);
     rig.reviews.stop_reviews().await;
 }
