@@ -14,8 +14,8 @@ union!(#[doc = "Where a player's games are downloaded from."] GameSite {
     Chesscom = "chesscom",
 });
 
-#[derive(Serialize, Debug, Clone, PartialEq, Eq, schemars::JsonSchema)]
-#[serde(rename_all = "camelCase")]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schemars(rename = "PlayerGames")]
 pub struct PlayerGamesFields {
     pub site: GameSite,
@@ -32,8 +32,8 @@ pub struct PlayerGamesFields {
 #[serde(transparent)]
 pub struct PlayerGames(pub(crate) PlayerGamesFields);
 
-#[derive(Serialize, Debug, Clone, PartialEq, Eq, schemars::JsonSchema)]
-#[serde(rename_all = "camelCase")]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schemars(rename = "LichessGames")]
 pub struct LichessGamesFields {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -455,106 +455,11 @@ union!(#[doc = "The order a search lists games in."] GameDbSort {
     Interest = "interest",
 });
 
-union!(#[doc = "A pawn structure a deep search looks for, of either colour."] GameDbStructure {
-    IsolatedQueenPawn = "isolatedQueenPawn",
-    HangingPawns = "hangingPawns",
-    Carlsbad = "carlsbad",
-    MaroczyBind = "maroczyBind",
-    Stonewall = "stonewall",
-});
+pub use kchess_domain::gamedb::patterns::Structure as GameDbStructure;
+pub use kchess_domain::gamedb::themes::Theme as GameDbTheme;
 
-impl GameDbStructure {
-    pub const fn label(self) -> &'static str {
-        match self {
-            GameDbStructure::IsolatedQueenPawn => "Isolated queen pawn",
-            GameDbStructure::HangingPawns => "Hanging pawns",
-            GameDbStructure::Carlsbad => "Carlsbad",
-            GameDbStructure::MaroczyBind => "Maróczy bind",
-            GameDbStructure::Stonewall => "Stonewall",
-        }
-    }
-}
-
-impl From<GameDbStructure> for kchess_domain::gamedb::patterns::Structure {
-    fn from(structure: GameDbStructure) -> Self {
-        use kchess_domain::gamedb::patterns::Structure;
-        match structure {
-            GameDbStructure::IsolatedQueenPawn => Structure::IsolatedQueenPawn,
-            GameDbStructure::HangingPawns => Structure::HangingPawns,
-            GameDbStructure::Carlsbad => Structure::Carlsbad,
-            GameDbStructure::MaroczyBind => Structure::MaroczyBind,
-            GameDbStructure::Stonewall => Structure::Stonewall,
-        }
-    }
-}
-
-impl From<kchess_domain::gamedb::patterns::Structure> for GameDbStructure {
-    fn from(structure: kchess_domain::gamedb::patterns::Structure) -> Self {
-        use kchess_domain::gamedb::patterns::Structure;
-        match structure {
-            Structure::IsolatedQueenPawn => GameDbStructure::IsolatedQueenPawn,
-            Structure::HangingPawns => GameDbStructure::HangingPawns,
-            Structure::Carlsbad => GameDbStructure::Carlsbad,
-            Structure::MaroczyBind => GameDbStructure::MaroczyBind,
-            Structure::Stonewall => GameDbStructure::Stonewall,
-        }
-    }
-}
-
-union!(#[doc = "What a deep search looks for in a game's play, for either colour."] GameDbTheme {
-    SpaceAdvantage = "spaceAdvantage",
-    StrongSquare = "strongSquare",
-    PassedPawn = "passedPawn",
-    BishopPair = "bishopPair",
-    OpenFile = "openFile",
-    RookOnSeventh = "rookOnSeventh",
-    KingAttack = "kingAttack",
-    ExchangeDown = "exchangeDown",
-    OppositeCastling = "oppositeCastling",
-    OppositeBishops = "oppositeBishops",
-    QueenlessMiddlegame = "queenlessMiddlegame",
-});
-
-impl From<GameDbTheme> for kchess_domain::gamedb::themes::Theme {
-    fn from(theme: GameDbTheme) -> Self {
-        use kchess_domain::gamedb::themes::Theme;
-        match theme {
-            GameDbTheme::SpaceAdvantage => Theme::SpaceAdvantage,
-            GameDbTheme::StrongSquare => Theme::StrongSquare,
-            GameDbTheme::PassedPawn => Theme::PassedPawn,
-            GameDbTheme::BishopPair => Theme::BishopPair,
-            GameDbTheme::OpenFile => Theme::OpenFile,
-            GameDbTheme::RookOnSeventh => Theme::RookOnSeventh,
-            GameDbTheme::KingAttack => Theme::KingAttack,
-            GameDbTheme::ExchangeDown => Theme::ExchangeDown,
-            GameDbTheme::OppositeCastling => Theme::OppositeCastling,
-            GameDbTheme::OppositeBishops => Theme::OppositeBishops,
-            GameDbTheme::QueenlessMiddlegame => Theme::QueenlessMiddlegame,
-        }
-    }
-}
-
-impl From<kchess_domain::gamedb::themes::Theme> for GameDbTheme {
-    fn from(theme: kchess_domain::gamedb::themes::Theme) -> Self {
-        use kchess_domain::gamedb::themes::Theme;
-        match theme {
-            Theme::SpaceAdvantage => GameDbTheme::SpaceAdvantage,
-            Theme::StrongSquare => GameDbTheme::StrongSquare,
-            Theme::PassedPawn => GameDbTheme::PassedPawn,
-            Theme::BishopPair => GameDbTheme::BishopPair,
-            Theme::OpenFile => GameDbTheme::OpenFile,
-            Theme::RookOnSeventh => GameDbTheme::RookOnSeventh,
-            Theme::KingAttack => GameDbTheme::KingAttack,
-            Theme::ExchangeDown => GameDbTheme::ExchangeDown,
-            Theme::OppositeCastling => GameDbTheme::OppositeCastling,
-            Theme::OppositeBishops => GameDbTheme::OppositeBishops,
-            Theme::QueenlessMiddlegame => GameDbTheme::QueenlessMiddlegame,
-        }
-    }
-}
-
-#[derive(Serialize, Debug, Clone, PartialEq, Default, schemars::JsonSchema)]
-#[serde(rename_all = "camelCase")]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schemars(rename = "GameDbQuery")]
 pub struct GameDbQueryFields {
     pub database: String,

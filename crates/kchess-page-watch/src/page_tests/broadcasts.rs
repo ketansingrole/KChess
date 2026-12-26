@@ -263,7 +263,7 @@ fn a_cover_is_asked_of_the_core_once_and_shown(cx: &mut gpui_kit::TestAppContext
     page.tab(Tab::Broadcasts);
     page.tab(Tab::Tv);
     page.tab(Tab::Broadcasts);
-    assert_eq!(page.in_window(|_, cx| crate::covers_shown(cx)), 1);
+    assert_eq!(page.covers_shown(), 1);
     assert_eq!(
         page.script.calls::<calls::LichessPicture>(),
         [[json!(cover)], [json!(refused)]]
@@ -305,7 +305,7 @@ fn covers_wait_for_the_broadcasts_tab(cx: &mut gpui_kit::TestAppContext) {
     page.own_game(true);
     page.tab(Tab::Broadcasts);
     assert_eq!(page.script.count::<calls::LichessPicture>(), COVERS);
-    assert_eq!(page.in_window(|_, cx| crate::covers_shown(cx)), COVERS);
+    assert_eq!(page.covers_shown(), COVERS);
     assert_eq!(page.script.count::<calls::Broadcasts>(), 1);
 }
 
@@ -318,7 +318,7 @@ fn the_directory_behind_a_linked_broadcast_has_its_covers(cx: &mut gpui_kit::Tes
     assert!(page.read(|page| page.broadcasts.tour.is_some()));
     page.step_back();
     assert!(page.shows(("broadcast-card", 1usize)));
-    assert_eq!(page.in_window(|_, cx| crate::covers_shown(cx)), COVERS);
+    assert_eq!(page.covers_shown(), COVERS);
 }
 
 #[gpui_kit::test]
@@ -506,7 +506,7 @@ fn a_board_is_followed_move_by_move(cx: &mut gpui_kit::TestAppContext) {
     page.click("broadcast-analyse");
     let opened = page.opened_on_board();
     assert!(
-        matches!(&opened[..], [Opened::Pgn { ply: 3, .. }]),
+        matches!(&opened[..], [Open::Pgn { opening, .. }] if opening.ply == 3),
         "{opened:?}"
     );
     drop(opened);
@@ -659,6 +659,24 @@ fn a_broadcast_link_opens_its_round_and_board(cx: &mut gpui_kit::TestAppContext)
         )
     });
     assert!(page.read(|page| page.error.is_some()));
+}
+
+#[gpui_kit::test]
+fn a_broadcast_link_stops_the_followed_players_games(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open_with(cx, &["dave"], |script| {
+        script
+            .fail::<calls::Presence>("not asked about")
+            .answer::<calls::WatchPlayersGames>(7)
+            .on::<calls::BroadcastTour>(|call| Ok(from(tour(call.id.as_str(), false))))
+            .answer::<calls::WatchBroadcast>(ROUND);
+    });
+    page.show();
+    page.tab(Tab::Friends);
+    let stopped = page.script.count::<calls::StopGames>();
+    page.on_page(|page, window, cx| {
+        page.open_broadcast(crate::game::BroadcastLink::Tour(TOUR.into()), window, cx)
+    });
+    assert_eq!(page.script.count::<calls::StopGames>(), stopped + 1);
 }
 
 #[gpui_kit::test]

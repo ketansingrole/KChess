@@ -36,13 +36,9 @@ fn next_notes(root: &Path) {
     let dir = root.join("whats-new");
     println!("cargo:rerun-if-changed={}", dir.display());
     let mut files: Vec<_> = std::fs::read_dir(&dir)
-        .map(|entries| {
-            entries
-                .filter_map(Result::ok)
-                .map(|entry| entry.path())
-                .collect()
-        })
-        .unwrap_or_default();
+        .expect("the next release's notes")
+        .map(|entry| entry.expect("a release note").path())
+        .collect();
     files.retain(|path| {
         path.file_name()
             .and_then(|name| name.to_str())

@@ -2,8 +2,8 @@ use super::*;
 
 fn app_sources() -> Vec<(String, String)> {
     let mut files = Vec::new();
-    for dir in APP_SOURCES {
-        sources_under(&root(), dir, &mut files).expect("the app's sources");
+    for dir in crate::members::app_sources() {
+        sources_under(&root(), &dir, &mut files).expect("the app's sources");
     }
     files
         .into_iter()
@@ -32,7 +32,7 @@ fn unnamed_selects(files: &[(String, String)]) -> Vec<String> {
     for (path, text) in files {
         let lines: Vec<&str> = text.lines().collect();
         for (index, line) in lines.iter().enumerate() {
-            if !line.contains("Select::new(") || line.trim_start().starts_with("//") {
+            if !line.contains("Select::new(") {
                 continue;
             }
             let chain = lines[index..lines.len().min(index + 8)].join("\n");

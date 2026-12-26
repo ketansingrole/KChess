@@ -174,15 +174,10 @@ pub fn clear_runs(db: &Connection, kind: Option<RunKind>) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::store::test_connection as database;
 
     use crate::test_host::TestHost;
     use serde_json::json;
-
-    fn database() -> Connection {
-        let db = Connection::open_in_memory().unwrap();
-        crate::store::migrations::migrate(&db).unwrap();
-        db
-    }
 
     fn save(db: &Connection, host: &TestHost, mut sent: Value) -> Value {
         sent.as_object_mut()

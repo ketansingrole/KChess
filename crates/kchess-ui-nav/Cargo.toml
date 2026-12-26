@@ -28,6 +28,8 @@ kchess-hack = { version = "0.1", path = "../kchess-hack" }
 [dev-dependencies]
 # Headless windows for the tests (`#[gpui_kit::test]`).
 gpui-kit = { version = "=1.0.0", features = ["test-support"] }
+# A window opened as the app opens its own (`kchess_ui_app::tests::open_window`).
+kchess-ui-app = { workspace = true, features = ["test-support"] }
 
 [lints]
 workspace = true

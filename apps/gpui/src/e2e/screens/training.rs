@@ -4,10 +4,7 @@ use super::*;
 #[ignore = "writes screenshots to KCHESS_SCREENSHOTS"]
 pub(super) fn insights_endgames() {
     use super::super::fake_lichess::set_up;
-    let out = kchess_host::env::var("KCHESS_SCREENSHOTS")
-        .expect("KCHESS_SCREENSHOTS names the output folder");
-    let out = Path::new(&out).to_path_buf();
-    std::fs::create_dir_all(&out).expect("the screenshot folder");
+    let out = folder("");
     const ROOK: &str = "8/8/8/8/8/8/1k6/R3K3 w - - 0 1";
     const QUEEN: &str = "8/8/8/8/8/2k5/8/1Q2K3 w - - 0 1";
     const HELD: &str = "8/8/8/8/8/8/kR6/4K3 b - - 0 1";
@@ -48,10 +45,7 @@ pub(super) fn insights_endgames() {
         let (mut cx, window) = start(profile.path(), 1320., 1500.);
         cx.update(|cx| crate::settings::change(cx, move |s| s.frontend.appearance = appearance));
         connect_showcase_with(&mut cx, window, profile.path(), me, synced());
-        cx.update_window(window, |_, window, cx| {
-            crate::shell::open(Page::Insights, window, cx)
-        })
-        .expect("the window");
+        open(&mut cx, window, Page::Insights);
         let started = std::time::Instant::now();
         while !cx.update(|cx| {
             crate::shell::view::<crate::pages::insights::InsightsPage>(cx).is_some_and(|page| {
@@ -66,28 +60,19 @@ pub(super) fn insights_endgames() {
             std::thread::sleep(Duration::from_millis(60));
             settle(&mut cx, window);
         }
-        cx.capture_screenshot(window)
-            .expect("a screenshot")
-            .save(out.join(format!("insights-endgames-{name}.png")))
-            .expect("the screenshot saves");
-        let quit = cx.update(crate::quit::quit);
-        cx.foreground_executor().block_test(quit);
-        crate::profile::TEST_DATA_DIR.set(None);
+        shoot(
+            &mut cx,
+            window,
+            out.join(format!("insights-endgames-{name}.png")),
+        );
+        finish(&mut cx);
     }
 }
 
 #[test]
 #[ignore = "writes screenshots to KCHESS_SCREENSHOTS"]
 pub(super) fn your_endgames() {
-    use kchess_contracts::calls;
-    use kchess_contracts::check::ArchivedGame;
-    use kchess_contracts::types::DatabaseSource;
-    let out = kchess_host::env::var("KCHESS_SCREENSHOTS")
-        .expect("KCHESS_SCREENSHOTS names the output folder");
-    let out = Path::new(&out).to_path_buf();
-    std::fs::create_dir_all(&out).expect("the screenshot folder");
-    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../crates/kchess-core-store/src/tablebase/fixtures");
+    let out = folder("");
     let games: [(&str, &[&str], &str); 4] = [
         (
             "8/8/8/8/8/8/1k6/R3K3 w - - 0 61",
@@ -108,11 +93,7 @@ pub(super) fn your_endgames() {
     ];
     for (name, appearance) in [("dark", Appearance::Dark), ("light", Appearance::Light)] {
         let profile = tempfile::tempdir().expect("a temporary profile");
-        let folder = profile.path().join("tablebases");
-        std::fs::create_dir_all(&folder).expect("the folder");
-        for table in ["KQvK.rtbw", "KQvK.rtbz", "KRvK.rtbw", "KRvK.rtbz"] {
-            std::fs::copy(fixtures.join(table), folder.join(table)).expect("a table");
-        }
+        super::super::practice::with_tablebases(profile.path());
         let (mut cx, window) = start(profile.path(), 1100., 820.);
         cx.update(|cx| crate::settings::change(cx, move |s| s.frontend.appearance = appearance));
         for (count, (fen, moves, side)) in games.iter().enumerate() {
@@ -130,46 +111,25 @@ pub(super) fn your_endgames() {
                 "reason": "Insufficient material", "timeControl": "-", "finished": true,
                 "setup": { "variant": "standard", "fen": fen }, "moves": moves,
             });
-            let saved = cx.update(|cx| {
-                cx.global::<crate::core::AppCore>()
-                    .request(calls::build(|| {
-                        Ok(calls::SaveArchivedGame {
-                            game: ArchivedGame::new(game)?,
-                        })
-                    }))
-            });
-            cx.foreground_executor()
-                .block_test(saved)
-                .expect("the game is saved");
+            save_archived(&mut cx, game);
         }
-        let started = std::time::Instant::now();
-        while !cx.update(|cx| {
-            cx.global::<kchess_ui_data::game_db::GameDbHandle>()
-                .0
-                .read(cx)
-                .databases(cx)
-                .iter()
-                .any(|database| database.source == DatabaseSource::Own && database.games == 4)
-        }) {
-            assert!(started.elapsed() < Duration::from_secs(30), "Your games");
-            settle(&mut cx, window);
-        }
+        wait_for_own_games(&mut cx, window, |database| database.games == 4);
         cx.update_window(window, |_, window, cx| {
             kchess_page_practice::open_tab(crate::pages::practice::Tab::Endgames, window, cx)
         })
         .expect("the window");
         settle(&mut cx, window);
         cx.update_window(window, |_, window, cx| {
-            use gpui_kit::test::TestWindowExt as _;
             let by = gpui_kit::point(gpui_kit::px(0.), gpui_kit::px(-3000.));
             window.scroll("endgame-courses", gpui_kit::ScrollDelta::Pixels(by), cx);
         })
         .expect("the window");
         settle(&mut cx, window);
-        cx.capture_screenshot(window)
-            .expect("a screenshot")
-            .save(out.join(format!("your-endgames-card-{name}.png")))
-            .expect("the screenshot saves");
+        shoot(
+            &mut cx,
+            window,
+            out.join(format!("your-endgames-card-{name}.png")),
+        );
         cx.update(|cx| {
             crate::prefs::set(
                 cx,
@@ -179,10 +139,12 @@ pub(super) fn your_endgames() {
             )
         });
         settle(&mut cx, window);
-        cx.capture_screenshot(window)
-            .expect("a screenshot")
-            .save(out.join(format!("your-endgames-{name}.png")))
-            .expect("the screenshot saves");
+        shoot(
+            &mut cx,
+            window,
+            out.join(format!("your-endgames-{name}.png")),
+        );
+        finish(&mut cx);
     }
 }
 
@@ -191,10 +153,7 @@ pub(super) fn your_endgames() {
 pub(super) fn event_table() {
     use kchess_contracts::calls;
     use kchess_contracts::check::{DatabaseName, PgnFilePath};
-    let out =
-        kchess_host::env::var_os("KCHESS_SCREENSHOTS").expect("KCHESS_SCREENSHOTS names a folder");
-    let out = Path::new(&out).to_path_buf();
-    std::fs::create_dir_all(&out).expect("the screenshot folder");
+    let out = folder("");
     const PLAYERS: [(&str, u32); 10] = [
         ("Gukesh D", 2794),
         ("Praggnanandhaa R", 2741),
@@ -281,27 +240,19 @@ pub(super) fn event_table() {
         })
         .expect("the window");
         settle(&mut cx, window);
-        cx.capture_screenshot(window)
-            .expect("a screenshot")
-            .save(out.join(format!("event-table-{name}.png")))
-            .expect("the screenshot saves");
-        let quit = cx.update(crate::quit::quit);
-        cx.foreground_executor().block_test(quit);
-        crate::profile::TEST_DATA_DIR.set(None);
+        shoot(&mut cx, window, out.join(format!("event-table-{name}.png")));
+        finish(&mut cx);
     }
 }
 
 #[test]
 #[ignore = "writes screenshots to KCHESS_SCREENSHOTS"]
 pub(super) fn lessons() {
-    let out =
-        kchess_host::env::var_os("KCHESS_SCREENSHOTS").expect("KCHESS_SCREENSHOTS names a folder");
-    for (folder, appearance) in [
+    for (name, appearance) in [
         ("lessons-light", Appearance::Light),
         ("lessons-dark", Appearance::Dark),
     ] {
-        let out = Path::new(&out).join(folder);
-        std::fs::create_dir_all(&out).expect("the screenshot folder");
+        let out = folder(name);
         let profile = tempfile::tempdir().expect("a temporary profile");
         let (mut cx, window) = start(profile.path(), 1320., 880.);
         cx.update(|cx| crate::settings::change(cx, move |s| s.frontend.appearance = appearance));
@@ -316,10 +267,7 @@ pub(super) fn lessons() {
                     .expect("the window");
             }
             settle(cx, window);
-            cx.capture_screenshot(window)
-                .expect("a screenshot")
-                .save(out.join(format!("{name}.png")))
-                .expect("the screenshot saves");
+            shoot(cx, window, out.join(format!("{name}.png")));
         };
         shoot(&mut cx, &[], "courses");
         shoot(&mut cx, &["card-the-pieces"], "the-pieces");
@@ -361,8 +309,6 @@ pub(super) fn lessons() {
             ],
             "zugzwang",
         );
-        let quit = cx.update(crate::quit::quit);
-        cx.foreground_executor().block_test(quit);
-        crate::profile::TEST_DATA_DIR.set(None);
+        finish(&mut cx);
     }
 }

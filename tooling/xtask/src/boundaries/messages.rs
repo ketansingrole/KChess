@@ -1,20 +1,5 @@
 use super::*;
 
-const CORE_SIDE: [&str; 12] = [
-    "crates/kchess-client/src",
-    "crates/kchess-contracts/src",
-    "crates/kchess-core/src",
-    "crates/kchess-core-base/src",
-    "crates/kchess-core-chesscom/src",
-    "crates/kchess-core-engine/src",
-    "crates/kchess-core-gamedb/src",
-    "crates/kchess-core-lichess/src",
-    "crates/kchess-core-store/src",
-    "crates/kchess-core-voice/src",
-    "crates/kchess-readers/src",
-    "crates/kchess-service/src",
-];
-
 const WORDING_FIELDS: [&str; 18] = [
     "message",
     "messages",
@@ -141,7 +126,7 @@ fn player_text_fields(files: &[(String, String)]) -> Vec<String> {
 fn core_side_sources() -> Vec<(String, String)> {
     let repo = root();
     let mut files = Vec::new();
-    for dir in CORE_SIDE {
+    for dir in crate::members::core_side_sources() {
         sources_under(&repo, dir, &mut files).unwrap();
     }
     files

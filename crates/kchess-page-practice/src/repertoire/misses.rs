@@ -1,6 +1,5 @@
 use super::Repertoire;
 use crate::core::AppCore;
-use crate::widgets;
 use gpui_kit::*;
 use kchess_contracts::check::{MissCounts, Position, RepertoireKey};
 use kchess_contracts::types::{Keyed, Library, RepertoireMisses};
@@ -130,28 +129,29 @@ impl Repertoire {
     ) {
         let page = cx.entity().downgrade();
         window.push_notice(
-            widgets::action_notification(
-                Notice::new().title(text::practice::MISTAKES_FORGOTTEN),
-                "undo-forget-mistakes",
-                text::practice::UNDO.as_str(),
-                move |_, cx| {
-                    let (key, forgotten) = (key.clone(), forgotten.clone());
-                    page.update(cx, |page, cx| {
-                        let saved = cx.global::<AppCore>().request(calls::build(|| {
-                            Ok(calls::RestoreRepertoireMisses {
-                                key: RepertoireKey::new(key)?,
-                                misses: MissCounts::new(forgotten)?,
-                            })
-                        }));
-                        page.keep_misses(
-                            saved,
-                            text::practice::RESTORING_REPERTOIRE_MISSES.as_str(),
-                            cx,
-                        );
-                    })
-                    .ok();
-                },
-            ),
+            Notice::new()
+                .title(text::practice::MISTAKES_FORGOTTEN)
+                .action(
+                    "undo-forget-mistakes",
+                    text::practice::UNDO.as_str(),
+                    move |_, cx| {
+                        let (key, forgotten) = (key.clone(), forgotten.clone());
+                        page.update(cx, |page, cx| {
+                            let saved = cx.global::<AppCore>().request(calls::build(|| {
+                                Ok(calls::RestoreRepertoireMisses {
+                                    key: RepertoireKey::new(key)?,
+                                    misses: MissCounts::new(forgotten)?,
+                                })
+                            }));
+                            page.keep_misses(
+                                saved,
+                                text::practice::RESTORING_REPERTOIRE_MISSES.as_str(),
+                                cx,
+                            );
+                        })
+                        .ok();
+                    },
+                ),
             cx,
         );
     }

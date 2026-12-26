@@ -1,6 +1,5 @@
 use super::Harness;
 use super::fake_lichess::{self, RIVAL};
-use gpui_kit::test::TestWindowExt as _;
 
 fn wait_for_write(app: &mut Harness, lichess: &fake_lichess::Handle, start: &str, parts: &[&str]) {
     app.wait_for(&format!("{start} to reach Lichess"), |_, _| {
@@ -9,15 +8,6 @@ fn wait_for_write(app: &mut Harness, lichess: &fake_lichess::Handle, start: &str
             .writes
             .iter()
             .any(|write| write.starts_with(start) && parts.iter().all(|part| write.contains(part)))
-    });
-}
-
-fn wait_for_label(app: &mut Harness, id: impl Into<gpui_kit::ElementId>, label: &str) {
-    let id = id.into();
-    app.wait_for(&format!("{id:?} to read {label:?}"), |window, _| {
-        window
-            .try_find(id.clone())
-            .is_some_and(|element| element.label() == Some(label))
     });
 }
 
@@ -48,9 +38,5 @@ fn a_note_about_a_player_is_saved_on_lichess(cx: &mut gpui_kit::TestAppContext) 
         &format!("POST /api/user/{RIVAL}/note"),
         &["text=Plays+the+London+every+time"],
     );
-    wait_for_label(
-        &mut app,
-        ("players-note", 0usize),
-        "Plays the London every time",
-    );
+    app.wait_for_label(("players-note", 0usize), "Plays the London every time");
 }

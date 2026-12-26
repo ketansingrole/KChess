@@ -6,9 +6,6 @@
 settings-disconnect-your-lichess-account = Отключить аккаунт Lichess?
 settings-disconnect = Отключить
 settings-will-be-signed-out-and-its = Из @{ $username } будет выполнен выход, а синхронизированные партии удалятся с этого устройства. Партии на Lichess не пострадают.
-settings-stop-tracking-this-account = Перестать отслеживать аккаунт?
-settings-stop-tracking = Не отслеживать
-settings-and-its-synced-games-will-be = @{ $username } и синхронизированные партии будут удалены с этого устройства.
 settings-your-settings-already-match-lichess = Настройки уже совпадают с Lichess
 settings-use-s-lichess-settings = Использовать настройки Lichess @{ $username }?
 settings-apply = Применить
@@ -21,7 +18,6 @@ settings-use-lichess-settings = Взять настройки Lichess
 settings-sync = Синхронизировать
 settings-games-stored-downloaded = Партий: { $games } · занято { $stored } · скачано для { $username }
 settings-connected = Подключён
-settings-tracked = Отслеживается
 settings-plays-online = Играет онлайн
 settings-reconnect-to-allow-newer-features = Переподключите для новых функций
 settings-connect-my-account = Подключить мой аккаунт
@@ -265,7 +261,6 @@ settings-connect-again-to-allow-lichess-engines = Подключите @{ $accou
 
 ## Speech model
 
-settings-could-not-check-the-voice-model = Не удалось проверить модель голоса
 settings-delete-the-speech-model = Удалить модель речи?
 settings-voice-input-stops-working-until-you = Голосовой ввод не будет работать, пока вы не скачаете её снова (около 50 МБ).
 settings-voice-input = Голосовой ввод
@@ -432,6 +427,8 @@ settings-voice-history = История голоса
 settings-refresh = Обновить
 settings-export-json = Экспорт JSON
 settings-had-to-repeat = пришлось повторить
+settings-phrases-heard = фраз
+settings-phrases-understood = распознано
 settings-too-unclear = слишком неразборчиво
 settings-with-unknown-sounds = с незнакомыми звуками
 settings-least-certain-words = Самые неуверенные слова

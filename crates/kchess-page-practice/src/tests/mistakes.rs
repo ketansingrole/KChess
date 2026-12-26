@@ -1,8 +1,7 @@
 use kchess_contracts::calls;
-use kchess_contracts::types::{Account, AppData, Drill, MistakeGame};
-use kchess_ui_board::testing::Opened;
+use kchess_contracts::types::{Drill, MistakeGame};
+use kchess_ui_board::analysis::Open;
 use kchess_ui_board::testing::RecordingBoard;
-use kchess_ui_nav::page::PageView as _;
 use serde_json::json;
 
 use super::{Practice, open};
@@ -27,20 +26,6 @@ fn game(key: &str, opponent: &str) -> MistakeGame {
     .expect("a game")
 }
 
-fn app_data() -> AppData {
-    AppData {
-        settings: kchess_contracts::defaults::default_settings().core(),
-        accounts: vec![Account {
-            username: "alice".into(),
-            connected: true,
-            last_synced_at: None,
-            synced_play_time: None,
-            game_alerts: true,
-        }],
-        game_count: 0,
-    }
-}
-
 const LATER: i64 = 4_000_000_000_000;
 
 fn mistakes(
@@ -53,7 +38,7 @@ fn mistakes(
         script
             .answer::<calls::Mistakes>(drills)
             .answer::<calls::MistakeGames>(games)
-            .answer::<calls::LoadData>(app_data())
+            .answer::<calls::LoadData>(kchess_ui_app::fixtures::signed_in(&["alice"]))
             .on::<calls::AnswerMistake>(move |_| {
                 Ok(answered
                     .iter()
@@ -66,12 +51,6 @@ fn mistakes(
     });
     page.settle();
     page
-}
-
-impl Practice {
-    fn mistake_actions(&mut self) -> Vec<crate::Action> {
-        self.read_with(|page, cx| page.actions(cx))
-    }
 }
 
 #[gpui_kit::test]
@@ -89,7 +68,7 @@ fn a_due_position_is_solved_and_scheduled_again(cx: &mut gpui_kit::TestAppContex
     });
     assert_eq!(current.as_deref(), Some("g0:1"));
     assert_eq!(
-        page.mistake_actions(),
+        page.actions(),
         [
             crate::Action::Mistakes(MistakeAction::Hint),
             crate::Action::Mistakes(MistakeAction::Solution),
@@ -120,7 +99,7 @@ fn with_no_mistakes_a_game_is_offered_to_review(cx: &mut gpui_kit::TestAppContex
     let mut page = mistakes(cx, Vec::new(), Vec::new());
     assert!(page.shows("review-a-game"));
     assert!(!page.shows("practice-due"));
-    assert!(page.mistake_actions().is_empty());
+    assert!(page.actions().is_empty());
     page.click("review-a-game");
     assert_eq!(page.opened(), ["History"]);
 }
@@ -130,19 +109,16 @@ fn the_overview_lists_what_is_due_and_the_games(cx: &mut gpui_kit::TestAppContex
     let games: Vec<MistakeGame> = (0..10)
         .map(|index| game(&format!("g{index}"), &format!("Rival {index}")))
         .collect();
-    let mut page = mistakes(
-        cx,
-        vec![
-            drill("g0", 1, 0),
-            drill("g0", 2, LATER),
-            drill("g1", 1, LATER),
-        ],
-        games,
-    );
+    let drills = vec![
+        drill("g0", 1, 0),
+        drill("g0", 2, LATER),
+        drill("g1", 1, LATER),
+    ];
+    let mut page = mistakes(cx, drills.clone(), games);
     let board = page.in_window(|_, cx| RecordingBoard::install(cx));
     assert!(page.enabled("practice-due"));
     assert_eq!(
-        page.mistake_actions(),
+        page.actions(),
         [
             crate::Action::Mistakes(MistakeAction::Due),
             crate::Action::Mistakes(MistakeAction::Early),
@@ -158,9 +134,9 @@ fn the_overview_lists_what_is_due_and_the_games(cx: &mut gpui_kit::TestAppContex
     page.click("practise-game-0");
     assert_eq!(
         *board.opened(),
-        [Opened::Practise {
-            game: "g0".into(),
-            items: 3,
+        [Open::Practise {
+            game: game("g0", "Rival 0"),
+            items: drills,
         }]
     );
     page.click("mistakes-insights");

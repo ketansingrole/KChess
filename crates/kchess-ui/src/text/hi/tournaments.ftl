@@ -41,7 +41,6 @@ tournaments-rank = रैंक { $rank }
 tournaments-go-to-your-game = अपने गेम पर जाएँ
 tournaments-pause = रोकें
 tournaments-withdraw = नाम वापस लें
-tournaments-players = {" "}· { $as_f64 } खिलाड़ी ·{" "}
 tournaments-results = परिणाम
 tournaments-standings = स्टैंडिंग
 tournaments-no-players-yet = अभी कोई खिलाड़ी नहीं
@@ -130,10 +129,8 @@ tournaments-no-early-draws = जल्दी ड्रॉ नहीं
 tournaments-clocks-started = घड़ियाँ शुरू हुईं
 tournaments-bulk-pairing = थोक जोड़ी { $f64 }
 tournaments-saved-the-games-to = गेम { $name } में सहेजे गए
-tournaments-min-2 = { $m } मिनट
-tournaments-days = { $d } दिन
 tournaments-the-usual-start = सामान्य शुरुआत
-tournaments-scheduled-games = { $max } गेम तय किए
+tournaments-scheduled-games = { $count } गेम तय किए
 tournaments-connect-again-to-allow-bulk-pairings = थोक जोड़ियों की अनुमति के लिए @{ $account } से फिर जुड़ें
 tournaments-start-clocks = घड़ियाँ शुरू करें
 tournaments-save-games = गेम सहेजें
@@ -163,7 +160,6 @@ tournaments-message-the-players-their-game = खिलाड़ियों क�
 
 ## Swiss
 
-tournaments-min-3 = { $seconds } मिनट
 tournaments-automatic = स्वचालित
 tournaments-start-each-round-by-hand = हर राउंड हाथ से शुरू करें
 tournaments-1-week = 1 हफ़्ता

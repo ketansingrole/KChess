@@ -65,12 +65,7 @@ pub(crate) fn paint_squares(
     use gpui_kit::{fill, point, px};
     use kchess_ui::theme::data_color;
     let side = bounds.size.width / 8.;
-    let corners = gpui_kit::Corners {
-        top_left: corners.top_left.min(side),
-        top_right: corners.top_right.min(side),
-        bottom_right: corners.bottom_right.min(side),
-        bottom_left: corners.bottom_left.min(side),
-    };
+    let corners = capped(&corners, side);
     window.paint_quad(fill(bounds, data_color(light)).corner_radii(corners));
     let scale = window.scale_factor();
     let snap = |at: gpui_kit::Pixels| px((f32::from(at) * scale).round() / scale);
@@ -133,25 +128,33 @@ fn draw_surface(
     }
 }
 
+pub(super) fn capped(
+    board: &gpui_kit::Corners<gpui_kit::Pixels>,
+    side: gpui_kit::Pixels,
+) -> gpui_kit::Corners<gpui_kit::Pixels> {
+    board.map(|&radius| radius.min(side))
+}
+
+pub(super) fn square_corners(
+    (column, row): (u32, u32),
+    board: &gpui_kit::Corners<gpui_kit::Pixels>,
+) -> gpui_kit::Corners<gpui_kit::Pixels> {
+    let corner = |at: bool, radius| if at { radius } else { gpui_kit::px(0.) };
+    gpui_kit::Corners {
+        top_left: corner(column == 0 && row == 0, board.top_left),
+        top_right: corner(column == 7 && row == 0, board.top_right),
+        bottom_right: corner(column == 7 && row == 7, board.bottom_right),
+        bottom_left: corner(column == 0 && row == 7, board.bottom_left),
+    }
+}
+
 pub(crate) fn dark_squares(
     board: gpui_kit::Corners<gpui_kit::Pixels>,
 ) -> impl Iterator<Item = (u32, u32, gpui_kit::Corners<gpui_kit::Pixels>)> {
     (0..8u32).flat_map(move |row| {
         (0..8u32)
             .filter(move |&column| dark_square(column, row))
-            .map(move |column| {
-                let at = |on: bool, radius| if on { radius } else { gpui_kit::px(0.) };
-                (
-                    column,
-                    row,
-                    gpui_kit::Corners {
-                        top_left: at(column == 0 && row == 0, board.top_left),
-                        top_right: at(column == 7 && row == 0, board.top_right),
-                        bottom_right: at(column == 7 && row == 7, board.bottom_right),
-                        bottom_left: at(column == 0 && row == 7, board.bottom_left),
-                    },
-                )
-            })
+            .map(move |column| (column, row, square_corners((column, row), &board)))
     })
 }
 

@@ -1,6 +1,6 @@
 use super::*;
 
-wire_enum!(#[doc = "Reasons Lichess accepts when declining a challenge (it translates them for the challenger)."] DeclineReason, DECLINE_REASONS refused crate::said::CHECK_INVALID_REASON {
+union!(#[doc = "Reasons Lichess accepts when declining a challenge (it translates them for the challenger)."] DeclineReason refused crate::said::CHECK_INVALID_REASON {
     Generic = "generic",
     Later = "later",
     TooFast = "tooFast",

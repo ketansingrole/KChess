@@ -86,6 +86,7 @@ fn app_rows(cx: &App) -> Vec<(Message, String)> {
     use crate::menu::{self, *};
     use gpui_kit::component::input::{Copy, Paste};
     let keys = |action: &dyn Action| menu::keys(action, cx).unwrap_or_default();
+    let [first, .., last] = menu::numbered_pages();
     vec![
         (text::app::SEARCH_2, keys(&Search)),
         (text::app::SEARCH_THIS_PAGE, keys(&Find)),
@@ -98,7 +99,7 @@ fn app_rows(cx: &App) -> Vec<(Message, String)> {
         (text::GO_FORWARD, keys(&GoForward)),
         (
             text::app::NUMBERED_SIDEBAR_PAGES,
-            format!("{} … {}", keys(&GoToPage1), keys(&GoToPage9)),
+            format!("{} … {}", keys(&GoTo(first)), keys(&GoTo(last))),
         ),
         (text::app::SHOW_HIDE_THE_SIDEBAR, keys(&ToggleSidebar)),
         (text::app::NOTIFICATIONS, keys(&ShowNotifications)),

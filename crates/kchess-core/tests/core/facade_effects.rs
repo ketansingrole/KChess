@@ -136,12 +136,12 @@ async fn a_run_retried_after_reopening_the_profile_keeps_one_score() {
 async fn a_puzzle_set_outlives_the_database_and_reads_back_after_a_restart() {
     let dir = tempfile::tempdir().unwrap();
     let rows: Vec<_> = (0..12)
-        .map(|index| kchess_core::puzzles::queries::DbPuzzle {
+        .map(|index| kchess_domain::puzzle::DbPuzzle {
             id: format!("set{index:02}"),
             fen: START.into(),
             moves: "e2e4 e7e5 g1f3".into(),
             rating: 1500.,
-            plays: Some(10.),
+            plays: 10.,
             themes: "fork".into(),
             openings: String::new(),
             game_id: String::new(),
@@ -223,14 +223,7 @@ async fn a_profile_from_a_newer_release_is_refused_and_left_untouched() {
     }
     let before = files(dir.path());
 
-    let config = Config {
-        test: Some(TestSwitches {
-            lichess_origin: Some("http://127.0.0.1:9".to_string()),
-            ..TestSwitches::default()
-        }),
-        ..Config::new(dir.path().to_path_buf())
-    };
-    let core = Arc::new(Core::open(config, TestHost::new()).expect("the core starts"));
+    let core = open(&dir, "http://127.0.0.1:9");
     let newer = "This profile was used by a newer KChess. Update KChess to open it.";
     let read = core.call("library", vec![]).await.expect_err("a read");
     assert_eq!(read.message, newer);

@@ -1,16 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
-use std::process::Command;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use base64::Engine as _;
 
-use crate::comments;
 use crate::runner_retry::{
-    self, Clock, DEQUEUED_FOR_CHECKS, Gh, MERGIFY, PATIENCE, QUEUE_COMMAND, SUMMARY_JOB,
-    WORKFLOW_BOT,
+    self, Clock, DEQUEUED_FOR_CHECKS, Gh, MERGIFY, SUMMARY_JOB, WORKFLOW_BOT,
 };
-use crate::util::{Result, git, output, repository, root, say, unix_now, unix_seconds};
+use crate::util::{Result, git, git_answer, git_in, output, repository, root, say, unix_seconds};
 
 const MAIN: &str = "main";
 
@@ -19,8 +16,6 @@ const HOLD: &str = "hold";
 const NEEDS_MERGE: &str = "needs-merge";
 
 const ADR_INDEX: &str = "docs/adr/README.md";
-
-const MECHANICAL: [&str; 2] = [comments::BASELINE, ADR_INDEX];
 
 const MARKER: &str = "<!-- keep-queued";
 
@@ -36,8 +31,6 @@ const HELD_RUN_LOOKS: usize = 12;
 
 const LOOK_AGAIN: Duration = Duration::from_secs(5);
 
-const BOT_NAME: &str = "github-actions[bot]";
-
 const BOT_EMAIL: &str = "41898282+github-actions[bot]@users.noreply.github.com";
 
 const PULLS: &str = r#".[] | [.number, .user.login, .draft, (.head.repo.full_name // ""), .head.ref, .head.sha, .base.ref, ([.labels[].name] | join(","))] | @tsv"#;
@@ -46,22 +39,13 @@ pub fn run(args: &[String]) -> Result {
     if !args.is_empty() {
         return Err("keep-queued takes no arguments.".into());
     }
+    runner_retry::with_clock(keep_all)
+}
+
+fn keep_all(clock: &Clock) -> Result {
     let repo = repository();
     let checkout = root();
     let gh = |args: &[&str]| output("gh", args);
-    let deadline = Instant::now() + PATIENCE;
-    let now = unix_now;
-    let wait = |length: Duration| {
-        if Instant::now() + length > deadline {
-            return false;
-        }
-        std::thread::sleep(length);
-        true
-    };
-    let clock = Clock {
-        unix_now: &now,
-        wait_unless_past_deadline: &wait,
-    };
     remote_git(
         &checkout,
         &[
@@ -88,7 +72,7 @@ pub fn run(args: &[String]) -> Result {
             say(&format!("#{} is left: {reason}", pull.number));
             continue;
         }
-        match keep_merged(&repo, &checkout, &main, pull, &gh, &clock) {
+        match keep_merged(&repo, &checkout, &main, pull, &gh, clock) {
             Ok((said, clean)) => {
                 say(&said);
                 if clean {
@@ -99,7 +83,7 @@ pub fn run(args: &[String]) -> Result {
         }
     }
     for pull in merged_cleanly {
-        match requeue_after_checks(&repo, pull, &gh, &clock) {
+        match requeue_after_checks(&repo, pull, &gh, clock) {
             Ok(said) => say(&said),
             Err(cause) => failures.push(format!("#{}: {cause}", pull.number)),
         }
@@ -222,7 +206,7 @@ fn keep_merged(
             unlabel(repo, pull, gh)?;
             Ok((format!("#{number} merges with {MAIN} as it is."), true))
         }
-        Merged::Wrote { commit, resolved } => {
+        Merged::Wrote(commit) => {
             remote_git(
                 checkout,
                 &[
@@ -234,10 +218,7 @@ fn keep_merged(
             unlabel(repo, pull, gh)?;
             let ci = start_ci(repo, &commit, &pull.branch, main, gh, clock)?;
             Ok((
-                format!(
-                    "#{number}: {MAIN} merged in as {commit}, writing {}; {ci}",
-                    resolved.join(", ")
-                ),
+                format!("#{number}: {MAIN} merged in as {commit}, writing {ADR_INDEX}; {ci}"),
                 false,
             ))
         }
@@ -257,10 +238,7 @@ fn keep_merged(
 #[derive(Debug, PartialEq)]
 enum Merged {
     Clean,
-    Wrote {
-        commit: String,
-        resolved: Vec<String>,
-    },
+    Wrote(String),
     NeedsPerson(Vec<String>),
 }
 
@@ -293,7 +271,7 @@ fn merge_main(repo: &Path, work: &Path, head: &str, main: &str, message: &str) -
     }
     let by_hand: Vec<String> = conflicted
         .iter()
-        .filter(|file| !MECHANICAL.contains(&file.as_str()))
+        .filter(|file| *file != ADR_INDEX)
         .cloned()
         .collect();
     if !by_hand.is_empty() {
@@ -305,15 +283,15 @@ fn merge_main(repo: &Path, work: &Path, head: &str, main: &str, message: &str) -
         &["worktree", "add", "--detach", "--quiet", &tree, head],
         &[0],
     )?;
-    let merged = merge_in(work, main, &conflicted, message);
+    let merged = merge_in(work, main, message);
     let removed = git(repo, &["worktree", "remove", "--force", &tree], &[0]);
     let merged = merged?;
     removed?;
     Ok(merged)
 }
 
-fn merge_in(work: &Path, main: &str, conflicted: &[String], message: &str) -> Result<Merged> {
-    let name = format!("user.name={BOT_NAME}");
+fn merge_in(work: &Path, main: &str, message: &str) -> Result<Merged> {
+    let name = format!("user.name={WORKFLOW_BOT}");
     let email = format!("user.email={BOT_EMAIL}");
     let as_bot = ["-c", name.as_str(), "-c", email.as_str()];
     git(
@@ -321,50 +299,19 @@ fn merge_in(work: &Path, main: &str, conflicted: &[String], message: &str) -> Re
         &[&as_bot[..], &["merge", "--no-ff", "--no-commit", main]].concat(),
         &[0, 1],
     )?;
-    let stage =
-        |number: u8, file: &str| git(work, &["show", &format!(":{number}:{file}")], &[0]).ok();
+    let stage = |number: u8| git(work, &["show", &format!(":{number}:{ADR_INDEX}")], &[0]).ok();
     let person = |files: Vec<String>| -> Result<Merged> {
         git(work, &["merge", "--abort"], &[0])?;
         Ok(Merged::NeedsPerson(files))
     };
-    let mut baseline_sides = None;
-    for file in conflicted {
-        if file == ADR_INDEX {
-            let index = stage(2, file)
-                .zip(stage(3, file))
-                .and_then(|(ours, theirs)| {
-                    merge_adr_index(stage(1, file).as_deref(), &ours, &theirs)
-                });
-            let Some(index) = index else {
-                return person(vec![file.clone()]);
-            };
-            std::fs::write(work.join(file), index).map_err(|cause| format!("{file}: {cause}"))?;
-        } else {
-            let sides = stage(2, file)
-                .zip(stage(3, file))
-                .and_then(|(ours, theirs)| {
-                    Some((
-                        comments::parse_baseline(&ours).ok()?,
-                        comments::parse_baseline(&theirs).ok()?,
-                    ))
-                });
-            let Some(sides) = sides else {
-                return person(vec![file.clone()]);
-            };
-            baseline_sides = Some(sides);
-        }
-    }
-    if let Some((ours, theirs)) = baseline_sides {
-        let counts = comments::counts(&comments::sources(work)?);
-        if !within_either_side(&counts, &ours, &theirs) {
-            return person(vec![comments::BASELINE.into()]);
-        }
-        std::fs::write(work.join(comments::BASELINE), comments::render(&counts))
-            .map_err(|cause| format!("{}: {cause}", comments::BASELINE))?;
-    }
-    let mut add = vec!["add", "--"];
-    add.extend(conflicted.iter().map(String::as_str));
-    git(work, &add, &[0])?;
+    let index = stage(2)
+        .zip(stage(3))
+        .and_then(|(ours, theirs)| merge_adr_index(stage(1).as_deref(), &ours, &theirs));
+    let Some(index) = index else {
+        return person(vec![ADR_INDEX.into()]);
+    };
+    std::fs::write(work.join(ADR_INDEX), index).map_err(|cause| format!("{ADR_INDEX}: {cause}"))?;
+    git(work, &["add", "--", ADR_INDEX], &[0])?;
     let unmerged = git(work, &["diff", "--name-only", "--diff-filter=U"], &[0])?;
     if !unmerged.trim().is_empty() {
         return person(unmerged.lines().map(Into::into).collect());
@@ -381,8 +328,7 @@ fn merge_in(work: &Path, main: &str, conflicted: &[String], message: &str) -> Re
                 message,
                 "-m",
                 &format!(
-                    "`cargo xtask keep-queued` (.github/workflows/keep-queued.yml) wrote {}.",
-                    conflicted.join(" and ")
+                    "`cargo xtask keep-queued` (.github/workflows/keep-queued.yml) wrote {ADR_INDEX}."
                 ),
             ],
         ]
@@ -390,21 +336,7 @@ fn merge_in(work: &Path, main: &str, conflicted: &[String], message: &str) -> Re
         &[0],
     )?;
     let commit = git(work, &["rev-parse", "HEAD"], &[0])?.trim().to_string();
-    Ok(Merged::Wrote {
-        commit,
-        resolved: conflicted.to_vec(),
-    })
-}
-
-fn within_either_side(
-    counts: &BTreeMap<String, usize>,
-    ours: &BTreeMap<String, usize>,
-    theirs: &BTreeMap<String, usize>,
-) -> bool {
-    counts.iter().all(|(path, &lines)| {
-        let allowed = |side: &BTreeMap<String, usize>| side.get(path).copied().unwrap_or(0);
-        lines <= allowed(ours).max(allowed(theirs))
-    })
+    Ok(Merged::Wrote(commit))
 }
 
 struct Index<'a> {
@@ -682,19 +614,7 @@ fn requeue_decision(dequeue: &Dequeue) -> std::result::Result<i64, String> {
 fn requeue_after_checks(repo: &str, pull: &Pull, gh: Gh, clock: &Clock) -> Result<String> {
     let number = pull.number;
     let sha = &pull.sha;
-    let check = gh(&[
-        "api",
-        &format!("repos/{repo}/commits/{sha}/check-runs?check_name=Mergify%20Merge%20Queue"),
-        "--jq",
-        r#".check_runs[0] | [.status // "", .output.title // "", .completed_at // ""] | @tsv"#,
-    ])?;
-    let [status, title, completed] =
-        check.trim_end_matches('\n').split('\t').collect::<Vec<_>>()[..]
-    else {
-        return Err(format!(
-            "GitHub described #{number}'s Mergify check as {check:?}."
-        ));
-    };
+    let [status, title, completed] = runner_retry::mergify_check(repo, number, sha, gh)?;
     if status != "completed" || !title.starts_with(DEQUEUED_FOR_CHECKS) {
         return Ok(format!("#{number} is not dequeued for failed checks."));
     }
@@ -742,21 +662,13 @@ fn requeue_after_checks(repo: &str, pull: &Pull, gh: Gh, clock: &Clock) -> Resul
     .min()
     .unwrap_or_default()
     .to_string();
-    let queued_since_head = gh(&[
-        "api",
-        "--paginate",
-        &format!("repos/{repo}/issues/{number}/comments?per_page=100"),
-        "--jq",
-        &format!(
-            r#".[] | select(.user.login == "{WORKFLOW_BOT}" and (.body | startswith("{QUEUE_COMMAND}"))) | .created_at"#
-        ),
-    ])?
-    .lines()
-    .filter(|sent| *sent >= appeared.as_str())
-    .count();
+    let queued_since_head = runner_retry::queue_comments(repo, number, gh)?
+        .lines()
+        .filter(|sent| *sent >= appeared.as_str())
+        .count();
     let dequeue = Dequeue {
-        title: title.into(),
-        completed: completed.into(),
+        title,
+        completed,
         report,
         ci,
         runner_retry_busy,
@@ -769,9 +681,7 @@ fn requeue_after_checks(repo: &str, pull: &Pull, gh: Gh, clock: &Clock) -> Resul
 }
 
 fn remote_git(repo: &Path, args: &[&str]) -> Result<String> {
-    let mut command = Command::new("git");
-    command.current_dir(repo).args(args);
-    crate::util::without_git_location(&mut command);
+    let mut command = git_in(repo);
     if let Some(token) = std::env::var("GH_TOKEN")
         .ok()
         .filter(|token| !token.is_empty())
@@ -786,22 +696,13 @@ fn remote_git(repo: &Path, args: &[&str]) -> Result<String> {
                 format!("AUTHORIZATION: basic {basic}"),
             );
     }
-    let out = command
-        .output()
-        .map_err(|cause| format!("Could not run git: {cause}"))?;
-    if !out.status.success() {
-        return Err(format!(
-            "git {} failed: {}",
-            args.join(" "),
-            String::from_utf8_lossy(&out.stderr).trim()
-        ));
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    git_answer(&mut command, args, &[0])
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scratch_repository::Repository;
 
     const OWNER_REPO: &str = "owner/repo";
 
@@ -1057,48 +958,7 @@ mod tests {
         }
     }
 
-    struct Repository {
-        folder: tempfile::TempDir,
-    }
-
     impl Repository {
-        fn new(files: &[(&str, &str)]) -> Repository {
-            let repository = Repository {
-                folder: tempfile::tempdir().unwrap(),
-            };
-            repository.git(&["init", "--quiet", "--initial-branch", MAIN]);
-            repository.commit(files);
-            repository
-        }
-
-        fn path(&self) -> &Path {
-            self.folder.path()
-        }
-
-        fn git(&self, args: &[&str]) -> String {
-            git(self.path(), args, &[0]).unwrap().trim().to_string()
-        }
-
-        fn commit(&self, files: &[(&str, &str)]) -> String {
-            for (file, text) in files {
-                let path = self.path().join(file);
-                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-                std::fs::write(path, text).unwrap();
-            }
-            self.git(&["add", "--all"]);
-            self.git(&[
-                "-c",
-                "user.name=Test",
-                "-c",
-                "user.email=test@example.com",
-                "commit",
-                "--quiet",
-                "-m",
-                "change",
-            ]);
-            self.git(&["rev-parse", "HEAD"])
-        }
-
         fn read(&self, commit: &str, file: &str) -> String {
             self.git(&["show", &format!("{commit}:{file}")])
         }
@@ -1122,7 +982,6 @@ mod tests {
         let repository = Repository::new(&[
             ("apps/a.rs", "// one\nfn a() {}\n"),
             ("crates/b.rs", "// one\n// two\nfn b() {}\n"),
-            (comments::BASELINE, "apps/a.rs 1\ncrates/b.rs 2\n"),
             (ADR_INDEX, &index(&["0001-a", "0002-b"])),
         ]);
         repository.git(&["checkout", "--quiet", "-b", "topic"]);
@@ -1133,33 +992,23 @@ mod tests {
     }
 
     #[test]
-    fn main_merges_in_when_only_the_comment_baseline_and_the_adr_index_conflict() {
+    fn main_merges_in_when_only_the_adr_index_conflicts() {
         let (repository, head, main) = diverged(
             &[
                 ("apps/a.rs", "fn a() {}\n"),
-                (comments::BASELINE, "crates/b.rs 2\n"),
                 (ADR_INDEX, &index(&["0001-a", "0002-b", "0003-topic"])),
             ],
             &[
                 ("crates/b.rs", "// one\nfn b() {}\n"),
-                (comments::BASELINE, "apps/a.rs 1\ncrates/b.rs 1\n"),
                 (ADR_INDEX, &index(&["0001-a", "0002-b", "0003-main"])),
             ],
         );
-        let Merged::Wrote { commit, resolved } = repository.merge(&head, &main) else {
+        let Merged::Wrote(commit) = repository.merge(&head, &main) else {
             panic!("main did not merge in");
         };
         assert_eq!(
-            resolved,
-            vec![ADR_INDEX.to_string(), comments::BASELINE.to_string()]
-        );
-        assert_eq!(
             repository.git(&["rev-list", "--parents", "-n", "1", &commit]),
             format!("{commit} {head} {main}")
-        );
-        assert_eq!(
-            repository.read(&commit, comments::BASELINE),
-            "crates/b.rs 1"
         );
         assert_eq!(
             format!("{}\n", repository.read(&commit, ADR_INDEX)),
@@ -1203,24 +1052,6 @@ mod tests {
         assert_eq!(
             repository.merge(&head, &main),
             Merged::NeedsPerson(vec![ADR_INDEX.into()])
-        );
-    }
-
-    #[test]
-    fn a_merge_that_would_raise_the_comment_baseline_is_left_to_a_person() {
-        let (repository, head, main) = diverged(
-            &[
-                ("tooling/c.rs", "// new\nfn c() {}\n"),
-                (comments::BASELINE, "apps/a.rs 1\n"),
-            ],
-            &[
-                ("crates/b.rs", "// one\nfn b() {}\n"),
-                (comments::BASELINE, "apps/a.rs 1\ncrates/b.rs 1\n"),
-            ],
-        );
-        assert_eq!(
-            repository.merge(&head, &main),
-            Merged::NeedsPerson(vec![comments::BASELINE.into()])
         );
     }
 

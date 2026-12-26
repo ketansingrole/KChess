@@ -1,7 +1,6 @@
 ## Draw
 
 openings-train = Train { $name }
-openings-variations = { $open } { $name } variations
 openings-search-openings = Search openings
 openings-recent = Recent
 openings-popular = Popular

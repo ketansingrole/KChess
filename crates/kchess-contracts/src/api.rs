@@ -17,8 +17,10 @@ pub trait CoreCall: Send + Sized + 'static {
     const READS: &'static [ProfileArea] = &[];
     type Made: CoreCall<Answer = Self::Answer>;
     fn made(self) -> Result<Self::Made, CoreError>;
-    fn args(self) -> Result<Vec<Value>, CoreError>;
     fn checked(&self) -> Result<Vec<Value>, CoreError>;
+    fn args(self) -> Result<Vec<Value>, CoreError> {
+        self.checked().map(without_trailing_nulls)
+    }
     fn run<A: CoreApi>(
         self,
         api: &A,
@@ -33,10 +35,6 @@ impl<C: CoreCall> CoreCall for Result<C, CoreError> {
 
     fn made(self) -> Result<Self::Made, CoreError> {
         self?.made()
-    }
-
-    fn args(self) -> Result<Vec<Value>, CoreError> {
-        self?.args()
     }
 
     fn checked(&self) -> Result<Vec<Value>, CoreError> {
@@ -65,7 +63,7 @@ pub fn decode<C: CoreCall>(answer: Value) -> Result<C::Answer, CoreError> {
     })
 }
 
-pub(crate) fn without_trailing_nulls(mut args: Vec<Value>) -> Vec<Value> {
+fn without_trailing_nulls(mut args: Vec<Value>) -> Vec<Value> {
     while args.last().is_some_and(Value::is_null) {
         args.pop();
     }
@@ -73,19 +71,12 @@ pub(crate) fn without_trailing_nulls(mut args: Vec<Value>) -> Vec<Value> {
 }
 
 pub fn arg(method: &str, value: impl Serialize) -> Result<Value, CoreError> {
-    serde_json::to_value(value).map_err(|cause| unwritten(method, cause))
-}
-
-fn unwritten(method: &str, cause: impl std::fmt::Display) -> CoreError {
-    CoreError::wrap(
-        crate::said::an_argument_of_could_not_be_written(method.to_string()),
-        cause,
-    )
-}
-
-#[doc(hidden)]
-pub(crate) fn checked_arg(method: &str, value: &impl Serialize) -> Result<Value, CoreError> {
-    serde_json::to_value(value).map_err(|cause| unwritten(method, cause))
+    serde_json::to_value(value).map_err(|cause| {
+        CoreError::wrap(
+            crate::said::an_argument_of_could_not_be_written(method.to_string()),
+            cause,
+        )
+    })
 }
 
 pub struct Param {
@@ -164,11 +155,6 @@ impl Assist {
 }
 
 #[doc(hidden)]
-pub(crate) fn count_error(method: &str) -> crate::said::Said {
-    crate::said::check_invalid_argument_count(method)
-}
-
-#[doc(hidden)]
 pub(crate) fn typed<T: DeserializeOwned>(
     args: &[Value],
     at: usize,
@@ -233,18 +219,12 @@ macro_rules! core_api {
                     fn made(self) -> Result<Self, crate::error::CoreError> {
                         Ok(self)
                     }
-                    fn args(self) -> Result<Vec<Value>, crate::error::CoreError> {
-                        Ok(crate::api::without_trailing_nulls(vec![
-                            $(crate::api::arg($method, self.$arg)?,)*
-                            $($(crate::api::arg($method, self.$opt)?,)+)?
-                        ]))
-                    }
                     fn checked(
                         &self,
                     ) -> Result<Vec<Value>, crate::error::CoreError> {
                         Ok(vec![
-                            $(crate::api::checked_arg($method, &self.$arg)?,)*
-                            $($(crate::api::checked_arg($method, &self.$opt)?,)+)?
+                            $(crate::api::arg($method, &self.$arg)?,)*
+                            $($(crate::api::arg($method, &self.$opt)?,)+)?
                         ])
                     }
                     fn run<A: super::CoreApi>(
@@ -273,7 +253,7 @@ macro_rules! core_api {
                     let required = core_api!(@count $($arg)*);
                     let total = required $(+ core_api!(@count $($opt)+))?;
                     if args.len() < required || args.len() > total {
-                        return Err(count_error(method));
+                        return Err(crate::said::check_invalid_argument_count(method));
                     }
                     let mut at = 0;
                     $(

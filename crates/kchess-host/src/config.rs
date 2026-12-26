@@ -48,7 +48,6 @@ impl Config {
 pub struct TestSwitches {
     pub lichess_origin: Option<String>,
     pub chesscom_origin: Option<String>,
-    pub openai_origin: Option<String>,
     pub voice_model: Option<TestVoiceModel>,
     pub voice_audio: Option<PathBuf>,
 }
@@ -82,7 +81,6 @@ impl TestSwitches {
         Some(TestSwitches {
             lichess_origin: origin("KCHESS_TEST_LICHESS_BASE"),
             chesscom_origin: origin("KCHESS_TEST_CHESSCOM_BASE"),
-            openai_origin: origin("KCHESS_TEST_OPENAI_BASE"),
             voice_model,
             voice_audio: var("KCHESS_TEST_VOICE_AUDIO").map(PathBuf::from),
         })

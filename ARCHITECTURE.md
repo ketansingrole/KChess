@@ -181,9 +181,9 @@ service's crate (`kchess_core_store::store`). What the engines need of Lichess t
 hands them: Lichess's engine host, which its registered engines are served and asked
 through, as `kchess_core_base::external_engine::ExternalEngineHost`, and Lichess's own reviews of
 a game as a closure (`engine::bridge::FetchLichess`); `boundaries`'
-`the_engines_never_build_the_lichess_client` keeps them apart. Their test helpers
-(`store::in_memory`, `usage::UsageLog`) are built always, as `test_host` is: behind a feature the
-core's tests built the store and every crate above it a second time. A one-line edit, then
+`the_engines_never_build_the_lichess_client` keeps them apart. The fakes that several
+crates' tests share (`TestHost`, `UsageLog`) are in `kchess_core_base::test_host`, which shipped
+builds leave out. A one-line edit, then
 `cargo build -p kchess-service` and `cargo test -p kchess-core --no-run` (a Linux container with 4
 cores, 2026-12-03, the mean of two runs):
 

@@ -9,10 +9,8 @@ pub(super) const INVALID_IMPORT: kchess_ui::text::Message =
 pub(super) const VARIANT_IMPORT: kchess_ui::text::Message =
     text::studies::A_CHAPTER_IS_IN_A_VARIANT;
 
-pub(super) fn import_chapters(
-    text: &str,
-) -> Result<Vec<(String, String)>, kchess_ui::text::Message> {
-    let chapters: Vec<(String, String)> = kchess_domain::position::pgn_games(text)
+pub(super) fn import_chapters(text: &str) -> Result<Vec<ChapterInput>, kchess_ui::text::Message> {
+    let chapters: Vec<ChapterInput> = kchess_domain::position::pgn_games(text)
         .into_iter()
         .enumerate()
         .map(|(index, game)| {
@@ -24,28 +22,25 @@ pub(super) fn import_chapters(
                     || text::studies::chapter(index + 1),
                     |(_, value)| value.clone(),
                 );
-            (name, game.pgn)
+            ChapterInput {
+                name,
+                pgn: game.pgn,
+            }
         })
         .collect();
-    if any_not_analysable(&chapters) {
+    if super::lichess::has_unplayable_chapter(&chapters) {
         return Err(VARIANT_IMPORT);
     }
     let valid = !chapters.is_empty()
         && chapters.len() <= MAX_CHAPTERS
         && chapters
             .iter()
-            .all(|(_, pgn)| TreeNode::from_pgn(pgn).is_some());
+            .all(|chapter| TreeNode::from_pgn(&chapter.pgn).is_some());
     if valid {
         Ok(chapters)
     } else {
         Err(INVALID_IMPORT)
     }
-}
-
-fn any_not_analysable(chapters: &[(String, String)]) -> bool {
-    chapters
-        .iter()
-        .any(|(_, pgn)| !crate::game::pgn_analysable(pgn))
 }
 
 pub(super) fn import_name(first: &str) -> Option<String> {
@@ -135,7 +130,7 @@ impl ImportStudy {
         let library = StudiesPage::library(cx);
         let given = self.name.read(cx).value().trim().to_string();
         let name = if given.is_empty() {
-            import_name(&chapters[0].1).unwrap_or_else(|| {
+            import_name(&chapters[0].pgn).unwrap_or_else(|| {
                 library
                     .read(cx)
                     .fresh_name(text::studies::IMPORTED_STUDY.as_str())
@@ -145,13 +140,7 @@ impl ImportStudy {
         };
         let answer = library.read(cx).command(StudyCommandFields::SaveChapters {
             name,
-            chapters: chapters
-                .iter()
-                .map(|(name, pgn)| ChapterInput {
-                    name: name.clone(),
-                    pgn: pgn.clone(),
-                })
-                .collect(),
+            chapters,
             id: None,
         });
         self.saving = true;
@@ -162,15 +151,11 @@ impl ImportStudy {
             this.update_in(cx, |this, window, cx| match result {
                 Ok(result) => {
                     this.saving = false;
-                    library.update(cx, |library, cx| {
-                        library.apply(&result);
-                        cx.notify();
-                    });
+                    library.update(cx, |library, cx| library.apply(&result, cx));
                     window.close_dialog(cx);
                     let id = result.id.unwrap_or_default();
                     window.push_notice(
-                        widgets::action_notification(
-                            Notice::success(text::studies::STUDY_IMPORTED),
+                        Notice::success(text::studies::STUDY_IMPORTED).action(
                             "open-imported",
                             text::DROP_TO_OPEN.as_str(),
                             move |window, cx| StudiesPage::open(id.clone(), window, cx),

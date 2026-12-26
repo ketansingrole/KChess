@@ -1,6 +1,6 @@
 mod analysis_board;
 
-pub use analysis_board::{Opened, RecordingBoard};
+pub use analysis_board::RecordingBoard;
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext as _, Context, ElementId, Entity, InputEvent as _,
+    AnyWindowHandle, App, AppContext as _, Bounds, Context, ElementId, Entity, InputEvent as _,
     IntoElement, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, Point, Render, Size,
     Subscription, Task, Window, WindowBounds, WindowHandle, WindowOptions,
 };
@@ -17,6 +17,18 @@ use kchess_contracts::types::Assistance;
 use kchess_ui_app::core::{AppCore, ClientEvent, CoreEvent};
 use kchess_ui_nav::page::PageView;
 
+pub fn square_center(board: Bounds<Pixels>, square: &str, white_at_bottom: bool) -> Point<Pixels> {
+    let side = board.size.width / 8.;
+    let file = f32::from(square.as_bytes()[0] - b'a');
+    let rank = f32::from(square.as_bytes()[1] - b'1');
+    let (column, row) = if white_at_bottom {
+        (file, 7. - rank)
+    } else {
+        (7. - file, rank)
+    };
+    board.origin + gpui_kit::point(side * (column + 0.5), side * (row + 0.5))
+}
+
 pub struct Started {
     cx: gpui_kit::TestAppContext,
     window: AnyWindowHandle,
@@ -24,26 +36,9 @@ pub struct Started {
     _assistance: Option<(Subscription, Task<()>)>,
 }
 
-#[derive(Clone, Default)]
-struct Reports(Rc<Cell<u64>>);
-
-impl Reports {
-    fn seen(&self) -> u64 {
-        self.0.get()
-    }
-
-    fn report(&self) {
-        self.0.set(self.0.get() + 1);
-    }
-
-    fn none_since(&self, asked: u64) -> bool {
-        self.0.get() == asked
-    }
-}
-
 fn follow_assistance(cx: &mut App) -> (Subscription, Task<()>) {
     let core = cx.global::<AppCore>().clone();
-    let reports = Reports::default();
+    let reported = Rc::new(Cell::new(false));
     let tell = |assistance: Assistance, cx: &mut App| {
         crate::live_game::handle(cx).update(cx, |live, cx| {
             let pause = match assistance {
@@ -57,24 +52,23 @@ fn follow_assistance(cx: &mut App) -> (Subscription, Task<()>) {
     };
     let resume = core.request(calls::ResumeOnline {});
     let status = core.request(calls::AssistanceStatus {});
-    let seen = reports.clone();
-    let asked = reports.seen();
+    let newer = Rc::clone(&reported);
     let answered = cx.spawn(async move |cx| {
         resume.await.expect("the check for a game in progress");
         let assistance = status.await.expect("the core's engine help");
         cx.update(|cx| {
-            if seen.none_since(asked) {
+            if !newer.get() {
                 tell(assistance, cx);
             }
         });
     });
-    let reported = cx.subscribe(&core.events, move |_, event: &ClientEvent, cx| {
+    let reports = cx.subscribe(&core.events, move |_, event: &ClientEvent, cx| {
         if let ClientEvent::Event(CoreEvent::Assistance(assistance)) = event {
-            reports.report();
+            reported.set(true);
             tell(*assistance, cx);
         }
     });
-    (reported, answered)
+    (reports, answered)
 }
 
 fn init_app(cx: &mut App) {
@@ -195,24 +189,9 @@ impl Started {
         self.wait_for("the accounts read", |_, cx| {
             kchess_ui_app::accounts::handle(cx).read(cx).data.is_some()
         });
-        let username = username.to_string();
-        self.with_window(|_, cx| {
-            let settings = kchess_contracts::defaults::default_settings().core();
-            kchess_ui_app::accounts::handle(cx).update(cx, |accounts, cx| {
-                accounts.data = Some(kchess_contracts::types::AppData {
-                    settings,
-                    accounts: vec![kchess_contracts::types::Account {
-                        username,
-                        connected,
-                        last_synced_at: None,
-                        synced_play_time: None,
-                        game_alerts: true,
-                    }],
-                    game_count: 0,
-                });
-                cx.notify();
-            });
-        });
+        let account = kchess_ui_app::fixtures::account(username, connected);
+        let data = kchess_ui_app::fixtures::app_data(vec![account]);
+        self.with_window(|_, cx| kchess_ui_app::fixtures::hold_accounts(data, cx));
     }
 
     pub fn wait_for(&mut self, what: &str, ready: impl FnMut(&mut Window, &mut App) -> bool) {
@@ -455,6 +434,10 @@ impl<V: 'static> PageWindow<V> {
                 .bounds()
                 .center()
         });
+        self.press_at(at);
+    }
+
+    pub fn press_at(&mut self, at: Point<Pixels>) {
         self.drawn(|window, cx| {
             let down = MouseDownEvent {
                 button: MouseButton::Left,
@@ -487,15 +470,7 @@ impl<V: 'static> PageWindow<V> {
 
     pub(crate) fn square(&mut self, square: &str, white_at_bottom: bool) -> Point<Pixels> {
         let board = self.drawn(|window, _| window.find("chess-board").bounds());
-        let side = board.size.width / 8.;
-        let file = f32::from(square.as_bytes()[0] - b'a');
-        let rank = f32::from(square.as_bytes()[1] - b'1');
-        let (column, row) = if white_at_bottom {
-            (file, 7. - rank)
-        } else {
-            (7. - file, rank)
-        };
-        board.origin + gpui_kit::point(side * (column + 0.5), side * (row + 0.5))
+        square_center(board, square, white_at_bottom)
     }
 
     pub fn click_square(&mut self, square: &str, white_at_bottom: bool) {

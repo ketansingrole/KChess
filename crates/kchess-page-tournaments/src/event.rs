@@ -72,15 +72,22 @@ pub(crate) fn facts(detail: &TournamentDetail) -> Vec<String> {
     facts
 }
 
+fn player_count(players: f64) -> String {
+    format!(
+        " · {} · ",
+        text::services::players_count(text::Count::of(players))
+    )
+}
+
 impl TournamentsPage {
     pub(super) fn joined_now(&self, detail: &TournamentDetail, cx: &App) -> bool {
         if let Some(me) = &detail.me {
             return !me.withdraw;
         }
         self.is_joined(
-            detail.summary.system.as_str(),
+            detail.summary.system,
             &detail.summary.id,
-            Self::account(cx).as_deref(),
+            kchess_ui_app::accounts::active(cx).as_deref(),
             cx,
         )
     }
@@ -141,7 +148,7 @@ impl TournamentsPage {
         palette: &Palette,
         cx: &mut Context<Self>,
     ) -> Div {
-        let account = Self::account(cx);
+        let account = kchess_ui_app::accounts::active(cx);
         let arena = detail.summary.system == TournamentSystem::Arena;
         if !joined {
             h_flex()
@@ -218,8 +225,8 @@ impl TournamentsPage {
         let started = summary.status == TournamentStatus::Started;
         let actions = (!finished).then(|| self.head_actions(detail, joined, palette, cx));
         let mut line = facts(detail).join(" · ");
-        line.push_str(&text::tournaments::players(
-            &summary.nb_players.as_f64().unwrap_or_default(),
+        line.push_str(&player_count(
+            summary.nb_players.as_f64().unwrap_or_default(),
         ));
         let tools = self.tools(detail, cx);
         widgets::card(palette)
@@ -294,7 +301,9 @@ impl TournamentsPage {
         if results {
             pages = pages.min(super::MAX_RESULTS / RESULTS_PAGE);
         }
-        let me = Self::account(cx).unwrap_or_default().to_lowercase();
+        let me = kchess_ui_app::accounts::active(cx)
+            .unwrap_or_default()
+            .to_lowercase();
         let shown: &[kchess_contracts::types::TournamentStanding] = if results {
             open.and_then(|open| open.results.as_deref())
                 .map_or(&[], |rows| one_page(rows, page, per_page))
@@ -388,16 +397,14 @@ impl TournamentsPage {
         let pills = battle
             .join_with
             .iter()
-            .map(|id| widgets::Pill {
-                icon: None,
-                label: battle
-                    .teams
-                    .iter()
-                    .find(|team| &team.id == id)
-                    .map_or_else(|| id.clone(), |team| team.name.clone())
-                    .into(),
-                badge: None,
-                disabled: false,
+            .map(|id| {
+                widgets::Pill::labelled(
+                    battle
+                        .teams
+                        .iter()
+                        .find(|team| &team.id == id)
+                        .map_or_else(|| id.clone(), |team| team.name.clone()),
+                )
             })
             .collect();
         let chosen = self.open.as_ref().map_or(0, |open| open.battle_team);
@@ -882,6 +889,12 @@ mod tests {
             status_line(&detail(json!({ "status": "started" }))),
             "Under way"
         );
+    }
+
+    #[test]
+    fn one_player_is_not_said_as_players() {
+        assert_eq!(super::player_count(1.), " · 1 player · ");
+        assert_eq!(super::player_count(12_034.), " · 12,034 players · ");
     }
 
     #[test]

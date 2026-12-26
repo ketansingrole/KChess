@@ -2,7 +2,6 @@
 # Arabic, machine-drafted: a draft awaiting native review.
 
 insights-in-a-row-now = { $f64 } على التوالي الآن
-insights-in-a-row-now-2 = { $current } { $current2 } على التوالي الآن
 insights-no-streak-now = لا سلسلة الآن
 insights-acpl = {" "}· ACPL { $round }
 insights-won-drawn-lost = { $win } فوز · { $draw } تعادل · { $loss } خسارة
@@ -60,7 +59,13 @@ insights-time-use = استخدام الوقت
 insights-their-pawn-structures = بنى بيادقهم
 insights-opponents-pawn-structures = بنى بيادق الخصوم
 insights-your-pawn-structures = بنى بيادقك
-insights-times = { $moves } مرة
+insights-times =
+    { $count ->
+        [1] مرة واحدة
+        [two] مرتان
+        [few] { $count } مرات
+       *[other] { $count } مرة
+    }
 insights-tactics-you-miss = تكتيكات تفوتك
 insights-get-the-tablebases = الحصول على قواعد النهايات
 insights-endgames = النهايات
@@ -77,6 +82,13 @@ insights-wins-count =
         [two] فوزان
         [few] { $count } انتصارات
        *[other] { $count } فوزاً
+    }
+insights-losses-count =
+    { $count ->
+        [one] خسارة واحدة
+        [two] خسارتان
+        [few] { $count } خسائر
+       *[other] { $count } خسارة
     }
 insights-games-with-clocks = { $count ->
     [one] مباراة واحدة بساعة

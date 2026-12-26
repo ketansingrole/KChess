@@ -7,12 +7,13 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use fixtures::{
-    MemoryStore, Recording, Reply, Request, capabilities_for, http_client, no_challenges, serve,
+    MemoryStore, Recording, Reply, Request, capabilities_for, lichess_service, no_challenges, serve,
 };
 use futures_util::future::BoxFuture;
 use kchess_contracts::error::{CoreError, Result as CoreResult};
-use kchess_contracts::types::{Assistance, ChallengeColor};
+use kchess_contracts::types::{Assistance, ChallengeColor, StartResult};
 use kchess_core_base::host::Host;
+use kchess_core_base::net::{Answer, Http, NetError, Transport, answer};
 use kchess_core_lichess::lichess::accounts::Lichess;
 use kchess_core_lichess::lichess::challenges::{ChallengeInfo, PlayerRef, TimeControl};
 use kchess_core_lichess::lichess::client::{LichessClient, TokenSource};
@@ -97,16 +98,6 @@ impl TokenSource for ScriptedTokens {
     }
 }
 
-fn policy(host: &Arc<Recording>) -> Arc<Policy> {
-    Policy::with_timeout(
-        Arc::clone(host) as Arc<dyn Host>,
-        Arc::clone(host) as Arc<dyn kchess_core_store::usage::Meter>,
-        http_client(),
-        CancellationToken::new(),
-        Duration::from_secs(5),
-    )
-}
-
 fn session(
     base: &str,
     host: &Arc<Recording>,
@@ -123,15 +114,38 @@ fn session_with(
     tokens: &Arc<ScriptedTokens>,
     backoff: Backoff,
 ) -> OnlineSession {
-    let client = LichessClient::with_base(base, policy(host));
+    let lichess = lichess_service(base, host, store.clone(), tokens.clone());
+    OnlineSession::with_backoff(lichess, backoff)
+}
+
+fn session_over(
+    transport: Arc<dyn Transport>,
+    host: &Arc<Recording>,
+    accounts: &[(&str, bool)],
+) -> OnlineSession {
+    let (_, store, tokens) = rig(accounts);
+    let http = Http::build(
+        kchess_core_lichess::lichess::client::http_client_builder(),
+        None,
+        None,
+        Some(transport),
+    )
+    .unwrap();
+    let policy = Policy::with_timeout(
+        Arc::clone(host) as Arc<dyn Host>,
+        Arc::clone(host) as Arc<dyn kchess_core_store::usage::Meter>,
+        http,
+        CancellationToken::new(),
+        Duration::from_secs(5),
+    );
     let lichess = Arc::new(Lichess::new(
-        client,
+        LichessClient::with_base("http://lichess.test", policy),
         capabilities_for(host),
-        Arc::clone(store) as Arc<dyn kchess_core_lichess::lichess::accounts::LichessStore>,
-        Arc::clone(tokens) as Arc<dyn TokenSource>,
+        store,
+        tokens,
         Arc::clone(host) as Arc<dyn Host>,
     ));
-    OnlineSession::with_backoff(lichess, backoff)
+    OnlineSession::with_backoff(lichess, Backoff::default())
 }
 
 fn rig(accounts: &[(&str, bool)]) -> (Arc<Recording>, Arc<MemoryStore>, Arc<ScriptedTokens>) {
@@ -140,6 +154,25 @@ fn rig(accounts: &[(&str, bool)]) -> (Arc<Recording>, Arc<MemoryStore>, Arc<Scri
         MemoryStore::with_accounts(accounts),
         Arc::new(ScriptedTokens::default()),
     )
+}
+
+type HeldStream = Arc<Mutex<Option<tokio::sync::mpsc::UnboundedSender<String>>>>;
+
+async fn serve_events(
+    mut others: impl FnMut(&Request) -> Reply + Send + 'static,
+) -> (fixtures::Fixture, HeldStream) {
+    let events = HeldStream::default();
+    let slot = Arc::clone(&events);
+    let fixture = serve(move |seen| {
+        if seen.path() != "/api/stream/event" {
+            return others(seen);
+        }
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        *slot.lock().unwrap() = Some(tx);
+        Reply::Stream(rx)
+    })
+    .await;
+    (fixture, events)
 }
 
 fn emitted(host: &Recording, event: &str) -> Vec<Value> {
@@ -202,11 +235,6 @@ fn incoming(overrides: Value) -> ChallengeInfo {
     if let Some(account) = overrides.get("account").and_then(Value::as_str) {
         info.account = account.into();
     }
-    if overrides.get("correspondence").is_some() {
-        info.time_control = TimeControl::Correspondence {
-            days: Number::from(3),
-        };
-    }
     info
 }
 
@@ -266,15 +294,7 @@ async fn each_change_of_the_assistance_lock_is_reported_once() {
     .await;
     let (host, store, tokens) = rig(&[("Alice", true)]);
     let online = session(&fixture.base, &host, &store, &tokens);
-    let reported = || -> Vec<Value> {
-        host.events
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|(name, _)| name == "online:assistance")
-            .map(|(_, payload)| payload.clone())
-            .collect()
-    };
+    let reported = || emitted(&host, "online:assistance");
     assert!(online.resume().await.is_err());
     assert_eq!(online.assistance(), Assistance::Unverified);
     assert!(online.resume().await.is_err());
@@ -315,8 +335,8 @@ impl Rechecked {
     }
 }
 
-impl kchess_core_base::net::Transport for Rechecked {
-    fn execute(&self, request: reqwest::Request) -> kchess_core_base::net::Answer {
+impl Transport for Rechecked {
+    fn execute(&self, request: reqwest::Request) -> Answer {
         let url = request.url().clone();
         let answered = if url.path() == "/api/account/playing" {
             self.asked.lock().unwrap().push(self.began.elapsed());
@@ -325,60 +345,28 @@ impl kchess_core_base::net::Transport for Rechecked {
                 Some(Value::Null) | None => (503, json!({ "error": "Unavailable" })),
                 Some(playing) => (200, json!({ "nowPlaying": playing })),
             };
-            kchess_core_base::net::answer(
+            answer(
                 url,
                 status,
                 &[("content-type", "application/json")],
                 futures_util::stream::iter([Ok(body.to_string().into())]),
             )
         } else {
-            kchess_core_base::net::answer(url, 200, &[], futures_util::stream::pending())
+            answer(url, 200, &[], futures_util::stream::pending())
         };
         Box::pin(async move { answered })
     }
 }
 
-fn rechecked_session(transport: &Arc<Rechecked>, host: &Arc<Recording>) -> OnlineSession {
-    let (_, store, tokens) = rig(&[("Alice", true)]);
-    let http = kchess_core_base::net::Http::build(
-        kchess_core_lichess::lichess::client::http_client_builder(),
-        None,
-        None,
-        Some(Arc::clone(transport) as Arc<dyn kchess_core_base::net::Transport>),
-    )
-    .unwrap();
-    let policy = Policy::with_timeout(
-        Arc::clone(host) as Arc<dyn Host>,
-        Arc::clone(host) as Arc<dyn kchess_core_store::usage::Meter>,
-        http,
-        CancellationToken::new(),
-        Duration::from_secs(5),
-    );
-    let lichess = Arc::new(Lichess::new(
-        LichessClient::with_base("http://lichess.test", policy),
-        capabilities_for(host),
-        store as Arc<dyn kchess_core_lichess::lichess::accounts::LichessStore>,
-        tokens as Arc<dyn TokenSource>,
-        Arc::clone(host) as Arc<dyn Host>,
-    ));
-    OnlineSession::with_backoff(lichess, Backoff::default())
-}
-
 fn rechecks(host: &Recording) -> Vec<Value> {
-    host.events
-        .lock()
-        .unwrap()
-        .iter()
-        .filter(|(name, _)| name == "online:rechecked")
-        .map(|(_, payload)| payload.clone())
-        .collect()
+    emitted(host, "online:rechecked")
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_check_that_fails_for_now_is_tried_again_by_the_core_after_a_growing_wait() {
     let transport = Rechecked::answering(vec![Value::Null, Value::Null, Value::Null, json!([])]);
     let host = Arc::new(Recording::default());
-    let online = rechecked_session(&transport, &host);
+    let online = session_over(transport.clone(), &host, &[("Alice", true)]);
     let failed = online.resume_until_answered().await.unwrap_err();
     assert!(failed.is_transient(), "{failed:?}");
     assert_eq!(online.assistance(), Assistance::Unverified);
@@ -400,7 +388,7 @@ async fn a_check_that_fails_for_now_is_tried_again_once_the_network_returns() {
     let transport = Rechecked::answering(vec![Value::Null, game]);
     let host = Arc::new(Recording::default());
     *host.connectivity.lock().unwrap() = Some(Arc::clone(&connectivity));
-    let online = rechecked_session(&transport, &host);
+    let online = session_over(transport.clone(), &host, &[("Alice", true)]);
     online.resume_until_answered().await.unwrap_err();
     ROUTE.store(false, Ordering::SeqCst);
     connectivity.unreached();
@@ -427,7 +415,7 @@ async fn a_check_that_fails_for_now_is_tried_again_once_the_network_returns() {
 async fn a_check_asked_for_again_replaces_the_cores_own() {
     let transport = Rechecked::answering(vec![Value::Null, json!([])]);
     let host = Arc::new(Recording::default());
-    let online = rechecked_session(&transport, &host);
+    let online = session_over(transport.clone(), &host, &[("Alice", true)]);
     online.resume_until_answered().await.unwrap_err();
     tokio::time::sleep(Duration::from_secs(5)).await;
     assert_eq!(online.resume_until_answered().await.unwrap(), None);
@@ -454,8 +442,8 @@ impl Served {
     }
 }
 
-impl kchess_core_base::net::Transport for Served {
-    fn execute(&self, request: reqwest::Request) -> kchess_core_base::net::Answer {
+impl Transport for Served {
+    fn execute(&self, request: reqwest::Request) -> Answer {
         let url = request.url().clone();
         let token = request
             .headers()
@@ -469,48 +457,22 @@ impl kchess_core_base::net::Transport for Served {
             .push((url.path().to_string(), token, self.began.elapsed()));
         let json = [("content-type", "application/json")];
         let answered = match url.path() {
-            "/api/account/playing" => kchess_core_base::net::answer(
+            "/api/account/playing" => answer(
                 url,
                 200,
                 &json,
                 futures_util::stream::iter([Ok(json!({ "nowPlaying": [] }).to_string().into())]),
             ),
-            "/api/challenge" => kchess_core_base::net::answer(
+            "/api/challenge" => answer(
                 url,
                 200,
                 &json,
                 futures_util::stream::iter([Ok(json!({ "in": [], "out": [] }).to_string().into())]),
             ),
-            _ => kchess_core_base::net::answer(url, 200, &[], futures_util::stream::pending()),
+            _ => answer(url, 200, &[], futures_util::stream::pending()),
         };
         Box::pin(async move { answered })
     }
-}
-
-fn served_session(served: &Arc<Served>, host: &Arc<Recording>) -> OnlineSession {
-    let (_, store, tokens) = rig(&[("Alice", true), ("Bob", true)]);
-    let http = kchess_core_base::net::Http::build(
-        kchess_core_lichess::lichess::client::http_client_builder(),
-        None,
-        None,
-        Some(Arc::clone(served) as Arc<dyn kchess_core_base::net::Transport>),
-    )
-    .unwrap();
-    let policy = Policy::with_timeout(
-        Arc::clone(host) as Arc<dyn Host>,
-        Arc::clone(host) as Arc<dyn kchess_core_store::usage::Meter>,
-        http,
-        CancellationToken::new(),
-        Duration::from_secs(5),
-    );
-    let lichess = Arc::new(Lichess::new(
-        LichessClient::with_base("http://lichess.test", policy),
-        capabilities_for(host),
-        store as Arc<dyn kchess_core_lichess::lichess::accounts::LichessStore>,
-        tokens as Arc<dyn TokenSource>,
-        Arc::clone(host) as Arc<dyn Host>,
-    ));
-    OnlineSession::with_backoff(lichess, Backoff::default())
 }
 
 #[tokio::test(start_paused = true)]
@@ -520,7 +482,7 @@ async fn each_account_stream_opens_at_once_and_the_lobby_takes_over_the_open_one
         began: tokio::time::Instant::now(),
     });
     let host = Arc::new(Recording::default());
-    let online = served_session(&served, &host);
+    let online = session_over(served.clone(), &host, &[("Alice", true), ("Bob", true)]);
     assert_eq!(online.resume().await.unwrap().map(|found| found.id), None);
     until("both accounts' streams open", || {
         served.asked("/api/stream/event").len() == 2
@@ -531,14 +493,7 @@ async fn each_account_stream_opens_at_once_and_the_lobby_takes_over_the_open_one
         !served.asked("/api/challenge").is_empty()
     })
     .await;
-    let lobby: Vec<Value> = host
-        .events
-        .lock()
-        .unwrap()
-        .iter()
-        .filter(|(name, _)| name == "online:lobby")
-        .map(|(_, payload)| payload.clone())
-        .collect();
+    let lobby = emitted(&host, "online:lobby");
     assert_eq!(
         lobby.last().map(|state| state["phase"].clone()),
         Some(json!("connected"))
@@ -622,7 +577,7 @@ async fn games_paired_before_the_lobby_took_the_stream_over_are_opened_by_it() {
 
 #[tokio::test]
 async fn a_game_heard_of_before_the_connection_dropped_is_not_opened_on_its_word() {
-    let first: Arc<Mutex<Option<tokio::sync::mpsc::UnboundedSender<String>>>> = Arc::default();
+    let first = HeldStream::default();
     let slot = Arc::clone(&first);
     let mut asked = false;
     let fixture = serve(move |seen| match seen.path() {
@@ -660,11 +615,7 @@ async fn a_game_heard_of_before_the_connection_dropped_is_not_opened_on_its_word
     online.stay_connected("Alice");
 
     until("the lobby says it is not connected", || {
-        host.events
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|(name, _)| name == "online:lobby")
+        !emitted(&host, "online:lobby").is_empty()
     })
     .await;
     let opening = tokio::time::timeout(
@@ -749,15 +700,15 @@ struct Outage {
     began: tokio::time::Instant,
 }
 
-impl kchess_core_base::net::Transport for Outage {
-    fn execute(&self, request: reqwest::Request) -> kchess_core_base::net::Answer {
+impl Transport for Outage {
+    fn execute(&self, request: reqwest::Request) -> Answer {
         let url = request.url().clone();
         if url.path() == "/api/stream/event" {
             self.streams.lock().unwrap().push(self.began.elapsed());
         }
         if self.down.load(Ordering::SeqCst) {
             return Box::pin(async {
-                Err(kchess_core_base::net::NetError::Transport {
+                Err(NetError::Transport {
                     timeout: false,
                     message: "network is unreachable".into(),
                 })
@@ -765,19 +716,19 @@ impl kchess_core_base::net::Transport for Outage {
         }
         let json = [("content-type", "application/json")];
         let answered = match url.path() {
-            "/api/account/playing" => kchess_core_base::net::answer(
+            "/api/account/playing" => answer(
                 url,
                 200,
                 &json,
                 futures_util::stream::iter([Ok(json!({ "nowPlaying": [] }).to_string().into())]),
             ),
-            "/api/challenge" => kchess_core_base::net::answer(
+            "/api/challenge" => answer(
                 url,
                 200,
                 &json,
                 futures_util::stream::iter([Ok(json!({ "in": [], "out": [] }).to_string().into())]),
             ),
-            _ => kchess_core_base::net::answer(
+            _ => answer(
                 url,
                 200,
                 &[],
@@ -792,12 +743,9 @@ impl kchess_core_base::net::Transport for Outage {
 }
 
 fn lobby_phases(host: &Recording) -> Vec<Value> {
-    host.events
-        .lock()
-        .unwrap()
+    emitted(host, "online:lobby")
         .iter()
-        .filter(|(name, _)| name == "online:lobby")
-        .map(|(_, payload)| payload["phase"].clone())
+        .map(|state| state["phase"].clone())
         .collect()
 }
 
@@ -813,29 +761,7 @@ async fn the_event_stream_rides_out_a_long_outage_and_reconnects_once_the_networ
     });
     let host = Arc::new(Recording::default());
     *host.connectivity.lock().unwrap() = Some(Arc::clone(&connectivity));
-    let (_, store, tokens) = rig(&[("Alice", true)]);
-    let http = kchess_core_base::net::Http::build(
-        kchess_core_lichess::lichess::client::http_client_builder(),
-        None,
-        None,
-        Some(Arc::clone(&outage) as Arc<dyn kchess_core_base::net::Transport>),
-    )
-    .unwrap();
-    let policy = Policy::with_timeout(
-        Arc::clone(&host) as Arc<dyn Host>,
-        Arc::clone(&host) as Arc<dyn kchess_core_store::usage::Meter>,
-        http,
-        CancellationToken::new(),
-        Duration::from_secs(5),
-    );
-    let lichess = Arc::new(Lichess::new(
-        LichessClient::with_base("http://lichess.test", policy),
-        capabilities_for(&host),
-        store as Arc<dyn kchess_core_lichess::lichess::accounts::LichessStore>,
-        tokens as Arc<dyn TokenSource>,
-        Arc::clone(&host) as Arc<dyn Host>,
-    ));
-    let online = OnlineSession::with_backoff(lichess, Backoff::default());
+    let online = session_over(outage.clone(), &host, &[("Alice", true)]);
     online.resume().await.unwrap();
     online.stay_connected("Alice");
     until("the lobby connects", || {
@@ -872,10 +798,8 @@ async fn the_event_stream_rides_out_a_long_outage_and_reconnects_once_the_networ
     online.close();
 }
 
-type SeekStream = Arc<Mutex<Option<tokio::sync::mpsc::UnboundedSender<String>>>>;
-
-async fn seeking_alice() -> (fixtures::Fixture, SeekStream) {
-    let seek: SeekStream = Arc::default();
+async fn seeking_alice() -> (fixtures::Fixture, HeldStream) {
+    let seek = HeldStream::default();
     let seek_slot = Arc::clone(&seek);
     let events: Senders = Arc::default();
     let fixture = serve(move |seen| match (seen.method.as_str(), seen.path()) {

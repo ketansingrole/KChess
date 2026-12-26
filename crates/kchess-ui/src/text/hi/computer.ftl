@@ -8,7 +8,7 @@ computer-your-current-game-is-still-in = आपका मौजूदा गे�
 computer-new-game = नया गेम
 computer-your-computer-game-is-still-in = आपका कंप्यूटर वाला गेम अभी जारी है और खो जाएगा
 computer-resign-this-game = इस गेम में हार मानें?
-computer-stockfish-wins-the-game-stays-on = Stockfish जीतता है। गेम बोर्ड पर रहेगा ताकि आप उसे देख सकें।
+computer-the-game-stays-on-the-board = गेम बोर्ड पर रहेगा ताकि आप उसे देख सकें।
 computer-resign = हार मानें
 computer-your-current-game-is-still-in-2 = आपका मौजूदा गेम अभी जारी है। पक्ष बदलने से नया गेम शुरू होगा।
 computer-switching-sides-starts-a-new-game = पक्ष बदलने से नया गेम शुरू होता है
@@ -43,7 +43,6 @@ computer-switch-sides-play-2 = पक्ष बदलें ({ $other } से �
 ## Options
 
 computer-variant = वैरिएंट
-computer-start = { $label } शुरुआत
 computer-paste-a-fen-or-set-up = FEN पेस्ट करें, या बोर्ड एडिटर में स्थिति सजाएँ
 computer-enter-a-number-from-0-to = 0 से 959 तक कोई संख्या लिखें
 computer-start-from = यहाँ से शुरू
@@ -62,7 +61,6 @@ computer-new-game-against-stockfish = Stockfish के खिलाफ़ नय
 ## Record
 
 computer-the-saved-game-could-not-be = सहेजा गेम पढ़ा नहीं जा सका: { $cause }
-computer-the-game-could-not-be-kept = गेम “आपके गेम” में नहीं रखा जा सका: { $cause }
 computer-as = { $player } के रूप में { $level }
 computer-stockfish-3 = Stockfish ({ $level })
 
@@ -82,6 +80,7 @@ computer-cancelled = रद्द
 computer-expected-confirm-or-cancel = confirm या cancel की अपेक्षा थी
 computer-say-confirm-or-cancel = “confirm” या “cancel” कहें
 computer-took-back-your-last-move = आपकी पिछली चाल वापस ली
+computer-nothing-to-take-back = वापस लेने को कुछ नहीं
 computer-start-a-new-game-say-confirm = नया गेम शुरू करें? “confirm” या “cancel” कहें।
 computer-resign-this-game-say-confirm-or = इस गेम में हार मानें? “confirm” या “cancel” कहें।
 computer-switch-sides-and-restart-say-confirm = पक्ष बदलकर दोबारा शुरू करें? “confirm” या “cancel” कहें।

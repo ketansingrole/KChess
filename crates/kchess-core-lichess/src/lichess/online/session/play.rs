@@ -1,6 +1,7 @@
 use kchess_contracts::CoreEvent;
 use kchess_domain::online_game::server::ServerEvent;
 use kchess_domain::perf::Speed;
+use kchess_domain::records::challenge::is_game_id;
 use kchess_domain::records::games::GameStatus;
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
@@ -15,12 +16,12 @@ use serde::de::IgnoredAny;
 use serde_json::{Number, Value};
 
 use crate::lichess::accounts::path_segment;
-use crate::lichess::challenges::is_game_id;
 use crate::lichess::client::{Auth, Lane as RequestLane};
-use crate::lichess::decode::{List, Loose, each};
+use crate::lichess::decode::{Loose, Object};
 use crate::lichess::settle::{read_again, settle};
 use kchess_contracts::error::{CoreError, ErrorKind, Result as CoreResult};
 
+use crate::lichess::online::ongoing::NowPlaying;
 use crate::lichess::online::requests::{Emitter, Listen, StreamRequest};
 use crate::lichess::online::state::{
     ChatLine, Lane, LiveGame, OnlineAction, OnlineSession, PRESENCE_MAX, PRESENCE_TTL,
@@ -28,24 +29,6 @@ use crate::lichess::online::state::{
 };
 
 const ADDED_SECONDS: u32 = 15;
-
-#[derive(Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct PlayingRaw {
-    #[serde(default)]
-    now_playing: List<NowPlayingRaw>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct NowPlayingRaw {
-    #[serde(default)]
-    game_id: Loose<String>,
-    #[serde(default)]
-    fen: Loose<String>,
-    #[serde(default)]
-    is_my_turn: Loose<bool>,
-}
 
 #[derive(Default, Deserialize)]
 struct GameFullRaw {
@@ -345,7 +328,7 @@ impl OnlineSession {
             Assistance::LiveGame
         } else if st.in_arena() {
             Assistance::Arena
-        } else if st.recovery_unverified
+        } else if !st.recovery_verified
             || (st.accounts_unchecked && !st.others_watched())
             || st.watching_unknown()
         {
@@ -396,12 +379,12 @@ impl OnlineSession {
         }
     }
 
-    async fn send_action(&self, auth: &Auth, path: &str, form: &[(&str, &str)]) -> CoreResult<()> {
+    async fn send_action(&self, auth: &Auth, path: &str) -> CoreResult<()> {
         self.inner
             .lichess
             .client()
             .post(path, auth)
-            .form(form)
+            .form(&[] as &[(&str, &str)])
             .lane(RequestLane::Interactive)
             .read_json::<IgnoredAny>()
             .await
@@ -443,7 +426,7 @@ impl OnlineSession {
             path_segment(id),
             path_segment(uci)
         );
-        let sent = self.send_action(&auth, &path, &[]).await;
+        let sent = self.send_action(&auth, &path).await;
         if let Err(error) = &sent {
             {
                 let mut st = self.st();
@@ -510,19 +493,22 @@ impl OnlineSession {
             path_segment(id),
             path_segment(uci)
         );
-        self.send_action(&auth, &path, &[]).await
+        self.send_action(&auth, &path).await
     }
 
     async fn turn_at(&self, auth: &Auth, id: &str, fen: &str) -> CoreResult<u32> {
         let client = self.inner.lichess.client();
-        let playing: Loose<PlayingRaw> = client
+        let playing: Object<NowPlaying> = client
             .get("/api/account/playing", auth)
             .query(&[("nb", "50")])
             .read_json()
             .await?;
-        let playing = playing.0.unwrap_or_default();
-        let game = each(&playing.now_playing)
-            .find(|game| game.game_id.0.as_deref() == Some(id))
+        let playing = playing
+            .0
+            .map_or_else(Vec::new, |playing| playing.now_playing);
+        let game = playing
+            .iter()
+            .find(|game| game.id() == Some(id))
             .ok_or_else(|| {
                 CoreError::new(kchess_contracts::said::THIS_GAME_IS_NO_LONGER_IN_PROGRESS)
             })?;
@@ -532,8 +518,8 @@ impl OnlineSession {
                 .unwrap_or_default()
                 .to_string()
         };
-        let current = game.fen.0.as_deref().unwrap_or_default();
-        if game.is_my_turn.0 != Some(true) || placement(current) != placement(fen) {
+        let current = game.fields.fen.0.as_deref().unwrap_or_default();
+        if game.fields.is_my_turn.0 != Some(true) || placement(current) != placement(fen) {
             return Err(moved_on());
         }
         let mut full: Option<Loose<GameFullRaw>> = None;
@@ -750,10 +736,10 @@ impl OnlineSession {
     pub async fn action(&self, id: &str, action: OnlineAction) -> CoreResult<()> {
         let auth = self.live_login(id, "sending an action").await?;
         let game = path_segment(id);
-        let (path, form): (String, Vec<(&str, &str)>) = match action {
-            OnlineAction::Resign => (format!("/api/board/game/{game}/resign"), vec![]),
-            OnlineAction::Abort => (format!("/api/board/game/{game}/abort"), vec![]),
-            OnlineAction::OfferDraw | OnlineAction::AcceptDraw | OnlineAction::DeclineDraw => (
+        let path = match action {
+            OnlineAction::Resign => format!("/api/board/game/{game}/resign"),
+            OnlineAction::Abort => format!("/api/board/game/{game}/abort"),
+            OnlineAction::OfferDraw | OnlineAction::AcceptDraw | OnlineAction::DeclineDraw => {
                 format!(
                     "/api/board/game/{game}/draw/{}",
                     if action == OnlineAction::DeclineDraw {
@@ -761,29 +747,22 @@ impl OnlineSession {
                     } else {
                         "yes"
                     }
-                ),
-                vec![],
-            ),
-            OnlineAction::ClaimVictory => (format!("/api/board/game/{game}/claim-victory"), vec![]),
-            OnlineAction::ClaimDraw => (format!("/api/board/game/{game}/claim-draw"), vec![]),
-            OnlineAction::Berserk => (format!("/api/board/game/{game}/berserk"), vec![]),
-            OnlineAction::AddTime => (
-                format!("/api/round/{game}/add-time/{ADDED_SECONDS}"),
-                vec![],
-            ),
-            OnlineAction::Takeback | OnlineAction::DeclineTakeback => (
-                format!(
-                    "/api/board/game/{game}/takeback/{}",
-                    if action == OnlineAction::Takeback {
-                        "yes"
-                    } else {
-                        "false"
-                    }
-                ),
-                vec![],
+                )
+            }
+            OnlineAction::ClaimVictory => format!("/api/board/game/{game}/claim-victory"),
+            OnlineAction::ClaimDraw => format!("/api/board/game/{game}/claim-draw"),
+            OnlineAction::Berserk => format!("/api/board/game/{game}/berserk"),
+            OnlineAction::AddTime => format!("/api/round/{game}/add-time/{ADDED_SECONDS}"),
+            OnlineAction::Takeback | OnlineAction::DeclineTakeback => format!(
+                "/api/board/game/{game}/takeback/{}",
+                if action == OnlineAction::Takeback {
+                    "yes"
+                } else {
+                    "false"
+                }
             ),
         };
-        self.send_action(&auth, &path, &form).await?;
+        self.send_action(&auth, &path).await?;
         self.share(|game, now| game.acted(id, action, now));
         Ok(())
     }
@@ -796,7 +775,7 @@ impl OnlineSession {
                 let related = names.contains(&st.attaching_account.to_lowercase())
                     || names.contains(&st.current_account.to_lowercase())
                     || names.contains(&st.protected_account.to_lowercase())
-                    || (st.recovery_unverified
+                    || (!st.recovery_verified
                         && st.current_account.is_empty()
                         && st.protected_account.is_empty());
                 (related, st.lobby_account.clone())
@@ -814,11 +793,11 @@ impl OnlineSession {
             st.protected_game.clear();
             st.protected_account.clear();
             st.current_account.clear();
-            st.recovery_unverified = false;
+            st.recovery_verified = true;
             st.accounts_unchecked = false;
             st.epoch
         };
-        self.emit_state(session, "", "", Lane::Game, OnlinePhase::Idle, None);
+        self.emit_state(session, "", "", OnlinePhase::Idle, None);
     }
 
     pub fn close(&self) {

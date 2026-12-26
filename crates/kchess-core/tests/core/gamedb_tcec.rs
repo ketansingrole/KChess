@@ -1,13 +1,11 @@
 use std::io::Write as _;
-use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use kchess_core::{Config, Core, TestSwitches};
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 
 use crate::fixtures::{self, Fixture, Reply};
-use crate::support;
+use crate::support::{check_no_game_is_live, leftovers, open_against};
 
 const ASSET: &str = "TCEC-everything-compact.zip";
 
@@ -91,34 +89,6 @@ impl Releases {
     }
 }
 
-fn open(profile: &Path, base: &str) -> (Arc<Core>, Arc<support::Recording>) {
-    let host = support::host();
-    let config = Config {
-        test: Some(TestSwitches {
-            lichess_origin: Some(base.to_string()),
-            ..TestSwitches::default()
-        }),
-        ..Config::new(profile.to_path_buf())
-    };
-    (
-        Arc::new(Core::open(config, host.clone()).expect("opens")),
-        host,
-    )
-}
-
-fn leftovers(profile: &Path) -> Vec<String> {
-    std::fs::read_dir(profile.join("databases"))
-        .map(|entries| {
-            entries
-                .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
-                .filter(|name| {
-                    !name.ends_with(".kdb") && !name.ends_with("-wal") && !name.ends_with("-shm")
-                })
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
 fn zip_requests(fixture: &Fixture, tag: &str) -> usize {
     fixture.to(&format!("/tcec/download/{tag}/{ASSET}")).len()
 }
@@ -129,7 +99,7 @@ async fn the_engine_games_are_the_standard_competitions_and_a_new_release_replac
     let releases = Releases::default();
     releases.publish("S29-final", 2);
     let fixture = releases.serve().await;
-    let (core, host) = open(profile.path(), &fixture.base);
+    let (core, host) = open_against(profile.path(), &fixture.base);
     let installed = core
         .call("gameDbTcecInstall", vec![])
         .await
@@ -163,9 +133,7 @@ async fn the_engine_games_are_the_standard_competitions_and_a_new_release_replac
         .expect("updates");
     assert_eq!(newer["added"], 3);
     assert_eq!(newer["database"]["games"], 3);
-    core.call("resumeOnline", vec![])
-        .await
-        .expect("no game is live");
+    check_no_game_is_live(&core).await;
     let page = core
         .call(
             "gameDbGames",

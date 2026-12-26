@@ -148,7 +148,6 @@ online-cancel-seek = Cancel seek
 online-copy-pgn = Copy PGN
 online-connect-again = Connect @{ $account } again
 online-lichess-needs-a-new-permission-to = Lichess needs a new permission to show this challenge.
-online-min = { $minutes } min
 online-find-a-game = Find a game
 online-a-person = A person
 online-lichess-ai = Lichess AI
@@ -195,7 +194,6 @@ online-connecting-to-lichess = Connecting to Lichess…
 online-rematch-2 = Rematch ·{" "}
 online-to = {" "}· to @{ $account }
 online-to-2 = To
-online-waiting = { $variant_name } · { $time_control } · { $rated } · { $challenge } · waiting
 online-withdraw = Withdraw
 online-played-elsewhere = Played elsewhere
 online-waiting-for-opponent = Waiting for opponent
@@ -208,10 +206,8 @@ online-challenges-you-2 = { $name } challenges you
 
 ## State
 
-online-starting-the-game = Starting the game…
 online-low-on-time = Low on time
 online-left-against = { $left } left against { $opponent }
-online-could-not-check-the-game = Could not check the game.
 online-correspondence-game-against-lichess-ai-started = Correspondence game against Lichess AI started. It appears under your games.
 online-correspondence-challenge-sent-to-it-appears = Correspondence challenge sent to @{ $target }. It appears under your games once accepted.
 online-correspondence-seek-created-on-lichess-it = Correspondence seek created on Lichess. It stays open there until someone joins.

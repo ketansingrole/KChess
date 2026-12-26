@@ -3,18 +3,9 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use crate::util::{Result, output, root, say};
+use crate::util::{Result, cargo_metadata, root, say};
 
 use crate::members::{self, Role};
-
-fn metadata(no_deps: bool) -> Result<Value> {
-    let mut args = vec!["metadata", "--format-version", "1", "--locked"];
-    if no_deps {
-        args.push("--no-deps");
-    }
-    let text = output("cargo", &args)?;
-    serde_json::from_str(&text).map_err(|cause| format!("cargo metadata: {cause}"))
-}
 
 fn mentions_as_word(notices: &str, name: &str) -> bool {
     let lower = notices.to_lowercase();
@@ -78,7 +69,7 @@ pub fn reads(file: &str) -> bool {
 pub fn check_notices() -> Result {
     let notices = std::fs::read_to_string(root().join(NOTICES))
         .map_err(|cause| format!("Cannot read {NOTICES}: {cause}"))?;
-    let dependencies = shipped_direct_dependencies(&metadata(true)?);
+    let dependencies = shipped_direct_dependencies(&cargo_metadata(true)?);
     let missing: Vec<&String> = dependencies
         .iter()
         .filter(|name| !mentions_as_word(&notices, name))
@@ -93,7 +84,7 @@ pub fn check_notices() -> Result {
                 .join(", ")
         ));
     }
-    let shipped = metadata(false)?;
+    let shipped = cargo_metadata(false)?;
     for package in shipped_crates(&shipped) {
         license_text(package)?;
     }
@@ -276,7 +267,7 @@ fn shipped_crates(metadata: &Value) -> Vec<&Value> {
 }
 
 pub fn write(path: &Path) -> Result {
-    let metadata = metadata(false)?;
+    let metadata = cargo_metadata(false)?;
     let crates = shipped_crates(&metadata);
     let mut texts: Vec<(String, Vec<String>)> = Vec::new();
     for package in &crates {

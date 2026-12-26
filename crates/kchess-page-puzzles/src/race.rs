@@ -85,9 +85,7 @@ impl Render for RaceResults {
                 &palette,
             ));
         };
-        let me = crate::accounts::handle(cx)
-            .read(cx)
-            .active(cx)
+        let me = crate::accounts::active(cx)
             .unwrap_or_default()
             .to_lowercase();
         let rows: Vec<widgets::Standing> = race

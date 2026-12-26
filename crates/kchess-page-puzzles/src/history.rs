@@ -27,13 +27,6 @@ use kchess_contracts::types::PuzzleHistoryFilter;
 use kchess_ui::icon;
 use kchess_ui_nav::play_layout::Measured;
 
-fn shown_mode(filter: PuzzleHistoryFilter) -> &'static str {
-    match filter {
-        PuzzleHistoryFilter::All => PuzzleHistoryFilter::Practice.as_str(),
-        filter => filter.as_str(),
-    }
-}
-
 const FILTERS: [(PuzzleHistoryFilter, kchess_ui::text::Message); 5] = [
     (PuzzleHistoryFilter::All, text::puzzles::ALL),
     (PuzzleHistoryFilter::Practice, text::PAGE_PRACTICE),
@@ -41,7 +34,7 @@ const FILTERS: [(PuzzleHistoryFilter, kchess_ui::text::Message); 5] = [
     (PuzzleHistoryFilter::Rated, text::puzzles::RATED),
     (PuzzleHistoryFilter::Lichess, text::NAV_LICHESS),
 ];
-const COLUMNS_WIDTH: f32 = 96. + 120. + 130. + 56. + 110. + 120. + 6. * 12. + 24. + 160.;
+const COLUMNS_WIDTH: f32 = 96. + 120. + 130. + 80. + 110. + 120. + 6. * 12. + 24. + 160.;
 const CARD_PADDING: f32 = 40.;
 fn compact(card: Pixels) -> bool {
     let laid_out = card > px(0.);
@@ -412,7 +405,7 @@ impl Render for PuzzleHistory {
         let result_pills = result_pills(shown_count, unsolved, unsolved_only, &palette);
         let has_account = !self.account.is_empty();
         let header = self.render_header(any.then_some(result_pills), has_account, cx);
-        let body: AnyElement = if shows_loading(self.loading.busy(), rows.is_empty()) {
+        let body: AnyElement = if self.loading.busy() && rows.is_empty() {
             crate::widgets::loading_rows(
                 "puzzles-lichess-loading",
                 text::puzzles::LOADING_FROM_LICHESS,
@@ -427,7 +420,7 @@ impl Render for PuzzleHistory {
                 .child(text::puzzles::EVERY_ONE_SOLVED)
                 .into_any_element()
         } else if any && rows.is_empty() {
-            let label = mode_look(shown_mode(filter)).0;
+            let label = mode_look(filter.as_str()).0;
             div()
                 .text_size(font::BODY)
                 .text_color(palette.text_muted)
@@ -520,12 +513,12 @@ impl PuzzleHistory {
                 .text_size(font::CAPTION)
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(muted)
-                .child(div().w(px(96.)).child("RESULT"))
-                .child(div().w(px(120.)).child("MODE"))
-                .child(div().flex_1().child("THEMES"))
-                .child(div().w(px(130.)).child("MOVES"))
-                .child(div().w(px(56.)).child("RATING"))
-                .child(div().w(px(110.)).child("PLAYED"))
+                .child(div().w(px(96.)).child(text::history::RESULT.heading()))
+                .child(div().w(px(120.)).child(text::puzzles::MODE.heading()))
+                .child(div().flex_1().child(text::puzzles::THEMES.heading()))
+                .child(div().w(px(130.)).child(text::puzzles::MOVES_2.heading()))
+                .child(div().w(px(80.)).child(text::puzzles::RATING.heading()))
+                .child(div().w(px(110.)).child(text::puzzles::PLAYED.heading()))
                 .child(div().w(px(120.)))
         });
         let list = rows
@@ -618,7 +611,7 @@ impl PuzzleHistory {
                         })
                         .child(row.moves.unwrap_or_else(|| "—".into())),
                 )
-                .child(div().w(px(56.)).child(rating))
+                .child(div().w(px(80.)).child(rating))
                 .child(div().w(px(110.)).text_color(muted).child(played))
                 .child(actions)
         }
@@ -724,10 +717,6 @@ fn result_pills(
         true,
         palette,
     )
-}
-
-fn shows_loading(busy: bool, no_rows: bool) -> bool {
-    busy && no_rows
 }
 
 #[cfg(test)]

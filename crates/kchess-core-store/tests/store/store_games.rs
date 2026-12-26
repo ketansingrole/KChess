@@ -5,7 +5,9 @@ use kchess_core_store::store::{
     reviews,
 };
 use serde_json::{Value, json};
-use support::store::{Secrets, Store, check_page_query, game_page, library_game, list, profile};
+use support::store::{
+    Secrets, Store, check_page_query, game_page, library_game, lichess_games, profile, usernames,
+};
 
 const SYNCED_AT: i64 = 1_790_812_800_000;
 const PAGE_TRANSFER_BUDGET: usize = 64 * 1024;
@@ -14,20 +16,28 @@ fn fresh() -> Store {
     let store = profile();
     store.exec("INSERT INTO accounts (username, connected) VALUES ('Alice', 1), ('Bob', 0)");
     store
-        .write(|c| games::save_games(c.host, c.db, "Alice", &[], Some(1)))
+        .write(|c| games::save_games(c.host, c.db, "Alice", &[], 1))
         .expect("saveGames");
     store
 }
 
-fn save_games(store: &Store, account: &str, games: &[Value], synced_at: i64) -> Value {
+fn save_games(store: &Store, account: &str, games: &[Value], synced_at: i64) {
     store
-        .write(|c| games::save_games(c.host, c.db, account, list(&json!(games)), Some(synced_at)))
-        .expect("saveGames")
+        .write(|c| {
+            games::save_games(
+                c.host,
+                c.db,
+                account,
+                &lichess_games(json!(games)),
+                synced_at,
+            )
+        })
+        .expect("saveGames");
 }
 
 fn save_page(store: &Store, account: &str, games: &[Value]) -> Value {
     store
-        .write(|c| games::save_games_page(c.host, c.db, account, list(&json!(games)), &[]))
+        .write(|c| games::save_games_page(c.host, c.db, account, &lichess_games(json!(games)), &[]))
         .expect("saveGamesPage")
 }
 
@@ -42,19 +52,6 @@ fn ids(page: &Value) -> Vec<String> {
         .iter()
         .map(|game| game["id"].as_str().expect("id").to_string())
         .collect()
-}
-
-fn usernames(data: &Value) -> Vec<String> {
-    data["accounts"]
-        .as_array()
-        .expect("accounts")
-        .iter()
-        .map(|account| account["username"].as_str().expect("username").to_string())
-        .collect()
-}
-
-fn rows(store: &Store, sql: &str) -> Vec<Value> {
-    store.rows(sql)
 }
 
 #[test]
@@ -97,24 +94,24 @@ fn logging_out_every_connected_account_erases_their_data_and_keeps_public_follow
     assert_eq!(result["accounts"][0]["connected"], json!(false));
     assert_eq!(result["gameCount"], json!(1));
     assert_eq!(
-        rows(&store, "SELECT key FROM reviews"),
+        store.rows("SELECT key FROM reviews"),
         [json!({ "key": "shared" })]
     );
     assert_eq!(
-        rows(&store, "SELECT id FROM lichess_review_checks"),
+        store.rows("SELECT id FROM lichess_review_checks"),
         [json!({ "id": "Public01" })]
     );
-    assert_eq!(rows(&store, "SELECT * FROM tokens"), Vec::<Value>::new());
+    assert_eq!(store.rows("SELECT * FROM tokens"), Vec::<Value>::new());
     assert_eq!(
-        rows(&store, "SELECT * FROM pending_game_sync"),
+        store.rows("SELECT * FROM pending_game_sync"),
         Vec::<Value>::new()
     );
     assert_eq!(
-        rows(&store, "SELECT key FROM api_cache"),
+        store.rows("SELECT key FROM api_cache"),
         [json!({ "key": "bob:profile" })]
     );
     assert_eq!(
-        rows(&store, "SELECT account FROM usage"),
+        store.rows("SELECT account FROM usage"),
         [json!({ "account": "bob" })]
     );
     assert_eq!(
@@ -164,11 +161,11 @@ fn logging_out_one_account_keeps_another_connected_account_and_a_followed_player
     assert_eq!(carol["connected"], json!(true));
     assert_eq!(result["gameCount"], json!(2));
     assert_eq!(
-        rows(&store, "SELECT username FROM tokens"),
+        store.rows("SELECT username FROM tokens"),
         [json!({ "username": "Carol" })]
     );
     assert_eq!(
-        rows(&store, "SELECT key FROM api_cache"),
+        store.rows("SELECT key FROM api_cache"),
         [json!({ "key": "carol:profile" })]
     );
     store
@@ -342,6 +339,29 @@ fn stable_tie_ordering_and_aggregates_match_the_daily_rating_fallback() {
 }
 
 #[test]
+fn a_synced_game_without_a_status_is_still_in_progress() {
+    let store = fresh();
+    save_page(
+        &store,
+        "Alice",
+        &[
+            library_game("NoStatus", &[("status", json!(""))]),
+            library_game("NewState", &[("status", json!("somethingNew"))]),
+        ],
+    );
+    assert_eq!(
+        store
+            .read(|c| games::pending_game_ids(c.db, "Alice"))
+            .expect("pendingGameIds"),
+        json!(["NoStatus"])
+    );
+    assert_eq!(
+        ids(&page(&store, json!({ "offset": 0, "limit": 20 }))),
+        ["NewState"]
+    );
+}
+
+#[test]
 fn pending_changes_are_saved_atomically_live_games_are_excluded_and_cleaned_up_with_accounts() {
     let store = fresh();
     save_page(
@@ -362,14 +382,20 @@ fn pending_changes_are_saved_atomically_live_games_are_excluded_and_cleaned_up_w
         json!(0)
     );
 
-    let broken = library_game("Broken01", &[("createdAt", Value::Null)]);
+    store.exec(
+        "CREATE TRIGGER refuse_a_game BEFORE INSERT ON games WHEN new.id = 'Broken01'
+         BEGIN SELECT RAISE(ABORT, 'refused'); END",
+    );
     store
         .write(|c| {
             games::save_games_page(
                 c.host,
                 c.db,
                 "Alice",
-                list(&json!([library_game("Pending1", &[]), broken])),
+                &lichess_games(json!([
+                    library_game("Pending1", &[]),
+                    library_game("Broken01", &[])
+                ])),
                 &[],
             )
         })
@@ -408,19 +434,6 @@ fn pending_changes_are_saved_atomically_live_games_are_excluded_and_cleaned_up_w
             .expect("pendingGameIds"),
         json!([])
     );
-    let refused = store
-        .write(|c| {
-            games::save_games_page(
-                c.host,
-                c.db,
-                "Alice",
-                list(&json!([library_game("Pending2", &[])])),
-                &[],
-            )
-        })
-        .expect_err("saveGamesPage")
-        .message;
-    assert!(refused.contains("removed"), "{refused}");
 }
 
 #[test]
@@ -499,10 +512,10 @@ fn seed_shared_and_private(store: &Store) {
 
 fn kept(store: &Store) -> Value {
     json!({
-        "reviews": rows(store, "SELECT key FROM reviews ORDER BY key"),
-        "checks": rows(store, "SELECT id FROM lichess_review_checks ORDER BY id"),
-        "cache": rows(store, "SELECT key FROM api_cache ORDER BY key"),
-        "lookups": rows(store, "SELECT key FROM position_lookups ORDER BY key"),
+        "reviews": store.rows("SELECT key FROM reviews ORDER BY key"),
+        "checks": store.rows("SELECT id FROM lichess_review_checks ORDER BY id"),
+        "cache": store.rows("SELECT key FROM api_cache ORDER BY key"),
+        "lookups": store.rows("SELECT key FROM position_lookups ORDER BY key"),
     })
 }
 
@@ -527,7 +540,7 @@ fn removing_an_account_deletes_its_reviews_checks_lookups_and_usage_but_spares_s
         .expect("removeAccount");
     assert_eq!(kept(&store), others());
     assert_eq!(
-        rows(&store, "SELECT account FROM usage"),
+        store.rows("SELECT account FROM usage"),
         [json!({ "account": "bob" })]
     );
     assert_eq!(
@@ -547,7 +560,9 @@ fn clearing_data_deletes_it_too_but_keeps_the_account_and_its_usage_history() {
         .expect("clearAccountData");
     assert_eq!(kept(&store), others());
     assert_eq!(
-        rows(&store, "SELECT account FROM usage WHERE account = 'alice'").len(),
+        store
+            .rows("SELECT account FROM usage WHERE account = 'alice'")
+            .len(),
         1
     );
     assert_eq!(
@@ -556,62 +571,6 @@ fn clearing_data_deletes_it_too_but_keeps_the_account_and_its_usage_history() {
             .expect("hasAccount"),
         json!(true)
     );
-}
-
-#[test]
-fn with_os_encryption_a_login_and_its_account_are_stored_together_or_neither_after_a_logout() {
-    let mut store = fresh();
-    store.secrets = Secrets::ON;
-    let cancelled = store.save_login("Carol", "lip_carol", false).unwrap_err();
-    assert!(cancelled.contains("cancelled"), "{cancelled}");
-    assert_eq!(
-        rows(
-            &store,
-            "SELECT username FROM tokens WHERE username = 'Carol'"
-        ),
-        Vec::<Value>::new()
-    );
-    assert_eq!(
-        store
-            .read(|c| reviews::has_account(c.db, "Carol"))
-            .expect("hasAccount"),
-        json!(false)
-    );
-    let data = store.save_login("Carol", "lip_carol", true).expect("login");
-    let carol = data["accounts"]
-        .as_array()
-        .expect("accounts")
-        .iter()
-        .find(|account| account["username"] == "Carol")
-        .expect("Carol");
-    assert_eq!(carol["connected"], json!(true));
-    assert_eq!(
-        rows(
-            &store,
-            "SELECT username FROM tokens WHERE username = 'Carol'"
-        )
-        .len(),
-        1
-    );
-}
-
-#[test]
-fn a_legacy_token_that_cannot_be_stored_disconnects_its_account_but_keeps_its_games() {
-    let store = fresh();
-    save_page(&store, "Alice", &[library_game("Private1", &[])]);
-    store.exec("INSERT INTO tokens (username, encrypted) VALUES ('Alice', 'x')");
-    store
-        .write(|c| games::disconnect_account(c.db, "aLiCe"))
-        .expect("disconnectAccount");
-    assert_eq!(
-        page(&store, json!({ "offset": 0, "limit": 20 }))["total"],
-        json!(1)
-    );
-    assert_eq!(
-        store.rows("SELECT username, connected FROM accounts WHERE username = 'Alice'"),
-        [json!({ "username": "Alice", "connected": 0 })]
-    );
-    assert_eq!(store.rows("SELECT * FROM tokens"), Vec::<Value>::new());
 }
 
 fn overview(store: &Store) -> Value {

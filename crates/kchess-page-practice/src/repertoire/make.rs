@@ -1,6 +1,5 @@
 use super::{Repertoire, train_study};
 use crate::core::AppCore;
-use crate::game::tree::TreePgn as _;
 use crate::prefs::ViewPreference;
 use crate::studies::StudyHandle;
 use gpui_kit::*;
@@ -20,11 +19,7 @@ impl Repertoire {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let side = if color == Color::White {
-            text::SIDE_WHITE
-        } else {
-            text::SIDE_BLACK
-        };
+        let side = text::side_title(color);
         let made = cx.global::<AppCore>().request(calls::build(|| {
             Ok(calls::GameDbRepertoireBuild {
                 color: kchess_contracts::check::Side(color),
@@ -55,7 +50,7 @@ impl Repertoire {
             let saved = match built {
                 Ok(built) => {
                     let title = match &name {
-                        Some(name) => text::practice::as_2(name, side),
+                        Some(name) => text::practice::as_text(name, side),
                         None => text::practice::your_games_as(side),
                     };
                     let save = this.update(cx, |_, cx| {
@@ -68,7 +63,7 @@ impl Repertoire {
                         })
                     });
                     match save {
-                        Ok(save) => Some(save.await),
+                        Ok(save) => save.await,
                         Err(_) => return,
                     }
                 }
@@ -85,11 +80,8 @@ impl Repertoire {
             this.update_in(cx, |this, window, cx| {
                 this.making = false;
                 match saved {
-                    Some(Ok(result)) => {
-                        library.update(cx, |library, cx| {
-                            library.apply(&result);
-                            cx.notify();
-                        });
+                    Ok(result) => {
+                        library.update(cx, |library, cx| library.apply(&result, cx));
                         if let Some(id) = result.id.clone() {
                             crate::prefs::set(
                                 cx,
@@ -99,7 +91,7 @@ impl Repertoire {
                         }
                         window.push_notice(text::practice::SAVED_TO_STUDIES, cx);
                     }
-                    Some(Err(cause)) => {
+                    Err(cause) => {
                         crate::log::write(
                             Level::Warn,
                             "repertoire",
@@ -107,7 +99,6 @@ impl Repertoire {
                         );
                         window.push_notice(text::practice::COULD_NOT_SAVE_THE_STUDY, cx);
                     }
-                    None => {}
                 }
                 cx.notify();
             })
@@ -128,7 +119,7 @@ impl Repertoire {
         cx.notify();
         let saved = library.read(cx).command(StudyCommandFields::Save {
             name,
-            pgn: tree.pgn_text(),
+            pgn: tree.to_pgn(),
             id: None,
             chapter_id: None,
         });
@@ -138,10 +129,7 @@ impl Repertoire {
                 this.saving = false;
                 match saved {
                     Ok(result) => {
-                        library.update(cx, |library, cx| {
-                            library.apply(&result);
-                            cx.notify();
-                        });
+                        library.update(cx, |library, cx| library.apply(&result, cx));
                         window.push_notice(text::practice::SAVED_TO_STUDIES, cx);
                     }
                     Err(cause) => {

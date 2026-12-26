@@ -6,7 +6,7 @@ computer-your-current-game-is-still-in = Sua partida atual está em andamento e 
 computer-new-game = Nova partida
 computer-your-computer-game-is-still-in = Sua partida contra o computador está em andamento e será perdida
 computer-resign-this-game = Abandonar esta partida?
-computer-stockfish-wins-the-game-stays-on = O Stockfish vence. A partida fica no tabuleiro para você revê-la.
+computer-the-game-stays-on-the-board = A partida fica no tabuleiro para você revê-la.
 computer-resign = Abandonar
 computer-your-current-game-is-still-in-2 = Sua partida está em andamento. Trocar de lado começa uma nova.
 computer-switching-sides-starts-a-new-game = Trocar de lado começa uma nova partida
@@ -37,7 +37,6 @@ computer-no-moves-yet = Nenhum lance ainda
 computer-switch-sides-play-2 = Trocar de lado (jogar de { $other })
 
 computer-variant = Variante
-computer-start = Início { $label }
 computer-paste-a-fen-or-set-up = Cole um FEN ou monte a posição no editor de tabuleiro
 computer-enter-a-number-from-0-to = Digite um número de 0 a 959
 computer-start-from = Começar de
@@ -54,7 +53,6 @@ computer-start-game = Começar partida
 computer-new-game-against-stockfish = Nova partida contra o Stockfish
 
 computer-the-saved-game-could-not-be = Não foi possível ler a partida salva: { $cause }
-computer-the-game-could-not-be-kept = Não foi possível guardar a partida em Suas partidas: { $cause }
 computer-as = { $level } como { $player }
 computer-stockfish-3 = Stockfish ({ $level })
 
@@ -70,6 +68,7 @@ computer-cancelled = Cancelado
 computer-expected-confirm-or-cancel = esperava confirm ou cancel
 computer-say-confirm-or-cancel = Diga “confirm” ou “cancel”
 computer-took-back-your-last-move = Seu último lance foi voltado
+computer-nothing-to-take-back = Nada para voltar
 computer-start-a-new-game-say-confirm = Começar nova partida? Diga “confirm” ou “cancel”.
 computer-resign-this-game-say-confirm-or = Abandonar esta partida? Diga “confirm” ou “cancel”.
 computer-switch-sides-and-restart-say-confirm = Trocar de lado e reiniciar? Diga “confirm” ou “cancel”.

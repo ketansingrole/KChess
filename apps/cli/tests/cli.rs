@@ -163,19 +163,14 @@ fn a_scratch_profile_keeps_its_own_engine() {
 
 #[cfg(unix)]
 fn scripted_engine() -> std::path::PathBuf {
-    scripted_engine_in("quick")
-}
-
-#[cfg(unix)]
-fn scripted_engine_in(mode: &str) -> std::path::PathBuf {
     let fake = kchess_testkit::build::workspace_binary("kchess-core", "kchess-fake-uci")
         .expect("the scripted engine builds");
     let target = fake.path().parent().expect("target folder").to_path_buf();
     static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-    let folder = target.join(format!("cli-engine-{mode}-{}-{call}", std::process::id()));
+    let folder = target.join(format!("cli-engine-{}-{call}", std::process::id()));
     std::fs::create_dir_all(&folder).expect("engine folder");
-    let copy = folder.join(format!("engine-{mode}"));
+    let copy = folder.join("engine-quick");
     fake.copy_to(&copy).expect("copy the scripted engine");
     copy
 }
@@ -204,6 +199,62 @@ fn analyze_streams_until_its_search_ends() {
     assert_eq!(updates[0]["lines"][0]["pv"][0], "e2e4", "{updates:?}");
     let last = updates.last().expect("an update");
     assert_eq!(last["done"], true, "{last}");
+    let _ = std::fs::remove_dir_all(engine.parent().expect("engine folder"));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_resumed_game_is_still_played_by_its_opponent() {
+    let profile = tempfile::tempdir().expect("profile");
+    let engine = scripted_engine();
+    let saved = json!(["computer", {
+        "moves": [], "ply": 0, "level": "club", "color": "black", "resigned": false,
+        "setup": {
+            "variant": "standard",
+            "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 2"
+        },
+        "clock": null, "times": null, "flagged": null, "people": 1600
+    }]);
+    let kept = cli(
+        profile.path(),
+        &["call", "saveSession", &saved.to_string()],
+        "",
+    );
+    assert!(kept.status.success(), "{kept:?}");
+    let engine_path = engine.to_string_lossy();
+    let play = |words: &[&str], input: &str| {
+        let mut args = vec!["--engine", &*engine_path, "play"];
+        args.extend(words);
+        let played = cli(profile.path(), &args, input);
+        (
+            String::from_utf8_lossy(&played.stdout).into_owned(),
+            String::from_utf8_lossy(&played.stderr).into_owned(),
+        )
+    };
+
+    let (told, errors) = play(&[], "pgn\nquit\n");
+    assert!(told.contains("Players rated 1600: "), "{told}{errors}");
+    assert!(!told.contains("Stockfish"), "{told}");
+    assert!(told.contains(r#"[White \"Players rated 1600\"]"#), "{told}");
+    let asked = std::fs::read_to_string(engine.with_extension("log")).expect("the engine's log");
+    assert!(asked.contains("MultiPV value 5"), "{asked}");
+
+    let (_, refused) = play(&["expert"], "quit\n");
+    assert!(refused.contains("A game is in progress"), "{refused}");
+
+    let (told, errors) = play(&[], "resign\nquit\n");
+    assert!(told.contains("core-you-resigned"), "{told}{errors}");
+    let (told, errors) = play(&["expert"], "quit\n");
+    assert!(told.contains("Stockfish: "), "{told}{errors}");
+    let library = cli(profile.path(), &["library"], "");
+    let games = lines(&library)[0]["games"].clone();
+    let whites: Vec<&Value> = games
+        .as_array()
+        .expect("games")
+        .iter()
+        .map(|game| &game["white"])
+        .collect();
+    assert_eq!(whites, ["Stockfish (Expert)", "Players rated 1600"]);
     let _ = std::fs::remove_dir_all(engine.parent().expect("engine folder"));
 }
 

@@ -75,7 +75,6 @@ studies-could-not-send-to-lichess = Не удалось отправить на 
 studies-made-the-study-without-this-board = Lichess создал студию «{ $chapter_name }» без этой доски. Отправьте ещё раз, чтобы добавить.
 studies-send-the-analysis-board-to = Отправить доску анализа в
 studies-send = Отправить
-studies-edited-2 = Изменено { $at }
 studies-download-latest = Скачать новую версию
 studies-make-available-offline = Сделать доступной без сети
 studies-no-studies-on-this-account-yet = На этом аккаунте пока нет студий

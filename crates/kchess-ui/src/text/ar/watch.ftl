@@ -25,7 +25,13 @@ watch-finished = انتهى
 watch-upcoming = قادم
 watch-starting-soon = يبدأ قريباً
 watch-in-min = بعد { $minutes } د
-watch-in-hours = بعد { $ceil } ساعات
+watch-in-hours =
+    { $count ->
+        [one] بعد ساعة واحدة
+        [two] بعد ساعتين
+        [few] بعد { $count } ساعات
+       *[other] بعد { $count } ساعة
+    }
 watch-searching = يجري البحث…
 watch-loading-broadcasts = يجري تحميل البثوث…
 watch-no-broadcasts-found = لم يُعثر على بثوث
@@ -47,7 +53,6 @@ watch-recently-finished = انتهت مؤخراً
 watch-tournament-broadcasts = بثوث البطولات
 watch-search-broadcasts = البحث في البثوث
 watch-reading-the-broadcasts = يجري قراءة البثوث…
-watch-all-broadcasts = كل البثوث
 watch-evaluation-bars = أشرطة التقييم
 watch-round = الجولة
 watch-choose-a-round = اختيار جولة
@@ -172,7 +177,6 @@ watch-refresh-followed-players = تحديث اللاعبين المتابَعي�
 watch-could-not-refresh-followed-players = تعذّر تحديث اللاعبين المتابَعين: { $error }
 watch-no-followed-player-is-playing-right = لا لاعب متابَع يلعب الآن
 watch-no-game = لا مباراة
-watch-won = فاز { $white }{ $format }
 watch-rated = مصنّفة
 watch-casual = ودية
 watch-result-pending = النتيجة معلّقة
@@ -191,7 +195,6 @@ watch-not-connected = غير متصل
 watch-this-match = هذه المواجهة · { $games }
 watch-all-time = كل الوقت · { $games }
 watch-stop = إيقاف
-watch-to = { $status } إلى { $location }: { $error }
 watch-the-picture-could-not-be-had-2 = تعذّر الحصول على الصورة { $url }: { $why }
 watch-matches-count =
     { $count ->

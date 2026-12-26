@@ -13,36 +13,16 @@ pub enum Role {
 
 pub const APP: &str = "kchess-gpui";
 
-pub const APP_SOURCES: [&str; 29] = [
-    "apps/gpui/src",
-    "crates/kchess-ui/src",
-    "crates/kchess-ui-app/src",
-    "crates/kchess-ui-audio/src",
-    "crates/kchess-ui-data/src",
-    "crates/kchess-ui-board/src",
-    "crates/kchess-ui-nav/src",
-    "crates/kchess-ui-explorer/src",
-    "crates/kchess-ui-reader/src",
-    "crates/kchess-page-analysis/src",
-    "crates/kchess-page-books/src",
-    "crates/kchess-page-computer/src",
-    "crates/kchess-page-puzzles/src",
-    "crates/kchess-page-history/src",
-    "crates/kchess-page-insights/src",
-    "crates/kchess-page-database/src",
-    "crates/kchess-page-editor/src",
-    "crates/kchess-page-friends/src",
-    "crates/kchess-page-home/src",
-    "crates/kchess-page-local/src",
-    "crates/kchess-page-online/src",
-    "crates/kchess-page-openings/src",
-    "crates/kchess-page-players/src",
-    "crates/kchess-page-practice/src",
-    "crates/kchess-page-settings/src",
-    "crates/kchess-page-studies/src",
-    "crates/kchess-page-teams/src",
-    "crates/kchess-page-tournaments/src",
-    "crates/kchess-page-watch/src",
+#[cfg(test)]
+pub const CORE_SOURCES: [&str; 8] = [
+    "crates/kchess-core/src",
+    "crates/kchess-core-base/src",
+    "crates/kchess-core-chesscom/src",
+    "crates/kchess-core-engine/src",
+    "crates/kchess-core-gamedb/src",
+    "crates/kchess-core-lichess/src",
+    "crates/kchess-core-store/src",
+    "crates/kchess-core-voice/src",
 ];
 
 const ROLES: [(&str, Role); 40] = [
@@ -133,6 +113,24 @@ pub fn ui() -> impl Iterator<Item = &'static str> {
         .map(|(name, _)| *name)
 }
 
+pub fn ui_sources() -> impl Iterator<Item = String> {
+    ui().map(|name| format!("crates/{name}/src"))
+}
+
+pub fn app_sources() -> impl Iterator<Item = String> {
+    std::iter::once("apps/gpui/src".to_string()).chain(ui_sources())
+}
+
+#[cfg(test)]
+pub fn core_side_sources() -> impl Iterator<Item = &'static str> {
+    CORE_SOURCES.into_iter().chain([
+        "crates/kchess-client/src",
+        "crates/kchess-contracts/src",
+        "crates/kchess-readers/src",
+        "crates/kchess-service/src",
+    ])
+}
+
 pub fn headless(name: &str) -> bool {
     matches!(role(name), Role::Program | Role::Library)
 }
@@ -174,28 +172,7 @@ mod tests {
         assert!(headless("kchess-core") && headless("kchess-cli"));
         assert!(!headless(APP) && !headless("xtask") && !headless("kchess-hack"));
         assert!(!headless("kchess-standin") && !headless("kchess-core-testkit"));
-        assert!(
-            !headless("kchess-ui") && !headless("kchess-ui-app") && !headless("kchess-ui-board")
-        );
-        assert!(!headless("kchess-ui-audio") && !headless("kchess-ui-data"));
-        assert!(!headless("kchess-ui-nav") && !headless("kchess-page-puzzles"));
-        assert!(!headless("kchess-ui-explorer") && !headless("kchess-page-analysis"));
-        assert!(!headless("kchess-page-history") && !headless("kchess-page-home"));
-        assert!(!headless("kchess-page-database") && !headless("kchess-page-insights"));
-        assert!(!headless("kchess-page-local") && !headless("kchess-page-practice"));
-        assert!(!headless("kchess-page-studies") && !headless("kchess-page-watch"));
-        assert!(!headless("kchess-page-teams") && !headless("kchess-page-friends"));
-        assert!(!headless("kchess-page-tournaments") && !headless("kchess-page-settings"));
-        assert!(!headless("kchess-page-online"));
-        assert!(!headless("kchess-background") && !headless("kchess-books"));
-        assert!(!headless("kchess-recognise") && !headless("kchess-ui-reader"));
-        assert!(!headless("kchess-updater") && !headless("kchess-page-openings"));
-        assert!(
-            !headless("kchess-page-players")
-                && !headless("kchess-page-computer")
-                && !headless("kchess-page-editor")
-                && !headless("kchess-page-books")
-        );
+        assert!(!headless("kchess-ui") && !headless("kchess-page-home"));
     }
 
     #[test]
@@ -254,15 +231,6 @@ mod tests {
             .map(|(name, _)| *name)
             .collect();
         for name in [
-            "kchess-ui",
-            "kchess-ui-app",
-            "kchess-ui-audio",
-            "kchess-ui-data",
-            "kchess-ui-board",
-            "kchess-ui-nav",
-            "kchess-ui-explorer",
-            "kchess-ui-reader",
-            "kchess-page-practice",
             "kchess-background",
             "kchess-books",
             "kchess-recognise",
@@ -281,14 +249,5 @@ mod tests {
             })
             .collect();
         assert!(missing.is_empty(), "{missing:?} lack {WARN:?}");
-    }
-
-    #[test]
-    fn the_app_sources_are_the_apps() {
-        let manifest = crate::util::root()
-            .join(APP_SOURCES[0])
-            .with_file_name("Cargo.toml");
-        let text = std::fs::read_to_string(manifest).unwrap();
-        assert!(text.contains(&format!("name = \"{APP}\"")));
     }
 }

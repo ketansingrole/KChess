@@ -12,7 +12,6 @@ use crate::{print, print_json};
 
 type ClientEvents = crate::core::Events;
 
-#[derive(Debug, PartialEq)]
 pub enum Db {
     List,
     Import {

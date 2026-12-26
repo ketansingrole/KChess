@@ -1,9 +1,10 @@
 mod lists;
 use gpui_kit::Pixels;
 use kchess_contracts::calls;
-use kchess_contracts::types::{Account, AppData, BroadcastPage, EngineStatus, Reply};
+use kchess_contracts::types::{BroadcastPage, EngineStatus, Reply};
 use kchess_ui_app::core::{AppCore, ClientEvent, CoreEvent};
-use kchess_ui_board::testing::Opened;
+use kchess_ui_app::fixtures::{account, app_data, hold_accounts};
+use kchess_ui_board::analysis::Open;
 use kchess_ui_board::testing::{PageWindow, RecordingBoard, Started};
 use serde_json::{Value, json};
 
@@ -79,27 +80,12 @@ fn script_defaults(script: &kchess_ui_app::scripted::Script) {
 }
 
 pub(super) fn accounts(cx: &mut gpui_kit::App, followed: &[&str], me: Option<&str>) {
-    let settings = kchess_contracts::defaults::default_settings().core();
-    let account = |username: &str, connected: bool| Account {
-        username: username.into(),
-        connected,
-        last_synced_at: None,
-        synced_play_time: None,
-        game_alerts: true,
-    };
     let accounts = followed
         .iter()
         .map(|name| account(name, false))
         .chain(me.map(|name| account(name, true)))
         .collect();
-    kchess_ui_app::accounts::handle(cx).update(cx, |held, cx| {
-        held.data = Some(AppData {
-            settings,
-            accounts,
-            game_count: 0,
-        });
-        cx.notify();
-    });
+    hold_accounts(app_data(accounts), cx);
 }
 
 pub(super) fn open_with(
@@ -130,7 +116,19 @@ impl Watch {
     }
 
     pub(super) fn tab(&mut self, tab: super::Tab) {
-        self.on_page(|page, window, cx| page.show_tab(tab, window, cx));
+        self.on_page(|page, window, cx| page.choose_tab(tab, window, cx));
+    }
+
+    pub(super) fn covers_shown(&mut self) -> usize {
+        let asked = self.script.calls::<calls::LichessPicture>();
+        self.in_window(|_, cx| {
+            let covers = crate::remote_image::handle(cx).read(cx);
+            asked
+                .iter()
+                .filter_map(|call| call[0].as_str())
+                .filter(|url| covers.get(url).is_some())
+                .count()
+        })
     }
 
     pub(super) fn reconnect(&mut self) {
@@ -152,7 +150,7 @@ impl Watch {
         self.watched().pop().expect("a watch asked for")
     }
 
-    pub(super) fn opened_on_board(&self) -> std::cell::Ref<'_, Vec<Opened>> {
+    pub(super) fn opened_on_board(&self) -> std::cell::Ref<'_, Vec<Open>> {
         self.board.opened()
     }
 

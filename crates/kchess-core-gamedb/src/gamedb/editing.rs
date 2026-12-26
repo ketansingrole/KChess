@@ -38,16 +38,7 @@ impl GameDbService {
     ) -> Result<GameDbSaved> {
         let (id, target) = match into {
             edit::Into::Existing(id) => {
-                own::refuse(
-                    &id,
-                    kchess_contracts::said::YOUR_GAMES_HOLDS_ONLY_YOUR_OWN_GAMES,
-                )?;
-                let file = self.inner.file(&id);
-                if !file.is_file() {
-                    return Err(CoreError::new(
-                        kchess_contracts::said::THAT_DATABASE_IS_NOT_ON_THIS_COMPUTER,
-                    ));
-                }
+                let file = self.inner.accepts_games(&id)?;
                 let target = match replacing {
                     Some(old) => import::Target::Swap {
                         file,
@@ -59,12 +50,7 @@ impl GameDbService {
             }
             edit::Into::New(name) => {
                 let id = new_id(&name);
-                std::fs::create_dir_all(&self.inner.dir).map_err(|e| {
-                    CoreError::caused_by(
-                        kchess_contracts::said::COULD_NOT_CREATE_THE_DATABASES_FOLDER,
-                        e,
-                    )
-                })?;
+                self.inner.make_dir()?;
                 let target = self
                     .inner
                     .new_target(&id, name, DatabaseSource::Imported, None);
@@ -270,15 +256,7 @@ impl GameDbService {
                 ));
             }
             Some(into) => {
-                own::refuse(
-                    into,
-                    kchess_contracts::said::YOUR_GAMES_HOLDS_ONLY_YOUR_OWN_GAMES,
-                )?;
-                if !self.inner.file(into).is_file() {
-                    return Err(CoreError::new(
-                        kchess_contracts::said::THAT_DATABASE_IS_NOT_ON_THIS_COMPUTER,
-                    ));
-                }
+                self.inner.accepts_games(into)?;
                 into.clone()
             }
             None => new_id(name.as_deref().unwrap_or(&source.name)),
@@ -438,7 +416,7 @@ impl GameDbService {
         let lane = self.inner.reader(id)?;
         let merged = lane
             .run(move |db| {
-                let mut merger = Merger::new();
+                let mut merger = Merger::default();
                 for (read, &game) in ids.iter().enumerate() {
                     if merger.full() {
                         merger.no_room_for(ids.len() - read);

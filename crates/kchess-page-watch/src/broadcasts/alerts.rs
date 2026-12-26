@@ -158,91 +158,84 @@ impl WatchPage {
     ) -> AnyElement {
         let (count, row_width) = widgets::columns(width, ROW_MIN, ROW_GAP);
         let alerts = self.broadcasts.alerts(cx).to_vec();
-        let mut rows = alerts
-            .iter()
-            .enumerate()
-            .map(|(index, alert)| {
-                let tour = alert.tour_id.clone();
-                let (remove_tour, remove_round) = (alert.tour_id.clone(), alert.round_id.clone());
-                h_flex()
-                    .id(("broadcast-alert", index))
-                    .test_support()
-                    .role(Role::Button)
-                    .keyboard_focus(palette.primary)
-                    .aria_label(alert.tour_name.clone())
-                    .w(row_width)
-                    .flex_none()
-                    .gap(space::M)
-                    .py(space::S_NUDGE)
-                    .pad_start(space::M)
-                    .pad_end(space::S_NUDGE)
-                    .rounded(radii::BOX)
-                    .border_1()
-                    .border_color(palette.border)
-                    .bg(palette.elevated)
-                    .cursor_pointer()
-                    .pressable_card(palette)
-                    .on_click(cx.listener(move |this, _, window, cx| {
+        let rows = alerts.iter().enumerate().map(|(index, alert)| {
+            let tour = alert.tour_id.clone();
+            let (remove_tour, remove_round) = (alert.tour_id.clone(), alert.round_id.clone());
+            h_flex()
+                .id(("broadcast-alert", index))
+                .test_support()
+                .role(Role::Button)
+                .keyboard_focus(palette.primary)
+                .aria_label(alert.tour_name.clone())
+                .w(row_width)
+                .flex_none()
+                .gap(space::M)
+                .py(space::S_NUDGE)
+                .pad_start(space::M)
+                .pad_end(space::S_NUDGE)
+                .rounded(radii::BOX)
+                .border_1()
+                .border_color(palette.border)
+                .bg(palette.elevated)
+                .cursor_pointer()
+                .pressable_card(palette)
+                .on_click(
+                    cx.listener(move |this, _, window, cx| {
                         this.open_tour(tour.clone(), window, cx)
-                    }))
-                    .child(
-                        icon("bell-ring")
-                            .size(icon_size::MEDIUM)
-                            .flex_none()
-                            .text_color(palette.text_muted),
-                    )
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .child(
-                                div()
-                                    .text_size(font::BODY)
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .truncate()
-                                    .child(alert.tour_name.clone()),
-                            )
-                            .child(
-                                div()
-                                    .text_size(font::SMALL)
-                                    .text_color(palette.text_muted)
-                                    .truncate()
-                                    .child(
-                                        alert
-                                            .round_name
-                                            .clone()
-                                            .unwrap_or_else(|| text::watch::EVERY_ROUND.into()),
-                                    ),
-                            ),
-                    )
-                    .child(
-                        Button::new(("broadcast-alert-remove", index))
-                            .ghost()
-                            .small()
-                            .size(kchess_ui::widgets::ICON_TARGET)
-                            .icon(icon("x"))
-                            .accessibility_label(text::watch::remove_alert_for(&alert.tour_name))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                cx.stop_propagation();
-                                this.set_alert(
-                                    remove_tour.clone(),
-                                    remove_round.clone(),
-                                    false,
-                                    cx,
-                                );
-                            })),
-                    )
-                    .into_any_element()
-            })
-            .peekable();
-        let mut lines = Vec::new();
-        while rows.peek().is_some() {
-            lines.push(h_flex().gap(ROW_GAP).children(rows.by_ref().take(count)));
-        }
+                    }),
+                )
+                .child(
+                    icon("bell-ring")
+                        .size(icon_size::MEDIUM)
+                        .flex_none()
+                        .text_color(palette.text_muted),
+                )
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .child(
+                            div()
+                                .text_size(font::BODY)
+                                .font_weight(FontWeight::MEDIUM)
+                                .truncate()
+                                .child(alert.tour_name.clone()),
+                        )
+                        .child(
+                            div()
+                                .text_size(font::SMALL)
+                                .text_color(palette.text_muted)
+                                .truncate()
+                                .child(
+                                    alert
+                                        .round_name
+                                        .clone()
+                                        .unwrap_or_else(|| text::watch::EVERY_ROUND.into()),
+                                ),
+                        ),
+                )
+                .child(
+                    Button::new(("broadcast-alert-remove", index))
+                        .ghost()
+                        .small()
+                        .size(kchess_ui::widgets::ICON_TARGET)
+                        .icon(icon("x"))
+                        .accessibility_label(text::watch::remove_alert_for(&alert.tour_name))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.set_alert(remove_tour.clone(), remove_round.clone(), false, cx);
+                        })),
+                )
+                .into_any_element()
+        });
         v_flex()
             .gap(space::M)
             .child(widgets::heading(text::watch::ALERTS, palette))
-            .child(v_flex().gap(ROW_GAP).children(lines))
+            .child(
+                v_flex()
+                    .gap(ROW_GAP)
+                    .children(widgets::rows(rows, count, ROW_GAP)),
+            )
             .into_any_element()
     }
 }

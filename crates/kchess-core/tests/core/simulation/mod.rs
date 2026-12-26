@@ -48,7 +48,7 @@ async fn settles(what: impl Fn() -> String, mut done: impl AsyncFnMut() -> bool)
 
 fn board(profile: &Profile, id: &str) -> (Vec<String>, String) {
     let mut finished: Option<String> = None;
-    for (name, event) in profile.events().into_iter().rev() {
+    for (name, event) in profile.host.events.lock().unwrap().iter().rev() {
         if name != "online:event" {
             continue;
         }
@@ -64,7 +64,7 @@ fn board(profile: &Profile, id: &str) -> (Vec<String>, String) {
         }
         let state = match event["type"].as_str() {
             Some("gameFull") => &event["state"],
-            Some("gameState") => &event,
+            Some("gameState") => event,
             _ => continue,
         };
         let moves = state["moves"]
@@ -182,7 +182,7 @@ async fn play_live(
     let mut tried_at: Option<usize> = None;
     loop {
         let (moves, status) = board(profile, id);
-        if status == "mate" || status == "aborted" {
+        if status == "mate" {
             break;
         }
         assert!(
@@ -286,10 +286,7 @@ async fn check_live(
             .iter()
             .any(|(game, ply, _)| game == id && script.get(*ply) == Some(&uci))
     };
-    for sent in sent
-        .iter()
-        .filter(|sent| !sim.aborted(id) && !phoned(&sent.uci))
-    {
+    for sent in sent.iter().filter(|sent| !phoned(&sent.uci)) {
         if sent.fate == MoveFate::Refused {
             let tries = run.tries.get(sent.uci.as_str()).copied().unwrap_or(0);
             assert!(

@@ -17,7 +17,9 @@ were answered. `gh` reports such an answer as `gh: Server Error (HTTP 502)`.
   all, and never more, whatever GitHub answers. Any other error is final.
 - A run whose jobs still answer a server error is left out of the report and named with a link
   under it. Any other error, or no run read at all, fails the report.
-- A failed job's log GitHub no longer keeps names no test, but the job still counts.
+- A failed job's log GitHub no longer keeps names no test, but the job still counts. Every log and
+  every attempt GitHub did not give is named with a link under the report, so nothing found is
+  never confused with nothing read.
 
 ## Consequences
 The report finishes within the workflow's time and survives GitHub's short spells of 502s, at

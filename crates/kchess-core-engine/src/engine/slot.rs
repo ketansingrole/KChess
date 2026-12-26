@@ -180,12 +180,8 @@ mod tests {
     async fn work_stopped_before_it_opens_the_engine_starts_none() {
         let slot = slot(Duration::from_secs(60));
         let located = located(&slot).await;
-        let work_cancelled = std::sync::atomic::AtomicBool::new(false);
-        work_cancelled.store(true, std::sync::atomic::Ordering::SeqCst);
         slot.close();
-        let opened = slot.open(&located, || {
-            work_cancelled.load(std::sync::atomic::Ordering::SeqCst)
-        });
+        let opened = slot.open(&located, || true);
         assert!(
             opened.is_err_and(|error| error.aborted),
             "refused as aborted"

@@ -24,9 +24,8 @@ out for many games. A game stream is opened for one game, whatever id its events
 - `GameRef::read` reads a `nowPlaying` entry as a `gameStart` names its game; one that is not an
   object reads as a game with nothing said.
 - A `nowPlaying` entry is read as leniently (`PlayingGame`): any JSON reads as one, an entry that
-  is not an object has none of the fields, and a field of another type reads as absent; the
-  records read every answer as the earlier reader that picked each field from the JSON did (test
-  `as_the_replaced_reader_read`). Lichess's computer opponent is `opponent.ai`, its level; a level
+  is not an object has none of the fields, and a field of another type reads as absent.
+  Lichess's computer opponent is `opponent.ai`, its level; a level
   of 0 is no level and the opponent is a player (`computer_level`).
 - `GameRef::board_compatible` refuses a game only when Lichess says `compat.board` is false.
 - The online page offers Play only for a game in progress that Lichess lets the Board API play

@@ -1,13 +1,10 @@
-use gpui_kit::{App, AppContext as _, Entity, Global};
+use gpui_kit::{App, AppContext as _, Context, Entity, Global};
 use kchess_contracts::CoreEvent;
 use kchess_contracts::calls;
-use kchess_contracts::subscription::{Follow, Followed};
+use kchess_contracts::subscription::Follow;
 use kchess_contracts::types::{NetworkState, Revised};
 
-use crate::core::{AppCore, ClientEvent};
-use crate::log::ResultExt as _;
-
-pub const LEGACY: &str = "KCHESS_NETWORK_LEGACY";
+use crate::follow::Follows;
 
 pub struct Network {
     pub online: bool,
@@ -24,54 +21,30 @@ pub fn online(cx: &App) -> bool {
         .is_none_or(|network| network.0.read(cx).online)
 }
 
-fn set(network: &Entity<Network>, online: bool, cx: &mut App) {
-    network.update(cx, |network, cx| {
-        if network.online != online {
-            network.online = online;
+impl Follows for Network {
+    type Value = NetworkState;
+    type Call = calls::WatchNetwork;
+
+    const CALL: calls::WatchNetwork = calls::WatchNetwork {};
+
+    fn follow(&mut self) -> &mut Follow<NetworkState> {
+        &mut self.follow
+    }
+
+    fn revised(event: &CoreEvent) -> Option<Revised<NetworkState>> {
+        match event {
+            CoreEvent::NetworkRevised(revised) => Some(*revised),
+            _ => None,
+        }
+    }
+
+    fn changed(&mut self, cx: &mut Context<Self>) {
+        let online = self.follow.value().is_none_or(|state| state.online);
+        if self.online != online {
+            self.online = online;
             cx.notify();
         }
-    });
-}
-
-fn ask(network: Entity<Network>, cx: &mut App) {
-    let asked = cx.global::<AppCore>().request(calls::Network {});
-    cx.spawn(async move |cx| {
-        if let Some(state) = asked.await.warn_on_err() {
-            cx.update(|cx| set(&network, state.online, cx));
-        }
-    })
-    .detach();
-}
-
-fn followed(
-    network: &Entity<Network>,
-    step: impl FnOnce(&mut Follow<NetworkState>) -> Followed,
-    cx: &mut App,
-) {
-    let (followed, online) = network.update(cx, |network, _| {
-        let followed = step(&mut network.follow);
-        (followed, network.follow.value().map(|state| state.online))
-    });
-    match (followed, online) {
-        (Followed::Changed, Some(online)) => set(network, online, cx),
-        (Followed::Resync, _) => subscribe(network.clone(), cx),
-        _ => {}
     }
-}
-
-fn subscribe(network: Entity<Network>, cx: &mut App) {
-    let attempt = network.update(cx, |network, _| network.follow.subscribing());
-    cx.global::<AppCore>().clone().snapshot(
-        network,
-        || calls::WatchNetwork {},
-        move |view| view.follow.waiting_for(attempt),
-        move |view, snapshot, cx| followed(view, |follow| follow.snapshot(attempt, snapshot), cx),
-        cx,
-    );
-}
-
-fn revised(network: &Entity<Network>, revised: Revised<NetworkState>, cx: &mut App) {
-    followed(network, |follow| follow.revised(revised), cx);
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -84,41 +57,18 @@ pub fn go_offline(cx: &mut App) {
 }
 
 pub fn init(cx: &mut App) {
-    init_with(kchess_host::env::var_os(LEGACY).is_some(), cx);
-}
-
-fn init_with(legacy: bool, cx: &mut App) {
     let network = cx.new(|_| Network {
         online: true,
         follow: Follow::new(),
     });
     cx.set_global(NetworkHandle(network.clone()));
-    let events = cx.global::<AppCore>().events.clone();
-    if legacy {
-        ask(network.clone(), cx);
-        cx.subscribe(&events, move |_, event: &ClientEvent, cx| match event {
-            ClientEvent::Event(CoreEvent::Network(state)) => set(&network, state.online, cx),
-            ClientEvent::Reconnected => ask(network.clone(), cx),
-            _ => {}
-        })
-        .detach();
-        return;
-    }
-    subscribe(network.clone(), cx);
-    cx.subscribe(&events, move |_, event: &ClientEvent, cx| match event {
-        ClientEvent::Event(CoreEvent::NetworkRevised(state)) => revised(&network, *state, cx),
-        ClientEvent::Reconnected => {
-            network.update(cx, |network, _| network.follow.reset());
-            subscribe(network.clone(), cx);
-        }
-        _ => {}
-    })
-    .detach();
+    crate::follow::start(network, cx);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::{AppCore, ClientEvent};
 
     fn at(revision: u64, online: bool) -> Revised<NetworkState> {
         Revised {
@@ -143,32 +93,11 @@ mod tests {
     }
 
     #[gpui_kit::test]
-    fn the_app_is_online_as_the_core_says_without_looking_itself(
-        cx: &mut gpui_kit::TestAppContext,
-    ) {
-        let script = started(cx);
-        script.answer::<calls::Network>(NetworkState { online: false });
-        cx.update(|cx| init_with(true, cx));
-        cx.run_until_parked();
-        assert!(!cx.update(|cx| online(cx)));
-        cx.update(|cx| script.emit(cx, CoreEvent::Network(NetworkState { online: true })));
-        cx.run_until_parked();
-        assert!(cx.update(|cx| online(cx)));
-        reconnect(cx);
-        assert!(!cx.update(|cx| online(cx)));
-        assert_eq!(script.count::<calls::Network>(), 2);
-        cx.executor()
-            .advance_clock(std::time::Duration::from_secs(60));
-        cx.run_until_parked();
-        assert_eq!(script.count::<calls::Network>(), 2);
-    }
-
-    #[gpui_kit::test]
     fn a_change_while_the_snapshot_is_on_its_way_is_kept(cx: &mut gpui_kit::TestAppContext) {
         let script = started(cx);
         script.answer::<calls::WatchNetwork>(at(3, true));
         let held = script.hold::<calls::WatchNetwork>();
-        cx.update(|cx| init_with(false, cx));
+        cx.update(init);
         cx.run_until_parked();
         cx.update(|cx| script.emit(cx, CoreEvent::NetworkRevised(at(4, false))));
         cx.run_until_parked();
@@ -193,7 +122,7 @@ mod tests {
     fn a_restarted_core_is_followed_from_its_own_first_revision(cx: &mut gpui_kit::TestAppContext) {
         let script = started(cx);
         script.answer::<calls::WatchNetwork>(at(9, true));
-        cx.update(|cx| init_with(false, cx));
+        cx.update(init);
         cx.run_until_parked();
         script.answer::<calls::WatchNetwork>(at(0, true));
         reconnect(cx);
@@ -211,7 +140,7 @@ mod tests {
         let script = started(cx);
         script.answer::<calls::WatchNetwork>(at(90, true));
         let held = script.hold::<calls::WatchNetwork>();
-        cx.update(|cx| init_with(false, cx));
+        cx.update(init);
         cx.run_until_parked();
         script.answer::<calls::WatchNetwork>(at(1, false));
         reconnect(cx);
@@ -232,7 +161,7 @@ mod tests {
     ) {
         let script = started(cx);
         script.fail::<calls::WatchNetwork>("busy");
-        cx.update(|cx| init_with(false, cx));
+        cx.update(init);
         cx.run_until_parked();
         cx.executor()
             .advance_clock(std::time::Duration::from_secs(1));
