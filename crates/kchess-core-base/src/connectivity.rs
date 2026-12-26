@@ -1,6 +1,7 @@
 use std::future::Future;
+use std::net::IpAddr;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use kchess_contracts::CoreEvent;
@@ -10,10 +11,14 @@ use crate::host::Host;
 
 pub const SOONEST: Duration = Duration::from_secs(5);
 pub const LATEST: Duration = Duration::from_secs(60);
+pub const GLANCE: Duration = Duration::from_secs(2);
+pub const NAP: Duration = Duration::from_secs(5);
 
 const NOTHING_HEARD: u8 = 0;
 const ANSWERED: u8 = 1;
 const UNREACHED: u8 = 2;
+
+const FAMILIES: [(&str, &str); 2] = [("0.0.0.0:0", "192.0.2.1:9"), ("[::]:0", "[2001:db8::1]:9")];
 
 pub struct Connectivity {
     online: tokio::sync::watch::Sender<bool>,
@@ -22,49 +27,221 @@ pub struct Connectivity {
     heard: AtomicU8,
     watching: AtomicBool,
     wake: tokio::sync::Notify,
-    route_out: fn() -> bool,
+    around: Surroundings,
     answered_at: std::sync::Mutex<Option<tokio::time::Instant>>,
+    seen: std::sync::Mutex<Seen>,
+    moves: tokio::sync::watch::Sender<u64>,
+    followers: AtomicUsize,
+    followed: tokio::sync::Notify,
+}
+
+pub type Addresses = [Option<IpAddr>; 2];
+
+#[derive(Clone, Copy)]
+pub struct Surroundings {
+    pub route_out: fn() -> bool,
+    pub addresses: fn() -> Addresses,
+    pub still_ours: fn(IpAddr) -> bool,
+    pub slept: fn() -> Duration,
+    pub instants_count_sleep: bool,
+}
+
+impl Surroundings {
+    pub fn real() -> Surroundings {
+        Surroundings {
+            route_out,
+            addresses,
+            still_ours: |address| std::net::UdpSocket::bind((address, 0)).is_ok(),
+            slept: kchess_host::sleep::slept,
+            instants_count_sleep: kchess_host::sleep::INSTANTS_COUNT_SLEEP,
+        }
+    }
+
+    pub fn unmoving(route_out: fn() -> bool) -> Surroundings {
+        Surroundings {
+            route_out,
+            addresses: || [Some(IpAddr::from([192, 0, 2, 2])), None],
+            still_ours: |_| true,
+            slept: || Duration::ZERO,
+            instants_count_sleep: false,
+        }
+    }
+}
+
+struct Seen {
+    addresses: Addresses,
+    slept: Duration,
+    at: tokio::time::Instant,
+    next_within: Duration,
+    interrupted: bool,
+}
+
+impl Seen {
+    fn new(around: &Surroundings) -> Seen {
+        Seen {
+            addresses: (around.addresses)(),
+            slept: (around.slept)(),
+            at: tokio::time::Instant::now(),
+            next_within: Duration::MAX,
+            interrupted: false,
+        }
+    }
+
+    fn moved(&mut self, around: &Surroundings) -> bool {
+        let slept = (around.slept)();
+        let late = self.at.elapsed().saturating_sub(self.next_within);
+        let asleep = if around.instants_count_sleep {
+            late
+        } else {
+            slept.saturating_sub(self.slept)
+        };
+        self.slept = slept;
+        self.at = tokio::time::Instant::now();
+        let addresses = (around.addresses)();
+        let cut_off = addresses.iter().all(Option::is_none);
+        self.interrupted |= cut_off || asleep > NAP;
+        if cut_off {
+            return false;
+        }
+        let elsewhere = self
+            .addresses
+            .iter()
+            .zip(&addresses)
+            .filter_map(|(before, now)| before.zip(*now))
+            .any(|(before, now)| {
+                before != now && !(same_network(before, now) && (around.still_ours)(before))
+            });
+        for (kept, now) in self.addresses.iter_mut().zip(addresses) {
+            *kept = now.or(*kept);
+        }
+        std::mem::take(&mut self.interrupted) || elsewhere
+    }
+}
+
+fn same_network(before: IpAddr, now: IpAddr) -> bool {
+    match (before, now) {
+        (IpAddr::V6(before), IpAddr::V6(now)) => {
+            before.to_bits() >> u64::BITS == now.to_bits() >> u64::BITS
+        }
+        _ => false,
+    }
+}
+
+fn address_towards((local, remote): (&str, &str)) -> Option<IpAddr> {
+    let socket = std::net::UdpSocket::bind(local).ok()?;
+    socket.connect(remote).ok()?;
+    Some(socket.local_addr().ok()?.ip())
+}
+
+pub fn addresses() -> Addresses {
+    FAMILIES.map(address_towards)
 }
 
 pub fn route_out() -> bool {
-    use std::net::UdpSocket;
-    let routed = |local: &str, remote: &str| {
-        UdpSocket::bind(local)
-            .and_then(|socket| socket.connect(remote))
-            .is_ok()
-    };
-    routed("0.0.0.0:0", "192.0.2.1:9") || routed("[::]:0", "[2001:db8::1]:9")
+    FAMILIES
+        .into_iter()
+        .any(|family| address_towards(family).is_some())
+}
+
+pub struct Follower(Arc<Connectivity>);
+
+impl Drop for Follower {
+    fn drop(&mut self) {
+        self.0.followers.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+pub struct Moves {
+    changes: tokio::sync::watch::Receiver<u64>,
+    not_before: tokio::time::Instant,
+    spacing: Duration,
+}
+
+impl Moves {
+    pub fn of(connectivity: Option<&Connectivity>) -> Moves {
+        let changes = match connectivity {
+            Some(connectivity) => connectivity.moves.subscribe(),
+            None => tokio::sync::watch::channel(0).1,
+        };
+        Moves {
+            changes,
+            not_before: tokio::time::Instant::now(),
+            spacing: SOONEST,
+        }
+    }
+
+    pub async fn next(&mut self) {
+        if self.changes.clone().changed().await.is_err() {
+            return std::future::pending().await;
+        }
+        tokio::time::sleep_until(self.not_before).await;
+        self.changes.mark_unchanged();
+        let calm = self.not_before.elapsed() > LATEST;
+        self.spacing = if calm {
+            SOONEST
+        } else {
+            (self.spacing * 2).min(LATEST)
+        };
+        self.not_before = tokio::time::Instant::now() + self.spacing;
+    }
+
+    pub fn forget(&mut self) {
+        self.changes.mark_unchanged();
+    }
 }
 
 impl Connectivity {
     pub fn new() -> Arc<Connectivity> {
-        Connectivity::looking_with(route_out)
+        Connectivity::looking_at(Surroundings::real())
     }
 
     pub fn pinned_online() -> Arc<Connectivity> {
-        Arc::new(Connectivity {
-            online: tokio::sync::watch::Sender::new(true),
-            revision: AtomicU64::new(0),
-            pinned: true,
-            heard: AtomicU8::new(NOTHING_HEARD),
-            watching: AtomicBool::new(false),
-            wake: tokio::sync::Notify::new(),
-            route_out: || true,
-            answered_at: std::sync::Mutex::new(None),
-        })
+        Connectivity::built(Surroundings::unmoving(|| true), true)
     }
 
     pub fn looking_with(route_out: fn() -> bool) -> Arc<Connectivity> {
+        Connectivity::looking_at(Surroundings::unmoving(route_out))
+    }
+
+    pub fn looking_at(around: Surroundings) -> Arc<Connectivity> {
+        Connectivity::built(around, false)
+    }
+
+    fn built(around: Surroundings, pinned: bool) -> Arc<Connectivity> {
         Arc::new(Connectivity {
-            online: tokio::sync::watch::Sender::new(route_out()),
+            online: tokio::sync::watch::Sender::new((around.route_out)()),
             revision: AtomicU64::new(0),
-            pinned: false,
+            pinned,
             heard: AtomicU8::new(NOTHING_HEARD),
             watching: AtomicBool::new(false),
             wake: tokio::sync::Notify::new(),
-            route_out,
             answered_at: std::sync::Mutex::new(None),
+            seen: std::sync::Mutex::new(Seen::new(&around)),
+            around,
+            moves: tokio::sync::watch::Sender::new(0),
+            followers: AtomicUsize::new(0),
+            followed: tokio::sync::Notify::new(),
         })
+    }
+
+    pub fn moves(&self) -> u64 {
+        *self.moves.borrow()
+    }
+
+    pub fn glance(&self) -> bool {
+        let moved = !self.pinned && crate::tasks::lock(&self.seen).moved(&self.around);
+        if moved {
+            self.moves.send_modify(|moves| *moves += 1);
+        }
+        moved
+    }
+
+    pub fn follow(self: &Arc<Self>, host: Arc<dyn Host>) -> Follower {
+        self.watch(host);
+        if self.followers.fetch_add(1, Ordering::SeqCst) == 0 {
+            self.followed.notify_one();
+        }
+        Follower(Arc::clone(self))
     }
 
     pub fn state(&self) -> NetworkState {
@@ -121,12 +298,27 @@ impl Connectivity {
 
     async fn watched(&self, host: &dyn Host) {
         let mut wait = SOONEST;
+        let mut looked = tokio::time::Instant::now();
         loop {
-            tokio::select! {
-                () = tokio::time::sleep(wait) => {}
-                () = self.wake.notified() => {}
+            if self.glance() || looked.elapsed() >= wait {
+                wait = self.look(host, wait);
+                looked = tokio::time::Instant::now();
             }
-            wait = self.look(host, wait);
+            let left = wait.saturating_sub(looked.elapsed());
+            let step = if self.followers.load(Ordering::SeqCst) > 0 {
+                left.min(GLANCE)
+            } else {
+                left
+            };
+            crate::tasks::lock(&self.seen).next_within = step;
+            tokio::select! {
+                () = tokio::time::sleep(step) => {}
+                () = self.wake.notified() => {
+                    wait = self.look(host, wait);
+                    looked = tokio::time::Instant::now();
+                }
+                () = self.followed.notified() => {}
+            }
         }
     }
 
@@ -137,8 +329,8 @@ impl Connectivity {
     fn look(&self, host: &dyn Host, waited: Duration) -> Duration {
         let online = match self.heard.swap(NOTHING_HEARD, Ordering::SeqCst) {
             ANSWERED => true,
-            UNREACHED => (self.route_out)(),
-            _ => self.answered_lately() || (self.route_out)(),
+            UNREACHED => (self.around.route_out)(),
+            _ => self.answered_lately() || (self.around.route_out)(),
         };
         let mut revised = None;
         self.online.send_if_modified(|was| {
@@ -171,7 +363,9 @@ mod tests {
 
     use serde_json::json;
 
-    use super::{Connectivity, LATEST, SOONEST};
+    use std::sync::atomic::{AtomicU8, AtomicU64};
+
+    use super::{Connectivity, GLANCE, IpAddr, LATEST, Moves, SOONEST, Surroundings};
     use crate::test_host::TestHost;
 
     async fn settle() {
@@ -373,5 +567,141 @@ mod tests {
         settle().await;
         assert!(connectivity.state().online);
         assert!(changes(&host).is_empty());
+    }
+
+    const HOME: &str = "192.168.1.20";
+    const HOME_V6: &str = "2001:db8:1:2::20";
+
+    fn glances(steps: &[(&str, &str, u64)], kept: bool) -> Vec<bool> {
+        thread_local! {
+            static NOW: std::cell::RefCell<(String, String, u64, bool)> = const {
+                std::cell::RefCell::new((String::new(), String::new(), 0, false))
+            };
+        }
+        let shows = |(v4, v6, slept): (&str, &str, u64)| {
+            NOW.set((v4.to_string(), v6.to_string(), slept, kept));
+        };
+        shows((HOME, HOME_V6, 0));
+        let connectivity = Connectivity::looking_at(Surroundings {
+            route_out: || true,
+            addresses: || NOW.with_borrow(|now| [now.0.parse().ok(), now.1.parse().ok()]),
+            still_ours: |_| NOW.with_borrow(|now| now.3),
+            slept: || NOW.with_borrow(|now| Duration::from_secs(now.2)),
+            instants_count_sleep: false,
+        });
+        steps
+            .iter()
+            .map(|step| {
+                shows(*step);
+                connectivity.glance()
+            })
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn only_a_lost_address_another_network_an_outage_or_a_sleep_is_a_move() {
+        let rotated = "2001:db8:1:2::99";
+        let (kept, gone) = (true, false);
+        assert_eq!(glances(&[(HOME, HOME_V6, 0)], gone), [false], "nothing");
+        assert_eq!(glances(&[("10.8.0.2", HOME_V6, 0)], kept), [true], "a VPN");
+        assert_eq!(glances(&[(HOME, rotated, 0)], kept), [false], "privacy");
+        assert_eq!(glances(&[(HOME, rotated, 0)], gone), [true], "it is gone");
+        assert_eq!(
+            glances(&[(HOME, "", 0), (HOME, HOME_V6, 0)], gone),
+            [false, false],
+            "one family coming and going"
+        );
+        assert_eq!(
+            glances(&[("", "", 0), (HOME, HOME_V6, 0), (HOME, HOME_V6, 0)], kept),
+            [false, true, false],
+            "an outage is a move once it ends"
+        );
+        assert_eq!(glances(&[(HOME, HOME_V6, 4)], kept), [false], "a doze");
+        assert_eq!(glances(&[(HOME, HOME_V6, 6)], kept), [true], "a sleep");
+        assert_eq!(
+            glances(&[("", "", 60), (HOME, HOME_V6, 60)], kept),
+            [false, true],
+            "a sleep the network is slower to wake from"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn where_instants_count_sleep_a_glance_far_too_late_is_a_sleep() {
+        let connectivity = Connectivity::looking_at(Surroundings {
+            instants_count_sleep: true,
+            ..Surroundings::unmoving(|| true)
+        });
+        let host = TestHost::new();
+        let _following = connectivity.follow(host.clone());
+        settle().await;
+        pass(LATEST * 3).await;
+        assert_eq!(connectivity.moves(), 0);
+        tokio::time::advance(Duration::from_secs(3600)).await;
+        settle().await;
+        assert_eq!(connectivity.moves(), 1);
+        pass(LATEST).await;
+        assert_eq!(connectivity.moves(), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_address_is_looked_at_often_only_while_a_game_is_followed() {
+        static LOOKS: AtomicU64 = AtomicU64::new(0);
+        let connectivity = Connectivity::looking_at(Surroundings {
+            addresses: || {
+                LOOKS.fetch_add(1, Ordering::SeqCst);
+                [Some(IpAddr::from([192, 0, 2, 2])), None]
+            },
+            ..Surroundings::unmoving(|| true)
+        });
+        let host = TestHost::new();
+        connectivity.watch(host.clone());
+        pass(LATEST * 5).await;
+        let looks = || LOOKS.swap(0, Ordering::SeqCst);
+        looks();
+        pass(LATEST * 5).await;
+        assert!(looks() <= 5);
+        let following = connectivity.follow(host.clone());
+        settle().await;
+        looks();
+        pass(LATEST).await;
+        let often = LATEST.as_secs() / GLANCE.as_secs();
+        assert!(looks().abs_diff(often) <= 1);
+        drop(following);
+        pass(GLANCE).await;
+        looks();
+        pass(LATEST * 5).await;
+        assert!(looks() <= 5);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn moves_close_together_are_heard_of_ever_less_often_but_never_missed() {
+        static ADDRESS: AtomicU8 = AtomicU8::new(1);
+        let connectivity = Connectivity::looking_at(Surroundings {
+            addresses: || {
+                [
+                    Some(IpAddr::from([10, 0, 0, ADDRESS.load(Ordering::SeqCst)])),
+                    None,
+                ]
+            },
+            still_ours: |_| false,
+            ..Surroundings::unmoving(|| true)
+        });
+        let mut moves = Moves::of(Some(&connectivity));
+        let began = tokio::time::Instant::now();
+        let mover = Arc::clone(&connectivity);
+        tokio::spawn(async move {
+            for _ in 0..60 {
+                ADDRESS.fetch_add(1, Ordering::SeqCst);
+                mover.glance();
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+        });
+        let mut heard = Vec::new();
+        while tokio::time::timeout(LATEST * 3, moves.next()).await.is_ok() {
+            heard.push(began.elapsed().as_secs());
+        }
+        assert_eq!(heard.first(), Some(&0));
+        assert!(heard.len() <= 5, "{heard:?}");
+        assert!(*heard.last().unwrap() >= 60, "the last is heard: {heard:?}");
     }
 }
