@@ -194,7 +194,9 @@ impl Host {
     }
 
     async fn reaches_the_network(&self) {
-        tokio::task::yield_now().await;
+        for _ in 0..4 {
+            tokio::task::yield_now().await;
+        }
     }
 
     fn begin(&self, ids: &[String]) -> (Asking, Rng) {
