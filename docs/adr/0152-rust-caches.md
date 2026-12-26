@@ -29,6 +29,10 @@ Status: Accepted. Recorded from code comments, 2026-12-10.
   the target folder on a partial match, and a cache's key is never replaced.
 - Without one vendor cache shared by nightly cache warming and the installer jobs, Cargo rebuilt
   GPUI and the registry crates that depend on it despite a warm Rust cache.
+- 2026-12-26: two runs on main overlapped (51877210178 and 51877212582). The second saved the Rust
+  cache, so the first could not; the first had dropped the second's vendored build and saved its
+  own. The two found together came from two builds of the same sources, and every job of the app
+  failed with "can't find crate for `gpui_kit`", on main and on each pull request.
 
 ## Decision
 - Every Rust cache goes through `.github/actions/rust-cache`, which removes every toolchain but the
@@ -38,10 +42,12 @@ Status: Accepted. Recorded from code comments, 2026-12-10.
 - Only main saves a Rust cache: `save-if` is false or names `refs/heads/main`; the action passes
   its own `save-if` on.
 - The release profile's build (`shared-key` of `package`) keeps no cache.
-- The vendored GPUI's cache (`.github/actions/vendor-gpui`) is restored after the job's Rust cache
-  and saved whenever that Rust cache saves, under a key of the run's own; the Rust cache's key
-  holds the vendored sources' hash. Nightly cache warming (`package-cache`) and the installer jobs
-  (`package`, `windows-upgrade.yml`'s `build`) share the `vendor-package-fast` vendor cache.
+- The vendored GPUI's build has no cache of its own. At the end of a job on main
+  `.github/actions/vendor-gpui` moves it to `.vendored-gpui`, which the job's Rust cache keeps
+  (`vendored-gpui: true`), and at the start of the next it moves it back when that cache was found
+  whole. One archive holds both, so they come from one build whichever run saves it. The Rust
+  cache's key holds the vendored sources' hash. Nightly cache warming (`package-cache`) and the
+  installer jobs (`package`, `windows-upgrade.yml`'s `build`) share the `package-fast` cache.
 - Cache warming (`package-cache`) runs on main's nightly run and on a push to main whose change
   `xtask scope` reports as `rust-caches=true` (what the Rust caches are restored by, ADR 0942), so
   packaging pull requests find a package cache for the new keys the same day.
@@ -64,5 +70,6 @@ build always starts cold.
 - `tooling/xtask/src/workflows.rs`: `rust_caches_are_keyed_by_the_build`
 - `tooling/xtask/src/workflows.rs`: `the_release_profile_keeps_no_rust_cache`
 - `tooling/xtask/src/workflows.rs`: `vendor_builds_apart_from_their_rust_cache`
-- `tooling/xtask/src/workflows.rs`: `vendor_gpui_is_saved_with_its_rust_cache`
+- `tooling/xtask/src/workflows.rs`: `vendored_gpui_is_kept_in_its_jobs_rust_cache`
+- `tooling/xtask/src/workflows.rs`: `the_vendored_build_goes_into_the_rust_cache_and_back_with_its_dates`
 - `tooling/xtask/src/workflows.rs`: `fast_packaging_reuses_the_warmed_vendor_build`
