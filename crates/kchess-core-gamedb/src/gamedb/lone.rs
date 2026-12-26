@@ -4,7 +4,7 @@ use std::collections::hash_map::Entry;
 use rusqlite::{Connection, OptionalExtension as _};
 
 use super::buckets::{Buckets, Table};
-use super::schema;
+use super::{keyed, schema};
 use crate::store::sql::{self, Sql as _};
 use kchess_contracts::error::Result;
 use kchess_domain::gamedb;
@@ -46,8 +46,7 @@ fn has_packed_table(db: &Connection) -> Result<bool> {
 }
 
 fn unpacked_moves(db: &Connection, key: u64) -> Result<Vec<(u16, i64)>> {
-    db.prepare_cached("SELECT mv, game FROM lone WHERE key = ?1")
-        .sql()?
+    keyed::prepare(db, "SELECT mv, game FROM lone WHERE key = ?1")?
         .query_map([key as i64], |row| Ok((row.get(0)?, row.get(1)?)))
         .sql()?
         .collect::<rusqlite::Result<_>>()

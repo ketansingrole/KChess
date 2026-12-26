@@ -4,7 +4,7 @@ use std::io::{Read, Write};
 
 use rusqlite::Connection;
 
-use super::lone;
+use super::{keyed, lone};
 use crate::store::sql::Sql as _;
 use kchess_contracts::error::{CoreError, Result};
 use kchess_domain::result::GameResult;
@@ -331,13 +331,12 @@ pub struct TreeMove {
 }
 
 pub(crate) fn moves(db: &Connection, key: u64) -> Result<Vec<TreeMove>> {
-    let mut query = db
-        .prepare_cached(
-            "SELECT mv, white, draws, black, elo_sum, elo_n, best_game, best_elo, last_game,
-                    last_date
-             FROM tree WHERE key = ?1",
-        )
-        .sql()?;
+    let mut query = keyed::prepare(
+        db,
+        "SELECT mv, white, draws, black, elo_sum, elo_n, best_game, best_elo, last_game,
+                last_date
+         FROM tree WHERE key = ?1",
+    )?;
     let mut moves = query
         .query_map([key as i64], |row| {
             Ok(TreeMove {
