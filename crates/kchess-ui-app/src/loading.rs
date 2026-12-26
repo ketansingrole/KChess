@@ -106,7 +106,10 @@ impl PageCore {
             let _place = page.asked.acquire_owned().await.ok();
             let mut sent = pin!(page.sent.acquire_owned());
             loop {
-                page.shown.wait_for(|shown| *shown).await.ok();
+                let page_is_gone = page.shown.wait_for(|shown| *shown).await.is_err();
+                if page_is_gone {
+                    return page.core.lookup(call).await;
+                }
                 let answer = pin!(page.core.lookup(call.clone()));
                 let left_unsent = pin!(async {
                     let left = pin!(page.shown.wait_for(|shown| !*shown));
@@ -321,6 +324,22 @@ mod tests {
 
     #[gpui_kit::test]
     fn reads_that_outlive_their_page_end_without_spinning(cx: &mut gpui_kit::TestAppContext) {
+        assert_eq!(asked_in_all_by_reads_that_outlive_their_page(cx, |_| {}), 3);
+    }
+
+    #[gpui_kit::test]
+    fn reads_that_outlive_a_hidden_page_end_without_spinning(cx: &mut gpui_kit::TestAppContext) {
+        let asked = asked_in_all_by_reads_that_outlive_their_page(cx, PageReads::hidden);
+        assert_eq!(
+            asked, 4,
+            "the read that gave up its place is asked once more"
+        );
+    }
+
+    fn asked_in_all_by_reads_that_outlive_their_page(
+        cx: &mut gpui_kit::TestAppContext,
+        leave: fn(&PageReads),
+    ) -> usize {
         let script = cx.update(crate::scripted::start);
         script.fail::<TopPlayers>("no answer");
         let held = script.hold::<TopPlayers>();
@@ -332,13 +351,15 @@ mod tests {
             })
             .collect();
         cx.run_until_parked();
+        leave(&reads);
+        cx.run_until_parked();
         drop(reads);
         cx.run_until_parked();
         held.release();
         cx.run_until_parked();
-        assert_eq!(script.count::<TopPlayers>(), 3);
         for read in asked {
             assert_eq!(futures::FutureExt::now_or_never(read), Some(true));
         }
+        script.count::<TopPlayers>()
     }
 }
