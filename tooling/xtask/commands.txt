@@ -55,10 +55,9 @@ cargo xtask <command>
                         run that Runner retry will run again writes nothing (the scheduled-report
                         action)
   keep-queued           Keep the owner's pull requests in the merge queue: merge main into each that
-                        conflicts with it when only the comment baseline and the ADR index conflict
-                        (else ask for a person once, labelled `needs-merge`), and queue again once
-                        one dequeued for checks not shown to be its own while its CI is green (the
-                        Keep queued workflow)
+                        conflicts with it when only the ADR index conflicts (else ask for a person
+                        once, labelled `needs-merge`), and queue again once one dequeued for checks
+                        not shown to be its own while its CI is green (the Keep queued workflow)
   sweep [--dry-run]     Delete what the build folder keeps of builds no current one uses, and on
                         macOS the object files no program uses (`check`, `check-fast` and `app` do
                         it first), then the build folders of other worktrees nobody is building in:
@@ -93,8 +92,6 @@ cargo xtask <command>
   notices               Check THIRD_PARTY_NOTICES.md names every shipped dependency
   calls-corpus          Record the tests' core calls and keep a sample of each method's JSON
                         (kchess-contracts/tests/calls_corpus.json)
-  comment-baseline      Write again the comment lines each Rust file may hold
-                        (tooling/xtask/comment-baseline.txt), after removing comments
   privacy-policy        Write again the privacy policy's list of the addresses KChess connects to,
                         from the core's sources (apps/gpui/help/privacy-hosts.md and
                         site/privacy.html)
