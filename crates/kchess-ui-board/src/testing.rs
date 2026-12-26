@@ -1,6 +1,6 @@
 mod analysis_board;
 
-pub use analysis_board::{Opened, RecordingBoard};
+pub use analysis_board::RecordingBoard;
 
 use std::cell::Cell;
 use std::rc::Rc;

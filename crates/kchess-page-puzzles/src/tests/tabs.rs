@@ -14,7 +14,8 @@ use kchess_contracts::types::PuzzleProgress;
 use kchess_contracts::types::PuzzleTrainMode;
 use kchess_contracts::types::Reply;
 use kchess_ui_app::fixtures::signed_in;
-use kchess_ui_board::testing::{Opened, RecordingBoard};
+use kchess_ui_board::analysis::Open;
+use kchess_ui_board::testing::RecordingBoard;
 use kchess_ui_nav::page::PageTab as _;
 use kchess_ui_nav::page::PageView as _;
 use serde_json::json;
@@ -171,9 +172,9 @@ fn history_lists_the_attempts_to_try_again(cx: &mut gpui_kit::TestAppContext) {
     page.click(("puzzle-analyse", 0usize));
     assert_eq!(
         *board.opened(),
-        [Opened::Puzzle {
-            id: "Hist01".into(),
-            wrong_moves: 0
+        [Open::Puzzle {
+            puzzle: mate_in_one("Hist01"),
+            wrong_moves: Vec::new(),
         }]
     );
     page.click(("puzzle-retry", 0usize));

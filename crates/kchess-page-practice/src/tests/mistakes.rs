@@ -1,6 +1,6 @@
 use kchess_contracts::calls;
 use kchess_contracts::types::{Drill, MistakeGame};
-use kchess_ui_board::testing::Opened;
+use kchess_ui_board::analysis::Open;
 use kchess_ui_board::testing::RecordingBoard;
 use serde_json::json;
 
@@ -109,15 +109,12 @@ fn the_overview_lists_what_is_due_and_the_games(cx: &mut gpui_kit::TestAppContex
     let games: Vec<MistakeGame> = (0..10)
         .map(|index| game(&format!("g{index}"), &format!("Rival {index}")))
         .collect();
-    let mut page = mistakes(
-        cx,
-        vec![
-            drill("g0", 1, 0),
-            drill("g0", 2, LATER),
-            drill("g1", 1, LATER),
-        ],
-        games,
-    );
+    let drills = vec![
+        drill("g0", 1, 0),
+        drill("g0", 2, LATER),
+        drill("g1", 1, LATER),
+    ];
+    let mut page = mistakes(cx, drills.clone(), games);
     let board = page.in_window(|_, cx| RecordingBoard::install(cx));
     assert!(page.enabled("practice-due"));
     assert_eq!(
@@ -137,9 +134,9 @@ fn the_overview_lists_what_is_due_and_the_games(cx: &mut gpui_kit::TestAppContex
     page.click("practise-game-0");
     assert_eq!(
         *board.opened(),
-        [Opened::Practise {
-            game: "g0".into(),
-            items: 3,
+        [Open::Practise {
+            game: game("g0", "Rival 0"),
+            items: drills,
         }]
     );
     page.click("mistakes-insights");

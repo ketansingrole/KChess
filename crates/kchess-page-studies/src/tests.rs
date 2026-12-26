@@ -13,7 +13,8 @@ use kchess_contracts::types::{
     AppData, ChapterInput, Library, LichessStudy, LichessStudyDownload, ProfileArea, Reply, Study,
     StudyChapter, StudyCloud, StudyCommandFields, StudyCommandResult, StudyExport,
 };
-use kchess_ui_board::testing::{Opened, PageWindow, RecordingBoard, Started};
+use kchess_ui_board::analysis::Open;
+use kchess_ui_board::testing::{PageWindow, RecordingBoard, Started};
 
 use super::StudiesPage;
 
@@ -461,7 +462,7 @@ fn a_pasted_pgn_becomes_a_study_named_by_its_players(cx: &mut gpui_kit::TestAppC
     assert!(chapters[1].pgn.contains("Smith"));
     assert_eq!(page.listed(), ["Carlsen – Nepomniachtchi"]);
     page.click("open-imported");
-    assert_eq!(*page.board.opened(), [Opened::Study(last_made(&page).id)]);
+    assert_eq!(*page.board.opened(), [Open::Study(last_made(&page).id)]);
 }
 
 #[gpui_kit::test]
@@ -673,7 +674,7 @@ fn download_latest_downloads_only_a_changed_study(cx: &mut gpui_kit::TestAppCont
     page.click("keep-endgame1");
     assert_eq!(page.board.saves(), 1, "the board's edits saved first");
     assert_eq!(page.status().as_deref(), Some("Study available offline"));
-    assert_eq!(*page.board.opened(), [Opened::StudyChanged("copy".into())]);
+    assert_eq!(*page.board.opened(), [Open::StudyChanged("copy".into())]);
     let kept = page.core.study("copy").expect("the copy");
     assert_eq!(kept.pgn, CLUB);
 
@@ -761,7 +762,7 @@ fn with_no_study_the_page_offers_to_make_or_import_one(cx: &mut gpui_kit::TestAp
     page.click("empty-new-study");
     assert_eq!(
         *page.board.opened(),
-        [Opened::NewStudy("Untitled study".into())]
+        [Open::NewStudy("Untitled study".into())]
     );
     page.click("empty-import");
     assert!(page.dialog_open());
@@ -851,7 +852,7 @@ fn a_study_opens_on_the_board_or_in_practice(cx: &mut gpui_kit::TestAppContext) 
     page.choose_in_menu("Najdorf", "Open");
     assert_eq!(
         *page.board.opened(),
-        ["world", "club", "najdorf"].map(|id| Opened::Study(id.into()))
+        ["world", "club", "najdorf"].map(|id| Open::Study(id.into()))
     );
     page.choose_in_menu("Game 6", "Drill as repertoire");
     assert_eq!(page.opened(), [r#"Practice:TrainStudy("world")"#]);
@@ -871,7 +872,7 @@ fn the_page_s_actions_start_or_import_a_study(cx: &mut gpui_kit::TestAppContext)
     page.in_window(move |window, cx| StudiesPage::act(&entity, Action::New, window, cx));
     assert_eq!(
         *page.board.opened(),
-        [Opened::NewStudy("Untitled study 2".into())]
+        [Open::NewStudy("Untitled study 2".into())]
     );
     page.click("new-study");
     assert_eq!(page.board.opened().len(), 2);
@@ -1278,7 +1279,7 @@ fn a_lichess_study_opens_kept_offline_first(cx: &mut gpui_kit::TestAppContext) {
     assert_eq!(copy.chapters.len(), 2);
     let cloud = copy.cloud.clone().expect("a Lichess copy");
     assert_eq!(cloud.lichess_modified, Some(1000.));
-    assert_eq!(*page.board.opened(), [Opened::Study(copy.id.clone())]);
+    assert_eq!(*page.board.opened(), [Open::Study(copy.id.clone())]);
     assert!(!page.read(|page| page.lichess.busy));
     assert_eq!(
         page.label("keep-study001").as_deref(),
@@ -1420,7 +1421,7 @@ fn keeping_every_study_offline_saves_the_board_first_and_shows_it_the_new_moves(
     page.show_lichess_tab();
     page.click("lichess-studies-download-all");
     assert_eq!(page.board.saves(), 1, "the board's edits saved first");
-    assert_eq!(*page.board.opened(), [Opened::StudyChanged("copy".into())]);
+    assert_eq!(*page.board.opened(), [Open::StudyChanged("copy".into())]);
     assert_eq!(page.status().as_deref(), Some("1 study available offline"));
 }
 

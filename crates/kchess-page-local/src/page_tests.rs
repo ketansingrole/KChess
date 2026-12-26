@@ -17,7 +17,8 @@ use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use kchess_contracts::calls;
 use kchess_contracts::types::{Library, SessionDocument, SessionKind};
 use kchess_domain::games::local::LocalGame;
-use kchess_ui_board::testing::{Opened, PageWindow, RecordingBoard, Started};
+use kchess_ui_board::analysis::Open;
+use kchess_ui_board::testing::{PageWindow, RecordingBoard, Started};
 
 use super::LocalPage;
 
@@ -273,15 +274,19 @@ fn the_game_is_copied_and_analysed(cx: &mut gpui_kit::TestAppContext) {
 
     page.click(("move", 0usize));
     page.click("local-analyse");
-    assert_eq!(
-        *page.board.opened(),
-        [Opened::Played {
-            variant: Variant::Standard,
-            moves: vec!["e2e4".into(), "e7e5".into()],
-            ply: Some(1),
+    let opened = page.board.opened();
+    let [
+        Open::Played {
+            game,
             review: false,
-        }]
-    );
+        },
+    ] = &opened[..]
+    else {
+        panic!("{opened:?}");
+    };
+    assert_eq!(game.setup.variant, Variant::Standard);
+    assert_eq!(game.moves, ["e2e4", "e7e5"]);
+    assert_eq!(game.ply, Some(1));
 }
 
 #[gpui_kit::test]

@@ -3,8 +3,9 @@ use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use kchess_contracts::calls;
 use kchess_domain::variant::Setup;
 use kchess_ui_app::fixtures::engine_status;
+use kchess_ui_board::analysis::Open;
 use kchess_ui_board::live_game::Pause;
-use kchess_ui_board::testing::{Opened, PageWindow, RecordingBoard, Started};
+use kchess_ui_board::testing::{PageWindow, RecordingBoard, Started};
 use kchess_ui_nav::link::Link;
 use kchess_ui_nav::page::PageView as _;
 use shakmaty::Color;
@@ -297,7 +298,7 @@ fn a_diagram_goes_on_to_the_editor_and_the_analysis_board(cx: &mut gpui_kit::Tes
     books.click("books-analyse");
     assert_eq!(
         *books.board.opened(),
-        [Opened::Setup {
+        [Open::Setup {
             setup: Setup::standard_at(mate),
             orientation: Color::Black,
         }]

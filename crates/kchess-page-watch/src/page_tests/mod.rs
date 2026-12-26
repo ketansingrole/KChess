@@ -4,7 +4,7 @@ use kchess_contracts::calls;
 use kchess_contracts::types::{BroadcastPage, EngineStatus, Reply};
 use kchess_ui_app::core::{AppCore, ClientEvent, CoreEvent};
 use kchess_ui_app::fixtures::{account, app_data, hold_accounts};
-use kchess_ui_board::testing::Opened;
+use kchess_ui_board::analysis::Open;
 use kchess_ui_board::testing::{PageWindow, RecordingBoard, Started};
 use serde_json::{Value, json};
 
@@ -150,7 +150,7 @@ impl Watch {
         self.watched().pop().expect("a watch asked for")
     }
 
-    pub(super) fn opened_on_board(&self) -> std::cell::Ref<'_, Vec<Opened>> {
+    pub(super) fn opened_on_board(&self) -> std::cell::Ref<'_, Vec<Open>> {
         self.board.opened()
     }
 

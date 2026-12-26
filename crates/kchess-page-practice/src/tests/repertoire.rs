@@ -18,7 +18,7 @@ use kchess_contracts::types::Keyed;
 use kchess_contracts::types::Library;
 use kchess_contracts::types::ProfileArea;
 use kchess_contracts::types::StudyCommandResult;
-use kchess_ui_board::testing::Opened;
+use kchess_ui_board::analysis::Open;
 use kchess_ui_board::testing::RecordingBoard;
 use kchess_ui_nav::link::Link;
 use serde_json::json;
@@ -42,12 +42,13 @@ fn italian() -> Library {
 }
 
 fn database(id: &str, source: DatabaseSource, player: Option<&str>) -> DatabaseInfo {
-    serde_json::from_value(json!({
-        "id": id, "name": format!("{id} games"), "source": source, "games": 10, "bytes": 1024,
-        "updatedAt": 0, "indexDepth": 0,
-        "player": player.map(|username| json!({ "site": "lichess", "username": username })),
-    }))
-    .expect("a database")
+    DatabaseInfo {
+        player: player.map(|username| {
+            serde_json::from_value(json!({ "site": "lichess", "username": username }))
+                .expect("a player's games")
+        }),
+        ..kchess_ui_app::fixtures::database(id, &format!("{id} games"), source, 10)
+    }
 }
 
 fn list(page: &mut Practice, databases: Vec<DatabaseInfo>) {
@@ -392,7 +393,7 @@ fn a_repertoire_is_checked_against_databases_and_games(cx: &mut gpui_kit::TestAp
     page.click(("repertoire-check-move", 0usize));
     assert_eq!(
         board.opened().last(),
-        Some(&Opened::Line(vec!["e2e4".into()]))
+        Some(&Open::Line(vec!["e2e4".into()]))
     );
     page.wait(Duration::from_secs(1));
 
@@ -401,7 +402,7 @@ fn a_repertoire_is_checked_against_databases_and_games(cx: &mut gpui_kit::TestAp
     page.click(("repertoire-check-add", 0usize));
     assert_eq!(
         board.opened().last(),
-        Some(&Opened::StudyLine {
+        Some(&Open::StudyLine {
             study: "s1".into(),
             chapter: "c1".into(),
             moves: vec!["d2d4".into()],
@@ -418,7 +419,7 @@ fn a_repertoire_is_checked_against_databases_and_games(cx: &mut gpui_kit::TestAp
     page.click(("repertoire-games-move", 0usize));
     assert_eq!(
         board.opened().last(),
-        Some(&Opened::Line(vec!["d2d4".into()]))
+        Some(&Open::Line(vec!["d2d4".into()]))
     );
     page.wait(Duration::from_secs(1));
 

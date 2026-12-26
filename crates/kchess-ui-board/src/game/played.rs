@@ -49,7 +49,7 @@ impl GameOrigin {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PlayedGame {
     pub setup: Setup,
     pub moves: Vec<String>,

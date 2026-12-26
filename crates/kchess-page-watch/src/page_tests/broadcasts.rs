@@ -506,7 +506,7 @@ fn a_board_is_followed_move_by_move(cx: &mut gpui_kit::TestAppContext) {
     page.click("broadcast-analyse");
     let opened = page.opened_on_board();
     assert!(
-        matches!(&opened[..], [Opened::Pgn { ply: 3, .. }]),
+        matches!(&opened[..], [Open::Pgn { opening, .. }] if opening.ply == 3),
         "{opened:?}"
     );
     drop(opened);

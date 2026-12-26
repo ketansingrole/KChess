@@ -3,7 +3,8 @@ use gpui_kit::test::TestWindowExt as _;
 use kchess_contracts::calls;
 use kchess_contracts::types::{DescriptionBlock, OpeningDescription, PopularityMonth};
 use kchess_ui_app::fixtures::{hold_accounts, signed_in};
-use kchess_ui_board::testing::{Opened, PageWindow, RecordingBoard, Started};
+use kchess_ui_board::analysis::Open;
+use kchess_ui_board::testing::{PageWindow, RecordingBoard, Started};
 use kchess_ui_nav::link::Link;
 
 use super::{Action, OpeningChoice, OpeningsPage};
@@ -219,7 +220,7 @@ fn a_line_is_trained_analysed_and_drilled_with_puzzles(cx: &mut gpui_kit::TestAp
     );
     assert_eq!(
         *openings.board.opened(),
-        [Opened::Line(line(&KIESERITZKY_LINE[..3]))]
+        [Open::Line(line(&KIESERITZKY_LINE[..3]))]
     );
 }
 
