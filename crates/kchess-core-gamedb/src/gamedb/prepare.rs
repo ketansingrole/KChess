@@ -86,67 +86,70 @@ impl Ready {
     }
 }
 
-type Batch = Vec<Option<Ready>>;
-type Asked = (Vec<PgnItem>, Sender<Batch>);
-type Answers = SyncSender<Result<Receiver<Batch>>>;
+type Asked<A, R> = (Vec<A>, Sender<Vec<R>>);
+type Answers<R> = SyncSender<Result<Receiver<Vec<R>>>>;
 
-fn read(input: impl BufRead, ask: &SyncSender<Asked>, answers: &Answers) -> Option<()> {
-    let send = |items: Vec<PgnItem>| {
+fn read<A, R>(
+    items: impl Iterator<Item = Result<(A, u64)>>,
+    ask: &SyncSender<Asked<A, R>>,
+    answers: &Answers<R>,
+) -> Option<()> {
+    let send = |batch: Vec<A>| {
         let (answer, answered) = channel();
-        ask.send((items, answer)).ok()?;
+        ask.send((batch, answer)).ok()?;
         answers.send(Ok(answered)).ok()
     };
-    let mut reader = PgnReader::new(input);
-    let mut items = Vec::with_capacity(BATCH_GAMES);
-    let mut batch_start = 0;
-    while let Some(item) = reader.next() {
+    let mut batch = Vec::with_capacity(BATCH_GAMES);
+    let mut batch_bytes = 0;
+    for item in items {
         match item {
-            Ok(item) => items.push(item),
-            Err(cause) => {
-                send(items)?;
-                let error =
-                    CoreError::caused_by(kchess_contracts::said::COULD_NOT_READ_THAT_FILE, cause);
+            Ok((item, bytes)) => {
+                batch.push(item);
+                batch_bytes += bytes;
+            }
+            Err(error) => {
+                send(batch)?;
                 return answers.send(Err(error)).ok();
             }
         }
-        if items.len() == BATCH_GAMES || reader.bytes_read() - batch_start >= BATCH_BYTES {
+        if batch.len() == BATCH_GAMES || batch_bytes >= BATCH_BYTES {
             send(std::mem::replace(
-                &mut items,
+                &mut batch,
                 Vec::with_capacity(BATCH_GAMES),
             ))?;
-            batch_start = reader.bytes_read();
+            batch_bytes = 0;
         }
     }
-    send(items)
+    send(batch)
 }
 
-fn prepare(asked: &Mutex<Receiver<Asked>>, depth: u32) {
+fn prepare<A, R>(asked: &Mutex<Receiver<Asked<A, R>>>, work: &impl Fn(A) -> R) {
     loop {
         let next = crate::tasks::lock(asked).recv();
         let Ok((items, answer)) = next else {
             return;
         };
-        let batch = items.into_iter().map(|item| Ready::of(item, depth));
-        answer.send(batch.collect()).ok();
+        answer.send(items.into_iter().map(work).collect()).ok();
     }
 }
 
-pub(super) fn games(
-    input: impl BufRead + Send,
-    depth: u32,
-    mut each: impl FnMut(Option<Ready>) -> Result<()>,
+pub(super) fn in_order<A: Send, R: Send>(
+    items: impl Iterator<Item = Result<(A, u64)>> + Send,
+    work: impl Fn(A) -> R + Sync,
+    mut each: impl FnMut(R) -> Result<()>,
 ) -> Result<()> {
     let workers = kchess_host::env::cores();
-    let (ask, asked) = sync_channel::<Asked>(workers);
+    let (ask, asked) = sync_channel::<Asked<A, R>>(workers);
     let (answers, in_order) = sync_channel(workers * 2);
     let asked = Arc::new(Mutex::new(asked));
+    let work = &work;
     std::thread::scope(|scope| {
         for _ in 0..workers {
             let asked = Arc::clone(&asked);
-            scope.spawn(move || prepare(&asked, depth));
+            scope.spawn(move || prepare(&asked, work));
         }
         drop(asked);
-        scope.spawn(move || read(input, &ask, &answers));
+        scope.spawn(move || read(items, &ask, &answers));
         for answer in in_order {
             let batch = answer?.recv().map_err(|_| {
                 CoreError::new(kchess_contracts::said::THE_IMPORT_STOPPED_TRY_AGAIN)
@@ -157,6 +160,32 @@ pub(super) fn games(
         }
         Ok(())
     })
+}
+
+pub(super) fn games(
+    input: impl BufRead + Send,
+    depth: u32,
+    each: impl FnMut(Option<Ready>) -> Result<()>,
+) -> Result<()> {
+    let mut reader = PgnReader::new(input);
+    let items = std::iter::from_fn(move || {
+        let before = reader.bytes_read();
+        let item = reader.next()?;
+        Some(match item {
+            Ok(item) => Ok((item, reader.bytes_read() - before)),
+            Err(cause) => Err(CoreError::caused_by(
+                kchess_contracts::said::COULD_NOT_READ_THAT_FILE,
+                cause,
+            )),
+        })
+    });
+    in_order(items, |item| Ready::of(item, depth), each)
+}
+
+pub(super) fn games_of(text: &str, depth: u32) -> impl Iterator<Item = Option<Ready>> {
+    PgnReader::new(text.as_bytes())
+        .filter_map(std::io::Result::ok)
+        .map(move |item| Ready::of(item, depth))
 }
 
 #[cfg(test)]

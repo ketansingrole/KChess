@@ -227,9 +227,11 @@ impl TreeBuilder {
                     "UPDATE tree SET
                        white = white + ?3, draws = draws + ?4, black = black + ?5,
                        elo_sum = elo_sum + ?6, elo_n = elo_n + ?7,
-                       best_game = CASE WHEN ?9 > best_elo THEN ?8 ELSE best_game END,
+                       best_game = CASE WHEN (?9, -?8) > (best_elo, -best_game)
+                         THEN ?8 ELSE best_game END,
                        best_elo = MAX(best_elo, ?9),
-                       last_game = CASE WHEN ?11 >= last_date THEN ?10 ELSE last_game END,
+                       last_game = CASE WHEN (?11, ?10) > (last_date, last_game)
+                         THEN ?10 ELSE last_game END,
                        last_date = MAX(last_date, ?11)
                      WHERE key = ?1 AND mv = ?2",
                 )
