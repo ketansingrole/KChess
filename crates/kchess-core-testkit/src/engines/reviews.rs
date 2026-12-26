@@ -124,6 +124,7 @@ pub struct ScriptedHost {
     pub settings_reads: AtomicUsize,
     pub panic_on_update: AtomicBool,
     pub lookups_held: tokio::sync::watch::Sender<bool>,
+    pub answers_held: tokio::sync::watch::Sender<bool>,
     pub on_lichess: Mutex<Vec<StoredReview>>,
 }
 
@@ -141,6 +142,7 @@ impl ScriptedHost {
             settings_reads: AtomicUsize::new(0),
             panic_on_update: AtomicBool::new(false),
             lookups_held: tokio::sync::watch::channel(false).0,
+            answers_held: tokio::sync::watch::channel(false).0,
             on_lichess: Mutex::new(Vec::new()),
         })
     }
@@ -214,6 +216,8 @@ impl ReviewHost for ScriptedHost {
                 self.store.put(review.clone());
             }
             self.store.mark_checked(ids).await?;
+            let mut held = self.answers_held.subscribe();
+            let _ = held.wait_for(|held| !*held).await;
             Ok(found)
         })
     }

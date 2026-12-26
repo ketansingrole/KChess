@@ -1216,3 +1216,45 @@ async fn a_game_asked_for_shares_the_automatic_lookup_that_asks_about_it() {
     assert_eq!(lookups(&rig), 1);
     rig.reviews.stop_reviews().await;
 }
+
+#[tokio::test]
+async fn lichess_s_answer_ends_a_review_whose_own_save_waits_for_the_store() {
+    let rig = rig("review", "answer-while-saving", false, "off", true);
+    rig.store.add_account("tester");
+    answer_lookups(&rig, &SCHOLARS_MATE);
+    rig.host.answers_held.send_replace(true);
+    let (release_settings, held_settings) = tokio::sync::oneshot::channel();
+    *rig.host.hold_settings.lock().expect("hold") = Some(held_settings);
+    rig.reviews
+        .request_review(of_a_lichess_game(&SCHOLARS_MATE))
+        .await
+        .expect("the request");
+    let key = key_of(START, &SCHOLARS_MATE);
+    wait_until(WAIT, "Lichess's analysis to be saved", || {
+        (rig.store.review(&key)?.source == LICHESS).then_some(())
+    })
+    .await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+
+    let held = rig
+        .store
+        .database
+        .hold_execution()
+        .await
+        .expect("hold the store");
+    release_settings.send(()).expect("release the settings");
+    wait_until(WAIT, "the first position's save", || {
+        (rig.host.last_status()?.current?.done == 1).then_some(())
+    })
+    .await;
+    rig.host.answers_held.send_replace(false);
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    drop(held);
+    wait_until(WAIT, "the review to end", || {
+        (rig.host.last_status()?.current.is_none()).then_some(())
+    })
+    .await;
+    let last = updates_of(&rig).pop().expect("an update");
+    assert_eq!((last.source, last.complete), (LICHESS, true));
+    rig.reviews.stop_reviews().await;
+}

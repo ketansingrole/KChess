@@ -296,8 +296,8 @@ pub(super) async fn run_job(
                     answered = true;
                     if let Some(matched) = found {
                         job.answered.cancel();
-                        let published = publish(s, job, matched).await;
-                        let _stopped = local.await;
+                        let (published, _stopped) =
+                            tokio::join!(publish(s, job, matched), &mut local);
                         lock(&s.state)
                             .asked
                             .retain(|queued| !Arc::ptr_eq(queued, job));

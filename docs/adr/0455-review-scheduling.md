@@ -37,7 +37,9 @@ away: it waits behind running game exports and out a rate limit.
   the lookup shares a queue with game exports, so waiting for it held a review back for as long as a
   download ran (50 seconds measured behind 1,500 games). Whichever is first counts. An analysis that
   arrives while the engine works is shown at once and stops the engine's search (`Job::answered`);
-  a local review sent after it reaches no window, and the store ranks Lichess's above it. Once
+  a local review sent after it reaches no window, and the store ranks Lichess's above it. The
+  analysis is saved while the local passes wind down, never with them left unpolled: a local save
+  waiting its turn at the store would hold that turn forever. Once
   the engine has finished or failed, the job goes on waiting for the lookup, so Lichess's analysis
   still takes over, and a failure is said only when Lichess has none either. That wait shows no
   progress and ends as soon as another review is asked for, the review is cancelled or a live game
