@@ -124,6 +124,16 @@ fn session_with(
     backoff: Backoff,
 ) -> OnlineSession {
     let client = LichessClient::with_base(base, policy(host));
+    session_over(client, host, store, tokens, backoff)
+}
+
+fn session_over(
+    client: LichessClient,
+    host: &Arc<Recording>,
+    store: &Arc<MemoryStore>,
+    tokens: &Arc<ScriptedTokens>,
+    backoff: Backoff,
+) -> OnlineSession {
     let lichess = Arc::new(Lichess::new(
         client,
         capabilities_for(host),
@@ -222,6 +232,65 @@ fn seek_options(target: Option<&str>) -> OnlineOptions {
         target: target.map(str::to_string),
         account: None,
         ai_level: None,
+    }
+}
+
+#[tokio::test]
+async fn a_challenge_sent_or_declined_goes_before_the_reads_a_page_has_waiting() {
+    for sent in [true, false] {
+        let (gate_tx, gate) = watch::channel(false);
+        let fixture = serve(move |seen| match (seen.method.as_str(), seen.path()) {
+            ("GET", "/api/user/reading") => {
+                Reply::Gated(gate.clone(), Box::new(Reply::Json(200, "{}".into())))
+            }
+            ("GET", "/api/stream/event") => Reply::Hang,
+            _ => Reply::Json(200, json!({ "id": "AbCd1234" }).to_string()),
+        })
+        .await;
+        let (host, store, tokens) = rig(&[("Alice", true)]);
+        let client = LichessClient::with_base(&fixture.base, policy(&host));
+        let online = session_over(client.clone(), &host, &store, &tokens, Backoff::default());
+        let read = |path: &'static str| {
+            let client = client.clone();
+            async move {
+                let nobody = client.anonymous(kchess_contracts::types::UsageKind::Other);
+                client.get(path, &nobody).read_text(None).await
+            }
+        };
+        let reading = tokio::spawn(read("/api/user/reading"));
+        fixture.requested("/api/user/reading", 1).await;
+        let mut waiting = Box::pin(read("/api/user/waiting"));
+        assert!(futures_util::poll!(&mut waiting).is_pending());
+        let asked = async {
+            if sent {
+                online.start(&seek_options(Some("Bob"))).await.map(drop)
+            } else {
+                online
+                    .decline_challenge(&incoming(json!({})), "later")
+                    .await
+            }
+        };
+        let opened = async {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            let _ = gate_tx.send(true);
+        };
+        let (asked, waited, ()) = tokio::join!(asked, waiting, opened);
+        asked.unwrap();
+        waited.unwrap();
+        reading.await.unwrap().unwrap();
+        let order: Vec<_> = fixture
+            .requests()
+            .iter()
+            .map(|seen| seen.path().to_string())
+            .filter(|path| path != "/api/stream/event")
+            .collect();
+        let challenge = if sent {
+            "/api/challenge/Bob"
+        } else {
+            "/api/challenge/Chal1234/decline"
+        };
+        assert_eq!(order, ["/api/user/reading", challenge, "/api/user/waiting"]);
+        online.close();
     }
 }
 
