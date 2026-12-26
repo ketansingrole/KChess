@@ -558,14 +558,15 @@ impl Run {
         }
     }
 
-    async fn asked_runs_soon(&self, index: usize) {
+    async fn asked_runs_soon(&self, index: usize, ran_before: usize) {
         let key = GAMES[index].key();
         self.passes(
             "the newest request runs whatever else waits",
             Duration::from_millis(500),
             || {
                 let status = self.reviews.review_status();
-                status.current.is_some_and(|current| current.key == key)
+                self.seen().asked_reviews_ran[ran_before..].contains(&key)
+                    || status.current.is_some_and(|current| current.key == key)
                     || status.failed.is_some_and(|failed| failed.key == key)
                     || self.complete(&key)
             },
@@ -577,9 +578,10 @@ impl Run {
         match rng.below(20) {
             0..=6 => {
                 let index = rng.below(GAMES.len());
+                let ran_before = self.seen().asked_reviews_ran.len();
                 self.ask(index).await;
                 if rng.chance(40) && self.engine_works() {
-                    self.asked_runs_soon(index).await;
+                    self.asked_runs_soon(index, ran_before).await;
                 }
             }
             7..=9 => self.cancel(rng.below(GAMES.len())).await,
