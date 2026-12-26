@@ -8,7 +8,7 @@ mod service;
 mod store;
 
 use std::collections::HashSet;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -76,11 +76,15 @@ struct Job {
     cancelled: AtomicBool,
     discarded: AtomicBool,
     answered: CancellationToken,
-    requested: u64,
+    requested: AtomicU64,
     listing: Mutex<Option<run::Listing>>,
 }
 
 impl Job {
+    fn requested(&self) -> u64 {
+        self.requested.load(Ordering::SeqCst)
+    }
+
     fn skipped_as(&self) -> &String {
         self.game_id.as_ref().unwrap_or(&self.key)
     }
@@ -124,6 +128,16 @@ struct State {
     search_ticket: u64,
 }
 
+impl State {
+    fn ask_again(&mut self, job: &Arc<Job>) {
+        let requested = job.requested();
+        let older = |other: &Arc<Job>| other.requested() < requested;
+        let at = self.asked.iter().position(older);
+        self.asked
+            .insert(at.unwrap_or(self.asked.len()), Arc::clone(job));
+    }
+}
+
 struct Shared {
     ctx: EngineContext,
     tablebases: std::sync::OnceLock<crate::tablebase::Tablebases>,
@@ -144,7 +158,7 @@ impl Drop for PendingReview {
     fn drop(&mut self) {
         lock(&self.shared.state)
             .pending
-            .retain(|job| job.requested != self.requested);
+            .retain(|job| job.requested() != self.requested);
     }
 }
 

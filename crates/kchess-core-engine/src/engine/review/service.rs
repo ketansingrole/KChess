@@ -136,6 +136,7 @@ impl Reviews {
                 .clone()
                 .filter(|running| running.key == key && !running.cancelled.load(Ordering::SeqCst))
             {
+                running.requested.store(requested, Ordering::SeqCst);
                 running.background.store(false, Ordering::SeqCst);
                 return Ok(stored);
             }

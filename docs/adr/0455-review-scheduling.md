@@ -82,9 +82,11 @@ away: it waits behind running game exports and out a rate limit.
 - The game asked for most recently is the one being looked at, so `Reviews::request_review` puts
   it at the front of `State::asked`, ahead of earlier requests.
 - A request for the line a running job already reviews is served by that job (made a requested
-  review), unless the job was cancelled and is only winding down: such a job ends without
-  queueing itself again, so the request is queued afresh. Letting the cancelled job serve it lost
-  the request, and a command line waiting for the review waited forever.
+  review with the request's own number, and queued again by it: `State::ask_again`), unless the job
+  was cancelled and is only winding down: such a job ends without queueing itself again, so the
+  request is queued afresh. Letting the cancelled job serve it lost the request, and a command line
+  waiting for the review waited forever. Leaving an automatic job its number 0 let every older
+  request go ahead of the newest.
 - The automatic queue reads the store's games to review (`reviews::games_to_review`) as the
   store's own `GameToReview`, built from the row.
 - A Chess.com game (id starting `cc-`) has no Lichess analysis to look up, so

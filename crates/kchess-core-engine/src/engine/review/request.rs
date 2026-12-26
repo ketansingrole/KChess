@@ -1,5 +1,5 @@
 use std::collections::HashSet;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64};
 
 use kchess_contracts::types::{Named, ReviewSource};
 use kchess_domain::replay::replay_positions_in;
@@ -57,7 +57,7 @@ pub(super) fn job_for(
         cancelled: AtomicBool::new(false),
         discarded: AtomicBool::new(false),
         answered: CancellationToken::new(),
-        requested,
+        requested: AtomicU64::new(requested),
         listing: std::sync::Mutex::new(None),
     }))
 }

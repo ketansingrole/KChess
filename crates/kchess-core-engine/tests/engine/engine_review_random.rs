@@ -306,6 +306,7 @@ struct Run {
     world: Arc<World>,
     reviews: Reviews,
     jobs: Jobs,
+    recording: Arc<support::Recording>,
     mode: Arc<Mutex<&'static str>>,
     synced: HashSet<usize>,
     quiet: HashMap<String, usize>,
@@ -339,8 +340,9 @@ impl Run {
         let analysed = GAMES[..5].iter().filter(|_| rng.chance(50));
         lock(&world.seen).on_lichess = analysed.map(Game::analysed_on_lichess).collect();
         let mode = Arc::new(Mutex::new("review"));
+        let recording = support::host();
         let mut ctx = support::context(
-            &support::host(),
+            &recording,
             support::scheduler(2, false),
             "review",
             &support::log_path("random"),
@@ -358,6 +360,7 @@ impl Run {
             world,
             reviews,
             jobs,
+            recording,
             mode,
             synced: HashSet::new(),
             quiet: HashMap::new(),
@@ -372,12 +375,13 @@ impl Run {
     fn told(&self) -> String {
         let seen = self.seen();
         format!(
-            "{:#?}\nnow {:?}\njobs {:?}\nLichess is being asked about {:?}\nengine {}",
+            "{:#?}\nnow {:?}\njobs {:?}\nLichess is being asked about {:?}\nengine {}\n{:#?}",
             self.trace,
             self.reviews.review_status(),
             self.unfinished(),
             seen.asking,
             *lock(&self.mode),
+            self.recording.logs(),
         )
     }
 

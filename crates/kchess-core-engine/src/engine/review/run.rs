@@ -52,7 +52,7 @@ pub(super) async fn should_yield(s: &Arc<Shared>, job: &Job) -> Result<bool> {
     if lock(&s.state)
         .asked
         .iter()
-        .any(|other| other.requested > job.requested)
+        .any(|other| other.requested() > job.requested())
     {
         return Ok(true);
     }
@@ -238,7 +238,7 @@ async fn interrupted_or_failed(
             && !job.background.load(Ordering::SeqCst)
             && host_of(s).is_some()
         {
-            lock(&s.state).asked.push(Arc::clone(job));
+            lock(&s.state).ask_again(job);
         }
     } else {
         host_log(
@@ -396,7 +396,7 @@ async fn review_locally(
                     if !job.cancelled.load(Ordering::SeqCst)
                         && !job.background.load(Ordering::SeqCst)
                     {
-                        lock(&s.state).asked.push(Arc::clone(job));
+                        lock(&s.state).ask_again(job);
                     }
                     return Ok(false);
                 }

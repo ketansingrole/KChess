@@ -1258,3 +1258,37 @@ async fn lichess_s_answer_ends_a_review_whose_own_save_waits_for_the_store() {
     assert_eq!((last.source, last.complete), (LICHESS, true));
     rig.reviews.stop_reviews().await;
 }
+
+#[tokio::test]
+async fn an_automatic_review_asked_for_goes_ahead_of_older_requests() {
+    let scheduler = scheduler(4, false);
+    let rig = rig_on(Arc::clone(&scheduler), "stall", "promoted", "all", true);
+    synced(&rig, "Game0001", "blitz", "e4 e5");
+    rig.reviews.reviews_changed();
+    wait_until(WAIT, "the automatic review", || {
+        (searches(&rig) == 1).then_some(())
+    })
+    .await;
+    for list in [["d2d4", "d7d5"], ["e2e4", "e7e5"]] {
+        rig.reviews
+            .request_review(asked(&list, |_| {}))
+            .await
+            .expect("the request");
+    }
+    let analysis = scheduler
+        .acquire(
+            kchess_core_engine::engine::scheduler::Priority::Analysis,
+            &tokio_util::sync::CancellationToken::new(),
+        )
+        .await
+        .expect("the analysis board interrupts the review");
+    forget_what_windows_were_told(&rig);
+    drop(analysis);
+    let first = wait_until(WAIT, "a requested review", || {
+        let statuses = rig.host.statuses.lock().expect("statuses");
+        statuses.iter().find_map(|status| status.current.clone())
+    })
+    .await;
+    assert_eq!(first.key, key_of(START, &["e2e4", "e7e5"]));
+    rig.reviews.stop_reviews().await;
+}
