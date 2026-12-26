@@ -118,34 +118,47 @@ fn session_with(
     OnlineSession::with_backoff(lichess, backoff)
 }
 
+fn policy(host: &Arc<Recording>, transport: Option<Arc<dyn Transport>>) -> Arc<Policy> {
+    let http = Http::build(
+        kchess_core_lichess::lichess::client::http_client_builder(),
+        None,
+        None,
+        transport,
+    )
+    .unwrap();
+    Policy::with_timeout(
+        Arc::clone(host) as Arc<dyn Host>,
+        Arc::clone(host) as Arc<dyn kchess_core_store::usage::Meter>,
+        http,
+        CancellationToken::new(),
+        Duration::from_secs(5),
+    )
+}
+
+fn session_of(
+    client: LichessClient,
+    host: &Arc<Recording>,
+    store: &Arc<MemoryStore>,
+    tokens: &Arc<ScriptedTokens>,
+) -> OnlineSession {
+    let lichess = Arc::new(Lichess::new(
+        client,
+        capabilities_for(host),
+        store.clone(),
+        tokens.clone(),
+        Arc::clone(host) as Arc<dyn Host>,
+    ));
+    OnlineSession::with_backoff(lichess, Backoff::default())
+}
+
 fn session_over(
     transport: Arc<dyn Transport>,
     host: &Arc<Recording>,
     accounts: &[(&str, bool)],
 ) -> OnlineSession {
     let (_, store, tokens) = rig(accounts);
-    let http = Http::build(
-        kchess_core_lichess::lichess::client::http_client_builder(),
-        None,
-        None,
-        Some(transport),
-    )
-    .unwrap();
-    let policy = Policy::with_timeout(
-        Arc::clone(host) as Arc<dyn Host>,
-        Arc::clone(host) as Arc<dyn kchess_core_store::usage::Meter>,
-        http,
-        CancellationToken::new(),
-        Duration::from_secs(5),
-    );
-    let lichess = Arc::new(Lichess::new(
-        LichessClient::with_base("http://lichess.test", policy),
-        capabilities_for(host),
-        store,
-        tokens,
-        Arc::clone(host) as Arc<dyn Host>,
-    ));
-    OnlineSession::with_backoff(lichess, Backoff::default())
+    let client = LichessClient::with_base("http://lichess.test", policy(host, Some(transport)));
+    session_of(client, host, &store, &tokens)
 }
 
 fn rig(accounts: &[(&str, bool)]) -> (Arc<Recording>, Arc<MemoryStore>, Arc<ScriptedTokens>) {
@@ -250,6 +263,65 @@ fn seek_options(target: Option<&str>) -> OnlineOptions {
         target: target.map(str::to_string),
         account: None,
         ai_level: None,
+    }
+}
+
+#[tokio::test]
+async fn a_challenge_sent_or_declined_goes_before_the_reads_a_page_has_waiting() {
+    for sent in [true, false] {
+        let (gate_tx, gate) = watch::channel(false);
+        let fixture = serve(move |seen| match (seen.method.as_str(), seen.path()) {
+            ("GET", "/api/user/reading") => {
+                Reply::Gated(gate.clone(), Box::new(Reply::Json(200, "{}".into())))
+            }
+            ("GET", "/api/stream/event") => Reply::Hang,
+            _ => Reply::Json(200, json!({ "id": "AbCd1234" }).to_string()),
+        })
+        .await;
+        let (host, store, tokens) = rig(&[("Alice", true)]);
+        let client = LichessClient::with_base(&fixture.base, policy(&host, None));
+        let online = session_of(client.clone(), &host, &store, &tokens);
+        let read = |path: &'static str| {
+            let client = client.clone();
+            async move {
+                let nobody = client.anonymous(kchess_contracts::types::UsageKind::Other);
+                client.get(path, &nobody).read_text(None).await
+            }
+        };
+        let reading = tokio::spawn(read("/api/user/reading"));
+        fixture.requested("/api/user/reading", 1).await;
+        let mut waiting = Box::pin(read("/api/user/waiting"));
+        assert!(futures_util::poll!(&mut waiting).is_pending());
+        let asked = async {
+            if sent {
+                online.start(&seek_options(Some("Bob"))).await.map(drop)
+            } else {
+                online
+                    .decline_challenge(&incoming(json!({})), "later")
+                    .await
+            }
+        };
+        let opened = async {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            let _ = gate_tx.send(true);
+        };
+        let (asked, waited, ()) = tokio::join!(asked, waiting, opened);
+        asked.unwrap();
+        waited.unwrap();
+        reading.await.unwrap().unwrap();
+        let order: Vec<_> = fixture
+            .requests()
+            .iter()
+            .map(|seen| seen.path().to_string())
+            .filter(|path| path != "/api/stream/event")
+            .collect();
+        let challenge = if sent {
+            "/api/challenge/Bob"
+        } else {
+            "/api/challenge/Chal1234/decline"
+        };
+        assert_eq!(order, ["/api/user/reading", challenge, "/api/user/waiting"]);
+        online.close();
     }
 }
 

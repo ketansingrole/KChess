@@ -28,6 +28,7 @@ const MIN_COOLDOWN: Duration = Duration::from_secs(1);
 #[doc(hidden)]
 pub enum Lane {
     Interactive,
+    Asked,
     Background,
     Export,
     Feed,
@@ -40,12 +41,23 @@ impl Lane {
         self == Lane::Interactive
     }
 
+    fn priority(self) -> u8 {
+        match self {
+            Lane::Interactive => ACTION,
+            Lane::Asked => ASKED,
+            _ => READ,
+        }
+    }
+
     pub(crate) fn streamed(self) -> bool {
         matches!(self, Lane::Export | Lane::Feed | Lane::Live | Lane::Provide)
     }
 
     fn keeps_its_place_while_read(self) -> bool {
-        matches!(self, Lane::Interactive | Lane::Background | Lane::Feed)
+        matches!(
+            self,
+            Lane::Interactive | Lane::Asked | Lane::Background | Lane::Feed
+        )
     }
 
     fn takes_a_place(self) -> bool {
@@ -124,7 +136,9 @@ fn pump(lanes: &mut Lanes) {
     }
 }
 
-const ACTION: u8 = 2;
+const READ: u8 = 1;
+const ASKED: u8 = 2;
+const ACTION: u8 = 3;
 
 struct BulkWait<'a> {
     policy: &'a Arc<Policy>,
@@ -428,7 +442,7 @@ impl Policy {
         }
         let path = request.url().path().to_string();
         let slot = if lane.takes_a_place() {
-            Some(self.admit(interactive, cancel).await?)
+            Some(self.admit(lane, cancel).await?)
         } else {
             self.cooled_down(interactive, cancel).await?;
             None
@@ -528,15 +542,11 @@ impl Policy {
         (left > 0).then(|| Duration::from_millis(left.unsigned_abs()))
     }
 
-    async fn admit(
-        self: &Arc<Self>,
-        interactive: bool,
-        cancel: &CancellationToken,
-    ) -> Result<Slot> {
-        let priority = if interactive { ACTION } else { 1 };
+    async fn admit(self: &Arc<Self>, lane: Lane, cancel: &CancellationToken) -> Result<Slot> {
+        let interactive = lane.interactive();
         loop {
             self.cooled_down(interactive, cancel).await?;
-            let slot = self.acquire_slot(priority, cancel).await?;
+            let slot = self.acquire_slot(lane.priority(), cancel).await?;
             if self.cooldown_left(interactive).is_none() {
                 return Ok(slot);
             }
@@ -668,6 +678,7 @@ fn with_sources(cause: &dyn std::error::Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use futures_util::FutureExt;
     use std::sync::atomic::Ordering;
 
     use crate::test_host::TestHost;
@@ -923,7 +934,12 @@ mod tests {
                 let cancel = CancellationToken::new();
                 *lock(&policy.cooldown_until) = Some((policy.now)() + millis(cooldown));
                 let started = Instant::now();
-                drop(policy.admit(false, &cancel).await.expect("a slot"));
+                drop(
+                    policy
+                        .admit(Lane::Background, &cancel)
+                        .await
+                        .expect("a slot"),
+                );
                 started.elapsed()
             })
         };
@@ -958,12 +974,15 @@ mod tests {
     async fn a_dropped_wait_returns_a_slot_granted_to_it() {
         let policy = quiet_policy();
         let cancel = CancellationToken::new();
-        let first = policy.acquire_slot(1, &cancel).await.expect("first slot");
+        let first = policy
+            .acquire_slot(READ, &cancel)
+            .await
+            .expect("first slot");
         let second = policy
             .acquire_slot(ACTION, &cancel)
             .await
             .expect("second slot");
-        let mut third = Box::pin(policy.acquire_slot(1, &cancel));
+        let mut third = Box::pin(policy.acquire_slot(READ, &cancel));
         poll_once_to_queue(&mut third).await;
         drop(first);
         assert_eq!(lock(&policy.lanes).running.len(), 2, "granted to the third");
@@ -990,8 +1009,8 @@ mod tests {
     async fn lichess_is_asked_one_thing_at_a_time_and_an_action_goes_beside_it() {
         let policy = quiet_policy();
         let cancel = CancellationToken::new();
-        let reading = policy.acquire_slot(1, &cancel).await.expect("a slot");
-        let mut next_read = Box::pin(policy.acquire_slot(1, &cancel));
+        let reading = policy.acquire_slot(READ, &cancel).await.expect("a slot");
+        let mut next_read = Box::pin(policy.acquire_slot(READ, &cancel));
         poll_once_to_queue(&mut next_read).await;
         let moving = policy
             .acquire_slot(ACTION, &cancel)
@@ -1010,22 +1029,117 @@ mod tests {
         let policy = quiet_policy();
         let cancel = CancellationToken::new();
         *lock(&policy.cooldown_until) = Some((policy.now)() + 60_000);
-        let mut sync = Box::pin(policy.admit(false, &cancel));
-        let mut other = Box::pin(policy.admit(false, &cancel));
+        let mut sync = Box::pin(policy.admit(Lane::Background, &cancel));
+        let mut other = Box::pin(policy.admit(Lane::Background, &cancel));
         poll_once_to_queue(&mut sync).await;
         poll_once_to_queue(&mut other).await;
         assert_eq!(lock(&policy.lanes).active, 0, "waiting without a lane");
-        let first = tokio::time::timeout(Duration::from_secs(1), policy.admit(true, &cancel))
-            .await
-            .expect("a move is admitted at once")
-            .expect("slot");
+        let first = tokio::time::timeout(
+            Duration::from_secs(1),
+            policy.admit(Lane::Interactive, &cancel),
+        )
+        .await
+        .expect("a move is admitted at once")
+        .expect("slot");
         drop(first);
 
         *lock(&policy.interactive_cooldown_until) = Some((policy.now)() + 60_000);
-        let mut moved = Box::pin(policy.admit(true, &cancel));
+        let mut moved = Box::pin(policy.admit(Lane::Interactive, &cancel));
         poll_once_to_queue(&mut moved).await;
         cancel.cancel();
         assert!(sync.await.is_err() && other.await.is_err() && moved.await.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_challenge_goes_before_the_reads_waiting_and_keeps_its_order() {
+        let policy = quiet_policy();
+        let cancel = CancellationToken::new();
+        let reading = policy.admit(Lane::Background, &cancel).await.unwrap();
+        let mut waiting_read = Box::pin(policy.admit(Lane::Background, &cancel));
+        poll_once_to_queue(&mut waiting_read).await;
+        let mut created = Box::pin(policy.admit(Lane::Asked, &cancel));
+        poll_once_to_queue(&mut created).await;
+        let mut withdrawn = Box::pin(policy.admit(Lane::Asked, &cancel));
+        poll_once_to_queue(&mut withdrawn).await;
+
+        drop(reading);
+        poll_once_to_queue(&mut waiting_read).await;
+        poll_once_to_queue(&mut withdrawn).await;
+        drop(created.await.unwrap());
+        poll_once_to_queue(&mut waiting_read).await;
+        drop(withdrawn.await.unwrap());
+        drop(waiting_read.await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn a_rate_limit_is_shared_by_challenges_and_reads_but_not_by_moves() {
+        let cancel = CancellationToken::new();
+        for (status, held_up) in [(429, true), (200, false)] {
+            let policy = answering(status);
+            drop(challenge(&policy).await);
+            for (lane, waits) in [
+                (Lane::Asked, held_up),
+                (Lane::Background, held_up),
+                (Lane::Interactive, false),
+            ] {
+                let admitted = policy.admit(lane, &cancel).now_or_never();
+                assert_eq!(admitted.is_none(), waits, "{lane:?} after {status}");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_read_waits_until_a_challenges_answer_has_been_read() {
+        let policy = answering(200);
+        let cancel = CancellationToken::new();
+        let answer = challenge(&policy).await;
+        let mut read = Box::pin(policy.admit(Lane::Background, &cancel));
+        poll_once_to_queue(&mut read).await;
+        drop(answer);
+        read.await.unwrap();
+    }
+
+    async fn challenge(policy: &Arc<Policy>) -> Admitted {
+        let request = policy
+            .http()
+            .request(
+                reqwest::Method::POST,
+                "http://lichess.test/api/challenge/bob",
+            )
+            .build()
+            .unwrap();
+        let usage = policy.usage("alice", UsageKind::Play);
+        policy
+            .send(request, Lane::Asked, &usage, &CancellationToken::new())
+            .await
+            .unwrap()
+    }
+
+    fn answering(status: u16) -> Arc<Policy> {
+        let transport: Arc<dyn crate::net::Transport> = Arc::new(Answers { status });
+        Policy::new(
+            TestHost::quiet(),
+            Arc::new(Unmetered),
+            crate::net::Http::build(kchess_host::http::client(), None, None, Some(transport))
+                .unwrap(),
+            CancellationToken::new(),
+        )
+    }
+
+    struct Answers {
+        status: u16,
+    }
+
+    impl crate::net::Transport for Answers {
+        fn execute(&self, request: reqwest::Request) -> crate::net::Answer {
+            let answer = crate::net::answer(
+                request.url().clone(),
+                self.status,
+                &[],
+                futures_util::stream::empty(),
+            );
+            Box::pin(std::future::ready(answer))
+        }
     }
 
     #[tokio::test]
