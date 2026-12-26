@@ -16,7 +16,6 @@ use kchess_domain::js::utf16_len;
 use kchess_domain::library::{MAX_ARCHIVED_GAMES, MAX_MISTAKES};
 use kchess_domain::misc::MAX_DOCUMENT;
 use kchess_domain::training::repetition;
-use kchess_domain::variant::Variant;
 
 pub(crate) const STUDY_LIBRARY_MAX_TEXT: usize = 1_800_000;
 
@@ -337,20 +336,11 @@ fn drills_from(
 }
 
 fn game_review_key(game: &PlayedGame) -> Option<String> {
-    line_review_key(game.setup.variant, &game.setup.fen, &game.moves)
-}
-
-fn line_review_key(variant: Variant, fen: &str, moves: &[String]) -> Option<String> {
-    let start = kchess_domain::replay::fen_after_in(variant, fen, moves, 0)?;
-    let positions = kchess_domain::replay::replay_positions_count_in(variant, fen, moves);
-    if positions < 2 {
-        return None;
-    }
-    Some(kchess_domain::records::review::review_key(
-        &start,
-        &moves[..positions - 1],
-        Some(variant),
-    ))
+    kchess_domain::records::review::line_review_key(
+        game.setup.variant,
+        &game.setup.fen,
+        &game.moves,
+    )
 }
 
 const REVIEW_SYNCED_GAME: &str = "SELECT g.id, g.account, g.color, g.opponent, g.createdAt
@@ -778,53 +768,9 @@ mod tests {
         super::review_repertoire_line(host, db, key, line, correct, now).map(json_of)
     }
 
-    fn key_of_every_position_described(fen: &str, moves: &[String]) -> Option<String> {
-        let positions = kchess_domain::replay::replay_positions(fen, moves);
-        let start = positions.first()?;
-        (positions.len() > 1).then(|| {
-            let played = &moves[..positions.len() - 1];
-            kchess_domain::records::review::review_key(&start.fen, played, None)
-        })
-    }
-
     const UNPLAYABLE_EN_PASSANT: &str =
         "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2";
     const EN_PASSANT_DROPPED: &str = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2";
-
-    #[test]
-    fn a_line_keeps_the_review_key_of_its_described_positions() {
-        let chess960 = "bqnbnrkr/pppppppp/8/8/8/8/PPPPPPPP/BQNBNRKR w HFhf - 0 1";
-        let castling = "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 200 1";
-        let crazyhouse = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR[Qn] w KQkq - 0 1";
-        let three_check = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 3+3 0 1";
-        let horde = "rnbqkbnr/pppppppp/8/1PP2PP1/PPPPPPPP/PPPPPPPP/PPPPPPPP/PPPPPPPP w kq - 0 1";
-        let cases: [(&str, &[&str], bool); 14] = [
-            (START, &["e2e4", "e7e5", "g1f3"], true),
-            (START, &["e2e4"], true),
-            (START, &[], false),
-            (START, &["e2e4", "e7e5", "e1e3", "d2d4"], true),
-            (START, &["e2e4", " e7e5"], true),
-            (START, &["e2e5"], false),
-            ("not a position", &["e2e4"], false),
-            (UNPLAYABLE_EN_PASSANT, &["g1f3", "b8c6"], true),
-            (chess960, &["c1b3", "c8b6", "g1f1"], true),
-            (castling, &["e1h1", "e8c8"], true),
-            (crazyhouse, &["e2e4", "N@e5"], true),
-            (three_check, &["e2e4", "e7e5"], true),
-            (horde, &["e4e5"], false),
-            (START, &["f2f3", "e7e5", "g2g4", "d8h4"], true),
-        ];
-        for (fen, moves, keyed) in cases {
-            let moves: Vec<String> = moves.iter().map(ToString::to_string).collect();
-            let key = line_review_key(Variant::Standard, fen, &moves);
-            assert_eq!(
-                key,
-                key_of_every_position_described(fen, &moves),
-                "{fen} {moves:?}"
-            );
-            assert_eq!(key.is_some(), keyed, "{fen} {moves:?}");
-        }
-    }
 
     #[test]
     fn a_drill_names_the_players_of_a_game_from_a_start_stored_as_typed() {
@@ -1262,7 +1208,7 @@ mod tests {
         let key = json!(kchess_domain::records::review::review_key(
             fen,
             &moves,
-            Some(Variant::Crazyhouse)
+            Some(kchess_domain::variant::Variant::Crazyhouse)
         ));
         let mut evals: Vec<Value> = (0..4)
             .map(|_| json!({ "cp": 30, "depth": 20, "best": "a2a3" }))
