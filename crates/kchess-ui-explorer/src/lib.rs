@@ -28,7 +28,7 @@ use kchess_contracts::types::{
     PositionLookupKind, Speed, TablebaseCategory,
 };
 use kchess_ui_app::log::ResultExt as _;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
@@ -157,6 +157,7 @@ pub struct PositionExplorer {
     variant: Option<Variant>,
     lookup_task: Option<Task<()>>,
     follow_task: kchess_ui_app::timer::Debounce,
+    moved_at: Option<Instant>,
     previews: crate::board::Previews,
     area: Measured,
     latest_guess: Option<Task<()>>,
@@ -286,6 +287,7 @@ impl PositionExplorer {
             variant: None,
             lookup_task: None,
             follow_task: Default::default(),
+            moved_at: None,
             previews: Default::default(),
             area: Measured::default(),
             latest_guess: None,
@@ -462,8 +464,19 @@ impl PositionExplorer {
         self.refused.asking();
         self.busy = false;
         self.lookup_task = None;
+        let now = cx.background_executor().now();
+        let settled = self
+            .moved_at
+            .replace(now)
+            .is_none_or(|moved| now.duration_since(moved) >= FOLLOW_DELAY);
         if self.following(cx) {
-            self.follow_lookup(cx);
+            let indexed_while_asked = self.shown_prefs(cx).kind == PositionLookupKind::Player;
+            if settled && !indexed_while_asked {
+                self.follow_task.cancel();
+                self.lookup(None, false, None, cx);
+            } else {
+                self.follow_lookup(cx);
+            }
         }
         cx.notify();
     }
