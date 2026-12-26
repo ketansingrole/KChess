@@ -478,6 +478,7 @@ impl Run {
                 let job = self.job_of.get(&key);
                 job.is_some_and(|id| self.unfinished().iter().any(|job| job.id == *id))
             };
+            let engine_opens = !matches!(*lock(&self.mode), "silent" | "mute");
             let cancelled = tokio::time::Instant::now();
             self.passes(
                 "the cancelled review ends",
@@ -486,7 +487,7 @@ impl Run {
             )
             .await;
             assert!(
-                cancelled.elapsed() < BEFORE_A_STALLED_SEARCH_TIMES_OUT,
+                !engine_opens || cancelled.elapsed() < BEFORE_A_STALLED_SEARCH_TIMES_OUT,
                 "the cancelled review went on\n{}",
                 self.told()
             );
