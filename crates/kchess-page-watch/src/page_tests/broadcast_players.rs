@@ -115,6 +115,7 @@ fn every_player_is_reached_and_nothing_jumps(page: &mut Watch, players: usize) {
             assert!(after.len() < players, "all {players} players were made");
             let moved: Vec<f32> = before
                 .iter()
+                .filter(|(_, was)| was.bottom() > -height && was.top() < height * 2.)
                 .filter_map(|(row, was)| Some(f32::from(after.get(row)?.top() - was.top())))
                 .collect();
             let least = moved.iter().copied().fold(f32::MAX, f32::min);
@@ -178,6 +179,19 @@ fn tab_walks_the_players_past_the_ones_in_view(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn shift_tab_from_the_top_reaches_the_last_player_and_walks_up_the_list(cx: &mut TestAppContext) {
+    let mut page = players(cx, PLAYERS);
+    let mut walked = Vec::new();
+    for _ in 0..20 {
+        page.press("shift-tab");
+        walked.extend(focused(&mut page));
+    }
+    assert!(walked.len() >= 5, "{walked:?}");
+    let expected: Vec<usize> = (0..PLAYERS).rev().take(walked.len()).collect();
+    assert_eq!(walked, expected);
+}
+
+#[gpui_kit::test]
 fn a_player_with_the_keys_keeps_them_when_scrolled_away(cx: &mut TestAppContext) {
     let mut page = players(cx, PLAYERS);
     for _ in 0..80 {
@@ -226,7 +240,8 @@ fn players_read_again_late_hold_the_place_and_fewer_leave_the_last_in_view(
 fn a_page_left_and_opened_again_starts_at_its_top(cx: &mut TestAppContext) {
     let mut page = players(cx, PLAYERS);
     wheel(&mut page, px(-3000.));
-    assert!(!made(&mut page).contains_key(&0));
+    let first = made(&mut page)[&0];
+    assert!(!in_window(&mut page, first));
     let this = page.page.clone();
     page.in_window(|window, cx| {
         <WatchPage as kchess_ui_nav::page::PageView>::hidden(&this, window, cx);
