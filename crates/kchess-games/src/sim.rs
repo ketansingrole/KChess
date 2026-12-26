@@ -1,41 +1,14 @@
 use std::fmt::Debug;
 
+use kchess_testkit::random::Rng;
+
 use crate::controller::{Controller, EffectId, Issued, Revision};
-
-#[derive(Clone, Debug)]
-pub struct Rng(u64);
-
-impl Rng {
-    pub fn seeded(seed: u64) -> Rng {
-        Rng(seed)
-    }
-
-    pub fn next_u64(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut mixed = self.0;
-        mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        mixed ^ (mixed >> 31)
-    }
-
-    pub fn below(&mut self, bound: u64) -> u64 {
-        if bound == 0 {
-            0
-        } else {
-            self.next_u64() % bound
-        }
-    }
-
-    pub fn per_mille(&mut self, chance: u32) -> bool {
-        self.below(1000) < u64::from(chance)
-    }
-}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Faults {
-    pub late: u32,
-    pub max_lag: u64,
-    pub max_tick_ms: u64,
+    pub late: usize,
+    pub max_lag: usize,
+    pub max_tick_ms: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -117,7 +90,7 @@ where
     ) -> Sim<C> {
         let revision = controller.revision();
         Sim {
-            rng: Rng::seeded(seed),
+            rng: Rng::new(seed),
             faults,
             world,
             controller,
@@ -136,10 +109,6 @@ where
 
     pub fn journal(&self) -> &[Entry] {
         &self.journal
-    }
-
-    pub fn now_ms(&self) -> u64 {
-        self.now_ms
     }
 
     pub fn delay_next_answer(&mut self, steps: u64) {
@@ -178,13 +147,13 @@ where
 
     fn advance(&mut self) {
         self.step += 1;
-        self.now_ms += self.rng.below(self.faults.max_tick_ms + 1);
+        self.now_ms += self.rng.below(self.faults.max_tick_ms + 1) as u64;
     }
 
     fn tick(&mut self) {
         self.advance();
         self.deliver_due();
-        let client = ClientId(self.rng.below(self.seen.len() as u64) as usize);
+        let client = ClientId(self.rng.below(self.seen.len()));
         let input = (self.world.choose)(&mut self.rng, &self.controller, self.seen[client.0]);
         self.send(client, input);
         let current = self.controller.revision();
@@ -236,8 +205,8 @@ where
     fn schedule(&mut self, effect: EffectId, input: C::Input) {
         let lag = if !self.delays.is_empty() {
             self.delays.remove(0)
-        } else if self.rng.per_mille(self.faults.late) {
-            1 + self.rng.below(self.faults.max_lag + 1)
+        } else if self.rng.below(1000) < self.faults.late {
+            1 + self.rng.below(self.faults.max_lag + 1) as u64
         } else {
             0
         };

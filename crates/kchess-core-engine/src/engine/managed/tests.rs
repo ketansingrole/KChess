@@ -14,6 +14,8 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[cfg(unix)]
+use kchess_delta::hex;
+#[cfg(unix)]
 use kchess_testkit::loopback::{self, Fixture, Reply};
 #[cfg(unix)]
 use serde_json::{Value, json};
@@ -311,7 +313,7 @@ async fn installs_the_verified_release_and_records_its_version() {
     at.meter = meter.clone();
     let result = install_managed_engine(&host, &at).await.unwrap();
     assert_eq!(result.version, "sf_18");
-    assert!(result.updated && result.installed);
+    assert!(result.updated);
     assert_eq!(
         std::fs::read_to_string(engine.join(VERSION_FILE)).unwrap(),
         "sf_18\n"

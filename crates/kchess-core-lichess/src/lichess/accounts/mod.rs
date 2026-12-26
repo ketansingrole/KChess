@@ -24,7 +24,7 @@ use kchess_contracts::error::{CoreError, ErrorKind, Result as CoreResult};
 use kchess_contracts::types::{
     CachedProfile, Crosstable, CrosstableMatchup, FollowedRatings, FollowedUser, FollowingProblem,
     FollowingReport, LichessGame, LichessUser, PerfMark, PerfResult, PerfStats, PerfStreak,
-    PerfType, RatingSeries, StoredReview, TournamentSummary, UsageKind,
+    RatingSeries, StoredReview, TournamentSummary, UsageKind,
 };
 use kchess_domain::color::Color;
 use kchess_domain::named::Named;
@@ -841,11 +841,11 @@ impl Lichess {
         decoded(&raw, "profile")
     }
 
-    pub async fn player_perf(&self, username: &str, perf: PerfType) -> CoreResult<PerfStats> {
+    pub async fn player_perf(&self, username: &str, perf: Perf) -> CoreResult<PerfStats> {
         let path = format!(
             "/api/user/{}/perf/{}",
             path_segment(username),
-            path_segment(perf.as_str())
+            path_segment(perf.key())
         );
         let raw: PerfResponse = self
             .client

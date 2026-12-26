@@ -29,7 +29,7 @@ pub struct PuzzleGlicko {
     pub provisional: Option<bool>,
 }
 
-#[derive(Serialize, Debug, Clone, PartialEq, schemars::JsonSchema)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 #[schemars(rename = "PuzzleRequest")]
 pub struct PuzzleRequestFields {
@@ -58,7 +58,7 @@ pub struct PuzzleDraw {
     pub glicko: Option<PuzzleGlicko>,
 }
 
-#[derive(Serialize, Debug, Clone, PartialEq, schemars::JsonSchema)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 #[schemars(rename = "PuzzleSolveRequest")]
 pub struct PuzzleSolveRequestFields {
@@ -170,7 +170,7 @@ pub struct PuzzleCard {
     pub card: kchess_domain::training::repetition::Card,
 }
 
-#[derive(Serialize, Debug, Clone, PartialEq, schemars::JsonSchema)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 #[schemars(rename = "PuzzleProgressQuery")]
 pub struct PuzzleProgressQueryFields {
@@ -214,7 +214,7 @@ pub struct PuzzleDbStatus {
     pub busy: bool,
 }
 
-#[derive(Serialize, Debug, Clone, PartialEq, schemars::JsonSchema)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 #[schemars(rename = "LocalPuzzleQuery")]
 pub struct LocalPuzzleQueryFields {
@@ -231,7 +231,7 @@ pub struct LocalPuzzleQueryFields {
 #[serde(transparent)]
 pub struct LocalPuzzleQuery(pub(crate) LocalPuzzleQueryFields);
 
-#[derive(Serialize, Debug, Clone, Copy, PartialEq, schemars::JsonSchema)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 #[schemars(rename = "LocalLadderQuery")]
 pub struct LocalLadderQueryFields {
@@ -284,7 +284,7 @@ impl PuzzleSet {
     }
 }
 
-#[derive(Serialize, Debug, Clone, PartialEq, schemars::JsonSchema)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 #[schemars(rename = "PuzzleSetAnswer")]
 pub struct PuzzleSetAnswerFields {

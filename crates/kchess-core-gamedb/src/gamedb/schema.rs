@@ -215,6 +215,37 @@ pub(crate) fn create(
     Ok(db)
 }
 
+pub(super) fn index_depth(db: &Connection) -> Result<u32> {
+    db.prepare_cached("SELECT index_depth FROM meta WHERE id = 1")
+        .sql()?
+        .query_row([], |row| row.get(0))
+        .sql()
+}
+
+pub(super) fn drop_unfinished(db: &Connection) -> Result<()> {
+    db.execute_batch(
+        "DELETE FROM games WHERE import_id IN
+           (SELECT id FROM imports WHERE finished_at IS NULL);
+         DELETE FROM imports WHERE finished_at IS NULL;",
+    )
+    .sql()
+}
+
+pub(super) fn clear_indexes_and_orphans(db: &Connection) -> Result<()> {
+    db.execute_batch(
+        "DELETE FROM players WHERE id NOT IN
+           (SELECT white FROM games UNION SELECT black FROM games);
+         DELETE FROM player_words WHERE id NOT IN (SELECT id FROM players);
+         DELETE FROM events WHERE id NOT IN
+           (SELECT event FROM games WHERE event IS NOT NULL);
+         DELETE FROM event_words WHERE id NOT IN (SELECT id FROM events);
+         DELETE FROM tree;
+         DELETE FROM lone_games;
+         DELETE FROM deep;",
+    )
+    .sql()
+}
+
 pub(crate) fn done(db: &Connection, step: &str) -> Result<bool> {
     let has_column: bool = db
         .query_row(
@@ -354,14 +385,6 @@ pub(crate) fn info(db: &Connection, id: &str, bytes: u64) -> Result<Option<Datab
 mod tests {
     use super::*;
 
-    fn fingerprint(sql: &str) -> u64 {
-        sql.bytes()
-            .filter(|byte| *byte != b'\r')
-            .fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
-                (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
-            })
-    }
-
     const SHIPPED: &[u64] = &[
         0xa2cce8d319ed292f,
         0x982072161fa4a5a7,
@@ -374,19 +397,7 @@ mod tests {
 
     #[test]
     fn shipped_migrations_are_never_edited() {
-        let now: Vec<u64> = MIGRATIONS.iter().map(|sql| fingerprint(sql)).collect();
-        for (index, (shipped, now)) in SHIPPED.iter().zip(&now).enumerate() {
-            assert_eq!(
-                shipped, now,
-                "migration {index} changed after it shipped: undo the edit and append a new \
-                 migration instead (migrations are append-only)"
-            );
-        }
-        assert!(
-            SHIPPED.len() == now.len(),
-            "add the new migrations' fingerprints to SHIPPED: {:#x?}",
-            &now[SHIPPED.len().min(now.len())..]
-        );
+        kchess_testkit::migrations::assert_shipped(SHIPPED, MIGRATIONS);
     }
 
     #[test]

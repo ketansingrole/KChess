@@ -13,7 +13,7 @@ file's size.
 
 ## Decision
 - **Read as it downloads.** The download sends its bytes to the import's thread through a bounded
-  channel of `CHUNKS_HELD_AHEAD` chunks (a few MB), read by `Arriving`, which decodes it as a
+  channel of `CHUNKS_HELD_AHEAD` chunks (a few MB), read through `ChannelReader`, which decodes it as a
   `.pgn.zst` file front to back and refuses to seek. A month may bring at most `MAX_MONTH`
   (128 GB), well above the largest seen.
 - **Filtered by headers.** `import::HeaderFilter` passes over every game the floor leaves out by
@@ -41,7 +41,8 @@ so nothing of that month stays. Memory stays bounded by the channel; the import'
 download's.
 
 ## Where
-- `crates/kchess-core-gamedb/src/gamedb/lichess.rs`: `Arriving`, `IndexingOnly`, `pass_on`, `bring_month`, `lichess_size`, `MAX_MONTH`, `CHUNKS_HELD_AHEAD`
+- `crates/kchess-core-gamedb/src/gamedb/lichess.rs`: `IndexingOnly`, `pass_on`, `bring_month`, `lichess_size`, `MAX_MONTH`, `CHUNKS_HELD_AHEAD`
+- `crates/kchess-core-base/src/zst.rs`: `ChannelReader`
 - `crates/kchess-core-gamedb/src/gamedb/import.rs`: `HeaderFilter`
 - `crates/kchess-page-database/src/lichess.rs`: `LichessDialog`, `missing_months`, `RATINGS`
 - `crates/kchess-core/tests/core/gamedb_lichess.rs`: `Archive::publish`, `month_file` (the

@@ -165,6 +165,5 @@ board-moves-count =
         [few] { $count } نقلات
        *[other] { $count } نقلة
     }
-board-game-cannot-be-replayed = لا يمكن إعادة هذه المباراة
 board-the-pdf-could-not-be-made = تعذّر إنشاء ملف PDF
 board-pdf-with-diagrams = ملف PDF مع رسوم الرقعة

@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use kchess_core_store::store::{games, import, lookups};
 use rusqlite::Connection;
 use serde_json::{Value, json};
-use support::store::{Secrets, Store, encrypt, game_page};
+use support::store::{Secrets, Store, encrypt, game_page, usernames};
 
 fn earlier_database(sql: &str) -> (Store, PathBuf) {
     let earlier = Store::new(None, Secrets::OFF);
@@ -17,15 +17,6 @@ fn earlier_database(sql: &str) -> (Store, PathBuf) {
         .and_then(|connection| connection.execute_batch(sql))
         .expect("the earlier database is written");
     (earlier, path)
-}
-
-fn usernames(data: &Value) -> Vec<String> {
-    data["accounts"]
-        .as_array()
-        .expect("accounts")
-        .iter()
-        .map(|account| account["username"].as_str().unwrap_or("<null>").to_string())
-        .collect()
 }
 
 fn ids(page: &Value) -> Vec<String> {
@@ -452,7 +443,7 @@ fn an_earlier_database_unreadable_at_first_is_merged_once_it_reads() {
         })
         .expect("saveSettings");
     store
-        .save_login("heidi", "lip_heidi_new", true)
+        .write(|c| games::save_login(c.db, "heidi", &encrypt("lip_heidi_new")))
         .expect("saveLogin");
 
     Connection::open(&legacy)

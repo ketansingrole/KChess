@@ -1,10 +1,7 @@
-use std::sync::Arc;
-
-use kchess_core::{Config, Core, TestSwitches};
 use serde_json::{Value, json};
 
 use crate::fixtures::{self, Reply};
-use crate::support;
+use crate::support::{check_no_game_is_live, open_against};
 
 const START: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
@@ -13,20 +10,11 @@ async fn the_core_refuses_another_file_and_says_nothing_of_people_without_the_mo
     let profile = tempfile::tempdir().unwrap();
     let served =
         fixtures::serve(|_| Reply::Bytes(200, Vec::new(), b"not the model".to_vec())).await;
-    let config = Config {
-        test: Some(TestSwitches {
-            lichess_origin: Some(served.base.clone()),
-            ..TestSwitches::default()
-        }),
-        ..Config::new(profile.path().to_path_buf())
-    };
-    let core = Arc::new(Core::open(config, support::host()).expect("opens"));
+    let (core, _) = open_against(profile.path(), &served.base);
     let missing = json!({ "installed": false, "bytes": 20_968_519, "busy": false });
     let status = core.call("humanModelStatus", vec![]).await.expect("status");
     assert_eq!(status, missing);
-    core.call("resumeOnline", vec![])
-        .await
-        .expect("no game is live");
+    check_no_game_is_live(&core).await;
     let people = core
         .call("humanChances", vec![json!(START), json!(1500)])
         .await

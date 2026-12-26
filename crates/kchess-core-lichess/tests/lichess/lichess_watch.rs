@@ -1,12 +1,11 @@
 use crate::fixtures;
-use crate::support::until;
+use crate::support::{signed_out_service, until};
 
 use std::sync::{Arc, Mutex};
 
-use fixtures::{MemoryStore, MemoryTokens, Recording, Reply, Request, lichess_service, serve};
+use fixtures::{Recording, Reply, Request, serve};
 use kchess_contracts::check::{BroadcastQuery, WatchSession, check};
 use kchess_contracts::types::BroadcastSection;
-use kchess_core_lichess::lichess::accounts::Lichess;
 use kchess_core_lichess::lichess::watch::{
     BroadcastUpdate, Spectator, TvMoves, WatchFrame, WatchSink, WatchState, WatchTarget,
     WatchTargetFields, align_tv_moves, broadcast_game, broadcast_summaries, parse_game_details,
@@ -39,15 +38,6 @@ impl WatchSink for Sink {
     fn broadcast(&self, update: BroadcastUpdate) {
         self.broadcasts.lock().unwrap().push(update);
     }
-}
-
-fn service(base: &str, host: &Arc<Recording>) -> Arc<Lichess> {
-    lichess_service(
-        base,
-        host,
-        MemoryStore::with_accounts(&[]),
-        MemoryTokens::with(&[]),
-    )
 }
 
 fn game_description(status: &str, winner: Option<&str>) -> Value {
@@ -89,7 +79,7 @@ async fn a_game_that_ends_keeps_its_final_position() {
     let host = Arc::new(Recording::default());
     let sink = Arc::new(Sink::default());
     let spectator = Spectator::new(
-        service(&fixture.base, &host),
+        signed_out_service(&fixture.base, &host),
         Arc::clone(&sink) as Arc<dyn WatchSink>,
     );
     spectator.watch(
@@ -332,15 +322,11 @@ fn san() -> Vec<String> {
 }
 
 fn key(ply: usize) -> String {
-    let uci: Vec<String> = line_uci()[..ply].iter().map(|m| m.to_string()).collect();
-    let fen = replay::replay_setup(Variant::Standard, INITIAL, &uci)
-        .unwrap()
-        .fen;
-    fen.split(' ').take(2).collect::<Vec<_>>().join(" ")
-}
-
-fn standard_setup() -> Setup {
-    Setup::standard()
+    fen_after(ply)
+        .split(' ')
+        .take(2)
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 #[test]
@@ -351,7 +337,7 @@ fn joins_a_lagging_export_to_the_moves_the_feed_sent_after_it() {
         Some("f1c4".to_string()),
         Some("f8c5".to_string()),
     ];
-    let moves = align_tv_moves(&standard_setup(), &san()[..4], &feed, &live).unwrap();
+    let moves = align_tv_moves(&Setup::standard(), &san()[..4], &feed, &live).unwrap();
     assert_eq!(moves, line_uci());
 }
 
@@ -360,7 +346,7 @@ fn waits_while_the_export_has_not_reached_anything_the_feed_showed() {
     let feed = vec![key(5), key(6)];
     assert!(
         align_tv_moves(
-            &standard_setup(),
+            &Setup::standard(),
             &san()[..3],
             &feed,
             &[Some("f8c5".to_string())]
@@ -374,7 +360,7 @@ fn refuses_a_list_with_a_gap_or_that_ends_somewhere_else_than_the_board() {
     let feed = vec![key(3), key(4), key(5)];
     assert!(
         align_tv_moves(
-            &standard_setup(),
+            &Setup::standard(),
             &san()[..3],
             &feed,
             &[Some("b8c6".to_string()), None]
@@ -383,7 +369,7 @@ fn refuses_a_list_with_a_gap_or_that_ends_somewhere_else_than_the_board() {
     );
     assert!(
         align_tv_moves(
-            &standard_setup(),
+            &Setup::standard(),
             &san()[..3],
             &feed,
             &[Some("b8c6".to_string()), Some("f1b5".to_string())]
@@ -419,18 +405,18 @@ fn feed_of(plies: &[usize], unnamed: &[usize]) -> (Vec<String>, Vec<String>, Vec
 fn the_moves_an_export_leaves_out_are_found_from_the_feeds_position() {
     let (feed, raw, live) = feed_of(&[3, 4], &[]);
     assert_eq!(
-        tv_moves(&standard_setup(), &san()[..1], &feed, &raw, &live),
+        tv_moves(&Setup::standard(), &san()[..1], &feed, &raw, &live),
         TvMoves::Lined(line_uci()[..4].iter().map(|m| m.to_string()).collect())
     );
     let (feed, raw, live) = feed_of(&[6], &[]);
     assert_eq!(
-        tv_moves(&standard_setup(), &san()[..3], &feed, &raw, &live),
+        tv_moves(&Setup::standard(), &san()[..3], &feed, &raw, &live),
         TvMoves::Behind(line_uci()[..3].iter().map(|m| m.to_string()).collect(), 3)
     );
     let (feed, raw, live) = feed_of(&[2], &[]);
     let other: Vec<String> = ["d4", "d5"].map(String::from).to_vec();
     assert_eq!(
-        tv_moves(&standard_setup(), &other, &feed, &raw, &live),
+        tv_moves(&Setup::standard(), &other, &feed, &raw, &live),
         TvMoves::Unknown
     );
 }

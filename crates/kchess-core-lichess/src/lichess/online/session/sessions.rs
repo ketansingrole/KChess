@@ -60,7 +60,7 @@ impl OnlineSession {
                 controller.token.cancel();
             }
             let report =
-                if !st.protected_game.is_empty() || (report_unverified && st.recovery_unverified) {
+                if !st.protected_game.is_empty() || (report_unverified && !st.recovery_verified) {
                     Some((
                         OnlinePhase::Disconnected,
                         st.protected_game.clone(),
@@ -210,7 +210,7 @@ impl OnlineSession {
                     st.attaching_account.clear();
                     st.attaching_game.clear();
                     st.resume_attempt += 1;
-                    st.recovery_unverified = true;
+                    st.recovery_verified = false;
                     let attempt = st.resume_attempt;
                     let this = self.clone();
                     let check = async move {
@@ -314,7 +314,7 @@ impl OnlineSession {
     fn recheck_wanted(&self, chain: u64) -> bool {
         let st = self.st();
         st.rechecks == chain
-            && st.recovery_unverified
+            && !st.recovery_verified
             && st.live.is_none()
             && st.controller.is_none()
             && st.protected_game.is_empty()
@@ -428,7 +428,7 @@ impl OnlineSession {
             let waiting = st.waiting_for_opponent();
             if waiting {
                 st.found_elsewhere(elsewhere.clone(), checking.began, true);
-                st.recovery_unverified = false;
+                st.recovery_verified = true;
                 st.accounts_unchecked = false;
             }
             waiting.then(|| (st.epoch, st.current_account.clone()))
@@ -444,7 +444,7 @@ impl OnlineSession {
                 return false;
             }
             st.found_elsewhere(elsewhere, checking.began, true);
-            st.recovery_unverified = false;
+            st.recovery_verified = true;
             st.accounts_unchecked = false;
             true
         });
@@ -574,7 +574,7 @@ impl OnlineSession {
         self.begin_game(&id, &auth);
         {
             let mut st = self.st();
-            st.recovery_unverified = false;
+            st.recovery_verified = true;
             st.accounts_unchecked = checking.others_unchecked;
         }
         Ok(Some(found))

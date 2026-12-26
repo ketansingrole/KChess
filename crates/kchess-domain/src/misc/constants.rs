@@ -1,12 +1,12 @@
-crate::wire_enum!(
-    Appearance, APPEARANCES {
+crate::union!(
+    Appearance {
         System = "system",
         Light = "light",
         Dark = "dark",
     }
 );
-crate::wire_enum!(
-    EngineLevel, ENGINE_LEVELS refused crate::said::CHECK_INVALID_ENGINE_LEVEL {
+crate::union!(
+    EngineLevel refused crate::said::CHECK_INVALID_ENGINE_LEVEL {
         Beginner = "beginner",
         Novice = "novice",
         Casual = "casual",
@@ -21,8 +21,8 @@ crate::wire_enum!(
         Max = "max",
     }
 );
-crate::wire_enum!(
-    SessionKind, SESSION_KINDS refused {
+crate::union!(
+    SessionKind refused {
         Analysis = "analysis",
         Local = "local",
         Computer = "computer",

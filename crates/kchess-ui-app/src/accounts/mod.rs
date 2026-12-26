@@ -24,6 +24,7 @@ use kchess_contracts::types::{
 use crate::core::Reads;
 use crate::loading::Epoch;
 
+#[derive(Default)]
 pub struct Accounts {
     pub data: Option<AppData>,
     pub usage: UsageReport,
@@ -53,21 +54,7 @@ impl Global for AccountsHandle {}
 pub fn init(cx: &mut App) {
     let accounts = cx.new(|cx| {
         crate::prefs::observe(cx, |prefs| prefs.online_account.clone());
-        Accounts {
-            data: None,
-            usage: UsageReport::default(),
-            chesscom: Vec::new(),
-            login_checks: Vec::new(),
-            details: HashMap::new(),
-            details_asked: std::collections::HashSet::new(),
-            busy: false,
-            syncs: 0,
-            reads: Reads::default(),
-            refreshing: None,
-            usage_reads: Epoch::default(),
-            login_reads: Epoch::default(),
-            kid_writes: HashMap::new(),
-        }
+        Accounts::default()
     });
     cx.set_global(AccountsHandle(accounts.clone()));
     accounts.update(cx, |accounts, cx| {

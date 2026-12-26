@@ -60,12 +60,7 @@ fn headless_libraries_reaching_the_interface(metadata: &serde_json::Value) -> Ve
 
 #[test]
 fn no_headless_library_reaches_the_interface_or_the_service() {
-    let text = crate::util::output(
-        "cargo",
-        &["metadata", "--no-deps", "--format-version", "1", "--locked"],
-    )
-    .expect("cargo metadata");
-    let metadata = serde_json::from_str(&text).expect("its JSON");
+    let metadata = crate::util::cargo_metadata(true).unwrap();
     let found = headless_libraries_reaching_the_interface(&metadata);
     assert!(
         found.is_empty(),

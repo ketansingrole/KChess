@@ -129,10 +129,10 @@ fn summed(sums: &str) -> Vec<&str> {
         .collect()
 }
 
-fn months_before(month: &str, (year, number): (i64, u32)) -> Option<i64> {
+fn months_before(month: &str, (year, number): (i64, i64)) -> Option<i64> {
     let (y, m) = month.split_once('-')?;
     let (y, m): (i64, i64) = (y.parse().ok()?, m.parse().ok()?);
-    Some(year * 12 + i64::from(number) - (y * 12 + m))
+    Some(year * 12 + number - (y * 12 + m))
 }
 
 fn magic(answer: &Answer, opens: fn(&[u8]) -> bool, what: &str, url: &str) -> Result {
@@ -568,21 +568,10 @@ mod tests {
         found
     }
 
-    const CORE_SOURCES: [&str; 8] = [
-        "crates/kchess-core-base/src",
-        "crates/kchess-core-store/src",
-        "crates/kchess-core-lichess/src",
-        "crates/kchess-core-chesscom/src",
-        "crates/kchess-core-voice/src",
-        "crates/kchess-core-gamedb/src",
-        "crates/kchess-core-engine/src",
-        "crates/kchess-core/src",
-    ];
-
     #[test]
     fn every_third_party_address_is_a_source() {
         let mut files = Vec::new();
-        for core in CORE_SOURCES {
+        for core in crate::members::CORE_SOURCES {
             crate::util::sources_under(&crate::util::root(), core, &mut files).unwrap();
         }
         assert!(files.len() > 50);
@@ -598,7 +587,7 @@ mod tests {
     #[test]
     fn the_address_scan_reads_a_windows_checkout_alike() {
         let mut files = Vec::new();
-        for core in CORE_SOURCES {
+        for core in crate::members::CORE_SOURCES {
             crate::util::sources_under(&crate::util::root(), core, &mut files).unwrap();
         }
         let lf = addresses_outside_sources(&files);

@@ -1,12 +1,12 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use kchess_core::{Config, Core, TestSwitches};
+use kchess_core::{Config, Core};
 use kchess_core_store::tablebase::{FILES, TableFile, parse_files};
 use serde_json::json;
 
 use crate::fixtures::{self, Reply};
-use crate::support;
+use crate::support::{self, check_no_game_is_live, open_against, until};
 
 const KQVK_WIN: &str = "7k/8/6K1/8/8/8/8/1Q6 w - - 0 1";
 
@@ -27,15 +27,7 @@ async fn the_core_answers_a_covered_tablebase_lookup_from_the_tables_on_disk() {
     let profile = tempfile::tempdir().unwrap();
     install_samples(profile.path());
     let lichess = fixtures::serve(|_| Reply::Text(404, "text/plain", String::new())).await;
-    let host = support::host();
-    let config = Config {
-        test: Some(TestSwitches {
-            lichess_origin: Some(lichess.base.clone()),
-            ..TestSwitches::default()
-        }),
-        ..Config::new(profile.path().to_path_buf())
-    };
-    let core = Arc::new(Core::open(config, host.clone()).expect("opens"));
+    let (core, _) = open_against(profile.path(), &lichess.base);
 
     let status = core.call("tablebaseStatus", vec![]).await.expect("status");
     assert_eq!(status["files"], 4);
@@ -43,9 +35,7 @@ async fn the_core_answers_a_covered_tablebase_lookup_from_the_tables_on_disk() {
     assert_eq!(status["installed"], false);
     assert_eq!(status["pieces"], 5);
 
-    core.call("resumeOnline", vec![])
-        .await
-        .expect("no game is live");
+    check_no_game_is_live(&core).await;
     let found = core
         .call("positionLookup", vec![json!("tablebase"), json!(KQVK_WIN)])
         .await
@@ -129,9 +119,7 @@ async fn your_endgames_list_the_wins_your_moves_gave_away() {
         .expect("saves the game");
     }
     core.own_games_settled_for_tests().await;
-    core.call("resumeOnline", vec![])
-        .await
-        .expect("no game is live");
+    check_no_game_is_live(&core).await;
 
     let none = core
         .call("gameDbYourEndgames", vec![])
@@ -201,29 +189,14 @@ async fn a_tablebase_download_is_a_job_that_can_be_cancelled_by_its_id() {
     let profile = tempfile::tempdir().unwrap();
     install_samples(profile.path());
     let lichess = fixtures::serve(|_| Reply::Hang).await;
-    let host = support::host();
-    let config = Config {
-        test: Some(TestSwitches {
-            lichess_origin: Some(lichess.base.clone()),
-            ..TestSwitches::default()
-        }),
-        ..Config::new(profile.path().to_path_buf())
-    };
-    let core = Arc::new(Core::open(config, host.clone()).expect("opens"));
+    let (core, host) = open_against(profile.path(), &lichess.base);
     assert_eq!(job_phase(&core).await, None);
 
     let installing = {
         let core = Arc::clone(&core);
         tokio::spawn(async move { core.call("tablebaseInstall", vec![]).await })
     };
-    tokio::time::timeout(std::time::Duration::from_secs(10), async {
-        while lichess.requests().is_empty() {
-            tokio::task::yield_now().await;
-            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-        }
-    })
-    .await
-    .expect("the download starts");
+    until("the download to start", || !lichess.requests().is_empty()).await;
     assert_eq!(job_phase(&core).await.as_deref(), Some("running"));
 
     let jobs = core

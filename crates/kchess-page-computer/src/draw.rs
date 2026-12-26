@@ -137,7 +137,7 @@ impl ComputerPage {
             .gap(space::S)
             .child(widgets::avatar(
                 icon("cpu"),
-                side_of(!user),
+                !user,
                 live && turn != user && untimed,
                 palette,
             ))
@@ -330,7 +330,7 @@ impl ComputerPage {
                 .gap(space::S)
                 .child(widgets::avatar(
                     icon("user"),
-                    side_of(user),
+                    user,
                     live && turn == user && untimed,
                     palette,
                 ))
@@ -473,13 +473,5 @@ impl ComputerPage {
             .into_iter()
             .chain(self.saver.problems(cx))
             .collect()
-    }
-}
-
-fn side_of(color: Color) -> Side {
-    if color == Color::White {
-        Side::White
-    } else {
-        Side::Black
     }
 }

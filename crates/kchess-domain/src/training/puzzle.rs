@@ -8,7 +8,7 @@ use shakmaty::{Position as _, Role};
 use crate::variant::Variant;
 use crate::{js, position, rules};
 
-crate::wire_enum!(#[doc = "How far from your Lichess puzzle rating the next puzzle is aimed."] PuzzleDifficulty, PUZZLE_DIFFICULTIES {
+crate::union!(#[doc = "How far from your Lichess puzzle rating the next puzzle is aimed."] PuzzleDifficulty {
     Easiest = "easiest",
     Easier = "easier",
     Normal = "normal",
@@ -28,7 +28,7 @@ impl PuzzleDifficulty {
     }
 }
 
-crate::wire_enum!(#[doc = "Where a training puzzle came from: Lichess unrated, the downloaded database, or Lichess rated."] PuzzleTrainMode, PUZZLE_TRAIN_MODES {
+crate::union!(#[doc = "Where a training puzzle came from: Lichess unrated, the downloaded database, or Lichess rated."] PuzzleTrainMode {
     Practice = "practice",
     Offline = "offline",
     Rated = "rated",

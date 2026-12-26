@@ -90,20 +90,16 @@ impl Renewal {
         client_id: String,
         now: f64,
     ) -> std::result::Result<String, Refusal> {
-        let unavailable = |detail: &str| Refusal {
-            problem: Problem::Unavailable,
-            detail: detail.to_string(),
-        };
         match self.ai.refresh(&tokens, &client_id, now).await {
             Ok(renewed) => {
                 connection.sealed = Some(
                     seal(&self.capabilities, &renewed)
                         .await
-                        .map_err(|_| unavailable("seal"))?,
+                        .map_err(|_| Refusal::unavailable("seal"))?,
                 );
                 save_connection(&self.database, &connection)
                     .await
-                    .map_err(|_| unavailable("save"))?;
+                    .map_err(|_| Refusal::unavailable("save"))?;
                 Ok(renewed.access)
             }
             Err(refusal) => {
@@ -147,36 +143,26 @@ impl Core {
         save_connection(&self.database, connection).await
     }
 
-    async fn seal_tokens(&self, tokens: &Tokens) -> Result<String> {
-        seal(&self.capabilities, tokens).await
-    }
-
     async fn ai_access(&self) -> std::result::Result<String, Refusal> {
-        let unavailable = |detail: &str| Refusal {
-            problem: Problem::Unavailable,
-            detail: detail.to_string(),
-        };
         let renewing = std::sync::Arc::clone(&self.ai.refreshing)
             .lock_owned()
             .await;
         let connection = self
             .ai_connection()
             .await
-            .map_err(|_| unavailable("read"))?;
+            .map_err(|_| Refusal::unavailable("read"))?;
         let (Some(sealed), Some(client_id)) =
             (connection.sealed.clone(), connection.client_id.clone())
         else {
-            return Err(Refusal {
-                problem: Problem::Connect,
-                detail: "not connected".into(),
-            });
+            return Err(Refusal::new(Problem::Connect, "not connected"));
         };
         let text = self
             .capabilities
             .decrypt(&sealed)
             .await
-            .map_err(|_| unavailable("locked"))?;
-        let tokens: Tokens = serde_json::from_str(&text).map_err(|_| unavailable("tokens"))?;
+            .map_err(|_| Refusal::unavailable("locked"))?;
+        let tokens: Tokens =
+            serde_json::from_str(&text).map_err(|_| Refusal::unavailable("tokens"))?;
         let now = now_ms() as f64;
         if tokens.fresh(now) {
             return Ok(tokens.access);
@@ -191,11 +177,11 @@ impl Core {
             let _renewing = renewing;
             renewal.run(connection, tokens, client_id, now).await
         }) else {
-            return Err(unavailable("closing"));
+            return Err(Refusal::unavailable("closing"));
         };
         renewing
             .await
-            .unwrap_or_else(|_| Err(unavailable("stopped")))
+            .unwrap_or_else(|_| Err(Refusal::unavailable("stopped")))
     }
 
     async fn ai_sign_in(&self) -> Result<AiConnection> {
@@ -275,7 +261,7 @@ impl Core {
                 now_ms() as f64,
             )
             .await?;
-        let sealed = self.seal_tokens(&signed.tokens).await?;
+        let sealed = seal(&self.capabilities, &signed.tokens).await?;
         let renewing = self.ai.refreshing.lock().await;
         if *renewing != disconnects {
             return Err(CoreError::new(
@@ -356,10 +342,7 @@ impl Core {
                 brief.input
             );
         }
-        Err(Refusal {
-            problem: Problem::Unverified,
-            detail: "outside the facts".into(),
-        })
+        Err(Refusal::new(Problem::Unverified, "outside the facts"))
     }
 
     async fn refuse_ai_effort(
