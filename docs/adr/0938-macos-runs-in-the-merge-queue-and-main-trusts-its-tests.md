@@ -45,16 +45,16 @@ Mergify tests in a draft pull request while the queue's `batch_size` is above 1.
 one on its own run, the push to main finds no tested tree and runs every test, macOS included.
 
 A batch of several pull requests lands as several pushes to main, seconds apart; only the last has
-the tree the queue tested. Run in full, the others cost about 653 runner-minutes in `gpui` and `headless`
-over the 10 days to 2026-12-26 (10 pushes), 272 of them on macOS, and raced the last to save the
-caches. So `queue-tested` also prints `superseded=true`, and both jobs are skipped, when main's tip
-is a later commit that holds this one, whose tree the queue tested and whose own change reaches the
-build, so that it runs both jobs and saves the caches. Otherwise, on any error, and when a run is
-started again, the push runs in full. A release commit never asks. `check` and the other jobs run
-on every push.
+the tree the queue tested. Run in full, the others cost about 590 runner-minutes in `gpui` and
+`headless` over the 10 days to 2026-12-26 (10 pushes), 209 of them on macOS, and raced the last to
+save the caches. So `queue-tested` also prints `superseded=true`, and both jobs are skipped, when
+main's tip is a later commit that holds this one, whose tree the queue tested and whose own change
+reaches the build, so that it runs both jobs and saves the caches. Otherwise, on any error, and
+when a run is started again, the push runs in full. A release commit never asks. `check` and the
+other jobs run as before.
 
 A commit in the middle of a batch then has no result of its own for the app, so a fault is bisected
-on main to a batch, not a commit; running that commit's workflow again tests it. If the last push
+on main to a batch, not a commit; `Re-run all jobs` on that commit's run tests it. If the last push
 of a batch finds no macOS runner, its macOS caches are not saved until it is run again or another
 push saves them.
 

@@ -67,8 +67,8 @@ jobs:
   # Whether the merge queue tested this very tree: a push to main then builds only what its
   # caches lack. If not, whether it is `superseded`: a batch lands as several pushes seconds apart,
   # and the queue tested only the last. When main's tip is a later commit that the queue tested and
-  # that runs `gpui` and `headless` itself, this push leaves both out (10 such pushes took about 653
-  # runner-minutes in the 10 days to 2026-12-26, 272 of them on macOS). A run started again does not.
+  # that runs `gpui` and `headless` itself, this push leaves both out (10 such pushes took about 590
+  # runner-minutes in the 10 days to 2026-12-26, 209 of them on macOS). A run started again does not.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 10
