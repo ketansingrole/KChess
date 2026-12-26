@@ -223,6 +223,16 @@ pub(super) fn index_depth(db: &Connection) -> Result<u32> {
 }
 
 pub(super) fn drop_unfinished(db: &Connection) -> Result<()> {
+    let unfinished: bool = db
+        .query_row(
+            "SELECT EXISTS (SELECT 1 FROM imports WHERE finished_at IS NULL)",
+            [],
+            |row| row.get(0),
+        )
+        .sql()?;
+    if !unfinished {
+        return Ok(());
+    }
     db.execute_batch(
         "DELETE FROM games WHERE import_id IN
            (SELECT id FROM imports WHERE finished_at IS NULL);

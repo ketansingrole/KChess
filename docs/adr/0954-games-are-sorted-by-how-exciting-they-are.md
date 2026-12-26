@@ -31,6 +31,28 @@ through. Judging each by an engine would take days.
   count and the rating sort, which they slow, and wherever a rating, player, opponent or event
   is to be found through its own index, because they draw SQLite away from it: on 600,000 games,
   2700+ up to 2010 went from 0.3 to 50 ms.
+- **A page in the last quarter is read from the other end**: both sort directions are turned, the
+  offset is counted back from the total, and the games found are put back in order (`from_the_end`).
+  Not from the middle on: games are stored by date, and walking the date index newest first was
+  twice as slow a game on 600,000 games. A rating floor, or a first year with the rating sort, can
+  put every match at one end, so there only the last page, which would be read to the end anyway,
+  or a page surely nearer the end is. The total and the page are read in one transaction, or a
+  deletion between the two would shift the page.
+- **Matches that all fit on one page are found first and then sorted** by date or rating, because
+  walking the sort's index for a page that never fills passes every game (`may_hold_every_match`).
+  The order is written `+g.rating`, which keeps SQLite off that index. A rating floor over 5% of the
+  games pass is kept off its own index too, or its games would be looked up one by one: on
+  200,000 games, 2000+ draws from 2026 went from 55 to 205 ms that way. A page past the last match
+  is not looked for at all. Excitement keeps the rule above.
+- **A page of a name many games have is looked for among the first games of the sort**, by date or
+  rating, before every game of that name is found and sorted (`among_the_first_games`). Four times
+  the games that would fill the page if the name were spread evenly are read, and only when that is
+  at most a quarter of the matches. A page they do not fill is dropped and found the old way. On
+  600,000 games, the first page of a name 28% of them have went from about 400 to 2 ms. The limit is
+  what makes it safe: walking on until the page filled took 970 ms instead of 36 for a player with
+  the 24,000 lowest ratings, by rating. The first games are read for nothing when a name's games all
+  come last: 22 to 26 ms for that player, and from 84 to 182 ms in the worst case measured, 200
+  pages down the list of a name that has the 200,000 lowest ratings.
 
 ## Consequences
 The score says a game is lively, not that it is good. Changing the formula needs a migration that

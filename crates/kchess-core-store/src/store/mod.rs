@@ -665,15 +665,14 @@ mod tests {
     #[test]
     fn a_kept_lichess_game_is_counted_for_no_account() {
         let (_dir, database) = database();
-        let report = database
+        let sizes = database
             .write(|ctx| {
                 games::write_api_cache(ctx.db, "exportGame:abcdefgh", &json!("1. e4 *"))?;
                 games::write_api_cache(ctx.db, "alice:profile", &json!({}))?;
-                usage::usage_report(ctx)
+                usage::accounts_storage(ctx)
             })
-            .expect("a report");
-        let stored: Vec<(&str, bool)> = report
-            .storage
+            .expect("the sizes");
+        let stored: Vec<(&str, bool)> = sizes
             .iter()
             .map(|(name, kept)| (name, kept.cache_bytes > 0))
             .collect();
@@ -801,6 +800,20 @@ mod tests {
             .expect("read");
         assert_eq!(changes().len(), 1);
         database.close_async().await;
+    }
+
+    #[test]
+    fn counting_downloads_does_not_measure_the_games() {
+        let dir = tempfile::tempdir().expect("profile");
+        let database = Database::new(
+            Config::new(dir.path().to_path_buf()),
+            crate::test_host::TestHost::quiet(),
+        );
+        let measured = |ctx: &StoreContext| Ok(ctx.cache.storage(ctx.db).is_some());
+        database.read(usage::usage_report).expect("the counters");
+        assert!(!database.read(measured).expect("read"));
+        database.read(usage::accounts_storage).expect("the sizes");
+        assert!(database.read(measured).expect("read"));
     }
 
     #[test]

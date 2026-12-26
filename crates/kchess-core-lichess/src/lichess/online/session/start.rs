@@ -8,7 +8,7 @@ use tokio_util::sync::CancellationToken;
 use crate::host::Level;
 use crate::lichess::accounts::path_segment;
 use crate::lichess::challenges::{ChallengeInfo, TimeControl};
-use crate::lichess::client::Auth;
+use crate::lichess::client::{Auth, Lane as RequestLane};
 use crate::lichess::decode::{Loose, Object};
 use kchess_contracts::error::{CoreError, ErrorKind, Result as CoreResult};
 
@@ -392,6 +392,7 @@ impl OnlineSession {
             .client()
             .post(path, auth)
             .form(form)
+            .lane(RequestLane::Asked)
             .cancel(cancel)
             .read_json::<Object<NewChallenge>>()
             .await
@@ -445,6 +446,7 @@ impl OnlineSession {
             .client()
             .post(path, auth)
             .form(form)
+            .lane(RequestLane::Asked)
             .read_json::<Value>()
             .await
             .map(|_| ())

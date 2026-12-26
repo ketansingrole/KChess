@@ -181,7 +181,7 @@ pub(crate) struct Broadcasts {
     alert_error: Option<Said>,
     _alerts_seen: Subscription,
     round: String,
-    round_select: Entity<SelectState<Vec<Choice>>>,
+    pub(super) round_select: Entity<SelectState<Vec<Choice>>>,
     pub(super) games: Vec<BroadcastGame>,
     clocks: HashMap<String, Clocks>,
     pub selected: String,

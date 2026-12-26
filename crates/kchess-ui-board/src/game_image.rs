@@ -1,17 +1,18 @@
+mod animation;
+
 use kchess_ui::text;
 use std::collections::HashMap;
-use std::io::Cursor;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock};
 
-use image::codecs::gif::{GifEncoder, Repeat};
-use image::{Delay, Frame, ImageEncoder as _, RgbaImage};
+use image::{Frame, ImageEncoder as _, RgbaImage};
 use resvg::tiny_skia::{Color as Paint, IntSize, Pixmap, PixmapPaint, Rect, Transform};
 use resvg::usvg;
 use resvg::usvg::fontdb;
 use shakmaty::{Board, ByColor, ByRole, Color, Piece, Position as _, Role, Square};
 
 use crate::board::{LICHESS_POCKET_ORDER, looks};
+use animation::Animation;
 
 const NAME_BAR: u32 = 28;
 const MAX_GIF_FRAMES: usize = 600;
@@ -480,7 +481,7 @@ pub fn position_png(options: &ImageOptions, ply: usize) -> Result<Vec<u8>, Strin
 
 pub(crate) fn game_gif(
     options: &ImageOptions,
-    hundredths_per_move: u32,
+    hundredths_per_move: u16,
     cancel: &AtomicBool,
     progress: impl Fn(usize, usize),
 ) -> Result<Vec<u8>, String> {
@@ -489,37 +490,23 @@ pub(crate) fn game_gif(
     if list.len() > MAX_GIF_FRAMES {
         return Err(text::board::THAT_GAME_IS_TOO_LONG_FOR.into());
     }
-    let mut out = Cursor::new(Vec::new());
-    {
-        let mut encoder = GifEncoder::new_with_speed(&mut out, 10);
-        encoder
-            .set_repeat(Repeat::Infinite)
-            .map_err(|_| text::board::THE_IMAGE_COULD_NOT_BE_MADE.as_str())?;
-        let count = list.len();
-        for (index, shown) in list.iter().enumerate() {
-            if cancel.load(Ordering::Relaxed) {
-                return Err(text::board::CANCELLED.into());
-            }
-            let hundredths = if index == 0 {
-                hundredths_per_move * 2
-            } else if index == count - 1 {
-                300
-            } else {
-                hundredths_per_move
-            };
-            let frame = Frame::from_parts(
-                rgba_image(paint.draw(shown))?,
-                0,
-                0,
-                Delay::from_numer_denom_ms(hundredths * 10, 1),
-            );
-            encoder
-                .encode_frame(frame)
-                .map_err(|_| text::board::THE_IMAGE_COULD_NOT_BE_MADE.as_str())?;
-            progress(index + 1, count);
+    let mut animation = Animation::new(paint.base.width(), paint.base.height())?;
+    let count = list.len();
+    for (index, shown) in list.iter().enumerate() {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(text::board::CANCELLED.into());
         }
+        let hundredths = if index == 0 {
+            hundredths_per_move * 2
+        } else if index == count - 1 {
+            300
+        } else {
+            hundredths_per_move
+        };
+        animation.show(rgba_image(paint.draw(shown))?, hundredths)?;
+        progress(index + 1, count);
     }
-    Ok(out.into_inner())
+    animation.finish()
 }
 
 #[cfg(test)]

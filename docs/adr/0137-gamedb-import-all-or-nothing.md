@@ -28,7 +28,7 @@ contract checks only that the path is absolute, at most 4,096 bytes, without NUL
 checks there that it is a readable regular file outside the profile (`Source::chosen`).
 
 ## Consequences
-A change to the import must keep every write before `finish_import` invisible, and the tree and position index written only in that final transaction. Leftover unfinished imports cost a delete at the start of the next import.
+A change to the import must keep every write before `finish_import` invisible, and the tree and position index written only in that final transaction. Leftover unfinished imports cost a delete at the start of the next import. That delete can read the whole games table, so `begin_import` first asks, in the same transaction, whether an import never finished, and skips the delete when none did: saving one game to a large database does not wait for it.
 
 ## Where
 - `crates/kchess-core-gamedb/src/gamedb/import.rs`: `run`, `read_into`, `begin_import`, `finish_import`, `undone`, `undo`, `Source::chosen`

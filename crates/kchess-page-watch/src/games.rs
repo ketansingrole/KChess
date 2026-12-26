@@ -270,7 +270,7 @@ impl WatchPage {
 
     pub(super) fn start_boards(&mut self, cx: &mut Context<Self>) {
         self.stop_boards(cx);
-        if self.games.picked.is_empty() || Self::playing_own_game(cx) {
+        if self.tab != Tab::Boards || self.games.picked.is_empty() || Self::playing_own_game(cx) {
             return;
         }
         self.games.boards_error = None;

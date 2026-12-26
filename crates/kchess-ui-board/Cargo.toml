@@ -41,12 +41,14 @@ shakmaty.workspace = true
 futures = "0.3"
 # The boards and pieces, embedded (`src/assets.rs`).
 rust-embed = { version = "8", features = ["interpolate-folder-path"] }
-# Pictures of a game (`src/game_image.rs`): the board and pieces drawn (resvg), encoded as PNG or
-# GIF (image); both already in Cargo.lock through GPUI.
+# Pictures of a game (`src/game_image.rs`): the board and pieces drawn (resvg), encoded as PNG
+# (image) or GIF (gif, for image's own encoder cannot write only what changed since the previous
+# frame); all already in Cargo.lock through GPUI.
+gif = "0.14.2"
 resvg = "0.51"
 # A game as a PDF (`src/game_pdf/`): its pages compressed.
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
-image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 # The Downloads folder exports start in (`src/export.rs`).
 dirs = "7"
 kchess-hack = { version = "0.1", path = "../kchess-hack" }
@@ -62,6 +64,8 @@ serde_json.workspace = true
 [dev-dependencies]
 # Headless windows for the tests (`#[gpui_kit::test]`).
 gpui-kit = { version = "=1.0.0", features = ["test-support"] }
+# A game's GIF as another program shows it (`src/game_image/animation/tests.rs`).
+image = { version = "0.25", default-features = false, features = ["gif"] }
 # A real core for the board's own tests (`testing::Started::new`).
 kchess-ui-app = { workspace = true, features = ["real-core"] }
 # The lists as `test-support` turns them on (`room::PinnedFreeSpace`).

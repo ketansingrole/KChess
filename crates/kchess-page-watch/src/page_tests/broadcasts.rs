@@ -15,7 +15,7 @@ const TOUR: &str = "tour0001";
 fn summary(id: &str, name: &str, section: &str, ongoing: bool) -> Value {
     json!({
         "tourId": id, "tourName": name, "section": section, "ongoing": ongoing,
-        "roundName": "Round 2", "players": "Carlsen, Caruana",
+        "roundId": "round002", "roundName": "Round 2", "players": "Carlsen, Caruana",
         "startsAt": 1_900_000_000_000_i64,
     })
 }
@@ -477,6 +477,188 @@ fn a_broadcast_opens_at_its_live_round(cx: &mut gpui_kit::TestAppContext) {
     assert!(page.script.count::<calls::StopWatching>() >= 1);
 }
 
+fn rounds_stopped(page: &Watch) -> Vec<Value> {
+    page.script
+        .calls::<calls::StopWatching>()
+        .into_iter()
+        .map(|args| args[0].clone())
+        .filter(|session| session.as_u64() >= Some(FEED_SESSION))
+        .collect()
+}
+
+fn listing_live_at(round: &'static str) -> impl Fn(&kchess_ui_app::scripted::Script) {
+    move |script| {
+        let mut live = summary(TOUR, "Live Open", "active", true);
+        live["roundId"] = json!(round);
+        script.answer::<calls::Broadcasts>(from(json!([live])));
+    }
+}
+
+#[gpui_kit::test]
+fn a_live_cards_round_is_followed_before_its_tournament_answers(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = broadcasts(cx);
+    let tournament = page.script.hold::<calls::BroadcastTour>();
+    page.click(("broadcast-card", 1usize));
+    assert_eq!(tournament.waiting(), 1);
+    assert_eq!(rounds_followed(&page), [json!("round002")]);
+    page.emit(round_update(FEED_SESSION, "round002", boards(), None));
+    assert!(page.shows(("broadcast-card", 1usize)));
+    let searches = page.script.count::<calls::StartAnalysis>();
+
+    tournament.release();
+    page.settle();
+    assert_eq!(rounds_followed(&page).len(), 1, "the same stream goes on");
+    assert!(rounds_stopped(&page).is_empty());
+    assert!(page.shows(("broadcast-cell", 1usize)));
+    let chosen = page.read_with(|page, cx| {
+        let select = page.broadcasts.round_select.read(cx);
+        select.selected_value().cloned()
+    });
+    assert_eq!(chosen.as_deref(), Some("round002"));
+    assert!(
+        page.script.count::<calls::StartAnalysis>() > searches,
+        "the grid's boards are estimated"
+    );
+}
+
+#[gpui_kit::test]
+fn a_live_card_listed_at_another_round_moves_to_the_tournaments(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = broadcasts_with(cx, listing_live_at("round001"));
+    let tournament = page.script.hold::<calls::BroadcastTour>();
+    page.click(("broadcast-card", 1usize));
+    page.emit(round_update(FEED_SESSION, "round001", boards(), None));
+    tournament.release();
+    page.settle();
+    assert_eq!(
+        rounds_followed(&page),
+        [json!("round001"), json!("round002")]
+    );
+    assert_eq!(page.read(|page| page.broadcast_round()), "round002");
+    assert!(page.read(|page| page.broadcasts.games.is_empty()));
+}
+
+#[gpui_kit::test]
+fn a_tournament_that_fails_stops_the_round_followed_beside_it(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = broadcasts_with(cx, |script| {
+        script.fail::<calls::BroadcastTour>("Lichess is not answering");
+    });
+    let tournament = page.script.hold::<calls::BroadcastTour>();
+    page.click(("broadcast-card", 1usize));
+    assert_eq!(rounds_followed(&page).len(), 1);
+    tournament.release();
+    page.settle();
+    assert_eq!(rounds_stopped(&page), [json!(FEED_SESSION)]);
+    assert!(page.shows("watch-error"));
+    assert!(page.shows(("broadcast-card", 1usize)));
+}
+
+#[gpui_kit::test]
+fn a_round_that_fails_beside_its_tournament_is_asked_for_again(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = broadcasts(cx);
+    let tournament = page.script.hold::<calls::BroadcastTour>();
+    page.click(("broadcast-card", 1usize));
+    page.emit(round_update(
+        FEED_SESSION,
+        "round002",
+        Vec::new(),
+        Some("The round's feed stopped"),
+    ));
+    assert!(!page.shows("watch-error"), "nothing said of a round unseen");
+    tournament.release();
+    page.settle();
+    assert_eq!(rounds_followed(&page).len(), 2);
+    assert!(!page.shows("watch-error"));
+
+    page.step_back();
+    page.script.fail::<calls::WatchBroadcast>("No stream");
+    let tournament = page.script.hold::<calls::BroadcastTour>();
+    page.click(("broadcast-card", 1usize));
+    assert_eq!(rounds_followed(&page).len(), 3);
+    assert!(!page.shows("watch-error"));
+    tournament.release();
+    page.settle();
+    assert_eq!(rounds_followed(&page).len(), 4);
+    assert!(page.shows("watch-error"), "the open round says why");
+}
+
+#[gpui_kit::test]
+fn a_second_card_clicked_quickly_leaves_nothing_of_the_first(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = broadcasts_with(cx, |script| {
+        let mut second = summary("tour0002", "Second Open", "active", true);
+        second["roundId"] = json!("round003");
+        script
+            .answer::<calls::Broadcasts>(from(json!([
+                summary(TOUR, "Live Open", "active", true),
+                second,
+                summary("tour0004", "Coming Cup", "upcoming", false),
+            ])))
+            .on::<calls::BroadcastTour>(|call| {
+                let mut opened = tour(call.id.as_str(), false);
+                if call.id.as_str() != TOUR {
+                    opened["defaultRoundId"] = json!("round003");
+                }
+                Ok(from(opened))
+            })
+            .on::<calls::WatchBroadcast>(|call| {
+                Ok(if call.round_id.as_str() == "round002" {
+                    FEED_SESSION
+                } else {
+                    FEED_SESSION + 1
+                })
+            });
+    });
+    let tournament = page.script.hold::<calls::BroadcastTour>();
+    page.click(("broadcast-card", 1usize));
+    page.click(("broadcast-card", 2usize));
+    assert_eq!(rounds_stopped(&page), [json!(FEED_SESSION)]);
+    page.emit(round_update(FEED_SESSION, "round002", boards(), None));
+    tournament.release();
+    page.settle();
+    assert_eq!(
+        rounds_followed(&page),
+        [json!("round002"), json!("round003")]
+    );
+    let opened = page.read(|page| page.broadcasts.tour.as_ref().map(|tour| tour.id.clone()));
+    assert_eq!(opened.as_deref(), Some("tour0002"));
+    assert!(page.read(|page| page.broadcasts.games.is_empty()));
+
+    page.step_back();
+    let stopped = rounds_stopped(&page).len();
+    let starting = page.script.hold::<calls::WatchBroadcast>();
+    let tournament = page.script.hold::<calls::BroadcastTour>();
+    page.click(("broadcast-card", 1usize));
+    page.click(("broadcast-card", 3usize));
+    starting.release();
+    page.settle();
+    assert_eq!(
+        rounds_stopped(&page)[stopped..],
+        [json!(FEED_SESSION)],
+        "a round still starting is stopped once it answers"
+    );
+    tournament.release();
+    page.settle();
+    assert_eq!(rounds_followed(&page).last(), Some(&json!("round003")));
+}
+
+#[gpui_kit::test]
+fn a_card_that_is_not_live_waits_for_its_tournament(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = broadcasts(cx);
+    for id in [
+        gpui_kit::ElementId::from(("broadcast-card", 2usize)),
+        ("broadcast-row", 3usize).into(),
+    ] {
+        let before = rounds_followed(&page).len();
+        let tournament = page.script.hold::<calls::BroadcastTour>();
+        page.click(id);
+        assert_eq!(tournament.waiting(), 1);
+        assert_eq!(rounds_followed(&page).len(), before);
+        tournament.release();
+        page.settle();
+        assert_eq!(rounds_followed(&page).len(), before + 1);
+        page.step_back();
+    }
+}
+
 #[gpui_kit::test]
 fn a_board_is_followed_move_by_move(cx: &mut gpui_kit::TestAppContext) {
     let mut page = broadcasts(cx);
@@ -919,6 +1101,12 @@ fn players_and_standings(cx: &mut gpui_kit::TestAppContext) {
     assert!(page.shows("broadcast-moves"));
 }
 
+fn waiting_rows(page: &mut Watch) -> usize {
+    (0..5usize)
+        .filter(|row| page.shows(("pv-pending", *row)))
+        .count()
+}
+
 #[gpui_kit::test]
 fn the_engine_follows_a_broadcast_board(cx: &mut gpui_kit::TestAppContext) {
     let mut page = broadcasts(cx);
@@ -951,8 +1139,10 @@ fn the_engine_follows_a_broadcast_board(cx: &mut gpui_kit::TestAppContext) {
         request.moves.as_deref(),
         Some(&["e2e4".to_string(), "e7e5".to_string()][..])
     );
+    assert_eq!(waiting_rows(&mut page), 3);
     page.emit(analysis(&request, 18., &["g1f3", "b8c6"], None));
     assert!(page.shows(("pv-eval", 0usize)));
+    assert_eq!(waiting_rows(&mut page), 2);
 
     page.click(("pv-eval", 0usize));
     let explored = last_analysis(&page);
@@ -964,6 +1154,7 @@ fn the_engine_follows_a_broadcast_board(cx: &mut gpui_kit::TestAppContext) {
     let request = last_analysis(&page);
     page.emit(analysis(&request, 1., &[], Some("Stockfish stopped")));
     assert!(page.shows("broadcast-engine-retry"));
+    assert_eq!(waiting_rows(&mut page), 0, "nothing searches");
     let asked = page.script.count::<calls::StartAnalysis>();
     page.click("broadcast-engine-retry");
     assert_eq!(page.script.count::<calls::StartAnalysis>(), asked + 1);

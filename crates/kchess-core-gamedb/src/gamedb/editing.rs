@@ -520,6 +520,53 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_save_clears_the_games_of_an_import_that_never_finished() {
+        let (profile, files) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (games, _host) = service(profile.path());
+        let id = imported(&games, source(files.path(), "g.pgn", GAMES.as_bytes()))
+            .await
+            .database
+            .id;
+        let file = games.inner.file(&id);
+        rusqlite::Connection::open(&file)
+            .unwrap()
+            .execute_batch(
+                "INSERT INTO imports (id, started_at) VALUES (50, 1);
+                 CREATE TEMP TABLE left_behind AS SELECT * FROM games;
+                 UPDATE left_behind SET id = id + 100, import_id = 50;
+                 INSERT INTO games SELECT * FROM left_behind;",
+            )
+            .unwrap();
+
+        let saved = games
+            .add_games(
+                super::edit::Into::Existing(id),
+                "[White \"New\"]\n\n1. d4 d5 *\n".into(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(saved.database.games, 4);
+        let db = rusqlite::Connection::open(&file).unwrap();
+        let ids: Vec<i64> = db
+            .prepare("SELECT id FROM games ORDER BY id")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(ids, [1, 2, 3, saved.game as i64]);
+        let unfinished: i64 = db
+            .query_row(
+                "SELECT count(*) FROM imports WHERE finished_at IS NULL",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(unfinished, 0);
+    }
+
+    #[tokio::test]
     async fn a_new_database_for_a_game_that_cannot_be_stored_is_not_left_behind() {
         let profile = tempfile::tempdir().unwrap();
         let (games, _host) = service(profile.path());

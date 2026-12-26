@@ -140,7 +140,7 @@ fn reads() -> Vec<(&'static str, Read)> {
                 let query = insights_query(&json!({ "account": "Alice" }));
                 store
                     .read(|c| {
-                        insights::insights(
+                        support::store::whole_insights(
                             c.host,
                             c.db,
                             &query,
@@ -174,6 +174,14 @@ fn reads() -> Vec<(&'static str, Read)> {
         (
             "usageReport",
             Box::new(|store: &Store| store.read(usage::usage_report).expect("usageReport")),
+        ),
+        (
+            "accountsStorage",
+            Box::new(|store: &Store| {
+                store
+                    .read(usage::accounts_storage)
+                    .expect("accountsStorage")
+            }),
         ),
     ]
 }

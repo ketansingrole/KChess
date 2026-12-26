@@ -27,6 +27,9 @@ has already reported as ended.
   (300).
 - Removing a board, while others remain, reopens the boards' stream without it rather than
   leaving it in the open one; the last board removed closes the stream.
+- The boards' stream is open only while the Boards tab is shown
+  ([0513](0513-watch-page-streams-only-while-shown.md)); a game picked on another tab is recorded
+  and streamed with the others once that tab is.
 - Games picked while the boards' stream is starting are added to it once it has answered.
 - A games update whose session is not yet known is kept, the newest `MOST_EARLY_UPDATES_KEPT`
   (8) of them, and replayed once a stream's session is known; the feed keeps early frames the

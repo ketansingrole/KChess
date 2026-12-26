@@ -95,12 +95,14 @@ fn shown_description(text: &str) -> String {
 
 impl TeamsPage {
     pub(super) fn load_team(&mut self, id: &str, cx: &mut Context<Self>) {
-        let core = cx.global::<AppCore>().clone();
-        let account = OptionalAccount::new(kchess_ui_app::accounts::active(cx).unwrap_or_default());
-        let team = core.lookup(calls::build(|| {
+        self.view.events_loading.stop();
+        self.view.members_loading.stop();
+        let team = cx.global::<AppCore>().lookup(calls::build(|| {
             Ok(calls::Team {
                 id: TeamId::new(id.to_string())?,
-                account: account.clone()?,
+                account: OptionalAccount::new(
+                    kchess_ui_app::accounts::active(cx).unwrap_or_default(),
+                )?,
             })
         }));
         self.view.loading.load(
@@ -113,11 +115,19 @@ impl TeamsPage {
                     this.view.team = Some(team);
                     this.load_member_parts(cx);
                 }
+                this.load_events(cx);
+                this.load_members(cx);
             },
         );
-        let events = core.lookup(calls::build(|| {
+    }
+
+    fn load_events(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.view.id.clone() else {
+            return;
+        };
+        let events = cx.global::<AppCore>().lookup(calls::build(|| {
             Ok(calls::TeamTournaments {
-                id: TeamId::new(id.to_string())?,
+                id: TeamId::new(id)?,
             })
         }));
         self.view.events_loading.load(
@@ -127,7 +137,6 @@ impl TeamsPage {
             events,
             |this, answer, _| this.view.events = answer.ok(),
         );
-        self.load_members(cx);
     }
 
     fn load_members(&mut self, cx: &mut Context<Self>) {
@@ -763,11 +772,7 @@ impl TeamsPage {
             (self.view.events.as_ref(), self.view.events_loading.error()),
             (
                 "teams-events-retry",
-                cx.listener(|this, _, _, cx| {
-                    if let Some(id) = this.view.id.clone() {
-                        this.load_team(&id, cx);
-                    }
-                }),
+                cx.listener(|this, _, _, cx| this.load_events(cx)),
             ),
             Some(widgets::loading_rows(
                 "teams-events-loading",

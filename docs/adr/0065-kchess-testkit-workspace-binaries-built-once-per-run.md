@@ -29,6 +29,11 @@ then rebuilt ring, kchess-core and its binaries back and forth: the scripted eng
 tests were running changed on disk under them, and the warm engine restarted for the new
 executable (2026-11-11, in a test of the warm engine since renamed, under `check-fast`).
 
+A test build of the workspace already makes these binaries, with the test hooks (`test-support`)
+its features turn on. The nested build of the service has other features, so it compiles
+kchess-core, kchess-service and the KChess crates they use again while the tests run: in 18 of 19
+green Windows and macOS `headless` logs (2026-12), a test waiting for it was the last to finish.
+
 ## Decision
 `workspace_binary` builds once per run, under `.kchess-test-builds.lock` in the profile folder,
 which every test process of the target folder shares; a stamp file records the run. The run is
@@ -40,6 +45,13 @@ The build removes the package variables (`is_package_variable`) and passes `--ta
 folder the test runs from. The returned `Built` holds the lock until dropped, and `copy_to`
 copies whole under another name first, so a test starting at the same time never runs half a
 copy, and only when the copy differs, as Windows refuses to replace a program that is running.
+
+With `KCHESS_TESTS_USE_BUILT` set, `workspace_binary` starts no build: it uses the binary the test
+build left in the profile folder, under the same lock, and a missing one is an error naming it,
+never a reason to build. Only the nextest step of the `headless-tests` action (Windows and macOS)
+sets it, since its one build of the workspace holds every binary the tests start. Linux `check`
+leaves it unset and keeps the nested build, so the tests still start a service built as it ships,
+without the test hooks: a service that only works with them fails there.
 
 The command line's tests copy the scripted engine into a folder of each call's own (the process
 ID and a counter), because the tests of one test binary run at once in one process, so no test
@@ -53,9 +65,14 @@ anything else (`forget_package_variables`, first in `main`), so what it runs bui
 Callers copy the binary before dropping `Built`. A change to how the profile folder is found must
 hold for both Cargo layouts and a copied target folder.
 
+On Windows and macOS no test starts a service without the test hooks; only packaging compiles that
+program there. A run that sets the variable must build the packages whose binaries its tests start
+(`--workspace`, or `-p` for each), as a leftover binary from an earlier build would pass unseen.
+
 ## Where
 - `crates/kchess-testkit/src/build.rs`: module docs
 - `crates/kchess-testkit/src/build.rs`: `workspace_binary`
+- `crates/kchess-testkit/src/build.rs`: `USE_BUILT`
 - `crates/kchess-testkit/src/build.rs`: `Built::copy_to`
 - `crates/kchess-testkit/src/build.rs`: `run_key`
 - `crates/kchess-testkit/src/build.rs`: `LOCKS`
@@ -64,3 +81,5 @@ hold for both Cargo layouts and a copied target folder.
 - `apps/gpui/src/e2e/mod.rs`: `engine`
 - `apps/cli/tests/cli.rs`: `scripted_engine_in`
 - `tooling/xtask/src/main.rs`: `forget_package_variables`
+- `.github/actions/headless-tests/action.yml`: the nextest step
+- `tooling/xtask/src/workflows.rs`: `only_the_headless_tests_use_the_binaries_their_build_made`

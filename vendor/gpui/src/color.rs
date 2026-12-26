@@ -783,7 +783,8 @@ pub struct Background {
     pub(crate) gradient_angle_or_pattern_height: f32,
     pub(crate) colors: [LinearColorStop; 2],
     /// Padding for alignment for repr(C) layout.
-    pad: u32,
+    /// KChess patch: in a scene, one more than the index of the quad's fade, or 0.
+    pub(crate) pad: u32,
 }
 
 impl std::fmt::Debug for Background {

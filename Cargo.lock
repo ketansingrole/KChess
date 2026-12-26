@@ -5711,6 +5711,7 @@ dependencies = [
  "kchess-host",
  "serde_json",
  "sha2",
+ "tempfile",
  "tokio",
 ]
 
@@ -5794,6 +5795,7 @@ dependencies = [
  "dirs 7.0.0",
  "flate2",
  "futures",
+ "gif",
  "gpui-kit",
  "image",
  "kchess-contracts",

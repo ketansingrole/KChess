@@ -921,6 +921,8 @@ with_puzzles_api! { core_api! {
 
     trait SystemApi {
         Usage = "usage" fn usage() -> UsageReport;
+        AccountsStorage = "accountsStorage" fn accounts_storage(
+        ) -> crate::types::Keyed<crate::types::AccountStorage>;
         FreeSpace = "freeSpace" fn free_space() -> Option<u64>;
         ProfileSize = "profileSize" fn profile_size() -> u64;
         LeftoverSize = "leftoverSize" fn leftover_size() -> u64;
