@@ -1,8 +1,11 @@
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
-use gpui_kit::test::TestQueryExt as _;
+use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{
-    Bounds, InputEvent as _, Pixels, ScrollDelta, ScrollEvent, TestAppContext, point, px, size,
+    AppContext as _, Bounds, InputEvent as _, Pixels, ScrollDelta, ScrollEvent, TestAppContext,
+    point, px, size,
 };
 use kchess_contracts::calls;
 use kchess_contracts::types::{PuzzleActivityEntry, PuzzleAttempt, PuzzleProgress, Reply};
@@ -290,5 +293,125 @@ fn a_history_left_and_opened_again_starts_at_its_top(cx: &mut TestAppContext) {
         settled(&mut page);
         let first = made(&mut page)[&0];
         assert!(in_window(&mut page, first), "at the top after the {leave}");
+    }
+}
+
+fn made_in_the_first_frame(page: &mut Page, by: Pixels) -> Vec<(usize, Bounds<Pixels>)> {
+    let window = page.window.into();
+    page.app
+        .cx()
+        .update_window(window, |_, window, cx| {
+            let area = window.viewport_size();
+            let event = ScrollEvent {
+                position: point(area.width / 2., area.height / 2.),
+                delta: ScrollDelta::Pixels(point(px(0.), by)),
+                ..Default::default()
+            };
+            window.dispatch_event(event.to_platform_input(), cx);
+            window.render_frame(cx);
+            window
+                .elements()
+                .into_iter()
+                .filter_map(|element| {
+                    let id = element.path().last()?.to_string();
+                    let row = id.strip_prefix("puzzle-retry-")?.parse().ok()?;
+                    Some((row, element.bounds()))
+                })
+                .filter(|(_, bounds)| fits(area.height, *bounds))
+                .collect()
+        })
+        .expect("the window")
+}
+
+#[gpui_kit::test]
+fn a_wheel_past_either_end_never_shows_an_empty_list(cx: &mut TestAppContext) {
+    let mut page = history(cx, ROWS);
+    for (to_the_end, further) in [(-99_999., -2500.), (99_999., 2500.)] {
+        wheel(&mut page, px(to_the_end));
+        settled(&mut page);
+        let at_rest = made_in_the_first_frame(&mut page, px(0.));
+        assert!(!at_rest.is_empty());
+        let past = made_in_the_first_frame(&mut page, px(further));
+        assert_eq!(past, at_rest, "the rows at the end stay drawn");
+        settled(&mut page);
+    }
+}
+
+#[gpui_kit::test]
+fn a_filter_chosen_far_down_shows_its_rows_in_the_first_frame(cx: &mut TestAppContext) {
+    let mut page = history(cx, ROWS);
+    wheel(&mut page, px(-99_999.));
+    settled(&mut page);
+    let window = page.window.into();
+    let this = page.page.clone();
+    page.app
+        .cx()
+        .update_window(window, |_, _, cx| {
+            prefs::set(cx, ViewPreference::PuzzleHistoryUnsolved(Some(true)));
+            this.update(cx, |_, cx| cx.notify());
+        })
+        .expect("the window");
+    assert!(!made_in_the_first_frame(&mut page, px(0.)).is_empty());
+}
+
+#[gpui_kit::test]
+fn any_mix_of_sizes_zooms_and_scrolls_comes_to_rest_without_gaps(cx: &mut TestAppContext) {
+    let mut page = history(cx, ROWS);
+    let list = page.read(|page| page.history.clone()).expect("the history");
+    let told = Rc::new(Cell::new(0));
+    let count = Rc::clone(&told);
+    let _watching =
+        page.in_window(|_, cx| cx.observe(&list, move |_, _| count.set(count.get() + 1)));
+    let mut seed = 7_u64;
+    let mut any = |choices: &[f32]| {
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        choices[(seed >> 33) as usize % choices.len()]
+    };
+    for step in 0..60 {
+        match any(&[0., 1., 2., 3., 4.]) as u8 {
+            0 => {
+                let (width, height) = (any(&[420., 700., 1100., 1900.]), any(&[60., 300., 1400.]));
+                resized(&mut page, width, height);
+            }
+            1 => {
+                let zoom = any(&[0.6, 1., 1.7, 2.5]);
+                page.in_window(|window, _| window.set_zoom(zoom));
+            }
+            _ => wheel(
+                &mut page,
+                px(any(&[-99_999., -4000., -900., -70., 70., 2500., 99_999.])),
+            ),
+        }
+        settled(&mut page);
+        settled(&mut page);
+        told.set(0);
+        let rows = made(&mut page);
+        assert_eq!(
+            made(&mut page),
+            rows,
+            "step {step}: the rows moved by themselves"
+        );
+        assert_eq!(
+            told.get(),
+            0,
+            "step {step}: the list keeps drawing itself again"
+        );
+        let height = page.drawn(|window, _| window.viewport_size().height);
+        let seen: Vec<usize> = rows
+            .iter()
+            .filter(|(_, row)| row.bottom() > px(0.) && row.top() < height)
+            .map(|(row, _)| *row)
+            .collect();
+        if let (Some(first), Some(last)) = (seen.first(), seen.last()) {
+            assert_eq!(seen.len(), last - first + 1, "step {step}: {seen:?}");
+            let from_the_top = *first == 0 || rows[first].top() < px(60.);
+            let to_the_end = *last == ROWS - 1 || rows[last].bottom() > height - px(60.);
+            assert!(
+                from_the_top && to_the_end,
+                "step {step}: {seen:?} of {height}"
+            );
+        }
     }
 }
