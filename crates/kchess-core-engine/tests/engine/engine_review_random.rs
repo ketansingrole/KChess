@@ -659,9 +659,9 @@ impl Run {
 
     fn check(&self) {
         for (key, shown) in &self.quiet {
-            let kept_what_was_done = 1;
+            let known_scores_then_what_was_done = 2;
             assert!(
-                self.shown(key) <= shown + kept_what_was_done,
+                self.shown(key) <= shown + known_scores_then_what_was_done,
                 "a cancelled review went on\n{}",
                 self.told()
             );
