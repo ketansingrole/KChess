@@ -126,7 +126,7 @@ impl GameStreams {
             return Ok(());
         }
         if lock(&boards.ids).len() + new.len() > MOST_BOARDS {
-            return Err(CoreError::new(kchess_contracts::said::TOO_MANY_GAMES));
+            return Err(CoreError::new(kchess_contracts::said::CHECK_TOO_MANY_GAMES));
         }
         let mut opened = boards.opened.subscribe();
         tokio::select! {

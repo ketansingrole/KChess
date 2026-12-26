@@ -25,10 +25,10 @@ use crate::theme::{Palette, Tint, radii, tint};
 use crate::widgets::KeyboardFocus as _;
 use crate::widgets::Pressable as _;
 
-pub(crate) fn move_glyphs() -> impl Iterator<Item = (i64, &'static str, SharedString)> {
+pub(crate) fn move_glyphs() -> impl Iterator<Item = (u32, &'static str, SharedString)> {
     analysis_tree::MOVE_GLYPHS.into_iter().map(|glyph| {
         (
-            glyph.nag as i64,
+            glyph.nag,
             glyph.glyph,
             SharedString::from(text::said(&glyph.label)),
         )
@@ -57,16 +57,6 @@ pub(crate) fn symbol_items(
             )
         })
     })
-}
-
-pub(super) fn with_glyph(nags: Option<&[u32]>, nag: Option<i64>) -> Option<Vec<u32>> {
-    let nags: Vec<f64> = nags
-        .unwrap_or_default()
-        .iter()
-        .map(|&n| f64::from(n))
-        .collect();
-    let nags = analysis_tree::set_move_glyph(&nags, nag.map(|n| n as f64))?;
-    Some(nags.into_iter().map(|n| n as u32).collect())
 }
 
 pub(crate) struct Notes {
@@ -149,10 +139,10 @@ impl AnalysisPage {
         cx.notify();
     }
 
-    pub(super) fn toggle_glyph(&mut self, path: &str, nag: i64, cx: &mut Context<Self>) {
+    pub(super) fn toggle_glyph(&mut self, path: &str, nag: u32, cx: &mut Context<Self>) {
         let chosen = (self.glyph_of(path) != Some(nag)).then_some(nag);
         let node = self.root.node_at_mut(path);
-        node.nags = with_glyph(node.nags.as_deref(), chosen);
+        node.nags = analysis_tree::set_move_glyph(node.nags.as_deref().unwrap_or_default(), chosen);
         self.changed(cx);
     }
 
@@ -163,7 +153,7 @@ impl AnalysisPage {
         self.changed(cx);
     }
 
-    pub(super) fn glyph_of(&self, path: &str) -> Option<i64> {
+    pub(super) fn glyph_of(&self, path: &str) -> Option<u32> {
         self.root
             .node_at(path)
             .nags
@@ -171,7 +161,6 @@ impl AnalysisPage {
             .flatten()
             .copied()
             .find(|nag| (1..=6).contains(nag))
-            .map(i64::from)
     }
 
     pub(super) fn render_notes(&self, cx: &mut Context<Self>, palette: &Palette) -> AnyElement {
@@ -257,7 +246,7 @@ impl AnalysisPage {
 
     fn glyph_button(
         &self,
-        (nag, glyph, label): (i64, &'static str, SharedString),
+        (nag, glyph, label): (u32, &'static str, SharedString),
         on: bool,
         palette: &Palette,
         cx: &Context<Self>,
@@ -345,16 +334,4 @@ fn add_comment_button(palette: &Palette, cx: &Context<AnalysisPage>) -> impl Int
                 .text_size(font::CAPTION)
                 .child("C"),
         )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::with_glyph;
-
-    #[test]
-    fn a_glyph_replaces_the_last_and_comes_off_again() {
-        assert_eq!(with_glyph(None, Some(5)), Some(vec![5]));
-        assert_eq!(with_glyph(Some(&[5]), Some(2)), Some(vec![2]));
-        assert_eq!(with_glyph(Some(&[2]), None), None);
-    }
 }

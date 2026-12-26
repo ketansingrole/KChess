@@ -2,7 +2,7 @@ mod page;
 
 use serde_json::json;
 
-use super::{PlayedGame, pgn};
+use super::{PlayedGame, played_game_pgn};
 
 const START: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
@@ -26,7 +26,7 @@ fn a_saved_games_pgn_names_its_kind_and_its_clock() {
         "computer",
         json!({ "timeControl": "300+3 / 300+3", "startedAt": 0 }),
     );
-    let text = pgn(&computer).expect("the PGN");
+    let text = played_game_pgn(&computer).expect("the PGN");
     assert!(text.contains("[Event \"KChess computer game\"]"), "{text}");
     assert!(text.contains("[TimeControl \"300+3\"]"), "{text}");
     assert!(text.contains("[Date \"1970.01.01\"]"), "{text}");
@@ -37,7 +37,7 @@ fn a_saved_games_pgn_names_its_kind_and_its_clock() {
 #[test]
 fn a_split_clock_is_written_for_each_side() {
     let odds = saved("g", "board", json!({ "timeControl": "180+2 / 600+2" }));
-    let text = pgn(&odds).expect("the PGN");
+    let text = played_game_pgn(&odds).expect("the PGN");
     assert!(
         text.contains("[Event \"KChess over-the-board game\"]"),
         "{text}"
@@ -50,6 +50,6 @@ fn a_split_clock_is_written_for_each_side() {
 #[test]
 fn an_unfinished_games_pgn_is_unterminated() {
     let on = saved("g", "board", json!({ "result": "*", "finished": false }));
-    let text = pgn(&on).expect("the PGN");
+    let text = played_game_pgn(&on).expect("the PGN");
     assert!(text.contains("[Termination \"unterminated\"]"), "{text}");
 }

@@ -819,10 +819,21 @@ fn studies_are_listed_newest_first_or_by_name(cx: &mut gpui_kit::TestAppContext)
 
 #[gpui_kit::test]
 fn a_search_finds_studies_by_name_players_or_event(cx: &mut gpui_kit::TestAppContext) {
+    const MARK: &str = " (made once)";
     let mut page = open(cx, three(), &[]);
     assert_eq!(page.listed().len(), 3);
-    let made = page.read(StudiesPage::summaries_made);
-    assert_eq!(made, 3);
+    page.on_page(|page, _, _| {
+        for kept in page.summaries.borrow_mut().values_mut() {
+            kept.search_text.push_str(MARK);
+        }
+    });
+    let marked = |page: &StudiesPage| {
+        let summaries = page.summaries.borrow();
+        summaries.len() == 3
+            && summaries
+                .values()
+                .all(|kept| kept.search_text.ends_with(MARK))
+    };
 
     page.click_label("Search studies");
     page.type_text("carlsen WORLD");
@@ -833,11 +844,7 @@ fn a_search_finds_studies_by_name_players_or_event(cx: &mut gpui_kit::TestAppCon
     page.press("secondary-a");
     page.type_text("najd");
     assert_eq!(page.listed(), ["Najdorf"]);
-    assert_eq!(
-        page.read(StudiesPage::summaries_made),
-        made,
-        "searching reads the kept summaries"
-    );
+    assert!(page.read(marked), "searching reads the kept summaries");
 
     page.press("secondary-a");
     page.type_text("caruana");
@@ -846,7 +853,7 @@ fn a_search_finds_studies_by_name_players_or_event(cx: &mut gpui_kit::TestAppCon
     page.press("secondary-a");
     page.press("backspace");
     assert_eq!(page.listed().len(), 3);
-    assert_eq!(page.read(StudiesPage::summaries_made), made);
+    assert!(page.read(marked));
 }
 
 #[gpui_kit::test]
@@ -1128,6 +1135,32 @@ fn an_upload_says_why_it_cannot_go(cx: &mut gpui_kit::TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_rearranged_copy_of_another_account_is_uploaded_as_a_new_study(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut copy = cloud_copy("copy", "Cloud lines", "bob", "abcd1234");
+    if let Some(cloud) = copy.cloud.as_mut() {
+        cloud.structure_changed = true;
+    }
+    let mut page = open(cx, vec![copy], &[ALICE]);
+    page.script
+        .answer::<calls::SyncLichessStudy>(Reply::NeedsReconnect);
+    let sent = lichess_takes_uploads(&page, "other999");
+    page.click("upload-copy");
+    assert_eq!(lock(&sent).len(), 1);
+    assert_eq!(page.script.count::<calls::SyncLichessStudy>(), 0);
+    let cloud = page
+        .core
+        .study("copy")
+        .and_then(|study| study.cloud)
+        .expect("linked");
+    assert_eq!(
+        (cloud.account.as_str(), cloud.id.as_str()),
+        (ALICE, "other999")
+    );
+}
+
+#[gpui_kit::test]
 fn an_upload_with_no_account_asks_for_one(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx, three(), &[]);
     page.click("upload-najdorf");
@@ -1377,6 +1410,57 @@ fn every_lichess_study_is_kept_offline_at_once(cx: &mut gpui_kit::TestAppContext
     assert!(page.dialog_open(), "asks to connect again");
     page.press("escape");
     page.after_animations();
+}
+
+#[gpui_kit::test]
+fn keeping_every_study_offline_saves_the_board_first_and_shows_it_the_new_moves(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let copy = cloud_copy("copy", "Endgames", ALICE, "endgame1");
+    let mut page = open(cx, vec![copy], &[ALICE]);
+    page.script
+        .answer::<calls::LichessStudies>(Reply::Done(vec![lichess_study("endgame1", "Endgames")]))
+        .answer::<calls::LichessStudiesExport>(Reply::Done(vec![LichessStudyCopy {
+            id: "endgame1".into(),
+            name: "Endgames".into(),
+            chapters: vec![ChapterInput {
+                name: "Endgames".into(),
+                pgn: CLUB.into(),
+            }],
+            modified: None,
+        }]));
+    page.board.save_with(Some(Ok(())));
+    page.show_lichess_tab();
+    page.click("lichess-studies-download-all");
+    assert_eq!(page.board.saves(), 1, "the board's edits saved first");
+    assert_eq!(*page.board.opened(), [Opened::StudyChanged("copy".into())]);
+    assert_eq!(page.status().as_deref(), Some("1 study available offline"));
+}
+
+#[gpui_kit::test]
+fn keeping_every_study_offline_says_whose_edits_were_kept(cx: &mut gpui_kit::TestAppContext) {
+    let copy = cloud_copy("copy", "Endgames", ALICE, "endgame1");
+    let mut page = open(cx, vec![copy], &[ALICE]);
+    page.script
+        .answer::<calls::LichessStudies>(Reply::Done(vec![lichess_study("endgame1", "Endgames")]))
+        .answer::<calls::LichessStudiesExport>(Reply::Done(vec![LichessStudyCopy {
+            id: "endgame1".into(),
+            name: "Endgames".into(),
+            chapters: vec![ChapterInput {
+                name: "Endgames".into(),
+                pgn: CLUB.into(),
+            }],
+            modified: None,
+        }]));
+    *lock(&page.core.conflict) = true;
+    page.show_lichess_tab();
+    page.click("lichess-studies-download-all");
+    let status = page.status().expect("what happened");
+    assert!(
+        status.starts_with("1 study available offline · Your offline edits were kept"),
+        "{status}"
+    );
+    assert_eq!(lock(&page.core.studies).len(), 2);
 }
 
 #[gpui_kit::test]

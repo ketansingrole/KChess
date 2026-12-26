@@ -90,10 +90,6 @@ impl CoreClient {
 }
 
 fn told(error: &CoreError) -> String {
-    told_with(error, log)
-}
-
-fn told_with(error: &CoreError, log: impl Fn(Level, &str, &str)) -> String {
     if error.detail.is_some() {
         log(Level::Warn, "core", &format!("{error:#}"));
     }

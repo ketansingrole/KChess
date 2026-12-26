@@ -29,7 +29,7 @@ fn madd(a: f64, b: f64, c: f64) -> f64 {
     clippy::approx_constant,
     clippy::collapsible_if
 )]
-pub(crate) fn js_exp(x: f64) -> f64 {
+fn js_exp(x: f64) -> f64 {
     const HALF: [f64; 2] = [0.5, -0.5];
     const O_THRESHOLD: f64 = 7.097_827_128_933_839_730_96e2;
     const U_THRESHOLD: f64 = -7.451_332_191_019_411_084_20e2;
@@ -790,9 +790,13 @@ pub fn san_to_uci<S: AsRef<str>>(fen: &str, sans: &[S]) -> Vec<String> {
     let Some(mut pos) = rules::standard_from_fen(fen) else {
         return Vec::new();
     };
-    let mut moves = Vec::with_capacity(sans.len());
+    uci_line(&mut pos, sans.iter().map(AsRef::as_ref))
+}
+
+fn uci_line<'a>(pos: &mut VariantPosition, sans: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+    let mut moves = Vec::new();
     for san in sans {
-        let Some(m) = rules::parse_san(&pos, san.as_ref()) else {
+        let Some(m) = rules::parse_san(pos, san) else {
             break;
         };
         moves.push(rules::make_uci(&m));
@@ -831,23 +835,15 @@ pub fn lichess_line_in(
     variant: Variant,
     moves: &str,
     pgn: Option<&str>,
-    initial_fen: Option<&str>,
 ) -> Option<(String, Vec<String>)> {
     let tagged = pgn.filter(|p| !p.is_empty()).and_then(fen_tag);
-    let mut pos = match initial_fen.or(tagged) {
+    let mut pos = match tagged {
         Some(fen) => rules::setup_start(variant, fen)?,
         None => rules::default_position(variant.rules()),
     };
     let fen = rules::make_fen(&pos);
-    let mut uci = Vec::new();
-    for san in moves.split(crate::js::is_space).filter(|s| !s.is_empty()) {
-        let Some(m) = rules::parse_san(&pos, san) else {
-            break;
-        };
-        uci.push(rules::make_uci(&m));
-        pos.play_unchecked(m);
-    }
-    Some((fen, uci))
+    let sans = moves.split(js::is_space).filter(|san| !san.is_empty());
+    Some((fen, uci_line(&mut pos, sans)))
 }
 
 pub(crate) fn comment_eval(comment: &str) -> Option<ReviewEval> {
@@ -972,20 +968,15 @@ pub(crate) mod tests {
 
     #[test]
     fn reads_variant_lichess_lines() {
-        let (fen, moves) = lichess_line_in(
-            Variant::Crazyhouse,
-            "e4 d5 exd5 Qxd5 Nc3 Qa5 P@d4",
-            None,
-            None,
-        )
-        .unwrap();
+        let (fen, moves) =
+            lichess_line_in(Variant::Crazyhouse, "e4 d5 exd5 Qxd5 Nc3 Qa5 P@d4", None).unwrap();
         assert!(
             fen.contains('['),
             "a Crazyhouse FEN keeps its pockets: {fen}"
         );
         assert_eq!(moves.last().map(String::as_str), Some("P@d4"));
         assert_eq!(moves.len(), 7);
-        let (fen, moves) = lichess_line_in(Variant::Horde, "e5 f6", None, None).unwrap();
+        let (fen, moves) = lichess_line_in(Variant::Horde, "e5 f6", None).unwrap();
         assert!(
             fen.starts_with("rnbqkbnr/pppppppp/8/1PP2PP1/PPPPPPPP/"),
             "{fen}"
@@ -1036,22 +1027,6 @@ pub(crate) mod tests {
         let mut missing = raw;
         missing["evals"][1] = Value::Null;
         assert_eq!(classify(&missing), Some(vec![None]));
-    }
-
-    #[test]
-    fn a_depth_kept_as_a_float_still_counts() {
-        let mut review = stored(sacrifice_review());
-        for eval in review.evals.iter_mut().flatten() {
-            eval.depth = Some(18.0);
-        }
-        assert_eq!(
-            serde_json::to_value(&review).unwrap()["evals"][0]["depth"],
-            json!(18.0)
-        );
-        assert_eq!(
-            classifications(&review),
-            Some(vec![Some(Classification::Brilliant)])
-        );
     }
 
     #[test]
@@ -1323,13 +1298,13 @@ pub(crate) mod tests {
 
     #[test]
     fn variant_lichess_lines_ignore_repeated_spaces() {
-        let (_, moves) = lichess_line_in(Variant::Standard, "e4  e5   Nf3", None, None).unwrap();
+        let (_, moves) = lichess_line_in(Variant::Standard, "e4  e5   Nf3", None).unwrap();
         assert_eq!(moves, ["e2e4", "e7e5", "g1f3"]);
         let tag = "[FEN \"8/8/8/8/8/8/8/K6k w - - 0 1\"]";
-        let (fen, moves) = lichess_line_in(Variant::Standard, "Kb2", Some(tag), None).unwrap();
+        let (fen, moves) = lichess_line_in(Variant::Standard, "Kb2", Some(tag)).unwrap();
         assert_eq!(fen, "8/8/8/8/8/8/8/K6k w - - 0 1");
         assert_eq!(moves, ["a1b2"]);
-        let (fen, _) = lichess_line_in(Variant::Standard, "", Some(""), None).unwrap();
+        let (fen, _) = lichess_line_in(Variant::Standard, "", Some("")).unwrap();
         assert_eq!(fen, INITIAL_FEN);
     }
 
@@ -1390,6 +1365,14 @@ pub(crate) mod tests {
         }
     }
 
+    fn flip(score: Score) -> Score {
+        Score {
+            cp: score.cp.map(|value| -value),
+            mate: score.mate.map(|value| -value),
+            tablebase: score.tablebase,
+        }
+    }
+
     #[test]
     fn winning_chances_follow_lichess_curve_and_treat_checkmate_as_lost_for_side_to_move() {
         assert_eq!(win_chances(cp(0.0), true), 0.0);
@@ -1420,11 +1403,6 @@ pub(crate) mod tests {
             (mate(0.0), cp(0.0), None),
         ] {
             assert_eq!(judge(before, after, true), judgment, "{before:?} {after:?}");
-            let flip = |s: Score| Score {
-                cp: s.cp.map(|v| -v),
-                mate: s.mate.map(|v| -v),
-                tablebase: s.tablebase,
-            };
             assert_eq!(judge(flip(before), flip(after), false), judgment);
         }
     }
@@ -1448,11 +1426,6 @@ pub(crate) mod tests {
             (cp(400.0), tablebase(0.0), Some(Blunder)),
         ] {
             assert_eq!(judge(before, after, true), judgment, "{before:?} {after:?}");
-            let flip = |s: Score| Score {
-                cp: s.cp.map(|v| -v),
-                mate: s.mate.map(|v| -v),
-                tablebase: s.tablebase,
-            };
             assert_eq!(judge(flip(before), flip(after), false), judgment);
         }
     }

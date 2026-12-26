@@ -82,7 +82,6 @@ labels! {
     YOUR_GAMES = "your-games";
     RECENT_GAMES = "recent-games";
     NO_GAMES_YET = "no-games-yet";
-    NO_GAMES_YET_DETAIL = "no-games-yet-detail";
     START_HERE = "start-here";
     START_COMPUTER_DETAIL = "start-computer-detail";
     SOLVE_PUZZLES = "solve-puzzles";
@@ -109,6 +108,7 @@ labels! {
     SPEED_CORRESPONDENCE = "speed-correspondence";
     SPEED_PUZZLES = "speed-puzzles";
     SPEED_ULTRABULLET = "speed-ultrabullet";
+    SPEED_DAILY_960 = "speed-daily-960";
     VARIANT_STANDARD = "variant-standard";
     VARIANT_CHESS960 = "variant-chess960";
     VARIANT_KING_OF_THE_HILL = "variant-king-of-the-hill";

@@ -74,6 +74,34 @@ fn workflow_files() -> Vec<std::path::PathBuf> {
     files
 }
 
+#[test]
+fn every_app_test_a_workflow_names_exists() {
+    let source = crate::util::root().join("apps/gpui/src");
+    let mut named = 0;
+    for file in workflow_files() {
+        let text = std::fs::read_to_string(&file).unwrap();
+        for path in text
+            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == ':'))
+            .filter(|word| word.starts_with("e2e::"))
+        {
+            let (module, test) = path.rsplit_once("::").unwrap();
+            let module = source.join(module.replace("::", "/"));
+            let defined = [module.with_extension("rs"), module.join("mod.rs")]
+                .iter()
+                .filter_map(|file| std::fs::read_to_string(file).ok())
+                .any(|code| code.contains(&format!("fn {test}(")));
+            assert!(
+                defined,
+                "{} names the test {path}, which is not there, so its step runs nothing: \
+                 name the test where it is now.",
+                file.display()
+            );
+            named += 1;
+        }
+    }
+    assert!(named > 0, "no workflow names an app test");
+}
+
 #[cfg(unix)]
 #[test]
 fn every_workflow_step_parses_in_bash() {
@@ -647,6 +675,30 @@ fn vendor_gpui_is_saved_with_its_rust_cache() {
         )
     };
     let vendor = action("vendor-gpui");
+    let mut patched: Vec<String> = std::fs::read_dir(crate::util::root().join("vendor"))
+        .unwrap()
+        .map(|folder| {
+            let name = folder.unwrap().file_name();
+            format!("target/**/build/{}", name.to_string_lossy())
+        })
+        .collect();
+    patched.sort();
+    let cached: Vec<Vec<String>> = vendor["runs"]["steps"]
+        .as_vec()
+        .into_iter()
+        .flatten()
+        .filter_map(|step| step["with"]["path"].as_str())
+        .map(|paths| {
+            let mut paths: Vec<String> = paths.lines().map(str::to_string).collect();
+            paths.sort();
+            paths
+        })
+        .collect();
+    assert_eq!(
+        cached,
+        [patched.clone(), patched],
+        "the vendored build's cache holds every vendored crate"
+    );
     let save = vendor["runs"]["steps"]
         .as_vec()
         .into_iter()

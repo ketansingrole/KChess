@@ -5,12 +5,7 @@ const SCHOLARS_MATE: [&str; 7] = ["e4", "e5", "Qh5", "Nc6", "Bc4", "Nf6", "Qxf7#
 fn play_over_the_board(app: &mut Harness, moves: &[&str]) {
     app.open("Over the board");
     super::local::wait_resumed(app);
-    for (played, text) in moves.iter().enumerate() {
-        app.click_label("Enter a chess move in SAN or UCI");
-        app.type_text(text);
-        app.press("enter");
-        app.wait_for_moves(&moves[..=played]);
-    }
+    super::local::type_moves(app, moves);
 }
 
 fn board_games(app: &mut Harness) {

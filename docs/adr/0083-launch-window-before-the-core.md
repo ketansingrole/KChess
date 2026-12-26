@@ -67,7 +67,7 @@ what the skeleton draws should keep it to the shell's shape, or the switch to th
 ## Where
 - `apps/gpui/src/launch.rs`: `begin`, `present`, `Look`, `remember`, `Skeleton`, `times`
 - `apps/gpui/src/core.rs`: `open_profile`, `install`
-- `apps/gpui/src/startup.rs`: `start`, `check_later`, `readable`, `StartupScreen`, `retry`
+- `apps/gpui/src/startup.rs`: `start`, `check_later`, `StartupScreen`, `retry`
 - `crates/kchess-ui-board/src/export.rs`: `write_file`
 - `crates/kchess-ui/src/widgets/panel.rs`: `fit_long_list`, `card_part`
 - `crates/kchess-page-database/src/lib.rs`, `crates/kchess-page-friends/src/lib.rs`: `render_item`

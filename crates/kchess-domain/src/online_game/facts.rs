@@ -139,6 +139,8 @@ impl GameFacts {
             failure: self.failure,
             lost: self.lost,
             account: self.account,
+            result: self.result.or(known.result),
+            ended_by: self.ended_by.or_else(|| known.ended_by.clone()),
             ..known.clone()
         }
     }
@@ -160,10 +162,16 @@ impl GameFacts {
         if epoch(self) != epoch(before) {
             effects.push(Effect::ConnectionChanged);
         }
-        if self.reads > 0 && (!same || self.reads != before.reads) {
+        let read = self.reads > 0 && (!same || self.reads != before.reads);
+        let ended = same && before.in_progress() && self.phase == GamePhase::Finished;
+        if read || ended {
             effects.push(Effect::LoadChat {
                 id: self.id.clone(),
             });
+        }
+        let announced = ended && before.result.is_none() && self.shown == self.id;
+        if announced {
+            effects.push(Effect::Ended);
         }
         if same {
             self.played_since(before, &mut effects);
@@ -179,19 +187,14 @@ impl GameFacts {
                 None => Effect::ClockPause,
             });
         }
-        if same && before.phase == GamePhase::Playing && self.phase == GamePhase::Finished {
-            effects.push(Effect::LoadChat {
-                id: self.id.clone(),
+        if announced && let Some(reason) = &self.ended_by {
+            let winner = self.result.and_then(GameResult::winner);
+            let (title, body) = ending(winner, reason, self.color, &self.opponent);
+            effects.push(Effect::Notify {
+                kind: NotificationKind::GameEvents,
+                title,
+                body,
             });
-            if let Some(reason) = &self.ended_by {
-                let winner = self.result.and_then(GameResult::winner);
-                let (title, body) = ending(winner, reason, self.color, &self.opponent);
-                effects.push(Effect::Notify {
-                    kind: NotificationKind::GameEvents,
-                    title,
-                    body,
-                });
-            }
         }
         effects
     }

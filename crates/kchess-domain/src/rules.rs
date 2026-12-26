@@ -50,7 +50,7 @@ pub fn is_uci_text(token: &str) -> bool {
     match *token.as_bytes() {
         [f1, r1, f2, r2] => is_square_text(f1, r1) && is_square_text(f2, r2),
         [f1, r1, f2, r2, promotion] => {
-            is_square_text(f1, r1) && is_square_text(f2, r2) && b"qrbn".contains(&promotion)
+            is_square_text(f1, r1) && is_square_text(f2, r2) && b"qrbnk".contains(&promotion)
         }
         _ => false,
     }
@@ -466,7 +466,7 @@ pub enum UciMove {
 
 pub fn parse_uci(s: &str) -> Option<UciMove> {
     let chars: Vec<char> = s.chars().collect();
-    let len = utf16_len_chars(&chars);
+    let len = js::utf16_len(s);
     if chars.get(1) == Some(&'@') && len == 4 {
         let role = Role::from_char(chars[0].to_ascii_lowercase())?;
         let to = parse_square(&s[chars[0].len_utf8() + 1..])?;
@@ -487,10 +487,6 @@ pub fn parse_uci(s: &str) -> Option<UciMove> {
         to,
         promotion,
     })
-}
-
-fn utf16_len_chars(chars: &[char]) -> usize {
-    chars.iter().map(|c| c.len_utf16()).sum()
 }
 
 pub(crate) fn dest(m: &Move) -> Option<Square> {
@@ -847,10 +843,6 @@ impl SanPattern {
             promotion,
         })
     }
-}
-
-pub(crate) fn variant_of(pos: &VariantPosition) -> Variant {
-    pos.variant()
 }
 
 pub fn default_position(variant: Variant) -> VariantPosition {

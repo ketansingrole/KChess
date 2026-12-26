@@ -112,6 +112,7 @@ pub(super) fn after_pass(present: bool, running: bool, asked: bool) -> (bool, bo
 }
 
 pub(super) async fn pump_loop(s: &Arc<Shared>) -> Result<bool> {
+    lock(&s.state).not_starting.clear();
     loop {
         let Some(host) = host_of(s) else {
             break;

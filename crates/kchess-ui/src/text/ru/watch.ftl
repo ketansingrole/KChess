@@ -30,7 +30,7 @@ watch-finished = Завершено
 watch-upcoming = Скоро
 watch-starting-soon = Скоро начало
 watch-in-min = через { $minutes } мин
-watch-in-hours = через { $ceil } ч
+watch-in-hours = через { $count } ч
 watch-searching = Поиск…
 watch-loading-broadcasts = Загрузка трансляций…
 watch-no-broadcasts-found = Трансляции не найдены
@@ -61,7 +61,6 @@ watch-reading-the-broadcasts = Чтение трансляций…
 
 ## Draw
 
-watch-all-broadcasts = Все трансляции
 watch-evaluation-bars = Шкалы оценки
 watch-round = Тур
 watch-choose-a-round = Выберите тур
@@ -207,7 +206,6 @@ watch-no-game = Нет партии
 
 ## Live
 
-watch-won = Победа: { $white }{ $format }
 watch-rated = Рейтинговая
 watch-casual = Без рейтинга
 watch-result-pending = Результат ожидается
@@ -229,7 +227,6 @@ watch-stop = Стоп
 
 ## Remote image
 
-watch-to = { $status } на { $location }: { $error }
 watch-the-picture-could-not-be-had-2 = Не удалось получить картинку { $url }: { $why }
 
 ## Counts

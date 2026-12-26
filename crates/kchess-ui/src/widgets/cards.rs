@@ -86,7 +86,7 @@ fn study_card(card: StudyCard, palette: &Palette) -> AnyElement {
     };
     let mut details = vec![
         row(Some(StyledText::new(card.location))),
-        row(card.description.map(&lit)),
+        row(card.description.map(lit)),
         row(card.edited.map(StyledText::new)),
     ];
     details.truncate(card.rows);

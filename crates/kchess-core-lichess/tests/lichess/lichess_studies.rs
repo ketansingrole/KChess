@@ -11,7 +11,7 @@ use kchess_core_lichess::lichess::studies::{
 
 const BASELINE: &str = "[Site \"https://lichess.org/study/Study001/Chapter1\"]\n[Event \"Example\"]\n[Result \"*\"]\n\n1. e4 {Keep} e5 (1... c5 $1) *";
 
-async fn study_fixture(cloud: Arc<Mutex<String>>, post: u16) -> fixtures::Fixture {
+async fn study_fixture(cloud: Arc<Mutex<String>>) -> fixtures::Fixture {
     serve(move |seen| {
         if seen.method == "GET" {
             Reply::Text(
@@ -19,7 +19,7 @@ async fn study_fixture(cloud: Arc<Mutex<String>>, post: u16) -> fixtures::Fixtur
                 "application/x-chess-pgn",
                 cloud.lock().unwrap().clone(),
             )
-        } else if post == 200 && seen.path().ends_with("/import-pgn") {
+        } else if seen.path().ends_with("/import-pgn") {
             let pgn = form_field(&seen.body, "pgn").unwrap_or_default();
             let mut cloud = cloud.lock().unwrap();
             let site = format!(
@@ -28,10 +28,8 @@ async fn study_fixture(cloud: Arc<Mutex<String>>, post: u16) -> fixtures::Fixtur
             );
             *cloud = format!("{cloud}\n\n{site}{pgn}");
             Reply::Json(200, "{\"chapters\":[{\"id\":\"Added\"}]}".into())
-        } else if post == 200 {
-            Reply::Json(200, "{\"ok\":true}".into())
         } else {
-            Reply::Json(post, "{}".into())
+            Reply::Json(200, "{\"ok\":true}".into())
         }
     })
     .await
@@ -71,7 +69,7 @@ fn posts(fixture: &fixtures::Fixture) -> Vec<fixtures::Request> {
 #[tokio::test]
 async fn checks_the_cloud_baseline_before_updating_the_same_chapter_preserving_pgn_annotations() {
     let cloud = Arc::new(Mutex::new(BASELINE.to_string()));
-    let fixture = study_fixture(Arc::clone(&cloud), 200).await;
+    let fixture = study_fixture(Arc::clone(&cloud)).await;
     let lichess = service(&fixture.base);
     let edited = BASELINE.replace("{Keep}", "{Edited notes}");
     sync_lichess_study(&lichess, &request(&edited))
@@ -147,7 +145,7 @@ async fn uploading_into_a_made_study_imports_only_what_lichess_does_not_hold() {
         (BASELINE, 0, true),
     ] {
         let cloud = Arc::new(Mutex::new(held.to_string()));
-        let fixture = study_fixture(Arc::clone(&cloud), 200).await;
+        let fixture = study_fixture(Arc::clone(&cloud)).await;
         let lichess = service(&fixture.base);
         let request = StudySyncRequest::new(StudySyncRequestFields {
             account: "Alice".into(),
@@ -239,7 +237,7 @@ async fn resumes_an_upload_that_stopped_partway_without_rewriting_what_it_wrote(
         .replace("{Keep}", "{Edited notes}")
         .replace("[Result", "[Annotator \"Alice\"]\n[Result");
     let cloud = Arc::new(Mutex::new(format!("{written}\n\n{second}")));
-    let fixture = study_fixture(cloud, 200).await;
+    let fixture = study_fixture(cloud).await;
     let lichess = service(&fixture.base);
     let retry = request_from("Alice", &baseline, &edited);
     sync_lichess_study(&lichess, &retry).await.unwrap();
@@ -259,7 +257,7 @@ async fn resumes_an_upload_that_stopped_partway_without_rewriting_what_it_wrote(
 #[tokio::test]
 async fn blocks_upload_when_the_cloud_changed_without_any_mutations() {
     let cloud = Arc::new(Mutex::new(BASELINE.replace("Keep", "Cloud edit")));
-    let fixture = study_fixture(cloud, 200).await;
+    let fixture = study_fixture(cloud).await;
     let lichess = service(&fixture.base);
     let edited = BASELINE.replace("{Keep}", "{Edited notes}");
     let error = sync_lichess_study(&lichess, &request(&edited))

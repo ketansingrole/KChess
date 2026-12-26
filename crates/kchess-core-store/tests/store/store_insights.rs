@@ -13,7 +13,7 @@ fn fresh() -> Store {
 
 fn save_games(store: &Store, games: Vec<Value>) {
     store
-        .write(|c| games::save_games(c.host, c.db, "Alice", list(&json!(games)), Some(1)))
+        .write(|c| games::save_games(c.host, c.db, "Alice", list(&json!(games)), 1))
         .expect("saveGames");
 }
 
@@ -101,6 +101,65 @@ fn the_last_days_filter_keeps_the_games_since_that_many_days_ago() {
         };
         assert_eq!(report_of(&store, &query).total, total, "days {days:?}");
     }
+}
+
+#[test]
+fn games_by_speed_counts_what_the_report_counts() {
+    let store = fresh();
+    let blitz = |id: &str, winner: Value| game(id, &[("winner", winner)]);
+    let rapid = |id: &str, winner: Value| {
+        game(
+            id,
+            &[
+                ("speed", json!("rapid")),
+                ("perf", json!("rapid")),
+                ("color", json!("black")),
+                ("winner", winner),
+            ],
+        )
+    };
+    save_games(
+        &store,
+        vec![
+            blitz("BlitzWon1", json!("white")),
+            blitz("BlitzLost", json!("black")),
+            blitz("BlitzDraw", Value::Null),
+            rapid("RapidWon1", json!("black")),
+            rapid("RapidLost", json!("white")),
+            game("Casual001", &[("rated", json!(false))]),
+            game("Nine60001", &[("perf", json!("chess960"))]),
+            game("Created01", &[("status", json!("created"))]),
+            game("Started01", &[("status", json!("started"))]),
+        ],
+    );
+    store.exec("INSERT INTO accounts (username, connected) VALUES ('Bob', 1)");
+    store
+        .write(|c| {
+            let theirs = json!([game("BobsGame1", &[("account", json!("Bob"))])]);
+            games::save_games(c.host, c.db, "Bob", list(&theirs), 1)
+        })
+        .expect("saveGames");
+
+    let by_speed = |account: &str| {
+        store
+            .db
+            .read(|c| insights::games_by_speed(c.db, account))
+            .expect("gamesBySpeed")
+    };
+    let counted = by_speed("Alice");
+    assert_eq!(
+        json!(counted),
+        json!([
+            { "speed": "blitz", "record": { "total": 4, "win": 2, "loss": 1, "draw": 1 } },
+            { "speed": "rapid", "record": { "total": 2, "win": 1, "loss": 1, "draw": 0 } },
+        ])
+    );
+    assert_eq!(
+        counted,
+        report(&store, json!({ "account": "Alice" })).by_speed
+    );
+    assert_eq!(by_speed("aLICE"), counted, "whatever the name's case");
+    assert_eq!(by_speed("Nobody"), []);
 }
 
 fn clocked_pgn(idle: bool) -> String {
@@ -229,7 +288,9 @@ fn endgames_count_the_won_and_drawn_positions_by_their_pieces() {
         let query = insights_query(&query);
         store
             .db
-            .read(|c| insights::replayed_games(c.db, &query, NOW, tables))
+            .read(|c| {
+                insights::replay(insights::replay_rows(c.db, &query, NOW)?.as_deref(), tables)
+            })
             .expect("endgames")
             .0
     };
@@ -329,7 +390,7 @@ fn structures_count_the_games_each_side_kept_one() {
         let query = insights_query(&query);
         store
             .db
-            .read(|c| insights::replayed_games(c.db, &query, NOW, None))
+            .read(|c| insights::replay(insights::replay_rows(c.db, &query, NOW)?.as_deref(), None))
             .expect("structures")
             .1
     };

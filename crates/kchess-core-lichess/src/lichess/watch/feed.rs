@@ -303,7 +303,7 @@ pub fn live_game(raw: &Value) -> Option<LiveGame> {
     let position = game.setup.as_ref().and_then(|setup| {
         let start = rules::setup_start(setup.variant, &setup.fen)?;
         let start_fen = rules::make_fen(&start);
-        let (_, line) = position::line(start, &game.san, true, false);
+        let (_, line) = position::line(start, &game.san, true);
         let (fen, last) = match line.last() {
             Some(last) => (last.fen.clone(), Some(last.uci.clone())),
             None => (start_fen, None),
@@ -409,7 +409,7 @@ pub fn align_tv_moves(
     if feed.is_empty() {
         return None;
     }
-    let (_, line) = position::line(start, san, true, false);
+    let (_, line) = position::line(start, san, true);
     if line.len() < san.len() {
         return None;
     }
@@ -457,7 +457,7 @@ pub fn tv_moves(
     let Some(start) = rules::setup_start(setup.variant, &setup.fen) else {
         return TvMoves::Unknown;
     };
-    let (end, line) = position::line(start, san, true, false);
+    let (end, line) = position::line(start, san, true);
     if line.len() < san.len() {
         return TvMoves::Unknown;
     }

@@ -60,7 +60,7 @@ impl AnalysisPage {
         };
         v_flex()
             .when(self.names_openings(cx), |list| {
-                let opening = self.opening(cx);
+                let opening = self.opening();
                 list.child(
                     div()
                         .id("analysis-opening")
@@ -87,10 +87,7 @@ impl AnalysisPage {
         crate::settings::frontend(cx).show_opening_name && self.root.variant() == Variant::Standard
     }
 
-    fn opening(&self, cx: &App) -> Option<String> {
-        if !self.names_openings(cx) {
-            return None;
-        }
+    fn opening(&self) -> Option<String> {
         let moves = moves_of(&self.path);
         let opening = kchess_domain::training::openings::opening_at(
             "standard",
@@ -137,17 +134,15 @@ impl AnalysisPage {
         let at_end = self.node().children.is_empty();
         let state = self.menu_state(cx);
         let page = cx.entity().downgrade();
-        let step = |id: &'static str, glyph: &'static str, label: &'static str, disabled: bool| {
+        let step = |id: &'static str,
+                    glyph: gpui_kit::component::Icon,
+                    label: &'static str,
+                    disabled: bool| {
             Button::new(id)
                 .ghost()
                 .small()
                 .size(kchess_ui::widgets::ICON_TARGET)
-                .icon(match glyph {
-                    "skip-back" => icon("skip-back"),
-                    "chevron-left" => icon("chevron-left"),
-                    "chevron-right" => icon("chevron-right"),
-                    _ => icon("skip-forward"),
-                })
+                .icon(glyph)
                 .tooltip(label)
                 .accessibility_label(label)
                 .disabled(disabled)
@@ -159,7 +154,7 @@ impl AnalysisPage {
             .child(
                 step(
                     "analysis-start",
-                    "skip-back",
+                    icon("skip-back"),
                     text::analysis::GO_TO_START.as_str(),
                     at_start,
                 )
@@ -168,7 +163,7 @@ impl AnalysisPage {
             .child(
                 step(
                     "analysis-back",
-                    "chevron-left",
+                    icon("chevron-left"),
                     text::analysis::PREVIOUS_MOVE.as_str(),
                     at_start,
                 )
@@ -177,7 +172,7 @@ impl AnalysisPage {
             .child(
                 step(
                     "analysis-forward",
-                    "chevron-right",
+                    icon("chevron-right"),
                     text::analysis::NEXT_MOVE.as_str(),
                     at_end,
                 )
@@ -186,7 +181,7 @@ impl AnalysisPage {
             .child(
                 step(
                     "analysis-end",
-                    "skip-forward",
+                    icon("skip-forward"),
                     text::analysis::GO_TO_END_OF_LINE.as_str(),
                     at_end,
                 )
@@ -310,8 +305,7 @@ fn edit_items(menu: PopupMenu, page: &WeakEntity<AnalysisPage>, state: MenuState
             .icon(icon("list-tree"))
             .disabled(state.at_start)
             .on_click(page_action(page, |page, window, cx| {
-                let path = page.path.clone();
-                page.copy_line(&path, window, cx)
+                page.copy_shown_line(window, cx)
             })),
     )
     .item(
@@ -357,7 +351,7 @@ fn leave_items(menu: PopupMenu, page: &WeakEntity<AnalysisPage>, state: MenuStat
             menu.item(
                 PopupMenuItem::new(text::analysis::GAMES_WITH_THIS_POSITION)
                     .icon(icon("database"))
-                    .on_click(play_from(page, |setup, window, cx| {
+                    .on_click(leave_page(page, |setup, _, window, cx| {
                         follow(Link::GamesAt(setup.fen), window, cx)
                     })),
             )
@@ -407,7 +401,7 @@ fn leave_items(menu: PopupMenu, page: &WeakEntity<AnalysisPage>, state: MenuStat
             PopupMenuItem::new(text::analysis::PLAY_STOCKFISH_FROM_HERE)
                 .icon(icon("cpu"))
                 .disabled(state.over)
-                .on_click(play_from(page, |setup, window, cx| {
+                .on_click(leave_page(page, |setup, _, window, cx| {
                     follow(Link::PlayComputerFrom(setup), window, cx)
                 })),
         )
@@ -415,7 +409,7 @@ fn leave_items(menu: PopupMenu, page: &WeakEntity<AnalysisPage>, state: MenuStat
             PopupMenuItem::new(text::analysis::PLAY_A_FRIEND_FROM_HERE)
                 .icon(icon("users"))
                 .disabled(state.over)
-                .on_click(play_from(page, |setup, window, cx| {
+                .on_click(leave_page(page, |setup, _, window, cx| {
                     follow(Link::PlayFriendFrom(setup), window, cx)
                 })),
         )
@@ -432,9 +426,9 @@ fn leave_items(menu: PopupMenu, page: &WeakEntity<AnalysisPage>, state: MenuStat
         )
 }
 
-fn page_action(
+pub(super) fn page_action(
     page: &WeakEntity<AnalysisPage>,
-    run: fn(&mut AnalysisPage, &mut Window, &mut Context<AnalysisPage>),
+    run: impl Fn(&mut AnalysisPage, &mut Window, &mut Context<AnalysisPage>) + 'static,
 ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
     let page = page.clone();
     move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
@@ -454,18 +448,6 @@ fn leave_page(
             (page.play_setup(), page.orientation)
         };
         run(setup, orientation, window, cx);
-    }
-}
-
-fn play_from(
-    page: &WeakEntity<AnalysisPage>,
-    run: fn(Setup, &mut Window, &mut App),
-) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
-    let page = page.clone();
-    move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
-        let Some(page) = page.upgrade() else { return };
-        let setup = page.read(cx).play_setup();
-        run(setup, window, cx);
     }
 }
 
@@ -492,17 +474,12 @@ impl AnalysisPage {
                     .context_menu({
                         let page = cx.entity().downgrade();
                         move |menu, _, _| {
-                            let page = page.clone();
                             menu.item(
                                 PopupMenuItem::new(text::analysis::COPY_PGN)
                                     .icon(icon("file-text"))
-                                    .on_click(move |_, window, cx| {
-                                        page.update(cx, |page, cx| {
-                                            let pgn = page.root.pgn_text();
-                                            page.copy(pgn, "PGN", window, cx)
-                                        })
-                                        .ok();
-                                    }),
+                                    .on_click(page_action(&page, |page, window, cx| {
+                                        page.copy_pgn(window, cx)
+                                    })),
                             )
                         }
                     })

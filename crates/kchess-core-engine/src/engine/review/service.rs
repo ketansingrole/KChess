@@ -143,7 +143,7 @@ impl Reviews {
             }
             listed(s, &job);
             state.asked.insert(0, Arc::clone(&job));
-            state.skipped.remove(&key);
+            state.skipped.remove(job.skipped_as());
             if state.cancelled.as_ref() == Some(&key) {
                 state.cancelled = None;
             }
@@ -211,6 +211,13 @@ impl Reviews {
         if stopped {
             send_status(&self.shared);
         }
+    }
+
+    #[doc(hidden)]
+    pub fn retry_skipped_reviews(&self) {
+        let mut state = lock(&self.shared.state);
+        state.skipped.clear();
+        state.not_starting.clear();
     }
 
     pub async fn stop_reviews(&self) {

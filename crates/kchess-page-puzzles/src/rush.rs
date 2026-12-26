@@ -364,10 +364,6 @@ impl PuzzleRush {
         cx.notify();
     }
 
-    fn clock_text(ms: f64) -> String {
-        format_run_clock(ms)
-    }
-
     fn render_choice(
         &self,
         key: RushChoice,
@@ -447,10 +443,10 @@ impl PuzzleRush {
                         .text_size(font::CAPTION)
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(palette.text_muted)
-                        .child(div().flex_1().child("WHEN"))
-                        .child(cell("KIND".into(), 90.))
-                        .child(cell("SCORE".into(), 60.))
-                        .child(cell("ACCURACY".into(), 80.)),
+                        .child(div().flex_1().child(text::settings::WHEN.heading()))
+                        .child(cell(text::puzzles::KIND.heading().into(), 90.))
+                        .child(cell(text::puzzles::SCORE.heading().into(), 76.))
+                        .child(cell(text::puzzles::ACCURACY.heading().into(), 80.)),
                 )
                 .children(recent.iter().map(|run| {
                     let when = crate::dates::local_format(
@@ -473,7 +469,7 @@ impl PuzzleRush {
                             },
                             90.,
                         ))
-                        .child(cell(run.score.to_string(), 60.))
+                        .child(cell(run.score.to_string(), 76.))
                         .child(cell(
                             kchess_ui_app::runs::number(run, "accuracy")
                                 .map_or_else(|| "—".into(), |accuracy| format!("{accuracy}%")),
@@ -501,7 +497,7 @@ impl PuzzleRush {
             .justify_between()
             .items_end()
             .children(left.map(|left| {
-                crate::widgets::timer(Self::clock_text(left), px(32.)).text_color(if low {
+                crate::widgets::timer(format_run_clock(left), px(32.)).text_color(if low {
                     palette.error
                 } else {
                     palette.highlighted
@@ -661,7 +657,7 @@ impl PuzzleRush {
                     ))
                     .child(result_figure(
                         text::puzzles::TIME.as_str(),
-                        Self::clock_text(run.elapsed()),
+                        format_run_clock(run.elapsed()),
                         palette,
                     )),
             )
@@ -744,7 +740,7 @@ impl PuzzleRush {
                 ),
             )
             .when(!db_ready, |card| {
-                card.child(crate::puzzle_db::card(false, cx, palette))
+                card.child(crate::puzzle_db::card(cx, palette))
             })
             .children(recent_table);
         let stacked = kchess_ui_nav::size_class::SizeClass::of_page(window).is_compact();
@@ -873,6 +869,11 @@ impl PuzzleRush {
     }
 
     pub(crate) fn leave(&mut self, cx: &mut Context<Self>) {
+        if self.stage == Stage::Loading {
+            self.stop_timers();
+            self.stage = Stage::Menu;
+            cx.notify();
+        }
         self.step(RushInput::End, cx);
     }
 }

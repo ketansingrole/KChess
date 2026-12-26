@@ -15,7 +15,7 @@ kchess-core-store.workspace = true
 kchess-host.workspace = true
 rusqlite = { version = "0.44", features = ["bundled", "hooks"] }
 # `gzip`: API answers (JSON, NDJSON, PGN) arrive compressed; byte-exact downloads and live
-# streams opt out (`no_gzip`, `policy::is_live_stream`).
+# streams opt out (`no_gzip`, `Lane::Live`).
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "stream", "json", "form", "http2", "gzip"] }
 futures-util = "0.3"
 tokio-util = { version = "0.7", features = ["rt"] }
@@ -23,7 +23,6 @@ tokio-util = { version = "0.7", features = ["rt"] }
 sha2 = { version = "0.11", default-features = false }
 base64 = "0.23"
 getrandom = "0.4"
-tempfile = "3"
 serde.workspace = true
 serde_json.workspace = true
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "io-util", "process", "net"] }
@@ -32,17 +31,13 @@ kchess-hack = { version = "0.1", path = "../kchess-hack" }
 [features]
 # Set by `cargo xtask package` through `kchess-core/packaged`: the development overrides are ignored.
 packaged = ["kchess-core-base/packaged", "kchess-core-store/packaged", "kchess-host/packaged"]
-# The hooks its tests and the core's drive it by (`lists_challenges`, the alert watches'
-# `look_now`); shipped builds leave them out.
-test-support = []
 
 [dev-dependencies]
-# Its own test hooks (`test-support`), for its integration tests.
-kchess-core-lichess = { workspace = true, features = ["test-support"] }
 # The test host (`kchess_core_base::test_host`), which shipped builds leave out.
 kchess-core-base = { workspace = true, features = ["test-support"] }
 # A clock the tests stop and move on (`#[tokio::test(start_paused = true)]`, `lichess/policy.rs`).
 tokio = { version = "1", features = ["test-util"] }
+tempfile = "3"
 # The Lichess fixtures (`lichess_http`), the waits and the wire recordings' check.
 kchess-core-testkit = { workspace = true, features = ["lichess"] }
 # A gzip-compressed answer, as Lichess sends one (`tests/lichess/lichess_policy.rs`).

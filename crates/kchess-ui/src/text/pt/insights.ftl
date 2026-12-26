@@ -2,7 +2,6 @@
 # Portuguese (Brazil), machine-drafted: a draft awaiting native review.
 
 insights-in-a-row-now = { $f64 } seguidas agora
-insights-in-a-row-now-2 = { $current } { $current2 } seguidas agora
 insights-no-streak-now = Sem sequência agora
 insights-acpl = {" "}· ACPL { $round }
 insights-won-drawn-lost = { $win } vitórias · { $draw } empates · { $loss } derrotas
@@ -63,7 +62,11 @@ insights-time-use = Uso do tempo
 insights-their-pawn-structures = Estruturas de peões dele
 insights-opponents-pawn-structures = Estruturas de peões dos adversários
 insights-your-pawn-structures = Suas estruturas de peões
-insights-times = { $moves } vezes
+insights-times =
+    { $count ->
+        [1] uma vez
+       *[other] { $count } vezes
+    }
 insights-tactics-you-miss = Táticas que você perde
 insights-get-the-tablebases = Obter as tablebases
 insights-endgames = Finais
@@ -79,6 +82,11 @@ insights-wins-count =
     { $count ->
         [one] { $count } vitória
        *[other] { $count } vitórias
+    }
+insights-losses-count =
+    { $count ->
+        [one] { $count } derrota
+       *[other] { $count } derrotas
     }
 insights-games-with-clocks = { $count ->
     [one] { $count } partida com relógio

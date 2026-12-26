@@ -19,10 +19,7 @@ fn set(name: &str) -> PieceSet {
             (piece, svg)
         })
         .collect();
-    PieceSet {
-        name: name.into(),
-        pieces,
-    }
+    PieceSet { pieces }
 }
 
 fn recogniser() -> &'static Recogniser {
@@ -138,10 +135,6 @@ fn a_drawn_position_is_read_from_either_side() {
         assert_eq!(read.turn, Color::White);
         assert!(read.doubtful.is_empty(), "{name}: {:?}", read.doubtful);
     }
-    assert_eq!(
-        recogniser().set_names().collect::<Vec<_>>(),
-        ["cburnett", "merida", "letter"]
-    );
 }
 
 #[test]

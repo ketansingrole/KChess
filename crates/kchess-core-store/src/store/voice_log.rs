@@ -147,7 +147,8 @@ pub fn clear_voice_history(db: &Connection) -> Result<()> {
 pub fn voice_history_document(host: &dyn Host, db: &Connection) -> Result<String> {
     let mut entries = Vec::new();
     for attempt in voice_history(host, db, MAX_ENTRIES as u32)? {
-        let time = iso_time(attempt.at as f64)?;
+        let time = kchess_domain::calendar::iso_millis(attempt.at)
+            .ok_or_else(|| CoreError::new(kchess_contracts::said::INVALID_TIME_VALUE))?;
         let mut entry = serde_json::to_value(attempt).map_err(|cause| {
             CoreError::caused_by(
                 kchess_contracts::said::COULD_NOT_SAVE_THE_VOICE_HISTORY,
@@ -193,13 +194,6 @@ fn write_pretty(value: &Value, depth: usize, out: &mut String) {
         }
         other => out.push_str(&js_json(other)),
     }
-}
-
-fn iso_time(ms: f64) -> Result<String> {
-    Some(ms)
-        .filter(|ms| ms.is_finite())
-        .and_then(|ms| kchess_domain::calendar::iso_millis(ms.trunc() as i64))
-        .ok_or_else(|| CoreError::new(kchess_contracts::said::INVALID_TIME_VALUE))
 }
 
 #[cfg(test)]

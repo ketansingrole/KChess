@@ -42,8 +42,6 @@ app-unknown-host-capability = Recurso do host desconhecido: { $kind }
 app-component-gallery = Galeria de componentes
 app-the-gallery = A galeria
 
-app-export-diagnostics = Exportar diagnóstico…
-app-diagnostics = Diagnóstico
 app-close = Fechar
 app-kchess-help = Ajuda do KChess
 app-articles = Artigos
@@ -197,6 +195,8 @@ app-settings-3 = ajustes
 
 app-on = Ligado
 app-off = Desligado
+app-switched-on = { $name }: ligado
+app-switched-off = { $name }: desligado
 app-appearance = Aparência: { $label }
 app-coordinates = Coordenadas: { $label }
 app-check-for-updates = Buscar atualizações

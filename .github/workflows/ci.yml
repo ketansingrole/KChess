@@ -79,9 +79,8 @@ jobs:
       build: ${{ steps.docs.outputs.build }}
       release: ${{ steps.docs.outputs.release }}
       release-profile: ${{ steps.docs.outputs.release-profile }}
-      # Whether this run tests a pull request (or a branch dispatched as one), and onto which commit.
+      # Whether this run tests a pull request (or a branch dispatched as one).
       pr: ${{ steps.docs.outputs.pr }}
-      base: ${{ steps.docs.outputs.base }}
       packaging: ${{ steps.diff.outputs.packaging }}
       rust-caches: ${{ steps.docs.outputs.rust-caches }}
       macos: ${{ steps.macos.outputs.macos }}
@@ -192,8 +191,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: target/debug/xtask queue-tested "$(git rev-parse 'HEAD^{tree}')" | tee -a "$GITHUB_OUTPUT"
-      # The packaging jobs by their names (`package (<os>)`, which packs the Snap on Linux, and
-      # `windows-upgrade / …`): renaming one of them needs this pattern changed too.
+      # The packaging jobs by their names (`package (<os>)` and `windows-upgrade / …`): renaming
+      # one of them needs this pattern changed too.
       # The nightly run's base: the newest main commit, this one included, that a push or nightly
       # run packaged.
       - id: packaged
@@ -382,10 +381,7 @@ jobs:
       - run: typos
 
   # The app's unit and end-to-end tests (`src/e2e`, headless) on every platform; `headless` runs
-  # the rest beside it on Windows, the workspace's lints included. On macOS this job runs them
-  # itself, after the app's tests: GitHub runs short of macOS arm64 runners (2026-11-11: jobs
-  # cancelled after 15 minutes waiting for one), and the app's tests and these (2026-11-11: 3 to 5
-  # minutes each, a minute of it setup) still end before Windows `headless` (7 to 9 minutes).
+  # the rest beside it on Windows and macOS.
   gpui:
     needs: changes
     if: needs.changes.outputs.build == 'true'
@@ -444,7 +440,7 @@ jobs:
       - if: steps.tests.outputs.run == 'true'
         run: >-
           cargo test -p kchess-gpui --locked --bin KChess --
-          --ignored --exact e2e::screens::lessons e2e::screens::settings_reveal
+          --ignored --exact e2e::screens::training::lessons e2e::screens::settings::settings_reveal
         env:
           KCHESS_SCREENSHOTS: ${{ runner.temp }}/screenshots
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -641,8 +637,6 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/install-gpui-libs
-      # Saved even when the Snap fails after the build: the Snap Store's outages
-      # (2026-11-06, 2026-11-10 twice) would otherwise keep the Linux build out of the cache.
       # The release profile's build has no cache. It added 3.5 GB to main's caches, so the 10 GB
       # limit evicted the macOS and Windows fast caches (packaging pull requests then took 24 to
       # 29 minutes, not 19), and no run read it: the next release commit's packages found none,
@@ -653,7 +647,6 @@ jobs:
         with:
           shared-key: package-fast
           save-if: ${{ github.ref == 'refs/heads/main' }}
-          cache-on-failure: true
       - id: vendor
         if: needs.changes.outputs.release-profile != 'true'
         uses: ./.github/actions/vendor-gpui
@@ -663,8 +656,6 @@ jobs:
         env:
           # Stockfish's release check; shared runners hit GitHub's anonymous rate limit.
           GH_TOKEN: ${{ github.token }}
-          # Release packages are made by the Release workflow; CI's are ad hoc signed.
-          KCHESS_SIGN_IDENTITY: ''
       - if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.release == 'true'
         uses: ./.github/actions/publish-release-binaries
       # xtask's program for this runner's image, which the release tag's jobs run

@@ -11,7 +11,7 @@ use crate::AnalysisPage;
 use crate::game::played::DatabaseGame;
 use crate::game_db::GameDbHandle;
 use crate::name_dialog::NameDialog;
-use kchess_contracts::types::{Study, StudyCommandFields};
+use kchess_contracts::types::StudyCommandFields;
 
 impl StudyBar {
     pub(super) fn rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -33,10 +33,7 @@ impl StudyBar {
         cx.spawn_in(window, async move |this, cx| {
             let result = answer.await;
             this.update_in(cx, |this, window, cx| match result {
-                Ok(result) => library.update(cx, |library, cx| {
-                    library.apply(&result);
-                    cx.notify();
-                }),
+                Ok(result) => library.update(cx, |library, cx| library.apply(&result, cx)),
                 Err(cause) => {
                     this.name
                         .update(cx, |input, cx| input.set_value(current, window, cx));
@@ -174,62 +171,43 @@ impl StudyBar {
         };
         let navigation = analysis.read(cx).navigation();
         let id = study.id;
-        let library = Self::library(cx);
-        let answer = library
-            .read(cx)
-            .command(StudyCommandFields::Remove { id: id.clone() });
-        window
-            .spawn(cx, async move |cx| {
-                let result = answer.await;
-                cx.update(|window, cx| {
-                    let removed = match result {
-                        Ok(result) => {
-                            library.update(cx, |library, cx| {
-                                library.apply(&result);
-                                cx.notify();
-                            });
-                            result.removed
-                        }
-                        Err(cause) => {
-                            kchess_ui_app::notifications::error(
-                                None,
-                                text::said(&cause),
-                                window,
-                                cx,
-                            );
-                            return;
-                        }
-                    };
-                    let Some(removed) = removed else {
-                        return;
-                    };
-                    let name = removed.name.clone();
-                    let (library, analysis) = (library.clone(), analysis.clone());
-                    let (id, chapter) = (id.clone(), chapter.clone());
-                    window.push_notice(
-                        crate::widgets::action_notification(
-                            Notice::new()
-                                .title(text::analysis::deleted(&name))
-                                .message(text::analysis::THE_BOARD_KEEPS_ITS_MOVES),
+        crate::studies::run(
+            StudyCommandFields::Remove { id: id.clone() },
+            window,
+            cx,
+            move |result, window, cx| {
+                let Some(removed) = result.removed else {
+                    return;
+                };
+                let name = removed.name.clone();
+                window.push_notice(
+                    Notice::new()
+                        .title(text::analysis::deleted(&name))
+                        .message(text::analysis::THE_BOARD_KEEPS_ITS_MOVES)
+                        .action(
                             "undo-delete-study",
                             text::analysis::UNDO.as_str(),
                             move |window, cx| {
-                                restore(
-                                    &library,
-                                    &analysis,
-                                    removed.clone(),
-                                    (id.clone(), chapter.clone(), navigation),
+                                let analysis = analysis.clone();
+                                let (id, chapter) = (id.clone(), chapter.clone());
+                                crate::studies::run(
+                                    StudyCommandFields::Restore {
+                                        study: removed.clone(),
+                                    },
                                     window,
                                     cx,
+                                    move |_, _, cx| {
+                                        analysis.update(cx, |analysis, cx| {
+                                            analysis.relink(id, chapter, navigation, cx)
+                                        });
+                                    },
                                 );
                             },
                         ),
-                        cx,
-                    );
-                })
-                .ok();
-            })
-            .detach();
+                    cx,
+                );
+            },
+        );
     }
 
     pub(super) fn open_details(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -246,45 +224,7 @@ impl StudyBar {
     }
 }
 
-fn restore(
-    library: &Entity<crate::studies::StudyLibrary>,
-    analysis: &Entity<AnalysisPage>,
-    removed: Study,
-    (id, chapter, navigation): (String, String, u64),
-    window: &mut Window,
-    cx: &mut App,
-) {
-    let answer = library
-        .read(cx)
-        .command(StudyCommandFields::Restore { study: removed });
-    let (library, analysis) = (library.clone(), analysis.clone());
-    window
-        .spawn(cx, async move |cx| {
-            let result = answer.await;
-            cx.update(|window, cx| match result {
-                Ok(result) => {
-                    library.update(cx, |library, cx| {
-                        library.apply(&result);
-                        cx.notify();
-                    });
-                    analysis.update(cx, |analysis, cx| {
-                        analysis.relink(id, chapter, navigation, cx)
-                    });
-                }
-                Err(cause) => {
-                    kchess_ui_app::notifications::error(None, text::said(&cause), window, cx)
-                }
-            })
-            .ok();
-        })
-        .detach();
-}
-
-#[cfg_attr(
-    not(feature = "test-support"),
-    allow(unreachable_pub, reason = "public for the end-to-end tests")
-)]
-pub fn save_game(
+fn save_game(
     analysis: &Entity<AnalysisPage>,
     into: Option<String>,
     name: Option<String>,

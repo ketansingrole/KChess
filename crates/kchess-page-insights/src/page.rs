@@ -273,11 +273,6 @@ impl InsightsPage {
     }
 
     #[cfg(any(test, feature = "test-support"))]
-    pub fn requests(&self) -> kchess_ui_app::loading::Turn {
-        self.loading.current()
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
     pub fn error(&self) -> Option<String> {
         self.loading.error().map(String::from)
     }
@@ -285,11 +280,6 @@ impl InsightsPage {
     #[cfg(any(test, feature = "test-support"))]
     pub fn report_total(&self) -> Option<f64> {
         self.report.as_ref().map(|report| report.total as f64)
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn report(&self) -> Option<&InsightsReport> {
-        self.report.as_ref()
     }
 
     pub(crate) fn shown(&mut self, cx: &mut Context<Self>) {
