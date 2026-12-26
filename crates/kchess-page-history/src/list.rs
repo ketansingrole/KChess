@@ -18,12 +18,7 @@ pub(super) fn source_tabs(
         "history-source",
         sources
             .iter()
-            .map(|source| widgets::Pill {
-                icon: None,
-                label: SharedString::new_static(source.label()),
-                badge: None,
-                disabled: false,
-            })
+            .map(|source| Pill::labelled(source.label()))
             .collect(),
         sources.iter().position(|item| *item == source).unwrap_or(0),
         move |index, _, cx| {

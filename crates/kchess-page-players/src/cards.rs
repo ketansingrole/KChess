@@ -71,12 +71,7 @@ impl PlayersPage {
                 .iter()
                 .map(|site| kchess_ui_data::player_search::site_label(*site))
                 .chain(std::iter::once("FIDE"))
-                .map(|label| widgets::Pill {
-                    icon: None,
-                    label: SharedString::new_static(label),
-                    badge: None,
-                    disabled: false,
-                })
+                .map(widgets::Pill::labelled)
                 .collect(),
             if self.fide_search {
                 sites.len()

@@ -587,12 +587,7 @@ impl HistoryPage {
             "lichess-result",
             RESULTS
                 .iter()
-                .map(|(_, label)| Pill {
-                    icon: None,
-                    label: (*label).into(),
-                    badge: None,
-                    disabled: false,
-                })
+                .map(|(_, label)| Pill::labelled(*label))
                 .collect(),
             chosen,
             {

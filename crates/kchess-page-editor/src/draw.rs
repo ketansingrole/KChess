@@ -200,12 +200,7 @@ impl EditorPage {
                 "editor-turn",
                 [text::SIDE_WHITE, text::SIDE_BLACK]
                     .into_iter()
-                    .map(|text| Pill {
-                        icon: None,
-                        label: text.into(),
-                        badge: None,
-                        disabled: false,
-                    })
+                    .map(Pill::labelled)
                     .collect(),
                 usize::from(turn == Color::Black),
                 {

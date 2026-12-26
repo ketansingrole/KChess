@@ -327,12 +327,7 @@ impl Render for PlayerDialog {
             "player-site",
             SITES
                 .iter()
-                .map(|site| Pill {
-                    icon: None,
-                    label: SharedString::new_static(site_label(*site)),
-                    badge: None,
-                    disabled: false,
-                })
+                .map(|site| Pill::labelled(site_label(*site)))
                 .collect(),
             chosen,
             move |index, _, cx| {

@@ -349,12 +349,7 @@ impl OpeningsPage {
                     "openings-group",
                     GROUPS
                         .iter()
-                        .map(|(_, label, _)| Pill {
-                            icon: None,
-                            label: (*label).into(),
-                            badge: None,
-                            disabled: false,
-                        })
+                        .map(|(_, label, _)| Pill::labelled(*label))
                         .collect(),
                     GROUPS
                         .iter()

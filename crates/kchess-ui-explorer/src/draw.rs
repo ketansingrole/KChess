@@ -217,18 +217,8 @@ impl PositionExplorer {
             .child(widgets::pills(
                 "explorer-color",
                 vec![
-                    Pill {
-                        icon: None,
-                        label: text::explorer::AS_WHITE.into(),
-                        badge: None,
-                        disabled: false,
-                    },
-                    Pill {
-                        icon: None,
-                        label: text::explorer::AS_BLACK.into(),
-                        badge: None,
-                        disabled: false,
-                    },
+                    Pill::labelled(text::explorer::AS_WHITE),
+                    Pill::labelled(text::explorer::AS_BLACK),
                 ],
                 chosen,
                 {
@@ -258,12 +248,6 @@ impl PositionExplorer {
             .iter()
             .position(|side| *side == prefs.db_color)
             .unwrap_or_default();
-        let pill = |label: &'static str| Pill {
-            icon: None,
-            label: label.into(),
-            badge: None,
-            disabled: false,
-        };
         v_flex()
             .gap(space::S)
             .when(count > 0, |column| {
@@ -286,9 +270,9 @@ impl PositionExplorer {
                             row.child(widgets::pills(
                                 "explorer-db-side",
                                 vec![
-                                    pill(text::explorer::EITHER_SIDE.as_str()),
-                                    pill(text::explorer::AS_WHITE.as_str()),
-                                    pill(text::explorer::AS_BLACK.as_str()),
+                                    Pill::labelled(text::explorer::EITHER_SIDE),
+                                    Pill::labelled(text::explorer::AS_WHITE),
+                                    Pill::labelled(text::explorer::AS_BLACK),
                                 ],
                                 chosen,
                                 {
@@ -628,12 +612,7 @@ impl PositionExplorer {
                 "explorer-kind",
                 kinds
                     .iter()
-                    .map(|kind| Pill {
-                        icon: None,
-                        label: kind_label(*kind).into(),
-                        badge: None,
-                        disabled: false,
-                    })
+                    .map(|kind| Pill::labelled(kind_label(*kind)))
                     .collect(),
                 chosen,
                 choose_kind,
