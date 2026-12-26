@@ -10,6 +10,9 @@ use kchess_contracts::types::{
 };
 use kchess_domain::gamedb::manoeuvre::Manoeuvre;
 use kchess_domain::gamedb::patterns::{Material, Placement};
+use std::time::Duration;
+
+pub(super) const NAME_WAIT: Duration = Duration::from_millis(120);
 
 pub(super) fn choices(items: &[(&str, kchess_ui::text::Message)]) -> Vec<Choice> {
     items
@@ -253,11 +256,9 @@ impl DatabasePage {
             .map(|info| (info.games, info.updated_at))
     }
 
-    pub(super) fn typed(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn typed(&mut self, wait: Duration, cx: &mut Context<Self>) {
         self.typing = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor()
-                .timer(kchess_ui_data::player_search::SEARCH_WAIT)
-                .await;
+            cx.background_executor().timer(wait).await;
             this.update(cx, |this, cx| {
                 let asked = this
                     .database

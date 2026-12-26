@@ -569,6 +569,34 @@ fn more_filters_search_by_length_material_and_pieces(cx: &mut gpui_kit::TestAppC
 }
 
 #[gpui_kit::test]
+fn a_name_is_searched_sooner_than_a_half_typed_move_limit(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, vec![tata()]);
+    for (field, name) in [("Player", "carlsen"), ("Event", "tata")] {
+        let before = page.searches();
+        page.click_label(field);
+        page.type_text(name);
+        page.wait(Duration::from_millis(119));
+        assert_eq!(page.searches(), before, "{field} is still being typed");
+        page.wait(Duration::from_millis(1));
+        assert_eq!(page.searches(), before + 1, "{field} is searched");
+    }
+    let asked = page.searched();
+    assert_eq!(asked.player.as_deref(), Some("carlsen"));
+    assert_eq!(asked.event.as_deref(), Some("tata"));
+
+    page.click("database-more");
+    let before = page.searches();
+    page.click_label("Max moves");
+    page.type_text("4");
+    page.wait(Duration::from_millis(200));
+    assert_eq!(page.searches(), before, "half a move limit is not searched");
+    page.type_text("0");
+    page.settle_typing();
+    assert_eq!(page.searches(), before + 1);
+    assert_eq!(page.searched().max_moves, Some(40));
+}
+
+#[gpui_kit::test]
 fn the_pager_reads_the_next_page_and_never_past_the_last(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx, vec![tata()]);
     page.core.set_total(45);
