@@ -179,6 +179,9 @@ impl WatchPage {
     }
 
     fn reconnected(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.shown {
+            return;
+        }
         self.broadcasts.engine.engine.retry(
             |page: &mut WatchPage| &mut page.broadcasts.engine.engine,
             cx,
@@ -229,14 +232,14 @@ impl WatchPage {
         }
     }
 
-    #[doc(hidden)]
-    pub fn show_tab(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<Self>) {
-        self.choose_tab(tab, window, cx);
-    }
-
     fn turn_to(&mut self, tab: Tab, cx: &mut Context<Self>) {
         self.tab = tab;
         crate::prefs::set(cx, ViewPreference::WatchTab(Some(tab)));
+        if tab == Tab::Boards {
+            self.start_boards(cx);
+        } else {
+            self.stop_boards(cx);
+        }
         if tab == Tab::Broadcasts {
             self.broadcasts.want_listed_covers(cx);
         }
@@ -265,6 +268,7 @@ impl WatchPage {
         cx: &mut Context<Self>,
     ) {
         if self.tab != Tab::Broadcasts {
+            self.stop_following(cx);
             self.turn_to(Tab::Broadcasts, cx);
             self.engine_changed(cx);
         }
@@ -325,8 +329,7 @@ impl WatchPage {
     }
 
     pub(crate) fn turn_to_friends(&mut self, cx: &mut Context<Self>) {
-        self.tab = Tab::Friends;
-        crate::prefs::set(cx, ViewPreference::WatchTab(Some(Tab::Friends)));
+        self.turn_to(Tab::Friends, cx);
         self.refresh_presence(cx);
         self.follow_players_games(cx);
         self.engine_changed(cx);

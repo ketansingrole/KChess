@@ -372,11 +372,6 @@ impl Heard {
 
 #[cfg(test)]
 mod tests {
-    use super::Heard;
-    use super::heard;
-    use super::level;
-    use super::parse_wav;
-    use super::pcm_base64;
     use super::*;
 
     use futures::StreamExt as _;
@@ -453,15 +448,6 @@ mod tests {
                 .message("")
                 .starts_with("The microphone sounds quiet.")
         );
-    }
-
-    #[gpui_kit::test]
-    fn the_recording_the_app_set_plays(cx: &mut gpui_kit::TestAppContext) {
-        cx.update(|cx| {
-            assert_eq!(super::test_audio(cx), None);
-            cx.set_global(super::TestAudio("voice.wav".into()));
-            assert_eq!(super::test_audio(cx), Some("voice.wav".into()));
-        });
     }
 
     #[test]

@@ -57,11 +57,7 @@ impl Repertoire {
                             .clone()
                             .unwrap_or_else(|| text::PAGE_HISTORY.to_string());
                         let label = if on_empty_page {
-                            let side = if color == Color::White {
-                                text::SIDE_WHITE
-                            } else {
-                                text::SIDE_BLACK
-                            };
+                            let side = text::side_title(color);
                             text::practice::as_text(&whose, side)
                         } else {
                             whose
@@ -370,12 +366,7 @@ pub(super) fn color_pills(
         "repertoire-color",
         [text::SIDE_WHITE, text::SIDE_BLACK]
             .into_iter()
-            .map(|label| Pill {
-                icon: None,
-                label: label.into(),
-                badge: None,
-                disabled: false,
-            })
+            .map(Pill::labelled)
             .collect(),
         usize::from(color == Color::Black),
         {

@@ -50,7 +50,7 @@ async fn main() -> ExitCode {
                     " already there"
                 }
             );
-            println!("{}", result.path.display());
+            println!("{}", result.path);
             ExitCode::SUCCESS
         }
         Err(error) => {

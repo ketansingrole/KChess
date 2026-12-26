@@ -89,7 +89,7 @@ fn annotating_a_position_keeps_its_search_running(cx: &mut gpui_kit::TestAppCont
     assert_eq!(board.script.count::<calls::StopAnalysis>(), stopped);
     assert_eq!(board.read(|page| page.engine_search()), (client, true));
     assert_eq!(
-        board.read_with(|page, cx| page.engine_text(cx)),
+        board.read_with(|page, cx| page.engine_status(cx)),
         "Depth 24/26…",
         "what it found is still shown"
     );

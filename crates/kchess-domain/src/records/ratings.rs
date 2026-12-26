@@ -34,29 +34,6 @@ pub const DISPLAY_NAMES: &[(&str, &str)] = &[
     ("puzzle", "Puzzles"),
 ];
 
-const KEY_BY_NORMALIZED: &[(&str, &str)] = &[
-    ("ultrabullet", "ultraBullet"),
-    ("bullet", "bullet"),
-    ("blitz", "blitz"),
-    ("rapid", "rapid"),
-    ("classical", "classical"),
-    ("correspondence", "correspondence"),
-    ("chess960", "chess960"),
-    ("crazyhouse", "crazyhouse"),
-    ("antichess", "antichess"),
-    ("atomic", "atomic"),
-    ("horde", "horde"),
-    ("kingofthehill", "kingOfTheHill"),
-    ("racingkings", "racingKings"),
-    ("threecheck", "threeCheck"),
-    ("puzzle", "puzzle"),
-    ("puzzles", "puzzle"),
-];
-
-fn lookup(table: &'static [(&'static str, &'static str)], key: &str) -> Option<&'static str> {
-    table.iter().find(|(k, _)| *k == key).map(|(_, v)| *v)
-}
-
 pub fn normalize_rating_key(name: &str) -> String {
     if name.is_empty() {
         return String::new();
@@ -66,7 +43,14 @@ pub fn normalize_rating_key(name: &str) -> String {
         .chars()
         .filter(|c| !js::is_space(*c) && *c != '_' && *c != '-')
         .collect();
-    lookup(KEY_BY_NORMALIZED, &key).map_or_else(|| name.to_string(), str::to_string)
+    if key == "puzzles" {
+        return "puzzle".to_string();
+    }
+    DISPLAY_NAMES
+        .iter()
+        .find(|(known, _)| known.eq_ignore_ascii_case(&key))
+        .map_or(name, |(known, _)| known)
+        .to_string()
 }
 
 pub fn perf_label(key: &str) -> Option<&'static str> {
@@ -77,8 +61,9 @@ pub fn perf_label(key: &str) -> Option<&'static str> {
 }
 
 pub fn rating_display_name(name: &str) -> String {
-    lookup(DISPLAY_NAMES, &normalize_rating_key(name))
-        .map_or_else(|| name.to_string(), str::to_string)
+    perf_label(&normalize_rating_key(name))
+        .unwrap_or(name)
+        .to_string()
 }
 
 pub fn is_puzzle_history(name: &str) -> bool {

@@ -6,7 +6,7 @@ computer-your-current-game-is-still-in = Tu partida actual sigue en curso y se p
 computer-new-game = Nueva partida
 computer-your-computer-game-is-still-in = Tu partida contra el ordenador sigue en curso y se perderá
 computer-resign-this-game = ¿Abandonar esta partida?
-computer-stockfish-wins-the-game-stays-on = Gana Stockfish. La partida queda en el tablero para que la repases.
+computer-the-game-stays-on-the-board = La partida queda en el tablero para que la repases.
 computer-resign = Abandonar
 computer-your-current-game-is-still-in-2 = Tu partida sigue en curso. Cambiar de bando empieza otra.
 computer-switching-sides-starts-a-new-game = Cambiar de bando empieza otra partida
@@ -41,7 +41,6 @@ computer-switch-sides-play-2 = Cambiar de bando (jugar { $other })
 ## Options
 
 computer-variant = Variante
-computer-start = Posición inicial { $label }
 computer-paste-a-fen-or-set-up = Pega un FEN o monta la posición en el editor de tablero
 computer-enter-a-number-from-0-to = Escribe un número de 0 a 959
 computer-start-from = Empezar desde
@@ -60,7 +59,6 @@ computer-new-game-against-stockfish = Nueva partida contra Stockfish
 ## Record
 
 computer-the-saved-game-could-not-be = No se pudo leer la partida guardada: { $cause }
-computer-the-game-could-not-be-kept = No se pudo guardar en Tus partidas: { $cause }
 computer-as = { $level } como { $player }
 computer-stockfish-3 = Stockfish ({ $level })
 
@@ -80,6 +78,7 @@ computer-cancelled = Cancelado
 computer-expected-confirm-or-cancel = se esperaba confirm o cancel
 computer-say-confirm-or-cancel = Di “confirm” o “cancel”
 computer-took-back-your-last-move = Se deshizo tu última jugada
+computer-nothing-to-take-back = Nada que deshacer
 computer-start-a-new-game-say-confirm = ¿Partida nueva? Di “confirm” o “cancel”.
 computer-resign-this-game-say-confirm-or = ¿Abandonar la partida? Di “confirm” o “cancel”.
 computer-switch-sides-and-restart-say-confirm = ¿Cambiar de bando y reiniciar? Di “confirm” o “cancel”.

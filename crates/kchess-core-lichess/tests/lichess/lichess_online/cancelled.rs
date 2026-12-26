@@ -1,7 +1,11 @@
 use super::*;
 
-#[tokio::test]
-async fn aborts_an_outstanding_challenge_and_sends_no_more_once_cancelled() {
+async fn challenge_in_flight() -> (
+    watch::Sender<bool>,
+    fixtures::Fixture,
+    OnlineSession,
+    tokio::task::JoinHandle<CoreResult<StartResult>>,
+) {
     let (gate_tx, gate) = watch::channel(false);
     let fixture = serve(move |seen| match (seen.method.as_str(), seen.path()) {
         ("POST", "/api/challenge/Bob") => Reply::Gated(
@@ -20,6 +24,12 @@ async fn aborts_an_outstanding_challenge_and_sends_no_more_once_cancelled() {
     let starting = online.clone();
     let result = tokio::spawn(async move { starting.start(&seek_options(Some("Bob"))).await });
     fixture.requested("/api/challenge/Bob", 1).await;
+    (gate_tx, fixture, online, result)
+}
+
+#[tokio::test]
+async fn aborts_an_outstanding_challenge_and_sends_no_more_once_cancelled() {
+    let (gate_tx, fixture, online, result) = challenge_in_flight().await;
     online.cancel();
 
     let _ = gate_tx.send(true);
@@ -37,24 +47,7 @@ async fn aborts_an_outstanding_challenge_and_sends_no_more_once_cancelled() {
 
 #[tokio::test]
 async fn a_challenge_whose_start_is_dropped_is_withdrawn() {
-    let (gate_tx, gate) = watch::channel(false);
-    let fixture = serve(move |seen| match (seen.method.as_str(), seen.path()) {
-        ("POST", "/api/challenge/Bob") => Reply::Gated(
-            gate.clone(),
-            Box::new(Reply::Json(
-                200,
-                json!({ "id": "AbCd1234", "url": "https://lichess.org/AbCd1234" }).to_string(),
-            )),
-        ),
-        ("POST", _) => Reply::Json(200, json!({ "ok": true }).to_string()),
-        _ => Reply::Hang,
-    })
-    .await;
-    let (host, store, tokens) = rig(&[("Alice", true)]);
-    let online = session(&fixture.base, &host, &store, &tokens);
-    let starting = online.clone();
-    let result = tokio::spawn(async move { starting.start(&seek_options(Some("Bob"))).await });
-    fixture.requested("/api/challenge/Bob", 1).await;
+    let (gate_tx, fixture, online, result) = challenge_in_flight().await;
     result.abort();
     assert!(result.await.is_err_and(|joined| joined.is_cancelled()));
     let _ = gate_tx.send(true);
@@ -66,24 +59,7 @@ async fn a_challenge_whose_start_is_dropped_is_withdrawn() {
 
 #[tokio::test]
 async fn a_refused_start_leaves_the_pending_challenge_running() {
-    let (gate_tx, gate) = watch::channel(false);
-    let fixture = serve(move |seen| match (seen.method.as_str(), seen.path()) {
-        ("POST", "/api/challenge/Bob") => Reply::Gated(
-            gate.clone(),
-            Box::new(Reply::Json(
-                200,
-                json!({ "id": "AbCd1234", "url": "https://lichess.org/AbCd1234" }).to_string(),
-            )),
-        ),
-        ("POST", _) => Reply::Json(200, json!({ "ok": true }).to_string()),
-        _ => Reply::Hang,
-    })
-    .await;
-    let (_host, store, tokens) = rig(&[("Alice", true)]);
-    let online = session(&fixture.base, &_host, &store, &tokens);
-    let starting = online.clone();
-    let result = tokio::spawn(async move { starting.start(&seek_options(Some("Bob"))).await });
-    fixture.requested("/api/challenge/Bob", 1).await;
+    let (gate_tx, fixture, online, result) = challenge_in_flight().await;
     let mut bullet = seek_options(Some("Carol"));
     bullet.minutes = 1;
     let refused = online.start(&bullet).await;
@@ -151,11 +127,7 @@ async fn prevents_streams_and_challenges_when_cancelled_before_credentials_arriv
 
 #[tokio::test]
 async fn reopens_the_idle_event_stream_after_it_ended_on_its_own() {
-    let fixture = serve(move |seen| match seen.path() {
-        "/api/stream/event" => Reply::Hang,
-        _ => Reply::Hang,
-    })
-    .await;
+    let fixture = serve(|_| Reply::Hang).await;
     let (host, store, tokens) = rig(&[("Alice", true)]);
     tokens.queue(
         "Alice",
@@ -215,18 +187,7 @@ async fn a_quiet_event_stream_that_kept_alive_reconnects_after_every_drop() {
 
 #[tokio::test]
 async fn keeps_the_idle_event_stream_open_for_challenges_and_closes_it_on_request() {
-    let streams: Arc<Mutex<Option<tokio::sync::mpsc::UnboundedSender<String>>>> =
-        Arc::new(Mutex::new(None));
-    let slot = Arc::clone(&streams);
-    let fixture = serve(move |seen| match seen.path() {
-        "/api/stream/event" => {
-            let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-            *slot.lock().unwrap() = Some(tx);
-            Reply::Stream(rx)
-        }
-        _ => Reply::Hang,
-    })
-    .await;
+    let (fixture, streams) = serve_events(|_| Reply::Hang).await;
     let (host, store, tokens) = rig(&[("Alice", true)]);
     let online = session(&fixture.base, &host, &store, &tokens);
     online.stay_connected("Alice");

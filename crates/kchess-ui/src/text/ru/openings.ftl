@@ -4,7 +4,6 @@
 ## Draw
 
 openings-train = Учить { $name }
-openings-variations = Варианты: { $open } { $name }
 openings-search-openings = Поиск дебютов
 openings-recent = Недавние
 openings-popular = Популярные

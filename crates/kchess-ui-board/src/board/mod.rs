@@ -14,6 +14,7 @@ use paint::{Frame, check_rings, paint_frame};
 pub use previews::Previews;
 pub use state::*;
 
+pub(crate) use pocket::LICHESS_POCKET_ORDER;
 pub use pocket::{PieceGhost, pocket};
 pub use size::resizable;
 
@@ -51,6 +52,14 @@ struct Animation {
     fadings: Vec<(Piece, Square)>,
     start: std::time::Instant,
     duration: std::time::Duration,
+}
+
+fn cell_at(orientation: Color, square: Square) -> (u32, u32) {
+    let (file, rank) = (u32::from(square.file()), u32::from(square.rank()));
+    match orientation {
+        Color::White => (file, 7 - rank),
+        Color::Black => (7 - file, rank),
+    }
 }
 
 impl Animation {
@@ -311,11 +320,7 @@ impl ChessBoard {
 
     fn animate(&mut self, next: &Board, orientation: Color, cx: &mut Context<Self>) {
         let choice = crate::settings::frontend(cx).piece_animation;
-        let choice = serde_json::to_value(choice)
-            .ok()
-            .and_then(|value| value.as_str().map(str::to_string))
-            .unwrap_or_else(|| "normal".into());
-        let duration = looks::animation_ms(&choice);
+        let duration = looks::animation_ms(choice.as_str());
         let moves = slides(&self.pieces, next);
         let now = cx.background_executor().now();
         let running = self
@@ -405,11 +410,7 @@ impl ChessBoard {
     }
 
     fn cell(&self, square: Square) -> (u32, u32) {
-        let (file, rank) = (u32::from(square.file()), u32::from(square.rank()));
-        match self.state.orientation {
-            Color::White => (file, 7 - rank),
-            Color::Black => (7 - file, rank),
-        }
+        cell_at(self.state.orientation, square)
     }
 
     fn square_at(&self, point: Point<Pixels>) -> Option<Square> {

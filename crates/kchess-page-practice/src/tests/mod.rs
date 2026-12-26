@@ -28,6 +28,22 @@ impl Practice {
     pub(super) fn tab(&mut self) -> Tab {
         self.read_with(|_, cx| Tab::stored(cx))
     }
+
+    fn banner(&mut self) -> Option<(String, String)> {
+        self.drawn(|window, _| {
+            use gpui_kit::test::TestWindowExt as _;
+            window.try_find("status-banner").map(|banner| {
+                (
+                    banner.label().unwrap_or_default().to_string(),
+                    banner.description().unwrap_or_default().to_string(),
+                )
+            })
+        })
+    }
+
+    fn actions(&mut self) -> Vec<crate::Action> {
+        self.read_with(|page, cx| page.actions(cx))
+    }
 }
 
 impl std::ops::Deref for Practice {
@@ -186,6 +202,6 @@ fn the_tab_bar_switches_and_keeps_the_tab(cx: &mut gpui_kit::TestAppContext) {
             *tab != Tab::Colors,
             "{tab:?}"
         );
-        assert!(page.read_with(|page, cx| page.actions(cx)).is_empty());
+        assert!(page.actions().is_empty());
     }
 }

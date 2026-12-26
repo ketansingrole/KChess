@@ -19,6 +19,31 @@ through. Judging each by an engine would take days.
   enough games match to fill the page early, the index by score is read from the best down;
   otherwise the matching games are found first and then sorted. Draws and short games score low,
   so they are always found first (`page_sql`).
+- **The other sorts read their own index when that fills the page early**, by the same rule. With a
+  rating floor many games pass, newest first and by rating, SQLite would find every match through
+  the rating's index and sort them all, so the floor is written `+g.low_elo`, which keeps it off
+  that index. A floor few games pass, and a player, opponent or event, keep SQLite's choice. The
+  rule takes matches to be spread evenly: where the newest third of 600,000 games was all below
+  2300, the first page of 2300+ took 54 ms instead of 40.
+- **A year filter bounds the date index too** when a page is sorted by date (`date_bounds`):
+  years have no index, so the walk would pass every game outside them. The year clauses stay,
+  because an undated game has a `date_key` under 32 and no year. The bounds are left out of the
+  count and the rating sort, which they slow, and wherever a rating, player, opponent or event
+  is to be found through its own index, because they draw SQLite away from it: on 600,000 games,
+  2700+ up to 2010 went from 0.3 to 50 ms.
+- **A page in the last quarter is read from the other end**: both sort directions are turned, the
+  offset is counted back from the total, and the games found are put back in order (`from_the_end`).
+  Not from the middle on: games are stored by date, and walking the date index newest first was
+  twice as slow a game on 600,000 games. A rating floor, or a first year with the rating sort, can
+  put every match at one end, so there only the last page, which would be read to the end anyway,
+  or a page surely nearer the end is. The total and the page are read in one transaction, or a
+  deletion between the two would shift the page.
+- **Matches that all fit on one page are found first and then sorted** by date or rating, because
+  walking the sort's index for a page that never fills passes every game (`may_hold_every_match`).
+  The order is written `+g.rating`, which keeps SQLite off that index. A rating floor over 5% of the
+  games pass is kept off its own index too, or its games would be looked up one by one: on
+  200,000 games, 2000+ draws from 2026 went from 55 to 205 ms that way. A page past the last match
+  is not looked for at all. Excitement keeps the rule above.
 
 ## Consequences
 The score says a game is lively, not that it is good. Changing the formula needs a migration that

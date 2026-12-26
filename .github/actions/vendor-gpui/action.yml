@@ -49,10 +49,11 @@ runs:
       if: inputs.save != 'true'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        # Since Cargo 1.100 every unit of a package is under `build/<package>`: the six vendored
+        # Since Cargo 1.100 every unit of a package is under `build/<package>`: the vendored
         # packages whole (rust-cache keeps the registry's other `gpui_*` crates).
         path: |
           target/**/build/gpui
+          target/**/build/gpui-component
           target/**/build/gpui_platform_apple
           target/**/build/gpui_renderer_d3d11
           target/**/build/gpui_platform_linux
@@ -69,6 +70,7 @@ runs:
       with:
         path: |
           target/**/build/gpui
+          target/**/build/gpui-component
           target/**/build/gpui_platform_apple
           target/**/build/gpui_renderer_d3d11
           target/**/build/gpui_platform_linux

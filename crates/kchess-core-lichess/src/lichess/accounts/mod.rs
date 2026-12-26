@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -16,6 +16,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::client::{Auth, Lane, LichessClient, TokenSource};
 use super::decode::{Loose, read};
+use super::puzzle_draws::PuzzleDraws;
 use super::reviews::review_from_lichess;
 use crate::capabilities::Capabilities;
 use crate::host::{Host, Level};
@@ -24,7 +25,7 @@ use kchess_contracts::error::{CoreError, ErrorKind, Result as CoreResult};
 use kchess_contracts::types::{
     CachedProfile, Crosstable, CrosstableMatchup, FollowedRatings, FollowedUser, FollowingProblem,
     FollowingReport, LichessGame, LichessUser, PerfMark, PerfResult, PerfStats, PerfStreak,
-    PerfType, RatingSeries, StoredReview, TournamentSummary, UsageKind,
+    RatingSeries, StoredReview, TournamentSummary, UsageKind,
 };
 use kchess_domain::color::Color;
 use kchess_domain::named::Named;
@@ -280,7 +281,7 @@ pub struct Lichess {
     last_following: Mutex<HashMap<String, Value>>,
     last_following_epoch: AtomicU64,
     syncs: crate::tasks::SingleFlight<CoreResult<usize>>,
-    drawn_puzzles: Mutex<HashMap<String, VecDeque<String>>>,
+    drawn_puzzles: Mutex<HashMap<String, PuzzleDraws>>,
     public_arenas: TtlCache<Vec<TournamentSummary>>,
 }
 
@@ -323,7 +324,7 @@ impl Lichess {
         arenas
     }
 
-    pub(crate) fn drawn_puzzles(&self) -> MutexGuard<'_, HashMap<String, VecDeque<String>>> {
+    pub(crate) fn drawn_puzzles(&self) -> MutexGuard<'_, HashMap<String, PuzzleDraws>> {
         lock(&self.drawn_puzzles)
     }
 
@@ -600,7 +601,7 @@ impl Lichess {
         F: FnOnce() -> Fut,
         Fut: Future<Output = CoreResult<Value>>,
     {
-        if let Some(value) = self.memory_value(key) {
+        if let Some(value) = self.profiles.get(key) {
             return Ok(value);
         }
         let epoch = self.account_epoch(account);
@@ -643,7 +644,7 @@ impl Lichess {
                         kchess_contracts::said::ACCOUNT_WAS_LOGGED_OUT,
                     ));
                 }
-                self.remember(key, &value);
+                self.profiles.insert(key.to_string(), value.clone());
                 Ok(value)
             }
             Err(failure) if failure.kind == Some(ErrorKind::NotFound) => Err(failure),
@@ -680,14 +681,6 @@ impl Lichess {
                 }
             }
         }
-    }
-
-    fn memory_value(&self, key: &str) -> Option<Value> {
-        self.profiles.get(key)
-    }
-
-    fn remember(&self, key: &str, value: &Value) {
-        self.profiles.insert(key.to_string(), value.clone());
     }
 
     pub async fn cached_profile(&self, username: &str) -> CoreResult<CachedProfile> {
@@ -849,11 +842,11 @@ impl Lichess {
         decoded(&raw, "profile")
     }
 
-    pub async fn player_perf(&self, username: &str, perf: PerfType) -> CoreResult<PerfStats> {
+    pub async fn player_perf(&self, username: &str, perf: Perf) -> CoreResult<PerfStats> {
         let path = format!(
             "/api/user/{}/perf/{}",
             path_segment(username),
-            path_segment(perf.as_str())
+            path_segment(perf.key())
         );
         let raw: PerfResponse = self
             .client

@@ -2,7 +2,7 @@ use super::*;
 use crate::test_host::TestHost;
 use kchess_contracts::types::{
     GameDbImported, GameDbPage, GameDbQueryFields, GameDbResult, GameDbSide, GameDbSort,
-    GameDbStructure, LookupOptionsFields, PositionLookupKind, SavedLookup, Speed,
+    GameDbStructure, LichessGame, LookupOptionsFields, PositionLookupKind, SavedLookup, Speed,
 };
 use kchess_domain::pgn::{make_pgn, parse_pgn};
 use kchess_domain::rules;
@@ -991,7 +991,7 @@ impl Own {
         Own::new(self.profile).await
     }
 
-    async fn sync(&self, games: Vec<serde_json::Value>) {
+    async fn sync(&self, games: Vec<LichessGame>) {
         self.database
             .write_async(move |ctx| {
                 crate::store::games::save_games_page(ctx.host, ctx.db, "Alice", &games, &[])
@@ -1034,7 +1034,7 @@ impl Own {
 
 const NEVER_QUIET: Duration = Duration::from_secs(3_600);
 
-fn synced(id: &str, sans: &[&str], with_pgn: bool) -> serde_json::Value {
+fn synced(id: &str, sans: &[&str], with_pgn: bool) -> LichessGame {
     let numbered: Vec<String> = sans
         .chunks(2)
         .enumerate()
@@ -1046,14 +1046,15 @@ fn synced(id: &str, sans: &[&str], with_pgn: bool) -> serde_json::Value {
          [WhiteElo \"1900\"]\n[BlackElo \"1850\"]\n\n{} 1-0\n",
         numbered.join(" ")
     );
-    serde_json::json!({
+    serde_json::from_value(serde_json::json!({
         "account": "Alice", "id": id, "createdAt": 1_759_276_800_000_i64,
         "lastMoveAt": 1_759_277_000_000_i64, "rated": true, "speed": "blitz", "perf": "blitz",
         "status": "resign", "winner": "white", "color": "white", "opponent": "Bob",
         "opponentRating": 1850, "playerRating": 1900, "ratingDiff": 6,
         "moves": sans.join(" "),
         "pgn": if with_pgn { serde_json::Value::String(pgn) } else { serde_json::Value::Null },
-    })
+    }))
+    .unwrap()
 }
 
 #[tokio::test]
@@ -1191,11 +1192,11 @@ fn a_position_past_the_tree_is_found_in_every_game_that_reached_it() {
             let mut pos = rules::default_position(Variant::Chess);
             for m in moves {
                 reached
-                    .entry(gamedb_key(&pos))
+                    .entry(gamedb::position_key(&pos))
                     .or_default()
                     .insert(format!("P{game}"));
                 let counts = every
-                    .entry((gamedb_key(&pos), rules::make_uci(m)))
+                    .entry((gamedb::position_key(&pos), rules::make_uci(m)))
                     .or_default();
                 counts[match *result {
                     "1-0" => 0,
@@ -1223,7 +1224,7 @@ fn a_position_past_the_tree_is_found_in_every_game_that_reached_it() {
             for &m in &base[..rng.below(base.len())] {
                 pos.play_unchecked(m);
             }
-            fens.push((rules::make_fen(&pos), gamedb_key(&pos)));
+            fens.push((rules::make_fen(&pos), gamedb::position_key(&pos)));
         }
         let answers = || {
             let db = schema::open_read(&path).unwrap();
@@ -1406,10 +1407,6 @@ fn a_position_past_the_tree_is_found_in_every_game_that_reached_it() {
         assert_eq!(scores(), scored, "scored as the import scored them");
         assert_eq!(answers(), indexed);
     });
-}
-
-fn gamedb_key(pos: &shakmaty::variant::VariantPosition) -> u64 {
-    kchess_domain::gamedb::position_key(pos)
 }
 
 #[test]
@@ -1936,7 +1933,7 @@ async fn a_cancelled_import_leaves_no_database() {
 async fn closing_ends_a_rebuild_and_leaves_nothing_half_written() {
     let own = Own::new(tempfile::tempdir().unwrap()).await;
     let moves = ["e4", "e5", "Nf3", "Nc6", "Bb5", "a6"];
-    let many: Vec<serde_json::Value> = (0..3_000)
+    let many: Vec<LichessGame> = (0..3_000)
         .map(|n| synced(&format!("g{n}"), &moves, true))
         .collect();
     own.sync(many).await;
@@ -2042,12 +2039,16 @@ fn write_games_that_tie(profile: &Path) -> rusqlite::Connection {
                 let elo = 2400 + 100 * (n % 3);
                 format!("[WhiteElo \"{elo}\"]\n[BlackElo \"{elo}\"]\n")
             };
+            let date = if n % 9 == 0 {
+                "????.??.31".to_string()
+            } else {
+                let day = ["01.01", "12.31"][n % 2];
+                format!("{}.{day}", 2020 + n % 4)
+            };
             format!(
-                "[Event \"Open {}\"]\n[Date \"{}.01.0{}\"]\n[White \"{white}\"]
+                "[Event \"Open {}\"]\n[Date \"{date}\"]\n[White \"{white}\"]
 [Black \"{black}\"]\n[Round \"{n}\"]\n[Result \"{result}\"]\n{rated}\n{moves}\n\n",
                 n % 4,
-                2020 + n % 4,
-                1 + n % 2,
             )
         })
         .collect();
@@ -2088,6 +2089,66 @@ fn pages_follow_the_whole_order_across_sorts_filters_and_ties() {
             ..all.clone()
         },
         GameDbQueryFields {
+            year_to: Some(2021),
+            ..all.clone()
+        },
+        GameDbQueryFields {
+            year_from: Some(2021),
+            year_to: Some(2022),
+            ..all.clone()
+        },
+        GameDbQueryFields {
+            year_to: Some(2022),
+            player: Some("short".into()),
+            ..all.clone()
+        },
+        GameDbQueryFields {
+            min_elo: Some(2400),
+            ..all.clone()
+        },
+        GameDbQueryFields {
+            year_to: Some(2022),
+            min_elo: Some(2400),
+            ..all.clone()
+        },
+        GameDbQueryFields {
+            year_from: Some(2021),
+            ..all.clone()
+        },
+        GameDbQueryFields {
+            result: Some(GameDbResult::Draw),
+            ..all.clone()
+        },
+        GameDbQueryFields {
+            min_moves: Some(5),
+            min_elo: Some(2400),
+            ..all.clone()
+        },
+        GameDbQueryFields {
+            max_moves: Some(5),
+            year_to: Some(2020),
+            player: Some("short".into()),
+            ..all.clone()
+        },
+        GameDbQueryFields {
+            max_moves: Some(5),
+            min_elo: Some(2600),
+            year_from: Some(2021),
+            year_to: Some(2021),
+            ..all.clone()
+        },
+        GameDbQueryFields {
+            max_moves: Some(5),
+            min_elo: Some(2600),
+            event: Some("open 1".into()),
+            ..all.clone()
+        },
+        GameDbQueryFields {
+            min_elo: Some(2400),
+            min_moves: Some(100),
+            ..all.clone()
+        },
+        GameDbQueryFields {
             player: Some("nobody".into()),
             ..all
         },
@@ -2117,6 +2178,31 @@ fn pages_follow_the_whole_order_across_sorts_filters_and_ties() {
                 whole.reverse();
             }
             let whole: Vec<u64> = whole.into_iter().map(|(_, id)| id as u64).collect();
+            for (offset, limit) in [
+                (whole.len() / 2 + 1, 0),
+                (whole.len() * 4 / 5, 200),
+                (whole.len() + 1, 7),
+                (1_000, 7),
+            ] {
+                let page = search::games(
+                    &db,
+                    &GameDbQueryFields {
+                        sort: Some(sort),
+                        offset: offset as u32,
+                        limit,
+                        ..filter.clone()
+                    },
+                )
+                .unwrap();
+                let ids: Vec<u64> = page.games.iter().map(|row| row.id).collect();
+                let asked: Vec<u64> = whole
+                    .iter()
+                    .copied()
+                    .skip(offset)
+                    .take(limit as usize)
+                    .collect();
+                assert_eq!(ids, asked, "{sort:?} {limit} from {offset}: {filter:?}");
+            }
             for limit in [1, 7, 200] {
                 let mut paged = Vec::new();
                 loop {
@@ -2142,6 +2228,332 @@ fn pages_follow_the_whole_order_across_sorts_filters_and_ties() {
     }
 }
 
+struct PlannedPage {
+    steps: Vec<String>,
+    from_the_end: bool,
+    skipped: rusqlite::types::Value,
+}
+
+fn planned_page(db: &rusqlite::Connection, query: &GameDbQueryFields) -> PlannedPage {
+    let matches = search::games(db, query).unwrap().total;
+    let (clauses, mut args) = search::filters(query, 1, true);
+    let page = search::page_sql(db, query, matches, &clauses, &mut args)
+        .unwrap()
+        .unwrap();
+    let skipped = args.last().unwrap().clone();
+    let steps = db
+        .prepare(&format!("EXPLAIN QUERY PLAN {}", page.sql))
+        .unwrap()
+        .query_map(rusqlite::params_from_iter(args), |row| row.get(3))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    PlannedPage {
+        steps,
+        from_the_end: page.from_the_end,
+        skipped,
+    }
+}
+
+fn page_plan(db: &rusqlite::Connection, query: &GameDbQueryFields) -> Vec<String> {
+    planned_page(db, query).steps
+}
+
+#[test]
+fn a_page_sorted_by_date_starts_at_the_years_asked_for() {
+    let profile = tempfile::tempdir().unwrap();
+    let db = write_games_that_tie(profile.path());
+    let both = (Some(2021), Some(2022));
+    for sort in [GameDbSort::Newest, GameDbSort::Oldest] {
+        for ((year_from, year_to), range) in [
+            ((Some(2021), None), "date_key>?"),
+            ((None, Some(2021)), "date_key<?"),
+            (both, "date_key>? AND date_key<?"),
+        ] {
+            let query = GameDbQueryFields {
+                sort: Some(sort),
+                year_from,
+                year_to,
+                limit: 5,
+                ..GameDbQueryFields::default()
+            };
+            assert_eq!(
+                page_plan(&db, &query),
+                [format!("SEARCH g USING INDEX games_date ({range})")]
+            );
+        }
+    }
+    for (player, min_elo) in [(Some("short".to_string()), None), (None, Some(2600))] {
+        let query = GameDbQueryFields {
+            year_from: both.0,
+            year_to: both.1,
+            limit: 5,
+            player,
+            min_elo,
+            ..GameDbQueryFields::default()
+        };
+        let plan = page_plan(&db, &query);
+        assert!(
+            !plan.iter().any(|step| step.contains("date_key>")),
+            "{plan:?}"
+        );
+    }
+}
+
+fn with_many_more_games(db: &rusqlite::Connection) -> rusqlite::Connection {
+    let path = Path::new(db.path().unwrap());
+    let write = rusqlite::Connection::open(path).unwrap();
+    write
+        .execute_batch(
+            "WITH RECURSIVE more(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM more WHERE n < 30000)
+             INSERT INTO games (import_id, white, black, date_key, year, rating, low_elo,
+                                result, plies, moves)
+             SELECT 1, 1, 2, (1950 + n * 7 % 76) * 10000 + 101, 1950 + n * 7 % 76,
+                    1800 + n * 11 % 900, 1800 + n * 11 % 900, 0, 60, zeroblob(100)
+             FROM more;
+             ANALYZE;",
+        )
+        .unwrap();
+    schema::open_read(path).unwrap()
+}
+
+#[test]
+fn a_page_of_a_common_rating_is_read_in_its_order_and_a_rare_one_by_rating() {
+    let profile = tempfile::tempdir().unwrap();
+    let db = with_many_more_games(&write_games_that_tie(profile.path()));
+    for (sort, index) in [
+        (GameDbSort::Newest, "games_date"),
+        (GameDbSort::Rating, "games_rating"),
+    ] {
+        let rated = |min_elo| GameDbQueryFields {
+            sort: Some(sort),
+            min_elo: Some(min_elo),
+            limit: 50,
+            ..GameDbQueryFields::default()
+        };
+        assert_eq!(
+            page_plan(&db, &rated(2610)),
+            [format!("SCAN g USING INDEX {index}")]
+        );
+        assert_eq!(
+            page_plan(&db, &rated(2690)),
+            [
+                "SEARCH g USING INDEX games_low_elo (low_elo>?)",
+                "USE TEMP B-TREE FOR ORDER BY"
+            ]
+        );
+    }
+}
+
+#[test]
+fn the_last_page_is_read_from_the_end_without_passing_the_games_before_it() {
+    let profile = tempfile::tempdir().unwrap();
+    let db = with_many_more_games(&write_games_that_tie(profile.path()));
+    let last = |sort, filter: GameDbQueryFields| {
+        let total = search::games(&db, &filter).unwrap().total as u32;
+        planned_page(
+            &db,
+            &GameDbQueryFields {
+                sort: Some(sort),
+                offset: total - 5,
+                limit: 20,
+                ..filter
+            },
+        )
+    };
+    let all = GameDbQueryFields::default();
+    let early = GameDbQueryFields {
+        year_to: Some(1980),
+        ..all.clone()
+    };
+    let common = GameDbQueryFields {
+        min_elo: Some(1810),
+        ..all.clone()
+    };
+    let rare = GameDbQueryFields {
+        min_elo: Some(2690),
+        ..all.clone()
+    };
+    let by_date = "SCAN g USING INDEX games_date";
+    let by_rating = "SCAN g USING INDEX games_rating";
+    let by_floor = "SEARCH g USING INDEX games_low_elo (low_elo>?)";
+    for (sort, filter, first_step) in [
+        (GameDbSort::Newest, &all, by_date),
+        (GameDbSort::Oldest, &all, by_date),
+        (GameDbSort::Rating, &all, by_rating),
+        (
+            GameDbSort::Interest,
+            &all,
+            "SCAN i USING COVERING INDEX interest_score",
+        ),
+        (
+            GameDbSort::Newest,
+            &early,
+            "SEARCH g USING INDEX games_date (date_key<?)",
+        ),
+        (GameDbSort::Newest, &common, by_date),
+        (GameDbSort::Rating, &common, by_rating),
+        (GameDbSort::Newest, &rare, by_floor),
+        (GameDbSort::Rating, &rare, by_floor),
+    ] {
+        let page = last(sort, filter.clone());
+        assert!(page.from_the_end, "{sort:?}: {filter:?}");
+        assert_eq!(page.skipped, 0.into(), "{sort:?}: {filter:?}");
+        assert_eq!(page.steps[0], first_step, "{sort:?}: {filter:?}");
+    }
+}
+
+#[test]
+fn a_page_is_read_from_the_end_only_where_that_is_the_shorter_way() {
+    let profile = tempfile::tempdir().unwrap();
+    let db = with_many_more_games(&write_games_that_tie(profile.path()));
+    let all = GameDbQueryFields::default();
+    let recent = GameDbQueryFields {
+        year_from: Some(2000),
+        ..all.clone()
+    };
+    let strong = GameDbQueryFields {
+        min_elo: Some(2400),
+        ..all.clone()
+    };
+    for (sort, filter, share, from_the_end) in [
+        (GameDbSort::Newest, &all, 0.0, false),
+        (GameDbSort::Newest, &all, 0.7, false),
+        (GameDbSort::Newest, &all, 0.8, true),
+        (GameDbSort::Newest, &recent, 0.7, false),
+        (GameDbSort::Newest, &recent, 0.8, true),
+        (GameDbSort::Rating, &recent, 0.8, false),
+        (GameDbSort::Rating, &recent, 0.9999, true),
+        (GameDbSort::Newest, &strong, 0.8, false),
+        (GameDbSort::Newest, &strong, 0.9999, true),
+    ] {
+        let total = search::games(&db, filter).unwrap().total;
+        let query = GameDbQueryFields {
+            sort: Some(sort),
+            offset: (total as f64 * share) as u32,
+            limit: 20,
+            ..filter.clone()
+        };
+        assert_eq!(
+            planned_page(&db, &query).from_the_end,
+            from_the_end,
+            "{sort:?} at {share}: {filter:?}"
+        );
+    }
+}
+
+#[test]
+fn a_few_matches_are_found_and_then_sorted_and_none_are_not_looked_for() {
+    let profile = tempfile::tempdir().unwrap();
+    let db = with_many_more_games(&write_games_that_tie(profile.path()));
+    let short = GameDbQueryFields {
+        max_moves: Some(15),
+        limit: 200,
+        ..GameDbQueryFields::default()
+    };
+    let short_and_rated = GameDbQueryFields {
+        min_elo: Some(2400),
+        ..short.clone()
+    };
+    let short_rated_and_dated = GameDbQueryFields {
+        year_from: Some(2020),
+        year_to: Some(2022),
+        ..short_and_rated.clone()
+    };
+    for sort in [GameDbSort::Newest, GameDbSort::Oldest, GameDbSort::Rating] {
+        let dated = if sort == GameDbSort::Rating {
+            "SCAN g"
+        } else {
+            "SEARCH g USING INDEX games_date (date_key>? AND date_key<?)"
+        };
+        for (filter, first_step) in [
+            (&short, "SCAN g"),
+            (&short_and_rated, "SCAN g"),
+            (&short_rated_and_dated, dated),
+        ] {
+            let few = GameDbQueryFields {
+                sort: Some(sort),
+                ..filter.clone()
+            };
+            assert_eq!(
+                page_plan(&db, &few),
+                [first_step, "USE TEMP B-TREE FOR ORDER BY"],
+                "{few:?}"
+            );
+            let one_page_of_them = GameDbQueryFields { limit: 5, ..few };
+            assert!(
+                !page_plan(&db, &one_page_of_them).contains(&"SCAN g".to_string()),
+                "{one_page_of_them:?}"
+            );
+        }
+    }
+    for sort in [
+        GameDbSort::Newest,
+        GameDbSort::Oldest,
+        GameDbSort::Rating,
+        GameDbSort::Interest,
+    ] {
+        for (matches, offset) in [(0, 0), (90, 90), (90, 200)] {
+            let past = GameDbQueryFields {
+                sort: Some(sort),
+                offset,
+                ..short.clone()
+            };
+            let (clauses, mut args) = search::filters(&past, 1, true);
+            let page = search::page_sql(&db, &past, matches, &clauses, &mut args).unwrap();
+            assert!(page.is_none(), "{past:?}");
+        }
+    }
+}
+
+#[test]
+fn a_page_and_its_total_agree_while_games_are_deleted() {
+    let profile = tempfile::tempdir().unwrap();
+    let mut db = write_games_that_tie(profile.path());
+    let whole: Vec<u64> = search::games(
+        &db,
+        &GameDbQueryFields {
+            limit: 200,
+            ..GameDbQueryFields::default()
+        },
+    )
+    .unwrap()
+    .games
+    .iter()
+    .map(|row| row.id)
+    .collect();
+    let write = rusqlite::Connection::open(db.path().unwrap()).unwrap();
+    let mut left = whole.clone();
+    db.progress_handler(
+        20,
+        Some(move || {
+            if left.len() > 80 {
+                write
+                    .execute(
+                        "DELETE FROM games WHERE id = ?1",
+                        [left.pop().map(|id| id as i64)],
+                    )
+                    .unwrap();
+            }
+            false
+        }),
+    )
+    .unwrap();
+    let page = search::games(
+        &db,
+        &GameDbQueryFields {
+            offset: 70,
+            limit: 200,
+            ..GameDbQueryFields::default()
+        },
+    )
+    .unwrap();
+    let ids: Vec<u64> = page.games.iter().map(|row| row.id).collect();
+    assert_eq!(ids, whole[70..page.total as usize]);
+    let after = search::games(&db, &GameDbQueryFields::default()).unwrap();
+    assert!(after.total < page.total);
+}
+
 #[test]
 fn the_most_exciting_games_are_read_best_first_without_scanning_players_or_sorting() {
     let profile = tempfile::tempdir().unwrap();
@@ -2153,17 +2565,8 @@ fn the_most_exciting_games_are_read_best_first_without_scanning_players_or_sorti
             player,
             ..GameDbQueryFields::default()
         };
-        let matches = search::games(&db, &query).unwrap().total;
-        assert_eq!(matches, 90);
-        let (clauses, mut args) = search::filters(&query, 1, true);
-        let page = search::page_sql(&db, &query, matches, &clauses, &mut args).unwrap();
-        let plan: Vec<String> = db
-            .prepare(&format!("EXPLAIN QUERY PLAN {page}"))
-            .unwrap()
-            .query_map(rusqlite::params_from_iter(args), |row| row.get(3))
-            .unwrap()
-            .collect::<rusqlite::Result<_>>()
-            .unwrap();
+        assert_eq!(search::games(&db, &query).unwrap().total, 90);
+        let plan = page_plan(&db, &query);
         assert_eq!(
             plan[0], "SCAN i USING COVERING INDEX interest_score",
             "{plan:?}"

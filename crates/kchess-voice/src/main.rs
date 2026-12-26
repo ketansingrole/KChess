@@ -1,12 +1,5 @@
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 #![cfg_attr(not(test), warn(clippy::too_many_lines))]
-#![cfg_attr(
-    test,
-    allow(
-        clippy::disallowed_types,
-        reason = "tests write their fixtures as JSON"
-    )
-)]
 
 mod vosk;
 

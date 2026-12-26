@@ -1,6 +1,5 @@
 #![cfg_attr(not(test), deny(clippy::indexing_slicing))]
 
-use std::fmt::Display;
 use std::time::Duration;
 
 use futures_util::{Stream, StreamExt};
@@ -65,14 +64,13 @@ fn connection_dropped() -> CoreError {
 
 pub(crate) async fn read_lines<S, B, E, F, Err>(
     body: S,
-    cancel: Option<&CancellationToken>,
+    cancel: &CancellationToken,
     options: &LineOptions,
     mut on_line: F,
 ) -> std::result::Result<Followed, Err>
 where
     S: Stream<Item = std::result::Result<B, E>> + Unpin,
     B: AsRef<[u8]>,
-    E: Display,
     F: FnMut(&str) -> std::result::Result<(), Err>,
     Err: From<CoreError>,
 {
@@ -80,18 +78,10 @@ where
     let mut tail: Vec<u8> = Vec::new();
     let max = options.max_line_bytes;
     loop {
-        if cancel.is_some_and(CancellationToken::is_cancelled) {
-            return Err(super::aborted().into());
-        }
-        let next = match cancel {
-            Some(token) => tokio::select! {
-                biased;
-                _ = token.cancelled() => {
-                    return Err(super::aborted().into());
-                }
-                answer = tokio::time::timeout(options.idle, body.next()) => answer,
-            },
-            None => tokio::time::timeout(options.idle, body.next()).await,
+        let next = tokio::select! {
+            biased;
+            _ = cancel.cancelled() => return Err(super::aborted().into()),
+            answer = tokio::time::timeout(options.idle, body.next()) => answer,
         };
         let chunk = match next {
             Err(_) => return Ok(Followed::Stalled),
@@ -151,7 +141,6 @@ pub(crate) async fn read_chunks<S, B, E, F, Err>(
 where
     S: Stream<Item = std::result::Result<B, E>> + Unpin,
     B: AsRef<[u8]>,
-    E: Display,
     F: FnMut(&str) -> std::result::Result<(), Err>,
     Err: From<CoreError>,
 {
@@ -219,7 +208,7 @@ mod tests {
         let mut seen = Vec::new();
         read_lines(
             stream_of(vec![b"{\"a\"", b":1}\n{\"b\":2}\npart", b"ial\n"]),
-            None,
+            &CancellationToken::new(),
             &LineOptions::default(),
             |line| {
                 seen.push(line.to_string());
@@ -238,9 +227,11 @@ mod tests {
             max_line_bytes: 10,
             ..LineOptions::default()
         };
-        let error: CoreError = read_lines(body, None, &options, |_| Ok::<(), CoreError>(()))
-            .await
-            .unwrap_err();
+        let error: CoreError = read_lines(body, &CancellationToken::new(), &options, |_| {
+            Ok::<(), CoreError>(())
+        })
+        .await
+        .unwrap_err();
         assert!(error.message.contains("oversized"));
     }
 }

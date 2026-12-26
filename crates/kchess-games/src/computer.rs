@@ -1,8 +1,14 @@
+use kchess_contracts::check::{Bounded, Fen, Moves};
+use kchess_contracts::types::{
+    BestMoveOptions, LookupOptions, LookupOptionsFields, PositionLookup, PositionLookupKind, Speed,
+};
+use kchess_contracts::{CoreError, calls};
 use kchess_domain::games::computer::{self, ComputerGame, Effect, Opponent, SearchRequest};
 use kchess_domain::games::turns::{Source, Turns};
 use kchess_domain::games::{Clock, Host, human};
 use kchess_domain::misc::constants::EngineLevel;
 use kchess_domain::refusal::Refusal;
+use kchess_domain::replay::replay_setup;
 use kchess_domain::variant::Setup;
 use shakmaty::Color;
 
@@ -17,10 +23,110 @@ pub struct NewGame {
     pub opponent: Opponent,
 }
 
+impl NewGame {
+    pub fn like(game: &ComputerGame) -> NewGame {
+        NewGame {
+            setup: game.setup().clone(),
+            clock: game.clock(),
+            color: game.color(),
+            level: game.level(),
+            opponent: game.opponent(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Search {
     pub request: SearchRequest,
     pub source: Source,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Asked {
+    Lookup(Result<calls::PositionLookup, CoreError>),
+    Human(Result<calls::HumanMove, CoreError>),
+    Engine(Result<calls::BestMove, CoreError>),
+}
+
+impl Search {
+    pub fn asked(&self, game: &ComputerGame) -> Asked {
+        let moves = || Moves::new(self.request.moves.clone());
+        let options = || BestMoveOptions::new((&self.request.options).into()).map(Some);
+        match &self.source {
+            Source::Games(sparring) => Asked::Lookup(self.lookup(
+                game,
+                PositionLookupKind::Database,
+                LookupOptionsFields {
+                    database: Some(sparring.database.clone()),
+                    player: Some(sparring.player.clone()),
+                    color: Some(!game.color()),
+                    ..LookupOptionsFields::default()
+                },
+            )),
+            Source::Explorer(band) => Asked::Lookup(self.lookup(
+                game,
+                PositionLookupKind::Opening,
+                LookupOptionsFields {
+                    speeds: Some(vec![Speed::Blitz, Speed::Rapid, Speed::Classical]),
+                    ratings: Some(vec![*band]),
+                    ..LookupOptionsFields::default()
+                },
+            )),
+            Source::Human(band) => Asked::Human(calls::build(|| {
+                Ok(calls::HumanMove {
+                    moves: moves()?,
+                    rating: Bounded::new(u64::from(*band))?,
+                    options: options()?,
+                })
+            })),
+            Source::Engine => Asked::Engine(calls::build(|| {
+                Ok(calls::BestMove {
+                    moves: moves()?,
+                    level: self.request.level,
+                    options: options()?,
+                })
+            })),
+        }
+    }
+
+    fn lookup(
+        &self,
+        game: &ComputerGame,
+        kind: PositionLookupKind,
+        options: LookupOptionsFields,
+    ) -> Result<calls::PositionLookup, CoreError> {
+        let setup = game.setup();
+        let fen = replay_setup(setup.variant, &setup.fen, &self.request.moves)
+            .map(|replay| replay.fen)
+            .unwrap_or_default();
+        Ok(calls::PositionLookup {
+            kind,
+            fen: Fen::new(fen)?,
+            options: Some(LookupOptions::new(options)?),
+        })
+    }
+
+    pub fn found(&self, found: Option<PositionLookup>) -> Answer {
+        match (&self.source, found) {
+            (Source::Explorer(_), None) => Answer::Unavailable,
+            (_, found) => Answer::Played(found.map(played_counts).unwrap_or_default()),
+        }
+    }
+}
+
+fn played_counts(lookup: PositionLookup) -> Vec<(String, u64)> {
+    lookup
+        .saved
+        .moves
+        .into_iter()
+        .map(|played| {
+            let games = [played.white, played.draws, played.black]
+                .into_iter()
+                .flatten()
+                .sum::<i64>();
+            (played.uci, u64::try_from(games).unwrap_or(0))
+        })
+        .collect()
 }
 
 #[derive(Clone, Debug, PartialEq)]

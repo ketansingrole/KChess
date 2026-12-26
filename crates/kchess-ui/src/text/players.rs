@@ -81,7 +81,6 @@ labels! {
 messages! {
     fn you_over_games(me: impl Argument, me2: impl Argument, username: impl Argument, username2: impl Argument, games: impl Argument) = "players-you-over-games";
     fn today(me: impl Argument, username: impl Argument) = "players-today";
-    fn games_joined(f64: impl Argument, f642: impl Argument) = "players-games-joined";
     fn seen(f64: impl Argument) = "players-seen";
     fn blocked_by(me: impl Argument) = "players-blocked-by";
     fn could_not_load(join: impl Argument) = "players-could-not-load";
@@ -90,7 +89,6 @@ messages! {
     fn now(current: impl Argument, word: impl Argument, best: impl Argument) = "players-now";
     fn rated(all: impl Argument, rated: impl Argument) = "players-rated";
     fn berserked(tour: impl Argument, berserk: impl Argument) = "players-berserked";
-    fn games(f64: impl Argument) = "players-games";
     fn joined(f64: impl Argument) = "players-joined";
     fn best(best: impl Argument) = "players-best";
     fn born(year: impl Argument) = "players-born";
@@ -98,7 +96,6 @@ messages! {
     fn min(round: impl Argument) = "players-min";
     fn block_2(name: impl Argument) = "players-block-2";
     fn stops_seeing_their_messages_challenges_and(account: impl Argument) = "players-stops-seeing-their-messages-challenges-and";
-    fn titled(titled: impl Argument) = "players-titled";
     fn message_sent_to(username: impl Argument) = "players-message-sent-to";
     fn sent_from_as_a_lichess_private(account: impl Argument) = "players-sent-from-as-a-lichess-private";
     fn connect_again_to_allow_sending_messages(account: impl Argument) = "players-connect-again-to-allow-sending-messages";

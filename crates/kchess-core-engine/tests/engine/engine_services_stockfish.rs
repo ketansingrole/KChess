@@ -8,6 +8,7 @@ use kchess_core_engine::engine::search::Search;
 use kchess_core_engine::engine::status::EngineLocations;
 use kchess_domain::misc::constants::EngineLevel;
 use serde_json::json;
+use support::search::best_move;
 
 #[tokio::test]
 #[cfg_attr(
@@ -31,15 +32,15 @@ async fn bundled_stockfish_answers_a_move_for_the_position() {
         locations,
     );
     let search = Search::new(ctx);
-    let mv = search
-        .best_move(
-            json!(["e2e4"]),
-            EngineLevel::Max,
-            "",
-            json!({ "movetime": 200 }),
-        )
-        .await
-        .expect("Stockfish answers");
+    let mv = best_move(
+        &search,
+        &["e2e4"],
+        EngineLevel::Max,
+        "",
+        json!({ "movetime": 200 }),
+    )
+    .await
+    .expect("Stockfish answers");
     assert!(mv.len() == 4 || mv.len() == 5, "a UCI move, got {mv:?}");
     assert!(mv.bytes().all(|byte| byte.is_ascii_alphanumeric()));
     assert_ne!(mv, "e2e4");

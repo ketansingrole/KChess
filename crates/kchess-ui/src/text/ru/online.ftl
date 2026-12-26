@@ -151,7 +151,6 @@ online-cancel-seek = Отменить поиск
 online-copy-pgn = Копировать PGN
 online-connect-again = Подключить @{ $account } снова
 online-lichess-needs-a-new-permission-to = Lichess требуется новое разрешение, чтобы показать этот вызов.
-online-min = { $minutes } мин
 online-find-a-game = Найти партию
 online-a-person = Человек
 online-lichess-ai = ИИ Lichess
@@ -198,7 +197,6 @@ online-connecting-to-lichess = Подключение к Lichess…
 online-rematch-2 = Реванш ·{" "}
 online-to = {" "}· для @{ $account }
 online-to-2 = Кому
-online-waiting = { $variant_name } · { $time_control } · { $rated } · { $challenge } · ожидание
 online-withdraw = Отозвать
 online-played-elsewhere = Сыграно не здесь
 online-waiting-for-opponent = Ожидание соперника
@@ -211,10 +209,8 @@ online-challenges-you-2 = { $name } вызывает вас
 
 ## State
 
-online-starting-the-game = Начинаем партию…
 online-low-on-time = Мало времени
 online-left-against = Осталось { $left } против { $opponent }
-online-could-not-check-the-game = Не удалось проверить партию.
 online-correspondence-game-against-lichess-ai-started = Партия по переписке против ИИ Lichess начата. Она появится среди ваших партий.
 online-correspondence-challenge-sent-to-it-appears = Вызов по переписке отправлен @{ $target }. После принятия партия появится среди ваших.
 online-correspondence-seek-created-on-lichess-it = Поиск по переписке создан на Lichess. Он открыт, пока кто-то не присоединится.

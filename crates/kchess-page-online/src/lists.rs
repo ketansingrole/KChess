@@ -436,7 +436,7 @@ fn ongoing_row(
     let id = game.game_id.clone();
     let mine = game.is_my_turn;
     let mut sub = text::online::game_you_play(
-        text::speed_text(game.speed.label()),
+        text::named_speed(&game.speed),
         if game.rated {
             text::online::RATED
         } else {

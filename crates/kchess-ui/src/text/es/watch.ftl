@@ -30,7 +30,11 @@ watch-finished = Terminada
 watch-upcoming = Próxima
 watch-starting-soon = Empieza pronto
 watch-in-min = en { $minutes } min
-watch-in-hours = en { $ceil } horas
+watch-in-hours =
+    { $count ->
+        [one] en { $count } hora
+       *[other] en { $count } horas
+    }
 watch-searching = Buscando…
 watch-loading-broadcasts = Cargando retransmisiones…
 watch-no-broadcasts-found = No se encontraron retransmisiones
@@ -61,7 +65,6 @@ watch-reading-the-broadcasts = Leyendo las retransmisiones…
 
 ## Draw
 
-watch-all-broadcasts = Todas las retransmisiones
 watch-evaluation-bars = Barras de evaluación
 watch-round = Ronda
 watch-choose-a-round = Elige una ronda
@@ -207,7 +210,6 @@ watch-no-game = Sin partida
 
 ## Live
 
-watch-won = Ganan { $white }{ $format }
 watch-rated = Puntuada
 watch-casual = Amistosa
 watch-result-pending = Resultado pendiente
@@ -229,7 +231,6 @@ watch-stop = Parar
 
 ## Remote image
 
-watch-to = { $status } a { $location }: { $error }
 watch-the-picture-could-not-be-had-2 = No se pudo obtener la imagen { $url }: { $why }
 
 ## Counts

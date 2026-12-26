@@ -1,10 +1,17 @@
 use crate::links::{BroadcastLink, GameLink};
+use crate::misc::constants::TournamentSystem;
 
 pub enum Pasted {
-    StudyChapter { study: String, chapter: String },
+    StudyChapter {
+        study: String,
+        chapter: String,
+    },
     Broadcast(BroadcastLink),
     Tv(String),
-    Tournament { system: &'static str, id: String },
+    Tournament {
+        system: TournamentSystem,
+        id: String,
+    },
     Profile(String),
     FidePlayer(u64),
     Puzzle(String),

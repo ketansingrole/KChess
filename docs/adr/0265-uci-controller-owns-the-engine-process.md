@@ -31,7 +31,8 @@ as completed.
 - `Inner::ensure_options` forgets the options it is about to send before sending them, and
   records them again only once `isready` is acknowledged: once sent, the engine may hold the new
   values even if the wait is dropped, so the next search sends them rather than trusting a stale
-  cache. A failed sync clears the cache, as the replacement engine configures from scratch.
+  cache. A failed sync has failed the engine for good, and its replacement is a new controller
+  with an empty cache.
 - `read_lines` fails the engine when stdout ends and the process has not exited within
   `STOP_DEADLINE`: an engine that exits ends its output first and its exit says why, while one
   still running can answer nothing more and a search waiting on it would wait forever.

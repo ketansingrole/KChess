@@ -2,13 +2,15 @@ use serde::de::IgnoredAny;
 
 use super::{RawBattleTeams, RawTeamBattle, RawTeamStandings};
 use crate::lichess::accounts::{Lichess, Reply, path_segment};
-use crate::lichess::decode::{Entries, each};
+use crate::lichess::decode::each;
 use kchess_contracts::error::Result as CoreResult;
-use kchess_contracts::types::{TeamBattle, TeamPlayer, TeamStanding, TournamentTeam, UsageKind};
+use kchess_contracts::types::{
+    Keyed, TeamBattle, TeamPlayer, TeamStanding, TournamentTeam, UsageKind,
+};
 
 pub(super) fn team_battle(raw: RawTeamBattle) -> TeamBattle {
     let teams = match raw.teams {
-        RawBattleTeams::Named(Entries(teams)) => teams
+        RawBattleTeams::Named(Keyed(teams)) => teams
             .into_iter()
             .map(|(id, name)| TournamentTeam {
                 name: name.name().unwrap_or_else(|| id.clone()),

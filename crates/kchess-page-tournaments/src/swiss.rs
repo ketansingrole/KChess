@@ -1,6 +1,5 @@
 use futures::FutureExt as _;
 use gpui_kit::component::input::{Input, InputState, Textarea, TextareaState};
-use gpui_kit::component::select::Select;
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -50,7 +49,7 @@ fn listed(choices: &[u32], own: Option<i64>) -> Vec<u32> {
 }
 
 fn clock_label(seconds: u32) -> String {
-    text::tournaments::min_3(kchess_ui_board::widgets::clock_minutes(
+    text::tournaments::min(kchess_ui_board::widgets::clock_minutes(
         f64::from(seconds) / 60.,
     ))
 }
@@ -182,7 +181,7 @@ impl SwissForm {
             LICHESS_PICKS_WAIT.to_string(),
         );
         let variant = select(
-            form::variants(),
+            Choice::variants(),
             summary.map_or("standard".into(), |summary| summary.variant.to_string()),
         );
         let start_at = form::start_input(summary.map(|summary| summary.starts_at), window, cx);
@@ -303,15 +302,7 @@ impl SwissForm {
         let started = self.started;
         h_flex()
             .gap(space::L)
-            .child(
-                widgets::field(
-                    text::tournaments::VARIANT.as_str(),
-                    Select::new(&self.variant).accessibility_label(text::tournaments::VARIANT),
-                    None,
-                    palette,
-                )
-                .flex_1(),
-            )
+            .child(form::choice(text::tournaments::VARIANT, &self.variant, palette).flex_1())
             .when(!started, |row| {
                 row.child(
                     widgets::field(
@@ -332,16 +323,11 @@ impl Render for SwissForm {
         let problem = self.start_problem(cx);
         let invalid = problem.is_some();
         let creating = matches!(self.target, Target::Team);
-        let pair = |a: Div, b: Div| h_flex().gap(space::L).child(a.flex_1()).child(b.flex_1());
+        let chosen = |label, choices| form::choice(label, choices, &palette);
         v_flex()
             .gap(space::M)
             .when(creating, |form| {
-                form.child(widgets::field(
-                    text::tournaments::TEAM.as_str(),
-                    Select::new(&self.team).accessibility_label(text::tournaments::TEAM),
-                    None,
-                    &palette,
-                ))
+                form.child(chosen(text::tournaments::TEAM, &self.team))
             })
             .child(widgets::field(
                 text::NAME.as_str(),
@@ -349,33 +335,13 @@ impl Render for SwissForm {
                 None,
                 &palette,
             ))
-            .child(pair(
-                widgets::field(
-                    text::tournaments::CLOCK.as_str(),
-                    Select::new(&self.clock).accessibility_label(text::tournaments::CLOCK),
-                    None,
-                    &palette,
-                ),
-                widgets::field(
-                    text::tournaments::INCREMENT.as_str(),
-                    Select::new(&self.increment).accessibility_label(text::tournaments::INCREMENT),
-                    None,
-                    &palette,
-                ),
+            .child(form::pair(
+                chosen(text::tournaments::CLOCK, &self.clock),
+                chosen(text::tournaments::INCREMENT, &self.increment),
             ))
-            .child(pair(
-                widgets::field(
-                    text::tournaments::ROUNDS_2.as_str(),
-                    Select::new(&self.rounds).accessibility_label(text::tournaments::ROUNDS_2),
-                    None,
-                    &palette,
-                ),
-                widgets::field(
-                    text::tournaments::BETWEEN_ROUNDS.as_str(),
-                    Select::new(&self.wait).accessibility_label(text::tournaments::BETWEEN_ROUNDS),
-                    None,
-                    &palette,
-                ),
+            .child(form::pair(
+                chosen(text::tournaments::ROUNDS_2, &self.rounds),
+                chosen(text::tournaments::BETWEEN_ROUNDS, &self.wait),
             ))
             .child(self.render_variant_start(problem, &palette))
             .child(widgets::field(

@@ -27,7 +27,7 @@ use kchess_ui_audio::voice;
 use kchess_ui_audio::voice::control::Control;
 use kchess_ui_board::analysis;
 use kchess_ui_board::board::{BoardEvent, BoardState, ChessBoard, Circle, EditTool};
-use kchess_ui_board::game::{STANDARD_FEN, position_problem, setup_from_fen};
+use kchess_ui_board::game::{position_problem, setup_from_fen};
 use kchess_ui_nav::link::{Link, follow};
 use kchess_ui_nav::page::{ActionInfo, ActionRole, Page, PageAction, PageView};
 use kchess_ui_nav::play_layout::PlayLayout;
@@ -276,7 +276,6 @@ impl EditorPage {
         variant: Variant,
         fen: &str,
         orientation: Color,
-        _: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if !self.read_fen(fen) {
@@ -294,10 +293,9 @@ impl EditorPage {
         fen: &str,
         orientation: Color,
         marked: Vec<shakmaty::Square>,
-        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.set_position(Variant::Standard, fen, orientation, window, cx);
+        self.set_position(Variant::Standard, fen, orientation, cx);
         self.marked = marked;
         self.from_picture = Some(orientation);
         self.shown = self.snapshot();
@@ -449,16 +447,8 @@ impl EditorPage {
     }
 
     fn redraw(&mut self, cx: &mut Context<Self>) {
-        let mut state = BoardState::of(
-            &kchess_domain::rules::setup_start(
-                kchess_domain::variant::Variant::Standard,
-                STANDARD_FEN,
-            )
-            .unwrap_or_default(),
-            self.orientation,
-            None,
-            None,
-        );
+        let mut state = BoardState::start();
+        state.orientation = self.orientation;
         state.fen = self.setup.fen();
         state.edit = Some(self.tool);
         state.circles = self.marked.iter().copied().map(Circle::yellow).collect();
@@ -691,9 +681,9 @@ impl PageView for EditorPage {
         EditorPage::new(window, cx)
     }
 
-    fn follow(&mut self, link: Link, window: &mut Window, cx: &mut Context<Self>) {
+    fn follow(&mut self, link: Link, _: &mut Window, cx: &mut Context<Self>) {
         if let Link::EditPosition { setup, orientation } = link {
-            self.set_position(setup.variant, &setup.fen, orientation, window, cx);
+            self.set_position(setup.variant, &setup.fen, orientation, cx);
         }
     }
 
@@ -728,7 +718,7 @@ pub fn edit_picture(
 ) {
     if let Some(editor) = kchess_ui_nav::shell::made::<EditorPage>(window, cx) {
         editor.update(cx, |editor, cx| {
-            editor.set_picture_position(fen, orientation, marked, window, cx)
+            editor.set_picture_position(fen, orientation, marked, cx)
         });
     }
     kchess_ui_nav::shell::open(Page::Editor, window, cx);

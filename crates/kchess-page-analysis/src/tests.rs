@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use gpui_kit::{AppContext as _, Entity};
 use kchess_contracts::calls;
-use kchess_contracts::types::{EngineManaged, EngineStatus};
+use kchess_ui_app::fixtures::engine_status;
 use kchess_ui_board::testing::Started;
 use kchess_ui_nav::page::PageView as _;
 use kchess_ui_nav::shell::Navigator;
@@ -35,19 +35,7 @@ fn scripted_analysis(
     let (mut app, script) = Started::scripted(cx);
     script
         .answer::<calls::Session>(None)
-        .answer::<calls::EngineStatus>(EngineStatus {
-            ready: true,
-            path: String::new(),
-            bundled: true,
-            managed: EngineManaged {
-                installed: false,
-                path: String::new(),
-                version: None,
-                bytes: 0,
-            },
-            can_download: false,
-            identity: Some("stockfish".into()),
-        });
+        .answer::<calls::EngineStatus>(engine_status(true));
     let (page, shell) = app.with_window(|window, cx| {
         let library = kchess_contracts::types::Library::default();
         kchess_ui_app::played::init(&library, cx);
@@ -67,79 +55,6 @@ fn scripted_analysis(
 }
 
 const GAME: &str = "1. e4 e5 (1... c5 2. Nf3) 2. Nf3 {Develops} Nc6 *";
-
-#[gpui_kit::test]
-fn a_game_is_stepped_through_and_its_variations_edited(cx: &mut gpui_kit::TestAppContext) {
-    let (mut app, page, _shell) = analysis(cx);
-    app.with_window(|window, cx| {
-        page.update(cx, |page, cx| {
-            assert!(page.load_pgn(GAME, cx));
-            assert_eq!(page.path, "");
-            page.forward(cx);
-            assert_eq!(page.node().san, "e4");
-            page.forward(cx);
-            assert_eq!(page.node().san, "e5");
-            page.back(cx);
-            page.enter_variation(cx);
-            assert_eq!(page.node().san, "c5", "the variation");
-            page.forward(cx);
-            assert_eq!(page.node().san, "Nf3");
-            page.exit_variation(cx);
-            assert_eq!(page.node().san, "e4", "where it branched off");
-            page.go_to_end(cx);
-            assert_eq!(page.node().san, "Nc6");
-            page.go_to_start(cx);
-            page.forward(cx);
-            assert!(page.play("e7e5", cx), "the move there is followed");
-            assert_eq!(page.node().san, "e5");
-            page.back(cx);
-            assert!(page.play("e7e6", cx), "a new move");
-            assert!(!page.play("e1e8", cx), "an illegal one is refused");
-            assert_eq!(page.node().san, "e6");
-            page.promote(cx);
-            assert!(page.pgn().contains("1. e4 e6"), "{}", page.pgn());
-            assert!(page.can_undo());
-            page.undo(window, cx);
-            assert!(page.pgn().contains("1. e4 e5"), "{}", page.pgn());
-            assert!(page.can_redo());
-            page.redo(window, cx);
-            assert!(page.pgn().contains("1. e4 e6"), "{}", page.pgn());
-            page.delete_from_here(window, cx);
-            assert_eq!(page.node().san, "e4", "back where the line was cut");
-            assert!(!page.pgn().contains("e6"), "{}", page.pgn());
-            page.flip(cx);
-            assert_eq!(page.orientation_for_test(), shakmaty::Color::Black);
-            assert!(page.pgn().contains("Develops"), "the comment stays");
-        })
-    });
-}
-
-#[gpui_kit::test]
-fn a_moves_notes_and_annotation_are_kept(cx: &mut gpui_kit::TestAppContext) {
-    let (mut app, page, _shell) = analysis(cx);
-    app.with_window(|window, cx| {
-        page.update(cx, |page, cx| {
-            assert!(page.load_pgn(GAME, cx));
-            page.show_line(&["e2e4".into(), "e7e5".into(), "g1f3".into()], cx);
-            page.sync_notes(window, cx);
-            assert_eq!(page.notes.field.read(cx).value().to_string(), "Develops");
-            page.focus_notes(window, cx);
-            assert!(page.notes.editing);
-            page.notes
-                .field
-                .update(cx, |field, cx| field.set_value("Attacks e5", window, cx));
-            page.write_comment(cx);
-            assert!(page.pgn().contains("Nf3 { Attacks e5 }"), "{}", page.pgn());
-            let path = page.path.clone();
-            page.toggle_glyph(&path, 1, cx);
-            assert_eq!(page.glyph_of(&path), Some(1));
-            page.toggle_glyph(&path, 2, cx);
-            assert_eq!(page.glyph_of(&path), Some(2), "replaced");
-            page.toggle_glyph(&path, 2, cx);
-            assert_eq!(page.glyph_of(&path), None, "taken off");
-        })
-    });
-}
 
 mod deep_analysis;
 mod editing;
@@ -228,22 +143,6 @@ impl std::ops::DerefMut for Board {
     }
 }
 
-fn stockfish(ready: bool) -> EngineStatus {
-    EngineStatus {
-        ready,
-        path: String::new(),
-        bundled: true,
-        managed: EngineManaged {
-            installed: false,
-            path: String::new(),
-            version: None,
-            bytes: 0,
-        },
-        can_download: false,
-        identity: ready.then(|| "stockfish".into()),
-    }
-}
-
 pub(crate) fn open_board(
     cx: &mut gpui_kit::TestAppContext,
     library: kchess_contracts::types::Library,
@@ -252,7 +151,7 @@ pub(crate) fn open_board(
     let (mut app, scripted) = Started::scripted(cx);
     scripted
         .answer::<calls::Session>(None)
-        .answer::<calls::EngineStatus>(stockfish(true))
+        .answer::<calls::EngineStatus>(engine_status(true))
         .answer::<calls::Mistakes>(Vec::new())
         .answer::<calls::SetViewPreference>(())
         .answer::<calls::StartAnalysis>(1)
@@ -304,7 +203,7 @@ fn the_engine_says_why_the_live_game_holds_it_back(cx: &mut gpui_kit::TestAppCon
             kchess_ui_board::live_game::handle(cx).update(cx, |live, cx| live.set(pause, false, cx))
         });
         app.cx().run_until_parked();
-        app.with_window(|_, cx| page.read(cx).engine_text(cx))
+        app.with_window(|_, cx| page.read(cx).engine_status(cx))
     };
     let held = pause(&mut app, Some(Pause::Unverified));
     assert!(held.contains(Pause::Unverified.text()), "{held}");

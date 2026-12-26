@@ -2,7 +2,6 @@ use super::{AnalysisPage, CONFLICT, edits};
 use crate::core::AppCore;
 use crate::game::session::{SAVE_DELAY, SessionSaver};
 use crate::game::tree::TreeNode;
-use crate::game::tree::TreePgn as _;
 use crate::studies::StudyHandle;
 use gpui_kit::*;
 use kchess_contracts::types::AnalysisSession;
@@ -59,7 +58,7 @@ impl AnalysisPage {
         let conflict = linked_pgn
             .as_deref()
             .and_then(TreeNode::from_pgn)
-            .is_some_and(|tree| tree.pgn_text() != self.root.pgn_text());
+            .is_some_and(|tree| tree.to_pgn() != self.root.to_pgn());
         self.study = if conflict || linked.is_none() {
             String::new()
         } else {

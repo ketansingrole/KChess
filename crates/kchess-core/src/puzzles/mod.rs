@@ -1,5 +1,5 @@
 pub(crate) mod attempts;
-pub mod queries;
+mod queries;
 
 use kchess_contracts::CoreEvent;
 use kchess_contracts::types::{PuzzleDbPhase as Phase, PuzzleDbProgress};
@@ -20,7 +20,7 @@ use kchess_contracts::types::{
     LocalLadderQuery, LocalPuzzleQuery, Puzzle, PuzzleAttemptInput, PuzzleCard, PuzzleDbStatus,
     PuzzleProgress, PuzzleProgressQuery, PuzzleProgressQueryFields,
 };
-use kchess_domain::puzzle::{Random, Sampler};
+use kchess_domain::puzzle::{DbPuzzle, Random, Sampler};
 
 const DOWNLOAD_SILENCE: std::time::Duration = std::time::Duration::from_secs(60);
 const MAX_DOWNLOAD: u64 = 2 * 1024 * 1024 * 1024;
@@ -76,7 +76,21 @@ pub(crate) struct PuzzleService {
     inner: Arc<Inner>,
 }
 
-pub fn write_database(data_dir: &Path, rows: &[queries::DbPuzzle]) -> Result<usize> {
+fn add_missing_column(db: &Connection, table: &str, column: &str, definition: &str) -> Result<()> {
+    let present = db
+        .prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = ?")
+        .and_then(|mut statement| statement.exists([table, column]))
+        .sql()?;
+    if present {
+        return Ok(());
+    }
+    db.execute_batch(&format!(
+        "ALTER TABLE {table} ADD COLUMN {column} {definition}"
+    ))
+    .sql()
+}
+
+pub fn write_database(data_dir: &Path, rows: &[DbPuzzle]) -> Result<usize> {
     let db = Connection::open(data_dir.join("puzzles.db")).map_err(|e| {
         CoreError::caused_by(
             kchess_contracts::said::COULD_NOT_OPEN_THE_PUZZLE_DATABASE,
@@ -102,7 +116,7 @@ fn open(config: &Config, host: &dyn Host) -> Result<Connection> {
     db.execute_batch("PRAGMA busy_timeout = 5000;").sql()?;
     queries::create_schema(&db)?;
     attempts::create_schema(&db)?;
-    restrict(&path, host);
+    crate::store::restrict_database(&path, host, "puzzles");
     let migrated = db
         .query_row("SELECT id FROM worker_meta WHERE id = 1", [], |_| Ok(()))
         .is_ok();
@@ -141,10 +155,6 @@ fn open(config: &Config, host: &dyn Host) -> Result<Connection> {
             .sql()?;
     }
     Ok(db)
-}
-
-fn restrict(path: &Path, host: &dyn Host) {
-    crate::store::restrict_database(path, host, "puzzles");
 }
 
 fn seed() -> u32 {
@@ -378,10 +388,10 @@ impl PuzzleService {
         )
         .await?;
         progress.total = body.total();
-        let (send, receive) = tokio::sync::mpsc::channel::<Vec<u8>>(16);
+        let (send, receive) = tokio::sync::mpsc::channel(16);
         let counted = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let count = Arc::clone(&counted);
-        let sampling = tokio::task::spawn_blocking(move || -> Result<Vec<queries::DbPuzzle>> {
+        let sampling = tokio::task::spawn_blocking(move || -> Result<Vec<DbPuzzle>> {
             let mut sampler = Sampler::new(Random::new(seed()));
             crate::zst::decode(crate::zst::ChannelReader::new(receive), |chunk| {
                 sampler.push(chunk).map_err(|e| {
@@ -397,27 +407,13 @@ impl PuzzleService {
                 )
             })?;
             sampler.finish().map_err(CoreError::new)?;
-            let rows = sampler
-                .kept()
-                .into_iter()
-                .map(|row| queries::DbPuzzle {
-                    id: row.id.clone(),
-                    fen: row.fen.clone(),
-                    moves: row.moves.clone(),
-                    rating: row.rating,
-                    plays: Some(row.plays),
-                    themes: row.themes.clone(),
-                    openings: row.openings.clone(),
-                    game_id: row.game_id.clone(),
-                })
-                .collect();
-            Ok(rows)
+            Ok(sampler.kept().into_iter().cloned().collect())
         });
         let fed: Result<()> = async {
             while let Some(chunk) = body.next().await? {
                 progress.received = body.received();
                 progress.report(Phase::Downloading, counted.load(Ordering::Relaxed), false);
-                if send.send(chunk.to_vec()).await.is_err() {
+                if send.send(Ok(chunk)).await.is_err() {
                     return Ok(());
                 }
             }
@@ -487,7 +483,7 @@ impl Progress {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_host::TestHost;
+    use crate::test_host::{TestHost, UsageLog};
     use serde_json::json;
 
     use kchess_testkit::loopback::{self, Reply, Step};
@@ -515,9 +511,9 @@ mod tests {
         format!("{}/puzzles.csv.zst", fixture.base)
     }
 
-    fn service(dir: &Path) -> (PuzzleService, Arc<TestHost>, Arc<crate::usage::UsageLog>) {
+    fn service(dir: &Path) -> (PuzzleService, Arc<TestHost>, Arc<UsageLog>) {
         let host = TestHost::new();
-        let usage = Arc::new(crate::usage::UsageLog::default());
+        let usage = Arc::new(UsageLog::default());
         let config = Config::new(dir.to_path_buf());
         (
             PuzzleService::new(
@@ -633,7 +629,7 @@ mod tests {
         let puzzles = Arc::new(PuzzleService::new(
             Config::new(dir.path().to_path_buf()),
             Arc::clone(&slow) as Arc<dyn Host>,
-            Arc::new(crate::usage::UsageLog::default()) as Arc<dyn Meter>,
+            Arc::new(UsageLog::default()) as Arc<dyn Meter>,
         ));
         let hanging = loopback::serve(|_| {
             let mut first = kchess_testkit::sized_head(200, &[], 100_000).into_bytes();

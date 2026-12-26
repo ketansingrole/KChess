@@ -73,10 +73,8 @@ pub struct RatingHistory {
     official: Vec<RatingSeries>,
     fallback: Vec<RatingSeries>,
     mode: String,
-    mode_picker: bool,
     range: &'static str,
     chart: Entity<LineChart>,
-    mode_select: Entity<SelectState<Vec<Choice>>>,
     range_select: Entity<SelectState<Vec<Choice>>>,
     games_hint: SharedString,
     _subscriptions: Vec<Subscription>,
@@ -144,14 +142,6 @@ impl RatingHistory {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> RatingHistory {
-        let mode_select = cx.new(|cx| {
-            kchess_ui::relabel::select(
-                |_| choices(MODES.map(|(value, label)| (value.to_string(), label.to_string()))),
-                None,
-                window,
-                cx,
-            )
-        });
         let range_select = cx.new(|cx| {
             kchess_ui::relabel::select(
                 |_| choices(RANGES.map(|range| (range.to_string(), range_label(range)))),
@@ -160,61 +150,37 @@ impl RatingHistory {
                 cx,
             )
         });
-        mode_select.update(cx, |state, cx| {
-            state.set_selected_value(&SharedString::from("blitz"), window, cx)
-        });
         range_select.update(cx, |state, cx| {
             state.set_selected_value(&SharedString::from(ALL_TIME), window, cx)
         });
-        let subscriptions = vec![
-            cx.subscribe(
-                &mode_select,
-                |this, _, event: &SelectEvent<Vec<Choice>>, cx| {
-                    if let SelectEvent::Confirm(Some(value)) = event {
-                        this.mode = value.to_string();
-                        this.draw(cx);
-                    }
-                },
-            ),
-            cx.subscribe(
-                &range_select,
-                |this, _, event: &SelectEvent<Vec<Choice>>, cx| {
-                    if let SelectEvent::Confirm(Some(value)) = event {
-                        this.range = RANGES
-                            .iter()
-                            .find(|range| **range == value.as_ref())
-                            .copied()
-                            .unwrap_or(ALL_TIME);
-                        this.draw(cx);
-                    }
-                },
-            ),
-        ];
+        let subscriptions = vec![cx.subscribe(
+            &range_select,
+            |this, _, event: &SelectEvent<Vec<Choice>>, cx| {
+                if let SelectEvent::Confirm(Some(value)) = event {
+                    this.range = RANGES
+                        .iter()
+                        .find(|range| **range == value.as_ref())
+                        .copied()
+                        .unwrap_or(ALL_TIME);
+                    this.draw(cx);
+                }
+            },
+        )];
         RatingHistory {
             official: Vec::new(),
             fallback: Vec::new(),
             mode: "blitz".into(),
-            mode_picker: true,
             range: ALL_TIME,
             chart: cx.new(|_| LineChart::new(CHART_HEIGHT, |rating| format!("{}", rating.round()))),
-            mode_select,
             range_select,
             games_hint: games_hint.into(),
             _subscriptions: subscriptions,
         }
     }
 
-    pub fn show_mode(&mut self, mode: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn show_mode(&mut self, mode: &str, cx: &mut Context<Self>) {
         self.mode = mode.to_string();
-        self.mode_select.update(cx, |state, cx| {
-            state.set_selected_value(&SharedString::from(mode.to_string()), window, cx)
-        });
         self.draw(cx);
-    }
-
-    pub fn without_mode_picker(mut self) -> Self {
-        self.mode_picker = false;
-        self
     }
 
     pub fn set_games_hint(&mut self, hint: impl Into<SharedString>, cx: &mut Context<Self>) {
@@ -266,11 +232,7 @@ impl RatingHistory {
         {
             self.mode = mode.to_string();
         }
-        let start = range_start(self.range, jiff::Timestamp::now());
-        let points: Vec<(f64, f64)> = points_of(&history, &self.mode)
-            .into_iter()
-            .filter(|(date, _)| *date >= start)
-            .collect();
+        let points = self.shown_points(&history);
         let dates = chart_dates(
             points.first().map_or(0., |point| point.0),
             points.last().map_or(0., |point| point.0),
@@ -292,21 +254,24 @@ impl RatingHistory {
             .fold((f64::MAX, f64::MIN), |(low, high), (_, rating)| {
                 (low.min(*rating), high.max(*rating))
             });
-        let label = MODES
-            .iter()
-            .find(|(mode, _)| *mode == self.mode)
-            .map_or(self.mode.clone(), |(_, label)| label.to_string());
-        let summary = text::data::rating_history_from_to(&label, &low.round(), &high.round());
+        let summary =
+            text::data::rating_history_from_to(self.mode_label(), &low.round(), &high.round());
         self.chart
             .update(cx, |chart, cx| chart.set(chart_points, domain, summary, cx));
         cx.notify();
     }
 
-    fn values(&self) -> Vec<f64> {
+    fn shown_points(&self, history: &[RatingSeries]) -> Vec<(f64, f64)> {
         let start = range_start(self.range, jiff::Timestamp::now());
-        points_of(&self.history(), &self.mode)
+        points_of(history, &self.mode)
             .into_iter()
             .filter(|(date, _)| *date >= start)
+            .collect()
+    }
+
+    fn values(&self) -> Vec<f64> {
+        self.shown_points(&self.history())
+            .into_iter()
             .map(|(_, rating)| rating)
             .collect()
     }
@@ -338,11 +303,7 @@ impl Render for RatingHistory {
                     .child(
                         v_flex()
                             .child(widgets::heading(
-                                if self.mode_picker {
-                                    text::data::RATING_HISTORY.to_string()
-                                } else {
-                                    text::data::rating_history_2(self.mode_label())
-                                },
+                                text::data::rating_history_2(self.mode_label()),
                                 &palette,
                             ))
                             .child(
@@ -357,30 +318,15 @@ impl Render for RatingHistory {
                             ),
                     )
                     .child(
-                        h_flex()
-                            .gap(space::S)
-                            .when(self.mode_picker, |selects| {
-                                selects.child(
-                                    div()
-                                        .w(widgets::small_select_width(&self.mode_label(), window))
-                                        .child(
-                                            Select::new(&self.mode_select)
-                                                .small()
-                                                .accessibility_label(text::data::SPEED),
-                                        ),
-                                )
-                            })
+                        div()
+                            .w(widgets::small_select_width(
+                                &range_label(self.range),
+                                window,
+                            ))
                             .child(
-                                div()
-                                    .w(widgets::small_select_width(
-                                        &range_label(self.range),
-                                        window,
-                                    ))
-                                    .child(
-                                        Select::new(&self.range_select)
-                                            .small()
-                                            .accessibility_label(text::data::PERIOD),
-                                    ),
+                                Select::new(&self.range_select)
+                                    .small()
+                                    .accessibility_label(text::data::PERIOD),
                             ),
                     ),
             )

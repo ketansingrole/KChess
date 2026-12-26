@@ -99,8 +99,7 @@ impl Accounts {
                             text::services::connect_again_to_players_on_lichess(&account, action),
                         )
                         .title(text::services::LICHESS_NEEDS_A_NEW_PERMISSION);
-                        let reconnect = kchess_ui::widgets::action_notification(
-                            note,
+                        let reconnect = note.action(
                             "relation-reconnect",
                             text::services::RECONNECT.as_str(),
                             |window, cx| {

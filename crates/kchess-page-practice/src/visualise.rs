@@ -500,7 +500,7 @@ impl Visualise {
             .child(run::hud(
                 &self.run,
                 f64::from(self.tally.score),
-                "correct",
+                text::practice::RIGHT.as_str(),
                 palette,
             ))
             .child(div().h(px(1.)).bg(palette.border))
@@ -581,17 +581,10 @@ impl Visualise {
         if self.run.stage() == Stage::Over {
             let is_best = self.run.is_best();
             panel = panel.child(
-                widgets::StatusBanner::new(
-                    if is_best { Tone::Win } else { Tone::Plain },
-                    if is_best {
-                        icon("trophy")
-                    } else {
-                        icon("timer")
-                    },
-                    text::practice::correct_accuracy(self.tally.score, self.tally.accuracy())
-                        .into(),
+                run::result_banner(
+                    text::practice::correct_accuracy(self.tally.score, self.tally.accuracy()),
+                    is_best,
                 )
-                .announce()
                 .detail(
                     if self.run.untimed() {
                         text::practice::in_text(self.run.clock())
@@ -607,7 +600,7 @@ impl Visualise {
         } else if length != 0 {
             let best = self.run.best(&self.record_variant(cx));
             panel = panel.child(widgets::caption(
-                text::practice::best_2(
+                text::practice::best(
                     LEVELS[self.level].1,
                     run::length_label(length),
                     best.map_or_else(|| "—".to_string(), |best| best.to_string()),
@@ -616,16 +609,8 @@ impl Visualise {
             ));
         }
         panel = panel.child(
-            Button::new("visualise-start")
-                .primary()
-                .large()
+            run::start_button("visualise-start", self.run.stage())
                 .w_full()
-                .icon(icon("play"))
-                .label(if self.run.stage() == Stage::Over {
-                    text::practice::PLAY_AGAIN
-                } else {
-                    text::practice::START
-                })
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.square_box.clear(window, cx);
                     this.start(cx)
