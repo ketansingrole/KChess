@@ -14,9 +14,8 @@ use kchess_ui::theme::font::TextRole as _;
 use super::{STUDY_BAR, StudyBar};
 use crate::studies::MAX_CHAPTERS;
 use crate::theme::Palette;
-use crate::widgets::time_ago;
+use crate::widgets::time_since;
 use kchess_contracts::types::Study;
-use kchess_games::now_ms;
 use kchess_ui::icon;
 use kchess_ui_nav::page::Page;
 
@@ -150,9 +149,11 @@ impl StudyBar {
                         }
                         .size(px(14.)),
                     )
-                    .child(error.map(str::to_string).unwrap_or_else(|| {
-                        text::analysis::saved(time_ago(saved, now_ms() as f64))
-                    })),
+                    .child(
+                        error
+                            .map(str::to_string)
+                            .unwrap_or_else(|| text::analysis::saved(time_since(saved))),
+                    ),
             )
             .into_any_element()
     }

@@ -25,8 +25,6 @@ puzzles-counted-in-your-lichess-puzzle-rating = Учтена в рейтинге
 puzzles-tried-again-not-counted = Повторная попытка: не учитывается
 puzzles-recorded-by-lichess-only-the-result = Из записей Lichess: известен только результат
 puzzles-lichess-puzzle-unrated = Задача Lichess, без рейтинга
-puzzles-moves = Ходов: { $found }/{ $total }{ $new }
-puzzles-wrong = {" "}· неверно: { $wrong }
 puzzles-yesterday = Вчера { $time }
 puzzles-today = Сегодня
 puzzles-solved-moves = Решено: { $hinted } · ходов: { $moves_found }/{ $moves_tried }
@@ -109,7 +107,6 @@ puzzles-makes-this-puzzle-unrated = Задача станет без рейти�
 ## Race
 
 puzzles-loading = Загрузка…
-puzzles-puzzles = Задач: { $puzzles }{ $running }
 puzzles-nobody-raced = Никто не участвовал
 
 ## Rush

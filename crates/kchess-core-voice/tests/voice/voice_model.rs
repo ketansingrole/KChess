@@ -36,10 +36,9 @@ fn sha256(bytes: &[u8]) -> String {
         .collect()
 }
 
-fn model_for(base: &str, zip: &[u8]) -> VoiceModel {
+fn model_for(zip: &[u8]) -> VoiceModel {
     VoiceModel {
         name: NAME.into(),
-        url: format!("{base}/model.zip"),
         sha256: sha256(zip),
     }
 }
@@ -51,7 +50,7 @@ fn cache_in(directory: &Path, base: &str, zip: &[u8]) -> (VoiceModelCache, Arc<T
         Arc::new(kchess_core_store::usage::Unmetered),
         directory.to_path_buf(),
         Archive::Url(format!("{base}/model.zip")),
-        model_for(base, zip),
+        model_for(zip),
     );
     (cache, logs)
 }

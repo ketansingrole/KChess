@@ -43,13 +43,6 @@ pub struct CoreBridge {
 type Held = Arc<std::sync::Mutex<Option<(&'static str, tokio::sync::watch::Receiver<bool>)>>>;
 
 #[cfg(any(test, feature = "test-support"))]
-fn held_method(
-    held: &Held,
-) -> std::sync::MutexGuard<'_, Option<(&'static str, tokio::sync::watch::Receiver<bool>)>> {
-    kchess_host::lock(held)
-}
-
-#[cfg(any(test, feature = "test-support"))]
 pub struct HeldAnswers {
     held: Held,
     release: tokio::sync::watch::Sender<bool>,
@@ -59,12 +52,12 @@ pub struct HeldAnswers {
 impl HeldAnswers {
     #[cfg(any(test, feature = "test-support"))]
     pub fn stop_holding(&self) {
-        held_method(&self.held).take();
+        kchess_host::lock(&self.held).take();
     }
 
     #[cfg(any(test, feature = "test-support"))]
     pub fn held(&self) -> usize {
-        let holding = usize::from(held_method(&self.held).is_some());
+        let holding = usize::from(kchess_host::lock(&self.held).is_some());
         self.release.receiver_count() - holding
     }
 
@@ -154,7 +147,7 @@ impl CoreBridge {
     #[cfg(any(test, feature = "test-support"))]
     pub fn hold(&self, method: &'static str) -> HeldAnswers {
         let (release, released) = tokio::sync::watch::channel(false);
-        *held_method(&self.held) = Some((method, released));
+        *kchess_host::lock(&self.held) = Some((method, released));
         HeldAnswers {
             held: Arc::clone(&self.held),
             release,
@@ -335,7 +328,7 @@ impl CoreBridge {
         method: &'static str,
         answer: F,
     ) -> impl Future<Output = F::Output> + Send + 'static + use<F> {
-        let release = held_method(&self.held)
+        let release = kchess_host::lock(&self.held)
             .as_ref()
             .filter(|(holding, _)| *holding == method)
             .map(|(_, released)| released.clone());

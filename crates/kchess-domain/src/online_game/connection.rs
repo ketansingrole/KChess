@@ -68,12 +68,12 @@ impl TryFrom<Number> for ConnectionEpoch {
     }
 }
 
-pub(crate) enum Whole {
+enum Whole {
     MinusOne,
     Count(u64),
 }
 
-pub(crate) fn whole(number: &Number) -> Option<Whole> {
+fn whole(number: &Number) -> Option<Whole> {
     if let Some(count) = number.as_u64() {
         return Some(Whole::Count(count));
     }
@@ -84,7 +84,7 @@ pub(crate) fn whole(number: &Number) -> Option<Whole> {
     }
 }
 
-pub(crate) fn wire_count(count: u64) -> Number {
+fn wire_count(count: u64) -> Number {
     Number::from_f64(count as f64).unwrap_or_else(|| Number::from(count))
 }
 

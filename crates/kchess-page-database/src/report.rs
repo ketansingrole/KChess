@@ -295,15 +295,11 @@ impl Render for PlayerReport {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = *cx.global::<Palette>();
         let Some(report) = self.report.clone() else {
-            let body = match self.loading.error() {
-                Some(error) => div()
-                    .text_color(palette.error)
-                    .child(error.clone())
-                    .into_any_element(),
-                None => widgets::loading(text::database::READING_THEIR_GAMES, &palette)
-                    .into_any_element(),
-            };
-            return v_flex().gap(space::M).child(body);
+            return v_flex().gap(space::M).child(widgets::loading_or_error(
+                self.loading.error(),
+                text::database::READING_THEIR_GAMES,
+                &palette,
+            ));
         };
         let games = report.white.record.games + report.black.record.games;
         let summary = [

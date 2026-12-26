@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 
 use crate::util::{Result, download, pinned, root, run_with, say};
@@ -36,51 +36,31 @@ fn target_macos(makefile: &str, minimum: &str) -> Result<String> {
     }
 }
 
-fn stamp_of(commit: &str) -> String {
+fn stamp() -> String {
     let minimum = crate::package::MACOS_MINIMUM;
-    format!("{commit} macOS {minimum} Linux {OWN_CPP_LIBRARY}")
+    format!("{COMMIT} macOS {minimum} Linux {OWN_CPP_LIBRARY}")
 }
 
 pub fn build() -> Result<PathBuf> {
-    build_with(&Source {
-        dir: root().join("target/fairy-stockfish"),
-        commit: COMMIT,
-        sha256: FAIRY_STOCKFISH.sha256,
-        fetch: download,
-    })
-}
-
-struct Source<F> {
-    dir: PathBuf,
-    commit: &'static str,
-    sha256: &'static str,
-    fetch: F,
-}
-
-fn build_with(source: &Source<impl Fn(&str, &Path) -> Result>) -> Result<PathBuf> {
-    let Source {
-        dir,
-        commit,
-        sha256,
-        fetch,
-    } = source;
-    let stamp = dir.join("bin/COMMIT");
+    let dir = root().join("target/fairy-stockfish");
+    let stamp_file = dir.join("bin/COMMIT");
     let target = dir.join("bin").join(kchess_delta::installed::program(
         kchess_delta::installed::FAIRY_STOCKFISH,
     ));
     if target.exists()
-        && std::fs::read_to_string(&stamp).is_ok_and(|built| built.trim() == stamp_of(commit))
+        && std::fs::read_to_string(&stamp_file).is_ok_and(|built| built.trim() == stamp())
     {
         return Ok(target);
     }
-    let cache = dir.join(format!("{commit}.tar.gz"));
-    let url = crate::pinned::Pin {
-        version: commit,
-        ..FAIRY_STOCKFISH
-    }
-    .url();
-    let what = format!("Fairy-Stockfish {}", &commit[..12]);
-    pinned(&what, &url, sha256, &cache, fetch)?;
+    let cache = dir.join(format!("{COMMIT}.tar.gz"));
+    let what = format!("Fairy-Stockfish {}", &COMMIT[..12]);
+    pinned(
+        &what,
+        &FAIRY_STOCKFISH.url(),
+        FAIRY_STOCKFISH.sha256,
+        &cache,
+        download,
+    )?;
     let work = dir.join("work");
     let _ = std::fs::remove_dir_all(&work);
     std::fs::create_dir_all(&work).map_err(|cause| cause.to_string())?;
@@ -91,7 +71,7 @@ fn build_with(source: &Source<impl Fn(&str, &Path) -> Result>) -> Result<PathBuf
             .arg("-C")
             .arg(&work),
     )?;
-    let src = work.join(format!("Fairy-Stockfish-{commit}/src"));
+    let src = work.join(format!("Fairy-Stockfish-{COMMIT}/src"));
     let makefile = src.join("Makefile");
     let text = std::fs::read_to_string(&makefile).map_err(|cause| cause.to_string())?;
     std::fs::write(
@@ -125,11 +105,11 @@ fn build_with(source: &Source<impl Fn(&str, &Path) -> Result>) -> Result<PathBuf
     std::fs::copy(&built, &target)
         .map_err(|cause| format!("Make did not produce {}: {cause}", built.display()))?;
     std::fs::copy(
-        work.join(format!("Fairy-Stockfish-{commit}/Copying.txt")),
+        work.join(format!("Fairy-Stockfish-{COMMIT}/Copying.txt")),
         target.with_file_name("Copying.txt"),
     )
     .map_err(|cause| format!("Fairy-Stockfish's license is missing: {cause}"))?;
-    std::fs::write(&stamp, stamp_of(commit)).map_err(|cause| cause.to_string())?;
+    std::fs::write(&stamp_file, stamp()).map_err(|cause| cause.to_string())?;
     let _ = std::fs::remove_dir_all(&work);
     say(&format!("Built Fairy-Stockfish in {}.", target.display()));
     Ok(target)

@@ -22,12 +22,6 @@ struct Folder {
     merged: bool,
 }
 
-#[derive(Debug, PartialEq)]
-enum Why {
-    Merged(Duration),
-    Idle(Duration),
-}
-
 pub fn sweep(root: &Path, dry_run: bool) -> Vec<String> {
     sweep_at(root, SystemTime::now(), dry_run, free_space)
 }
@@ -53,11 +47,7 @@ fn sweep_at(
     folders.retain(|folder| match why(folder, now) {
         Some(why) => {
             if dry_run || delete(&folder.target) {
-                messages.push(format!(
-                    "{verb} {}: {}.",
-                    folder.target.display(),
-                    describe(&why)
-                ));
+                messages.push(format!("{verb} {}: {why}.", folder.target.display()));
             }
             false
         }
@@ -156,21 +146,14 @@ fn folders_a_build_writes(target: &Path) -> Vec<PathBuf> {
     folders
 }
 
-fn why(folder: &Folder, now: SystemTime) -> Option<Why> {
+fn why(folder: &Folder, now: SystemTime) -> Option<String> {
     let idle = now.duration_since(folder.built?).unwrap_or_default();
     if folder.merged && idle >= MERGED_IDLE {
-        Some(Why::Merged(idle))
+        Some(format!("its work is on main, not built for {}", ago(idle)))
     } else if idle >= IDLE {
-        Some(Why::Idle(idle))
+        Some(format!("not built for {}", ago(idle)))
     } else {
         None
-    }
-}
-
-fn describe(why: &Why) -> String {
-    match why {
-        Why::Merged(idle) => format!("its work is on main, not built for {}", ago(*idle)),
-        Why::Idle(idle) => format!("not built for {}", ago(*idle)),
     }
 }
 

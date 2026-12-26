@@ -36,11 +36,7 @@ impl Today {
             .iter()
             .filter_map(|(key, table)| {
                 let (study, color) = key.rsplit_once(':')?;
-                let color = match color {
-                    "white" => Color::White,
-                    "black" => Color::Black,
-                    _ => return None,
-                };
+                let color = crate::color::from_name(color)?;
                 let study = due.studies.iter().find(|saved| saved.id == study)?;
                 let count = crate::training::repertoire_lines::due_in_study(study, table, now);
                 (count > 0).then(|| DueRepertoire {

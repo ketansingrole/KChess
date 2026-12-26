@@ -11,7 +11,6 @@ data-copy = Copiar { $f64 }
 data-copy-anyway = Copiar assim mesmo
 
 data-starts = começa { $time }
-data-players = { $name }, { $clock } { $rated }, { $as_f64 } jogadores, { $state }{ $playable }
 data-rated = Ranqueada
 data-casual = Amistosa
 
@@ -54,13 +53,10 @@ data-for-offline-puzzles-storm-streak-and = Para problemas offline, Storm, Strea
 data-puzzle = Problema
 data-all = Tudo
 data-rating-history-from-to = Histórico de rating { $label } de { $round } a { $round2 }
-data-rating-history = Histórico de rating
 data-rating-history-2 = Histórico de rating { $label }
-data-speed = Ritmo
 data-period = Período
 data-no-rating-points = Sem pontos de rating
 data-try-another-mode-or-date-range = Tente outro modo ou período
-data-now = { $now } agora ·
 data-over-range = no período
 
 data-is-free-this-could-take-about = { $free } livres. Isso pode ocupar cerca de { $f64 }.

@@ -36,6 +36,19 @@ async fn fails_a_search_whose_engine_closes_its_output_and_keeps_running() {
         .expect("the mute engine process exits");
 }
 
+#[tokio::test]
+async fn an_engine_whose_line_never_ends_is_given_up() {
+    let host = support::host();
+    let hub = support::hub(&host);
+    let engine = UciController::start(&hub, support::fake("long-line", None), HANDSHAKE)
+        .expect("spawn the fake engine");
+    let refused = engine.ready().await.expect_err("no line is read");
+    assert_eq!(refused.said, said::INVALID_ENGINE_OUTPUT);
+    tokio::time::timeout(Duration::from_secs(5), engine.closed())
+        .await
+        .expect("the engine is terminated");
+}
+
 async fn cancel_after(token: &CancellationToken, delay: Duration) {
     tokio::time::sleep(delay).await;
     token.cancel();

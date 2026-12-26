@@ -8,8 +8,8 @@ lines marked `KChess patch`.
 
 GPUI's system notifications carry buttons, and a response names the button pressed, but nothing
 can be typed into one. KChess lets a correspondence game's "your move" notification take a move
-(`apps/gpui/src/notifications/move_reply.rs`). GPUI's types are left as they are, so that `gpui`, the
-Linux backend and GPUI Kit stay unpatched; the patch keeps to a convention instead:
+(`apps/gpui/src/notifications/move_reply.rs`). GPUI's notification types are left as they are; the
+patch keeps to a convention instead:
 
 - A `SystemNotificationAction` whose `id` starts with `input:` is a text box with its button.
   Its `label` is the button's title, then after a tab the box's placeholder
@@ -19,6 +19,11 @@ Linux backend and GPUI Kit stay unpatched; the patch keeps to a convention inste
 
 Here that is a toast's text box: an `<input>` before the buttons, its button pointing at it with `hint-inputId`, and the typed text read from `ToastActivatedEventArgs::UserInput` (which needs the `Foundation_Collections` feature, added to `Cargo.toml`). A backend without the patch (Linux) shows the button alone, whose response
 is its id without text.
+
+## The smallest size changed while the window is open
+
+`set_min_size` (declared in `gpui`, `Window::set_min_size`, ADR 0081) keeps the size in a `Cell`
+that `WM_GETMINMAXINFO` reads.
 
 `rg "KChess patch" vendor/gpui_platform_windows` lists the changed lines. When GPUI is updated, take the new
 release's crate and apply them again, unless it has learned typed replies of its own.

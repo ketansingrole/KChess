@@ -11,7 +11,7 @@ impl ComputerPage {
     }
 
     pub(crate) fn open_options(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let current = Current {
+        let current = NewGame {
             setup: self.game().setup().clone(),
             clock: self.game().clock(),
             color: self.user_color(),
@@ -46,7 +46,7 @@ impl ComputerPage {
         SessionSaver::when_read(
             self,
             move |this, window, cx| {
-                let chosen = Chosen {
+                let chosen = NewGame {
                     setup,
                     clock: this.game().clock(),
                     color,
@@ -74,7 +74,7 @@ impl ComputerPage {
         SessionSaver::when_read(
             self,
             move |this, window, cx| {
-                let chosen = Chosen {
+                let chosen = NewGame {
                     setup: Setup::standard(),
                     clock: this.game().clock(),
                     color,
@@ -88,7 +88,7 @@ impl ComputerPage {
         );
     }
 
-    fn start_chosen(&mut self, chosen: Chosen, window: &mut Window, cx: &mut Context<Self>) {
+    fn start_chosen(&mut self, chosen: NewGame, window: &mut Window, cx: &mut Context<Self>) {
         if self.in_progress() {
             self.pending = Some(chosen);
             self.ask_now(Question::Options, window, cx);
@@ -97,19 +97,10 @@ impl ComputerPage {
         }
     }
 
-    pub(crate) fn begin(&mut self, chosen: Chosen, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn begin(&mut self, chosen: NewGame, window: &mut Window, cx: &mut Context<Self>) {
         self.flipped = false;
         self.reset_archive(cx);
-        self.step(
-            ComputerInput::Start(Box::new(NewGame {
-                setup: chosen.setup,
-                clock: chosen.clock,
-                color: chosen.color,
-                level: chosen.level,
-                opponent: chosen.opponent,
-            })),
-            cx,
-        );
+        self.step(ComputerInput::Start(Box::new(chosen)), cx);
         self.select_level(window, cx);
         self.changed(cx);
         self.check_engine(cx);
@@ -183,11 +174,7 @@ impl ComputerPage {
     }
 
     fn ask_now(&mut self, question: Question, window: &mut Window, cx: &mut Context<Self>) {
-        let other = if self.user_color() == Color::White {
-            text::SIDE_WHITE
-        } else {
-            text::SIDE_BLACK
-        };
+        let other = text::side_title(self.user_color());
         let (title, description, label): (SharedString, SharedString, SharedString) = match question
         {
             Question::NewGame => (

@@ -38,6 +38,8 @@ pub(crate) const MIGRATED: [&str; 29] = [
     "crates/kchess-ui/src/",
 ];
 
+const DEVELOPER_GALLERY: &str = "crates/kchess-ui/src/gallery.rs";
+
 const SINKS: [&str; 15] = [
     "child",
     "label",
@@ -111,12 +113,15 @@ pub(crate) fn migrated(path: &str) -> bool {
     MIGRATED.iter().any(|prefix| path.starts_with(prefix)) && !supports_tests(path)
 }
 
+pub(crate) fn applies_to(path: &str) -> bool {
+    migrated(path) && path != DEVELOPER_GALLERY
+}
+
 fn supports_tests(path: &str) -> bool {
     path.ends_with("_tests.rs")
         || path.contains("/page_tests/")
         || path.ends_with("/testing.rs")
         || path.contains("/testing/")
-        || path.ends_with("/test_app.rs")
 }
 
 pub(super) fn found(file: &syn::File) -> Vec<Finding> {

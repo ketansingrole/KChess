@@ -84,17 +84,3 @@ impl Tray {
 }
 
 pub const SUPPORTED: bool = cfg!(any(target_os = "macos", windows, target_os = "linux"));
-
-pub fn ids(menu: &[Item]) -> Vec<u32> {
-    let mut found = Vec::new();
-    for item in menu {
-        match item {
-            Item::Action {
-                id, enabled: true, ..
-            } => found.push(*id),
-            Item::Submenu { items, .. } => found.extend(ids(items)),
-            _ => {}
-        }
-    }
-    found
-}

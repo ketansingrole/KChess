@@ -6,9 +6,6 @@
 settings-disconnect-your-lichess-account = अपना Lichess खाता डिस्कनेक्ट करें?
 settings-disconnect = डिस्कनेक्ट
 settings-will-be-signed-out-and-its = @{ $username } साइन आउट होगा और उसके सिंक किए गेम इस डिवाइस से हट जाएँगे। Lichess पर आपके गेम पर कोई असर नहीं।
-settings-stop-tracking-this-account = इस खाते को ट्रैक करना बंद करें?
-settings-stop-tracking = ट्रैक करना बंद करें
-settings-and-its-synced-games-will-be = @{ $username } और उसके सिंक किए गेम इस डिवाइस से हटा दिए जाएँगे।
 settings-your-settings-already-match-lichess = आपकी सेटिंग्स पहले से Lichess जैसी हैं
 settings-use-s-lichess-settings = @{ $username } की Lichess सेटिंग्स इस्तेमाल करें?
 settings-apply = लागू करें
@@ -21,7 +18,6 @@ settings-use-lichess-settings = Lichess सेटिंग्स इस्ते
 settings-sync = सिंक करें
 settings-games-stored-downloaded = { $games } गेम · { $stored } सहेजे · { $username } ने डाउनलोड किए
 settings-connected = जुड़ा हुआ
-settings-tracked = ट्रैक किया
 settings-plays-online = ऑनलाइन खेलता है
 settings-reconnect-to-allow-newer-features = नई सुविधाओं की अनुमति के लिए फिर जुड़ें
 settings-connect-my-account = मेरा खाता जोड़ें
@@ -265,7 +261,6 @@ settings-connect-again-to-allow-lichess-engines = Lichess इंजन की �
 
 ## Speech model
 
-settings-could-not-check-the-voice-model = आवाज़ मॉडल जाँचा नहीं जा सका
 settings-delete-the-speech-model = स्पीच मॉडल हटाएँ?
 settings-voice-input-stops-working-until-you = दोबारा डाउनलोड करने तक आवाज़ इनपुट काम नहीं करेगा (लगभग 50 MB)।
 settings-voice-input = आवाज़ इनपुट

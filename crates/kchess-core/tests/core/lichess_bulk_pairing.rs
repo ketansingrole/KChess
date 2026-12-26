@@ -42,10 +42,7 @@ async fn a_bulk_pairing_carries_every_players_login_and_its_games_come_back() {
     let profile = signed_in::open(&fixture.base).await;
     let core = &profile.core;
     core.database_for_tests()
-        .write(|c| {
-            games::add_account(c.db, "Bob", true)?;
-            games::import_token_ciphertext(c.db, Some("Bob"), "lip_bob")
-        })
+        .write(|c| games::save_login(c.db, "Bob", "lip_bob"))
         .unwrap();
 
     let created = core

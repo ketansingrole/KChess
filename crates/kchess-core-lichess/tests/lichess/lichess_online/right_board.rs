@@ -1,31 +1,24 @@
 use super::*;
 
-async fn playing(
-    extra: impl Fn(&Request) -> Option<Reply> + Send + 'static,
-) -> (Arc<Recording>, fixtures::Fixture, OnlineSession) {
+async fn playing() -> (fixtures::Fixture, OnlineSession) {
     let mut open = Vec::new();
-    let fixture = serve(move |seen| {
-        if let Some(reply) = extra(seen) {
-            return reply;
+    let fixture = serve(move |seen| match seen.path() {
+        "/api/stream/event" => {
+            let (events, stream) = tokio::sync::mpsc::unbounded_channel();
+            open.push(events);
+            Reply::Stream(stream)
         }
-        match seen.path() {
-            "/api/stream/event" => {
-                let (events, stream) = tokio::sync::mpsc::unbounded_channel();
-                open.push(events);
-                Reply::Stream(stream)
-            }
-            "/api/account/playing" => Reply::Json(
-                200,
-                json!({
-                    "nowPlaying": [
-                        { "gameId": "Corr1234", "speed": "correspondence" },
-                        { "gameId": "AbCd1234", "speed": "rapid" }
-                    ]
-                })
-                .to_string(),
-            ),
-            _ => Reply::Hang,
-        }
+        "/api/account/playing" => Reply::Json(
+            200,
+            json!({
+                "nowPlaying": [
+                    { "gameId": "Corr1234", "speed": "correspondence" },
+                    { "gameId": "AbCd1234", "speed": "rapid" }
+                ]
+            })
+            .to_string(),
+        ),
+        _ => Reply::Hang,
     })
     .await;
     let host = Arc::new(Recording::default());
@@ -42,7 +35,7 @@ async fn playing(
         })
     );
     assert!(online.playing());
-    (host, fixture, online)
+    (fixture, online)
 }
 
 async fn recovering_from_a_protected_game(
@@ -142,7 +135,10 @@ async fn a_challenge_accepted_as_another_game_took_the_board_leaves_it_there() {
         0,
         "Bob's game is not opened over Alice's"
     );
-    fixture.requested("/api/stream/event", 1).await;
+    until("Alice's events are followed", || {
+        streams.lock().unwrap().is_some()
+    })
+    .await;
     let sender = streams.lock().unwrap().clone().unwrap();
     let finish = json!({ "type": "gameFinish", "game": { "gameId": "Alice123" } });
     sender.send(format!("{finish}\n")).unwrap();
@@ -153,7 +149,7 @@ async fn a_challenge_accepted_as_another_game_took_the_board_leaves_it_there() {
 
 #[tokio::test]
 async fn reattaches_to_the_live_game_not_a_correspondence_one() {
-    let (_host, fixture, online) = playing(|_| None).await;
+    let (fixture, online) = playing().await;
     assert!(online.playing());
     fixture
         .requested("/api/board/game/stream/AbCd1234", 1)
@@ -165,7 +161,7 @@ async fn reattaches_to_the_live_game_not_a_correspondence_one() {
 
 #[tokio::test]
 async fn a_live_game_is_not_replaced_by_opening_another_game() {
-    let (_host, _fixture, online) = playing(|_| None).await;
+    let (_fixture, online) = playing().await;
     let other = online.open("Alice", "Other123").await;
     assert!(other.unwrap_err().message.contains("Finish the live game"));
     online.cancel();
@@ -174,7 +170,7 @@ async fn a_live_game_is_not_replaced_by_opening_another_game() {
 
 #[tokio::test]
 async fn a_protected_game_is_not_replaced_by_opening_another_game() {
-    let (_host, _fixture, online) = playing(|_| None).await;
+    let (_fixture, online) = playing().await;
     online.cancel();
     assert!(online.playing(), "the left game stays protected");
     let other = online.open("Alice", "Corr1234").await;

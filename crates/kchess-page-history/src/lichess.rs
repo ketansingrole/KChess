@@ -519,7 +519,6 @@ impl HistoryPage {
 
     pub(super) fn render_lichess(
         &mut self,
-        _: &mut Window,
         cx: &mut Context<Self>,
         palette: &Palette,
     ) -> AnyElement {
