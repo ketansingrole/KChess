@@ -961,30 +961,149 @@ fn lichess_filters_are_kept_and_sent_with_the_next_lookup(cx: &mut gpui_kit::Tes
 }
 
 #[gpui_kit::test]
-fn following_moves_looks_up_each_position_once_it_settles(cx: &mut gpui_kit::TestAppContext) {
+fn following_moves_looks_up_each_position_shown_once(cx: &mut gpui_kit::TestAppContext) {
     let mut panel = list(cx);
     panel.click("explorer-follow-label");
     assert!(panel.stored().follow);
     assert_eq!(panel.lookups().len(), 1, "looked up at once");
+    panel.wait(FOLLOW_DELAY);
+    panel.show_position(Variant::Standard, STANDARD_FEN, None);
+    assert_eq!(panel.lookups().len(), 2, "the board had settled");
+    assert_eq!(panel.looked_up().fen.as_str(), STANDARD_FEN);
+    panel.show_position(Variant::Standard, STANDARD_FEN, None);
+    panel.wait(FOLLOW_DELAY);
+    assert_eq!(panel.lookups().len(), 2, "shown already");
+
+    panel.show_position(Variant::Standard, AFTER_E4, None);
+    assert_eq!(panel.lookups().len(), 3);
     panel.show_position(Variant::Standard, STANDARD_FEN, None);
     assert_eq!(
         panel.shown_kind(),
         None,
         "the last position's moves are gone"
     );
-    assert_eq!(panel.lookups().len(), 1, "not until the board settles");
+    assert_eq!(panel.lookups().len(), 3, "not until the board settles");
     panel.wait(FOLLOW_DELAY);
-    assert_eq!(panel.lookups().len(), 2);
+    assert_eq!(panel.lookups().len(), 4);
     assert_eq!(panel.looked_up().fen.as_str(), STANDARD_FEN);
-    panel.show_position(Variant::Standard, STANDARD_FEN, None);
-    panel.wait(FOLLOW_DELAY);
-    assert_eq!(panel.lookups().len(), 2, "shown already");
 
     panel.click("explorer-follow-label");
     assert!(!panel.stored().follow);
     panel.show_position(Variant::Standard, AFTER_E4, None);
     panel.wait(FOLLOW_DELAY);
-    assert_eq!(panel.lookups().len(), 2, "no longer following");
+    assert_eq!(panel.lookups().len(), 4, "no longer following");
+}
+
+fn grid(cx: &mut gpui_kit::TestAppContext) -> Panel {
+    panel(cx, Layout::Grid, Prefs::default(), Vec::new(), &[])
+}
+
+impl Panel {
+    fn play(&mut self, moves: &[&str]) -> String {
+        let moves: Vec<String> = moves.iter().map(ToString::to_string).collect();
+        let fen = kchess_domain::replay::replay_positions(STANDARD_FEN, &moves)
+            .last()
+            .expect("a position")
+            .fen
+            .clone();
+        self.show_position(Variant::Standard, &fen, Some(moves));
+        fen
+    }
+}
+
+#[gpui_kit::test]
+fn a_quick_burst_of_moves_asks_for_its_first_and_last_positions(cx: &mut gpui_kit::TestAppContext) {
+    let step = FOLLOW_DELAY / 2;
+    let mut panel = grid(cx);
+    panel.wait(FOLLOW_DELAY);
+    let before = panel.lookups().len();
+    let first = panel.play(&["d2d4"]);
+    assert_eq!(panel.lookups().len(), before + 1, "asked at once");
+    assert_eq!(panel.looked_up().fen.as_str(), first);
+    let mut last = first;
+    for moves in [
+        &["d2d4", "d7d5"][..],
+        &["d2d4", "d7d5", "c2c4"],
+        &["d2d4", "d7d5", "c2c4", "e7e6"],
+    ] {
+        panel.wait(step);
+        last = panel.play(moves);
+        assert_eq!(panel.lookups().len(), before + 1, "still moving");
+    }
+    panel.wait(FOLLOW_DELAY);
+    assert_eq!(panel.lookups().len(), before + 2);
+    assert_eq!(panel.looked_up().fen.as_str(), last);
+
+    let next = panel.play(&["d2d4"]);
+    assert_eq!(
+        panel.lookups().len(),
+        before + 3,
+        "the quiet time counts from the last move, not from its lookup"
+    );
+    assert_eq!(panel.looked_up().fen.as_str(), next);
+    panel.wait(FOLLOW_DELAY);
+    assert_eq!(panel.lookups().len(), before + 3);
+}
+
+#[gpui_kit::test]
+fn a_filter_changed_beside_a_move_is_asked_with_it_once(cx: &mut gpui_kit::TestAppContext) {
+    let step = FOLLOW_DELAY / 2;
+    let mut panel = grid(cx);
+    panel.click("explorer-filters");
+    panel.wait(FOLLOW_DELAY);
+    let before = panel.lookups().len();
+
+    panel.click_label("Since");
+    panel.type_text("2021-03");
+    assert_eq!(panel.lookups().len(), before, "not while typing");
+    panel.play(&["d2d4"]);
+    assert_eq!(panel.lookups().len(), before + 1, "the move asks at once");
+    assert_eq!(panel.options()["since"], "2021-03");
+    panel.wait(FOLLOW_DELAY);
+    assert_eq!(panel.lookups().len(), before + 1, "the filter came with it");
+
+    panel.play(&["c2c4"]);
+    panel.wait(step);
+    panel.click_label("2000");
+    assert_eq!(panel.lookups().len(), before + 2, "the filter waits");
+    panel.wait(step);
+    let settled = panel.play(&["g1f3"]);
+    assert_eq!(
+        panel.lookups().len(),
+        before + 3,
+        "a filter does not hold up the next move"
+    );
+    assert_eq!(panel.looked_up().fen.as_str(), settled);
+    let with_rating = panel.options();
+    panel.wait(FOLLOW_DELAY);
+    assert_eq!(panel.lookups().len(), before + 3);
+
+    panel.play(&["b1c3"]);
+    panel.click_label("2000");
+    panel.wait(FOLLOW_DELAY);
+    assert_eq!(panel.lookups().len(), before + 5, "asked again without it");
+    assert_ne!(panel.options()["ratings"], with_rating["ratings"]);
+}
+
+#[gpui_kit::test]
+fn the_first_account_is_looked_up_once_the_accounts_are_read(cx: &mut gpui_kit::TestAppContext) {
+    let prefs = kind_prefs(PositionLookupKind::Player);
+    let mut panel = panel(cx, Layout::Grid, prefs.clone(), Vec::new(), &["alice"]);
+    panel.in_window(move |_, cx| PositionExplorer::save_prefs(cx, prefs));
+    let before = panel.lookups().len();
+    let held = panel.script.hold::<calls::LoadData>();
+    panel.reopen(Some(size()), |window, cx| {
+        Host::new(Layout::Grid, window, cx)
+    });
+    panel.play(&["d2d4"]);
+    panel.wait(FOLLOW_DELAY);
+    assert_eq!(panel.lookups().len(), before, "nobody to look up yet");
+    held.release();
+    panel.settle();
+    assert_eq!(panel.lookups().len(), before + 1);
+    assert_eq!(panel.options()["player"], "alice");
+    panel.wait(FOLLOW_DELAY);
+    assert_eq!(panel.lookups().len(), before + 1);
 }
 
 #[gpui_kit::test]
@@ -1298,9 +1417,9 @@ fn the_grid_follows_its_line_and_names_each_continuation(cx: &mut gpui_kit::Test
     );
     assert_eq!(panel.kinds(), ["Lichess", "Masters", "Player", "Database"]);
     assert!(!panel.shows("explorer-lookup"), "the grid follows");
-    assert!(panel.lookups().is_empty(), "not until the board settles");
+    assert_eq!(panel.lookups().len(), 1, "looked up at once");
     panel.wait(FOLLOW_DELAY);
-    assert_eq!(panel.lookups().len(), 1);
+    assert_eq!(panel.lookups().len(), 1, "and only once");
     let sicilian = panel.label(("explorer-tile", 0usize)).unwrap();
     assert!(
         sicilian.starts_with("c5, ") && sicilian.contains("Sicilian"),
@@ -1320,11 +1439,12 @@ fn the_grid_follows_its_line_and_names_each_continuation(cx: &mut gpui_kit::Test
 
 #[gpui_kit::test]
 fn a_failure_in_the_grid_offers_try_again(cx: &mut gpui_kit::TestAppContext) {
-    let mut panel = panel(cx, Layout::Grid, Prefs::default(), Vec::new(), &[]);
+    let mut panel = grid(cx);
+    panel.wait(FOLLOW_DELAY);
     panel
         .script
         .fail::<calls::PositionLookup>("Lichess is not answering.");
-    panel.wait(FOLLOW_DELAY);
+    panel.play(&["d2d4"]);
     assert!(panel.shows("explorer-retry"));
     let core = panel.core.clone();
     panel.script.on::<calls::PositionLookup>(answering(&core));

@@ -28,7 +28,7 @@ use kchess_contracts::types::{
     PositionLookupKind, Speed, TablebaseCategory,
 };
 use kchess_ui_app::log::ResultExt as _;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
@@ -158,6 +158,7 @@ pub struct PositionExplorer {
     variant: Option<Variant>,
     lookup_task: Option<Task<()>>,
     follow_task: kchess_ui_app::timer::Debounce,
+    moved_at: Option<Instant>,
     previews: crate::board::Previews,
     area: Measured,
     latest_guess: Option<Task<()>>,
@@ -287,6 +288,7 @@ impl PositionExplorer {
             variant: None,
             lookup_task: None,
             follow_task: Default::default(),
+            moved_at: None,
             previews: Default::default(),
             area: Measured::default(),
             latest_guess: None,
@@ -415,7 +417,11 @@ impl PositionExplorer {
                 if Self::prefs(cx).player.is_empty()
                     && let Some(first) = accounts.first()
                 {
+                    let waiting = this.needs_player(cx);
                     this.set_player(first.clone(), window, cx);
+                    if waiting && this.following(cx) && !this.fen.is_empty() {
+                        this.lookup_at_once(cx);
+                    }
                 }
                 this.accounts = accounts;
                 cx.notify();
@@ -469,8 +475,17 @@ impl PositionExplorer {
         self.refused.asking();
         self.busy = false;
         self.lookup_task = None;
+        let now = cx.background_executor().now();
+        let settled = self
+            .moved_at
+            .replace(now)
+            .is_none_or(|moved| now.duration_since(moved) >= FOLLOW_DELAY);
         if self.following(cx) {
-            self.follow_lookup(cx);
+            if settled {
+                self.lookup_at_once(cx);
+            } else {
+                self.follow_lookup(cx);
+            }
         }
         cx.notify();
     }
@@ -479,6 +494,11 @@ impl PositionExplorer {
         self.follow_task.restart(FOLLOW_DELAY, cx, |this, cx| {
             this.lookup(None, false, None, cx);
         });
+    }
+
+    fn lookup_at_once(&mut self, cx: &mut Context<Self>) {
+        self.follow_task.cancel();
+        self.lookup(None, false, None, cx);
     }
 
     fn filters_changed(&mut self, cx: &mut Context<Self>) {
