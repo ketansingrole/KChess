@@ -329,11 +329,11 @@ async fn changed_at_random(rng: &mut random::Rng) {
     own.games.close().await;
 }
 
-fn many(games: usize) -> Vec<serde_json::Value> {
+fn many(games: usize) -> Vec<LichessGame> {
     (0..games)
         .map(|n| {
             let mut game = synced(&format!("g{n:04}"), &["e4", "e5", "Nf3"], true);
-            game["createdAt"] = serde_json::json!(1_000_000 + 1_000 * n);
+            game.created_at = 1_000_000 + 1_000 * n as i64;
             game
         })
         .collect()
@@ -350,7 +350,7 @@ async fn a_few_changed_games_leave_every_other_game_as_it_was_written() {
     let before = own.ids().await;
     let newest = |n: i64| {
         let mut game = synced(&format!("new{n}"), &["d4", "d5"], true);
-        game["createdAt"] = serde_json::json!(2_000_000 + n);
+        game.created_at = 2_000_000 + n;
         game
     };
     for n in 0..5 {
@@ -404,7 +404,7 @@ async fn one_changed_game_writes_a_small_part_of_a_large_file() {
     let games = |db: &Connection| rows(db, "SELECT COUNT(*) FROM games");
     games(&held_open);
     let mut game = synced("new", &["d4", "d5"], true);
-    game["createdAt"] = serde_json::json!(9_000_000);
+    game.created_at = 9_000_000;
     own.sync(vec![game]).await;
     own.games.settle_own().await;
     let whole = std::fs::metadata(own.file()).unwrap().len();
@@ -438,7 +438,7 @@ async fn a_file_that_cannot_be_followed_is_written_from_every_game() {
             .execute_batch(spoil)
             .unwrap();
         let mut game = synced(&format!("new{n}"), &["d4", "d5"], true);
-        game["createdAt"] = serde_json::json!(5_000_000);
+        game.created_at = 5_000_000;
         own.sync(vec![game]).await;
         let report = own.games.settle_own().await;
         assert_eq!(report.from_every_game, 2 + n, "{spoil}");
@@ -533,7 +533,7 @@ async fn games_squeezed_between_two_others_are_kept_in_their_order() {
     own.games.settle_own().await;
     for n in 0..12 {
         let mut game = synced(&format!("new{n}"), &["d4", "d5"], true);
-        game["createdAt"] = serde_json::json!(1_000_500 - n);
+        game.created_at = 1_000_500 - n;
         own.sync(vec![game]).await;
         own.games.settle_own().await;
         own.assert_as_written_afresh(&format!("game {n} squeezed in"))
@@ -550,20 +550,22 @@ async fn changes_of_a_pass_that_was_stopped_are_read_by_the_next() {
     own.sync(many(5)).await;
     own.keep(NEVER_QUIET);
     own.games.settle_own().await;
-    let held = &own.games.inner.own.held;
-    held.send_modify(|held| held.holding = true);
     own.play("won", true).await;
     let settled = {
         let games = Arc::clone(&own.games);
         crate::tasks::spawn(async move { games.settle_own().await })
     };
-    held.subscribe()
-        .wait_for(|held| held.pass_waits)
-        .await
-        .unwrap();
-    let build = lock(&own.games.inner.own.build).clone();
-    build.expect("the pass holds the slot").cancel();
-    held.send_modify(|held| held.holding = false);
+    let build = tokio::time::timeout(Duration::from_secs(60), async {
+        loop {
+            if let Some(build) = lock(&own.games.inner.own.build).clone() {
+                return build;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("a pass begins");
+    build.cancel();
     let report = settled.await.unwrap();
     assert_eq!((report.passes, report.rebuilds), (2, 2));
     assert_eq!(report.from_every_game, 1);

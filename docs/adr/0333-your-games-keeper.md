@@ -9,7 +9,7 @@ synced Lichess and Chess.com games and the finished games of Game history. Any s
 can change those games, and a sync writes them as a burst of pages. The usual change is one game
 finished, and an account that holds its most games (5,000) loses its oldest for each new one.
 Writing every game again for that took 10 to 14 s at 100,000 games. The game database service runs
-one import at a time. Tests need to hold a pass as a long one would be held.
+one import at a time. Tests need to act while a rebuild is under way.
 
 ## Decision
 - **Counted writes, then quiet.** Every write that changes the own games is counted
@@ -70,7 +70,7 @@ one import at a time. Tests need to hold a pass as a long one would be held.
   The games' text is never held whole: a few reads wait to be written. Their keys and versions
   are, some 150 bytes a game.
 - **Tests.** `settle` looks at the games at once and answers when a pass begun after it has
-  finished; `Held` (`Core::own_hold_for_tests`) holds passes once they hold the import slot.
+  finished; `report` tells when a rebuild is under way, so a test can close or import during one.
 
 When an import ends, dropping `Importing` wakes a rebuild of "Your games" waiting for it (`own.idle.notify_waiters`).
 - **Counted by the connection.** The count lives in a temporary table (`own_games_changes`)

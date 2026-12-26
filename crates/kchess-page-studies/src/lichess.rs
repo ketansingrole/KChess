@@ -1,7 +1,8 @@
 use kchess_contracts::calls;
 use kchess_contracts::check::{ChapterName, LichessId, PgnText, StudyId, Username};
 use kchess_contracts::types::{
-    ChapterInput, LichessStudy, RemoteStudy, Reply, Study, StudyCommandFields, StudyExport,
+    ChapterInput, LichessStudy, RemoteStudy, Reply, Study, StudyCommandFields, StudyCommandResult,
+    StudyExport,
 };
 use kchess_ui::space;
 use kchess_ui::text;
@@ -15,9 +16,9 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use kchess_ui::direction::h_flex;
 
-use super::{CARD_GAP, CARD_MIN, StudiesPage, summary};
+use super::{CARD_GAP, CARD_MIN, StudiesPage, summarize_study};
 use crate::core::AppCore;
-use crate::studies::StudyHandle;
+use crate::studies::{StudyHandle, StudyLibrary};
 use crate::theme::Palette;
 use crate::widgets::time_ago;
 use crate::widgets::{self, Choice};
@@ -221,9 +222,8 @@ impl StudiesPage {
         account: String,
         item: LichessStudy,
         window: &mut Window,
-        cx: &mut App,
+        cx: &mut Context<Self>,
         then: impl FnOnce(String, bool, &mut Window, &mut App) + 'static,
-        fail: impl FnOnce(String, &mut Window, &mut App) + 'static,
     ) {
         let id = item.id.clone();
         let chapters = cx.global::<AppCore>().request(calls::build(|| {
@@ -233,12 +233,13 @@ impl StudiesPage {
             })
         }));
         let library = cx.global::<StudyHandle>().0.clone();
+        let page = cx.entity().downgrade();
         window
             .spawn(cx, async move |cx| {
                 let download = match chapters.await {
                     Ok(Reply::NeedsReconnect) => {
                         cx.update(|window, cx| {
-                            fail(String::new(), window, cx);
+                            Self::download_failed(&page, String::new(), cx);
                             ask_study_permission(&account, window, cx)
                         })
                         .ok();
@@ -247,13 +248,15 @@ impl StudiesPage {
                     Ok(Reply::Done(download)) => download,
                     Err(cause) => {
                         let message = kchess_ui_app::loading::failure("studies", &cause);
-                        cx.update(|window, cx| fail(message, window, cx)).ok();
+                        cx.update(|_, cx| Self::download_failed(&page, message, cx))
+                            .ok();
                         return;
                     }
                 };
                 if has_unplayable_chapter(&download.chapters) {
                     let note = super::VARIANT_IMPORT.to_string();
-                    cx.update(|window, cx| fail(note, window, cx)).ok();
+                    cx.update(|_, cx| Self::download_failed(&page, note, cx))
+                        .ok();
                     return;
                 }
                 let command = StudyCommandFields::Offline {
@@ -270,24 +273,30 @@ impl StudiesPage {
                 let result = answer.await;
                 cx.update(|window, cx| match result {
                     Ok(result) => {
-                        library.update(cx, |library, cx| {
-                            library.apply(&result);
-                            cx.notify();
-                        });
+                        library.update(cx, |library, cx| library.apply(&result, cx));
                         match result.id {
                             Some(saved) => then(saved, result.conflict == Some(true), window, cx),
-                            None => fail(
+                            None => Self::download_failed(
+                                &page,
                                 text::studies::THE_STUDY_COULD_NOT_BE_SAVED.into(),
-                                window,
                                 cx,
                             ),
                         }
                     }
-                    Err(cause) => fail(text::said(&cause), window, cx),
+                    Err(cause) => Self::download_failed(&page, text::said(&cause), cx),
                 })
                 .ok();
             })
             .detach();
+    }
+
+    fn download_failed(page: &WeakEntity<Self>, note: String, cx: &mut App) {
+        page.update(cx, |page, cx| {
+            page.lichess.busy = false;
+            page.lichess.message = note;
+            cx.notify();
+        })
+        .ok();
     }
 
     fn open_remote(&mut self, item: LichessStudy, window: &mut Window, cx: &mut Context<Self>) {
@@ -300,7 +309,6 @@ impl StudiesPage {
         self.lichess.message.clear();
         cx.notify();
         let page = cx.entity().downgrade();
-        let failed = page.clone();
         Self::keep_offline(
             self.lichess.account.clone(),
             item,
@@ -313,15 +321,6 @@ impl StudiesPage {
                 })
                 .ok();
                 Self::open(saved, window, cx);
-            },
-            move |note, _, cx| {
-                failed
-                    .update(cx, |page, cx| {
-                        page.lichess.busy = false;
-                        page.lichess.message = note;
-                        cx.notify();
-                    })
-                    .ok();
             },
         );
     }
@@ -389,7 +388,6 @@ impl StudiesPage {
         cx: &mut Context<Self>,
     ) {
         let page = cx.entity().downgrade();
-        let failed = page.clone();
         Self::keep_offline(
             account,
             item,
@@ -411,15 +409,6 @@ impl StudiesPage {
                     cx.notify();
                 })
                 .ok();
-            },
-            move |note, _, cx| {
-                failed
-                    .update(cx, |page, cx| {
-                        page.lichess.busy = false;
-                        page.lichess.message = note;
-                        cx.notify();
-                    })
-                    .ok();
             },
         );
     }
@@ -447,7 +436,7 @@ impl StudiesPage {
                 }
                 Err(cause) => kchess_ui_app::loading::failure("studies", &cause),
                 Ok(Reply::Done(studies)) => {
-                    let (mut kept, mut skipped) = (0, 0);
+                    let (mut kept, mut skipped, mut conflict) = (0, 0, false);
                     let mut failure = None;
                     for study in studies {
                         if has_unplayable_chapter(&study.chapters) {
@@ -463,20 +452,24 @@ impl StudiesPage {
                             chapters: study.chapters,
                             modified: study.modified,
                         };
+                        let Ok(flushed) = cx.update(kchess_ui_board::analysis::save_study) else {
+                            return;
+                        };
+                        if let Some(flushed) = flushed {
+                            let _ = flushed.await;
+                        }
                         let Ok(answer) = cx.update(|_, cx| library.read(cx).command(command))
                         else {
                             return;
                         };
                         match answer.await {
                             Ok(result) => {
-                                cx.update(|_, cx| {
-                                    library.update(cx, |library, cx| {
-                                        library.apply(&result);
-                                        cx.notify();
-                                    })
+                                cx.update(|window, cx| {
+                                    apply_download(&library, &result, window, cx)
                                 })
                                 .ok();
                                 kept += 1;
+                                conflict |= result.conflict == Some(true);
                             }
                             Err(cause) => {
                                 failure = Some(cause);
@@ -484,7 +477,7 @@ impl StudiesPage {
                             }
                         }
                     }
-                    downloaded_note(kept, skipped, failure)
+                    downloaded_note(kept, skipped, conflict, failure)
                 }
             };
             this.update(cx, |this, cx| {
@@ -628,13 +621,16 @@ impl StudiesPage {
         let copy = self.offline_copy(&id, cx);
         let board = copy
             .as_ref()
-            .and_then(|copy| summary(&copy.pgn).map(|summary| summary.fen))
+            .and_then(|copy| summarize_study(&copy.pgn).map(|summary| summary.fen))
             .map(|fen| self.preview(&fen, cx).into());
-        let chapters = copy
-            .as_ref()
-            .map(|copy| copy.chapters.len())
-            .filter(|count| *count > 0);
-        let location = location(copy.is_some(), chapters);
+        let location = location(
+            if copy.is_some() {
+                text::studies::OFFLINE_LICHESS
+            } else {
+                text::NAV_LICHESS
+            },
+            copy.as_ref().map_or(0, |copy| copy.chapters.len()),
+        );
         let page = cx.entity().downgrade();
         let (opened, downloaded) = (item.clone(), item.clone());
         widgets::StudyCard {
@@ -644,7 +640,7 @@ impl StudiesPage {
             location,
             description: None,
             edited: (item.updated_at > 0)
-                .then(|| text::studies::edited_2(time_ago(item.updated_at as f64, at))),
+                .then(|| text::studies::edited(time_ago(item.updated_at as f64, at))),
             rows: 3,
             menu: None,
             found: Vec::new(),
@@ -740,20 +736,12 @@ impl StudiesPage {
         let items = items.unwrap_or_default();
         let (count, card_width) = widgets::columns(width, CARD_MIN, CARD_GAP);
         let at = now_ms() as f64;
-        let cards: Vec<AnyElement> = items
+        let cards = items
             .iter()
-            .map(|item| self.lichess_card(item, busy, card_width, at, cx))
-            .collect();
-        let mut rows = Vec::new();
-        let mut cards = cards.into_iter().peekable();
-        while cards.peek().is_some() {
-            rows.push(
-                h_flex()
-                    .gap(CARD_GAP)
-                    .items_start()
-                    .children(cards.by_ref().take(count)),
-            );
-        }
+            .map(|item| self.lichess_card(item, busy, card_width, at, cx));
+        let rows = widgets::rows(cards, count, CARD_GAP)
+            .into_iter()
+            .map(|row| row.items_start());
         v_flex()
             .gap(space::L)
             .child(toolbar)
@@ -780,7 +768,7 @@ impl StudiesPage {
     }
 }
 
-fn has_unplayable_chapter(chapters: &[ChapterInput]) -> bool {
+pub(super) fn has_unplayable_chapter(chapters: &[ChapterInput]) -> bool {
     chapters
         .iter()
         .any(|chapter| !crate::game::pgn_analysable(&chapter.pgn))
@@ -794,6 +782,28 @@ fn studies_reconnect(account: &str) -> widgets::StatusBanner {
     )
 }
 
+fn apply_download(
+    library: &Entity<StudyLibrary>,
+    result: &StudyCommandResult,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let saved = result.id.as_deref().unwrap_or_default();
+    let chapters = |cx: &App| {
+        let study = library.read(cx).study(saved)?;
+        Some(study.chapters.clone())
+    };
+    let before = chapters(cx);
+    library.update(cx, |library, cx| library.apply(result, cx));
+    if before.is_some() && before != chapters(cx) {
+        kchess_ui_board::analysis::open(
+            kchess_ui_board::analysis::Open::StudyChanged(saved.to_string()),
+            window,
+            cx,
+        );
+    }
+}
+
 fn ask_study_permission(account: &str, window: &mut Window, cx: &mut App) {
     widgets::ask_connect(
         window,
@@ -804,12 +814,23 @@ fn ask_study_permission(account: &str, window: &mut Window, cx: &mut App) {
     );
 }
 
-fn downloaded_note(kept: usize, skipped: usize, failure: Option<impl std::fmt::Display>) -> String {
+fn downloaded_note(
+    kept: usize,
+    skipped: usize,
+    conflict: bool,
+    failure: Option<impl std::fmt::Display>,
+) -> String {
     let mut note = text::studies::available_offline(text::studies::studies_count(text::Count::of(
         kept as f64,
     )));
     if skipped > 0 {
         note.push_str(&text::studies::in_variants_kchess_does_not_play(skipped));
+    }
+    if conflict {
+        note = format!(
+            "{note} · {}",
+            text::studies::YOUR_OFFLINE_EDITS_WERE_KEPT_THE
+        );
     }
     if let Some(cause) = failure {
         note = format!("{note} · {cause}");
@@ -817,21 +838,12 @@ fn downloaded_note(kept: usize, skipped: usize, failure: Option<impl std::fmt::D
     note
 }
 
-fn location(offline: bool, chapters: Option<usize>) -> String {
-    format!(
-        "{}{}",
-        if offline {
-            text::studies::OFFLINE_LICHESS
-        } else {
-            text::NAV_LICHESS
-        },
-        chapters
-            .map(|count| format!(
-                " · {}",
-                text::studies::chapters_count(text::Count::of(count as f64))
-            ))
-            .unwrap_or_default()
-    )
+pub(super) fn location(place: text::Message, chapters: usize) -> String {
+    if chapters == 0 {
+        return place.into();
+    }
+    let chapters = text::studies::chapters_count(text::Count::of(chapters as f64));
+    format!("{place} · {chapters}")
 }
 
 #[cfg(test)]
@@ -842,22 +854,34 @@ mod tests {
     #[test]
     fn download_all_counts_the_studies_kept_and_left_out() {
         let none: Option<&str> = None;
-        assert_eq!(downloaded_note(1, 0, none), "1 study available offline");
         assert_eq!(
-            downloaded_note(3, 2, none),
+            downloaded_note(1, 0, false, none),
+            "1 study available offline"
+        );
+        assert_eq!(
+            downloaded_note(3, 2, false, none),
             "3 studies available offline · 2 in variants KChess does not play left out"
         );
         assert_eq!(
-            downloaded_note(0, 0, Some("The library is full")),
+            downloaded_note(0, 0, false, Some("The library is full")),
             "0 studies available offline · The library is full"
         );
     }
 
     #[test]
-    fn a_lichess_study_says_whether_it_is_kept_offline_and_its_chapters() {
-        assert_eq!(location(false, None), "Lichess");
-        assert_eq!(location(true, None), "Offline · Lichess");
-        assert_eq!(location(true, Some(1)), "Offline · Lichess · 1 chapter");
-        assert_eq!(location(true, Some(12)), "Offline · Lichess · 12 chapters");
+    fn a_study_says_where_it_is_kept_and_its_chapters() {
+        use kchess_ui::text::NAV_LICHESS;
+        use kchess_ui::text::studies::{OFFLINE_LICHESS, ON_THIS_DEVICE};
+        assert_eq!(location(ON_THIS_DEVICE, 0), "On this device");
+        assert_eq!(location(NAV_LICHESS, 0), "Lichess");
+        assert_eq!(location(OFFLINE_LICHESS, 0), "Offline · Lichess");
+        assert_eq!(
+            location(OFFLINE_LICHESS, 1),
+            "Offline · Lichess · 1 chapter"
+        );
+        assert_eq!(
+            location(OFFLINE_LICHESS, 12),
+            "Offline · Lichess · 12 chapters"
+        );
     }
 }

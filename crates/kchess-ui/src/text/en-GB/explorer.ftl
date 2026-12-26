@@ -17,7 +17,6 @@ explorer-guess-the-moves = Guess the moves
 explorer-from-a-game-database-on-this = From a game database on this computer. Statistics describe games, not move quality.
 explorer-sends-this-position-to-lichess-results = Sends this position to Lichess; results seen once stay available offline. Statistics describe games, not move quality.
 explorer-explorer-filters = Explorer filters
-explorer-games = · { $f64 } games
 explorer-plies-to-a-pawn-move-or = Plies to a pawn move or capture; not distance to mate. Cursed wins and blessed losses account for the fifty-move rule.
 explorer-dtz = DTZ { $dtz }
 explorer-saved-lookup = Saved lookup

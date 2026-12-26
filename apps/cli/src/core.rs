@@ -14,7 +14,6 @@ pub enum Browser {
     Print,
 }
 
-#[cfg_attr(test, derive(Debug, PartialEq))]
 pub struct Options {
     pub data_dir: PathBuf,
     pub browser: Browser,
@@ -90,10 +89,6 @@ impl CoreClient {
 }
 
 fn told(error: &CoreError) -> String {
-    told_with(error, log)
-}
-
-fn told_with(error: &CoreError, log: impl Fn(Level, &str, &str)) -> String {
     if error.detail.is_some() {
         log(Level::Warn, "core", &format!("{error:#}"));
     }
@@ -146,11 +141,9 @@ fn open_browser(url: &str) -> std::io::Result<()> {
 }
 
 pub fn absolute(path: &Path) -> PathBuf {
-    if path.is_absolute() {
-        path.to_path_buf()
-    } else {
-        std::env::current_dir().unwrap_or_default().join(path)
-    }
+    std::path::absolute(path)
+        .or_else(|_| std::env::current_dir())
+        .unwrap_or_default()
 }
 
 #[cfg(test)]

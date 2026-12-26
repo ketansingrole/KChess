@@ -29,14 +29,6 @@ pub(crate) const SCHEDULE: &str = "repertoire:schedule";
 const GAMES_FULL: kchess_contracts::said::Said =
     kchess_contracts::said::THIS_GAME_WAS_NOT_SAVED_YOUR_GAMES_HAS_NO_ROOM;
 
-pub fn session(
-    host: &dyn Host,
-    db: &Connection,
-    kind: SessionKind,
-) -> Result<Option<SessionDocument>> {
-    read_session(host, db, kind)
-}
-
 pub fn run_study_command(
     db: &Connection,
     mut command: StudyCommandFields,
@@ -105,7 +97,6 @@ pub(crate) fn save_session(
         &stored_form(session)?,
         &kchess_contracts::said::THIS_SESSION_IS_TOO_LARGE_TO_SAVE,
     )
-    .map(|_| ())
 }
 
 fn whole(n: f64) -> serde_json::Number {
@@ -127,7 +118,7 @@ pub(crate) use super::documents::{assert_replaceable, read_document, write_docum
 pub(crate) use super::json_codec::js_json;
 pub use super::library_import::{cached_library, library, with_library};
 pub(crate) use super::library_import::{
-    read_joined, read_misses, read_mistakes, read_schedule_lines, read_session,
+    read_joined, read_misses, read_mistakes, read_schedule_lines,
 };
 pub(crate) use super::studies::{check_based_on, study_command};
 
@@ -174,7 +165,6 @@ fn write_mistakes(db: &Connection, items: Vec<Drill>) -> Result<()> {
         &json!({ "version": 1, "items": items }),
         &kchess_contracts::said::TOO_MANY_MISTAKES_ARE_SAVED_TO_KEEP,
     )
-    .map(|_| ())
 }
 
 pub fn add_mistakes(
@@ -345,17 +335,12 @@ fn drills_from(
     Ok(found)
 }
 
-fn line_review_key(fen: &str, moves: &[String]) -> Option<String> {
-    let positions = kchess_domain::replay::replay_positions(fen, moves);
-    let start = positions.first()?;
-    if positions.len() < 2 {
-        return None;
-    }
-    Some(kchess_domain::records::review::review_key(
-        &start.fen,
-        &moves[..positions.len() - 1],
-        None,
-    ))
+fn game_review_key(game: &PlayedGame) -> Option<String> {
+    kchess_domain::records::review::line_review_key(
+        game.setup.variant,
+        &game.setup.fen,
+        &game.moves,
+    )
 }
 
 const REVIEW_SYNCED_GAME: &str = "SELECT g.id, g.account, g.color, g.opponent, g.createdAt
@@ -370,7 +355,7 @@ fn played_games<'a>(
     if played.is_none() {
         let mut games = std::collections::HashMap::new();
         for game in super::library_import::read_games(host, db)? {
-            if let Some(key) = line_review_key(&game.setup.fen, &game.moves) {
+            if let Some(key) = game_review_key(&game) {
                 games.entry(key).or_insert(game);
             }
         }
@@ -482,7 +467,6 @@ fn write_joined(db: &Connection, entries: Vec<JoinedTournament>) -> Result<()> {
         &json!(entries),
         &kchess_contracts::said::TOO_MANY_JOINED_TOURNAMENTS,
     )
-    .map(|_| ())
 }
 
 pub fn joined_tournaments(
@@ -565,7 +549,6 @@ pub fn write_broadcast_alerts(db: &Connection, alerts: &[BroadcastAlert]) -> Res
         &json!(alerts),
         &kchess_contracts::said::TOO_MANY_BROADCAST_ALERTS,
     )
-    .map(|_| ())
 }
 
 pub fn change_broadcast_alerts(
@@ -593,7 +576,6 @@ fn write_misses(db: &Connection, misses: &RepertoireMisses) -> Result<()> {
         &document,
         &kchess_contracts::said::TOO_MANY_REPERTOIRE_NOTES_ARE_SAVED,
     )
-    .map(|_| ())
 }
 
 fn add_count(now: Option<&serde_json::Number>, count: f64) -> serde_json::Number {
@@ -673,14 +655,14 @@ mod tests {
     use super::*;
     use crate::store::documents::{DAMAGED_STUDIES, read_document_text};
     use crate::store::library_import;
-    use crate::store::library_import::read_studies;
+    use crate::store::library_import::{read_session, read_studies};
+    use crate::store::test_connection as database;
 
     use crate::test_host::QUIET;
 
     #[test]
     fn a_game_past_a_full_your_games_is_refused_with_how_to_make_room() {
-        let db = Connection::open_in_memory().expect("database");
-        crate::store::migrations::migrate(&db).expect("schema");
+        let db = database();
         let game = |n: usize| {
             kchess_domain::library::decode_archived_game(&json!({
                 "id": format!("game-{n}"), "source": "computer", "startedAt": n,
@@ -786,10 +768,45 @@ mod tests {
         super::review_repertoire_line(host, db, key, line, correct, now).map(json_of)
     }
 
+    const UNPLAYABLE_EN_PASSANT: &str =
+        "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2";
+    const EN_PASSANT_DROPPED: &str = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2";
+
+    #[test]
+    fn a_drill_names_the_players_of_a_game_from_a_start_stored_as_typed() {
+        let db = database();
+        let moves = ["d1h5", "b8c6", "f1c4", "g8f6", "h5f7"];
+        let game = kchess_domain::library::decode_archived_game(&json!({
+            "id": "game-1", "source": "computer", "startedAt": 5, "updatedAt": 6,
+            "white": "You", "black": "Stockfish", "result": "1-0", "reason": "Checkmate",
+            "timeControl": "-", "finished": true,
+            "setup": { "variant": "standard", "fen": UNPLAYABLE_EN_PASSANT }, "moves": moves,
+        }))
+        .expect("a played game");
+        write_game(&db, &game).expect("saved");
+        let key = kchess_domain::records::review::review_key(EN_PASSANT_DROPPED, &moves, None);
+        let mut evals = vec![json!({ "cp": 30, "depth": 20, "best": "a2a3" }); 3];
+        evals
+            .push(json!({ "cp": 30, "depth": 20, "best": "g7g6", "pv": ["g7g6", "h5f3", "g8f6"] }));
+        evals.push(json!({ "mate": 1, "depth": 20, "best": "h5f7", "pv": ["h5f7"] }));
+        evals.push(json!({ "mate": 0, "depth": 20 }));
+        let review = json!({
+            "key": key, "fen": EN_PASSANT_DROPPED, "moves": moves, "source": "local",
+            "complete": true, "depth": 20, "updatedAt": 7, "evals": evals,
+        });
+        let review = serde_json::from_value(review).expect("a stored review");
+        super::super::reviews::write_review(&QUIET, &db, review).expect("review");
+        add_mistakes(&QUIET, &db, &key, None, 8.0).expect("drills");
+        let games = mistake_games(&QUIET, &db).expect("games");
+        assert_eq!(games.len(), 1);
+        assert_eq!(games[0].white.as_deref(), Some("You"));
+        assert_eq!(games[0].black.as_deref(), Some("Stockfish"));
+        assert_eq!(games[0].played_at, 5.0);
+    }
+
     #[test]
     fn tournament_memberships_belong_to_their_account() {
-        let db = Connection::open_in_memory().expect("database");
-        super::super::migrations::migrate(&db).expect("migrate");
+        let db = database();
         let now = 1_700_000_000_000.0;
         let remember = |account: &str| {
             let entry = json!({ "system": "arena", "id": "live", "account": account, "name": "Live", "until": now + 60_000.0 });
@@ -823,7 +840,7 @@ mod tests {
     #[test]
     fn a_session_save_over_one_changed_since_is_refused() {
         use kchess_domain::games::local::LocalGame;
-        let db = study_db();
+        let db = database();
         let session = |moves: &[&str]| {
             let mut game = LocalGame::resume(None, 0.).expect("a new game");
             for (at, uci) in moves.iter().enumerate() {
@@ -856,7 +873,7 @@ mod tests {
 
     #[test]
     fn a_save_over_a_session_an_earlier_release_stored_compares_it_as_read() {
-        let db = study_db();
+        let db = database();
         let earlier = json!({
             "version": 1, "setup": { "variant": "standard", "fen": START }, "moves": ["e2e4"],
             "times": { "white": -5, "black": "x" }, "result": { "reason": "r".repeat(90) },
@@ -905,12 +922,6 @@ mod tests {
         .expect("over the session as sent, which it keeps normalized");
     }
 
-    fn study_db() -> Connection {
-        let db = Connection::open_in_memory().expect("database");
-        super::super::migrations::migrate(&db).expect("migrate");
-        db
-    }
-
     #[test]
     fn damaged_study_documents_are_preserved_and_cannot_be_overwritten() {
         for body in [
@@ -919,7 +930,7 @@ mod tests {
             r#"{"version":99,"items":[]}"#,
             r#"{"version":2,"items":[{"id":"bad","name":"Bad","pgn":"1. e5 *","updatedAt":1}]}"#,
         ] {
-            let db = study_db();
+            let db = database();
             db.execute("INSERT INTO documents VALUES ('studies', ?1, 1)", [body])
                 .expect("seed");
             assert!(read_studies(&db).is_err());
@@ -956,7 +967,7 @@ mod tests {
 
     #[test]
     fn study_migration_preserves_chapters_and_rolls_back_failed_inserts() {
-        let db = study_db();
+        let db = database();
         let body = js_json(
             &json!({"version":2,"items":[{"id":"s","name":"Study","pgn":"1. e4 *","updatedAt":1,
             "chapters":[{"id":"c","name":"Chapter","pgn":"1. e4 {Keep} e5 (1... c5 $1) *"}]}]}),
@@ -974,7 +985,7 @@ mod tests {
 
     #[test]
     fn a_save_based_on_an_older_chapter_is_refused() {
-        let db = study_db();
+        let db = database();
         let save = |pgn: &str| json!({"op":"save", "id":"a", "name":"A", "pgn":pgn});
         study_command(&db, &save("1. e4 *"), 1.0, true).expect("create");
         let removed = check_based_on(
@@ -1010,7 +1021,7 @@ mod tests {
 
     #[test]
     fn a_restore_is_checked_against_what_the_window_showed() {
-        let db = study_db();
+        let db = database();
         let created = study_command(
             &db,
             &json!({"op":"saveChapters", "id":"a", "name":"A", "chapters":[
@@ -1050,8 +1061,7 @@ mod tests {
 
     #[test]
     fn a_based_on_chapter_save_keeps_another_windows_rename_and_removal() {
-        let db = rusqlite::Connection::open_in_memory().unwrap();
-        crate::store::migrations::migrate(&db).unwrap();
+        let db = database();
         let call = |command: Value, now: f64, based_on: Option<&str>| {
             run_study_command(&db, command, now, true, based_on)
         };
@@ -1091,7 +1101,7 @@ mod tests {
 
     #[test]
     fn incremental_study_edits_write_and_return_only_the_changed_document() {
-        let db = study_db();
+        let db = database();
         for id in ["a", "b", "c"] {
             study_command(
                 &db,
@@ -1130,7 +1140,7 @@ mod tests {
 
     #[test]
     fn failed_study_updates_keep_the_previous_body_and_order() {
-        let db = study_db();
+        let db = database();
         study_command(
             &db,
             &json!({"op":"save","id":"a","name":"A","pgn":"1. e4 *"}),
@@ -1154,12 +1164,6 @@ mod tests {
 
     const START: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
     const BLUNDER: [&str; 7] = ["e2e4", "e7e5", "d1h5", "b8c6", "f1c4", "g8f6", "h5f7"];
-
-    fn drills_db() -> Connection {
-        let db = Connection::open_in_memory().expect("database");
-        crate::store::migrations::migrate(&db).expect("migrate");
-        db
-    }
 
     fn store_blunder_review(db: &Connection, source: &str, depth: u32) -> String {
         store_review_of_blunder(db, source, depth, true, "g7g6")
@@ -1198,7 +1202,7 @@ mod tests {
 
     #[test]
     fn a_variant_games_mistake_becomes_a_drill_in_its_variant() {
-        let db = drills_db();
+        let db = database();
         let fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR[] w KQkq - 0 1";
         let moves = ["e2e4", "d7d5", "e4d5", "d8d5", "g1f3"].map(String::from);
         let key = json!(kchess_domain::records::review::review_key(
@@ -1234,11 +1238,21 @@ mod tests {
         let answered =
             answer_mistake(&db, drill["id"].as_str().unwrap(), true, 2.0).expect("answer");
         assert_eq!(answered[0]["variant"], json!("crazyhouse"), "{answered}");
+        let played = kchess_domain::library::decode_archived_game(&json!({
+            "id": "here", "source": "computer", "startedAt": 5, "updatedAt": 6,
+            "white": "You", "black": "Stockfish", "result": "*", "reason": "", "finished": false,
+            "setup": { "variant": "crazyhouse", "fen": fen }, "moves": moves, "timeControl": "-",
+        }))
+        .expect("a played game");
+        write_game(&db, &played).expect("save");
+        let games = mistake_games(&QUIET, &db).expect("the drills' games");
+        assert_eq!(games[0].white.as_deref(), Some("You"));
+        assert_eq!(games[0].played_at, 5.0);
     }
 
     #[test]
     fn a_tablebase_blunder_becomes_a_drill() {
-        let db = drills_db();
+        let db = database();
         let fen = "8/8/8/8/8/8/1k6/R3K3 w - - 0 1";
         let moves = ["a1a2", "b2a2"].map(String::from);
         let key = json!(kchess_domain::records::review::review_key(
@@ -1324,7 +1338,7 @@ mod tests {
             ),
         ];
         for (key, body, method, write) in cases {
-            let db = drills_db();
+            let db = database();
             let review = store_blunder_review(&db, "local", 20);
             seed(&db, key, body);
             let error = write(&db, &review).expect_err(method);
@@ -1337,7 +1351,7 @@ mod tests {
 
     #[test]
     fn a_profile_from_before_the_schedule_has_every_line_new() {
-        let db = drills_db();
+        let db = database();
         db.execute(
             "INSERT INTO documents (key, body, updatedAt) VALUES (?1, ?2, 0)",
             params![MISSES, r#"{"study:white":{"fen1":2}}"#],

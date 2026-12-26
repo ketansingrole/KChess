@@ -1,6 +1,7 @@
 use crate::keyed::Keyed;
 use crate::library::{Study, StudyChapter};
 use crate::rules::INITIAL_FEN;
+use crate::trainer::analysis_tree::child_path;
 use crate::training::repetition::{self, Card};
 use crate::tree::TreeNode;
 
@@ -35,14 +36,6 @@ pub fn study_roots(chapters: &[StudyChapter]) -> Vec<TreeNode> {
         }
     }
     roots
-}
-
-pub(crate) fn child_path(parent: &str, uci: &str) -> String {
-    if parent.is_empty() {
-        uci.to_string()
-    } else {
-        format!("{parent} {uci}")
-    }
 }
 
 pub fn leaves(root: &TreeNode) -> Vec<String> {

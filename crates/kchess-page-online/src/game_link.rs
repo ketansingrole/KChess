@@ -1,6 +1,7 @@
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{Sizable as _, v_flex};
 use gpui_kit::*;
+use kchess_contracts::CoreError;
 use kchess_contracts::calls;
 use kchess_contracts::check::{GameId, OnlineGameOptions, Username};
 use kchess_contracts::types::{ChallengeColor, GameLinks, OnlineOptions, Reply};
@@ -24,20 +25,13 @@ pub(super) struct GameLink {
     reconnect: Option<String>,
 }
 
-fn link_options(form: &crate::state::Form, account: String) -> OnlineOptions {
-    OnlineOptions {
-        minutes: form.minutes as u32,
-        increment: form.increment as u32,
-        days: form.correspondence.then_some(form.days as u32),
-        variant: Some(form.variant)
-            .filter(|variant| *variant != kchess_domain::variant::Variant::Standard),
-        fen: None,
+fn link_options(form: &crate::state::Form, account: String) -> Result<OnlineOptions, CoreError> {
+    Ok(OnlineOptions {
         color: ChallengeColor::Random,
-        rated: form.rated && !form.computer,
         target: None,
-        account: Some(account),
         ai_level: None,
-    }
+        ..form.options(Some(account))?
+    })
 }
 
 impl OnlinePage {
@@ -52,7 +46,8 @@ impl OnlinePage {
         let options = link_options(&crate::state::handle(cx).read(cx).form, account.clone());
         self.game_link.reconnect = None;
         let core = cx.global::<AppCore>();
-        let request = OnlineGameOptions::new(options)
+        let request = options
+            .and_then(OnlineGameOptions::new)
             .map(|options| core.request(calls::CreateGameLink { options }));
         let request = async move { request?.await };
         self.game_link.request.load(

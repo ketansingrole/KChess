@@ -13,7 +13,7 @@ refused the same way.
 `StudiesPage::download` takes the account once, when it starts, and passes it through `fetch`,
 `merge_cloud` and `keep_offline`. `download_all` likewise holds the account it started with. It
 stops at the first refused save and reports what it kept, the studies in variants KChess does not
-play that it left out, and why it stopped (`downloaded_note`).
+play that it left out, whether edits made offline were kept beside a separate copy, and why it stopped (`downloaded_note`).
 
 ## Consequences
 No step of a download may read `LichessTab::account` again. Download all never reports more than

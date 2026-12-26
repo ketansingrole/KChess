@@ -171,7 +171,10 @@ impl AnalysisPage {
             self.root.fen == start && self.root.nodes_along(path).len() == moves_of(path).len() + 1;
         if let (Some(nag), true) = (judgment.map(tried_nag), puzzle_variation_kept) {
             let node = self.root.node_at_mut(path);
-            node.nags = crate::notes::with_glyph(node.nags.as_deref(), Some(nag));
+            node.nags = kchess_domain::trainer::analysis_tree::set_move_glyph(
+                node.nags.as_deref().unwrap_or_default(),
+                Some(nag),
+            );
             self.redraw(cx);
             self.schedule_save(cx);
             cx.notify();
@@ -194,11 +197,17 @@ impl AnalysisPage {
             .into_iter()
             .filter_map(|(header, name)| Some((header, name.as_deref()?)))
             .collect();
-            let pgn = crate::game::setup_pgn(
-                &kchess_domain::variant::Setup::standard_at(game.fen.clone()),
-                &game.moves,
-                &headers,
-            );
+            let of_this_game = format!("{key}:");
+            let variant = items
+                .iter()
+                .find(|item| item.id.starts_with(&of_this_game))
+                .and_then(|item| item.variant)
+                .unwrap_or_default();
+            let setup = kchess_domain::variant::Setup {
+                variant,
+                fen: game.fen.clone(),
+            };
+            let pgn = crate::game::setup_pgn(&setup, &game.moves, &headers);
             let Some(pgn) = pgn else {
                 return false;
             };

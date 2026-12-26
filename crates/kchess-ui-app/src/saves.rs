@@ -73,6 +73,25 @@ mod tests {
         ended: Option<bool>,
     }
 
+    fn saving(cx: &mut TestAppContext) -> gpui_kit::Entity<Holder> {
+        let holder = cx.update(|cx| {
+            cx.new(|_| Holder {
+                records: Records::default(),
+                ended: None,
+            })
+        });
+        holder.update(cx, |holder, cx| {
+            holder.records.save(
+                input(RunKind::Storm, "", 21.0, []),
+                "storm",
+                |holder: &mut Holder| &mut holder.records,
+                |holder, answer, _| holder.ended = Some(answer.is_ok()),
+                cx,
+            );
+        });
+        holder
+    }
+
     #[gpui_kit::test]
     fn a_save_cut_off_is_sent_again_under_the_same_key(cx: &mut TestAppContext) {
         let script = cx.update(|cx| {
@@ -90,21 +109,7 @@ mod tests {
                 Ok(saved())
             }
         });
-        let holder = cx.update(|cx| {
-            cx.new(|_| Holder {
-                records: Records::default(),
-                ended: None,
-            })
-        });
-        holder.update(cx, |holder, cx| {
-            holder.records.save(
-                input(RunKind::Storm, "", 21.0, []),
-                "storm",
-                |holder: &mut Holder| &mut holder.records,
-                |holder, answer, _| holder.ended = Some(answer.is_ok()),
-                cx,
-            );
-        });
+        let holder = saving(cx);
         cx.run_until_parked();
         assert_eq!(holder.read_with(cx, |holder, _| holder.ended), None);
         cx.executor().advance_clock(super::RESENT_AFTER[0]);
@@ -127,21 +132,7 @@ mod tests {
             crate::scripted::start(cx)
         });
         script.fail::<calls::SaveRun>("refused");
-        let holder = cx.update(|cx| {
-            cx.new(|_| Holder {
-                records: Records::default(),
-                ended: None,
-            })
-        });
-        holder.update(cx, |holder, cx| {
-            holder.records.save(
-                input(RunKind::Storm, "", 21.0, []),
-                "storm",
-                |holder: &mut Holder| &mut holder.records,
-                |holder, answer, _| holder.ended = Some(answer.is_ok()),
-                cx,
-            );
-        });
+        let holder = saving(cx);
         cx.run_until_parked();
         cx.executor()
             .advance_clock(std::time::Duration::from_secs(60));

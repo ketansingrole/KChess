@@ -125,10 +125,7 @@ fn signed_in(profile: &Path, lichess: Option<&str>) -> Config {
     let mut config = Config::new(profile.to_path_buf());
     let database = store::Database::new(config.clone(), Arc::new(Quiet));
     database
-        .write(|c| {
-            games::add_account(c.db, "Alice", true)?;
-            games::import_token_ciphertext(c.db, Some("Alice"), "lip_alice")
-        })
+        .write(|c| games::save_login(c.db, "Alice", "lip_alice"))
         .expect("a signed-in profile");
     database.close();
     config.test = Some(TestSwitches {

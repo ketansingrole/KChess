@@ -1,4 +1,4 @@
-use super::analysis_tree::MOVE_GLYPHS;
+use super::analysis_tree::move_glyph;
 use crate::said::{self, Said};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -114,10 +114,7 @@ pub fn toggled(nags: &[u32], nag: u32) -> Vec<u32> {
 }
 
 pub fn signs(nags: &[u32]) -> String {
-    let judged = MOVE_GLYPHS
-        .iter()
-        .find(|glyph| nags.iter().any(|nag| f64::from(*nag) == glyph.nag))
-        .map(|glyph| glyph.glyph);
+    let judged = move_glyph(nags).map(|glyph| glyph.glyph);
     let symbols: Vec<&str> = symbols_in(nags).iter().map(|symbol| symbol.sign).collect();
     let known = symbols.join(" ");
     match judged {

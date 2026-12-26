@@ -8,7 +8,7 @@ use kchess_ui_app::settings::{AppSettings, SettingKey};
 use kchess_ui_board::speech::{self, Failure};
 
 use crate::rows::Rows;
-use crate::{Choices, SettingsPage, defaults, labels_of, name_of, widgets};
+use crate::{Choices, SettingsPage, defaults, labels_of, name_of, row_of, widgets};
 
 pub(crate) const WHOSE_MOVES: [(SpeakMoves, text::Message); 3] = [
     (SpeakMoves::Off, text::settings::SPEAK_NO_MOVES),
@@ -21,13 +21,6 @@ pub(crate) const SPEEDS: [(SpeechRate, text::Message); 3] = [
     (SpeechRate::Normal, text::settings::SPEECH_NORMAL),
     (SpeechRate::Fast, text::settings::SPEECH_FAST),
 ];
-
-fn row_of<T: PartialEq>(choices: &[(T, text::Message)], chosen: T) -> Option<IndexPath> {
-    choices
-        .iter()
-        .position(|(choice, _)| *choice == chosen)
-        .map(IndexPath::new)
-}
 
 fn failure_message(failure: Failure) -> text::Message {
     match failure {

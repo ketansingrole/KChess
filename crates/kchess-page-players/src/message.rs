@@ -1,10 +1,8 @@
 use super::*;
-use kchess_ui::direction::LogicalEdges as _;
 use kchess_ui::notice::PushNotice as _;
 use kchess_ui::relabel::Placeholder as _;
 use kchess_ui::space;
 use kchess_ui::text;
-use kchess_ui::theme::font;
 
 pub(crate) struct MessageDialog {
     account: String,
@@ -86,32 +84,26 @@ impl Render for MessageDialog {
                 ))
             })
             .child(Textarea::new(&self.text).aria_label(text::players::MESSAGE))
-            .children(self.sending.error().map(|error| {
-                div()
-                    .text_size(font::BODY)
-                    .text_color(palette.error)
-                    .child(error)
-            }))
-            .child(
-                h_flex()
-                    .justify_row_end()
-                    .gap(space::S)
-                    .child(
-                        Button::new("message-cancel")
-                            .ghost()
-                            .label(text::CANCEL)
-                            .on_click(|_, window, cx| window.close_dialog(cx)),
-                    )
-                    .child(
-                        Button::new("message-send")
-                            .primary()
-                            .icon(icon("send"))
-                            .label(text::players::SEND)
-                            .loading(self.sending.busy())
-                            .disabled(empty)
-                            .on_click(cx.listener(|this, _, window, cx| this.send(window, cx))),
-                    ),
-            )
+            .child(widgets::dialog_footer(
+                self.sending.error().map(|error| ("message-error", error)),
+                None,
+                [
+                    Button::new("message-cancel")
+                        .ghost()
+                        .label(text::CANCEL)
+                        .on_click(|_, window, cx| window.close_dialog(cx))
+                        .into_any_element(),
+                    Button::new("message-send")
+                        .primary()
+                        .icon(icon("send"))
+                        .label(text::players::SEND)
+                        .loading(self.sending.busy())
+                        .disabled(empty)
+                        .on_click(cx.listener(|this, _, window, cx| this.send(window, cx)))
+                        .into_any_element(),
+                ],
+                &palette,
+            ))
     }
 }
 

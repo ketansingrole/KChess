@@ -44,7 +44,7 @@ use kchess_ui::direction::h_flex;
 use shakmaty::Color;
 
 use crate::core::AppCore;
-use crate::game::puzzle::{Phase, PuzzleSession, PuzzleStatus, Selection, Step, local_day};
+use crate::game::puzzle::{Phase, PuzzleSession, PuzzleStatus, Selection, Step};
 use crate::game::surface::TakesKeys as _;
 use crate::puzzle_board::{Feedback, PuzzleBoard, PuzzleBoardEvent};
 use crate::puzzle_db::PuzzleDbHandle;
@@ -226,7 +226,7 @@ impl PuzzlesPage {
         crate::quit::on_quit(cx, move |cx| {
             let page = weak.upgrade()?;
             page.update(cx, |page, cx| {
-                let record = page.session.invalidate(&local_day()).record?;
+                let record = page.session.invalidate(&dates::today_iso()).record?;
                 let save = cx.global::<AppCore>().request(calls::RecordPuzzleAttempt {
                     attempt: train::keyed(&record).ok()?,
                 });
@@ -250,7 +250,7 @@ impl PuzzlesPage {
                 |this, _, event: &SelectEvent<ThemeChoices>, cx| {
                     if let SelectEvent::Confirm(Some(key)) = event {
                         crate::prefs::set(cx, ViewPreference::PuzzleAngle(Some(key.to_string())));
-                        this.load_next(cx);
+                        this.stop_replay(cx);
                     }
                 },
             ),
@@ -427,7 +427,7 @@ impl PuzzlesPage {
         let progress = core.request(calls::build(|| {
             Ok(calls::PuzzleProgress {
                 query: PuzzleProgressQuery::new(PuzzleProgressQueryFields {
-                    today: local_day(),
+                    today: dates::today_iso(),
                     limit: 10,
                 })?,
             })
@@ -605,11 +605,6 @@ impl PuzzlesPage {
     #[cfg(any(test, feature = "test-support"))]
     pub fn current_puzzle(&self) -> Option<String> {
         self.session.current().map(|puzzle| puzzle.id.clone())
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn puzzle_key(&self) -> u64 {
-        self.session.puzzle_key()
     }
 
     #[cfg(any(test, feature = "test-support"))]

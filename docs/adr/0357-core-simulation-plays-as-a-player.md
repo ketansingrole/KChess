@@ -20,7 +20,6 @@ knows, and if the checks hold the core to what Lichess and the app actually do:
   throughout.
 - Lichess says no game is on only once the game is over, or brings another game once it is; a
   correspondence game is not resumed but opened from the account's games.
-- A game is over when mated, or aborted by a withdrawal of its challenge that landed late.
 - A player cannot tell a lost answer from a move that never arrived.
 
 ## Decision
@@ -35,8 +34,8 @@ is on, the player away or not, and come back once none is (`assert_help_locked`,
 game, its last move too, unless the player had left or the next game took the board first; each
 move went to Lichess at most once a try, neither a lost or failed answer nor a double click
 sending it again; and a move Lichess refused was a later try whose first was played, never a copy
-the core sent of a single try, except in an aborted game and for a move Alice's phone played
-first in a correspondence game.
+the core sent of a single try, except for a move Alice's phone played first in a correspondence
+game.
 
 ## Consequences
 A new simulation must drive the core only through what the core reports and count tries as the

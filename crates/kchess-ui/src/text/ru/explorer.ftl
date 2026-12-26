@@ -20,7 +20,6 @@ explorer-guess-the-moves = Угадывать ходы
 explorer-from-a-game-database-on-this = Из базы партий на этом компьютере. Статистика описывает партии, а не качество ходов.
 explorer-sends-this-position-to-lichess-results = Позиция отправляется на Lichess; увиденное остаётся доступным без сети. Статистика описывает партии, а не качество ходов.
 explorer-explorer-filters = Фильтры базы дебютов
-explorer-games = · партий: { $f64 }
 explorer-plies-to-a-pawn-move-or = Полуходы до хода пешкой или взятия, а не расстояние до мата. «Проклятые» победы и «спасённые» поражения учитывают правило 50 ходов.
 explorer-dtz = DTZ { $dtz }
 explorer-saved-lookup = Сохранённый запрос

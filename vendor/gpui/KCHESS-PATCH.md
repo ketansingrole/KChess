@@ -19,42 +19,35 @@ draw **icons with the drawing made for their size** (see below).
   internally are already converted.
 - Positions handed back to the platform are converted the other way: IME caret and candidate
   bounds (`PlatformInputHandler::bounds_for_range`, `invalidate_character_coordinates`) and the
-  point lookups (`character_index_for_point`) in `src/platform.rs`.
+  point lookups (`character_index_for_point`) in `src/platform.rs`, and the client-side frame's
+  corner radii (`Window::set_client_corner_radii`) and the window menu's place
+  (`show_window_menu`) in `src/window.rs`.
+- The client-side frame's inset (`Window::set_client_inset`) is the same number of window points at
+  every zoom: Wayland turns the compositor's sizes into the window's with it, so an inset that
+  followed the zoom would resize the window. `Window::client_inset` answers in zoomed pixels.
 - `bounds_changed` keeps the zoom when the window is resized or moves to another display.
   Like upstream's change of display scale (0.3.15), a change of zoom clears the layout cache,
   whose layouts are in device pixels.
 
-A second, test-only patch makes the test platform's `show_window_menu` and `start_window_move`
+A second, test-only patch makes the test platform's `start_window_move`
 (`src/platform/test/window.rs`) do nothing instead of panicking, so the app's end-to-end tests
-(`apps/gpui/src/e2e`) can click controls drawn over its title bar.
+(`apps/gpui/src/e2e`) can click controls drawn over its title bar. It records
+`show_window_menu`, `start_window_resize` and `set_client_inset` (`TestFrameRequests`, read
+through `Window::frame_requests`), so `apps/gpui/src/gpui_patches.rs` can check them in a zoomed
+window.
 
-A third, test-only patch adds `Window::window_control_at` (`src/window.rs`), which answers as the
-platform's title-bar hit test does, so the end-to-end tests can check that controls drawn over the
-title bar take their own clicks on Windows.
-
-A test-only patch counts the window's **zoom requests** (`TestWindow::zoom_requests`, read
-through `Window::zoom_requests`): the test platform's `zoom` and `titlebar_double_click` add one
-each instead of panicking or doing nothing, so `e2e::shell` can check that one double click on the
-title bar zooms or restores the window exactly once.
+The test platform's `zoom` does nothing instead of panicking, so a test can open a maximized window
+or choose the Zoom menu item.
 
 A test-only patch counts the app's **quit requests** (`TestAppContext::quit_requests`): the test
-platform's `quit` adds one instead of doing nothing, so `e2e::background` can check that closing
-the last window quits only when KChess asks to, never through GPUI's own `QuitMode`.
-
-A test-only patch lists the views **notified while the window drew**
-(`Window::views_notified_while_drawing`, `src/window.rs`), each with the app's own frames that
-notified it. GPUI draws such a view again in the next frame, with every view it is in, so a page
-whose `render` notifies is never reused from its cache. `e2e::stability` draws every page, tab and
-Settings section and requires the list to be empty. A window records them only once a test asks
-(`Window::record_views_notified_while_drawing`), the first eight of a frame, and resolves their
-frames only when they are read: resolved for every notification in every test, the app's tests
-took 10 to 25 s each on Windows, where symbols are slow to look up, and ran out of the job's hour.
+platform's `quit` adds one instead of doing nothing, so `e2e::settings` can check that KChess
+quits after Delete all data.
 
 A macOS patch adds `Window::set_traffic_light_centre` (`src/window.rs`, with its
 `PlatformWindow` method in `src/platform.rs`): the traffic lights' middle goes on the line given,
 whatever height the buttons have on that macOS. `vendor/gpui_platform_macos` implements it.
 
-A fourth patch makes a reused view keep its **title-bar areas** (`Window::reuse_paint`, with
+A patch makes a reused view keep its **title-bar areas** (`Window::reuse_paint`, with
 `PaintIndex::window_control_hitboxes_index`). Upstream replayed everything else a view paints but
 not these, so a frame that reused the top bar left Windows with no drag area or window buttons
 until the bar next drew: the bar could not move the window and the buttons did nothing.
@@ -72,7 +65,7 @@ keeps it in a `Cell` its `WM_GETMINMAXINFO` reads, `vendor/gpui_platform_linux` 
 ## Reusing cached views
 
 The app draws its shell, pages and their parts as cached views (`AnyView::cached`,
-`apps/gpui/src/part.rs`), so a frame redraws only what changed and replays the rest. Three
+`crates/kchess-ui-nav/src/part.rs`), so a frame redraws only what changed and replays the rest. Three
 patches make that replay cheaper, and one keeps shaped text; none changes what is drawn.
 
 - **Cached views inside a redrawn cached view are reused** (`prepaint_view` in `src/view.rs`).
@@ -126,7 +119,7 @@ the drawings made for each size, `name@16.svg`, `name@20.svg` and so on.
 
 The app's end-to-end tests draw as the window does (cached views reused), and
 `e2e::screens` checks that every page drawn again from its cached frame is pixel for pixel the
-picture drawn afresh. `e2e::shell::tab_and_shift_tab_walk_the_same_controls` checks the tab order.
+picture drawn afresh.
 
 ## The background a window opens with
 

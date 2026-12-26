@@ -4,6 +4,7 @@ use std::collections::hash_map::Entry;
 use rusqlite::{Connection, OptionalExtension as _};
 
 use super::buckets::{Buckets, Table};
+use super::schema;
 use crate::store::sql::{self, Sql as _};
 use kchess_contracts::error::Result;
 use kchess_domain::gamedb;
@@ -12,18 +13,6 @@ const REPLAYED_GAMES: usize = 100_000;
 
 fn listed_as(key: u64) -> u32 {
     (key >> 32) as u32
-}
-
-fn indexed_plies(db: &Connection) -> Result<usize> {
-    let depth: Option<i64> = db
-        .prepare_cached("SELECT index_depth FROM meta WHERE id = 1")
-        .sql()?
-        .query_row([], |row| row.get(0))
-        .optional()
-        .sql()?;
-    Ok(depth
-        .and_then(|depth| usize::try_from(depth).ok())
-        .unwrap_or(0))
 }
 
 type Played = Vec<(u64, u16)>;
@@ -74,7 +63,7 @@ pub(super) fn moves(db: &Connection, key: u64) -> Result<Vec<(u16, i64)>> {
     if games.is_empty() {
         return Ok(moves);
     }
-    let plies = indexed_plies(db)?;
+    let plies = schema::index_depth(db)? as usize;
     for game in games {
         let mut played = played(db, game, plies)?;
         played.retain(|(at, _)| *at == key);
@@ -97,7 +86,7 @@ impl<'a> Writer<'a> {
         Ok(Writer {
             db,
             buckets: Buckets::new(db, Table::LoneGames),
-            plies: indexed_plies(db)?,
+            plies: schema::index_depth(db)? as usize,
             replayed: HashMap::new(),
         })
     }
@@ -172,7 +161,7 @@ mod tests {
     use kchess_testkit::random;
 
     fn positions(db: &Connection) -> Vec<(u64, u16, i64)> {
-        let plies = indexed_plies(db).unwrap();
+        let plies = schema::index_depth(db).unwrap() as usize;
         let mut select = db
             .prepare("SELECT id, fen, moves FROM games WHERE result IS NOT NULL")
             .unwrap();

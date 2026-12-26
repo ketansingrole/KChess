@@ -1,11 +1,11 @@
 use kchess_domain::gamedb::manoeuvre::Manoeuvre;
 use kchess_domain::gamedb::patterns::{Material, Placement};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use super::*;
 use crate::types::{
-    GameDbQuery, GameDbQueryFields, GameDbResult, GameDbSide, GameDbSort, GameDbStructure,
-    GameDbTheme, GameSite, LichessGames, LichessGamesFields, PlayerGames, PlayerGamesFields, Speed,
+    GameDbQuery, GameDbQueryFields, GameSite, LichessGames, LichessGamesFields, PlayerGames,
+    PlayerGamesFields,
 };
 
 const DATABASE: crate::said::Said = crate::said::CHECK_INVALID_DATABASE;
@@ -186,17 +186,7 @@ impl TryFrom<Value> for PgnSavePath {
 
     fn try_from(value: Value) -> Result<Self, Refusal> {
         const PATH: crate::said::Said = crate::said::CHECK_SAVE_THE_GAMES_AS_A_PGN_FILE;
-        let path: String = decode(value, |_| Some(PATH))?;
-        ensure(
-            std::path::Path::new(&path).is_absolute()
-                && path.len() <= 4096
-                && !path.contains('\0')
-                && path.to_ascii_lowercase().ends_with(".pgn"),
-            Some(PATH),
-            "",
-            String::new,
-        )?;
-        Ok(PgnSavePath(path))
+        file_path(value, &[".pgn"], PATH).map(PgnSavePath)
     }
 }
 
@@ -235,20 +225,8 @@ impl TryFrom<Value> for PgnFilePath {
 
     fn try_from(value: Value) -> Result<Self, Refusal> {
         const PATH: crate::said::Said = crate::said::CHECK_CHOOSE_A_PGN_PGN_ZST_PGN_BZ2_ZIP;
-        let path: String = decode(value, |_| Some(PATH))?;
-        let lower = path.to_ascii_lowercase();
-        ensure(
-            std::path::Path::new(&path).is_absolute()
-                && path.len() <= 4096
-                && !path.contains('\0')
-                && [".pgn", ".pgn.zst", ".pgn.bz2", ".zip", ".7z"]
-                    .iter()
-                    .any(|extension| lower.ends_with(extension)),
-            Some(PATH),
-            "",
-            String::new,
-        )?;
-        Ok(PgnFilePath(path))
+        let extensions = [".pgn", ".pgn.zst", ".pgn.bz2", ".zip", ".7z"];
+        file_path(value, &extensions, PATH).map(PgnFilePath)
     }
 }
 
@@ -267,53 +245,31 @@ impl TryFrom<Value> for MasterMonths {
     }
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(expecting = "an object", rename_all = "camelCase", deny_unknown_fields)]
-struct SentPlayer {
-    site: GameSite,
-    username: String,
-    months: Option<u64>,
-    speeds: Option<Vec<Speed>>,
-    rated: Option<bool>,
-}
-
 impl TryFrom<Value> for PlayerGames {
     type Error = Refusal;
 
     fn try_from(value: Value) -> Result<Self, Refusal> {
         const PLAYER: crate::said::Said = crate::said::CHECK_INVALID_PLAYER_DOWNLOAD;
         const MONTHS: crate::said::Said = crate::said::CHECK_INVALID_NUMBER_OF_MONTHS;
-        let sent: SentPlayer = decode(value, |keys| match keys {
+        let mut games: PlayerGamesFields = decode(value, |keys| match keys {
             ["months"] => Some(MONTHS),
             _ => Some(PLAYER),
         })?;
-        let username = match sent.site {
-            GameSite::Lichess => username(&sent.username)?,
+        games.username = match games.site {
+            GameSite::Lichess => username(&games.username)?,
             GameSite::Chesscom => {
-                ChesscomUsername::try_from(Value::String(sent.username))?.into_string()
+                ChesscomUsername::try_from(Value::String(games.username))?.into_string()
             }
         };
-        if let Some(months) = sent.months {
+        if let Some(months) = games.months {
             within(months, 1, 600, Some(MONTHS), "")?;
         }
-        let speeds = match sent.speeds {
-            Some(mut speeds) => {
-                ensure(!speeds.is_empty(), Some(PLAYER), "", String::new)?;
-                speeds.sort();
-                speeds.dedup();
-                Some(speeds)
-            }
-            None => None,
-        };
-        Ok(PlayerGames(PlayerGamesFields {
-            site: sent.site,
-            username,
-            months: sent
-                .months
-                .map(|months| u32::try_from(months).unwrap_or(600)),
-            speeds,
-            rated: sent.rated.unwrap_or(false),
-        }))
+        if let Some(speeds) = &mut games.speeds {
+            ensure(!speeds.is_empty(), Some(PLAYER), "", String::new)?;
+            speeds.sort();
+            speeds.dedup();
+        }
+        Ok(PlayerGames(games))
     }
 }
 
@@ -347,65 +303,26 @@ impl TryFrom<Value> for LichessMonth {
     }
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(expecting = "an object", rename_all = "camelCase", deny_unknown_fields)]
-struct SentLichess {
-    month: Option<String>,
-    min_rating: u64,
-}
-
 impl TryFrom<Value> for LichessGames {
     type Error = Refusal;
 
     fn try_from(value: Value) -> Result<Self, Refusal> {
         const RATING: crate::said::Said = crate::said::CHECK_INVALID_RATING;
-        let sent: SentLichess = decode(value, |keys| match keys {
+        let mut games: LichessGamesFields = decode(value, |keys| match keys {
             ["month"] => Some(MONTH),
             ["minRating"] => Some(RATING),
             _ => Some(crate::said::CHECK_INVALID_LICHESS_DOWNLOAD),
         })?;
-        within(sent.min_rating, 1000, 3000, Some(RATING), "")?;
+        within(games.min_rating, 1000, 3000, Some(RATING), "")?;
         ensure(
-            sent.min_rating.is_multiple_of(100),
+            games.min_rating.is_multiple_of(100),
             Some(RATING),
             "",
             String::new,
         )?;
-        let month = sent.month.as_deref().map(lichess_month).transpose()?;
-        Ok(LichessGames(LichessGamesFields {
-            month,
-            min_rating: u32::try_from(sent.min_rating).unwrap_or(3000),
-        }))
+        games.month = games.month.as_deref().map(lichess_month).transpose()?;
+        Ok(LichessGames(games))
     }
-}
-
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(expecting = "an object", rename_all = "camelCase", deny_unknown_fields)]
-struct SentQuery {
-    database: String,
-    player: Option<String>,
-    side: Option<GameDbSide>,
-    opponent: Option<String>,
-    event: Option<String>,
-    year_from: Option<i64>,
-    year_to: Option<i64>,
-    min_elo: Option<u64>,
-    result: Option<GameDbResult>,
-    eco: Option<String>,
-    position: Option<String>,
-    min_moves: Option<u64>,
-    max_moves: Option<u64>,
-    speed: Option<Speed>,
-    material: Option<String>,
-    structure: Option<GameDbStructure>,
-    pieces: Option<String>,
-    theme: Option<GameDbTheme>,
-    manoeuvre: Option<String>,
-    annotator: Option<String>,
-    comment: Option<String>,
-    sort: Option<GameDbSort>,
-    offset: u64,
-    limit: u64,
 }
 
 fn search_text(text: Option<String>) -> Result<Option<String>, Refusal> {
@@ -433,7 +350,7 @@ impl TryFrom<Value> for GameDbQuery {
     type Error = Refusal;
 
     fn try_from(value: Value) -> Result<Self, Refusal> {
-        let sent: SentQuery = decode(value, |keys| match keys {
+        let mut query: GameDbQueryFields = decode(value, |keys| match keys {
             ["database"] => Some(DATABASE),
             ["yearFrom" | "yearTo"] => Some(crate::said::CHECK_INVALID_YEAR),
             ["minElo"] => Some(crate::said::CHECK_INVALID_RATING),
@@ -445,19 +362,19 @@ impl TryFrom<Value> for GameDbQuery {
             _ => Some(QUERY),
         })?;
         ensure(
-            is_database_id(&sent.database),
+            is_database_id(&query.database),
             Some(DATABASE),
             "",
             String::new,
         )?;
-        for year in sent.year_from.iter().chain(&sent.year_to) {
+        for year in query.year_from.iter().chain(&query.year_to) {
             within(*year, 1000, 9999, Some(crate::said::CHECK_INVALID_YEAR), "")?;
         }
-        if let Some(elo) = sent.min_elo {
+        if let Some(elo) = query.min_elo {
             within(elo, 0, 4000, Some(crate::said::CHECK_INVALID_RATING), "")?;
         }
-        let eco = search_text(sent.eco)?.map(|eco| eco.to_ascii_uppercase());
-        if let Some(eco) = &eco {
+        query.eco = search_text(query.eco)?.map(|eco| eco.to_ascii_uppercase());
+        if let Some(eco) = &query.eco {
             let mut chars = eco.chars();
             let valid = chars.next().is_some_and(|c| ('A'..='E').contains(&c))
                 && eco.len() <= 3
@@ -469,10 +386,10 @@ impl TryFrom<Value> for GameDbQuery {
                 String::new,
             )?;
         }
-        if let Some(position) = &sent.position {
+        if let Some(position) = &query.position {
             analysis_position(position, None).map_err(|_| Refusal::from(POSITION))?;
         }
-        for moves in sent.min_moves.iter().chain(&sent.max_moves) {
+        for moves in query.min_moves.iter().chain(&query.max_moves) {
             within(
                 *moves,
                 0,
@@ -481,50 +398,31 @@ impl TryFrom<Value> for GameDbQuery {
                 "",
             )?;
         }
-        let material = pattern_text(
-            sent.material,
+        query.material = pattern_text(
+            query.material,
             |text| Material::parse(text).is_some(),
             MATERIAL,
         )?;
-        let pieces = pattern_text(sent.pieces, |text| Placement::parse(text).is_some(), PIECES)?;
-        let manoeuvre = pattern_text(
-            sent.manoeuvre,
+        query.pieces = pattern_text(
+            query.pieces,
+            |text| Placement::parse(text).is_some(),
+            PIECES,
+        )?;
+        query.manoeuvre = pattern_text(
+            query.manoeuvre,
             |text| Manoeuvre::parse(text).is_some(),
             MANOEUVRE,
         )?;
-        let remark = |text: Option<String>| -> Result<Option<String>, Refusal> {
-            Ok(search_text(text)?
-                .filter(|text| kchess_domain::gamedb::remarks::Remark::parse(text).is_some()))
-        };
-        within(sent.offset, 0, 10_000_000, Some(QUERY), "")?;
-        within(sent.limit, 1, 200, Some(QUERY), "")?;
-        let year = |year: Option<i64>| year.and_then(|year| i32::try_from(year).ok());
-        Ok(GameDbQuery(GameDbQueryFields {
-            database: sent.database,
-            player: search_text(sent.player)?,
-            side: sent.side,
-            opponent: search_text(sent.opponent)?,
-            event: search_text(sent.event)?,
-            year_from: year(sent.year_from),
-            year_to: year(sent.year_to),
-            min_elo: sent.min_elo.and_then(|elo| u32::try_from(elo).ok()),
-            result: sent.result,
-            eco,
-            position: sent.position,
-            min_moves: sent.min_moves.and_then(|moves| u32::try_from(moves).ok()),
-            max_moves: sent.max_moves.and_then(|moves| u32::try_from(moves).ok()),
-            speed: sent.speed,
-            material,
-            structure: sent.structure,
-            pieces,
-            theme: sent.theme,
-            manoeuvre,
-            annotator: remark(sent.annotator)?,
-            comment: remark(sent.comment)?,
-            sort: sent.sort,
-            offset: u32::try_from(sent.offset).unwrap_or(u32::MAX),
-            limit: u32::try_from(sent.limit).unwrap_or(1),
-        }))
+        within(query.offset, 0, 10_000_000, Some(QUERY), "")?;
+        within(query.limit, 1, 200, Some(QUERY), "")?;
+        for text in [&mut query.player, &mut query.opponent, &mut query.event] {
+            *text = search_text(text.take())?;
+        }
+        for text in [&mut query.annotator, &mut query.comment] {
+            *text = search_text(text.take())?
+                .filter(|text| kchess_domain::gamedb::remarks::Remark::parse(text).is_some());
+        }
+        Ok(GameDbQuery(query))
     }
 }
 

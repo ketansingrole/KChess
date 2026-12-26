@@ -19,16 +19,17 @@ use kchess_contracts::error::{CoreError, Result};
 use kchess_contracts::said::{self, Said};
 use kchess_contracts::types::{
     AccuracyReport, BandRecord, Blunders, BlundersByTime, ByColor, ClockAt, EndgameGoal,
-    EndgameRecord, EndgameReport, EndingRecord, GameDbStructure, GameRecord, InsightsQueryFields,
-    InsightsReport, Judgment, MistakeRates, OpeningRecord, PhaseTime, SpeedRecord, StoredReview,
-    Streaks, StructureRecord, StructureReport, TacticRecord, TacticsReport, TimeUseReport,
+    EndgameRecord, EndgameReport, EndingRecord, GameRecord, InsightsFiltersFields,
+    InsightsQueryFields, InsightsReport, Judgment, MistakeRates, OpeningRecord, PhaseTime,
+    SpeedRecord, StoredReview, Streaks, StructureRecord, StructureReport, TacticRecord,
+    TacticsReport, TimeUseReport,
 };
 use kchess_domain::gamedb::patterns;
 use kchess_domain::js;
 use kchess_domain::js::truthy;
 use kchess_domain::named::Named;
 use kchess_domain::perf::Speed;
-use kchess_domain::pgn::parse_pgn;
+use kchess_domain::pgn::first_game_before_its_moves;
 use kchess_domain::position::starting_position;
 use kchess_domain::review::MoveVerdict;
 use kchess_domain::tactics::{self, MissedTactic};
@@ -189,6 +190,33 @@ fn played_variants(db: &Connection, query: &InsightsQueryFields) -> Result<Vec<V
         .filter(|key| played.iter().any(|perf| perf == key))
         .filter_map(Variant::from_key)
         .collect())
+}
+
+pub fn games_by_speed(db: &Connection, account: &str) -> Result<Vec<SpeedRecord>> {
+    let every_game = InsightsFiltersFields::default().of(account);
+    let (clauses, params) = clauses(&every_game, "", 0.0)?;
+    let sql = format!(
+        "SELECT speed, COUNT(*) AS total, SUM(winner IS NOT NULL AND winner = color),
+           SUM(winner IS NOT NULL AND winner <> color), SUM(winner IS NULL)
+         FROM games WHERE {} GROUP BY speed ORDER BY total DESC, speed",
+        clauses.join(" AND ")
+    );
+    let mut statement = db.prepare(&sql).sql()?;
+    statement
+        .query_map(params_from_iter(params.iter()), |row| {
+            Ok(SpeedRecord {
+                speed: row.get::<_, String>(0)?.into(),
+                record: GameRecord {
+                    total: row.get(1)?,
+                    win: row.get(2)?,
+                    loss: row.get(3)?,
+                    draw: row.get(4)?,
+                },
+            })
+        })
+        .sql()?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .sql()
 }
 
 pub fn insights(
@@ -439,17 +467,6 @@ impl Tally {
     }
 }
 
-#[cfg(any(test, feature = "test-support"))]
-#[doc(hidden)]
-pub fn replayed_games(
-    db: &Connection,
-    query: &InsightsQueryFields,
-    now: f64,
-    tables: Option<&Tablebase<Chess>>,
-) -> Result<(Option<EndgameReport>, Option<StructureReport>)> {
-    replay(replay_rows(db, query, now)?.as_deref(), tables)
-}
-
 pub struct ReplayRow {
     you: Color,
     result: String,
@@ -542,7 +559,6 @@ impl Replays {
             } else {
                 &mut self.theirs
             };
-            let structure = GameDbStructure::from(structure);
             let entry = slots.slot(&format!("{structure:?}"), || StructureRecord {
                 structure,
                 record: GameRecord::default(),
@@ -613,7 +629,7 @@ impl Replays {
 }
 
 fn replayed(pgn: Option<&str>, sans: &str) -> Option<(Chess, Vec<Move>)> {
-    let start = match pgn.and_then(|pgn| parse_pgn(pgn).into_iter().next()) {
+    let start = match pgn.and_then(first_game_before_its_moves) {
         Some(game) => starting_position(&game)?,
         None => VariantPosition::Chess(Chess::default()),
     };

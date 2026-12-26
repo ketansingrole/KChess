@@ -1,3 +1,6 @@
+#[cfg(unix)]
+use crate::scratch_repository::Repository;
+
 fn bash_steps(text: &str) -> Vec<(usize, String)> {
     let may_run_on_windows = text.contains("windows");
     let lines: Vec<&str> = text.lines().collect();
@@ -56,6 +59,17 @@ fn bash_steps(text: &str) -> Vec<(usize, String)> {
     found
 }
 
+fn parse(text: &str) -> yaml_rust2::Yaml {
+    yaml_rust2::YamlLoader::load_from_str(text)
+        .unwrap()
+        .remove(0)
+}
+
+fn workflow(name: &str) -> yaml_rust2::Yaml {
+    let path = crate::util::root().join(".github/workflows").join(name);
+    parse(&std::fs::read_to_string(path).unwrap())
+}
+
 fn workflow_files() -> Vec<std::path::PathBuf> {
     let github = crate::util::root().join(".github");
     let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(github.join("workflows"))
@@ -72,6 +86,34 @@ fn workflow_files() -> Vec<std::path::PathBuf> {
             .filter(|path| path.is_file()),
     );
     files
+}
+
+#[test]
+fn every_app_test_a_workflow_names_exists() {
+    let source = crate::util::root().join("apps/gpui/src");
+    let mut named = 0;
+    for file in workflow_files() {
+        let text = std::fs::read_to_string(&file).unwrap();
+        for path in text
+            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == ':'))
+            .filter(|word| word.starts_with("e2e::"))
+        {
+            let (module, test) = path.rsplit_once("::").unwrap();
+            let module = source.join(module.replace("::", "/"));
+            let defined = [module.with_extension("rs"), module.join("mod.rs")]
+                .iter()
+                .filter_map(|file| std::fs::read_to_string(file).ok())
+                .any(|code| code.contains(&format!("fn {test}(")));
+            assert!(
+                defined,
+                "{} names the test {path}, which is not there, so its step runs nothing: \
+                 name the test where it is now.",
+                file.display()
+            );
+            named += 1;
+        }
+    }
+    assert!(named > 0, "no workflow names an app test");
 }
 
 #[cfg(unix)]
@@ -162,11 +204,6 @@ fn empty_sections(yaml: &yaml_rust2::Yaml, path: &str) -> Vec<String> {
 
 #[test]
 fn no_workflow_leaves_a_section_empty() {
-    let parse = |text: &str| {
-        yaml_rust2::YamlLoader::load_from_str(text)
-            .unwrap()
-            .remove(0)
-    };
     let broken = parse(
         "on:
   workflow_dispatch:
@@ -213,11 +250,6 @@ fn jobs_without_a_time_limit(workflow: &yaml_rust2::Yaml) -> Vec<String> {
 
 #[test]
 fn every_job_has_a_time_limit() {
-    let parse = |text: &str| {
-        yaml_rust2::YamlLoader::load_from_str(text)
-            .unwrap()
-            .remove(0)
-    };
     let sample = parse(
         "jobs:
   limited:
@@ -334,11 +366,6 @@ fn rust_caches_nested_in_action(yaml: &yaml_rust2::Yaml, name: &str) -> Vec<Stri
 
 #[test]
 fn no_action_nests_the_rust_cache() {
-    let parse = |text: &str| {
-        yaml_rust2::YamlLoader::load_from_str(text)
-            .unwrap()
-            .remove(0)
-    };
     let nesting = parse(
         "runs:
   steps:
@@ -374,11 +401,6 @@ fn no_action_nests_the_rust_cache() {
 
 #[test]
 fn only_main_saves_a_rust_cache() {
-    let parse = |text: &str| {
-        yaml_rust2::YamlLoader::load_from_str(text)
-            .unwrap()
-            .remove(0)
-    };
     let steps = parse(
         "jobs:
   a:
@@ -413,11 +435,6 @@ fn only_main_saves_a_rust_cache() {
 
 #[test]
 fn rust_caches_are_keyed_by_the_build() {
-    let parse = |text: &str| {
-        yaml_rust2::YamlLoader::load_from_str(text)
-            .unwrap()
-            .remove(0)
-    };
     let steps = parse(
         "jobs:
   a:
@@ -500,11 +517,6 @@ fn release_profile_caches(yaml: &yaml_rust2::Yaml, path: &str) -> Vec<String> {
 
 #[test]
 fn the_release_profile_keeps_no_rust_cache() {
-    let parse = |text: &str| {
-        yaml_rust2::YamlLoader::load_from_str(text)
-            .unwrap()
-            .remove(0)
-    };
     let steps = parse(
         "jobs:
   a:
@@ -582,11 +594,6 @@ fn vendor_builds_apart_from_their_rust_cache(workflow: &yaml_rust2::Yaml) -> Vec
 
 #[test]
 fn vendor_gpui_is_saved_with_its_rust_cache() {
-    let parse = |text: &str| {
-        yaml_rust2::YamlLoader::load_from_str(text)
-            .unwrap()
-            .remove(0)
-    };
     let workflow = parse(
         "jobs:
   together:
@@ -647,6 +654,30 @@ fn vendor_gpui_is_saved_with_its_rust_cache() {
         )
     };
     let vendor = action("vendor-gpui");
+    let mut patched: Vec<String> = std::fs::read_dir(crate::util::root().join("vendor"))
+        .unwrap()
+        .map(|folder| {
+            let name = folder.unwrap().file_name();
+            format!("target/**/build/{}", name.to_string_lossy())
+        })
+        .collect();
+    patched.sort();
+    let cached: Vec<Vec<String>> = vendor["runs"]["steps"]
+        .as_vec()
+        .into_iter()
+        .flatten()
+        .filter_map(|step| step["with"]["path"].as_str())
+        .map(|paths| {
+            let mut paths: Vec<String> = paths.lines().map(str::to_string).collect();
+            paths.sort();
+            paths
+        })
+        .collect();
+    assert_eq!(
+        cached,
+        [patched.clone(), patched],
+        "the vendored build's cache holds every vendored crate"
+    );
     let save = vendor["runs"]["steps"]
         .as_vec()
         .into_iter()
@@ -700,10 +731,8 @@ fn fast_packaging_reuses_the_warmed_vendor_build() {
         ("ci.yml", "package-cache"),
         ("windows-upgrade.yml", "build"),
     ] {
-        let path = crate::util::root().join(".github/workflows").join(file);
-        let text = std::fs::read_to_string(path).unwrap();
-        let yaml = yaml_rust2::YamlLoader::load_from_str(&text).unwrap();
-        let steps = yaml[0]["jobs"][job]["steps"].as_vec().unwrap();
+        let yaml = workflow(file);
+        let steps = yaml["jobs"][job]["steps"].as_vec().unwrap();
         let vendor_actions: Vec<_> = steps
             .iter()
             .filter(|step| step["uses"].as_str() == Some(VENDOR_GPUI_ACTION))
@@ -826,19 +855,15 @@ fn xtask_program_is_keyed_by_its_sources() {
         ["a/**", "Cargo.lock"]
     );
 
-    let text =
-        crate::util::output("cargo", &["metadata", "--format-version", "1", "--locked"]).unwrap();
-    let sources = xtask_sources(&serde_json::from_str(&text).unwrap());
+    let sources = xtask_sources(&crate::util::cargo_metadata(false).unwrap());
     assert!(
         sources.contains(&"tooling/xtask".to_string()),
         "{sources:?}"
     );
-    let action = yaml_rust2::YamlLoader::load_from_str(
+    let action = parse(
         &std::fs::read_to_string(crate::util::root().join(".github/actions/xtask/action.yml"))
             .unwrap(),
-    )
-    .unwrap()
-    .remove(0);
+    );
     let steps = action["runs"]["steps"]
         .as_vec()
         .expect("the xtask action's steps");
@@ -904,11 +929,6 @@ fn release_steps_building_xtask(
 
 #[test]
 fn release_jobs_run_the_program_main_built() {
-    let parse = |text: &str| {
-        yaml_rust2::YamlLoader::load_from_str(text)
-            .unwrap()
-            .remove(0)
-    };
     let fixture = parse(
         "steps:
   - run: target/debug/xtask early
@@ -948,7 +968,7 @@ fn release_jobs_run_the_program_main_built() {
             .map(|text| parse(&text))
     };
     for name in ["release.yml", "app-store-build.yml"] {
-        let workflow = parse(&std::fs::read_to_string(root.join("workflows").join(name)).unwrap());
+        let workflow = workflow(name);
         for (job, body) in workflow["jobs"].as_hash().into_iter().flatten() {
             let path = format!("{name}:{}.steps", job.as_str().unwrap_or_default());
             let found = release_steps_building_xtask(&body["steps"], &path, &action, &mut false);
@@ -980,38 +1000,21 @@ fn output_named(outputs: &str, name: &str) -> String {
 }
 
 #[cfg(unix)]
-fn changes_decision(
-    repo: &std::path::Path,
-    event: &str,
-    reference: &str,
-    base: &str,
-    scope: &str,
-) -> String {
-    let text =
-        std::fs::read_to_string(crate::util::root().join(".github/workflows/ci.yml")).unwrap();
-    let workflow = &yaml_rust2::YamlLoader::load_from_str(&text).unwrap()[0];
-    let script = workflow["jobs"]["changes"]["steps"]
-        .as_vec()
-        .unwrap()
-        .iter()
-        .find(|step| step["id"].as_str() == Some("docs"))
-        .and_then(|step| step["run"].as_str())
-        .unwrap();
-    let xtask = repo.join("target/debug/xtask");
-    std::fs::create_dir_all(xtask.parent().unwrap()).unwrap();
-    std::fs::write(&xtask, format!("#!/bin/sh\n{scope}\n")).unwrap();
+fn program(path: &std::path::Path, text: &str) {
     use std::os::unix::fs::PermissionsExt as _;
-    std::fs::set_permissions(&xtask, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let outputs = repo.join("outputs");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[cfg(unix)]
+fn run_step(script: &str, folder: &std::path::Path, env: &[(&str, &str)]) -> String {
+    let outputs = folder.join("outputs");
     std::fs::write(&outputs, "").unwrap();
-    let pr_base = if event == "pull_request" { base } else { "" };
     let out = std::process::Command::new("bash")
         .args(["-e", "-c", script])
-        .current_dir(repo)
-        .env("BASE", base)
-        .env("PR_BASE", pr_base)
-        .env("EVENT", event)
-        .env("GITHUB_REF", reference)
+        .current_dir(folder)
+        .envs(env.iter().copied())
         .env("GITHUB_OUTPUT", &outputs)
         .output()
         .unwrap();
@@ -1024,26 +1027,56 @@ fn changes_decision(
 }
 
 #[cfg(unix)]
+fn changes_decision(
+    repo: &std::path::Path,
+    event: &str,
+    reference: &str,
+    base: &str,
+    scope: &str,
+) -> String {
+    let workflow = workflow("ci.yml");
+    let script = workflow["jobs"]["changes"]["steps"]
+        .as_vec()
+        .unwrap()
+        .iter()
+        .find(|step| step["id"].as_str() == Some("docs"))
+        .and_then(|step| step["run"].as_str())
+        .unwrap();
+    program(
+        &repo.join("target/debug/xtask"),
+        &format!("#!/bin/sh\n{scope}\n"),
+    );
+    let pr_base = if event == "pull_request" { base } else { "" };
+    run_step(
+        script,
+        repo,
+        &[
+            ("BASE", base),
+            ("PR_BASE", pr_base),
+            ("EVENT", event),
+            ("GITHUB_REF", reference),
+        ],
+    )
+}
+
+#[cfg(unix)]
+fn manifest(version: &str) -> String {
+    format!("[workspace.package]\nversion = \"{version}\"\n\n[workspace]\n")
+}
+
+#[cfg(unix)]
+fn released_repository() -> (Repository, String) {
+    let repo = Repository::new(&[("Cargo.toml", &manifest("2026.11.7"))]);
+    repo.git(&["tag", "v2026.11.7"]);
+    let released = repo.git(&["rev-parse", "HEAD"]);
+    (repo, released)
+}
+
+#[cfg(unix)]
 #[test]
 fn a_change_outside_the_build_runs_no_platform_tests() {
-    let repo = tempfile::tempdir().unwrap();
-    let git = |args: &[&str]| crate::util::git(repo.path(), args, &[0]).unwrap();
-    let manifest = |version: &str| {
-        let text = format!("[workspace.package]\nversion = \"{version}\"\n\n[workspace]\n");
-        std::fs::write(repo.path().join("Cargo.toml"), text).unwrap();
-    };
-    git(&["init", "-q", "-b", "main"]);
-    git(&["config", "user.email", "ci@example.com"]);
-    git(&["config", "user.name", "CI"]);
-    manifest("2026.11.7");
-    git(&["add", "Cargo.toml"]);
-    git(&["commit", "-q", "-m", "2026.11.7"]);
-    git(&["tag", "v2026.11.7"]);
-    let released = git(&["rev-parse", "HEAD"]).trim().to_string();
-    std::fs::write(repo.path().join(".mergify.yml"), "").unwrap();
-    git(&["add", ".mergify.yml"]);
-    git(&["commit", "-q", "-m", "The queue's settings"]);
-    let settings = git(&["rev-parse", "HEAD"]).trim().to_string();
+    let (repo, released) = released_repository();
+    let settings = repo.commit(&[(".mergify.yml", "")]);
     let main = "refs/heads/main";
     let pull = "refs/pull/1/merge";
     let build = |event: &str, reference: &str, base: &str, scope: &str| {
@@ -1079,14 +1112,11 @@ fn a_change_outside_the_build_runs_no_platform_tests() {
         "false"
     );
     assert_eq!(build("schedule", main, "", outside), "false");
-    manifest("2026.11.8");
-    git(&["commit", "-q", "-am", "Release 2026.11.8"]);
+    repo.commit(&[("Cargo.toml", &manifest("2026.11.8"))]);
     assert_eq!(build("pull_request", pull, &settings, outside), "true");
     assert_eq!(build("push", main, &settings, outside), "true");
 
-    let text =
-        std::fs::read_to_string(crate::util::root().join(".github/workflows/ci.yml")).unwrap();
-    let workflow = &yaml_rust2::YamlLoader::load_from_str(&text).unwrap()[0];
+    let workflow = workflow("ci.yml");
     for job in ["gpui", "headless"] {
         assert_eq!(
             workflow["jobs"][job]["if"].as_str(),
@@ -1102,10 +1132,8 @@ fn a_change_outside_the_build_runs_no_platform_tests() {
 
 #[cfg(unix)]
 fn packaging_decision(event: &str, pr: bool, release: bool, queue: bool) -> String {
-    let text =
-        std::fs::read_to_string(crate::util::root().join(".github/workflows/ci.yml")).unwrap();
-    let workflow = &yaml_rust2::YamlLoader::load_from_str(&text).unwrap()[0];
-    let step = steps_of(workflow, "changes")
+    let workflow = workflow("ci.yml");
+    let step = steps_of(&workflow, "changes")
         .iter()
         .find(|step| step["id"].as_str() == Some("diff"))
         .unwrap();
@@ -1114,30 +1142,21 @@ fn packaging_decision(event: &str, pr: bool, release: bool, queue: bool) -> Stri
         Some("${{ steps.tree.outputs.tree != '' }}")
     );
     let run = tempfile::tempdir().unwrap();
-    let xtask = run.path().join("target/debug/xtask");
-    std::fs::create_dir_all(xtask.parent().unwrap()).unwrap();
-    std::fs::write(&xtask, "#!/bin/sh\necho packaging=true\n").unwrap();
-    use std::os::unix::fs::PermissionsExt as _;
-    std::fs::set_permissions(&xtask, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let outputs = run.path().join("outputs");
-    std::fs::write(&outputs, "").unwrap();
-    let out = std::process::Command::new("bash")
-        .args(["-e", "-c", step["run"].as_str().unwrap()])
-        .current_dir(run.path())
-        .env("BASE", "base")
-        .env("EVENT", event)
-        .env("PR", pr.to_string())
-        .env("RELEASE", release.to_string())
-        .env("QUEUE", queue.to_string())
-        .env("GITHUB_OUTPUT", &outputs)
-        .output()
-        .unwrap();
-    assert!(
-        out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
+    program(
+        &run.path().join("target/debug/xtask"),
+        "#!/bin/sh\necho packaging=true\n",
     );
-    std::fs::read_to_string(&outputs).unwrap()
+    run_step(
+        step["run"].as_str().unwrap(),
+        run.path(),
+        &[
+            ("BASE", "base"),
+            ("EVENT", event),
+            ("PR", &pr.to_string()),
+            ("RELEASE", &release.to_string()),
+            ("QUEUE", &queue.to_string()),
+        ],
+    )
 }
 
 #[cfg(unix)]
@@ -1164,26 +1183,9 @@ fn the_merge_queue_does_not_package_what_its_pull_requests_packaged() {
 #[cfg(unix)]
 #[test]
 fn a_push_of_an_untagged_version_is_a_release_commit() {
-    let repo = tempfile::tempdir().unwrap();
-    let git = |args: &[&str]| crate::util::git(repo.path(), args, &[0]).unwrap();
-    let manifest = |version: &str| {
-        let text = format!("[workspace.package]\nversion = \"{version}\"\n\n[workspace]\n");
-        std::fs::write(repo.path().join("Cargo.toml"), text).unwrap();
-    };
-    git(&["init", "-q", "-b", "main"]);
-    git(&["config", "user.email", "ci@example.com"]);
-    git(&["config", "user.name", "CI"]);
-    manifest("2026.11.7");
-    git(&["add", "Cargo.toml"]);
-    git(&["commit", "-q", "-m", "2026.11.7"]);
-    git(&["tag", "v2026.11.7"]);
-    let released = git(&["rev-parse", "HEAD"]).trim().to_string();
-    manifest("2026.11.8");
-    git(&["commit", "-q", "-am", "Release 2026.11.8"]);
-    let bump = git(&["rev-parse", "HEAD"]).trim().to_string();
-    std::fs::write(repo.path().join("fix.rs"), "").unwrap();
-    git(&["add", "fix.rs"]);
-    git(&["commit", "-q", "-m", "A fix after the version change"]);
+    let (repo, released) = released_repository();
+    let bump = repo.commit(&[("Cargo.toml", &manifest("2026.11.8"))]);
+    repo.commit(&[("fix.rs", "")]);
     let main = "refs/heads/main";
     assert_eq!(
         release_decision(repo.path(), "push", main, &released),
@@ -1205,7 +1207,7 @@ fn a_push_of_an_untagged_version_is_a_release_commit() {
         release_decision(repo.path(), "push", "refs/heads/other", &bump),
         "false/false"
     );
-    git(&["tag", "v2026.11.8", &bump]);
+    repo.git(&["tag", "v2026.11.8", &bump]);
     assert_eq!(
         release_decision(repo.path(), "push", main, &bump),
         "false/false"
@@ -1220,9 +1222,7 @@ fn macos_decision(
     packaging: bool,
     scope: Option<bool>,
 ) -> String {
-    let text =
-        std::fs::read_to_string(crate::util::root().join(".github/workflows/ci.yml")).unwrap();
-    let workflow = &yaml_rust2::YamlLoader::load_from_str(&text).unwrap()[0];
+    let workflow = workflow("ci.yml");
     let script = workflow["jobs"]["changes"]["steps"]
         .as_vec()
         .unwrap()
@@ -1231,59 +1231,39 @@ fn macos_decision(
         .and_then(|step| step["run"].as_str())
         .unwrap();
     let run = tempfile::tempdir().unwrap();
-    let program = |path: std::path::PathBuf, text: String| {
-        use std::os::unix::fs::PermissionsExt as _;
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, text).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-    };
     program(
-        run.path().join("target/debug/xtask"),
-        match scope {
+        &run.path().join("target/debug/xtask"),
+        &match scope {
             Some(macos) => format!("#!/bin/sh\necho code=true\necho macos={macos}\n"),
             None => "#!/bin/sh\nexit 1\n".into(),
         },
     );
     program(
-        run.path().join("bin/gh"),
-        match labels {
+        &run.path().join("bin/gh"),
+        &match labels {
             Some(labels) => format!("#!/bin/sh\nprintf '%s\\n' {labels}\n"),
             None => "#!/bin/sh\nexit 1\n".into(),
         },
     );
-    let outputs = run.path().join("outputs");
-    std::fs::write(&outputs, "").unwrap();
     let path = format!(
         "{}:{}",
         run.path().join("bin").display(),
         std::env::var("PATH").unwrap()
     );
-    let out = std::process::Command::new("bash")
-        .args(["-e", "-c", script])
-        .current_dir(run.path())
-        .env("PATH", path)
-        .env("GH_REPO", "owner/kchess")
-        .env(
-            "PR",
-            if number.is_empty() && head_ref.is_empty() {
-                "false"
-            } else {
-                "true"
-            },
-        )
-        .env("BASE", "base")
-        .env("PACKAGING", packaging.to_string())
-        .env("HEAD_REF", head_ref)
-        .env("NUMBER", number)
-        .env("GITHUB_OUTPUT", &outputs)
-        .output()
-        .unwrap();
-    assert!(
-        out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    std::fs::read_to_string(&outputs).unwrap()
+    let is_pull_request = !(number.is_empty() && head_ref.is_empty());
+    run_step(
+        script,
+        run.path(),
+        &[
+            ("PATH", &path),
+            ("GH_REPO", "owner/kchess"),
+            ("PR", &is_pull_request.to_string()),
+            ("BASE", "base"),
+            ("PACKAGING", &packaging.to_string()),
+            ("HEAD_REF", head_ref),
+            ("NUMBER", number),
+        ],
+    )
 }
 
 #[cfg(unix)]
@@ -1326,12 +1306,10 @@ fn steps_of<'a>(workflow: &'a yaml_rust2::Yaml, job: &str) -> &'a Vec<yaml_rust2
 
 #[test]
 fn main_tests_nothing_again_that_the_merge_queue_tested() {
-    let text =
-        std::fs::read_to_string(crate::util::root().join(".github/workflows/ci.yml")).unwrap();
-    let workflow = &yaml_rust2::YamlLoader::load_from_str(&text).unwrap()[0];
+    let workflow = workflow("ci.yml");
     let gate = "steps.tests.outputs.run == 'true'";
     for job in ["gpui", "headless"] {
-        let steps = steps_of(workflow, job);
+        let steps = steps_of(&workflow, job);
         let decided = steps
             .iter()
             .position(|step| step["id"].as_str() == Some("tests"))
@@ -1359,7 +1337,7 @@ fn main_tests_nothing_again_that_the_merge_queue_tested() {
             .collect();
         assert!(ungated.is_empty(), "{job}: {ungated:#?}");
     }
-    let changes = steps_of(workflow, "changes");
+    let changes = steps_of(&workflow, "changes");
     let asked = changes
         .iter()
         .find(|step| step["id"].as_str() == Some("tested"))
@@ -1409,9 +1387,7 @@ fn main_tests_nothing_again_that_the_merge_queue_tested() {
 
 #[test]
 fn every_macos_job_of_ci_waits_for_the_merge_queue() {
-    let text =
-        std::fs::read_to_string(crate::util::root().join(".github/workflows/ci.yml")).unwrap();
-    let workflow = &yaml_rust2::YamlLoader::load_from_str(&text).unwrap()[0];
+    let workflow = workflow("ci.yml");
     let left_out = "${{ needs.changes.outputs.macos == 'false' && 'macos-latest' || 'none' }}";
     let mut found = Vec::new();
     for (name, job) in workflow["jobs"].as_hash().unwrap() {
@@ -1458,13 +1434,7 @@ fn systems_of(job: &yaml_rust2::Yaml) -> Vec<String> {
 
 #[test]
 fn main_saves_the_packaging_caches_a_push_leaves_nothing_to_restore() {
-    let read = |name: &str| {
-        let path = crate::util::root().join(".github/workflows").join(name);
-        yaml_rust2::YamlLoader::load_from_str(&std::fs::read_to_string(path).unwrap())
-            .unwrap()
-            .remove(0)
-    };
-    let ci = read("ci.yml");
+    let ci = workflow("ci.yml");
     assert_eq!(
         ci["jobs"]["changes"]["outputs"]["rust-caches"].as_str(),
         Some("${{ steps.docs.outputs.rust-caches }}")
@@ -1498,7 +1468,7 @@ fn main_saves_the_packaging_caches_a_push_leaves_nothing_to_restore() {
     );
 
     let saved = systems_of(warm);
-    let upgrade = read("windows-upgrade.yml");
+    let upgrade = workflow("windows-upgrade.yml");
     let mut readers = 0;
     for (name, workflow) in [("ci.yml", &ci), ("windows-upgrade.yml", &upgrade)] {
         for (job, body) in workflow["jobs"].as_hash().unwrap() {
@@ -1526,9 +1496,7 @@ fn main_saves_the_packaging_caches_a_push_leaves_nothing_to_restore() {
 
 #[test]
 fn packages_take_their_profile_from_the_release_profile() {
-    let text =
-        std::fs::read_to_string(crate::util::root().join(".github/workflows/ci.yml")).unwrap();
-    let ci = &yaml_rust2::YamlLoader::load_from_str(&text).unwrap()[0];
+    let ci = workflow("ci.yml");
     let env = &ci["jobs"]["package"]["env"];
     for name in [
         "CARGO_PROFILE_RELEASE_LTO",
@@ -1552,11 +1520,8 @@ fn packages_take_their_profile_from_the_release_profile() {
 
 #[test]
 fn macos_release_builds_link_with_thin_lto() {
-    let workflows = crate::util::root().join(".github/workflows");
     let lto = |name: &str, job: &str| {
-        let text = std::fs::read_to_string(workflows.join(name)).unwrap();
-        let workflow = &yaml_rust2::YamlLoader::load_from_str(&text).unwrap()[0];
-        workflow["jobs"][job]["env"]["CARGO_PROFILE_RELEASE_LTO"]
+        workflow(name)["jobs"][job]["env"]["CARGO_PROFILE_RELEASE_LTO"]
             .as_str()
             .unwrap_or_default()
             .to_string()

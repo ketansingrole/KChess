@@ -1,10 +1,11 @@
 use gpui_kit::Pixels;
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use kchess_contracts::calls;
-use kchess_contracts::types::{EngineManaged, EngineStatus};
 use kchess_domain::variant::Setup;
+use kchess_ui_app::fixtures::engine_status;
+use kchess_ui_board::analysis::Open;
 use kchess_ui_board::live_game::Pause;
-use kchess_ui_board::testing::{Opened, PageWindow, RecordingBoard, Started};
+use kchess_ui_board::testing::{PageWindow, RecordingBoard, Started};
 use kchess_ui_nav::link::Link;
 use kchess_ui_nav::page::PageView as _;
 use shakmaty::Color;
@@ -13,22 +14,6 @@ use super::testing::{BACK_RANK, ENDING, ITALIAN, book};
 use super::{BooksPage, diagram_id};
 
 const START_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-
-fn engine_status(ready: bool) -> EngineStatus {
-    EngineStatus {
-        ready,
-        path: String::new(),
-        bundled: true,
-        managed: EngineManaged {
-            installed: false,
-            path: String::new(),
-            version: None,
-            bytes: 0,
-        },
-        can_download: false,
-        identity: ready.then(|| "stockfish".into()),
-    }
-}
 
 struct Books {
     driver: PageWindow<BooksPage>,
@@ -132,6 +117,16 @@ impl Books {
         assert_eq!(self.fen(), fen);
     }
 
+    fn wait_for_placement(&mut self, fen: &str) {
+        let placement = |fen: &str| fen.split(' ').next().unwrap_or_default().to_string();
+        for _ in 0..20 {
+            if placement(&self.fen()) == placement(fen) {
+                return;
+            }
+        }
+        assert_eq!(placement(&self.fen()), placement(fen));
+    }
+
     fn page_read(&mut self) -> usize {
         self.read(|page| page.page)
     }
@@ -232,6 +227,36 @@ fn a_book_s_diagrams_are_set_up_on_the_board(cx: &mut gpui_kit::TestAppContext) 
 }
 
 #[gpui_kit::test]
+fn a_diagram_that_is_no_chess_position_is_stepped_past(cx: &mut gpui_kit::TestAppContext) {
+    const WITHOUT_A_KING: &str = "6k1/pp3ppp/8/3p4/3P4/8/PP3PPP/8 w - - 0 1";
+    const ANOTHER_WITHOUT_A_KING: &str = "6k1/p4ppp/8/8/8/8/P4PPP/8 w - - 0 1";
+    let mut books = open(cx);
+    let path = books.write(
+        "Structures.pdf",
+        &[
+            &[ITALIAN, WITHOUT_A_KING],
+            &[ANOTHER_WITHOUT_A_KING],
+            &[BACK_RANK],
+        ],
+    );
+    books.open_book(&path);
+    books.wait_for_label("Diagram 2 on page 1");
+    books.click(diagram_id(0, 0));
+    books.wait_for_fen(ITALIAN);
+    for (step, placement) in [
+        ("books-next-diagram", WITHOUT_A_KING),
+        ("books-next-diagram", ANOTHER_WITHOUT_A_KING),
+        ("books-next-diagram", BACK_RANK),
+        ("books-previous-diagram", ANOTHER_WITHOUT_A_KING),
+        ("books-previous-diagram", WITHOUT_A_KING),
+        ("books-previous-diagram", ITALIAN),
+    ] {
+        books.click(step);
+        books.wait_for_placement(placement);
+    }
+}
+
+#[gpui_kit::test]
 fn a_file_that_is_no_book_is_refused(cx: &mut gpui_kit::TestAppContext) {
     let mut books = open(cx);
     let path = books.folder.path().join("notes.pdf");
@@ -273,7 +298,7 @@ fn a_diagram_goes_on_to_the_editor_and_the_analysis_board(cx: &mut gpui_kit::Tes
     books.click("books-analyse");
     assert_eq!(
         *books.board.opened(),
-        [Opened::Setup {
+        [Open::Setup {
             setup: Setup::standard_at(mate),
             orientation: Color::Black,
         }]

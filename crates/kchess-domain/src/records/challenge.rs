@@ -2,12 +2,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Number, Value};
 
 use crate::decode::{Loose, Object, object, present};
-
+use crate::js::within;
 use crate::named::Named;
 use crate::perf::Speed;
 use crate::variant::Variant;
 
-crate::wire_enum!(#[doc = "Which color the challenger requests."] ChallengeColor, CHALLENGE_COLORS {
+crate::union!(#[doc = "Which color the challenger requests."] ChallengeColor {
     Random = "random",
     White = "white",
     Black = "black",
@@ -34,7 +34,7 @@ pub struct OnlineOptions {
     pub ai_level: Option<u8>,
 }
 
-fn is_game_id(text: &str) -> bool {
+pub fn is_game_id(text: &str) -> bool {
     (8..=12).contains(&text.len()) && text.bytes().all(|byte| byte.is_ascii_alphanumeric())
 }
 
@@ -95,14 +95,6 @@ pub struct ChallengeInfo {
 pub struct ChallengeEvent {
     pub kind: String,
     pub info: ChallengeInfo,
-}
-
-fn utf16_units(text: &str) -> usize {
-    text.encode_utf16().count()
-}
-
-fn within(text: String, max: usize) -> Option<String> {
-    (utf16_units(&text) <= max).then_some(text)
 }
 
 fn if_present<T, U>(value: Option<T>, check: impl FnOnce(T) -> Option<U>) -> Option<Option<U>> {

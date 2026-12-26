@@ -1,4 +1,5 @@
 use super::Harness;
+use super::perf::resident_mib;
 use crate::pages::PageExt as _;
 
 fn clock_with_faces_turned(cx: &mut gpui_kit::TestAppContext) -> Harness {
@@ -14,12 +15,6 @@ fn clock_with_faces_turned(cx: &mut gpui_kit::TestAppContext) -> Harness {
 
 fn press_face_in_turn(app: &mut Harness, n: usize) {
     app.click(("clock-face", 1 + n % 2));
-}
-
-fn resident_mib() -> Option<f64> {
-    let statm = std::fs::read_to_string("/proc/self/statm").ok()?;
-    let pages: f64 = statm.split_whitespace().nth(1)?.parse().ok()?;
-    Some(pages * 4096. / (1024. * 1024.))
 }
 
 #[gpui_kit::test]

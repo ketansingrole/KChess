@@ -14,6 +14,7 @@ history-connect-again-to-see-your = Vuelve a conectar @{ $account } para ver tus
 history-loading = Cargando…
 history-on = { $none } en @{ $account }
 history-games-you-mark-on-lichess-are = Aquí aparecen las partidas que marques en Lichess.
+history-games-you-import-on-lichess-are = Aquí aparecen las partidas que importes en Lichess.
 
 ## Page
 
@@ -32,10 +33,8 @@ history-draws = Tablas
 history-unfinished = Sin terminar
 history-white-won = Ganan blancas
 history-black-won = Ganan negras
-history-event = Evento
 history-result = Resultado
 history-date = Fecha
-history-termination = Cómo acabó
 history-opponent-or-opening = Rival o apertura
 history-time-control =
     { $white } / { $black }
@@ -67,7 +66,6 @@ history-casual = Amistosas
 history-all-accounts = Todas las cuentas
 history-per-page = { $size } por página
 history-that-game-could-not-be-read = No se pudo leer la partida
-history-accuracy = { $accuracy } % de precisión
 history-previous-game = Partida anterior
 history-next-game = Partida siguiente
 history-vs = vs.

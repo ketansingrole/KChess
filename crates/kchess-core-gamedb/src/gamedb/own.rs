@@ -33,14 +33,6 @@ pub struct Report {
     pub building: bool,
 }
 
-#[doc(hidden)]
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Held {
-    pub holding: bool,
-    pub pass_waits: bool,
-    pub close_waits: bool,
-}
-
 pub(super) struct Own {
     lifetime: CancellationToken,
     pub(super) build: std::sync::Mutex<Option<CancellationToken>>,
@@ -49,7 +41,6 @@ pub(super) struct Own {
     asked: AtomicU64,
     wake: Notify,
     report: watch::Sender<Report>,
-    pub(super) held: watch::Sender<Held>,
 }
 
 impl Own {
@@ -62,7 +53,6 @@ impl Own {
             asked: AtomicU64::new(0),
             wake: Notify::new(),
             report: watch::channel(Report::default()).0,
-            held: watch::channel(Held::default()).0,
         }
     }
 
@@ -93,7 +83,6 @@ pub(super) fn stop(inner: &Inner) {
 
 pub(super) async fn close(inner: &Inner) {
     let task = lock(&inner.own.task).take();
-    inner.own.held.send_modify(|held| held.close_waits = true);
     if let Some(task) = task
         && let Err(cause) = task.await
     {
@@ -132,15 +121,6 @@ pub(super) fn refuse(id: &str, refusal: kchess_contracts::said::Said) -> Result<
         return Err(CoreError::new(refusal));
     }
     Ok(())
-}
-
-async fn held_here(own: &Own) {
-    let mut held = own.held.subscribe();
-    if !held.borrow().holding {
-        return;
-    }
-    own.held.send_modify(|held| held.pass_waits = true);
-    held.wait_for(|held| !held.holding).await.ok();
 }
 
 enum Pass {
@@ -245,7 +225,6 @@ async fn pass(inner: &Arc<Inner>, database: &Arc<Database>) -> Result<Pass> {
     let Some((token, _building)) = claim(inner).await else {
         return Ok(Pass::Closed);
     };
-    held_here(&inner.own).await;
     let written = match differing(inner, database).await? {
         Some(keys) if keys.is_empty() => return Ok(Pass::Done(Written::Nothing)),
         Some(keys) => follow(inner, database, keys, &token).await,
@@ -391,12 +370,7 @@ async fn write_afresh(
         remove(inner).await;
         return Ok(Written::EveryGame);
     }
-    std::fs::create_dir_all(&inner.dir).map_err(|e| {
-        CoreError::caused_by(
-            kchess_contracts::said::COULD_NOT_CREATE_THE_DATABASES_FOLDER,
-            e,
-        )
-    })?;
+    inner.make_dir()?;
     inner.own.building_now();
     let existing = file.is_file();
     let mut built = build(

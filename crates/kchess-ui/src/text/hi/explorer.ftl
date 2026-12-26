@@ -20,7 +20,6 @@ explorer-guess-the-moves = चालों का अंदाज़ा लग�
 explorer-from-a-game-database-on-this = इस कंप्यूटर के गेम डेटाबेस से। आँकड़े गेम बताते हैं, चाल की गुणवत्ता नहीं।
 explorer-sends-this-position-to-lichess-results = यह स्थिति Lichess को भेजता है; एक बार देखे परिणाम ऑफ़लाइन रहते हैं। आँकड़े गेम बताते हैं, चाल की गुणवत्ता नहीं।
 explorer-explorer-filters = एक्सप्लोरर फ़िल्टर
-explorer-games = · { $f64 } गेम
 explorer-plies-to-a-pawn-move-or = प्यादे की चाल या मारने तक के हाफ़-मूव; मात तक की दूरी नहीं। शापित जीत और वरदान हार पचास-चाल नियम को गिनती हैं।
 explorer-dtz = DTZ { $dtz }
 explorer-saved-lookup = सहेजा गया परिणाम

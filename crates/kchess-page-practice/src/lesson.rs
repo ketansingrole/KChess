@@ -23,8 +23,9 @@ use super::endgame_board::{
 use super::engine_move::{EngineMove, HasEngine};
 use super::run::{self, TrainingItem};
 use crate::board::{Arrow, BoardState, Circle};
+use crate::sound::By;
 use crate::theme::{Palette, radii};
-use crate::voice::moves::{Offer, Said, Turn, VoiceMoves, offered_grammar};
+use crate::voice::moves::{Offer, Said, Turn};
 use crate::widgets::{self, Tone};
 use kchess_domain::training::endgames::san_from;
 use kchess_domain::voice::PuzzleCommand;
@@ -152,8 +153,12 @@ impl HasEngine for Lesson {
 }
 
 impl PlaysOut for Lesson {
-    fn voice_moves(&mut self) -> &mut VoiceMoves {
-        &mut self.play.voice
+    fn play_mut(&mut self) -> &mut Play {
+        &mut self.play
+    }
+
+    fn setup(&self) -> kchess_domain::variant::Setup {
+        kchess_domain::variant::Setup::standard_at(self.status().fen)
     }
 
     fn on_move(&mut self, uci: &str, cx: &mut Context<Self>) {
@@ -173,20 +178,13 @@ impl PlaysOut for Lesson {
         match played {
             Some(played) => {
                 self.wrong = false;
-                self.play(played, cx);
+                self.play(played, By::Player, cx);
             }
             _ => {
                 self.wrong = true;
                 self.redraw(cx);
                 self.play.board.update(cx, |board, cx| board.undo_move(cx));
             }
-        }
-    }
-
-    fn typed_move(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let setup = self.setup();
-        if let Some(uci) = self.play.move_box.take_at(&setup, window, cx) {
-            self.on_move(&uci, cx);
         }
     }
 
@@ -219,13 +217,7 @@ impl PlaysOut for Lesson {
                 }
             }
         };
-        let Some(state) = shown.state(marks, cx) else {
-            return;
-        };
-        self.play
-            .board
-            .update(cx, |board, cx| board.set_state(state, cx));
-        cx.notify();
+        self.play.redraw(&shown, marks, cx);
     }
 
     fn voice_heard(&mut self, event: &crate::voice::VoiceEvent, cx: &mut Context<Self>) {
@@ -326,10 +318,6 @@ impl Lesson {
 
     fn playable(&self) -> bool {
         self.step().task != lessons::Task::Read
-    }
-
-    fn setup(&self) -> kchess_domain::variant::Setup {
-        kchess_domain::variant::Setup::standard_at(self.status().fen)
     }
 
     fn your_turn(&self) -> bool {
@@ -445,14 +433,10 @@ impl Lesson {
         }
     }
 
-    fn play(&mut self, uci: String, cx: &mut Context<Self>) {
+    fn play(&mut self, uci: String, by: By, cx: &mut Context<Self>) {
         self.moves.push(uci);
         let sans = san_from(&self.step().fen, &self.moves);
-        crate::sound::move_sound(
-            sans.last().map_or("", String::as_str),
-            crate::sound::By::Player,
-            cx,
-        );
+        crate::sound::move_sound(sans.last().map_or("", String::as_str), by, cx);
         self.moved(cx);
     }
 
@@ -507,13 +491,8 @@ impl Lesson {
     fn sync_voice(&mut self, cx: &mut Context<Self>) {
         let context = format!("{}:{}:{}", self.chapter, self.step, self.moves.len());
         let line = san_from(&self.step().fen, &self.moves);
-        let (grammar, listening) = (
-            offered_grammar(&self.voice_offers()),
-            self.voice_listening(),
-        );
-        self.play
-            .voice
-            .sync(&context, Some(line), grammar, listening, cx);
+        let (offers, listening) = (self.voice_offers(), self.voice_listening());
+        self.play.sync_voice(&context, line, &offers, listening, cx);
     }
 
     #[cfg(any(test, feature = "test-support"))]
@@ -540,7 +519,7 @@ impl Lesson {
                 move |this, cx| {
                     this.reply = None;
                     if this.moves.len() == at {
-                        this.play(reply, cx);
+                        this.play(reply, By::Opponent, cx);
                     }
                 },
             ));
@@ -556,7 +535,7 @@ impl Lesson {
             &moves,
             350,
             true,
-            |this, reply, cx| this.play(reply, cx),
+            |this, reply, cx| this.play(reply, By::Opponent, cx),
             cx,
         );
     }
@@ -700,16 +679,8 @@ impl Lesson {
         let thinking = self.engine.thinking;
         let your_turn = self.your_turn();
         let missing = self.engine.ready == Some(false);
-        let side = if self.player() == Color::White {
-            text::SIDE_WHITE
-        } else {
-            text::SIDE_BLACK
-        };
-        let other = if side == text::SIDE_WHITE {
-            text::SIDE_BLACK
-        } else {
-            text::SIDE_WHITE
-        };
+        let side = text::side_title(self.player());
+        let other = text::side_title(self.player().other());
         let step = self.step();
         let mut busy = false;
         let (tone, glyph, title, detail) = if over {
@@ -762,7 +733,7 @@ impl Lesson {
                 banner.detail(value)
             })
             .when(status.engine && missing && !status.over, |banner| {
-                banner.extra(kchess_ui_nav::engine_setup::actions("engine-setup", None))
+                banner.extra(kchess_ui_nav::engine_setup::actions("engine-setup"))
             })
     }
 
@@ -916,7 +887,7 @@ impl Render for Lesson {
                 text::practice::SAY_E_FOUR_HINT_OR_NEXT.as_str(),
             ),
             self.voice_listening(),
-            offered_grammar(&self.voice_offers()),
+            &self.voice_offers(),
             cx,
         );
         let board = board_column(
@@ -978,24 +949,6 @@ mod tests {
     use kchess_domain::training::lessons::Task;
     use serde_json::json;
 
-    fn mate_in_one(fen: &str) -> Option<String> {
-        use shakmaty::fen::Fen;
-        use shakmaty::uci::UciMove;
-        use shakmaty::{CastlingMode, Chess, Position as _};
-        let position: Chess = fen
-            .parse::<Fen>()
-            .ok()?
-            .into_position(CastlingMode::Standard)
-            .ok()?;
-        position.legal_moves().into_iter().find_map(|m| {
-            let mut after = position.clone();
-            after.play_unchecked(m);
-            after
-                .is_checkmate()
-                .then(|| UciMove::from_move(m, CastlingMode::Standard).to_string())
-        })
-    }
-
     fn summary() -> RunSummary {
         serde_json::from_value(json!({
             "kind": RunKind::Lesson, "best": {}, "recent": [], "total": 0,
@@ -1004,13 +957,9 @@ mod tests {
     }
 
     #[gpui_kit::test]
-    fn a_chapter_is_read_and_solved_to_its_end(cx: &mut gpui_kit::TestAppContext) {
+    fn a_chapter_left_unsolved_moves_on_and_is_not_saved(cx: &mut gpui_kit::TestAppContext) {
         use gpui_kit::AppContext as _;
         let (mut app, script) = kchess_ui_board::testing::Started::scripted(cx);
-        script.answer::<calls::SaveRun>(RunSaved {
-            summary: summary(),
-            is_best: true,
-        });
         crate::engine_move::testing::script_first_legal_moves(&script);
         let course =
             crate::courses::in_groups(&kchess_domain::training::lessons::ENDGAME_GROUPS)[0].clone();
@@ -1019,8 +968,6 @@ mod tests {
             app.with_window(|window, cx| cx.new(|cx| Lesson::new(course, None, window, cx)));
         app.cx().run_until_parked();
         let mut wrong_tried = false;
-
-        let mut skipped = false;
         for _ in 0..4 * steps {
             let at = app.with_window(|_, cx| {
                 lesson.update(cx, |lesson, cx| {
@@ -1032,29 +979,21 @@ mod tests {
                         lesson.act(next, cx);
                     } else if lesson.your_turn() {
                         let step = lesson.step();
-                        let known = lessons::hint(&step.fen, &step.task, &lesson.moves)
-                            .expect("the step reads");
-                        let shown = known.is_some();
-                        let Some(hint) = known.or_else(|| mate_in_one(&lesson.status().fen)) else {
-                            let skip = [LessonAction::Next, LessonAction::NextChapter];
-                            let next = skip
-                                .into_iter()
-                                .find(|next| lesson.actions().contains(next));
-                            lesson.act(next.expect("a step after it"), cx);
-                            skipped = true;
+                        let Some(hint) = lessons::hint(&step.fen, &step.task, &lesson.moves)
+                            .expect("the step reads")
+                        else {
+                            assert!(lesson.actions().contains(&LessonAction::NextChapter));
+                            lesson.act(LessonAction::NextChapter, cx);
                             return at;
                         };
-                        skipped = false;
                         if !wrong_tried && hint != "a1a2" {
                             wrong_tried = true;
                             lesson.on_move("a1a2", cx);
                             assert!(lesson.wrong, "refused");
                             assert!(lesson.moves.is_empty() || lesson.your_turn());
                         }
-                        if shown {
-                            lesson.act(LessonAction::Hint, cx);
-                            assert_eq!(lesson.hint.as_deref(), Some(hint.as_str()));
-                        }
+                        lesson.act(LessonAction::Hint, cx);
+                        assert_eq!(lesson.hint.as_deref(), Some(hint.as_str()));
                         lesson.on_move(&hint, cx);
                         assert!(!lesson.wrong);
                         assert_eq!(lesson.hint, None);
@@ -1076,12 +1015,7 @@ mod tests {
             assert!(lesson.actions().contains(&LessonAction::Back));
         });
         let saved = script.calls::<calls::SaveRun>();
-        if skipped {
-            assert!(saved.is_empty(), "{saved:?}");
-        } else {
-            assert_eq!(saved.len(), 1, "{saved:?}");
-            assert_eq!(saved[0][0]["kind"], json!(RunKind::Lesson));
-        }
+        assert!(saved.is_empty(), "{saved:?}");
         app.with_window(|_, cx| {
             lesson.update(cx, |lesson, cx| {
                 lesson.act(LessonAction::Flip, cx);

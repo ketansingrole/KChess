@@ -39,17 +39,12 @@ services-lichess-games-synced = Lichess गेम सिंक हुए
 services-the-core-did-not-close-within = कोर { $as_secs } से में बंद नहीं हुआ
 services-the-kchess-core-stopped = KChess कोर रुक गया
 
-## Crashes
-
-
 ## Lichess engines
 
 services-connect-again-to-allow-lichess-engines = Lichess इंजन की अनुमति के लिए @{ $account } से फिर जुड़ें
 
 ## Loading
 
-services-epoch = एपॉक
-services-loading = लोड हो रहा है
 
 ## Played
 

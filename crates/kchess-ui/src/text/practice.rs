@@ -15,6 +15,8 @@ labels! {
     KASPAROV_VERSUS_THE_WORLD = "practice-kasparov-versus-the-world";
     SAY_ONE_SQUARE_SUCH_AS_E = "practice-say-one-square-such-as-e";
     TRY_AGAIN = "practice-try-again";
+    RIGHT = "practice-right";
+    NOT_RIGHT = "practice-not-right";
     MODE = "practice-mode";
     BOARD_FROM_THE_SIDE_OF = "practice-board-from-the-side-of";
     SAY_E_FOUR_OR_ECHO_FOUR = "practice-say-e-four-or-echo-four";
@@ -51,6 +53,7 @@ labels! {
     WINS_LET_GO = "practice-wins-let-go";
     DRAWS_LET_GO = "practice-draws-let-go";
     ONLY_DRAWS = "practice-only-draws";
+    LOSES = "practice-loses";
     YOUR_ENDGAMES = "practice-your-endgames";
     THE_ENDGAME_TABLEBASES_FIND_THE_ENDGAMES = "practice-the-endgame-tablebases-find-the-endgames";
     GET_THE_TABLEBASES = "practice-get-the-tablebases";
@@ -204,7 +207,6 @@ labels! {
     MISTAKES_FORGOTTEN = "practice-mistakes-forgotten";
     UNDO = "practice-undo";
     RESTORING_REPERTOIRE_MISSES = "practice-restoring-repertoire-misses";
-    EXPECTED_NOTHING_LINE_ENDED = "practice-expected-nothing-line-ended";
     OR = "practice-or";
     LINES_FROM = "practice-lines-from";
     CHOOSE_AN_OPENING_OR_STUDY = "practice-choose-an-opening-or-study";
@@ -252,11 +254,10 @@ messages! {
     fn correct_accuracy(score: impl Argument, accuracy: impl Argument) = "practice-correct-accuracy";
     fn average_as(name: impl Argument) = "practice-average-as";
     fn best(name: impl Argument, length: impl Argument, best: impl Argument) = "practice-best";
-    fn moves(div_ceil: impl Argument, join: impl Argument) = "practice-moves";
+    fn moves(count: Count, join: impl Argument) = "practice-moves";
     fn against_you_played_here_which(opponent: impl Argument, number: impl Argument, dots: impl Argument, san: impl Argument, outcome: impl Argument) = "practice-against-you-played-here-which";
     fn played(played: impl Argument) = "practice-played";
     fn your_is_better(san: impl Argument, verdict: impl Argument, points: impl Argument) = "practice-your-is-better";
-    fn your(format: impl Argument, san: impl Argument, grade: impl Argument, points: impl Argument) = "practice-your";
     fn of_matched(points: impl Argument, matched: impl Argument, guesses: impl Argument) = "practice-of-matched";
     fn no_games_by(player: impl Argument) = "practice-no-games-by";
     fn no_games_by_yet(player: impl Argument) = "practice-no-games-by-yet";
@@ -266,8 +267,6 @@ messages! {
     fn reach_in(goal: impl Argument, f64: impl Argument) = "practice-reach-in";
     fn so_far(jumps: impl Argument) = "practice-so-far";
     fn shortest_paths_reached(optimal: impl Argument, reached: impl Argument) = "practice-shortest-paths-reached";
-    fn best_so_far_2(optimal: impl Argument) = "practice-best-so-far-2";
-    fn best_2(level: impl Argument, length: impl Argument, best: impl Argument) = "practice-best-2";
     fn find_the_best_move_for(side: impl Argument) = "practice-find-the-best-move-for";
     fn checkmate_in_moves(within: impl Argument) = "practice-checkmate-in-moves";
     fn land_on_every_marked_square_within(within: impl Argument) = "practice-land-on-every-marked-square-within";
@@ -297,7 +296,6 @@ messages! {
     fn lines_due(due: impl Argument) = "practice-lines-due";
     fn none_of_games_as(whose: impl Argument, side: impl Argument) = "practice-none-of-games-as";
     fn too_few_of_games_as(whose: impl Argument, side: impl Argument) = "practice-too-few-of-games-as";
-    fn as_2(name: impl Argument, side: impl Argument) = "practice-as-2";
     fn your_games_as(side: impl Argument) = "practice-your-games-as";
     fn expected(join: impl Argument) = "practice-expected";
     fn you_played_it_in(games: impl Argument) = "practice-you-played-it-in";

@@ -1,6 +1,8 @@
 use serde_json::{Value, json};
 
 use super::*;
+use crate::color::Color;
+use crate::misc::constants::NotificationKind;
 use crate::online_game::facts::Watched;
 use crate::online_game::model::Effect;
 
@@ -56,61 +58,247 @@ fn phase(shared: &Shared) -> GamePhase {
     shared.at(0.0).1.phase
 }
 
-fn heard(effects: &[Effect]) -> Vec<Effect> {
+fn notified(kind: NotificationKind, title: &str, body: &str) -> Heard {
+    Heard::Notified(kind, title.into(), body.into())
+}
+
+#[derive(Debug, PartialEq)]
+enum Heard {
+    Moved(Option<String>, bool),
+    Notified(NotificationKind, String, String),
+    NewBoard,
+}
+
+fn heard(effects: Vec<Effect>) -> Vec<Heard> {
     effects
-        .iter()
-        .filter(|effect| {
-            matches!(
-                effect,
-                Effect::Moved { .. } | Effect::Notify { .. } | Effect::ResetView
-            )
+        .into_iter()
+        .filter_map(|effect| match effect {
+            Effect::Moved { san, opponent } => Some(Heard::Moved(san, opponent)),
+            Effect::Notify { kind, title, body } => {
+                Some(Heard::Notified(kind, title.english(), body.english()))
+            }
+            Effect::ResetView => Some(Heard::NewBoard),
+            _ => None,
         })
-        .cloned()
         .collect()
 }
 
 #[test]
-fn a_window_hears_from_the_snapshots_what_the_stream_told_it() {
+fn a_window_hears_each_move_offer_and_ending_of_a_game_once() {
+    use NotificationKind::{GameEvents, OpponentMove};
+    let moved = |san: &str, opponent| Heard::Moved(Some(san.into()), opponent);
     let stream = [
-        start(),
-        full(""),
-        event(state("e2e4", json!({}))),
-        event(state("e2e4 e7e5", json!({}))),
-        event(state("e2e4 e7e5", json!({ "bdraw": true }))),
-        event(state("e2e4 e7e5 g1f3", json!({ "bdraw": true }))),
-        event(state("e2e4 e7e5 g1f3 b8c6", json!({}))),
-        event(json!({ "type": "opponentGone", "id": GAME, "gone": true,
-            "claimWinInSeconds": 30 })),
-        event(json!({ "type": "opponentGone", "id": GAME, "gone": false })),
-        event(state(
-            "e2e4 e7e5 g1f3 b8c6",
-            json!({ "status": "resign", "winner": "white" }),
-        )),
+        (
+            start(),
+            vec![
+                Heard::NewBoard,
+                notified(GameEvents, "Game started", "You are playing Bob as White."),
+            ],
+        ),
+        (full(""), vec![]),
+        (event(state("e2e4", json!({}))), vec![]),
+        (
+            event(state("e2e4 e7e5", json!({}))),
+            vec![
+                moved("e5", true),
+                notified(OpponentMove, "Bob moved", "e5. Your move."),
+            ],
+        ),
+        (
+            event(state("e2e4 e7e5", json!({ "bdraw": true }))),
+            vec![notified(GameEvents, "Draw offered", "Bob offers a draw.")],
+        ),
+        (
+            event(state("e2e4 e7e5 g1f3", json!({ "bdraw": true }))),
+            vec![moved("Nf3", false)],
+        ),
+        (
+            event(state("e2e4 e7e5 g1f3 b8c6", json!({}))),
+            vec![
+                moved("Nc6", true),
+                notified(OpponentMove, "Bob moved", "Nc6. Your move."),
+            ],
+        ),
+        (
+            event(json!({ "type": "opponentGone", "id": GAME, "gone": true,
+                "claimWinInSeconds": 30 })),
+            vec![],
+        ),
+        (
+            event(json!({ "type": "opponentGone", "id": GAME, "gone": false })),
+            vec![],
+        ),
+        (
+            event(state(
+                "e2e4 e7e5 g1f3 b8c6",
+                json!({ "status": "resign", "winner": "white" }),
+            )),
+            vec![notified(
+                GameEvents,
+                "You won",
+                "Against Bob · Resignation.",
+            )],
+        ),
     ];
-    let ctx = Ctx {
-        active_account: "Alice".into(),
-        ..Ctx::default()
-    };
-    let mut own = Model::idle();
     let mut shared = Shared::new();
     let mut window = Watched::starting();
     window.answered();
-    own.connection(&report("connecting", GAME), &ctx);
     if let Some((_, facts)) = shared.report(&report("connecting", GAME), 0.0) {
         window.told(facts);
     }
-    let mut told = 0;
-    for event in &stream {
-        let by_stream = own.event(event, &ctx).effects;
-        let by_snapshot = shared
-            .event(event, 0.0)
+    for (event, expected) in stream {
+        let told = shared
+            .event(&event, 0.0)
             .map(|(_, facts)| window.told(facts))
             .unwrap_or_default();
-        told += heard(&by_stream).len();
-        assert_eq!(heard(&by_snapshot), heard(&by_stream), "{event:?}");
+        assert_eq!(heard(told), expected, "{event:?}");
     }
-    assert!(told >= 9, "{told}");
     assert_eq!(window.facts(), &shared.at(0.0).1);
+}
+
+#[test]
+fn an_opponent_move_without_a_san_still_says_it_is_your_move() {
+    let mut shared = playing("z9z9");
+    let before = shared.at(0.0).1;
+    shared.event(&event(state("z9z9 e7e5", json!({}))), 0.0);
+    assert_eq!(
+        heard(shared.at(0.0).1.changes_since(&before)),
+        [
+            Heard::Moved(None, true),
+            notified(NotificationKind::OpponentMove, "Bob moved", "Your move.")
+        ]
+    );
+}
+
+#[test]
+fn every_full_game_reads_the_chat_again() {
+    let mut shared = Shared::new();
+    let mut window = Watched::starting();
+    window.answered();
+    shared.report(&report("connecting", GAME), 0.0);
+    for time in ["first", "after the stream came back"] {
+        let (_, facts) = shared.event(&full(""), 0.0).unwrap();
+        let loads = window
+            .told(facts)
+            .into_iter()
+            .filter(|effect| *effect == Effect::LoadChat { id: GAME.into() })
+            .count();
+        assert_eq!(loads, 1, "{time}");
+    }
+}
+
+#[test]
+fn a_game_that_ends_after_a_move_was_lost_reads_its_chat_again() {
+    let mut shared = playing("e2e4 e7e5");
+    shared.unconfirmed(GAME, 0.0);
+    let before = shared.at(0.0).1;
+    let over = state(
+        "e2e4 e7e5 g1f3",
+        json!({ "status": "mate", "winner": "white" }),
+    );
+    shared.event(&event(over), 0.0);
+    let effects = shared.at(0.0).1.changes_since(&before);
+    assert!(effects.contains(&Effect::LoadChat { id: GAME.into() }));
+}
+
+fn over(moves: &str) -> ServerEvent {
+    event(state(
+        moves,
+        json!({ "status": "resign", "winner": "white" }),
+    ))
+}
+
+fn endings(effects: &[Effect]) -> (usize, usize) {
+    let count = |wanted: fn(&Effect) -> bool| effects.iter().filter(|e| wanted(e)).count();
+    (
+        count(|effect| *effect == Effect::Ended),
+        count(
+            |effect| matches!(effect, Effect::Notify { title, .. } if *title == said::YOU_WON_NOTICE),
+        ),
+    )
+}
+
+#[test]
+fn a_game_that_ends_while_its_window_is_disconnected_is_announced_once() {
+    type Lose = fn(&mut Shared) -> Option<(u64, GameFacts)>;
+    let losses: [Lose; 2] = [
+        |shared| shared.unconfirmed(GAME, 0.0),
+        |shared| shared.report(&report("disconnected", GAME), 0.0),
+    ];
+    for lose in losses {
+        let mut shared = playing("e2e4 e7e5");
+        let mut window = Watched::starting();
+        window.answered();
+        window.told(shared.at(0.0).1);
+        window.told(lose(&mut shared).unwrap().1);
+        assert_eq!(window.facts().phase, GamePhase::Disconnected);
+        let ended = window.told(shared.event(&over("e2e4 e7e5"), 0.0).unwrap().1);
+        assert_eq!(endings(&ended), (1, 1), "{ended:?}");
+        window.told(shared.report(&report("disconnected", GAME), 0.0).unwrap().1);
+        assert_eq!(window.facts().phase, GamePhase::Disconnected);
+        let again = window.told(shared.event(&over("e2e4 e7e5"), 0.0).unwrap().1);
+        assert_eq!(window.facts().phase, GamePhase::Finished);
+        assert_eq!(endings(&again), (0, 0), "{again:?}");
+    }
+}
+
+#[test]
+fn a_game_that_ends_while_the_core_restarts_is_announced_with_its_result() {
+    let finish = event(json!({ "type": "gameFinish", "game": {
+        "gameId": GAME, "color": "white", "winner": "white", "status": { "name": "resign" } } }));
+    for told in [finish, over("e2e4 e7e5")] {
+        let mut window = Watched::starting();
+        window.answered();
+        window.told(playing("e2e4 e7e5").at(0.0).1);
+        window.cut_off();
+        let mut restarted = Shared::new();
+        let game = Resumed {
+            id: GAME.into(),
+            account: "Alice".into(),
+        };
+        window.told(restarted.found(&game, 0.0).unwrap().1);
+        let ended = window.told(restarted.event(&told, 0.0).unwrap().1);
+        assert_eq!(endings(&ended), (1, 1), "{told:?}: {ended:?}");
+        assert!(window.facts().result.is_some());
+    }
+}
+
+#[test]
+fn a_game_already_over_when_it_is_opened_is_not_announced() {
+    let mut full = json!({ "type": "gameFull", "id": GAME, "speed": "blitz",
+        "white": { "id": "alice" }, "black": { "id": "bob", "name": "Bob" } });
+    full["state"] = state(
+        "e2e4 e7e5",
+        json!({ "status": "resign", "winner": "white" }),
+    );
+    let finish = json!({ "type": "gameFinish", "game": {
+        "gameId": GAME, "winner": "white", "status": { "name": "resign" } } });
+    for told in [event(full), event(finish)] {
+        let mut shared = Shared::new();
+        let mut window = Watched::starting();
+        window.answered();
+        window.told(shared.at(0.0).1);
+        let game = Resumed {
+            id: GAME.into(),
+            account: "Alice".into(),
+        };
+        window.told(shared.opening(&game, 0.0).unwrap().1);
+        let opened = window.told(shared.event(&told, 0.0).unwrap().1);
+        assert_eq!(window.facts().phase, GamePhase::Finished);
+        assert_eq!(endings(&opened), (0, 0), "{opened:?}");
+    }
+}
+
+#[test]
+fn the_clocks_start_once_both_sides_have_moved() {
+    for (moves, ticking) in [
+        ("", None),
+        ("e2e4", None),
+        ("e2e4 e7e5", Some(Color::White)),
+    ] {
+        let clock = playing(moves).at(0.0).1.timing.clock.unwrap();
+        assert_eq!(clock.ticking, ticking, "after {moves:?}");
+    }
 }
 
 #[test]
@@ -178,6 +366,7 @@ fn a_seek_ends_on_the_game_it_found_and_a_late_failure_leaves_the_game() {
     shared.event(&full(""), 0.0);
     assert!(shared.seek_over(1, 0.0).is_none());
     assert_eq!(phase(&shared), GamePhase::Playing);
+    assert!(!shared.at(0.0).1.may_start());
     assert!(
         shared.left(0.0).is_none(),
         "a game is not left by a late cancel"
@@ -265,6 +454,34 @@ fn an_offer_made_shows_until_the_stream_says_otherwise() {
     assert_eq!(shared.at(0.0).1.draw_offer, Offer::Mine);
     shared.event(&event(state("e2e4 e7e5 g1f3", json!({}))), 0.0);
     assert_eq!(shared.at(0.0).1.draw_offer, Offer::None);
+}
+
+#[test]
+fn a_takeback_taken_up_or_declined_leaves_no_offer() {
+    for (action, offered, after) in [
+        (OnlineAction::Takeback, false, Offer::Mine),
+        (OnlineAction::Takeback, true, Offer::None),
+        (OnlineAction::DeclineTakeback, true, Offer::None),
+    ] {
+        let mut shared = playing("e2e4 e7e5");
+        shared.event(
+            &event(state("e2e4 e7e5", json!({ "btakeback": offered }))),
+            0.0,
+        );
+        shared.acted(GAME, action, 0.0);
+        assert_eq!(
+            shared.at(0.0).1.takeback_offer,
+            after,
+            "{action:?} when they offered: {offered}"
+        );
+    }
+}
+
+#[test]
+fn an_answer_that_comes_late_leaves_a_finished_game_alone() {
+    let mut shared = finished();
+    assert!(shared.acted(GAME, OnlineAction::OfferDraw, 0.0).is_none());
+    assert!(shared.unconfirmed(GAME, 0.0).is_none());
 }
 
 #[test]

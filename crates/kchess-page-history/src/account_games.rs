@@ -1,9 +1,6 @@
 use super::*;
 use kchess_contracts::check::LichessId;
 use kchess_contracts::types::UploadedGame;
-use kchess_ui::space;
-use kchess_ui::text;
-use kchess_ui::theme::font;
 
 pub(crate) struct AccountGames<T> {
     pub games: Option<Vec<T>>,
@@ -243,7 +240,11 @@ impl HistoryPage {
             "bookmarks",
             &self.bookmarks.loading,
             rows,
-            (icon("bookmark"), text::history::NO_BOOKMARKS.as_str()),
+            (
+                icon("bookmark"),
+                text::history::NO_BOOKMARKS.as_str(),
+                text::history::GAMES_YOU_MARK_ON_LICHESS_ARE,
+            ),
             cx,
             palette,
         )
@@ -261,7 +262,11 @@ impl HistoryPage {
             "imported",
             &self.imported.loading,
             rows,
-            (icon("upload"), text::history::NO_IMPORTED_GAMES.as_str()),
+            (
+                icon("upload"),
+                text::history::NO_IMPORTED_GAMES.as_str(),
+                text::history::GAMES_YOU_IMPORT_ON_LICHESS_ARE,
+            ),
             cx,
             palette,
         )
@@ -272,7 +277,7 @@ impl HistoryPage {
         what: &'static str,
         loading: &Loading,
         rows: Option<Vec<AnyElement>>,
-        (glyph, none): (Icon, &'static str),
+        (glyph, none, holds): (Icon, &'static str, text::Message),
         cx: &App,
         palette: &Palette,
     ) -> AnyElement {
@@ -320,7 +325,7 @@ impl HistoryPage {
                 .child(widgets::empty_state(
                     glyph,
                     text::history::on(none, &account),
-                    text::history::GAMES_YOU_MARK_ON_LICHESS_ARE,
+                    holds,
                     palette,
                 ))
                 .into_any_element(),

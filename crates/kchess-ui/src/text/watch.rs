@@ -43,7 +43,6 @@ labels! {
     TOURNAMENT_BROADCASTS = "watch-tournament-broadcasts";
     SEARCH_BROADCASTS = "watch-search-broadcasts";
     READING_THE_BROADCASTS = "watch-reading-the-broadcasts";
-    ALL_BROADCASTS = "watch-all-broadcasts";
     EVALUATION_BARS = "watch-evaluation-bars";
     ROUND = "watch-round";
     CHOOSE_A_ROUND = "watch-choose-a-round";
@@ -174,7 +173,7 @@ labels! {
 messages! {
     fn depth(depth: impl Argument, busy: impl Argument) = "watch-depth";
     fn in_min(minutes: impl Argument) = "watch-in-min";
-    fn in_hours(ceil: impl Argument) = "watch-in-hours";
+    fn in_hours(count: Count) = "watch-in-hours";
     fn remove_alert_for(tour_name: impl Argument) = "watch-remove-alert-for";
     fn stockfish_depth(depth: impl Argument) = "watch-stockfish-depth";
     fn connect_again_to_allow_running_broadcasts(account: impl Argument) = "watch-connect-again-to-allow-running-broadcasts";
@@ -190,12 +189,10 @@ messages! {
     fn watch_3(name: impl Argument) = "watch-watch-3";
     fn of_online(online: impl Argument, friends_count: impl Argument) = "watch-of-online";
     fn could_not_refresh_followed_players(error: impl Argument) = "watch-could-not-refresh-followed-players";
-    fn won(white: impl Argument, format: impl Argument) = "watch-won";
     fn the_last_moves_show_after_the(n: impl Argument) = "watch-the-last-moves-show-after-the";
     fn this_match(games: impl Argument) = "watch-this-match";
     fn all_time(games: impl Argument) = "watch-all-time";
     fn saved_to(f64: impl Argument, name: impl Argument) = "watch-saved-to";
-    fn to(status: impl Argument, location: impl Argument, error: impl Argument) = "watch-to";
     fn matches_count(count: Count) = "watch-matches-count";
     fn round_live(round: impl Argument) = "watch-round-live";
     fn round_upcoming(round: impl Argument) = "watch-round-upcoming";

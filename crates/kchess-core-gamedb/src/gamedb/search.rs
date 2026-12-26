@@ -9,6 +9,14 @@ use kchess_contracts::types::{
 use kchess_domain::gamedb::{self, Stored};
 use kchess_domain::result::GameResult;
 
+pub(super) fn player_id(db: &Connection, name: &str) -> Result<Option<i64>> {
+    db.query_row("SELECT id FROM players WHERE name = ?1", [name], |row| {
+        row.get(0)
+    })
+    .optional()
+    .sql()
+}
+
 pub(super) fn visible(db: &Connection) -> Result<i64> {
     db.query_row(
         "SELECT COALESCE(MAX(id), 0) FROM imports WHERE finished_at IS NOT NULL",
@@ -178,6 +186,15 @@ pub(super) fn one_game() -> String {
     format!("SELECT {COLUMNS} FROM games g NOT INDEXED {JOINS} WHERE g.id = ?1")
 }
 
+pub(super) fn rows(db: &Connection, ids: &[i64]) -> Result<Vec<GameDbRow>> {
+    let mut select = db.prepare_cached(&one_game()).sql()?;
+    let mut rows = Vec::with_capacity(ids.len());
+    for id in ids {
+        rows.extend(select.query_row([id], row).optional().sql()?);
+    }
+    Ok(rows)
+}
+
 #[derive(Clone, Copy)]
 enum OrderKey {
     Date,
@@ -214,21 +231,35 @@ impl Order {
         })
     }
 
-    fn joins(self) -> &'static str {
+    fn source(self, best_first: bool) -> &'static str {
         match self.key {
-            OrderKey::Interest => "JOIN interest i ON i.game = g.id",
-            OrderKey::Date | OrderKey::Rating => "",
+            OrderKey::Interest if best_first => "interest i CROSS JOIN games g ON g.id = i.game",
+            OrderKey::Interest => "games g CROSS JOIN interest i ON i.game = g.id",
+            OrderKey::Date | OrderKey::Rating => "games g",
         }
     }
 
+    fn fills_before_rated_games_are_sorted(
+        self,
+        db: &Connection,
+        query: &GameDbQueryFields,
+        matches: u64,
+    ) -> Result<bool> {
+        let reads_top_down = self.descending && !matches!(self.key, OrderKey::Interest);
+        if query.min_elo.is_none() || !reads_top_down || names_players_or_event(query) {
+            return Ok(false);
+        }
+        Ok(page_fills_early(query, matches, highest_game(db)?))
+    }
+
     fn sql(self) -> String {
-        let column = match self.key {
-            OrderKey::Date => "g.date_key",
-            OrderKey::Rating => "g.rating",
-            OrderKey::Interest => "i.score",
+        let (column, id) = match self.key {
+            OrderKey::Date => ("g.date_key", "g.id"),
+            OrderKey::Rating => ("g.rating", "g.id"),
+            OrderKey::Interest => ("i.score", "i.game"),
         };
         let direction = if self.descending { "DESC" } else { "ASC" };
-        format!("{column} {direction}, g.id {direction}")
+        format!("{column} {direction}, {id} {direction}")
     }
 
     pub(crate) fn sorted(
@@ -265,34 +296,105 @@ impl Order {
     }
 }
 
+fn fills_before_matches_are_sorted(
+    db: &Connection,
+    query: &GameDbQueryFields,
+    matches: u64,
+) -> Result<bool> {
+    let matches_score_low = query.result == Some(GameDbResult::Draw) || query.max_moves.is_some();
+    if matches_score_low {
+        return Ok(false);
+    }
+    let scored: i64 = db
+        .query_row("SELECT COALESCE(MAX(game), 0) FROM interest", [], |row| {
+            row.get(0)
+        })
+        .sql()?;
+    Ok(page_fills_early(query, matches, scored))
+}
+
+fn names_players_or_event(query: &GameDbQueryFields) -> bool {
+    query.player.is_some() || query.opponent.is_some() || query.event.is_some()
+}
+
+fn highest_game(db: &Connection) -> Result<i64> {
+    db.query_row("SELECT COALESCE(MAX(id), 0) FROM games", [], |row| {
+        row.get(0)
+    })
+    .sql()
+}
+
+fn page_fills_early(query: &GameDbQueryFields, matches: u64, games: i64) -> bool {
+    let page_end = u128::from(query.offset) + u128::from(query.limit);
+    let matches = u128::from(matches);
+    page_end * u128::from(games.unsigned_abs()) <= matches * matches
+}
+
+fn date_bounds(query: &GameDbQueryFields, args: &mut Vec<SqlValue>) -> Vec<String> {
+    [
+        (query.year_from.map(i64::from), ">="),
+        (query.year_to.map(|year| i64::from(year) + 1), "<"),
+    ]
+    .into_iter()
+    .filter_map(|(year, test)| {
+        args.push(SqlValue::Integer(year? * 10_000));
+        Some(format!("g.date_key {test} ?{}", args.len()))
+    })
+    .collect()
+}
+
+pub(super) fn page_sql(
+    db: &Connection,
+    query: &GameDbQueryFields,
+    matches: u64,
+    clauses: &str,
+    args: &mut Vec<SqlValue>,
+) -> Result<String> {
+    let order = Order::of(query.sort).answerable(db)?;
+    let best_first = matches!(order.key, OrderKey::Interest)
+        && fills_before_matches_are_sorted(db, query, matches)?;
+    let through_sort_index = order.fills_before_rated_games_are_sorted(db, query, matches)?;
+    let mut clauses = clauses.to_string();
+    if through_sort_index {
+        clauses = clauses.replace("g.low_elo", "+g.low_elo");
+    }
+    let has_narrower_index = names_players_or_event(query) || query.min_elo.is_some();
+    if matches!(order.key, OrderKey::Date) && (through_sort_index || !has_narrower_index) {
+        for bound in date_bounds(query, args) {
+            clauses.push_str(" AND ");
+            clauses.push_str(&bound);
+        }
+    }
+    let (source, order) = (order.source(best_first), order.sql());
+    args.push(SqlValue::Integer(i64::from(query.limit)));
+    args.push(SqlValue::Integer(i64::from(query.offset)));
+    let (limit, offset) = (args.len() - 1, args.len());
+    Ok(format!(
+        "SELECT g.id FROM {source} WHERE {clauses}
+         ORDER BY {order} LIMIT ?{limit} OFFSET ?{offset}"
+    ))
+}
+
 pub(crate) fn games(db: &Connection, query: &GameDbQueryFields) -> Result<GameDbPage> {
     let (clauses, mut args) = filters(query, visible(db)?, worded(db)?);
     let total: i64 = db
         .query_row(
-            &format!("SELECT COUNT(*) FROM games g WHERE {clauses}"),
+            &count_sql(db, query, &clauses)?,
             params_from_iter(args.iter()),
             |row| row.get(0),
         )
         .sql()?;
     let total = u64::try_from(total).unwrap_or(0);
-    let order = Order::of(query.sort).answerable(db)?;
-    let (ranked, order) = (order.joins(), order.sql());
-    args.push(SqlValue::Integer(i64::from(query.limit)));
-    args.push(SqlValue::Integer(i64::from(query.offset)));
-    let (limit, offset) = (args.len() - 1, args.len());
-    let mut select = db
-        .prepare(&format!(
-            "SELECT {COLUMNS} FROM games g {JOINS} {ranked} WHERE {clauses}
-             ORDER BY {order} LIMIT ?{limit} OFFSET ?{offset}"
-        ))
-        .sql()?;
-    let games = select
-        .query_map(params_from_iter(args.iter()), row)
+    let page = page_sql(db, query, total, &clauses, &mut args)?;
+    let page = db
+        .prepare(&page)
         .sql()?
-        .collect::<rusqlite::Result<Vec<_>>>()
+        .query_map(params_from_iter(args.iter()), |row| row.get(0))
+        .sql()?
+        .collect::<rusqlite::Result<Vec<i64>>>()
         .sql()?;
     Ok(GameDbPage {
-        games,
+        games: rows(db, &page)?,
         total,
         offset: query.offset,
     })
@@ -310,6 +412,39 @@ pub(crate) fn ids(db: &Connection, query: &GameDbQueryFields) -> Result<Vec<i64>
         .sql()?
         .collect::<rusqlite::Result<Vec<i64>>>()
         .sql()
+}
+
+fn rating_is_broad(db: &Connection, elo: u32) -> Result<bool> {
+    db.query_row(
+        "SELECT EXISTS (SELECT 1 FROM games WHERE low_elo >= ?1 LIMIT 1
+         OFFSET (SELECT CAST(MAX(id) * ?2 AS INTEGER) FROM games))",
+        rusqlite::params![elo, super::explore::BROAD_SHARE],
+        |row| row.get(0),
+    )
+    .sql()
+}
+
+pub(super) fn count_sql(
+    db: &Connection,
+    query: &GameDbQueryFields,
+    clauses: &str,
+) -> Result<String> {
+    let replay_index_covers = !names_players_or_event(query)
+        && query.eco.is_none()
+        && query.min_moves.is_none()
+        && query.max_moves.is_none();
+    let through_replay_index = match query.min_elo {
+        Some(elo) if replay_index_covers => {
+            rating_is_broad(db, elo)? && super::schema::replay_indexed(db)?
+        }
+        _ => false,
+    };
+    let from = if through_replay_index {
+        "games g INDEXED BY games_replay"
+    } else {
+        "games g"
+    };
+    Ok(format!("SELECT COUNT(*) FROM {from} WHERE {clauses}"))
 }
 
 pub(crate) const STORED_COLUMNS: &str = "w.name, b.name, e.name, g.site, g.date, g.year, g.round,

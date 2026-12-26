@@ -52,7 +52,8 @@ membership must not move another account's count.
 ## Where
 - `crates/kchess-core/src/facade/tournaments.rs`: `MembershipChanges`, `Forget`, `Core::forget_tournament`, `Core::learn_end_later`, `Core::sync_arenas`, `tournament`, `join_tournament`, `leave_tournament`, `terminate_tournament`
 - `crates/kchess-core-store/src/store/library.rs`: `remember_tournament`, `forget_tournament`
-- `crates/kchess-core/tests/core/simulation/tournaments.rs`: `random_arenas_bring_every_pairing_to_the_board`
+- `crates/kchess-core/tests/core/simulation/tournaments.rs`: `random_arenas_bring_every_pairing_to_the_board`,
+  `random_swiss_events_bring_every_pairing_to_the_board`
 - `crates/kchess-core/tests/core/facade_tournaments.rs`:
   `a_joined_tournament_is_kept_until_it_is_left_withdrawn_or_finished`,
   `a_join_answered_after_a_logout_remembers_nothing`

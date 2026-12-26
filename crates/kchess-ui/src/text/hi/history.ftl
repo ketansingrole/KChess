@@ -14,6 +14,7 @@ history-connect-again-to-see-your = अपने { $what } देखने क�
 history-loading = लोड हो रहा है…
 history-on = @{ $account } पर { $none }
 history-games-you-mark-on-lichess-are = Lichess पर आपके चिह्नित गेम यहाँ दिखते हैं।
+history-games-you-import-on-lichess-are = Lichess पर आपके इंपोर्ट किए गेम यहाँ दिखते हैं।
 
 ## Page
 
@@ -32,10 +33,8 @@ history-draws = ड्रॉ
 history-unfinished = अधूरे
 history-white-won = सफ़ेद जीता
 history-black-won = काला जीता
-history-event = इवेंट
 history-result = परिणाम
 history-date = तारीख
-history-termination = समाप्ति
 history-opponent-or-opening = प्रतिद्वंद्वी या ओपनिंग
 history-time-control =
     { $white } / { $black }
@@ -67,7 +66,6 @@ history-casual = अनरेटेड
 history-all-accounts = सभी खाते
 history-per-page = प्रति पेज { $size }
 history-that-game-could-not-be-read = वह गेम पढ़ा नहीं जा सका
-history-accuracy = { $accuracy }% सटीकता
 history-previous-game = पिछला गेम
 history-next-game = अगला गेम
 history-vs = बनाम

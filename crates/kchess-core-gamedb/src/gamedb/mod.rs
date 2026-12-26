@@ -23,7 +23,6 @@ mod reading;
 mod recount;
 mod references;
 pub(crate) mod repertoire;
-#[doc(hidden)]
 mod replayed;
 pub(crate) mod report;
 mod runs;
@@ -247,6 +246,29 @@ fn file_stem(path: &Path) -> String {
 impl Inner {
     fn file(&self, id: &str) -> PathBuf {
         self.dir.join(format!("{id}.{}", schema::EXTENSION))
+    }
+
+    fn make_dir(&self) -> Result<()> {
+        std::fs::create_dir_all(&self.dir).map_err(|e| {
+            CoreError::caused_by(
+                kchess_contracts::said::COULD_NOT_CREATE_THE_DATABASES_FOLDER,
+                e,
+            )
+        })
+    }
+
+    fn accepts_games(&self, id: &str) -> Result<PathBuf> {
+        own::refuse(
+            id,
+            kchess_contracts::said::YOUR_GAMES_HOLDS_ONLY_YOUR_OWN_GAMES,
+        )?;
+        let file = self.file(id);
+        if !file.is_file() {
+            return Err(CoreError::new(
+                kchess_contracts::said::THAT_DATABASE_IS_NOT_ON_THIS_COMPUTER,
+            ));
+        }
+        Ok(file)
     }
 
     fn reader(&self, id: &str) -> Result<Arc<Lane>> {

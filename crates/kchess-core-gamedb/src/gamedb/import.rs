@@ -204,6 +204,20 @@ pub(crate) fn archived_pgn(name: &str) -> bool {
         && !base.starts_with("._")
 }
 
+fn pump(
+    reader: &mut (impl Read + ?Sized),
+    sink: &mut impl FnMut(&[u8]) -> io::Result<()>,
+) -> io::Result<()> {
+    let mut chunk = vec![0u8; 64 * 1024];
+    loop {
+        let n = reader.read(&mut chunk)?;
+        if n == 0 {
+            return Ok(());
+        }
+        sink(&chunk[..n])?;
+    }
+}
+
 fn unzip_pgn(
     reader: impl Read + Seek,
     wanted: Entry,
@@ -222,7 +236,6 @@ fn unzip_pgn(
     };
     let mut archive = zip::ZipArchive::new(reader).map_err(unreadable)?;
     let mut found = false;
-    let mut chunk = vec![0u8; 64 * 1024];
     for index in 0..archive.len() {
         let mut entry = {
             let about = archive.by_index_data(index).map_err(unreadable)?;
@@ -233,13 +246,7 @@ fn unzip_pgn(
             archive.by_index(index).map_err(unreadable)?
         };
         found = true;
-        loop {
-            let n = entry.read(&mut chunk).map_err(stopped)?;
-            if n == 0 {
-                break;
-            }
-            sink(&chunk[..n]).map_err(stopped)?;
-        }
+        pump(&mut entry, &mut sink).map_err(stopped)?;
         sink(b"\n\n").map_err(stopped)?;
     }
     if !found {
@@ -293,19 +300,12 @@ fn un7z_pgn(
     if pgn.iter().any(|&index| about.is_file_encrypted(index)) {
         return Err(locked());
     }
-    let mut chunk = vec![0u8; 64 * 1024];
     archive
         .for_each_entries(|entry, read| {
             if !wanted(entry) {
                 return Ok(true);
             }
-            loop {
-                let n = read.read(&mut chunk)?;
-                if n == 0 {
-                    break;
-                }
-                sink(&chunk[..n])?;
-            }
+            pump(read, &mut sink)?;
             sink(b"\n\n")?;
             Ok(true)
         })
@@ -320,14 +320,7 @@ fn bunzip_pgn(reader: impl Read, mut sink: impl FnMut(&[u8]) -> io::Result<()>) 
         )
     };
     let mut decoder = bzip2::read::MultiBzDecoder::new(BufReader::new(reader));
-    let mut chunk = vec![0u8; 64 * 1024];
-    loop {
-        let n = decoder.read(&mut chunk).map_err(unreadable)?;
-        if n == 0 {
-            return Ok(());
-        }
-        sink(&chunk[..n]).map_err(unreadable)?;
-    }
+    pump(&mut decoder, &mut sink).map_err(unreadable)
 }
 
 fn cancelled_error() -> CoreError {
@@ -355,7 +348,7 @@ impl Source {
         let file = File::open(&real).map_err(unreadable)?;
         if !file.metadata().map_err(unreadable)?.is_file() {
             return Err(CoreError::new(
-                kchess_contracts::said::CHOOSE_A_PGN_PGN_ZST_PGN_BZ2,
+                kchess_contracts::said::CHECK_CHOOSE_A_PGN_PGN_ZST_PGN_BZ2_ZIP,
             ));
         }
         let name = path
@@ -704,19 +697,8 @@ fn open_target(target: &Target, now: i64) -> Result<(Connection, bool, bool)> {
 }
 
 fn begin_import(db: &Connection, label: Option<&str>, now: i64) -> Result<(u32, i64)> {
-    let depth: u32 = db
-        .query_row("SELECT index_depth FROM meta WHERE id = 1", [], |row| {
-            row.get(0)
-        })
-        .sql()?;
-    transaction(db, || {
-        db.execute_batch(
-            "DELETE FROM games WHERE import_id IN
-               (SELECT id FROM imports WHERE finished_at IS NULL);
-             DELETE FROM imports WHERE finished_at IS NULL;",
-        )
-        .sql()
-    })?;
+    let depth = schema::index_depth(db)?;
+    transaction(db, || schema::drop_unfinished(db))?;
     db.execute(
         "INSERT INTO imports (started_at, file) VALUES (?1, ?2)",
         params![now, label],
@@ -726,7 +708,7 @@ fn begin_import(db: &Connection, label: Option<&str>, now: i64) -> Result<(u32, 
 }
 
 type Decoder = (
-    tokio::sync::mpsc::Receiver<Vec<u8>>,
+    tokio::sync::mpsc::Receiver<io::Result<bytes::Bytes>>,
     std::thread::JoinHandle<Result<()>>,
 );
 
@@ -735,12 +717,12 @@ fn start_decoder<R: Read + Seek + Send + 'static>(
     packing: PgnPacking,
     wanted: Entry,
 ) -> Result<Decoder> {
-    let (send, receive) = tokio::sync::mpsc::channel::<Vec<u8>>(16);
+    let (send, receive) = tokio::sync::mpsc::channel(16);
     let decoder = std::thread::Builder::new()
         .name("kchess-gamedb-decode".into())
         .spawn(move || {
             let sink = |chunk: &[u8]| {
-                send.blocking_send(chunk.to_vec())
+                send.blocking_send(Ok(bytes::Bytes::copy_from_slice(chunk)))
                     .map_err(|_| io::Error::other("import stopped"))
             };
             match packing {
@@ -794,19 +776,9 @@ fn finish_import(
                 .sql()?;
             db.execute("DELETE FROM imports WHERE id != ?1", [import])
                 .sql()?;
-            db.execute_batch(
-                "DELETE FROM tree;
-                             DELETE FROM lone_games;
-                             DELETE FROM deep;
-                             DELETE FROM players WHERE id NOT IN
-                               (SELECT white FROM games UNION SELECT black FROM games);
-                             DELETE FROM player_words WHERE id NOT IN (SELECT id FROM players);
-                             DELETE FROM events WHERE id NOT IN
-                               (SELECT event FROM games WHERE event IS NOT NULL);
-                             DELETE FROM event_words WHERE id NOT IN (SELECT id FROM events);
-                             UPDATE meta SET deep_built = 1 WHERE id = 1;",
-            )
-            .sql()?;
+            schema::clear_indexes_and_orphans(db)?;
+            db.execute("UPDATE meta SET deep_built = 1 WHERE id = 1", [])
+                .sql()?;
         }
         tree.write(db, adding && !replacing, &|| watch.cancelled())?;
         deep.write(db, &|| watch.cancelled())?;

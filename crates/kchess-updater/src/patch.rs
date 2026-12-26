@@ -4,13 +4,10 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use kchess_delta::{APPIMAGE, Delta, Entry};
+use kchess_host::disk::IoResultExt as _;
 
 use super::Package;
-use crate::log::{IoResultExt as _, ResultExt as _};
-
-pub(crate) fn asset_name(package: &str, current: &str) -> Option<String> {
-    kchess_delta::name(package, current)
-}
+use crate::log::ResultExt as _;
 
 pub(crate) struct Patch<'a> {
     pub delta: &'a Path,

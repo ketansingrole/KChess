@@ -4,7 +4,6 @@
 ## Draw
 
 openings-train = { $name } का अभ्यास करें
-openings-variations = { $name } के वेरिएशन { $open }
 openings-search-openings = ओपनिंग खोजें
 openings-recent = हाल की
 openings-popular = लोकप्रिय

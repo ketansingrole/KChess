@@ -13,21 +13,17 @@ use kchess_contracts::types::VoiceSource;
 use kchess_contracts::types::VoiceWord;
 use kchess_contracts::types::{VoiceAttemptInput, VoiceAttemptInputFields};
 use serde_json::json;
-use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use gpui_kit::ElementId;
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
-use gpui_kit::{
-    AppContext as _, ElementId, Entity, InputEvent as _, Modifiers, MouseButton, MouseDownEvent,
-    MouseUpEvent, WindowHandle,
-};
 use kchess_contracts::calls;
-use kchess_contracts::types::{EngineManaged, EngineStatus, LichessServer, TablebaseStatus};
+use kchess_contracts::types::{EngineStatus, LichessServer, TablebaseStatus};
+use kchess_ui_app::fixtures::{app_data, database};
 use kchess_ui_app::scripted::Script;
-use kchess_ui_board::testing::Started;
-use kchess_ui_nav::testing::OnlyPage;
+use kchess_ui_board::testing::{PageWindow, Started};
 
 use super::{Section, SettingsPage};
 
@@ -42,17 +38,8 @@ const TABLEBASE_BYTES: u64 = 938 * 1024 * 1024;
 
 fn engine_status(bundled: bool) -> EngineStatus {
     EngineStatus {
-        ready: true,
-        path: String::new(),
         bundled,
-        managed: EngineManaged {
-            installed: false,
-            path: String::new(),
-            version: None,
-            bytes: 0,
-        },
-        can_download: false,
-        identity: Some("stockfish".into()),
+        ..kchess_ui_app::fixtures::engine_status(true)
     }
 }
 
@@ -107,30 +94,22 @@ fn script_core(script: &Script) {
         .answer::<calls::LoginChecks>(Vec::new());
 }
 
-fn account(username: &str, connected: bool) -> kchess_contracts::types::Account {
-    kchess_contracts::types::Account {
-        username: username.into(),
-        connected,
-        last_synced_at: None,
-        synced_play_time: None,
-        game_alerts: true,
-    }
-}
-
-fn app_data(accounts: Vec<kchess_contracts::types::Account>) -> kchess_contracts::types::AppData {
-    kchess_contracts::types::AppData {
-        settings: kchess_contracts::defaults::default_settings().core(),
-        accounts,
-        game_count: 0,
-    }
-}
-
 struct Settings {
-    app: Started,
-    script: Script,
-    window: WindowHandle<gpui_kit::base::Root>,
-    page: Entity<SettingsPage>,
-    _shell: Rc<OnlyPage>,
+    driver: PageWindow<SettingsPage>,
+}
+
+impl std::ops::Deref for Settings {
+    type Target = PageWindow<SettingsPage>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.driver
+    }
+}
+
+impl std::ops::DerefMut for Settings {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.driver
+    }
 }
 
 impl Settings {
@@ -141,54 +120,15 @@ impl Settings {
         })
     }
 
-    fn drawn<R>(&mut self, read: impl FnOnce(&mut gpui_kit::Window, &mut gpui_kit::App) -> R) -> R {
-        self.app.cx().run_until_parked();
-        self.app
-            .cx()
-            .update_window(self.window.into(), |_, window, cx| {
-                window.simulate_next_frame(cx);
-                window.render_frame(cx);
-                read(window, cx)
-            })
-            .expect("the window")
-    }
-
     fn show(&mut self, section: Section) {
-        let page = self.page.clone();
-        self.app
-            .cx()
-            .update(|cx| page.update(cx, |page, cx| page.show(section, cx)));
+        self.on_page(|page, _, cx| page.show(section, cx));
         self.drawn(|_, _| ());
     }
 
     fn reveal(&mut self, section: Section, title: &'static str) {
-        let page = self.page.clone();
-        self.app
-            .cx()
-            .update(|cx| page.update(cx, |page, cx| page.reveal(section, title, cx)));
+        self.on_page(|page, _, cx| page.reveal(section, title, cx));
         self.drawn(|_, _| ());
         self.drawn(|_, _| ());
-    }
-
-    fn shows(&mut self, id: impl Into<ElementId>) -> bool {
-        let id = id.into();
-        self.drawn(|window, _| window.try_find(id).is_some())
-    }
-
-    fn enabled(&mut self, id: impl Into<ElementId>) -> bool {
-        let id = id.into();
-        self.drawn(|window, _| window.find(id).disabled() != Some(true))
-    }
-
-    fn label(&mut self, id: impl Into<ElementId>) -> Option<String> {
-        let id = id.into();
-        self.drawn(|window, _| window.find(id).label().map(str::to_string))
-    }
-
-    fn click(&mut self, id: impl Into<ElementId>) {
-        let id = id.into();
-        self.drawn(|window, cx| window.click(id, cx));
-        self.app.cx().run_until_parked();
     }
 
     fn dialog(&mut self, id: &'static str, label: &str) {
@@ -220,48 +160,6 @@ impl Settings {
         })
     }
 
-    fn press_at(&mut self, at: gpui_kit::Point<gpui_kit::Pixels>) {
-        self.drawn(|window, cx| {
-            let down = MouseDownEvent {
-                button: MouseButton::Left,
-                position: at,
-                modifiers: Modifiers::default(),
-                click_count: 1,
-                first_mouse: false,
-            };
-            let up = MouseUpEvent {
-                button: MouseButton::Left,
-                position: at,
-                modifiers: Modifiers::default(),
-                click_count: 1,
-            };
-            window.dispatch_event(down.to_platform_input(), cx);
-            window.dispatch_event(up.to_platform_input(), cx);
-        });
-        self.app.cx().run_until_parked();
-    }
-
-    fn checked(&mut self, id: impl Into<ElementId>) -> Option<bool> {
-        let id = id.into();
-        self.drawn(|window, _| window.find(id).checked())
-    }
-
-    fn selected(&mut self, id: impl Into<ElementId>) -> Option<bool> {
-        let id = id.into();
-        self.drawn(|window, _| window.find(id).selected())
-    }
-
-    fn click_label(&mut self, label: &str) {
-        let at = self.drawn(|window, _| {
-            window
-                .try_find_by_label(label)
-                .unwrap_or_else(|| panic!("an element named {label:?}"))
-                .bounds()
-                .center()
-        });
-        self.press_at(at);
-    }
-
     fn core_sends(&mut self, event: kchess_ui_app::core::CoreEvent) {
         self.app.cx().update(|cx| {
             let events = cx.global::<kchess_ui_app::core::AppCore>().events.clone();
@@ -273,7 +171,7 @@ impl Settings {
     }
 
     fn wait(&mut self, time: std::time::Duration) {
-        self.app.cx().executor().advance_clock(time);
+        self.driver.wait(time);
         self.drawn(|_, _| ());
     }
 
@@ -298,10 +196,7 @@ impl Settings {
     }
 
     fn engine_bundled(&mut self) -> Option<bool> {
-        let page = self.page.clone();
-        self.app
-            .cx()
-            .update(|cx| page.read(cx).engine.as_ref().map(|status| status.bundled))
+        self.read(|page| page.engine.as_ref().map(|status| status.bundled))
     }
 }
 
@@ -313,35 +208,13 @@ fn open_with(cx: &mut gpui_kit::TestAppContext, change: impl FnOnce(&Script)) ->
     let (mut app, script) = Started::scripted(cx);
     script_core(&script);
     change(&script);
-    let options = app.with_window(|_, cx| {
+    app.with_window(|_, cx| {
         start_what_the_page_reads_beside_it(cx);
         reread_what_was_read_before_the_script(cx);
-        let bounds = gpui_kit::Bounds::centered(
-            None,
-            gpui_kit::size(gpui_kit::px(1000.), gpui_kit::px(4000.)),
-            cx,
-        );
-        gpui_kit::WindowOptions {
-            window_bounds: Some(gpui_kit::WindowBounds::Windowed(bounds)),
-            ..Default::default()
-        }
     });
-    let (window, page) = app.open_window(options, |window, cx| {
-        cx.new(|cx| SettingsPage::new(window, cx))
-    });
-    let window = window
-        .downcast::<gpui_kit::base::Root>()
-        .expect("the window's root");
-    let shell = Rc::new(OnlyPage::of(page.clone()));
-    app.with_window(|_, cx| cx.set_global(kchess_ui_nav::shell::Navigator(shell.clone())));
-    app.cx().run_until_parked();
-    let mut settings = Settings {
-        app,
-        script,
-        window,
-        page,
-        _shell: shell,
-    };
+    let size = gpui_kit::size(gpui_kit::px(1000.), gpui_kit::px(4000.));
+    let driver = PageWindow::open(app, script, size, SettingsPage::new).with_next_frame();
+    let mut settings = Settings { driver };
     settings.drawn(|_, _| ());
     settings
 }
@@ -583,21 +456,13 @@ fn storage_lists_every_download_and_opens_the_databases(cx: &mut gpui_kit::TestA
     let free = settings.label("storage-free").unwrap_or_default();
     assert_eq!(free, "500 GB free on this disk");
     settings.click("storage-databases-open");
-    assert_eq!(settings._shell.opened.borrow().as_slice(), ["Database"]);
+    assert_eq!(settings.shell.opened.borrow().as_slice(), ["Database"]);
 
     let mut settings = open_with(&mut settings.app.cx().clone(), |script| {
         script.answer::<calls::GameDbStatus>(kchess_contracts::types::GameDbStatus {
             databases: vec![DatabaseInfo {
-                id: "own".into(),
-                name: "Your games".into(),
-                source: DatabaseSource::Own,
-                games: 12,
                 bytes: 2 * 1024 * 1024,
-                updated_at: 0,
-                index_depth: 0,
-                attribution: None,
-                player: None,
-                lichess_rating: None,
+                ..database("own", "Your games", DatabaseSource::Own, 12)
             }],
             busy: false,
         });
@@ -607,7 +472,7 @@ fn storage_lists_every_download_and_opens_the_databases(cx: &mut gpui_kit::TestA
     assert!(row.contains("1 database · 2.0 MB"), "{row}");
     settings.click("storage-databases-manage");
     assert_eq!(
-        settings._shell.opened.borrow().as_slice(),
+        settings.shell.opened.borrow().as_slice(),
         ["Database:ManageDatabases"]
     );
 }
@@ -840,12 +705,7 @@ fn try_it_counts_down_then_says_how_the_alert_went(cx: &mut gpui_kit::TestAppCon
         Some("Switch to another app now… sending in 5s")
     );
     assert!(!settings.enabled("notify-test"), "counting down");
-    settings
-        .app
-        .cx()
-        .executor()
-        .advance_clock(std::time::Duration::from_secs(5));
-    settings.drawn(|_, _| ());
+    settings.wait(std::time::Duration::from_secs(5));
     assert_eq!(
         note(&mut settings).as_deref(),
         Some("Notifications are turned off")

@@ -6,8 +6,8 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use kchess_contracts::check::{GameAccount, Username};
 use kchess_contracts::types::{
-    GameLibraryOverview, GamePage, GamePageQuery, GamePageQueryFields, InsightsQuery,
-    InsightsQueryFields, LichessGame, LichessUser, RatingSeries, UserPerf,
+    GameLibraryOverview, GamePage, GamePageQuery, GamePageQueryFields, LichessGame, LichessUser,
+    RatingSeries, SpeedRecord, UserPerf,
 };
 use kchess_contracts::{CoreError, calls};
 use kchess_ui::direction::h_flex;
@@ -70,7 +70,7 @@ impl Source {
 pub(crate) struct LichessActivity {
     account: String,
     source: Source,
-    profile: LichessUser,
+    pub(crate) profile: LichessUser,
     history: Entity<RatingHistory>,
     overview: Option<GameLibraryOverview>,
     recent: Vec<LichessGame>,
@@ -94,8 +94,7 @@ impl LichessActivity {
             account: String::new(),
             source: Source::Lichess,
             profile: LichessUser::default(),
-            history: cx
-                .new(|cx| RatingHistory::new(LICHESS_HINT, window, cx).without_mode_picker()),
+            history: cx.new(|cx| RatingHistory::new(LICHESS_HINT, window, cx)),
             overview: None,
             recent: Vec::new(),
             games: Loading::default(),
@@ -147,14 +146,8 @@ impl LichessActivity {
         }));
         if let Source::Chesscom(_) = self.source {
             let speeds = core.lookup(calls::build(|| {
-                Ok(calls::Insights {
-                    query: InsightsQuery::new(InsightsQueryFields {
-                        account: account.to_string(),
-                        speed: None,
-                        rated: None,
-                        days: None,
-                        variant: None,
-                    })?,
+                Ok(calls::GamesBySpeed {
+                    account: GameAccount::new(account.to_string())?,
                 })
             }));
             let task = cx.spawn(async move |this, cx| {
@@ -166,9 +159,9 @@ impl LichessActivity {
                     }
                     let speeds = speeds
                         .map_err(|cause| failure("home-activity", &cause))
-                        .ok();
+                        .unwrap_or_default();
                     if let Ok(fallback) = &fallback {
-                        this.profile = local_profile(fallback, speeds.as_ref());
+                        this.profile = local_profile(fallback, &speeds);
                     }
                     this.show_local(turn, overview, recent, fallback, cx);
                 })
@@ -277,10 +270,7 @@ impl LichessActivity {
     }
 }
 
-fn local_profile(
-    history: &[RatingSeries],
-    report: Option<&kchess_contracts::types::InsightsReport>,
-) -> LichessUser {
+fn local_profile(history: &[RatingSeries], speeds: &[SpeedRecord]) -> LichessUser {
     let mut perfs = std::collections::BTreeMap::new();
     for (key, _) in PERFS {
         let rating = history
@@ -288,9 +278,8 @@ fn local_profile(
             .find(|series| series.name == key)
             .and_then(|series| series.points.last())
             .map(|point| point[3]);
-        let games = report
-            .into_iter()
-            .flat_map(|report| &report.by_speed)
+        let games = speeds
+            .iter()
             .find(|speed| speed.speed.as_str() == key)
             .map(|speed| speed.record.total);
         if rating.is_some() || games.is_some() {
@@ -363,7 +352,6 @@ impl LichessActivity {
                 .child(div().text_color(palette.text_muted).child(letter))
         };
         let [games, wins, losses, draws] = self.counts();
-        let (sync_source, sync_account) = (self.source.clone(), self.account.clone());
         let account_line = h_flex()
             .flex_wrap()
             .items_baseline()
@@ -394,20 +382,22 @@ impl LichessActivity {
                     .child(widgets::heading(self.source.heading(), palette).text_size(font::TITLE))
                     .child(account_line),
             )
-            .child(
-                Button::new("home-sync")
-                    .outline()
-                    .small()
-                    .flex_none()
-                    .icon(icon("refresh-cw"))
-                    .label(text::SYNC_GAMES)
-                    .loading(busy)
-                    .disabled(!online || busy)
-                    .when(!online, |button| {
-                        button.tooltip(text::NEEDS_LICHESS_CONNECTION)
-                    })
-                    .on_click(move |_, window, cx| sync_source.sync(&sync_account, window, cx)),
-            )
+            .child(self.sync_button("home-sync", busy, online).flex_none())
+    }
+
+    fn sync_button(&self, id: &'static str, busy: bool, online: bool) -> Button {
+        let (source, account) = (self.source.clone(), self.account.clone());
+        Button::new(id)
+            .outline()
+            .small()
+            .icon(icon("refresh-cw"))
+            .label(text::SYNC_GAMES)
+            .loading(busy)
+            .disabled(!online || busy)
+            .when(!online, |button| {
+                button.tooltip(text::NEEDS_LICHESS_CONNECTION)
+            })
+            .on_click(move |_, window, cx| source.sync(&account, window, cx))
     }
 
     fn perf_card(
@@ -448,9 +438,7 @@ impl LichessActivity {
             })
             .cursor_pointer()
             .pressable_card(palette)
-            .on_click(move |_, window, cx| {
-                history.update(cx, |history, cx| history.show_mode(key, window, cx))
-            })
+            .on_click(move |_, _, cx| history.update(cx, |history, cx| history.show_mode(key, cx)))
             .child(
                 div()
                     .text_size(font::BODY)
@@ -495,9 +483,7 @@ impl LichessActivity {
     }
 
     fn render_recent(&self, busy: bool, online: bool, palette: &Palette) -> Div {
-        let (source, account_name) = (self.source.clone(), self.account.clone());
-        let all_source = source.clone();
-        let all_account = account_name.clone();
+        let (all_source, all_account) = (self.source.clone(), self.account.clone());
         widgets::card(palette)
             .flex_1()
             .min_w(px(300.))
@@ -540,23 +526,11 @@ impl LichessActivity {
                         palette,
                     )
                     .py(space::XXL)
-                    .child(
-                        h_flex().mt(space::S).child(
-                            Button::new("home-lichess-sync")
-                                .outline()
-                                .small()
-                                .icon(icon("refresh-cw"))
-                                .label(text::SYNC_GAMES)
-                                .loading(busy)
-                                .disabled(busy || !online)
-                                .when(!online, |button| {
-                                    button.tooltip(text::NEEDS_LICHESS_CONNECTION)
-                                })
-                                .on_click(move |_, window, cx| {
-                                    source.sync(&account_name, window, cx)
-                                }),
-                        ),
-                    ),
+                    .child(h_flex().mt(space::S).child(self.sync_button(
+                        "home-lichess-sync",
+                        busy,
+                        online,
+                    ))),
                 )
             })
             .child(
@@ -587,13 +561,7 @@ impl Render for LichessActivity {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = *cx.global::<Palette>();
         let chart_mode = self.history.read(cx).mode().to_string();
-        let busy = {
-            let accounts = crate::accounts::handle(cx).read(cx);
-            match self.source {
-                Source::Lichess => accounts.busy,
-                Source::Chesscom(_) => accounts.working(),
-            }
-        };
+        let busy = crate::accounts::handle(cx).read(cx).working();
         let online = crate::network::online(cx);
         let header = self.render_header(busy, online, &palette);
         let cards = h_flex()

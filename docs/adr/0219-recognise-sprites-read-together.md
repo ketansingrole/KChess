@@ -60,13 +60,13 @@ drawn of):
   nearest, so the square reads as doubtful.
 - `Outline` holds a silhouette's rows as `u128` bits, pixel `x` at bit `x`, so `outline_apart`
   counts a row at once over every pair at every shift; a square is resampled to at most
-  `LARGEST_CELL` pixels a side, which `Outline::of` asserts is within 128.
+  `LARGEST_CELL` pixels a side, which `Outline::of` asserts is below 128.
 
 ## Consequences
 The thresholds are measured over the picture sweep and the online corpus
 ([0070](0070-kchess-ui-reader-picture-reading-measured.md)); a change to one is measured again.
-Raising `LARGEST_CELL` past 128 needs a wider row than `u128` in `Outline`. `assign` is a local
-search: a reading two sprites' changes cannot reach stays unfound.
+Raising `LARGEST_CELL` to 128 or more needs a wider row than `u128` in `Outline`. `assign` is a
+local search: a reading two sprites' changes cannot reach stays unfound.
 
 ## Where
 - `crates/kchess-recognise/src/sprites.rs`: `together`
