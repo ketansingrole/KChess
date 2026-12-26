@@ -139,17 +139,7 @@ impl PuzzleStats {
             window,
             cx,
         );
-        let sort_select = select(
-            || {
-                SORTS
-                    .iter()
-                    .map(|(value, label)| Choice::new(*value, *label))
-                    .collect()
-            },
-            "weak".into(),
-            window,
-            cx,
-        );
+        let sort_select = select(|| Choice::list(&SORTS), "weak".into(), window, cx);
         let account_select = select(Vec::new, String::new(), window, cx);
         let subscriptions = vec![
             cx.subscribe(

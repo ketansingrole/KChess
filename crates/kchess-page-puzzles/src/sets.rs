@@ -448,11 +448,7 @@ impl PuzzleSets {
     }
 
     fn render_form(&self, cx: &mut Context<Self>, palette: &Palette) -> Div {
-        let ready = cx
-            .global::<crate::puzzle_db::PuzzleDbHandle>()
-            .0
-            .read(cx)
-            .installed(cx);
+        let ready = crate::puzzle_db::ready(cx);
         let choices = |id: &'static str, label: text::Message| {
             h_flex()
                 .id(id)

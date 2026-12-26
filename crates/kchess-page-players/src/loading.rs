@@ -81,13 +81,9 @@ impl PlayersPage {
             .update(cx, |history, cx| history.set_current(current, cx));
         let perfs = played_perfs(&found);
         self.perf = perfs.first().map_or("blitz", |(key, _)| key).to_string();
-        let items: Vec<Choice> = perfs
-            .iter()
-            .map(|(key, label)| Choice::new(*key, *label))
-            .collect();
         let perf = SharedString::from(self.perf.clone());
         self.perf_select.update(cx, |select, cx| {
-            select.set_items(items, window, cx);
+            select.set_items(Choice::list(&perfs), window, cx);
             select.set_selected_value(&perf, window, cx);
         });
         self.profile = Some(found);

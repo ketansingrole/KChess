@@ -735,6 +735,14 @@ mod tests {
     }
 
     #[test]
+    fn a_played_game_with_the_same_clock_twice_names_it_once() {
+        let pgn = played_game_pgn(&played("300+3 / 300+3", GameResult::WhiteWins, 0.))
+            .expect("a legal game");
+        assert!(pgn.contains("[TimeControl \"300+3\"]"), "{pgn}");
+        assert!(!pgn.contains("WhiteTimeControl"), "{pgn}");
+    }
+
+    #[test]
     fn a_played_game_with_uneven_clocks_names_each_sides() {
         let pgn = played_game_pgn(&played("5+3 / 3+2", GameResult::Unknown, f64::NAN))
             .expect("a legal game");

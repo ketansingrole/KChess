@@ -72,7 +72,6 @@ studies-could-not-send-to-lichess = Could not send to Lichess
 studies-made-the-study-without-this-board = Lichess made the study “{ $chapter_name }” without this board. Send again to add it there.
 studies-send-the-analysis-board-to = Send the analysis board to
 studies-send = Send
-studies-edited-2 = Edited { $at }
 studies-download-latest = Download latest
 studies-make-available-offline = Make available offline
 studies-no-studies-on-this-account-yet = No studies on this account yet

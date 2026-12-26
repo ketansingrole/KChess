@@ -211,7 +211,6 @@ online-challenges-you-2 = { $name } te desafía
 
 online-low-on-time = Poco tiempo
 online-left-against = quedan { $left } contra { $opponent }
-online-could-not-check-the-game = No se pudo comprobar la partida.
 online-correspondence-game-against-lichess-ai-started = Empezó la partida por correspondencia contra la IA de Lichess. Aparece entre tus partidas.
 online-correspondence-challenge-sent-to-it-appears = Desafío por correspondencia enviado a @{ $target }. Aparecerá entre tus partidas cuando lo acepte.
 online-correspondence-seek-created-on-lichess-it = Búsqueda por correspondencia creada en Lichess. Sigue abierta hasta que alguien se una.

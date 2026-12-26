@@ -6,10 +6,11 @@ use std::time::Duration;
 
 use gpui_kit::test::TestWindowExt as _;
 use kchess_contracts::calls;
-use kchess_contracts::types::{EngineManaged, EngineStatus, SessionDocument, SessionKind};
+use kchess_contracts::types::{SessionDocument, SessionKind};
 use kchess_domain::games::Host;
 use kchess_domain::games::computer::ComputerGame;
 use kchess_domain::variant::{Setup, Variant};
+use kchess_ui_app::fixtures::engine_status;
 use kchess_ui_app::scripted::Script;
 use kchess_ui_board::board::BoardEvent;
 use kchess_ui_board::testing::{PageWindow, Started};
@@ -19,22 +20,6 @@ use shakmaty::Color;
 use super::ComputerPage;
 
 const PLAN: [&str; 6] = ["e2e4", "e7e5", "d2d4", "b8c6", "g1f3", "g8f6"];
-
-fn engine_status(ready: bool) -> EngineStatus {
-    EngineStatus {
-        ready,
-        path: String::new(),
-        bundled: true,
-        managed: EngineManaged {
-            installed: false,
-            path: String::new(),
-            version: None,
-            bytes: 0,
-        },
-        can_download: false,
-        identity: ready.then(|| "stockfish".into()),
-    }
-}
 
 fn saved_game(plies: usize) -> SessionDocument {
     let host = Host {
