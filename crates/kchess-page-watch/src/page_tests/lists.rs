@@ -85,9 +85,11 @@ fn following_lists_the_followed_players_games(cx: &mut gpui_kit::TestAppContext)
     assert_eq!(page.last_watched(), json!({ "gameId": "daveerin" }));
 
     page.click(("watch-following-board", 0usize));
+    assert!(page.read(|page| page.on_boards("daveerin")));
     assert_eq!(
-        page.script.calls::<calls::WatchGames>().last(),
-        Some(&vec![json!(["daveerin"])])
+        page.script.count::<calls::WatchGames>(),
+        0,
+        "streamed once the boards are shown"
     );
     assert_eq!(
         page.label(("watch-following-board", 0usize)).as_deref(),
@@ -187,15 +189,12 @@ fn tvs_other_games_are_watched_and_added_to_the_boards(cx: &mut gpui_kit::TestAp
     page.reveal(("watch-more-board", 1usize));
     page.reveal(("watch-more-add", 1usize));
     page.click(("watch-more-add", 0usize));
-    assert_eq!(
-        page.script.calls::<calls::WatchGames>(),
-        [[json!(["moregam1"])]]
-    );
     page.click(("watch-more-add", 1usize));
     assert_eq!(
-        page.script.calls::<calls::AddWatchedGames>(),
-        [[json!(BOARDS), json!(["moregam2"])]]
+        page.read(|page| page.games.picked.clone()),
+        ["moregam1", "moregam2"]
     );
+    assert_eq!(boards_streams(&page), (0, 0), "not while TV is shown");
 
     let asked = page.script.count::<calls::TvChannelGames>();
     page.on_page(|page, _, cx| page.load_more_games("best", cx));
@@ -204,6 +203,12 @@ fn tvs_other_games_are_watched_and_added_to_the_boards(cx: &mut gpui_kit::TestAp
     page.reveal(("watch-more-board", 1usize));
     page.click(("watch-more-board", 1usize));
     assert_eq!(page.last_watched(), json!({ "gameId": "moregam2" }));
+
+    page.tab(Tab::Boards);
+    assert_eq!(
+        page.script.calls::<calls::WatchGames>(),
+        [[json!(["moregam1", "moregam2"])]]
+    );
 }
 
 #[gpui_kit::test]
@@ -291,6 +296,88 @@ fn the_boards_side_by_side(cx: &mut gpui_kit::TestAppContext) {
     });
     assert!(page.read(|page| page.games.picked.is_empty()));
     assert!(!page.shows(("watch-board", 0usize)));
+}
+
+fn boards_streams(page: &Watch) -> (usize, usize) {
+    (
+        page.script.count::<calls::WatchGames>(),
+        page.script.count::<calls::StopGames>(),
+    )
+}
+
+fn boards_script(script: &kchess_ui_app::scripted::Script) {
+    script
+        .answer::<calls::WatchGames>(BOARDS)
+        .answer::<calls::AddWatchedGames>(());
+}
+
+#[gpui_kit::test]
+fn picked_boards_are_streamed_only_on_their_tab(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open_with(cx, &[], boards_script);
+    page.show();
+    page.on_page(|page, _, cx| page.add_board("sidebyb1".into(), cx));
+    page.on_page(|page, _, cx| page.add_board("sidebyb2".into(), cx));
+    assert!(page.read(|page| page.on_boards("sidebyb1") && page.on_boards("sidebyb2")));
+    assert_eq!(boards_streams(&page), (0, 0), "picked on TV: only recorded");
+
+    page.tab(Tab::Boards);
+    assert_eq!(
+        page.script.calls::<calls::WatchGames>(),
+        [[json!(["sidebyb1", "sidebyb2"])]],
+        "one start, with every pick"
+    );
+    page.emit(games_update(
+        BOARDS,
+        vec![live_game("sidebyb1", "Eve", "Finn")],
+        None,
+    ));
+
+    page.tab(Tab::Streamers);
+    assert_eq!(boards_streams(&page), (1, 1), "stopped on leaving");
+    assert_eq!(
+        page.read(|page| page.games.boards.len()),
+        1,
+        "the last known games stay"
+    );
+
+    page.reconnect();
+    page.on_page(|page, window, cx| {
+        page.hidden(cx);
+        page.shown(window, cx);
+    });
+    assert_eq!(boards_streams(&page), (1, 1), "none opened on another tab");
+
+    page.tab(Tab::Boards);
+    assert_eq!(boards_streams(&page), (2, 1));
+    page.reconnect();
+    assert_eq!(boards_streams(&page).0, 3, "reopened after a reconnect");
+}
+
+#[gpui_kit::test]
+fn opening_a_game_from_the_boards_leaves_no_stream(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open_with(cx, &[], |script| {
+        boards_script(script);
+        script.on::<calls::CurrentGame>(current_game);
+    });
+    page.show();
+    page.tab(Tab::Boards);
+    page.on_page(|page, _, cx| page.add_board("sidebyb1".into(), cx));
+    assert_eq!(boards_streams(&page), (1, 0));
+    page.click(("watch-board", 0usize));
+    assert_eq!(page.read(|page| page.tab), Tab::Friends);
+    assert_eq!(boards_streams(&page), (1, 1));
+
+    page.tab(Tab::Boards);
+    page.on_page(|page, _, cx| page.watch_player("carol", cx));
+    assert_eq!(page.read(|page| page.tab), Tab::Friends);
+    assert_eq!(boards_streams(&page), (2, 2));
+
+    let starting = page.script.hold::<calls::WatchGames>();
+    page.tab(Tab::Boards);
+    page.click(("watch-board", 0usize));
+    drop(starting);
+    page.settle();
+    assert_eq!(boards_streams(&page), (3, 3), "one still opening too");
 }
 
 #[gpui_kit::test]
