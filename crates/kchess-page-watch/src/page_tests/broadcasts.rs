@@ -919,6 +919,12 @@ fn players_and_standings(cx: &mut gpui_kit::TestAppContext) {
     assert!(page.shows("broadcast-moves"));
 }
 
+fn waiting_rows(page: &mut Watch) -> usize {
+    (0..5usize)
+        .filter(|row| page.shows(("pv-pending", *row)))
+        .count()
+}
+
 #[gpui_kit::test]
 fn the_engine_follows_a_broadcast_board(cx: &mut gpui_kit::TestAppContext) {
     let mut page = broadcasts(cx);
@@ -951,8 +957,10 @@ fn the_engine_follows_a_broadcast_board(cx: &mut gpui_kit::TestAppContext) {
         request.moves.as_deref(),
         Some(&["e2e4".to_string(), "e7e5".to_string()][..])
     );
+    assert_eq!(waiting_rows(&mut page), 3);
     page.emit(analysis(&request, 18., &["g1f3", "b8c6"], None));
     assert!(page.shows(("pv-eval", 0usize)));
+    assert_eq!(waiting_rows(&mut page), 2);
 
     page.click(("pv-eval", 0usize));
     let explored = last_analysis(&page);
@@ -964,6 +972,7 @@ fn the_engine_follows_a_broadcast_board(cx: &mut gpui_kit::TestAppContext) {
     let request = last_analysis(&page);
     page.emit(analysis(&request, 1., &[], Some("Stockfish stopped")));
     assert!(page.shows("broadcast-engine-retry"));
+    assert_eq!(waiting_rows(&mut page), 0, "nothing searches");
     let asked = page.script.count::<calls::StartAnalysis>();
     page.click("broadcast-engine-retry");
     assert_eq!(page.script.count::<calls::StartAnalysis>(), asked + 1);

@@ -12,7 +12,13 @@ controls around it.
 - A line still to come holds its place in the shape of one (`pending_row`): a score chip and a
   bar of moves, pulsing (still with reduced motion), with its moves' width varying row by row
   (`PENDING_WIDTHS`) so the rows read as lines of moves rather than one block. The row does not
-  move when its line arrives.
+  move when its line arrives. The window fades the pulse as it presents, without drawing the page
+  again (`vendor/gpui-component/KCHESS-PATCH.md`).
+- A row waits only for a line that can still come: while a search runs (`PositionEngine::searching`),
+  and no more of them than the position has legal moves (`lines_possible`, which also tells the
+  planner when a search is complete). In check with one reply, two of three rows once waited, and
+  pulsed, for as long as the player stayed. The rest of the lines asked for keep their height,
+  empty, so the panel is as tall in every position and after a search ends or fails.
 - Scores, in a line's chip and the head, and the status use tabular figures
   (`widgets::tabular`).
 - The head's score sits at the row's end, where its width changing moves nothing, in a box at
@@ -28,3 +34,4 @@ spinner and how many lines have arrived.
 
 ## Where
 - `crates/kchess-ui-board/src/engine_view.rs`: `pending_row`, `PENDING_WIDTHS`, `LinesView::rows`, `LinesView::line_row`, `EngineHead`, `engine_head`, `SPINNER_SLOT`
+- `crates/kchess-domain/src/rules.rs`: `lines_possible`

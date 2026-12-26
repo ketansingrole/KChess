@@ -1,6 +1,8 @@
 use gpui_kit::Pixels;
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use kchess_contracts::calls;
+use kchess_contracts::types::{AnalysisRequestFields, AnalysisUpdate};
+use kchess_domain::records::context::analysis_context;
 use kchess_domain::variant::Setup;
 use kchess_ui_app::fixtures::engine_status;
 use kchess_ui_board::analysis::Open;
@@ -153,6 +155,37 @@ impl Books {
                 page.engine_status(on, page.ended(), cx).to_string()
             })
         })
+    }
+
+    fn waiting_rows(&mut self) -> usize {
+        (0..5usize)
+            .filter(|row| self.shows(("pv-pending", *row)))
+            .count()
+    }
+
+    fn engine_fails(&mut self, error: &str) {
+        let asked = self.script.calls::<calls::StartAnalysis>();
+        let asked: AnalysisRequestFields =
+            serde_json::from_value(asked.last().expect("a search")[0].clone()).expect("a request");
+        let root = asked.root_fen.as_deref().unwrap_or(&asked.fen);
+        let update = AnalysisUpdate {
+            id: 1,
+            context: analysis_context(root, asked.moves.as_deref().unwrap_or_default()),
+            fen: asked.fen,
+            depth: 1.,
+            nps: None,
+            lines: Vec::new(),
+            done: true,
+            client_id: asked.client_id.and_then(|client| client.try_into().ok()),
+            reason: None,
+            engine: "stockfish".into(),
+            error: Some(kchess_contracts::said::Said::data(error)),
+            beside: false,
+        };
+        let page = self.page.clone();
+        self.app
+            .cx()
+            .update(|cx| page.update(cx, |page, cx| page.engine_update(&update, cx)));
     }
 
     fn searches(&self) -> Vec<String> {
@@ -379,6 +412,9 @@ fn a_live_game_started_on_screen_stops_the_engine_at_once(cx: &mut gpui_kit::Tes
     books.wait_for_fen(ITALIAN);
     books.click("books-engine");
     assert_eq!(books.searches(), [ITALIAN]);
+    assert_eq!(books.waiting_rows(), 3);
+    books.engine_fails("The engine stopped");
+    assert_eq!(books.waiting_rows(), 0, "nothing searches");
     let stops = books.script.count::<calls::StopAnalysis>();
 
     books.pause(Some(Pause::LiveGame));

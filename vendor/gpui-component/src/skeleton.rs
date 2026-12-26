@@ -1,9 +1,11 @@
-use crate::{ActiveTheme, StyledExt};
+use crate::{ActiveTheme, StyledExt, spinner::MAX_FPS};
 use gpui::{
-    Animation, AnimationExt, IntoElement, RenderOnce, StyleRefinement, Styled, bounce, div,
-    ease_in_out,
+    AbsoluteLength, Corners, Easing, IntoElement, ParentElement as _, Pixels, RenderOnce,
+    StyleRefinement, Styled, TimedTransformation, Transformation, canvas, div, fill,
 };
 use std::time::Duration;
+
+const PULSE: Duration = Duration::from_secs(2);
 
 /// A skeleton loading placeholder element.
 #[derive(IntoElement)]
@@ -36,26 +38,47 @@ impl Styled for Skeleton {
 
 impl RenderOnce for Skeleton {
     fn render(self, _: &mut gpui::Window, cx: &mut gpui::App) -> impl IntoElement {
-        let base_opacity = self.style.opacity.unwrap_or(1.);
+        let color = cx.theme().skeleton;
+        let mut style = self.style;
+        let background = match style.background.take() {
+            Some(fill) => fill.color().unwrap_or_default(),
+            None if self.secondary => color.opacity(0.5).into(),
+            None => color.into(),
+        };
+        let radii = style.corner_radii.clone();
+        // KChess patch: faded by the window as it presents, where an animation drew the view
+        // around the placeholder again for every frame.
+        let pulse = canvas(
+            |_, _, _| {},
+            move |bounds, _, window, cx| {
+                let rem_size = window.rem_size();
+                let radius = |radius: Option<AbsoluteLength>| {
+                    radius.map_or(Pixels::ZERO, |radius| radius.to_pixels(rem_size))
+                };
+                let radii = Corners {
+                    top_left: radius(radii.top_left),
+                    top_right: radius(radii.top_right),
+                    bottom_right: radius(radii.bottom_right),
+                    bottom_left: radius(radii.bottom_left),
+                };
+                window.paint_fading_quad(
+                    fill(bounds, background)
+                        .corner_radii(radii.clamp_radii_for_quad_size(bounds.size)),
+                    TimedTransformation::new(PULSE)
+                        .to(Transformation::alpha(0.5))
+                        .with_easing(Easing::EaseInOut)
+                        .alternate()
+                        .with_max_fps(MAX_FPS),
+                    cx,
+                );
+            },
+        );
         div()
+            .relative()
             .w_full()
             .h_4()
-            .bg(if self.secondary {
-                cx.theme().skeleton.opacity(0.5).into()
-            } else {
-                cx.theme().skeleton
-            })
-            .refine_style(&self.style)
-            .with_animation(
-                "skeleton",
-                Animation::new(Duration::from_secs(2))
-                    .repeat()
-                    .with_easing(bounce(ease_in_out)),
-                move |this, delta| {
-                    let pulse = 1.0 - delta * 0.5;
-                    this.opacity(base_opacity * pulse)
-                },
-            )
+            .refine_style(&style)
+            .child(pulse.absolute().top_0().left_0().size_full())
     }
 }
 

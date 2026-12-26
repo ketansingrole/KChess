@@ -3,6 +3,8 @@ use kchess_contracts::types::AnalysisReason;
 use super::*;
 
 const START: &str = kchess_domain::rules::INITIAL_FEN;
+const ONE_REPLY: &str = "4k3/8/8/8/8/8/3PP2P/r3K3 w - - 0 1";
+const TWO_REPLIES: &str = "4k3/8/8/8/8/8/4P2P/r3K3 w - - 0 1";
 
 fn subject(moves: &[&str]) -> Subject {
     Subject {
@@ -20,7 +22,7 @@ const WANTED: Wanted = Wanted {
     infinite: false,
     allowed: true,
     beside: false,
-    legal_moves: 20,
+    over: false,
 };
 
 fn engine() -> AnalysisEngine {
@@ -63,22 +65,34 @@ fn finished(subject: &Subject, lines: usize) -> AnalysisUpdate {
 
 #[test]
 fn a_finished_search_is_not_run_again_even_with_fewer_moves_than_lines() {
-    for (legal, lines) in [(20, 3), (2, 2), (1, 1)] {
+    for (fen, lines) in [(START, 3), (TWO_REPLIES, 2), (ONE_REPLY, 1)] {
         let mut engine = engine();
-        let at = subject(&["e2e4"]);
-        let wanted = Wanted {
-            legal_moves: legal,
-            ..WANTED
+        let at = Subject {
+            fen: fen.into(),
+            ..subject(&["e2e4"])
         };
+        let wanted = WANTED;
         assert!(matches!(engine.plan(&at, &wanted), Plan::Search(_)));
         engine.remember(&finished(&at, lines));
-        assert_eq!(engine.plan(&at, &wanted), Plan::Settled, "{legal} moves");
+        assert_eq!(engine.plan(&at, &wanted), Plan::Settled, "{fen}");
         let infinite = Wanted {
             infinite: true,
             ..wanted
         };
         assert!(matches!(engine.plan(&at, &infinite), Plan::Search(_)));
     }
+}
+
+#[test]
+fn a_threat_with_one_move_is_not_searched_again() {
+    let mut engine = engine();
+    let at = Subject {
+        threat_fen: Some(ONE_REPLY.into()),
+        ..subject(&["e2e4"])
+    };
+    assert!(matches!(engine.plan(&at, &WANTED), Plan::Search(_)));
+    engine.remember(&finished(&at, 1));
+    assert_eq!(engine.plan(&at, &WANTED), Plan::Settled);
 }
 
 #[test]
@@ -147,7 +161,7 @@ fn nothing_is_searched_when_it_may_not_or_cannot_be() {
     assert_eq!(engine.plan(&at, &off), rest(true));
     assert_eq!(engine.plan(&at, &barred), rest(false));
     let over = Wanted {
-        legal_moves: 0,
+        over: true,
         ..WANTED
     };
     assert_eq!(engine.plan(&at, &over), rest(false));

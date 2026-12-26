@@ -1,7 +1,13 @@
+use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
+use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::{
-    AppContext as _, Context, IntoElement, Render, TestAppContext, TextRun, Window, div, font, px,
+    AnyElement, AnyView, App, AppContext as _, Context, Entity, IntoElement, ParentElement as _,
+    Render, StyleRefinement, Styled as _, TestAppContext, TextRun, Window, WindowHandle, div, font,
+    px,
 };
 
 struct Blank;
@@ -102,40 +108,136 @@ fn a_zoomed_windows_menu_opens_at_the_pointer(cx: &mut TestAppContext) {
 }
 
 struct Waiting {
-    drawn: std::rc::Rc<std::cell::Cell<usize>>,
+    drawn: Rc<Cell<usize>>,
+    shown: fn(&App) -> AnyElement,
 }
 
 impl Render for Waiting {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.drawn.set(self.drawn.get() + 1);
-        kchess_ui::widgets::spinner(kchess_ui::widgets::SpinnerSize::BesideText)
+        (self.shown)(cx)
     }
 }
 
+struct Around(Entity<Waiting>);
+
+impl Render for Around {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .size_full()
+            .child(AnyView::from(self.0.clone()).cached(StyleRefinement::default().size_full()))
+    }
+}
+
+struct Waited {
+    window: WindowHandle<Around>,
+    drawn: Rc<Cell<usize>>,
+}
+
+impl Waited {
+    fn open(cx: &mut TestAppContext, reduced_motion: bool, shown: fn(&App) -> AnyElement) -> Self {
+        cx.update(|cx| {
+            gpui_kit::component::init(cx);
+            cx.set_reduce_motion(reduced_motion);
+        });
+        let drawn = Rc::default();
+        let page = Waiting {
+            drawn: Rc::clone(&drawn),
+            shown,
+        };
+        let window = cx.add_window(|_, cx| Around(cx.new(|_| page)));
+        cx.run_until_parked();
+        Waited { window, drawn }
+    }
+
+    fn does_not_draw_again(&self, cx: &mut TestAppContext) {
+        let before = self.drawn.get();
+        assert!(before > 0);
+        for _ in 0..5 {
+            cx.executor().advance_clock(Duration::from_millis(50));
+            let asked = self
+                .window
+                .update(cx, |_, window, cx| window.simulate_next_frame(cx))
+                .unwrap();
+            assert_eq!(asked, 0, "asked for the page to be drawn");
+            cx.run_until_parked();
+        }
+        assert_eq!(self.drawn.get(), before);
+    }
+
+    fn bars(&self, cx: &mut TestAppContext, later: Duration) -> Vec<f32> {
+        cx.executor().advance_clock(later);
+        self.window
+            .update(cx, |_, window, cx| {
+                window.simulate_present(cx);
+                let mut alphas: Vec<f32> = window
+                    .painted_quads()
+                    .iter()
+                    .filter_map(|quad| quad.background.as_solid())
+                    .map(|color| color.a)
+                    .collect();
+                alphas.dedup();
+                alphas
+            })
+            .unwrap()
+    }
+}
+
+fn placeholder(_: &App) -> AnyElement {
+    Skeleton::new()
+        .rounded(crate::theme::radii::BOX)
+        .into_any_element()
+}
+
+const PULSE: Duration = Duration::from_secs(2);
+
 #[gpui_kit::test]
 fn a_turning_spinner_does_not_draw_its_page_again(cx: &mut TestAppContext) {
-    cx.update(|cx| {
-        gpui_kit::component::init(cx);
-        cx.set_reduce_motion(false);
-    });
-    let drawn = std::rc::Rc::default();
-    let page = Waiting {
-        drawn: std::rc::Rc::clone(&drawn),
+    Waited::open(cx, false, |_| {
+        kchess_ui::widgets::spinner(kchess_ui::widgets::SpinnerSize::BesideText).into_any_element()
+    })
+    .does_not_draw_again(cx);
+}
+
+#[gpui_kit::test]
+fn placeholders_do_not_draw_their_page_again(cx: &mut TestAppContext) {
+    let rows = |_: &App| {
+        let palette = crate::theme::Palette::of(
+            &crate::theme::colors(crate::theme::DEFAULT_THEME, &[], true),
+            true,
+        );
+        kchess_ui::widgets::loading_rows("waiting", "Loading", 3, &palette).into_any_element()
     };
-    let window = cx.add_window(|_, _| page);
+    Waited::open(cx, false, rows).does_not_draw_again(cx);
+}
+
+#[gpui_kit::test]
+fn a_placeholder_pulses_as_the_window_presents(cx: &mut TestAppContext) {
+    let page = Waited::open(cx, false, placeholder);
+    let drawn = page.drawn.get();
+    let into_the_pulse = page.bars(cx, PULSE / 4);
+    let faintest = page.bars(cx, PULSE / 4);
+    assert_eq!(faintest, [0.5]);
+    assert!(into_the_pulse[0] > 0.5 && into_the_pulse[0] < 1.);
+
+    page.window
+        .update(cx, |_, _, cx| cx.notify())
+        .expect("the window is open");
     cx.run_until_parked();
-    let before = drawn.get();
-    for _ in 0..5 {
-        cx.executor()
-            .advance_clock(std::time::Duration::from_millis(50));
-        let asked = window
-            .update(cx, |_, window, cx| window.simulate_next_frame(cx))
-            .unwrap();
-        assert_eq!(asked, 0, "the spinner asked for the page to be drawn");
-        cx.run_until_parked();
-    }
-    assert!(before > 0);
-    assert_eq!(drawn.get(), before);
+    assert_eq!(
+        page.drawn.get(),
+        drawn,
+        "the page around it alone was drawn"
+    );
+    assert_eq!(page.bars(cx, PULSE / 2), [1.]);
+    assert_eq!(page.bars(cx, PULSE / 2), [0.5], "still pulsing when reused");
+}
+
+#[gpui_kit::test]
+fn a_placeholder_stands_still_with_reduced_motion(cx: &mut TestAppContext) {
+    let page = Waited::open(cx, true, placeholder);
+    assert_eq!(page.bars(cx, PULSE / 4), [1.]);
+    assert_eq!(page.bars(cx, PULSE / 4), [1.]);
 }
 
 #[test]
