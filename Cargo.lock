@@ -4871,7 +4871,6 @@ dependencies = [
  "kchess-upstream",
  "keyring",
  "reqwest 0.13.5",
- "rustix",
  "ruzstd",
  "serde",
  "serde_json",
@@ -5282,10 +5281,12 @@ dependencies = [
  "kchess-hack",
  "regex",
  "reqwest 0.13.5",
+ "rustix",
  "rustls",
  "serde",
  "tempfile",
  "url",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

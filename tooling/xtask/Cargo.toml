@@ -16,8 +16,8 @@ kchess-domain.workspace = true
 # The stand-in Lichess the benchmarks sign in to (`bench.rs`), the one the app's end-to-end
 # tests use.
 kchess-standin.workspace = true
-# The core's profile lock, which `app` waits on for an outdated service to let go (already in the
-# graph through kchess-testkit).
+# The core's profile lock, which `app` waits on for an outdated service to let go, and the
+# disk's free space (`worktrees.rs`); already in the graph through kchess-testkit.
 kchess-host.workspace = true
 # The workspace binaries the tests run and the build locks the sweep shares.
 kchess-testkit.workspace = true
