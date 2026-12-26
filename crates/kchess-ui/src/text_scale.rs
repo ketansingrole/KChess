@@ -54,18 +54,9 @@ fn held(scale: f32) -> f32 {
 }
 
 #[cfg(target_os = "linux")]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "`refresh` runs it on the background executor"
-)]
 fn system_text_scale() -> f32 {
-    std::process::Command::new("gsettings")
-        .args(["get", "org.gnome.desktop.interface", "text-scaling-factor"])
-        .stderr(std::process::Stdio::null())
-        .output()
-        .ok()
-        .filter(|output| output.status.success())
-        .and_then(|output| gnome_scale(&String::from_utf8_lossy(&output.stdout)))
+    crate::gsettings::get("org.gnome.desktop.interface", "text-scaling-factor")
+        .and_then(|printed| gnome_scale(&printed))
         .unwrap_or(1.)
 }
 

@@ -7,7 +7,6 @@ use super::{
     incoming, latest, offer, parse_version, replace_by, signed_alike, swap_file, tidy,
 };
 use kchess_contracts::{CoreError, said};
-use sha2::{Digest, Sha256};
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
@@ -258,17 +257,6 @@ fn packages_are_named_as_the_release_names_them() {
         );
         assert_eq!(name(Package::Deb), "KChess-2026.11.0-linux-amd64.deb");
     }
-    let digest = "AB".repeat(32);
-    let sums = format!(
-        "{digest} *{}\n{}  other.zip\n",
-        name(Package::Deb),
-        "f".repeat(64)
-    );
-    assert_eq!(
-        kchess_delta::sums::digest_of(&sums, &name(Package::Deb)),
-        Some(digest.to_ascii_lowercase())
-    );
-    assert_eq!(kchess_delta::sums::digest_of(&sums, "missing.zip"), None);
 }
 
 struct Feed {
@@ -292,10 +280,7 @@ fn feed_signed(
     sign: impl Fn(&[u8]) -> Option<String>,
 ) -> Feed {
     let name = asset_name(version, Package::AppImage).unwrap();
-    let digest: String = Sha256::digest(package)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
+    let digest = kchess_delta::digest(package);
     let sums = sums(&digest, &name).into_bytes();
     let signature = sign(&sums);
     let mut files = vec![

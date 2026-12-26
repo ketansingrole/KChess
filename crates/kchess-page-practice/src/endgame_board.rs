@@ -12,17 +12,25 @@ use crate::game::surface::MoveBox;
 use crate::settings::{SettingsChanged, SettingsHandle};
 use crate::theme::Palette;
 use crate::voice::VoiceEvent;
-use crate::voice::moves::{Access, BoardBar, VoiceMoves, board_bar};
+use crate::voice::moves::{Access, BoardBar, Offer, VoiceMoves, board_bar, offered_grammar};
 use crate::widgets::{self, Tone};
+use kchess_domain::variant::{Setup, Variant};
 use kchess_ui::icon;
 use kchess_ui_nav::play_layout::{PlayLayout, tab_bar_height};
 
 pub(crate) trait PlaysOut: HasEngine {
-    fn voice_moves(&mut self) -> &mut VoiceMoves;
+    fn play_mut(&mut self) -> &mut Play;
+    fn setup(&self) -> Setup;
     fn on_move(&mut self, uci: &str, cx: &mut Context<Self>);
-    fn typed_move(&mut self, window: &mut Window, cx: &mut Context<Self>);
     fn redraw(&mut self, cx: &mut Context<Self>);
     fn voice_heard(&mut self, event: &VoiceEvent, cx: &mut Context<Self>);
+
+    fn typed_move(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let setup = self.setup();
+        if let Some(uci) = self.play_mut().move_box.take_at(&setup, window, cx) {
+            self.on_move(&uci, cx);
+        }
+    }
 }
 
 pub(crate) struct Play {
@@ -62,20 +70,46 @@ impl Play {
             _subscriptions: subscriptions,
         }
     }
+
+    pub(crate) fn redraw<V: 'static>(
+        &self,
+        shown: &Shown,
+        marks: impl FnOnce(&mut BoardState),
+        cx: &mut Context<V>,
+    ) {
+        let Some(state) = shown.state(marks, cx) else {
+            return;
+        };
+        self.board
+            .update(cx, |board, cx| board.set_state(state, cx));
+        cx.notify();
+    }
+
+    pub(crate) fn sync_voice(
+        &mut self,
+        context: &str,
+        line: Vec<String>,
+        offers: &[Offer],
+        listening: bool,
+        cx: &mut App,
+    ) {
+        self.voice
+            .sync(context, Some(line), offered_grammar(offers), listening, cx);
+    }
 }
 
 pub(crate) fn voice_bar<V: PlaysOut>(
     voice: &VoiceMoves,
     (id, hint): (&'static str, &'static str),
     listening: bool,
-    grammar: Vec<String>,
+    offers: &[Offer],
     cx: &Context<V>,
 ) -> (AnyElement, Option<AnyElement>) {
     board_bar(
         voice,
         cx.entity().downgrade(),
         Access {
-            write: |this: &mut V| this.voice_moves(),
+            write: |this: &mut V| &mut this.play_mut().voice,
             play: |this: &mut V, uci, _, cx| this.on_move(uci, cx),
         },
         BoardBar {
@@ -83,7 +117,7 @@ pub(crate) fn voice_bar<V: PlaysOut>(
             hint,
             active: listening,
             listening,
-            grammar,
+            grammar: offered_grammar(offers),
         },
         cx,
     )
@@ -189,13 +223,8 @@ pub(crate) struct Shown<'a> {
 }
 
 impl Shown<'_> {
-    pub(crate) fn state(
-        &self,
-        marks: impl FnOnce(&mut BoardState),
-        cx: &App,
-    ) -> Option<BoardState> {
-        let position =
-            kchess_domain::rules::setup_start(kchess_domain::variant::Variant::Standard, self.fen)?;
+    fn state(&self, marks: impl FnOnce(&mut BoardState), cx: &App) -> Option<BoardState> {
+        let position = kchess_domain::rules::setup_start(Variant::Standard, self.fen)?;
         let last = self
             .last
             .and_then(|(before, uci)| move_squares(before, uci));

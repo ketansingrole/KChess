@@ -24,8 +24,6 @@ use kchess_contracts::types::{Named, UsageKind, WatchPhase, WatchSource};
 use kchess_domain::color::Color;
 use records::{Control, Featured, FeedMove, GameRecord, TvRecord};
 
-const STANDARD_START: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-
 const FEED_PANICKED: kchess_contracts::said::Said =
     kchess_contracts::said::THE_FEED_STOPPED_AFTER_AN_INTERNAL_ERROR;
 
@@ -324,10 +322,6 @@ impl Inner {
         };
         let live = Arc::new(Mutex::new(TvLive::default()));
         loop {
-            let live_for_lines = Arc::clone(&live);
-            let token_for_lines = token.clone();
-            let inner = Arc::clone(self);
-            let channel_owned = channel.to_string();
             let followed = self
                 .lichess
                 .client()
@@ -336,18 +330,11 @@ impl Inner {
                 .cancel(token)
                 .follow(
                     || {},
-                    move |line| {
-                        if token_for_lines.is_cancelled() {
+                    |line| {
+                        if token.is_cancelled() {
                             return Ok(());
                         }
-                        inner.handle_tv_line(
-                            &channel_owned,
-                            session,
-                            &token_for_lines,
-                            &live_for_lines,
-                            line,
-                        )?;
-                        Ok(())
+                        self.handle_tv_line(channel, session, token, &live, line)
                     },
                 )
                 .await;
@@ -803,7 +790,7 @@ impl Inner {
                         let Some(fen) = fen
                             .or_else(|| reached.map(|frame| frame.fen.clone()))
                             .or_else(|| display_fen(record.initial_fen.0.as_deref()?))
-                            .or_else(|| display_fen(STANDARD_START))
+                            .or_else(|| display_fen(kchess_domain::rules::INITIAL_FEN))
                         else {
                             return Ok(());
                         };
@@ -862,12 +849,7 @@ impl Inner {
                         });
                     }
                     if let Some(frame) = current.clone() {
-                        self.sink.state(WatchState {
-                            session,
-                            phase: WatchPhase::Connected,
-                            message: None,
-                            kind: None,
-                        });
+                        self.report_connected(session);
                         self.sink.frame(frame);
                     }
                     Ok(())

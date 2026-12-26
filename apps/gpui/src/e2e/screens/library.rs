@@ -70,33 +70,11 @@ pub(super) fn players_search() {
                 };
                 if let Some(typed) = typed {
                     cx.update_window(window, |_, window, cx| {
-                        use gpui_kit::{
-                            InputEvent as _, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent,
-                        };
                         let field = window
                             .try_find_by_label("Lichess username")
                             .expect("the search field");
                         let position = field.bounds().center();
-                        for event in [
-                            MouseDownEvent {
-                                button: MouseButton::Left,
-                                position,
-                                modifiers: Modifiers::default(),
-                                click_count: 1,
-                                first_mouse: false,
-                            }
-                            .to_platform_input(),
-                            MouseUpEvent {
-                                button: MouseButton::Left,
-                                position,
-                                modifiers: Modifiers::default(),
-                                click_count: 1,
-                            }
-                            .to_platform_input(),
-                        ] {
-                            window.dispatch_event(event, cx);
-                            super::super::draw(window, cx);
-                        }
+                        super::super::press_at(window, position, gpui_kit::MouseButton::Left, cx);
                         window.input(typed, cx);
                         if state == "invalid" {
                             window.press("enter", cx);

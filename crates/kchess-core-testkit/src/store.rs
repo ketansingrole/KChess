@@ -4,7 +4,7 @@ use std::sync::Arc;
 use kchess_contracts::CoreError;
 use kchess_contracts::check::{Username, check};
 use kchess_contracts::types::{
-    GamePageQuery, InsightsQuery, InsightsQueryFields, InsightsReport, Settings,
+    GamePageQuery, InsightsQuery, InsightsQueryFields, InsightsReport, LichessGame, Settings,
 };
 use kchess_core_base::host::{Config, Host};
 use kchess_core_store::store::{Database, StoreContext, games, import, insights};
@@ -23,18 +23,11 @@ const OCTOBER_1_2026_UTC_MILLIS: i64 = 1_790_812_800_000;
 #[derive(Clone, Copy, Debug)]
 pub struct Secrets {
     pub available: bool,
-    pub decrypts: bool,
 }
 
 impl Secrets {
-    pub const ON: Secrets = Secrets {
-        available: true,
-        decrypts: true,
-    };
-    pub const OFF: Secrets = Secrets {
-        available: false,
-        decrypts: false,
-    };
+    pub const ON: Secrets = Secrets { available: true };
+    pub const OFF: Secrets = Secrets { available: false };
 }
 
 pub struct Store {
@@ -42,7 +35,7 @@ pub struct Store {
     legacy: Option<PathBuf>,
     pub host: Arc<Recording>,
     pub db: Arc<Database>,
-    pub secrets: Secrets,
+    secrets: Secrets,
     migrated: std::sync::Mutex<bool>,
 }
 
@@ -127,35 +120,12 @@ impl Store {
         })
     }
 
-    pub fn save_login(
-        &self,
-        username: &str,
-        token: &str,
-        still_current: bool,
-    ) -> Result<Value, String> {
-        if !self.secrets.available {
-            return Err("OS credential encryption is unavailable.".to_string());
-        }
-        let name = username.trim();
-        check_username(name).map_err(|cause| cause.english())?;
-        self.migrate();
-        if !still_current {
-            return Err("Login was cancelled by logout.".to_string());
-        }
-        let sealed = encrypt(token);
-        self.write(|c| games::save_login(c.db, name, &sealed))
-            .map_err(|cause| cause.message)
-    }
-
     pub fn token(&self, username: &str) -> Option<String> {
         self.migrate();
         let encrypted = self
             .db
             .read(|c| games::token_ciphertext(c.db, username))
             .ok()??;
-        if !self.secrets.available || !self.secrets.decrypts {
-            return None;
-        }
         encrypted.strip_prefix(ENCRYPTED_PREFIX).map(str::to_string)
     }
 
@@ -198,8 +168,19 @@ impl Store {
     }
 }
 
-pub fn list(value: &Value) -> &[Value] {
+pub fn lichess_games(games: Value) -> Vec<LichessGame> {
+    serde_json::from_value(games).expect("Lichess games")
+}
+
+fn list(value: &Value) -> &[Value] {
     value.as_array().map(Vec::as_slice).expect("an array")
+}
+
+pub fn usernames(data: &Value) -> Vec<String> {
+    list(&data["accounts"])
+        .iter()
+        .map(|account| account["username"].as_str().expect("username").to_string())
+        .collect()
 }
 
 pub fn parse_settings(value: Value) -> Result<Settings, CoreError> {

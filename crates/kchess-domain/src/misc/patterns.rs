@@ -133,7 +133,7 @@ pub fn fen(s: &str) -> bool {
 }
 
 pub fn uci_move(s: &str) -> bool {
-    crate::rules::is_uci_text(s) || crate::rules::is_drop_text(s)
+    crate::rules::is_uci_move(s)
 }
 
 fn in_ranges(ranges: &[(char, char)], c: char) -> bool {

@@ -397,16 +397,14 @@ impl TournamentsPage {
         let pills = battle
             .join_with
             .iter()
-            .map(|id| widgets::Pill {
-                icon: None,
-                label: battle
-                    .teams
-                    .iter()
-                    .find(|team| &team.id == id)
-                    .map_or_else(|| id.clone(), |team| team.name.clone())
-                    .into(),
-                badge: None,
-                disabled: false,
+            .map(|id| {
+                widgets::Pill::labelled(
+                    battle
+                        .teams
+                        .iter()
+                        .find(|team| &team.id == id)
+                        .map_or_else(|| id.clone(), |team| team.name.clone()),
+                )
             })
             .collect();
         let chosen = self.open.as_ref().map_or(0, |open| open.battle_team);

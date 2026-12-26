@@ -228,6 +228,5 @@ board-moves-count =
         [one] { $count } move
        *[other] { $count } moves
     }
-board-game-cannot-be-replayed = That game cannot be replayed
 board-the-pdf-could-not-be-made = The PDF could not be made
 board-pdf-with-diagrams = PDF with diagrams

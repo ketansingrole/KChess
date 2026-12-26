@@ -268,7 +268,7 @@ impl OpeningsPage {
             window.focus(&self.focus, cx);
         }
         let steps = line_of(&moves);
-        let line: Vec<String> = steps.iter().map(|(uci, _, _)| uci.clone()).collect();
+        let line: Vec<String> = steps.iter().map(|step| step.uci.clone()).collect();
         if let Some((name, _)) = opening_at(&line) {
             Self::remember(&name, &line, cx);
         }
@@ -294,14 +294,14 @@ impl OpeningsPage {
             }));
         }
         if !line.is_empty() {
-            let months = cx.global::<AppCore>().request(calls::build(|| {
+            let months = cx.global::<AppCore>().lookup(calls::build(|| {
                 Ok(calls::OpeningPopularity {
                     moves: Moves::new(line.clone())?,
                 })
             }));
             let san = steps
                 .last()
-                .map(|(_, san, _)| san.clone())
+                .map(|step| step.san.clone())
                 .unwrap_or_default();
             self.popularity_task = Some(cx.spawn(async move |this, cx| match months.await {
                 Ok(months) => {
@@ -317,7 +317,7 @@ impl OpeningsPage {
         }
         let fen = steps
             .last()
-            .map_or_else(|| STANDARD_FEN.to_string(), |(_, _, fen)| fen.clone());
+            .map_or_else(|| STANDARD_FEN.to_string(), |step| step.fen.clone());
         let shown = line.clone();
         self.explorer.update(cx, |explorer, cx| {
             explorer.show(Variant::Standard, &fen, Some(shown), false, cx)
@@ -366,13 +366,10 @@ impl OpeningsPage {
         let line = self.line.clone().unwrap_or_default();
         let fen = line_of(&line)
             .last()
-            .map_or_else(|| STANDARD_FEN.to_string(), |(_, _, fen)| fen.clone());
+            .map_or_else(|| STANDARD_FEN.to_string(), |step| step.fen.clone());
         let position =
-            kchess_domain::rules::setup_start(kchess_domain::variant::Variant::Standard, &fen)
-                .unwrap_or_default();
-        let last = line
-            .last()
-            .and_then(|uci| Some((uci.get(0..2)?.parse().ok()?, uci.get(2..4)?.parse().ok()?)));
+            kchess_domain::rules::setup_start(Variant::Standard, &fen).unwrap_or_default();
+        let last = line.last().and_then(|uci| crate::board::last_squares(uci));
         let state = BoardState::of(&position, self.orientation, Some(position.turn()), last);
         self.board
             .update(cx, |board, cx| board.set_state(state, cx));
@@ -383,7 +380,7 @@ impl OpeningsPage {
         let line = self.line.clone().unwrap_or_default();
         let fen = line_of(&line)
             .last()
-            .map_or_else(|| STANDARD_FEN.to_string(), |(_, _, fen)| fen.clone());
+            .map_or_else(|| STANDARD_FEN.to_string(), |step| step.fen.clone());
         let setup = kchess_domain::variant::Setup::standard_at(fen);
         if let Some(uci) = self.move_box.take_at(&setup, window, cx) {
             let mut moves = line;

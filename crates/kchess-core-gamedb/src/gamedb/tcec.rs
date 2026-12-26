@@ -122,12 +122,7 @@ impl GameDbService {
         if file.is_file() && inner.reader(ID)?.run(installed).await?.contains(&label) {
             return Ok(import::Count::default());
         }
-        std::fs::create_dir_all(&inner.dir).map_err(|e| {
-            CoreError::caused_by(
-                kchess_contracts::said::COULD_NOT_CREATE_THE_DATABASES_FOLDER,
-                e,
-            )
-        })?;
+        inner.make_dir()?;
         let partial = Partial(inner.dir.join(format!("{ID}-{}.zip.partial", release.tag)));
         let expected = Expected {
             sha256: &release.sha256,

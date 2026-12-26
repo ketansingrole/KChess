@@ -1,6 +1,6 @@
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
-use gpui_kit::component::select::{Select, SelectState};
+use gpui_kit::component::select::Select;
 use gpui_kit::component::{Disableable as _, Sizable as _, WindowExt as _, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -20,17 +20,15 @@ use kchess_ui::theme::font;
 use kchess_ui_nav::link::{Link, follow};
 
 use super::create::clocks;
-use kchess_domain::misc::constants::ARENA_INCREMENTS;
+use super::form::{self, Choices};
+use kchess_domain::misc::constants::{ARENA_INCREMENTS, CORRESPONDENCE_DAYS};
 use kchess_ui::icon;
 use kchess_ui::theme::{Palette, radii};
 use kchess_ui_app::core::AppCore;
 use kchess_ui_app::loading::Loading;
 use kchess_ui_board::widgets::{self, Choice};
 
-type Choices = Entity<SelectState<Vec<Choice>>>;
-
 const CORRESPONDENCE: &str = "correspondence";
-const DAYS: [u32; 7] = [1, 2, 3, 5, 7, 10, 14];
 const PAIR_IN_MINUTES: [(u32, kchess_ui::text::Message); 8] = [
     (0, text::tournaments::NOW),
     (5, text::tournaments::IN_5_MIN),
@@ -103,11 +101,12 @@ pub(crate) struct BulkPairings {
 }
 
 fn day_choices() -> Vec<Choice> {
-    DAYS.iter()
+    CORRESPONDENCE_DAYS
+        .iter()
         .map(|d| {
             Choice::new(
                 d.to_string(),
-                text::tournaments::wait_days(text::Count::from(*d)),
+                text::tournaments::wait_days(text::Count::of(*d)),
             )
         })
         .collect()
@@ -265,10 +264,7 @@ impl BulkPairings {
 
     fn new_pairing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let mut select = |items: Vec<Choice>, chosen: String, cx: &mut Context<Self>| {
-            let state = cx.new(|cx| SelectState::new(items, None, window, cx));
-            state.update(cx, |state, cx| {
-                state.set_selected_value(&SharedString::from(chosen), window, cx)
-            });
+            let state = form::select(items, chosen, window, cx);
             self._subscriptions
                 .push(cx.observe(&state, |_, _, cx| cx.notify()));
             state
@@ -278,7 +274,7 @@ impl BulkPairings {
                 .map(|m| {
                     Choice::new(
                         m.to_string(),
-                        text::tournaments::min_2(widgets::clock_minutes(m)),
+                        text::tournaments::min(widgets::clock_minutes(m)),
                     )
                 })
                 .chain(std::iter::once(Choice::new(
@@ -298,16 +294,7 @@ impl BulkPairings {
             cx,
         );
         let days = select(day_choices(), "3".into(), cx);
-        let variant = select(
-            kchess_domain::variant::Variant::ALL
-                .iter()
-                .map(|variant| {
-                    Choice::new(variant.as_str(), text::variant_named(*variant).as_str())
-                })
-                .collect(),
-            "standard".into(),
-            cx,
-        );
+        let variant = select(Choice::variants(), "standard".into(), cx);
         let pair_in = select(
             PAIR_IN_MINUTES
                 .iter()
@@ -316,14 +303,7 @@ impl BulkPairings {
             "0".into(),
             cx,
         );
-        let clocks_start = select(
-            CLOCKS_START
-                .iter()
-                .map(|(value, label)| Choice::new(*value, *label))
-                .collect(),
-            WHEN_THEY_MOVE.into(),
-            cx,
-        );
+        let clocks_start = select(Choice::list(&CLOCKS_START), WHEN_THEY_MOVE.into(), cx);
         let fen = cx.new(|cx| {
             InputState::new(window, cx).placeholder_in_language(
                 text::tournaments::THE_USUAL_START,
@@ -366,13 +346,7 @@ impl BulkPairings {
             .iter()
             .map(|name| Choice::new(name.clone(), format!("@{name}")))
             .collect();
-        let mut select = |chosen: String| {
-            let state = cx.new(|cx| SelectState::new(choices.clone(), None, window, cx));
-            state.update(cx, |state, cx| {
-                state.set_selected_value(&SharedString::from(chosen), window, cx)
-            });
-            state
-        };
+        let mut select = |chosen| form::select(choices.clone(), chosen, window, cx);
         let row = PairRow {
             white: select(white),
             black: select(black),
@@ -776,15 +750,7 @@ impl BulkPairings {
         let correspondence = Self::correspondence(form, cx);
         let standard = Self::chosen(&form.variant, cx) == "standard";
         let several = form.pairs.len() > 1;
-        let pair = |a: Div, b: Div| h_flex().gap(space::L).child(a.flex_1()).child(b.flex_1());
-        let chosen = |label: text::Message, choices| {
-            widgets::field(
-                label.as_str(),
-                Select::new(choices).accessibility_label(label),
-                None,
-                palette,
-            )
-        };
+        let chosen = |label, choices| form::choice(label, choices, palette);
         let rows = form
             .pairs
             .iter()
@@ -811,7 +777,7 @@ impl BulkPairings {
                 None,
                 palette,
             ))
-            .child(pair(
+            .child(form::pair(
                 chosen(text::tournaments::CLOCK, &form.clock),
                 if correspondence {
                     chosen(text::tournaments::DAYS_PER_MOVE, &form.days)
@@ -819,7 +785,7 @@ impl BulkPairings {
                     chosen(text::tournaments::INCREMENT, &form.increment)
                 },
             ))
-            .child(pair(
+            .child(form::pair(
                 chosen(text::tournaments::VARIANT, &form.variant),
                 chosen(text::tournaments::GAMES_START, &form.pair_in),
             ))
@@ -895,7 +861,7 @@ fn form_switch(
 
 fn rule_switch(rule: BulkRule, on: bool, cx: &Context<BulkPairings>) -> Div {
     widgets::switch_row(
-        format!("bulk-rule-{}", rule.key()),
+        format!("bulk-rule-{}", rule.as_str()),
         rule_label(rule),
         on,
         false,

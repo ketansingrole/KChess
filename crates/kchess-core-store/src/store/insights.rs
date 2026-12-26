@@ -19,7 +19,7 @@ use kchess_contracts::error::{CoreError, Result};
 use kchess_contracts::said::{self, Said};
 use kchess_contracts::types::{
     AccuracyReport, BandRecord, Blunders, BlundersByTime, ByColor, ClockAt, EndgameGoal,
-    EndgameRecord, EndgameReport, EndingRecord, GameDbStructure, GameRecord, InsightsFiltersFields,
+    EndgameRecord, EndgameReport, EndingRecord, GameRecord, InsightsFiltersFields,
     InsightsQueryFields, InsightsReport, Judgment, MistakeRates, OpeningRecord, PhaseTime,
     SpeedRecord, StoredReview, Streaks, StructureRecord, StructureReport, TacticRecord,
     TacticsReport, TimeUseReport,
@@ -556,7 +556,6 @@ impl Replays {
             } else {
                 &mut self.theirs
             };
-            let structure = GameDbStructure::from(structure);
             let entry = slots.slot(&format!("{structure:?}"), || StructureRecord {
                 structure,
                 record: GameRecord::default(),

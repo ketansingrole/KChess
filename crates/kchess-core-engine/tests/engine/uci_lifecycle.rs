@@ -123,7 +123,6 @@ async fn bounds_a_silent_startup_and_terminates_its_process() {
         .expect("the timed-out engine process exits");
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn waits_for_process_exit_before_replacement_and_blocks_new_engines_until_it_finishes() {
     let host = support::host();
@@ -183,7 +182,6 @@ async fn waits_for_process_exit_before_replacement_and_blocks_new_engines_until_
         .expect("a failed replacement also clears the flag");
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn retains_the_executable_when_an_engine_will_not_exit_before_the_maintenance_deadline() {
     let host = support::host();

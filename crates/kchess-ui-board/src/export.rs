@@ -35,11 +35,30 @@ pub fn save_bytes(
     data: Vec<u8>,
     cx: &mut App,
 ) -> impl Future<Output = Option<Result<PathBuf, String>>> + 'static + use<> {
+    save_when_made(name, Task::ready(data), cx)
+}
+
+pub fn save_diagnostics(
+    version: String,
+    problem: Option<String>,
+    cx: &mut App,
+) -> impl Future<Output = Option<Result<PathBuf, String>>> + 'static + use<> {
+    let composing = cx.background_spawn(async move {
+        kchess_ui_app::log::diagnostics(&version, problem.as_deref()).into_bytes()
+    });
+    save_when_made(&kchess_ui_app::log::diagnostics_file_name(), composing, cx)
+}
+
+fn save_when_made(
+    name: &str,
+    data: Task<Vec<u8>>,
+    cx: &mut App,
+) -> impl Future<Output = Option<Result<PathBuf, String>>> + 'static + use<> {
     let chosen = choose_new_path(name, cx);
     let executor = cx.background_executor().clone();
     async move {
         match chosen.await? {
-            Ok(path) => Some(write_file(&executor, path, data).await),
+            Ok(path) => Some(write_file(&executor, path, data.await).await),
             Err(cause) => Some(Err(cause)),
         }
     }

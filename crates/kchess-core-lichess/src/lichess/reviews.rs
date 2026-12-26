@@ -9,9 +9,8 @@ use kchess_contracts::error::{CoreError, Result as CoreResult};
 use kchess_contracts::types::{
     Judgment, ReviewAccuracy, ReviewEval, ReviewSource, StoredReview, UsageKind,
 };
-use kchess_domain::{js, records, replay, review as domain_review};
+use kchess_domain::{records, replay, review as domain_review};
 
-const INITIAL_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 pub(crate) const MAX_REVIEW_IDS: usize = 300;
 
 #[derive(Default, Deserialize)]
@@ -95,7 +94,7 @@ pub fn review_from_lichess(raw: &Value) -> Option<StoredReview> {
     }
     let positions = replay::replay_positions(&fen, &moves);
     let mut evals: Vec<Option<ReviewEval>> = vec![None; moves.len() + 1];
-    if fen == INITIAL_FEN {
+    if fen == kchess_domain::rules::INITIAL_FEN {
         evals[0] = Some(ReviewEval {
             cp: Some(15.0),
             ..ReviewEval::default()
@@ -118,7 +117,7 @@ pub fn review_from_lichess(raw: &Value) -> Option<StoredReview> {
             let pv: Vec<String> = match variation {
                 Some(text) => {
                     let start = positions.get(i).map_or(fen.as_str(), |p| p.fen.as_str());
-                    domain_review::san_to_uci(start, &split_whitespace(text))
+                    domain_review::san_to_uci(start, &text.split_whitespace().collect::<Vec<_>>())
                 }
                 None => Vec::new(),
             };
@@ -200,38 +199,4 @@ pub async fn fetch_lichess_reviews(
     let found = lichess.store().save_reviews(&parsed, &current).await?;
     lichess.store().mark_checked(&batch, &current).await?;
     Ok(found)
-}
-
-pub(crate) fn split_whitespace(text: &str) -> Vec<&str> {
-    let mut parts = Vec::new();
-    let mut start = 0;
-    let mut run: Option<usize> = None;
-    for (index, c) in text.char_indices() {
-        if js::is_space(c) {
-            run.get_or_insert(index);
-        } else if let Some(run_start) = run.take() {
-            parts.push(&text[start..run_start]);
-            start = index;
-        }
-    }
-    match run {
-        Some(run_start) => {
-            parts.push(&text[start..run_start]);
-            parts.push("");
-        }
-        None => parts.push(&text[start..]),
-    }
-    parts
-}
-
-#[cfg(test)]
-mod tests {
-    use super::split_whitespace;
-
-    #[test]
-    fn a_leading_or_trailing_run_of_whitespace_leaves_an_empty_word() {
-        assert_eq!(split_whitespace(" a  b\t"), ["", "a", "b", ""]);
-        assert_eq!(split_whitespace("a b"), ["a", "b"]);
-        assert_eq!(split_whitespace(""), [""]);
-    }
 }

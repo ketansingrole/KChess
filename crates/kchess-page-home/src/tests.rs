@@ -3,9 +3,10 @@ use serde_json::json;
 
 use kchess_contracts::calls;
 use kchess_contracts::types::{
-    Account, AppData, CachedProfile, GameLibraryOverview, GamePage, Library, LichessGame,
-    LichessUser, PlayedGame, ProfileArea, PuzzleCard, RatingSeries, RunCard, SessionDocument,
+    AppData, CachedProfile, GameLibraryOverview, GamePage, Library, LichessGame, LichessUser,
+    PlayedGame, ProfileArea, PuzzleCard, RatingSeries, RunCard, SessionDocument,
 };
+use kchess_ui_app::fixtures;
 use kchess_ui_app::scripted::Script;
 use kchess_ui_board::testing::{PageWindow, Started};
 use kchess_ui_nav::page::{PageAction as _, PageView as _};
@@ -42,20 +43,10 @@ fn board_fen(page: &HomePage, cx: &gpui_kit::App) -> Option<String> {
 }
 
 fn app_data(accounts: &[(&str, bool)]) -> AppData {
-    AppData {
-        settings: kchess_contracts::defaults::default_settings().core(),
-        accounts: accounts
-            .iter()
-            .map(|(username, connected)| Account {
-                username: (*username).to_string(),
-                connected: *connected,
-                last_synced_at: None,
-                synced_play_time: None,
-                game_alerts: true,
-            })
-            .collect(),
-        game_count: 0,
-    }
+    let accounts = accounts
+        .iter()
+        .map(|(username, connected)| fixtures::account(username, *connected));
+    fixtures::app_data(accounts.collect())
 }
 
 fn fresh_profile(script: &Script) {

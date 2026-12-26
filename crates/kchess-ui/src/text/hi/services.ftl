@@ -45,8 +45,6 @@ services-connect-again-to-allow-lichess-engines = Lichess इंजन की �
 
 ## Loading
 
-services-epoch = एपॉक
-services-loading = लोड हो रहा है
 
 ## Played
 

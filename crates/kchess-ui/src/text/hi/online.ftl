@@ -211,7 +211,6 @@ online-challenges-you-2 = { $name } आपको चुनौती देते
 
 online-low-on-time = समय कम है
 online-left-against = { $opponent } के खिलाफ़ { $left } बाकी
-online-could-not-check-the-game = गेम जाँचा नहीं जा सका।
 online-correspondence-game-against-lichess-ai-started = Lichess AI के खिलाफ़ कॉरेस्पॉन्डेंस गेम शुरू हुआ। यह आपके गेम में दिखेगा।
 online-correspondence-challenge-sent-to-it-appears = @{ $target } को कॉरेस्पॉन्डेंस चुनौती भेजी गई। स्वीकार होने पर आपके गेम में दिखेगी।
 online-correspondence-seek-created-on-lichess-it = Lichess पर कॉरेस्पॉन्डेंस खोज बनाई गई। किसी के जुड़ने तक वहाँ खुली रहेगी।

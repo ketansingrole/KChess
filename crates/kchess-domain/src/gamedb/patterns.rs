@@ -80,14 +80,17 @@ impl Material {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Structure {
-    IsolatedQueenPawn,
-    HangingPawns,
-    Carlsbad,
-    MaroczyBind,
-    Stonewall,
-}
+crate::union!(
+    #[doc = "A pawn structure a deep search looks for, of either colour."]
+    #[schemars(rename = "GameDbStructure")]
+    Structure {
+        IsolatedQueenPawn = "isolatedQueenPawn",
+        HangingPawns = "hangingPawns",
+        Carlsbad = "carlsbad",
+        MaroczyBind = "maroczyBind",
+        Stonewall = "stonewall",
+    }
+);
 
 fn square_seen_from(color: Color, file: File, rank: Rank) -> Square {
     let square = Square::from_coords(file, rank);
@@ -99,14 +102,6 @@ fn square_seen_from(color: Color, file: File, rank: Rank) -> Square {
 }
 
 impl Structure {
-    pub(crate) const ALL: [Structure; 5] = [
-        Structure::IsolatedQueenPawn,
-        Structure::HangingPawns,
-        Structure::Carlsbad,
-        Structure::MaroczyBind,
-        Structure::Stonewall,
-    ];
-
     fn of(self, board: &Board, color: Color) -> bool {
         let ours = board.by_piece(Role::Pawn.of(color));
         let theirs = board.by_piece(Role::Pawn.of(!color));
@@ -259,7 +254,8 @@ pub fn structures_held<P: Position + Clone>(
     moves: &[shakmaty::Move],
 ) -> Vec<(Structure, Color)> {
     let kinds: Vec<(Structure, Color)> = Structure::ALL
-        .into_iter()
+        .iter()
+        .copied()
         .flat_map(|structure| [(structure, Color::White), (structure, Color::Black)])
         .collect();
     let mut held = vec![0usize; kinds.len()];

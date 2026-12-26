@@ -4,7 +4,8 @@ use std::sync::{Arc, Mutex};
 use kchess_contracts::calls;
 use kchess_contracts::types::{Account, ChesscomAccount, ConnectedLichess, Reply};
 
-use super::{Section, Settings, account, app_data, open_with};
+use super::{Section, Settings, open_with};
+use kchess_ui_app::fixtures::{account, app_data};
 
 fn accounts_core(script: &kchess_ui_app::scripted::Script, accounts: &Arc<Mutex<Vec<Account>>>) {
     let (read, synced, removed) = (accounts.clone(), accounts.clone(), accounts.clone());

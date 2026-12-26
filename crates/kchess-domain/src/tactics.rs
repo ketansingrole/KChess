@@ -476,9 +476,9 @@ pub(crate) fn moment(review: &StoredReview, index: usize, fen: String) -> Option
     })
 }
 
-crate::wire_enum!(
+crate::union!(
     #[doc = "The tactic behind a mistake: one the move let the opponent play, or one it missed."]
-    MissedTactic, MISSED_TACTICS refused {
+    MissedTactic refused {
         Hanging = "hanging",
         AllowedFork = "allowedFork",
         AllowedPin = "allowedPin",
