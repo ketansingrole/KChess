@@ -31,21 +31,32 @@ pub struct DrawnPage {
     pub image: Arc<gpui_kit::RenderImage>,
     pub width: u32,
     pub height: u32,
-    pub diagrams: Vec<Area>,
+    pub diagrams: Option<Vec<Area>>,
 }
 
 pub fn draw_page(book: &Book, index: usize) -> Option<DrawnPage> {
     let (width, _) = book.page_size(index)?;
     let page = book.render(index, (width * SHOWN_PER_POINT).round() as u32)?;
-    let page = DynamicImage::ImageRgba8(page);
-    let diagrams = find_boards(&page);
     let (width, height) = (page.width(), page.height());
     Some(DrawnPage {
         index,
-        image: shown(page.into_rgba8()),
+        image: shown(page),
         width,
         height,
-        diagrams,
+        diagrams: None,
+    })
+}
+
+pub fn find_diagrams(page: &DrawnPage) -> Vec<Area> {
+    let Some(shown) = page.image.as_bytes(0) else {
+        return Vec::new();
+    };
+    let mut pixels = shown.to_vec();
+    for pixel in pixels.as_chunks_mut::<4>().0 {
+        pixel.swap(0, 2);
+    }
+    image::RgbaImage::from_raw(page.width, page.height, pixels).map_or_else(Vec::new, |page| {
+        find_boards(&DynamicImage::ImageRgba8(page))
     })
 }
 

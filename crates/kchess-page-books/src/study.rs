@@ -8,7 +8,7 @@ use kchess_ui::icon;
 use kchess_ui::space;
 use kchess_ui::text;
 use kchess_ui_reader::book;
-use kchess_ui_reader::picture::Recognised;
+use kchess_ui_reader::picture::{Area, Recognised};
 use shakmaty::variant::VariantPosition;
 use shakmaty::{Color, Position as _, Square};
 
@@ -51,7 +51,7 @@ impl BooksPage {
         let Some(drawn) = self.drawn.get(&page) else {
             return;
         };
-        let Some(&area) = drawn.diagrams.get(index) else {
+        let Some(&area) = self.diagrams(page).and_then(|diagrams| diagrams.get(index)) else {
             return;
         };
         let (book, drawn) = (book.clone(), drawn.clone());
@@ -121,11 +121,10 @@ impl BooksPage {
         });
         let page = last_chosen.map_or(self.page, |(page, _)| page);
         let then = if forward { Then::First } else { Then::Last };
-        let Some(drawn) = self.drawn.get(&page) else {
+        let Some(count) = self.diagrams(page).map(<[Area]>::len) else {
             self.then = Some((page, then));
             return self.read_on(page, window, cx);
         };
-        let count = drawn.diagrams.len();
         let next = match (last_chosen.map(|(_, diagram)| diagram), forward) {
             (Some(at), true) if at + 1 < count => Some(at + 1),
             (Some(at), false) if at > 0 => Some(at - 1),
