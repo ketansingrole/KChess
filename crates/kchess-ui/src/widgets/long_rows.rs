@@ -37,6 +37,11 @@ fn row_at(y: Pixels, heights: &[Pixels], gap: Pixels) -> Option<usize> {
     })
 }
 
+fn reaching_the_rows((from, to): (Pixels, Pixels), all: Pixels) -> (Pixels, Pixels) {
+    let seen_and_one_side = (to - from) * (2. / 3.);
+    (from.min(all - seen_and_one_side), to.max(seen_and_one_side))
+}
+
 impl Sheet {
     fn heights(&self, count: usize, estimate: Pixels, scale: f32) -> Vec<Pixels> {
         let mut measured = self.measured.borrow_mut();
@@ -101,7 +106,8 @@ impl LongRows {
         let viewport = self.scroll.bounds();
         let top = viewport.top() + self.scroll.offset().y + self.sheet.lead.get();
         let sheet = Bounds::new(point(viewport.left(), top), self.sheet.size.get());
-        let (from, to) = view_span(viewport, sheet, window.viewport_size().height);
+        let span = view_span(viewport, sheet, window.viewport_size().height);
+        let (from, to) = reaching_the_rows(span, top_of(heights.len(), heights, gap));
         let focused = self
             .focus
             .borrow()
@@ -216,9 +222,10 @@ impl LongRows {
             move |area, window, _| {
                 let resized = sheet.laid_out(area, &scroll);
                 let seen = scroll.bounds();
-                let blank = left_out.iter().any(|(from, to)| {
-                    area.top() + *from < seen.bottom() && area.top() + *to > seen.top()
-                });
+                let blank = seen.size.height > Pixels::ZERO
+                    && left_out.iter().any(|(from, to)| {
+                        area.top() + *from < seen.bottom() && area.top() + *to > seen.top()
+                    });
                 if blank || (resized && !left_out.is_empty()) {
                     draw_again(&page, window);
                 }
