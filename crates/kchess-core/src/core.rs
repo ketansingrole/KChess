@@ -194,9 +194,9 @@ fn chesscom(
     )
 }
 
-fn ai(host: &Arc<dyn Host>) -> Result<Arc<crate::ai::Ai>> {
+fn ai(host: &Arc<dyn Host>, origin: Option<String>) -> Result<Arc<crate::ai::Ai>> {
     let route = crate::net::Route::from(host.as_ref());
-    crate::ai::Ai::with_route(None, CancellationToken::new(), route).map(Arc::new)
+    crate::ai::Ai::with_route(origin, CancellationToken::new(), route).map(Arc::new)
 }
 
 fn publish_jobs(jobs: &crate::jobs::Jobs, host: &Arc<dyn Host>) {
@@ -337,7 +337,7 @@ impl Core {
         let (voice, voice_model) =
             voice_services(&host, &usage, &config, test.voice_model.as_ref());
         let chesscom = chesscom(&database, &host, test.chesscom_origin)?;
-        let ai = ai(&host)?;
+        let ai = ai(&host, test.openai_origin)?;
         Ok(Core {
             data_dir: config.data_dir.clone(),
             connections,

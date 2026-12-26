@@ -421,6 +421,8 @@ fn the_coach_helps_unless_the_puzzle_is_rated(cx: &mut gpui_kit::TestAppContext)
     page.click("puzzle-nudge-explain");
     let asked = args::<calls::AiExplain>(&page);
     assert_eq!(asked[0]["kind"], "nudge");
+    assert_eq!(page.script.count::<calls::AiStatus>(), 2);
+    assert_eq!(page.script.count::<calls::AiModels>(), 1);
     page.play("d2d4");
     page.click("puzzle-wrong-explain");
     let asked = args::<calls::AiExplain>(&page);
