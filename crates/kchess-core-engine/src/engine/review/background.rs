@@ -6,7 +6,7 @@ use kchess_domain::variant::Variant;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::AbortOnDropHandle;
 
-use super::pump::{host_log, host_of};
+use super::pump::{host_log, host_of, show_no_progress};
 use super::request::job_for;
 use super::{
     GameToReview, Job, Pause, RECENT_MS, ReviewAuto, ReviewHost, ReviewRequestFields,
@@ -128,6 +128,7 @@ pub(super) async fn next_background_job(s: &Arc<Shared>) -> Result<Option<Arc<Jo
             .filter(|lookup| lookup.epoch == epoch)
             .or_else(|| Lookup::begin(&host, epoch, &unchecked));
         if let Some(mut lookup) = lookup {
+            show_no_progress(s);
             let answer = tokio::select! {
                 biased;
                 answer = &mut lookup.answer => answer.map_err(|_| aborted())?,

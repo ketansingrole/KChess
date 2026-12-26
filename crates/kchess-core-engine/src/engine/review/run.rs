@@ -5,7 +5,7 @@ use kchess_contracts::types::{JobKind, JobOwner, ReviewSource};
 use tokio::task::AbortHandle;
 
 use super::background::background_block;
-use super::pump::{close_engine, host_log, host_of, send_status};
+use super::pump::{close_engine, host_log, host_of, send_status, show_no_progress};
 use super::request::empty_review;
 use super::scores::{has_score, settled, tablebase_evals};
 use super::search::{open_engine, search};
@@ -329,8 +329,7 @@ async fn unless_wanted_elsewhere(
     job: &Job,
     mut asking: impl Future<Output = Option<StoredReview>> + Unpin,
 ) -> Result<Option<StoredReview>> {
-    lock(&s.state).progress = None;
-    send_status(s);
+    show_no_progress(s);
     loop {
         tokio::select! {
             biased;

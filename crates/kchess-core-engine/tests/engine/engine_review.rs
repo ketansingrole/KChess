@@ -1085,6 +1085,10 @@ async fn a_game_asked_for_is_reviewed_while_automatic_ones_wait_on_lichess() {
         .await;
     }
     assert_eq!(lookups(&rig), 1, "Lichess was not asked a second time");
+    wait_until(WAIT, "the progress to go", || {
+        (rig.host.last_status()?.current.is_none()).then_some(())
+    })
+    .await;
     let automatic = key_of(START, &["c2c4", "c7c5"]);
     assert!(
         rig.store.review(&automatic).is_none(),
