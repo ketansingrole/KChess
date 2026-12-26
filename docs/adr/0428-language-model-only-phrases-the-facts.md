@@ -16,7 +16,9 @@ attacks, deflections, decoys and in-between moves are never among its facts.
   without check marks) and squares of the positions and lines it was given, which of fork, pin
   and mate the facts hold, and the secret squares and moves that must stay unsaid.
 - `check_reply` refuses a reply that names a move, piece or square outside them, a secret, or a
-  word for a tactic the facts do not hold. Words for skewers, discovered attacks, deflections,
+  word for a tactic the facts do not hold. A move written from square to square (`e2-e4`, `e2e4`)
+  is never as the facts write it, so it is refused; two joined squares that are not on one file
+  (the `a2-g8` diagonal) are read as squares. Words for skewers, discovered attacks, deflections,
   decoys and in-between moves are always refused, because they are never detected. The core asks
   once more with a reminder, then refuses with `Unverified`.
 - A hint (`nudge_brief`) gives the model the idea alone, never the moves; the first move of the

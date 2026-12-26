@@ -13,14 +13,14 @@ fn fresh() -> Store {
 
 fn save_games(store: &Store, games: Vec<Value>) {
     store
-        .write(|c| games::save_games(c.host, c.db, "Alice", list(&json!(games)), Some(1)))
+        .write(|c| games::save_games(c.host, c.db, "Alice", list(&json!(games)), 1))
         .expect("saveGames");
 }
 
 fn insights(store: &Store) -> Value {
     store
         .read(|c| {
-            insights::insights(
+            support::store::whole_insights(
                 c.host,
                 c.db,
                 &insights_query(&json!({ "account": "Alice" })),
@@ -55,7 +55,7 @@ fn variant_games_are_counted_apart_from_standard_chess() {
     let only = |variant: &str| {
         store
             .read(|c| {
-                insights::insights(
+                support::store::whole_insights(
                     c.host,
                     c.db,
                     &insights_query(&json!({ "account": "Alice", "variant": variant })),
@@ -80,7 +80,7 @@ fn report(store: &Store, query: Value) -> InsightsReport {
 fn report_of(store: &Store, query: &InsightsQueryFields) -> InsightsReport {
     store
         .db
-        .read(|c| insights::insights(c.host, c.db, query, NOW))
+        .read(|c| support::store::whole_insights(c.host, c.db, query, NOW))
         .expect("insights")
 }
 
@@ -136,7 +136,7 @@ fn games_by_speed_counts_what_the_report_counts() {
     store
         .write(|c| {
             let theirs = json!([game("BobsGame1", &[("account", json!("Bob"))])]);
-            games::save_games(c.host, c.db, "Bob", list(&theirs), Some(1))
+            games::save_games(c.host, c.db, "Bob", list(&theirs), 1)
         })
         .expect("saveGames");
 
@@ -281,7 +281,7 @@ fn a_review_is_read_once_for_each_report_that_counts_its_games() {
     let tactics = report.tactics.expect("tactics");
     assert_eq!(tactics.games, 4, "every game with a readable review");
     let left_out = store
-        .host()
+        .host
         .logs()
         .iter()
         .filter(|line| line.contains("Review left out"))
@@ -356,7 +356,9 @@ fn endgames_count_the_won_and_drawn_positions_by_their_pieces() {
         let query = insights_query(&query);
         store
             .db
-            .read(|c| insights::replayed_games(c.db, &query, NOW, tables))
+            .read(|c| {
+                insights::replay(insights::replay_rows(c.db, &query, NOW)?.as_deref(), tables)
+            })
             .expect("endgames")
             .0
     };
@@ -456,7 +458,7 @@ fn structures_count_the_games_each_side_kept_one() {
         let query = insights_query(&query);
         store
             .db
-            .read(|c| insights::replayed_games(c.db, &query, NOW, None))
+            .read(|c| insights::replay(insights::replay_rows(c.db, &query, NOW)?.as_deref(), None))
             .expect("structures")
             .1
     };

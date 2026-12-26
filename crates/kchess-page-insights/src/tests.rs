@@ -347,3 +347,66 @@ fn a_report_shows_time_use_and_offers_the_tablebases_it_lacks(cx: &mut gpui_kit:
     click(&mut app, window, "insights-endgame-tablebases");
     assert_eq!(*shell.opened.borrow(), ["Settings", "Settings:Storage"]);
 }
+
+#[test]
+fn a_losing_streak_is_counted_in_the_chosen_language() {
+    use crate::draw::streak_now;
+    use kchess_ui::text::{Language, use_language_on_this_thread};
+    let said = |language, current| {
+        use_language_on_this_thread(Some(language));
+        streak_now(current)
+    };
+    let shown = [
+        said(Language::English, -1),
+        said(Language::English, -2),
+        said(Language::German, -1),
+        said(Language::German, -2),
+        said(Language::Spanish, -2),
+    ];
+    use_language_on_this_thread(None);
+    assert_eq!(
+        shown,
+        [
+            "1 loss in a row now",
+            "2 losses in a row now",
+            "Jetzt 1 Niederlage in Folge",
+            "Jetzt 2 Niederlagen in Folge",
+            "2 derrotas seguidas ahora",
+        ]
+    );
+}
+
+#[gpui_kit::test]
+fn pawn_structures_are_named_in_the_chosen_language(cx: &mut gpui_kit::TestAppContext) {
+    use kchess_ui::text::{Language, use_language_on_this_thread};
+    let mut report = report();
+    if let Some(structures) = &mut report.structures {
+        structures.yours[0].structure = GameDbStructure::IsolatedQueenPawn;
+    }
+    use_language_on_this_thread(Some(Language::German));
+    let (mut app, _script, window, _page, _shell) = open(cx, report);
+    let shown = drawn(&mut app, window, |window, _| {
+        window.try_find_by_label("Isolierter Damenbauer").is_some()
+    });
+    use_language_on_this_thread(None);
+    assert!(shown);
+}
+
+#[gpui_kit::test]
+fn a_tactic_missed_once_says_so_in_the_chosen_language(cx: &mut gpui_kit::TestAppContext) {
+    use kchess_ui::text::{Language, use_language_on_this_thread};
+    use_language_on_this_thread(Some(Language::German));
+    let (mut app, _script, window, _page, _shell) = open(cx, report());
+    let label = drawn(&mut app, window, |window, _| {
+        window
+            .try_find(("insights-tactic", 0usize))
+            .and_then(|row| row.label().map(str::to_string))
+    });
+    use_language_on_this_thread(None);
+    assert!(
+        label
+            .as_deref()
+            .is_some_and(|label| label.ends_with(": einmal")),
+        "{label:?}"
+    );
+}

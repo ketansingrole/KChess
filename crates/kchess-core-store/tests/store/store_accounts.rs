@@ -108,7 +108,7 @@ fn one_account_or_all_are_logged_out_and_one_accounts_downloads_are_cleared() {
                 c.db,
                 "Alice",
                 list(&json!([game("Game0001", &[])])),
-                Some(2_000),
+                2_000,
             )
         })
         .expect("saveGames");
@@ -137,7 +137,7 @@ fn one_account_or_all_are_logged_out_and_one_accounts_downloads_are_cleared() {
                 c.db,
                 "Alice",
                 list(&json!([game("Game0002", &[])])),
-                Some(2_000),
+                2_000,
             )
         })
         .expect("saveGames");
@@ -169,7 +169,7 @@ fn played_games_are_saved_listed_summarised_and_read_as_pgn() {
                     game("Game0001", &[]),
                     game("Game0002", &[("createdAt", json!(2_000))])
                 ])),
-                Some(3_000),
+                3_000,
             )
         })
         .expect("saveGames");

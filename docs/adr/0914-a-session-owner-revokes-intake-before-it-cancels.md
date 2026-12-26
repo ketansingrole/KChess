@@ -1,6 +1,9 @@
 # 0914. A session owner revokes intake before it cancels, and closes once
 
-Status: Accepted. 2026-12-13.
+Status: Withdrawn on 2026-12-25. Accepted on 2026-12-13.
+
+No session ever ran on this owner: the pages drive their controllers directly (ADR 0916), so the
+code went, unused, with its tests. What follows is the design as it was accepted.
 
 ## Context
 A game controller (ADR 0913) only decides. Something has to feed it inputs one at a time,
@@ -29,5 +32,4 @@ capacity of input. Answers fed back from effects are not bounded by the queue, o
 effects issued.
 
 ## Where
-- `crates/kchess-core/src/application/owner.rs`
-- `crates/kchess-core/src/application/owner/tests.rs`
+- Removed on 2026-12-25: it was the module `application::owner` of `kchess-core`.

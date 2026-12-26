@@ -1,13 +1,5 @@
 use super::*;
 
-union!(#[doc = "What a training attempt counts as, each move scored by its first try: every move found (`solved`, or `hinted`"] #[doc = "after a hint), `partial` (some found, some wrong), `missed` (none found) or `revealed` (the solution shown"] #[doc = "before any wrong move). Local only: Lichess results stay a win or a loss."] PuzzleAttemptOutcome {
-    Solved = "solved",
-    Hinted = "hinted",
-    Partial = "partial",
-    Missed = "missed",
-    Revealed = "revealed",
-});
-
 union!(#[doc = "Progress stage of the puzzle database download."] PuzzleDbPhase {
     Downloading = "downloading",
     Importing = "importing",

@@ -3,7 +3,9 @@ use crate::fixtures;
 use std::sync::Arc;
 use std::time::Duration;
 
-use fixtures::{MemoryStore, MemoryTokens, Recording, Reply, capabilities_for, http_client, serve};
+use fixtures::{
+    MemoryStore, MemoryTokens, Recording, Reply, Request, capabilities_for, http_client, serve,
+};
 use kchess_core_base::host::Host;
 use kchess_core_lichess::lichess::accounts::{Lichess, LichessStore};
 use kchess_core_lichess::lichess::client::{LichessClient, TokenSource};
@@ -147,4 +149,70 @@ async fn reads_an_arenas_top_game_games_in_progress_podium_and_totals() {
     assert_eq!(stats.black_wins, serde_json::Number::from(5));
     let nothing = arena_extras(&json!({ "duels": [{ "id": 1 }] }));
     assert_eq!(nothing, Default::default());
+}
+
+const TEAMS: usize = 8;
+
+fn eight_teams(seen: &Request) -> Reply {
+    match seen.path() {
+        "/api/tournament" => Reply::Json(
+            200,
+            json!({ "started": [], "created": [arena(json!({}))], "finished": [] }).to_string(),
+        ),
+        "/api/team/of/Alice" => {
+            let teams: Vec<Value> = (0..TEAMS)
+                .map(|team| {
+                    json!({
+                        "id": format!("team{team}"), "name": format!("Team {team}"),
+                        "leader": { "name": "Alice" }, "leaders": [],
+                    })
+                })
+                .collect();
+            Reply::Json(200, json!(teams).to_string())
+        }
+        "/api/team/team0/arena" => Reply::Text(
+            200,
+            "application/x-ndjson",
+            format!("{}\n", arena(json!({}))),
+        ),
+        _ => Reply::Text(200, "application/x-ndjson", String::new()),
+    }
+}
+
+#[tokio::test]
+async fn the_teams_read_after_the_public_list_asks_lichess_for_that_list_only_once() {
+    let fixture = serve(eight_teams).await;
+    let host = Arc::new(Recording::default());
+    let tokens = MemoryTokens::with(&[("Alice", "token")]);
+    let lichess = lichess(&fixture.base, &host, tokens);
+
+    let public = tournaments(&lichess, "").await.unwrap();
+    assert_eq!(public.arenas.len(), 1);
+    assert_eq!(public.arenas[0].team, None);
+    assert!(public.led_teams.is_empty());
+    assert_eq!(fixture.requests().len(), 1);
+
+    let full = tournaments(&lichess, "Alice").await.unwrap();
+    assert_eq!(full.arenas.len(), 1, "the team's arena is listed once");
+    assert_eq!(
+        full.arenas[0].team.as_ref().map(|team| team.id.as_str()),
+        Some("team0")
+    );
+    assert_eq!(full.led_teams.len(), TEAMS);
+    assert_eq!(fixture.to("/api/tournament").len(), 1);
+    assert_eq!(fixture.requests().len(), 2 + 2 * TEAMS);
+
+    tournaments(&lichess, "Alice").await.unwrap();
+    assert_eq!(
+        fixture.to("/api/tournament").len(),
+        2,
+        "a refresh reads the public list again"
+    );
+    tournaments(&lichess, "").await.unwrap();
+    tournaments(&lichess, "").await.unwrap();
+    assert_eq!(
+        fixture.to("/api/tournament").len(),
+        4,
+        "asking for the public list always reads it"
+    );
 }

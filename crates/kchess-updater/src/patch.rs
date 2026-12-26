@@ -8,10 +8,6 @@ use kchess_delta::{APPIMAGE, Delta, Entry};
 use super::Package;
 use crate::log::{IoResultExt as _, ResultExt as _};
 
-pub(crate) fn asset_name(package: &str, current: &str) -> Option<String> {
-    kchess_delta::name(package, current)
-}
-
 pub(crate) struct Patch<'a> {
     pub delta: &'a Path,
     pub package: Package,

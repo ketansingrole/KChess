@@ -52,12 +52,6 @@ macro_rules! view_preferences {
                 }
             }
 
-            pub fn is_forget(&self) -> bool {
-                match self {
-                    $(ViewPreference::$variant(value) => value.is_none(),)*
-                }
-            }
-
             pub fn current(&self, preferences: &ViewPreferences) -> ViewPreference {
                 match self {
                     $(ViewPreference::$variant(_) => {

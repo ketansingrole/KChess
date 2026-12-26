@@ -18,7 +18,7 @@ An action that opens another page from inside the page's own update defers the o
 `window.defer`, so it runs after this update, since opening another page leaves (and updates)
 this one.
 
-The analysis menu's items that open another page (`leave_page`, `play_from`)
+The analysis menu's items that open another page (`leave_page`)
 read the position, and for Edit this position the orientation, from the page first and follow
 the link outside any update of the page: leaving switches pages, which stops this page's engine,
 and that must not happen inside an update of this page.
@@ -36,7 +36,7 @@ the page's or the workspace's `update` brings the double borrow back.
 - `crates/kchess-ui-nav/src/page.rs`: `PageView`, `run_role`, `PageHandle`, `Pages::current_handle`
 - `apps/gpui/src/shell.rs`: `current_handle`, `copy_on_page`, `new_on_page`
 - `crates/kchess-page-puzzles/src/lib.rs`: `PuzzlesPage::analyse`
-- `crates/kchess-page-analysis/src/view.rs`: `leave_page`, `play_from`
+- `crates/kchess-page-analysis/src/view.rs`: `leave_page`
 - `crates/kchess-page-watch/src/broadcasts/navigate.rs`: `WatchPage::analyse_broadcast` (opens the
   analysis board with `window.defer`, once Watch is no longer being updated, since leaving Watch
   tells it it is hidden)

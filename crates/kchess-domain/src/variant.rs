@@ -190,16 +190,16 @@ pub fn pgn_analysable(pgn: &str) -> bool {
 
 pub fn pgn_variant(pgn: &str) -> Option<Variant> {
     let mut name = None;
-    let mut rest = pgn.trim_start();
-    while let Some(tag) = rest.strip_prefix('[') {
-        let Some(end) = tag.find(']') else { break };
-        if let Some(value) = tag[..end].strip_prefix("Variant ") {
-            name = value
-                .trim()
-                .strip_prefix('"')
-                .and_then(|v| v.strip_suffix('"'));
+    for mut line in pgn.lines() {
+        while let Some((tag, value, rest)) = crate::pgn::match_header(line) {
+            if tag == crate::pgn::tag::VARIANT {
+                name = Some(value);
+            }
+            line = rest;
         }
-        rest = tag[end + 1..].trim_start();
+        if !crate::js::is_blank(line) && !line.trim_start().starts_with('[') {
+            break;
+        }
     }
     Variant::from_pgn_name(name)
 }
@@ -283,10 +283,7 @@ mod tests {
     #[test]
     fn a_setup_reads_its_own_position() {
         let position = Setup::of(Variant::Crazyhouse).position().unwrap();
-        assert_eq!(
-            crate::rules::variant_of(&position),
-            shakmaty::variant::Variant::Crazyhouse
-        );
+        assert_eq!(position.variant(), shakmaty::variant::Variant::Crazyhouse);
         let fen = "4k3/8/8/8/8/8/8/4K2R w K - 0 1";
         let position = Setup::standard_at(fen).position().unwrap();
         assert_eq!(crate::rules::make_fen(&position), fen);
@@ -298,6 +295,20 @@ mod tests {
 mod pgn_tests {
     use super::Variant;
     use super::{pgn_analysable, pgn_variant};
+
+    #[test]
+    fn a_bracket_inside_a_tags_value_does_not_end_the_tags() {
+        for tag in [
+            r#"[Event "Club [blitz]"]"#,
+            r#"[Event "The \"open]\""]"#,
+            "[Event unquoted]",
+        ] {
+            let pgn = format!("{tag}\n\n[Variant \"Crazyhouse\"]\n\n1. e4 d5 *");
+            assert_eq!(pgn_variant(&pgn), Some(Variant::Crazyhouse), "{tag}");
+        }
+        let commented = "1. e4 {\n[Variant \"Crazyhouse\"]\n} *";
+        assert_eq!(pgn_variant(commented), Some(Variant::Standard));
+    }
 
     #[test]
     fn known_variants_are_analysable_and_standard_ones_follow_standard_rules() {

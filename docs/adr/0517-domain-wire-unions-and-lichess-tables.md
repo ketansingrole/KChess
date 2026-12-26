@@ -43,7 +43,8 @@ Other unions:
 Tables taken from Lichess:
 - `TV_CHANNELS` lists the Lichess TV channels in display order, each key as Lichess's links and
   API name it, beside its label.
-- `EXPLORER_RATINGS` lists the rating groups of the Lichess opening explorer, in order.
+- `EXPLORER_RATINGS` lists the rating groups of the Lichess opening explorer, in order; the
+  contracts hold it beside the check of what a lookup may ask for.
 - `CORRESPONDENCE_DAYS` are the days per move a correspondence game may give.
 
 `MAX_DOCUMENT` is the largest serialized document the core stores.
@@ -55,5 +56,6 @@ or renames a channel or a rating group, the table changes with it.
 
 ## Where
 - `crates/kchess-domain/src/misc/constants.rs`: `ErrorKind`, `NotificationKind`, `SessionKind`,
-  `HistoryKind`, `HistoryKind::session`, `TV_CHANNELS`, `EXPLORER_RATINGS`,
+  `HistoryKind`, `HistoryKind::session`, `TV_CHANNELS`,
   `CORRESPONDENCE_DAYS`, `MAX_DOCUMENT`
+- `crates/kchess-contracts/src/check/lookups.rs`: `EXPLORER_RATINGS`

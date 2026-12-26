@@ -24,7 +24,8 @@ good.
 - Each run starts the app on a fresh throwaway profile. The builds alternate run by run, odd runs
   in reverse order, so a change in load falls on all of them; the report gives medians.
 - Builds are passed as binaries copied aside from `target/release/KChess`. Nothing else should run
-  while measuring. A covered run is reported and left out.
+  while measuring. A covered run is reported and left out. A scenario whose every run on a build
+  was left out fails the command, budgets or not, since nothing of it was measured.
 - A scenario on the stand-in Lichess is signed in by an earlier launch (`lichess-login`) on the
   same profile, so it starts signed in as someone who plays on Lichess does.
 - A launch may run 120 s past its scenario (`HUNG_AFTER_SCENARIO`) before it is stopped as hung;
@@ -42,7 +43,7 @@ A change to the sign-in's give-up time or the report's writing must stay well in
 
 ## Where
 - `tooling/xtask/src/bench.rs`: `run`, `measure`, `HUNG_AFTER_SCENARIO`, `GATED`, `gate`,
-  `regressions`
+  `regressions`, `unmeasured`
 - `apps/gpui/src/bench.rs`: `log_in_and_quit`
 - `docs/benchmarks/frame-guards.md`
 - `apps/gpui/src/bench.rs`: `log_in_and_quit`, `set_up` (the `lichess-*` scenarios start signed

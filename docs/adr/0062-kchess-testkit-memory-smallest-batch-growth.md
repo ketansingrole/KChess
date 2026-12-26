@@ -1,6 +1,10 @@
 # 0062. A memory benchmark judges bytes kept per cycle by the smallest batch's growth
 
-Status: Accepted. Recorded from code comments, 2026-12-09.
+Status: Superseded on 2026-12-25. Recorded from code comments, 2026-12-09.
+
+The benchmark `a_long_connection_with_calls_in_flight` and the test of this rule went first, then
+`kept_per_cycle`, which nothing called any more. The measurements below still hold for a new
+benchmark of the kind.
 
 ## Context
 Memory the cycles keep grows every batch by about the same amount; a map or buffer sized by the
@@ -13,11 +17,3 @@ idle timer, since fixed), grows every batch of 40 by about 17 KiB.
 ## Decision
 `kept_per_cycle` takes the smallest growth between successive settled samples, divided by the
 cycles per batch, instead of the median.
-
-## Consequences
-The test keeps the recorded CI trails and the steady leak as fixtures; a change to the rule must
-still read the trails as 0 and the leak as kept.
-
-## Where
-- `crates/kchess-testkit/src/memory.rs`: `kept_per_cycle`
-- `crates/kchess-testkit/src/memory.rs`: `growth_in_steps_is_capacity_and_growth_in_every_batch_is_kept`

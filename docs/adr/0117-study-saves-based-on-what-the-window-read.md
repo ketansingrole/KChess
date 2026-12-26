@@ -40,7 +40,8 @@ before replacing it, as it does for any unsaved board.
 
 before a downloaded cloud copy is kept, the Studies page
 saves the board's own edits first (`kchess_ui_board::analysis::save_study`) and waits for that
-save, so they reach the library before the cloud copy is merged in.
+save, so they reach the library before the cloud copy is merged in. "Make all available offline"
+does the same before it keeps each study, and tells the board of each one whose chapters changed.
 
 When the analysis board reopens its saved session (`AnalysisPage::reopen`) and the session's moves
 differ from the chapter its study now holds, or the study is gone, the board is unlinked from the
@@ -59,7 +60,7 @@ them.
   `is_stale`, test `a_reopened_chapter_takes_its_base_after_the_saves_queued_before`
 - `docs/shared-core.md`
 - `crates/kchess-page-analysis/src/load.rs`: `study_changed`
-- `crates/kchess-page-studies/src/lichess.rs`: `StudiesPage::fetch`
+- `crates/kchess-page-studies/src/lichess.rs`: `StudiesPage::fetch`, `StudiesPage::download_all`
 - `crates/kchess-page-analysis/src/study.rs`: `AnalysisPage::persist_study`, `AnalysisPage::close_study`
 - `crates/kchess-page-analysis/src/lib.rs`: `STALE_COPY`
 - `crates/kchess-page-analysis/src/session.rs`: `AnalysisPage::reopen`

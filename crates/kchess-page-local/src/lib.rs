@@ -81,7 +81,8 @@ use crate::theme::{Palette, radii};
 use crate::widgets::{KeyboardFocus as _, Side as PieceSide, Tone};
 use kchess_domain::games::Clock;
 use kchess_domain::games::local::{self, LocalClock, LocalGame};
-use kchess_games::local::{LocalEffect, LocalInput, LocalRefusal};
+use kchess_games::controller::Controller as _;
+use kchess_games::local::{LocalContext, LocalController, LocalEffect, LocalInput, LocalRefusal};
 use kchess_ui::icon;
 use kchess_ui_nav::part::Part;
 use kchess_ui_nav::play_layout::{PANEL_MAX, PANEL_MIN, PANEL_ZEN, PlayLayout, panel_style};
@@ -114,7 +115,7 @@ fn clock_layout(cx: &App) -> ClockLayout {
 pub struct LocalPage {
     voice: crate::voice::moves::VoiceMoves,
     turned: std::collections::HashMap<usize, (String, std::sync::Arc<RenderImage>)>,
-    driver: driver::Driver,
+    controller: LocalController,
     drawn: kchess_games::controller::Revision,
     end_sound: sound::EndSound,
     board: Entity<ChessBoard>,
@@ -175,10 +176,10 @@ impl Resumes for LocalPage {
     fn resume(&mut self, saved: Option<Sessions>, _: &mut Window, cx: &mut Context<Self>) {
         if let Some(mut saved) = saved {
             if let Some(game) = saved.local.take() {
-                match LocalGame::resume(Some(game.into()), self.now()) {
+                match LocalGame::resume(Some(game), self.now()) {
                     Ok(game) => {
                         self.end_sound = sound::EndSound::opened(game.over());
-                        self.driver = self.driver.replaced(game);
+                        self.controller = driver::controlled(game);
                     }
                     Err(cause) => crate::log::write(
                         Level::Warn,
@@ -357,7 +358,7 @@ impl LocalPage {
             Some(page.update(cx, |page, cx| page.end_clock(cx)))
         });
         LocalPage {
-            driver: driver::Driver::selected(game),
+            controller: driver::controlled(game),
             drawn: kchess_games::controller::Revision::FIRST,
             end_sound: sound::EndSound::default(),
             board,
@@ -453,11 +454,16 @@ impl LocalPage {
             uci: uci.to_string(),
             seen: self.drawn,
         };
-        let stepped = self.driver.step(input, self.now());
+        let stepped = self.step(input);
         if stepped.moved() {
             self.shown = None;
         }
         self.performed(stepped, cx);
+    }
+
+    fn step(&mut self, input: LocalInput) -> driver::Stepped {
+        let context = LocalContext { now: self.now() };
+        self.controller.step(input, &context).into()
     }
 
     fn performed(&mut self, stepped: driver::Stepped, cx: &mut Context<Self>) {
@@ -503,10 +509,6 @@ impl LocalPage {
         }
     }
 
-    fn voice_taking(&self) -> bool {
-        self.interactive()
-    }
-
     fn voice_setup(&self) -> Setup {
         let moves = self.moves();
         view::position_at(self.setup(), &moves, moves.len()).map_or_else(
@@ -520,7 +522,7 @@ impl LocalPage {
 
     fn sync_voice(&mut self, cx: &mut Context<Self>) {
         let context = format!("{}:{}", self.moves().len(), self.shown_ply());
-        let taking = self.voice_taking();
+        let taking = self.interactive();
         let line = view::sans(self.setup(), &self.moves());
         self.voice.sync(
             &context,
@@ -539,7 +541,7 @@ impl LocalPage {
     ) {
         let setup = self.voice_setup();
         let turn = crate::voice::moves::Turn {
-            taking: self.voice_taking(),
+            taking: self.interactive(),
             idle: None,
             immediate: false,
         };
@@ -573,13 +575,13 @@ impl LocalPage {
     }
 
     fn tick(&mut self, cx: &mut Context<Self>) -> bool {
-        let now = self.now();
-        let stepped = self.driver.step(LocalInput::Tick, now);
+        let stepped = self.step(LocalInput::Tick);
         if stepped.applied {
             self.ticker = None;
             self.performed(stepped, cx);
             return false;
         }
+        let now = self.now();
         if !self.game().over() {
             for color in [Color::White, Color::Black] {
                 let initial = self
@@ -591,8 +593,8 @@ impl LocalPage {
                 self.low_time.warn(color, remaining, initial, cx);
             }
         }
-        let shown =
-            [Color::White, Color::Black].map(|color| clock_face(self.game().remaining(color, now)));
+        let shown = [Color::White, Color::Black]
+            .map(|color| format_clock(self.game().remaining(color, now)));
         let changed = self.game_faces.each_changed(shown);
         for (face, changed) in self.faces.iter().zip(changed) {
             if changed {
@@ -603,7 +605,7 @@ impl LocalPage {
     }
 
     fn after_change(&mut self, cx: &mut Context<Self>) {
-        self.drawn = self.driver.revision();
+        self.drawn = self.controller.revision();
         self.sync_voice(cx);
         let over = self.game().over();
         let moves = self.moves();
@@ -650,9 +652,7 @@ impl LocalPage {
 
     fn start(&mut self, setup: Setup, clock: Option<LocalClock>, cx: &mut Context<Self>) {
         self.saver.open();
-        let stepped = self
-            .driver
-            .step(LocalInput::Start { setup, clock }, self.now());
+        let stepped = self.step(LocalInput::Start { setup, clock });
         if let Some(LocalRefusal::Setup(cause)) = &stepped.refused {
             crate::log::write(Level::Warn, "local", &cause.message());
         }
@@ -662,13 +662,13 @@ impl LocalPage {
     }
 
     fn takeback(&mut self, cx: &mut Context<Self>) {
-        let stepped = self.driver.step(LocalInput::Takeback, self.now());
+        let stepped = self.step(LocalInput::Takeback);
         self.shown = None;
         self.performed(stepped, cx);
     }
 
     fn redo(&mut self, cx: &mut Context<Self>) {
-        let stepped = self.driver.step(LocalInput::Redo, self.now());
+        let stepped = self.step(LocalInput::Redo);
         if stepped.applied {
             self.shown = None;
             self.performed(stepped, cx);
@@ -676,31 +676,27 @@ impl LocalPage {
     }
 
     fn resign(&mut self, color: Color, cx: &mut Context<Self>) {
-        let stepped = self.driver.step(LocalInput::Resign(color), self.now());
+        let stepped = self.step(LocalInput::Resign(color));
         self.performed(stepped, cx);
     }
 
     fn agree_draw(&mut self, cx: &mut Context<Self>) {
-        let stepped = self.driver.step(LocalInput::AgreeDraw, self.now());
+        let stepped = self.step(LocalInput::AgreeDraw);
         self.performed(stepped, cx);
     }
 
     fn toggle_pause(&mut self, cx: &mut Context<Self>) {
-        let stepped = self.driver.step(LocalInput::TogglePause, self.now());
+        let stepped = self.step(LocalInput::TogglePause);
         self.performed(stepped, cx);
     }
 
     fn game(&self) -> &LocalGame {
-        self.driver.game()
+        self.controller.game()
     }
 
     fn ask_resign(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let color = self.turn();
-        let name = if color == Color::White {
-            text::SIDE_WHITE
-        } else {
-            text::SIDE_BLACK
-        };
+        let name = text::side_title(color);
         let page = cx.entity().downgrade();
         crate::widgets::confirm_danger(
             window,
@@ -901,10 +897,6 @@ fn board_actions(game: &LocalGame) -> Vec<Action> {
 
 fn face(color: Color) -> usize {
     usize::from(color == Color::Black)
-}
-
-fn clock_face(millis: f64) -> String {
-    format_clock(millis)
 }
 
 impl kchess_ui_nav::page::PageAction for Action {

@@ -185,9 +185,6 @@ fn startable(
             "KChess already runs (pid {pid}); `cargo xtask app --stop` first."
         ));
     }
-    if profile.as_os_str().is_empty() {
-        return Err("--profile needs the profile folder.".into());
-    }
     if is_real_profile(profile, &var) {
         return Err(format!(
             "{} is a real profile; development runs use a scratch one.",
@@ -660,11 +657,8 @@ mod tests {
 
     #[test]
     fn an_empty_profile_is_refused() {
-        let env = |_: &str| None;
-        let refused = startable(Path::new(""), None, env).unwrap_err();
-
+        let refused = scratch_profile("").unwrap_err();
         assert!(refused.contains("--profile"), "{refused}");
-        assert!(scratch_profile("").is_err());
         let relative = scratch_profile("scratch").unwrap();
         assert!(relative.is_absolute());
         assert_eq!(relative, std::env::current_dir().unwrap().join("scratch"));

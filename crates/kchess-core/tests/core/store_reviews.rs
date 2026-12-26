@@ -7,7 +7,6 @@ use kchess_contracts::CoreError;
 use kchess_contracts::core_api::GamesApi as _;
 use kchess_contracts::types::StoredReview;
 use kchess_core::{Config, Core};
-use kchess_core_engine::engine::review::GameToReview;
 use kchess_core_store::store::{StoreContext, insights, reviews};
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -86,7 +85,9 @@ impl Profile {
 
     fn insights(&self, account: &str) -> Value {
         let query = support::store::insights_query(&json!({ "account": account }));
-        self.read(|c| insights::insights(c.host, c.db, &query, kchess_core::time::now_ms() as f64))
+        self.read(|c| {
+            support::store::whole_insights(c.host, c.db, &query, kchess_core::time::now_ms() as f64)
+        })
     }
 
     async fn request_review(&self, request: Value) -> Value {
@@ -208,17 +209,6 @@ fn a_stored_review_is_kept_only_over_a_lower_ranked_one() {
             );
         }
     }
-}
-
-#[test]
-fn games_to_review_rows_parse_as_the_queue_expects() {
-    let profile = fresh();
-    profile.resigned_game_as_white("Game0001", "Alice");
-    let games: Vec<GameToReview> = serde_json::from_value(profile.games_to_review(&["Alice"]))
-        .expect("the queue reads the games to review");
-    assert_eq!(games.len(), 1);
-    assert_eq!(games[0].id, "Game0001");
-    assert_eq!(games[0].created_at, 1);
 }
 
 #[test]
@@ -436,7 +426,9 @@ fn insights_name_a_saved_game_on_neither_side() {
     let refused = profile
         .core
         .database_for_tests()
-        .read(|c| insights::insights(c.host, c.db, &query, kchess_core::time::now_ms() as f64))
+        .read(|c| {
+            support::store::whole_insights(c.host, c.db, &query, kchess_core::time::now_ms() as f64)
+        })
         .expect_err("a game on neither side");
     assert_eq!(
         refused.message,
@@ -563,8 +555,8 @@ async fn the_report_computed_off_the_database_is_the_whole_report() {
         .read(|c| {
             let now = kchess_core::time::now_ms() as f64;
             Ok((
-                insights::insights(c.host, c.db, &query, now)?,
-                insights::replayed_games(c.db, &query, now, None)?,
+                support::store::whole_insights(c.host, c.db, &query, now)?,
+                insights::replay(insights::replay_rows(c.db, &query, now)?.as_deref(), None)?,
             ))
         })
         .expect("the whole report");

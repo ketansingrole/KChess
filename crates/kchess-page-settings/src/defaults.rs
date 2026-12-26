@@ -163,7 +163,7 @@ pub(crate) fn toggle_key(id: &str) -> Option<SettingKey> {
 }
 
 pub(crate) struct Reset<'a> {
-    pub settings: &'a SettingsFields,
+    settings: &'a SettingsFields,
     key: SettingKey,
     describe: Box<dyn FnOnce(&SettingsFields) -> SharedString>,
 }
@@ -193,18 +193,14 @@ impl<'a> Reset<'a> {
             })
         }))
     }
-}
 
-pub(crate) struct Shown(SettingsFields);
-
-impl Shown {
-    pub(crate) fn of(settings: &SettingsFields) -> Self {
-        Shown(settings.clone())
-    }
-
-    pub(crate) fn reset(&self, title: &str, reset: Reset) -> Option<AnyElement> {
-        let Reset { key, describe, .. } = reset;
-        if KEPT.contains(&key) || is_default(key, &self.0) {
+    pub(crate) fn button(self, title: &str) -> Option<AnyElement> {
+        let Reset {
+            settings,
+            key,
+            describe,
+        } = self;
+        if KEPT.contains(&key) || is_default(key, settings) {
             return None;
         }
         let default = describe(&DEFAULTS);

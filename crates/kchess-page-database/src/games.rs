@@ -1,4 +1,4 @@
-use super::{DatabasePage, event, manage, merge, open_game, report, store};
+use super::{DatabasePage, event, manage, merge, report, store};
 use crate::core::AppCore;
 use crate::game_db::{Chosen, GameDbHandle};
 use crate::loading;
@@ -63,7 +63,6 @@ impl DatabasePage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.clear_filters(window, cx);
         self.show_database(database, player, window, cx);
         self.theme_select.update(cx, |state, cx| {
             state.set_selected_value(&SharedString::new_static(theme.as_str()), window, cx)
@@ -91,7 +90,14 @@ impl DatabasePage {
         cx: &mut Context<Self>,
     ) {
         if let Some(database) = self.database.clone() {
-            open_game(database, row, window, cx);
+            kchess_ui_board::analysis::open_database_game(
+                database,
+                row.id,
+                row.white.clone(),
+                row.black.clone(),
+                window,
+                cx,
+            );
         }
     }
 

@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use futures::StreamExt as _;
 use gpui_kit::{App, AppContext as _, Context, Entity, Global, Task};
-use kchess_contracts::said;
+use kchess_contracts::said::{self, Said};
 use kchess_contracts::{CoreError, Level};
 
 use crate::settings::{SettingsChanged, SettingsHandle};
@@ -48,6 +48,7 @@ pub(crate) struct Updates {
     pub checked_at: Option<i64>,
     pub progress: Option<(u64, u64)>,
     pub error: Option<String>,
+    not_installed: Option<String>,
     release: Option<Release>,
     skipped: Option<(String, Vec<Release>)>,
     skipped_work: Option<Task<()>>,
@@ -120,46 +121,20 @@ pub(crate) fn init(cx: &mut App) {
             .inspect_err(|cause| log(&format!("no download folder: {cause:#}")))
             .ok()
     });
-    let updates = cx.new(|cx: &mut Context<Updates>| {
-        let settings = cx.global::<SettingsHandle>().0.clone();
-        cx.subscribe(&settings, |this, _, _: &SettingsChanged, cx| {
-            this.schedule(cx);
-            if this.phase == Phase::Available && crate::settings::frontend(cx).update_auto_download
-            {
-                this.download(cx);
-            }
-        })
-        .detach();
-        let mut updates = Updates {
-            phase: if failed.is_some() {
-                Phase::Error
-            } else if feed.is_some() {
-                Phase::Idle
-            } else if store {
-                Phase::Store
-            } else {
-                Phase::Disabled
-            },
-            current: current_version(),
-            version: None,
-            released: None,
-            checked_at: None,
-            progress: None,
-            error: failed.map(|said| kchess_ui::text::said(&said)),
-            release: None,
-            skipped: None,
-            skipped_work: None,
-            staged: None,
-            staged_hold: None,
-            restart: false,
-            install,
-            workspace,
-            feed,
-            work: None,
-            _timer: None,
-            _again: None,
-            failed_checks: 0,
-        };
+    let phase = if failed.is_some() {
+        Phase::Error
+    } else if feed.is_some() {
+        Phase::Idle
+    } else if store {
+        Phase::Store
+    } else {
+        Phase::Disabled
+    };
+    let updates = cx.new(|cx| {
+        let mut updates = Updates::new(phase, failed.as_ref(), cx);
+        updates.install = install;
+        updates.workspace = workspace;
+        updates.feed = feed;
         updates.schedule(cx);
         updates
     });
@@ -185,6 +160,45 @@ pub(crate) fn init(cx: &mut App) {
 }
 
 impl Updates {
+    fn new(phase: Phase, failed: Option<&Said>, cx: &mut Context<Self>) -> Updates {
+        let settings = cx.global::<SettingsHandle>().0.clone();
+        cx.subscribe(&settings, |this, _, _: &SettingsChanged, cx| {
+            this.schedule(cx);
+            if this.phase == Phase::Available && crate::settings::frontend(cx).update_auto_download
+            {
+                this.download(cx);
+            }
+        })
+        .detach();
+        Updates {
+            phase,
+            current: current_version(),
+            version: None,
+            released: None,
+            checked_at: None,
+            progress: None,
+            error: None,
+            not_installed: failed.map(kchess_ui::text::said),
+            release: None,
+            skipped: None,
+            skipped_work: None,
+            staged: None,
+            staged_hold: None,
+            restart: false,
+            install: None,
+            workspace: None,
+            feed: None,
+            work: None,
+            _timer: None,
+            _again: None,
+            failed_checks: 0,
+        }
+    }
+
+    pub(crate) fn failure(&self) -> Option<String> {
+        self.error.clone().or_else(|| self.not_installed.clone())
+    }
+
     pub(crate) fn can_check(&self) -> bool {
         self.feed.is_some()
     }
@@ -274,6 +288,7 @@ impl Updates {
         let Some(version) = offer(&release, &self.current, self.package()) else {
             log(&format!("up to date at {}", self.current));
             self.phase = Phase::UpToDate;
+            self.not_installed = None;
             self.version = None;
             self.release = None;
             self.stage(None);
@@ -417,6 +432,7 @@ impl Updates {
         }
         self.phase = Phase::Installing;
         self.error = None;
+        self.not_installed = None;
         cx.notify();
         let (saved, cancelled) = (cx.entity().downgrade(), cx.entity().downgrade());
         crate::quit::prepare_quit(

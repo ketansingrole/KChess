@@ -138,6 +138,17 @@ pub fn speed_of(speed: kchess_domain::perf::Speed) -> Message {
     }
 }
 
+pub fn chesscom_speed_named(speed: kchess_contracts::types::ChesscomSpeed) -> Message {
+    use kchess_contracts::types::ChesscomSpeed;
+    match speed {
+        ChesscomSpeed::Bullet => SPEED_BULLET,
+        ChesscomSpeed::Blitz => SPEED_BLITZ,
+        ChesscomSpeed::Rapid => SPEED_RAPID,
+        ChesscomSpeed::Daily => database::DAILY,
+        ChesscomSpeed::Daily960 => SPEED_DAILY_960,
+    }
+}
+
 pub fn perf_named(perf: kchess_domain::perf::Perf) -> Message {
     use kchess_domain::perf::Perf;
     match perf {
@@ -181,6 +192,13 @@ pub fn variant_key_named(key: &str) -> SharedString {
         || SharedString::from(key.to_string()),
         |variant| variant_named(variant).text(),
     )
+}
+
+pub fn side_title(color: kchess_domain::color::Color) -> Message {
+    match color {
+        kchess_domain::color::Color::White => SIDE_WHITE,
+        kchess_domain::color::Color::Black => SIDE_BLACK,
+    }
 }
 
 pub fn side_named(color: kchess_domain::color::Color) -> Message {
@@ -341,10 +359,6 @@ impl Language {
             _ => None,
         }
     }
-
-    pub const fn is_pseudo(self) -> bool {
-        matches!(self, Language::Pseudo | Language::PseudoRightToLeft)
-    }
 }
 
 static CHOSEN: AtomicU8 = AtomicU8::new(Language::English.code());
@@ -415,7 +429,7 @@ pub fn system_language() -> Option<Language> {
     if let Some(chosen) = kchess_host::dev_override(LANGUAGE_VARIABLE) {
         return Language::of_tag(&chosen.to_string_lossy());
     }
-    Language::of_tag(crate::locale::system()?.id.language.as_str())
+    Language::of_tag(crate::locale::display_language()?.id.language.as_str())
 }
 
 fn pseudo_from_environment() -> Option<Language> {
@@ -497,13 +511,9 @@ pub fn kept_argument(value: FluentValue<'static>) -> kchess_contracts::said::Arg
     }
 }
 
-pub fn said(said: &kchess_contracts::said::Said) -> String {
-    let args = said.fluent_args(&said_in_words);
-    format(&said.id, Some(&args))
-}
-
-fn said_in_words(nested: &kchess_contracts::said::Said) -> String {
-    said(nested)
+pub fn said(message: &kchess_contracts::said::Said) -> String {
+    let args = message.fluent_args(&said);
+    format(&message.id, Some(&args))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -542,6 +552,10 @@ impl Message {
         let text = SharedString::from(format(self.id, None));
         with_loaded(|loaded| loaded.labels.insert(self.id, text.clone()));
         text
+    }
+
+    pub fn heading(self) -> SharedString {
+        self.text().to_uppercase().into()
     }
 
     pub fn as_str(self) -> &'static str {

@@ -27,7 +27,8 @@ machine-drafted catalogs on the condition that they say so.
   cannot parse, reads in English rather than as its id.
 - **The system chooses; Settings overrides.** `text::follow` takes the language from the
   development pseudo-locale, then the person's choice, then the system's language
-  (`locale::system`), then English. Appearance › Language offers System, English (UK), Deutsch and
+  (`locale::display_language`: `LC_ALL`, `LC_MESSAGES`, then `LANG` on Linux and the display
+  language on Windows, not the regional format `locale::system` reads), then English. Appearance › Language offers System, English (UK), Deutsch and
   العربية, each in its own name; the choice is a view preference (`kchess:interface-language`,
   a language tag), so every KChess app on the profile follows it. Changing it relabels the menus,
   sets the layout direction (ADR 0901) and redraws every window at once.

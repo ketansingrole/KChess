@@ -1,10 +1,6 @@
 # Français (fr). Ébauche traduite par machine, en attente de relecture par des locuteurs natifs.
 # French, machine-drafted: a draft awaiting native review.
 
-## Microphone
-
-audio-deny = Refuser
-
 ## Playing
 
 audio-windows-media-controls-refused-kchesss-playing = Les commandes multimédias de Windows ont refusé l’état de lecture de KChess
@@ -46,7 +42,6 @@ audio-downloading-voice-model = Téléchargement du modèle vocal · { $min } %
 audio-downloading-voice-model-about-40-mb = Téléchargement du modèle vocal · environ 40 Mo…
 audio-preparing-voice-model = Préparation du modèle vocal…
 audio-loading-voice-model = Chargement du modèle vocal…
-audio-the-voice-model-could-not-download = Le modèle vocal n’a pas pu être téléchargé. Connectez-vous à internet et réessayez.
 
 ## Moves
 

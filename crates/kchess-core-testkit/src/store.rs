@@ -3,9 +3,11 @@ use std::sync::Arc;
 
 use kchess_contracts::CoreError;
 use kchess_contracts::check::{Username, check};
-use kchess_contracts::types::{GamePageQuery, InsightsQuery, Settings};
-use kchess_core_base::host::Config;
-use kchess_core_store::store::{Database, StoreContext, games, import};
+use kchess_contracts::types::{
+    GamePageQuery, InsightsQuery, InsightsQueryFields, InsightsReport, Settings,
+};
+use kchess_core_base::host::{Config, Host};
+use kchess_core_store::store::{Database, StoreContext, games, import, insights};
 use rusqlite::Connection;
 use rusqlite::types::ValueRef;
 use serde::Serialize;
@@ -72,10 +74,6 @@ impl Store {
 
     pub fn path(&self) -> &Path {
         self.dir.path()
-    }
-
-    pub fn host(&self) -> &Arc<Recording> {
-        &self.host
     }
 
     pub fn close(&self) {
@@ -162,16 +160,10 @@ impl Store {
     }
 
     pub fn rows(&self, sql: &str) -> Vec<Value> {
-        self.rows_with(sql, &[])
-    }
-
-    pub fn rows_with(&self, sql: &str, params: &[&str]) -> Vec<Value> {
         let connection = self.connection();
         let mut statement = connection.prepare(sql).expect("query compiles");
         let names: Vec<String> = statement.column_names().map(str::to_string).collect();
-        let mut rows = statement
-            .query(rusqlite::params_from_iter(params.iter().copied()))
-            .expect("query runs");
+        let mut rows = statement.query([]).expect("query runs");
         let mut out = Vec::new();
         while let Some(row) = rows.next().expect("row") {
             let mut object = Map::new();
@@ -321,4 +313,15 @@ pub fn canonical(value: &Value) -> Value {
         ),
         _ => value.clone(),
     }
+}
+
+pub fn whole_insights(
+    host: &dyn Host,
+    db: &Connection,
+    query: &InsightsQueryFields,
+    now: f64,
+) -> Result<InsightsReport, CoreError> {
+    let mut report = insights::counted(host, db, query, now)?;
+    (report.time_use, report.tactics) = insights::trend_rows(db, query, now)?.reports(host);
+    Ok(report)
 }

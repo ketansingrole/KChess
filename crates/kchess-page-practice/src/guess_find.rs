@@ -358,6 +358,3 @@ impl Render for GameFinder {
             .child(self.databases.clone())
     }
 }
-
-#[cfg(test)]
-mod tests {}

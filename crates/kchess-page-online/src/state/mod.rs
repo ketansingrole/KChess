@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use gpui_kit::{App, AppContext as _, Context, Entity, Global, Task};
 use kchess_contracts::check::{GameId, OnlineGameOptions, PresenceUsers, Uci, Username};
 use kchess_contracts::types::{Assistance, OnlineConnection, Resumed};
-use kchess_contracts::types::{ChallengeColor, OnlineAction};
+use kchess_contracts::types::{ChallengeColor, OnlineAction, OnlineOptions};
 use kchess_contracts::types::{
     ChallengeInfo, ChallengeTimeControl, ChatRoom, DeclineReason, LobbyState, NotificationKind,
     OngoingGame, PresenceReport,
@@ -17,9 +17,8 @@ use kchess_contracts::types::{
 use kchess_contracts::{CoreError, Level};
 use kchess_domain::online_game::chat::{Chat, ChatEntry};
 use kchess_domain::online_game::facts::Watched;
-use kchess_domain::online_game::model::{
-    Call, Effect, GameFacts, GamePhase, Left, Op, Rematch, Reply,
-};
+use kchess_domain::online_game::model::{Call, Effect, GameFacts, GamePhase, Left, Op, Rematch};
+use kchess_domain::online_game::server::{ChatLine, ServerEvent};
 use kchess_domain::result::GameResult;
 use kchess_domain::training::clock::{ClockState, SetData, format_clock};
 use kchess_domain::variant::{Setup, Variant};
@@ -32,7 +31,6 @@ mod asking;
 mod assistance;
 mod challenges;
 mod following;
-mod legacy;
 pub use assistance::*;
 pub use challenges::*;
 
@@ -80,6 +78,24 @@ impl Default for Form {
     }
 }
 
+impl Form {
+    fn asked(options: &OnlineOptions) -> Form {
+        let own = Form::default();
+        Form {
+            minutes: options.minutes.into(),
+            increment: options.increment.into(),
+            target: options.target.clone().unwrap_or_default(),
+            color: options.color,
+            rated: options.rated,
+            variant: options.variant.unwrap_or_default(),
+            correspondence: options.days.is_some(),
+            days: options.days.map_or(own.days, f64::from),
+            computer: options.ai_level.is_some(),
+            level: options.ai_level.unwrap_or(own.level),
+        }
+    }
+}
+
 pub(crate) fn now() -> f64 {
     static START: OnceLock<Instant> = OnceLock::new();
     START.get_or_init(Instant::now).elapsed().as_secs_f64() * 1000.
@@ -104,14 +120,13 @@ pub struct OnlineState {
     phase: Phase,
     watched: Watched,
     synced: Option<u64>,
-    legacy: Option<legacy::OwnModel>,
     chat: Chat,
     clock: ClockState,
     pub(crate) first_move_by: Option<f64>,
     pub(crate) claim_at: Option<f64>,
     asks: Epoch,
     opening: Option<Left>,
-    sought: bool,
+    sought: Option<Form>,
     pub view_ply: Option<usize>,
     pub flipped: bool,
     pub form: Form,
@@ -160,8 +175,8 @@ impl OnlineState {
         &self.chat
     }
 
-    pub(crate) fn sought(&self) -> bool {
-        self.sought
+    pub(crate) fn sought(&self) -> Option<&Form> {
+        self.sought.as_ref()
     }
 
     fn alert_if_lost(&mut self, cx: &mut Context<Self>) {
@@ -286,6 +301,7 @@ impl OnlineState {
         form.rated = rated;
         form.color = ChallengeColor::Random;
         form.target.clear();
+        form.variant = Variant::Standard;
         form.computer = false;
         form.correspondence = false;
         self.start(None, cx);
@@ -538,9 +554,11 @@ impl OnlineState {
     #[doc(hidden)]
     pub fn receive(&mut self, event: &CoreEvent, cx: &mut Context<Self>) {
         match event {
-            CoreEvent::OnlineEvent(_)
-            | CoreEvent::OnlineRevised(_)
-            | CoreEvent::OnlineGameRevised(_) => self.follow(event, cx),
+            CoreEvent::OnlineEvent(ServerEvent::ChatLine(line)) => {
+                self.sync(cx);
+                self.hear(line, cx);
+            }
+            CoreEvent::OnlineGameRevised(_) => self.sync(cx),
             CoreEvent::Assistance(assistance) => {
                 self.assistance_reports += 1;
                 self.assistance = *assistance;
@@ -596,18 +614,7 @@ pub fn live_game_on(cx: &App) -> bool {
 pub fn my_move(cx: &App) -> bool {
     match kchess_ui_app::online_game::facts(cx) {
         Some(facts) => facts.my_move(),
-        None => {
-            let online = handle(cx).read(cx);
-            online.phase() == Phase::Playing
-                && kchess_ui_board::game::view::turn(
-                    kchess_ui_board::game::view::position_at(
-                        online.setup(),
-                        &online.moves(),
-                        usize::MAX,
-                    )
-                    .as_ref(),
-                ) == online.color()
-        }
+        None => handle(cx).read(cx).game().my_move(),
     }
 }
 
@@ -625,16 +632,13 @@ pub fn init(cx: &mut App) {
             phase: Phase::Checking,
             watched: Watched::starting(),
             synced: None,
-            legacy: kchess_ui_app::online_game::handle(cx)
-                .is_none()
-                .then(legacy::OwnModel::new),
             chat: Chat::default(),
             clock: ClockState::initial(),
             first_move_by: None,
             claim_at: None,
             asks: Epoch::default(),
             opening: None,
-            sought: false,
+            sought: None,
             view_ply: None,
             flipped: false,
             form: Form::default(),
@@ -665,7 +669,7 @@ pub fn init(cx: &mut App) {
             assistance_reports: 0,
         };
         state.read_assistance(cx);
-        state.begin_following(cx);
+        state.sync(cx);
         state
     });
     cx.set_global(OnlineHandle(state.clone()));
@@ -756,19 +760,12 @@ fn resume_quietly(state: Entity<OnlineState>, quiet_first: bool, cx: &mut App) {
 
 impl OnlineState {
     fn checked(&mut self, resumed: Result<Option<Resumed>, CoreError>, cx: &mut Context<Self>) {
-        let reply = match resumed {
-            Ok(found) => {
-                if let Some(game) = &found {
-                    set_active_account(&game.account, cx);
-                }
-                Reply::Resumed(found)
-            }
-            Err(cause) => {
-                log(&format!("resuming online game failed: {cause:#}"));
-                Reply::Failed
-            }
-        };
-        self.check_answered(reply, cx);
+        match resumed {
+            Ok(Some(game)) => set_active_account(&game.account, cx),
+            Ok(None) => {}
+            Err(cause) => log(&format!("resuming online game failed: {cause:#}")),
+        }
+        self.check_answered(cx);
         self.load_challenges(cx);
         self.stay_connected(cx);
         self.refresh_ongoing(cx);
@@ -816,7 +813,7 @@ impl Wanted {
         self.minutes = rematch.minutes.unwrap_or(self.minutes);
         self.increment = rematch.increment.unwrap_or(self.increment);
         self.days = rematch.days.or(self.days);
-        self.variant = rematch.variant.or(self.variant);
+        self.variant = rematch.variant;
         self.fen = rematch.fen.or(self.fen.take());
     }
 }

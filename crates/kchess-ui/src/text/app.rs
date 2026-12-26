@@ -28,8 +28,6 @@ labels! {
     THE_KCHESS_CORE_SERVICE_IS_MISSING_2 = "app-the-kchess-core-service-is-missing-2";
     COMPONENT_GALLERY = "app-component-gallery";
     THE_GALLERY = "app-the-gallery";
-    EXPORT_DIAGNOSTICS = "app-export-diagnostics";
-    DIAGNOSTICS = "app-diagnostics";
     CLOSE = "app-close";
     KCHESS_HELP = "app-kchess-help";
     ARTICLES = "app-articles";
@@ -280,6 +278,8 @@ messages! {
     fn board(name: impl Argument) = "app-board";
     fn pieces(name: impl Argument) = "app-pieces";
     fn changed(name: impl Argument) = "app-changed";
+    fn switched_on(name: impl Argument) = "app-switched-on";
+    fn switched_off(name: impl Argument) = "app-switched-off";
     fn kchess_is_available(version: impl Argument) = "app-kchess-is-available";
     fn restart_and_install_kchess(version: impl Argument) = "app-restart-and-install-kchess";
     fn update_to(version: impl Argument) = "app-update-to";

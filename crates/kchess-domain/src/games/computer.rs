@@ -58,6 +58,14 @@ impl Opponent {
             _ => None,
         }
     }
+
+    pub fn name(&self) -> Option<String> {
+        match self {
+            Opponent::Engine => None,
+            Opponent::Player(sparring) => Some(sparring.player.clone()),
+            Opponent::People(band) => Some(super::human::name(*band)),
+        }
+    }
 }
 
 pub fn pick_from_games(moves: &[(String, u64)], roll: f64) -> Option<String> {
@@ -76,21 +84,19 @@ pub fn pick_from_games(moves: &[(String, u64)], roll: f64) -> Option<String> {
     None
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct State {
     pub moves: Vec<String>,
     pub ply: usize,
     pub level: EngineLevel,
     #[serde(with = "crate::color::by_name")]
-    #[schemars(with = "crate::color::ColorName")]
     pub color: Color,
     pub resigned: bool,
     pub setup: Setup,
     pub clock: Option<Clock>,
     pub times: Option<Times>,
     #[serde(with = "crate::color::option_by_name")]
-    #[schemars(with = "Option<crate::color::ColorName>")]
     pub flagged: Option<Color>,
     pub thinking: bool,
     pub epoch: u64,
@@ -100,7 +106,7 @@ pub struct State {
     pub people: Option<u32>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Runtime {
     pub turn_started: f64,
@@ -118,42 +124,19 @@ impl Runtime {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct Saved {
-    pub moves: Option<Vec<String>>,
-    pub ply: Option<usize>,
-    #[serde(default, deserialize_with = "known_level")]
-    pub level: Option<EngineLevel>,
-    #[serde(default, with = "crate::color::option_by_name")]
-    #[schemars(with = "Option<crate::color::ColorName>")]
-    pub color: Option<Color>,
-    pub resigned: Option<bool>,
-    pub setup: Option<Setup>,
-    pub clock: Option<Clock>,
-    pub times: Option<Times>,
-    #[serde(default, with = "crate::color::option_by_name")]
-    #[schemars(with = "Option<crate::color::ColorName>")]
-    pub flagged: Option<Color>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sparring: Option<Sparring>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub people: Option<u32>,
-}
-
-impl State {
-    pub fn from_saved(saved: Saved) -> State {
-        let opponent = Opponent::of(saved.sparring, saved.people);
+impl From<ComputerSession> for State {
+    fn from(session: ComputerSession) -> State {
+        let opponent = Opponent::of(session.sparring, session.people);
         let mut state = State {
-            moves: saved.moves.unwrap_or_default(),
-            ply: saved.ply.unwrap_or(0),
-            level: saved.level.unwrap_or(EngineLevel::Club),
-            color: saved.color.unwrap_or(Color::White),
-            resigned: saved.resigned.unwrap_or(false),
-            setup: saved.setup.unwrap_or_else(Setup::standard),
-            clock: saved.clock,
-            times: saved.times,
-            flagged: saved.flagged,
+            moves: session.moves,
+            ply: session.ply,
+            level: session.level,
+            color: session.color,
+            resigned: session.resigned,
+            setup: session.setup,
+            clock: session.clock,
+            times: session.times,
+            flagged: session.flagged,
             thinking: false,
             epoch: 0,
             sparring: None,
@@ -162,7 +145,9 @@ impl State {
         state.set_opponent(opponent);
         state
     }
+}
 
+impl State {
     fn set_opponent(&mut self, opponent: Opponent) {
         (self.sparring, self.people) = match opponent {
             Opponent::Engine => (None, None),
@@ -172,7 +157,7 @@ impl State {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Effect {
     StopEngine,
@@ -187,7 +172,7 @@ pub enum Effect {
     Cancelled,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct SearchOptions {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fen: Option<String>,
@@ -199,7 +184,7 @@ pub struct SearchOptions {
     pub movetime: Option<f64>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct SearchRequest {
     pub epoch: u64,
     pub count: usize,
@@ -208,7 +193,7 @@ pub struct SearchRequest {
     pub options: SearchOptions,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Kind {
     Win,
@@ -216,7 +201,7 @@ pub enum Kind {
     Draw,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Verdict {
     pub kind: Kind,
     pub title: Said,
@@ -242,8 +227,8 @@ impl ComputerGame {
         })
     }
 
-    pub fn resume(saved: Option<Saved>, host: &Host) -> Result<ComputerGame, Refusal> {
-        let mut state = State::from_saved(saved.unwrap_or_default());
+    pub fn resume(saved: Option<ComputerSession>, host: &Host) -> Result<ComputerGame, Refusal> {
+        let mut state = State::from(saved.unwrap_or_default());
         let board = Board::playable(state.setup.clone(), std::mem::take(&mut state.moves))?;
         state.moves = board.moves().to_vec();
         state.ply = state.ply.min(state.moves.len());
@@ -394,10 +379,16 @@ impl ComputerGame {
         if !self.over() {
             return None;
         }
+        let (computer_won, computer_ran_out_of_time) = match self.opponent() {
+            Opponent::Engine => (said::STOCKFISH_WON, said::STOCKFISH_RAN_OUT_OF_TIME),
+            Opponent::Player(_) | Opponent::People(_) => {
+                (said::YOU_LOST_NOTICE, said::OPPONENT_RAN_OUT_OF_TIME)
+            }
+        };
         if self.state.resigned {
             return Some(Verdict {
                 kind: Kind::Loss,
-                title: said::STOCKFISH_WON,
+                title: computer_won,
                 detail: said::YOU_RESIGNED,
             });
         }
@@ -407,7 +398,7 @@ impl ComputerGame {
             if winner.is_none() {
                 said::TIME_RAN_OUT_MATE_IMPOSSIBLE
             } else if won {
-                said::STOCKFISH_RAN_OUT_OF_TIME
+                computer_ran_out_of_time
             } else {
                 said::YOU_RAN_OUT_OF_TIME
             }
@@ -421,7 +412,7 @@ impl ComputerGame {
         } else if won {
             (Kind::Win, said::YOU_WON_NOTICE)
         } else {
-            (Kind::Loss, said::STOCKFISH_WON)
+            (Kind::Loss, computer_won)
         };
         Some(Verdict {
             kind,
@@ -701,22 +692,6 @@ impl ComputerGame {
         fx
     }
 
-    pub fn snapshot(&self, at: f64) -> Saved {
-        Saved {
-            moves: Some(self.state.moves.clone()),
-            ply: Some(self.state.ply),
-            level: Some(self.state.level),
-            color: Some(self.state.color),
-            resigned: Some(self.state.resigned),
-            setup: Some(self.state.setup.clone()),
-            clock: self.state.clock,
-            times: self.state.times.map(|_| self.clocking().times_at(at)),
-            flagged: self.state.flagged,
-            sparring: self.state.sparring.clone(),
-            people: self.state.people,
-        }
-    }
-
     pub fn session(&self, at: f64) -> ComputerSession {
         ComputerSession {
             moves: self.state.moves.clone(),
@@ -763,16 +738,11 @@ impl ComputerGame {
     }
 }
 
-fn known_level<'de, D: serde::Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Option<EngineLevel>, D::Error> {
-    let saved = Option::<String>::deserialize(deserializer)?;
-    Ok(saved.as_deref().and_then(EngineLevel::from_key))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::games::session::SessionDocument;
+    use crate::misc::constants::SessionKind;
     use serde_json::{Value, json};
 
     fn host(now: f64) -> Host {
@@ -873,7 +843,7 @@ mod tests {
         assert_eq!(effects, [Effect::StopEngine, Effect::Flagged]);
         assert!(game.over());
         assert_eq!(game.result().unwrap().kind, Kind::Win);
-        let snapshot = json!(game.snapshot(61_000.));
+        let snapshot = json!(game.session(61_000.));
         assert_eq!(snapshot["flagged"], "black");
         assert_eq!(snapshot["moves"], json!(["e2e4", "e7e5", "d2d4"]));
         let archived = json!(game.archive_snapshot());
@@ -936,43 +906,35 @@ mod tests {
             "color": "black",
             "resigned": false,
             "setup": { "variant": "standard", "fen": crate::rules::INITIAL_FEN },
-            "clock": { "minutes": 3.0, "increment": 2.0 },
-            "times": { "white": 170000.0, "black": 175000.0 },
+            "clock": { "minutes": 3, "increment": 2 },
+            "times": { "white": 170000, "black": 175000 },
             "flagged": null,
         });
-        let game = ComputerGame::resume(
-            Some(serde_json::from_value(stored.clone()).unwrap()),
-            &host(0.),
-        )
-        .unwrap();
+        let Some(SessionDocument::Computer(session)) =
+            SessionDocument::from_stored(SessionKind::Computer, &stored)
+        else {
+            panic!("a computer session");
+        };
+        let game = ComputerGame::resume(Some(session), &host(0.)).unwrap();
         assert_eq!(game.color(), Color::Black);
         assert!(!game.flagged());
-        let mut written = json!(game.snapshot(0.));
-        assert_eq!(written["color"], "black");
-        assert_eq!(written["flagged"], Value::Null);
-        written["version"] = json!(2);
-        assert_eq!(written, stored);
-        let flagged = json!({ "color": "white", "flagged": "white", "moves": ["e2e4"] });
-        let game = ComputerGame::resume(Some(serde_json::from_value(flagged).unwrap()), &host(0.))
-            .unwrap();
-        assert_eq!(json!(game.snapshot(0.))["flagged"], "white");
-    }
-
-    #[test]
-    fn a_session_saved_at_a_level_this_release_does_not_know_plays_at_club() {
-        let saved = json!({ "level": "from-a-later-release", "moves": ["e2e4"] });
-        let game =
-            ComputerGame::resume(Some(serde_json::from_value(saved).unwrap()), &host(0.)).unwrap();
-        assert_eq!(game.level(), EngineLevel::Club);
-        assert_eq!(json!(game.snapshot(0.))["level"], "club");
+        let written = SessionDocument::Computer(game.session(0.)).stored();
+        assert_eq!(written.unwrap(), stored);
+        let flagged = ComputerSession {
+            moves: vec!["e2e4".into()],
+            flagged: Some(Color::White),
+            ..ComputerSession::default()
+        };
+        let game = ComputerGame::resume(Some(flagged), &host(0.)).unwrap();
+        assert_eq!(game.session(0.).flagged, Some(Color::White));
     }
 
     #[test]
     fn a_saved_game_goes_on_from_its_last_legal_move() {
-        let saved = Saved {
-            moves: Some(["e2e4", "e7e5", "e2e5", "g1f3"].map(String::from).to_vec()),
-            ply: Some(4),
-            ..Saved::default()
+        let saved = ComputerSession {
+            moves: ["e2e4", "e7e5", "e2e5", "g1f3"].map(String::from).to_vec(),
+            ply: 4,
+            ..ComputerSession::default()
         };
         let mut game = ComputerGame::resume(Some(saved), &host(0.)).unwrap();
         assert_eq!(game.moves(), ["e2e4", "e7e5"]);
@@ -990,7 +952,7 @@ mod tests {
             moves: moves.iter().map(|m| m.to_string()).collect(),
             ply: moves.len(),
             color,
-            ..State::from_saved(Saved::default())
+            ..State::from(ComputerSession::default())
         };
         ComputerGame::new(state, Runtime::start(&host(0.))).unwrap()
     }
@@ -1242,12 +1204,54 @@ mod tests {
         let session = game.session(0.);
         assert_eq!(session.sparring.as_ref(), Some(&sparring));
         assert_eq!(session.people, None);
-        let resumed = ComputerGame::resume(Some(session.into()), &host(0.)).unwrap();
+        let resumed = ComputerGame::resume(Some(session), &host(0.)).unwrap();
         assert_eq!(resumed.opponent(), Opponent::Player(sparring));
         game.set_opponent(Opponent::Engine);
         let plain = serde_json::to_value(game.session(0.)).unwrap();
         assert!(plain.get("sparring").is_none(), "{plain}");
         assert!(plain.get("people").is_none(), "{plain}");
+    }
+
+    #[test]
+    fn a_result_calls_only_stockfish_itself_stockfish() {
+        let sparring = Sparring {
+            database: "player-lichess-carlsen".into(),
+            player: "Carlsen".into(),
+        };
+        for (opponent, lost, flagged) in [
+            (
+                Opponent::Engine,
+                "Stockfish won",
+                "Stockfish ran out of time",
+            ),
+            (
+                Opponent::Player(sparring),
+                "You lost",
+                "Opponent ran out of time",
+            ),
+            (
+                Opponent::People(1600),
+                "You lost",
+                "Opponent ran out of time",
+            ),
+        ] {
+            let mut game = ComputerGame::resume(None, &host(0.)).unwrap();
+            game.set_opponent(opponent.clone());
+            game.state.resigned = true;
+            let resigned = game.result().unwrap();
+            assert_eq!(resigned.title.english(), lost, "{opponent:?}");
+            game.state.resigned = false;
+            game.state.flagged = Some(Color::Black);
+            let reason = game.archive_snapshot().reason;
+            assert_eq!(reason, flagged);
+            assert_ne!(
+                crate::records::games::recorded(&reason),
+                Said::data(&reason),
+                "a saved game's reason is still a sentence every language has"
+            );
+            game.state.flagged = Some(Color::White);
+            assert_eq!(game.result().unwrap().title.english(), lost);
+        }
     }
 
     #[test]
@@ -1262,7 +1266,7 @@ mod tests {
         );
         let text = serde_json::to_value(&session).unwrap();
         let read: ComputerSession = serde_json::from_value(text).unwrap();
-        let resumed = ComputerGame::resume(Some(read.into()), &host(0.)).unwrap();
+        let resumed = ComputerGame::resume(Some(read), &host(0.)).unwrap();
         assert_eq!(resumed.opponent(), Opponent::People(1600));
         assert_eq!(resumed.archive_snapshot().black, "Players rated 1600");
         let sparring = Sparring {
@@ -1276,11 +1280,11 @@ mod tests {
                 .unwrap();
         old["sparring"] = serde_json::to_value(&sparring).unwrap();
         let read: ComputerSession = serde_json::from_value(old).unwrap();
-        let resumed = ComputerGame::resume(Some(read.into()), &host(0.)).unwrap();
+        let resumed = ComputerGame::resume(Some(read), &host(0.)).unwrap();
         assert_eq!(resumed.opponent(), Opponent::Player(sparring));
-        let odd = Saved {
+        let odd = ComputerSession {
             people: Some(1500),
-            ..Saved::default()
+            ..ComputerSession::default()
         };
         let resumed = ComputerGame::resume(Some(odd), &host(0.)).unwrap();
         assert_eq!(resumed.opponent(), Opponent::Engine);

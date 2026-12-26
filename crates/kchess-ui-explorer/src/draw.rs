@@ -92,8 +92,6 @@ pub fn result_bar(entry: &LookupMove, min_label: u64, palette: &Palette) -> impl
 
 impl PositionExplorer {
     fn render_filters(&self, prefs: &Prefs, cx: &mut Context<Self>, palette: &Palette) -> Div {
-        let toggle =
-            |id: SharedString, label: String, on: bool| widgets::toggle_button(id, label, on);
         v_flex()
             .gap(space::S)
             .text_size(font::SMALL)
@@ -105,9 +103,9 @@ impl PositionExplorer {
                 |filters| {
                     filters.child(h_flex().flex_wrap().gap(space::XS).children(
                         Speed::ALL.iter().map(|&speed| {
-                            toggle(
+                            widgets::toggle_button(
                                 SharedString::from(format!("speed-{}", speed.as_str())),
-                                widgets::speed_label(speed).into(),
+                                widgets::speed_label(speed),
                                 prefs.speeds.contains(&speed),
                             )
                             .on_click(cx.listener(
@@ -132,7 +130,7 @@ impl PositionExplorer {
                                 0 => text::explorer::ANY_RATING.to_string(),
                                 elo => format!("{elo}+"),
                             };
-                            toggle(
+                            widgets::toggle_button(
                                 SharedString::from(format!("min-elo-{elo}")),
                                 label,
                                 prefs.min_elo == elo,
@@ -151,8 +149,8 @@ impl PositionExplorer {
                     h_flex()
                         .flex_wrap()
                         .gap(space::XS)
-                        .children(EXPLORER_RATINGS.map(|rating| {
-                            toggle(
+                        .children(EXPLORER_RATINGS.map(f64::from).map(|rating| {
+                            widgets::toggle_button(
                                 SharedString::from(format!("rating-{rating}")),
                                 format!("{rating}"),
                                 prefs.ratings.contains(&rating),
@@ -211,7 +209,8 @@ impl PositionExplorer {
                             .outline()
                             .label(name.clone())
                             .on_click(cx.listener(move |this, _, window, cx| {
-                                this.set_player(name.clone(), window, cx)
+                                this.set_player(name.clone(), window, cx);
+                                this.filters_changed(cx);
                             }))
                     }),
             )
@@ -649,27 +648,21 @@ impl PositionExplorer {
                 true,
                 palette,
             ))
-            .when(
-                !matches!(
-                    prefs.kind,
-                    PositionLookupKind::Tablebase | PositionLookupKind::Masters
-                ),
-                |head| {
-                    head.child(
-                        Button::new("explorer-filters")
-                            .size(px(24.))
-                            .ghost()
-                            .icon(icon("sliders-horizontal"))
-                            .selected(self.show_filters)
-                            .tooltip(text::explorer::EXPLORER_FILTERS)
-                            .accessibility_label(text::explorer::EXPLORER_FILTERS)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.show_filters = !this.show_filters;
-                                cx.notify();
-                            })),
-                    )
-                },
-            )
+            .when(prefs.kind != PositionLookupKind::Tablebase, |head| {
+                head.child(
+                    Button::new("explorer-filters")
+                        .size(px(24.))
+                        .ghost()
+                        .icon(icon("sliders-horizontal"))
+                        .selected(self.show_filters)
+                        .tooltip(text::explorer::EXPLORER_FILTERS)
+                        .accessibility_label(text::explorer::EXPLORER_FILTERS)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.show_filters = !this.show_filters;
+                            cx.notify();
+                        })),
+                )
+            })
             .child(widgets::info_tip("explorer-about", about, palette))
     }
 
@@ -693,9 +686,10 @@ impl PositionExplorer {
                     .gap(space::XS)
                     .child(self.heading(result, cx))
                     .children(total.map(|total| {
-                        div()
-                            .text_color(palette.text_muted)
-                            .child(text::explorer::games(widgets::format_count(total as f64)))
+                        div().text_color(palette.text_muted).child(format!(
+                            "· {}",
+                            text::games_count(text::Count::of(total as f64))
+                        ))
                     })),
             )
             .when(result.saved.kind == PositionLookupKind::Tablebase, |body| {

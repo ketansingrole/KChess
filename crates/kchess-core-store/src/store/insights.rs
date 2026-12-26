@@ -218,19 +218,6 @@ pub fn games_by_speed(db: &Connection, account: &str) -> Result<Vec<SpeedRecord>
         .sql()
 }
 
-#[cfg(any(test, feature = "test-support"))]
-#[doc(hidden)]
-pub fn insights(
-    host: &dyn Host,
-    db: &Connection,
-    query: &InsightsQueryFields,
-    now: f64,
-) -> Result<InsightsReport> {
-    let mut report = counted(host, db, query, now)?;
-    (report.time_use, report.tactics) = trend_rows(db, query, now)?.reports(host);
-    Ok(report)
-}
-
 pub fn counted(
     host: &dyn Host,
     db: &Connection,
@@ -475,17 +462,6 @@ impl Tally {
             variants: Vec::new(),
         }
     }
-}
-
-#[cfg(any(test, feature = "test-support"))]
-#[doc(hidden)]
-pub fn replayed_games(
-    db: &Connection,
-    query: &InsightsQueryFields,
-    now: f64,
-    tables: Option<&Tablebase<Chess>>,
-) -> Result<(Option<EndgameReport>, Option<StructureReport>)> {
-    replay(replay_rows(db, query, now)?.as_deref(), tables)
 }
 
 pub struct ReplayRow {

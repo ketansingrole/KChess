@@ -500,7 +500,7 @@ impl Visualise {
             .child(run::hud(
                 &self.run,
                 f64::from(self.tally.score),
-                "correct",
+                text::practice::RIGHT.as_str(),
                 palette,
             ))
             .child(div().h(px(1.)).bg(palette.border))
@@ -578,7 +578,6 @@ impl Visualise {
                 palette,
             ))
             .child(div().h(px(1.)).bg(palette.border));
-        let best = self.run.best(&self.record_variant(cx));
         if self.run.stage() == Stage::Over {
             let is_best = self.run.is_best();
             panel = panel.child(
@@ -599,14 +598,16 @@ impl Visualise {
                     } else if is_best {
                         text::practice::NEW_PERSONAL_BEST.to_string()
                     } else {
+                        let best = self.run.best_of_saved();
                         text::practice::best_so_far(&best.unwrap_or(f64::from(self.tally.score)))
                     }
                     .into(),
                 ),
             );
         } else if length != 0 {
+            let best = self.run.best(&self.record_variant(cx));
             panel = panel.child(widgets::caption(
-                text::practice::best_2(
+                text::practice::best(
                     LEVELS[self.level].1,
                     run::length_label(length),
                     best.map_or_else(|| "—".to_string(), |best| best.to_string()),

@@ -57,7 +57,7 @@ fn the_engines_lines_are_shown_and_played(cx: &mut gpui_kit::TestAppContext) {
         None,
     );
     assert_eq!(
-        board.read_with(|page, cx| page.engine_text(cx)),
+        board.read_with(|page, cx| page.engine_status(cx)),
         "Depth 20/26"
     );
     assert!(board.shows("pv-1-1"), "the second line, to its second move");
@@ -92,7 +92,7 @@ fn space_plays_the_best_move_but_not_the_threat(cx: &mut gpui_kit::TestAppContex
     assert_eq!(board.san(), "e4");
     board.press("x");
     assert!(board.read(|page| page.threat));
-    let status = board.read_with(|page, cx| page.engine_text(cx));
+    let status = board.read_with(|page, cx| page.engine_status(cx));
     assert!(status.starts_with("Threat"), "{status}");
     answer(&mut board, vec![line(1, 30., &["d2d4"])], true, None);
     board.press("space");
@@ -107,7 +107,7 @@ fn the_engine_switch_turns_analysis_off_and_on(cx: &mut gpui_kit::TestAppContext
     let started = board.script.count::<calls::StartAnalysis>();
     board.click("engine-on");
     assert_eq!(
-        board.read_with(|page, cx| page.engine_text(cx)),
+        board.read_with(|page, cx| page.engine_status(cx)),
         "Engine off"
     );
     let stops = board.script.calls::<calls::StopAnalysis>();
@@ -121,7 +121,7 @@ fn the_engine_switch_turns_analysis_off_and_on(cx: &mut gpui_kit::TestAppContext
     board.click("engine-on");
     assert!(board.script.count::<calls::StartAnalysis>() > started);
     assert_ne!(
-        board.read_with(|page, cx| page.engine_text(cx)),
+        board.read_with(|page, cx| page.engine_status(cx)),
         "Engine off"
     );
 }
@@ -132,7 +132,7 @@ fn without_stockfish_the_panel_says_where_to_set_it_up(cx: &mut gpui_kit::TestAp
         script.answer::<calls::EngineStatus>(stockfish(false));
     });
     assert_eq!(
-        board.read_with(|page, cx| page.engine_text(cx)),
+        board.read_with(|page, cx| page.engine_status(cx)),
         "Stockfish isn't set up"
     );
     assert_eq!(board.script.count::<calls::StartAnalysis>(), 0);
@@ -155,7 +155,7 @@ fn a_failed_search_says_why(cx: &mut gpui_kit::TestAppContext) {
         Some("The engine stopped responding"),
     );
     assert_eq!(
-        board.read_with(|page, cx| page.engine_text(cx)),
+        board.read_with(|page, cx| page.engine_status(cx)),
         "The engine stopped responding"
     );
     assert!(!board.shows("pv-0-0"), "no line");
@@ -168,7 +168,7 @@ fn a_finished_game_is_not_searched(cx: &mut gpui_kit::TestAppContext) {
     let started = board.script.count::<calls::StartAnalysis>();
     board.click("analysis-end");
     assert_eq!(board.script.count::<calls::StartAnalysis>(), started);
-    let status = board.read_with(|page, cx| page.engine_text(cx));
+    let status = board.read_with(|page, cx| page.engine_status(cx));
     assert!(status.contains("mate"), "{status}");
 }
 

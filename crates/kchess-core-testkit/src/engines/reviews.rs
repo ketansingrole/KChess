@@ -123,7 +123,6 @@ pub struct ScriptedHost {
     pub hold_settings: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
     pub settings_reads: AtomicUsize,
     pub panic_on_update: AtomicBool,
-    pub fail_lookups: AtomicBool,
 }
 
 impl ScriptedHost {
@@ -139,7 +138,6 @@ impl ScriptedHost {
             hold_settings: Mutex::new(None),
             settings_reads: AtomicUsize::new(0),
             panic_on_update: AtomicBool::new(false),
-            fail_lookups: AtomicBool::new(false),
         })
     }
 
@@ -198,11 +196,6 @@ impl ReviewHost for ScriptedHost {
                 .lock()
                 .expect("fetched")
                 .push((account, ids.clone()));
-            if self.fail_lookups.load(Ordering::SeqCst) {
-                return Err(kchess_contracts::error::CoreError::new(
-                    kchess_contracts::said::Said::data("offline"),
-                ));
-            }
             self.store.mark_checked(ids).await?;
             Ok(Vec::new())
         })

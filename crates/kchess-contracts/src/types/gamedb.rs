@@ -463,18 +463,6 @@ union!(#[doc = "A pawn structure a deep search looks for, of either colour."] Ga
     Stonewall = "stonewall",
 });
 
-impl GameDbStructure {
-    pub const fn label(self) -> &'static str {
-        match self {
-            GameDbStructure::IsolatedQueenPawn => "Isolated queen pawn",
-            GameDbStructure::HangingPawns => "Hanging pawns",
-            GameDbStructure::Carlsbad => "Carlsbad",
-            GameDbStructure::MaroczyBind => "Maróczy bind",
-            GameDbStructure::Stonewall => "Stonewall",
-        }
-    }
-}
-
 impl From<GameDbStructure> for kchess_domain::gamedb::patterns::Structure {
     fn from(structure: GameDbStructure) -> Self {
         use kchess_domain::gamedb::patterns::Structure;

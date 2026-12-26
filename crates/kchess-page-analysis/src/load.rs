@@ -200,6 +200,14 @@ pub fn new_board(window: &mut Window, cx: &mut App) {
     });
 }
 
+fn import(text: String, window: &mut Window, cx: &mut App) {
+    kchess_ui_board::analysis::supersede_opens(cx);
+    when_read(window, cx, move |analysis, window, cx| {
+        kchess_ui_nav::shell::open(Page::Analysis, window, cx);
+        analysis.update(cx, |analysis, cx| analysis.import_text(text, window, cx));
+    });
+}
+
 pub(crate) fn practise_game(
     game: kchess_contracts::types::MistakeGame,
     items: Vec<kchess_contracts::types::Drill>,
@@ -253,10 +261,7 @@ pub(crate) fn open_exported(
 }
 
 pub fn open_linked(link: &crate::game::GameLink, window: &mut Window, cx: &mut App) {
-    let connected = crate::accounts::handle(cx)
-        .read(cx)
-        .active(cx)
-        .is_some_and(|account| !account.is_empty());
+    let connected = crate::accounts::active(cx).is_some_and(|account| !account.is_empty());
     let challenge =
         (connected && link.ply.is_none() && link.id.len() == 8).then(|| link.id.clone());
     open_exported_at(
@@ -314,29 +319,22 @@ pub fn open_study(study: &str, chapter: &str, window: &mut Window, cx: &mut App)
         })
     }));
     let task = window.spawn(cx, async move |cx| {
-        let pgn = match fetch.await {
-            Ok(found) => Some(found.pgn),
-            Err(_) if !cx.update(|_, cx| is_latest_open(turn, cx)).unwrap_or(false) => return,
-            Err(cause) => {
-                let message = text::analysis::could_not_open_the_study(
-                    kchess_ui_app::loading::failure("analysis", &cause),
-                );
-                cx.update(|window, cx| window.push_notice(message, cx)).ok();
-                return;
+        let fetched = fetch.await;
+        cx.update(|window, cx| match fetched {
+            _ if !is_latest_open(turn, cx) => {}
+            Ok(found) => {
+                let opening = Opening {
+                    orientation: crate::game::pgn_orientation(&found.pgn),
+                    ..Opening::default()
+                };
+                show_fetched(found.pgn, opening, window, cx);
             }
-        };
-        cx.update(|window, cx| {
-            let orientation = pgn.as_deref().and_then(crate::game::pgn_orientation);
-            let pgn = async move {
-                pgn.ok_or_else(|| {
-                    Unfetched::Message(text::analysis::THAT_STUDY_COULD_NOT_BE_READ.into())
-                })
-            };
-            let opening = Opening {
-                orientation,
-                ..Opening::default()
-            };
-            open_fetched(turn, pgn, opening, window, cx);
+            Err(cause) => window.push_notice(
+                text::analysis::could_not_open_the_study(kchess_ui_app::loading::failure(
+                    "analysis", &cause,
+                )),
+                cx,
+            ),
         })
         .ok();
     });
@@ -416,15 +414,13 @@ pub fn open_synced(id: &str, window: &mut Window, cx: &mut App) {
 fn not_synced(window: &mut Window, cx: &mut App) {
     let note = Notice::new().message(text::analysis::THAT_GAME_ISNT_IN_YOUR_SYNCED);
     let note = if crate::accounts::handle(cx).read(cx).chesscom().is_empty() {
-        crate::widgets::action_notification(
-            note,
+        note.action(
             "chesscom-link-add",
             text::analysis::ADD_PLAYER.as_str(),
             |window, cx| kchess_ui_nav::shell::open_settings(Section::Accounts, window, cx),
         )
     } else {
-        crate::widgets::action_notification(
-            note,
+        note.action(
             "chesscom-link-sync",
             text::analysis::SYNC.as_str(),
             |window, cx| {
@@ -555,10 +551,7 @@ impl AnalysisBoard for Board {
                 analysis.load(fen.as_deref(), cx);
                 true
             }),
-            Open::Import(text) => replace(window, cx, move |analysis, window, cx| {
-                analysis.import_text(text.clone(), window, cx);
-                true
-            }),
+            Open::Import(text) => import(text, window, cx),
             Open::Played { game, review } => replace(window, cx, move |analysis, _, cx| {
                 analysis.open_played(&game, review, cx)
             }),
@@ -574,8 +567,6 @@ impl AnalysisBoard for Board {
                 moves,
             } => open_study_line(study, chapter, moves, window, cx),
             Open::StudyChanged(id) => study_changed(id, window, cx),
-            Open::LichessChapter { study, chapter } => open_study(&study, &chapter, window, cx),
-            Open::Linked(link) => open_linked(&link, window, cx),
             Open::Exported {
                 id,
                 white,

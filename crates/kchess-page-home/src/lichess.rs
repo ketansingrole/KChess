@@ -94,8 +94,7 @@ impl LichessActivity {
             account: String::new(),
             source: Source::Lichess,
             profile: LichessUser::default(),
-            history: cx
-                .new(|cx| RatingHistory::new(LICHESS_HINT, window, cx).without_mode_picker()),
+            history: cx.new(|cx| RatingHistory::new(LICHESS_HINT, window, cx)),
             overview: None,
             recent: Vec::new(),
             games: Loading::default(),
@@ -438,9 +437,7 @@ impl LichessActivity {
             })
             .cursor_pointer()
             .pressable_card(palette)
-            .on_click(move |_, window, cx| {
-                history.update(cx, |history, cx| history.show_mode(key, window, cx))
-            })
+            .on_click(move |_, _, cx| history.update(cx, |history, cx| history.show_mode(key, cx)))
             .child(
                 div()
                     .text_size(font::BODY)
@@ -577,13 +574,7 @@ impl Render for LichessActivity {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = *cx.global::<Palette>();
         let chart_mode = self.history.read(cx).mode().to_string();
-        let busy = {
-            let accounts = crate::accounts::handle(cx).read(cx);
-            match self.source {
-                Source::Lichess => accounts.busy,
-                Source::Chesscom(_) => accounts.working(),
-            }
-        };
+        let busy = crate::accounts::handle(cx).read(cx).working();
         let online = crate::network::online(cx);
         let header = self.render_header(busy, online, &palette);
         let cards = h_flex()

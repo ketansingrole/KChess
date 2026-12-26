@@ -3,6 +3,7 @@ use shakmaty::variant::VariantPosition;
 use shakmaty::{CastlingMode, Position};
 
 use crate::js;
+use crate::position;
 use crate::rules;
 use crate::variant::Variant;
 
@@ -23,7 +24,19 @@ pub fn replay_setup<S: AsRef<str>>(variant: Variant, fen: &str, moves: &[S]) -> 
 }
 
 pub(crate) fn replay_from<S: AsRef<str>>(mut pos: VariantPosition, moves: &[S]) -> Replay {
-    let played = play_line(&mut pos, moves, true);
+    let mut played = Vec::with_capacity(moves.len());
+    for uci in moves {
+        let text = uci.as_ref();
+        let Some(m) = rules::parse_uci(js::trim(text)).and_then(|u| rules::legal_move(&pos, u))
+        else {
+            break;
+        };
+        let san = rules::san_and_play(&mut pos, m);
+        played.push(ReplayedMove {
+            uci: text.to_string(),
+            san,
+        });
+    }
     Replay {
         fen: rules::make_fen(&pos),
         played,
@@ -49,27 +62,6 @@ pub(crate) fn replay_setup_turn<S: AsRef<str>>(
     Some((count, pos.turn()))
 }
 
-fn play_line<S: AsRef<str>>(
-    pos: &mut VariantPosition,
-    moves: &[S],
-    trim: bool,
-) -> Vec<ReplayedMove> {
-    let mut played = Vec::with_capacity(moves.len());
-    for uci in moves {
-        let text = uci.as_ref();
-        let parsed = if trim { js::trim(text) } else { text };
-        let Some(m) = rules::parse_uci(parsed).and_then(|u| rules::legal_move(pos, u)) else {
-            break;
-        };
-        let san = rules::san_and_play(pos, m);
-        played.push(ReplayedMove {
-            uci: text.to_string(),
-            san,
-        });
-    }
-    played
-}
-
 fn count_line<S: AsRef<str>>(pos: &mut VariantPosition, moves: &[S]) -> usize {
     for (count, uci) in moves.iter().enumerate() {
         let Some(m) =
@@ -91,19 +83,12 @@ pub struct ReplayedPosition {
 }
 
 fn end_of(pos: &VariantPosition) -> Option<&'static str> {
-    if let Some(end) = variant_end_of(pos) {
-        return Some(end);
-    }
-    let legal_empty = pos.legal_moves().is_empty();
-    let checkmate = !pos.is_variant_end() && pos.is_check() && legal_empty;
-    let stalemate = !pos.is_variant_end() && !pos.is_check() && legal_empty;
-    if checkmate {
-        Some("checkmate")
-    } else if stalemate || pos.is_insufficient_material() {
-        Some("draw")
-    } else {
-        None
-    }
+    let no_moves = position::moves(pos).is_empty();
+    Some(match position::outcome(pos, no_moves)? {
+        Some(winner) if winner == pos.turn() => "won",
+        Some(_) => "checkmate",
+        None => "draw",
+    })
 }
 
 fn describe(pos: &VariantPosition) -> ReplayedPosition {
@@ -114,36 +99,26 @@ fn describe(pos: &VariantPosition) -> ReplayedPosition {
     }
 }
 
-fn antichess_side_to_move_has_won(pos: &VariantPosition) -> bool {
-    pos.us().is_empty() || pos.legal_moves().is_empty()
-}
-
-fn variant_end_of(pos: &VariantPosition) -> Option<&'static str> {
-    if matches!(
-        pos,
-        VariantPosition::Chess(_) | VariantPosition::Crazyhouse(_)
-    ) {
-        return None;
-    }
-    let ended = match pos {
-        VariantPosition::Antichess(_) => antichess_side_to_move_has_won(pos),
-        _ => pos.is_variant_end(),
+fn positions<S: AsRef<str>, T>(
+    variant: Variant,
+    fen: &str,
+    moves: &[S],
+    state: impl Fn(&VariantPosition) -> T,
+) -> Vec<T> {
+    let Some(mut pos) = rules::setup_start(variant, fen) else {
+        return Vec::new();
     };
-    if !ended {
-        return None;
+    let mut positions = Vec::with_capacity(moves.len() + 1);
+    positions.push(state(&pos));
+    for uci in moves {
+        let Some(m) = rules::parse_uci(uci.as_ref()).and_then(|u| rules::legal_move(&pos, u))
+        else {
+            break;
+        };
+        pos.play_unchecked(m);
+        positions.push(state(&pos));
     }
-    if let VariantPosition::Antichess(_) = pos {
-        return Some("won");
-    }
-    Some(match pos.variant_outcome() {
-        shakmaty::Outcome::Known(shakmaty::KnownOutcome::Decisive { winner })
-            if winner == pos.turn() =>
-        {
-            "won"
-        }
-        shakmaty::Outcome::Known(shakmaty::KnownOutcome::Decisive { .. }) => "checkmate",
-        _ => "draw",
-    })
+    positions
 }
 
 pub fn replay_positions<S: AsRef<str>>(fen: &str, moves: &[S]) -> Vec<ReplayedPosition> {
@@ -155,20 +130,7 @@ pub fn replay_positions_in<S: AsRef<str>>(
     fen: &str,
     moves: &[S],
 ) -> Vec<ReplayedPosition> {
-    let Some(mut pos) = rules::setup_start(variant, fen) else {
-        return Vec::new();
-    };
-    let mut positions = Vec::with_capacity(moves.len() + 1);
-    positions.push(describe(&pos));
-    for uci in moves {
-        let Some(m) = rules::parse_uci(uci.as_ref()).and_then(|u| rules::legal_move(&pos, u))
-        else {
-            break;
-        };
-        pos.play_unchecked(m);
-        positions.push(describe(&pos));
-    }
-    positions
+    positions(variant, fen, moves, describe)
 }
 
 pub(crate) fn replay_turns_in<S: AsRef<str>>(
@@ -177,28 +139,23 @@ pub(crate) fn replay_turns_in<S: AsRef<str>>(
     moves: &[S],
     with_end: bool,
 ) -> Vec<(bool, Option<&'static str>)> {
-    let Some(mut pos) = rules::setup_start(variant, fen) else {
-        return Vec::new();
-    };
-    let state = |pos: &VariantPosition| {
-        let described = if with_end { end_of(pos) } else { None };
-        (pos.turn().is_white(), described)
-    };
-    let mut turns = Vec::with_capacity(moves.len() + 1);
-    turns.push(state(&pos));
-    for uci in moves {
-        let Some(m) = rules::parse_uci(uci.as_ref()).and_then(|u| rules::legal_move(&pos, u))
-        else {
-            break;
-        };
-        pos.play_unchecked(m);
-        turns.push(state(&pos));
-    }
-    turns
+    positions(variant, fen, moves, |pos| {
+        let end = if with_end { end_of(pos) } else { None };
+        (pos.turn().is_white(), end)
+    })
 }
 
 pub fn fen_after<S: AsRef<str>>(fen: &str, moves: &[S], count: usize) -> Option<String> {
-    let mut pos = rules::standard_from_fen(fen)?;
+    fen_after_in(Variant::Standard, fen, moves, count)
+}
+
+pub fn fen_after_in<S: AsRef<str>>(
+    variant: Variant,
+    fen: &str,
+    moves: &[S],
+    count: usize,
+) -> Option<String> {
+    let mut pos = rules::setup_start(variant, fen)?;
     for uci in moves.iter().take(count) {
         let m = rules::parse_uci(uci.as_ref()).and_then(|u| rules::legal_move(&pos, u))?;
         pos.play_unchecked(m);
@@ -207,17 +164,11 @@ pub fn fen_after<S: AsRef<str>>(fen: &str, moves: &[S], count: usize) -> Option<
 }
 
 pub fn replay_positions_count<S: AsRef<str>>(fen: &str, moves: &[S]) -> usize {
-    let Some(mut pos) = rules::standard_from_fen(fen) else {
-        return 0;
-    };
-    for (count, uci) in moves.iter().enumerate() {
-        let Some(m) = rules::parse_uci(uci.as_ref()).and_then(|u| rules::legal_move(&pos, u))
-        else {
-            return count + 1;
-        };
-        pos.play_unchecked(m);
-    }
-    moves.len() + 1
+    replay_positions_count_in(Variant::Standard, fen, moves)
+}
+
+pub fn replay_positions_count_in<S: AsRef<str>>(variant: Variant, fen: &str, moves: &[S]) -> usize {
+    positions(variant, fen, moves, |_| ()).len()
 }
 
 pub fn engine_line<S: AsRef<str>>(fen: &str, moves: &[S], chess960: bool) -> Option<Vec<String>> {

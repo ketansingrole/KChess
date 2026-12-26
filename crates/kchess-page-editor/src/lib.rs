@@ -27,7 +27,7 @@ use kchess_ui_audio::voice;
 use kchess_ui_audio::voice::control::Control;
 use kchess_ui_board::analysis;
 use kchess_ui_board::board::{BoardEvent, BoardState, ChessBoard, Circle, EditTool};
-use kchess_ui_board::game::{STANDARD_FEN, position_problem, setup_from_fen};
+use kchess_ui_board::game::{position_problem, setup_from_fen};
 use kchess_ui_nav::link::{Link, follow};
 use kchess_ui_nav::page::{ActionInfo, ActionRole, Page, PageAction, PageView};
 use kchess_ui_nav::play_layout::PlayLayout;
@@ -99,6 +99,14 @@ pub enum Action {
     PlayFriend,
 }
 
+#[derive(Clone, Default)]
+struct Snapshot {
+    variant: Variant,
+    fen: String,
+    marked: Vec<shakmaty::Square>,
+    from_picture: Option<Color>,
+}
+
 pub struct EditorPage {
     setup: EditorSetup,
     variant: Variant,
@@ -118,11 +126,11 @@ pub struct EditorPage {
     focus: FocusHandle,
     voice: Control,
     last_color: &'static str,
-    edits: Vec<(Variant, String)>,
-    undone: Vec<(Variant, String)>,
-    shown: (Variant, String),
+    edits: Vec<Snapshot>,
+    undone: Vec<Snapshot>,
+    shown: Snapshot,
     marked: Vec<shakmaty::Square>,
-    from_picture: bool,
+    from_picture: Option<Color>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -252,9 +260,9 @@ impl EditorPage {
             last_color: "white",
             edits: Vec::new(),
             undone: Vec::new(),
-            shown: (Variant::Standard, String::new()),
+            shown: Snapshot::default(),
             marked: Vec::new(),
-            from_picture: false,
+            from_picture: None,
             _subscriptions: subscriptions,
         };
         page.shown = page.snapshot();
@@ -268,7 +276,6 @@ impl EditorPage {
         variant: Variant,
         fen: &str,
         orientation: Color,
-        _: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if !self.read_fen(fen) {
@@ -277,7 +284,7 @@ impl EditorPage {
         self.variant = variant;
         self.orientation = orientation;
         self.marked.clear();
-        self.from_picture = false;
+        self.from_picture = None;
         self.changed(cx);
     }
 
@@ -286,12 +293,12 @@ impl EditorPage {
         fen: &str,
         orientation: Color,
         marked: Vec<shakmaty::Square>,
-        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.set_position(Variant::Standard, fen, orientation, window, cx);
+        self.set_position(Variant::Standard, fen, orientation, cx);
         self.marked = marked;
-        self.from_picture = true;
+        self.from_picture = Some(orientation);
+        self.shown = self.snapshot();
         self.redraw(cx);
     }
 
@@ -378,8 +385,9 @@ impl EditorPage {
 
     fn changed(&mut self, cx: &mut Context<Self>) {
         let now = self.snapshot();
-        if now != self.shown {
-            self.edits.push(std::mem::replace(&mut self.shown, now));
+        let before = std::mem::replace(&mut self.shown, now);
+        if (before.variant, &before.fen) != (self.shown.variant, &self.shown.fen) {
+            self.edits.push(before);
             self.undone.clear();
         }
         self.show_changed(cx);
@@ -401,15 +409,25 @@ impl EditorPage {
         });
     }
 
-    fn snapshot(&self) -> (Variant, String) {
-        (self.variant, self.fen())
+    fn snapshot(&self) -> Snapshot {
+        Snapshot {
+            variant: self.variant,
+            fen: self.fen(),
+            marked: self.marked.clone(),
+            from_picture: self.from_picture,
+        }
     }
 
-    fn restore(&mut self, (variant, fen): (Variant, String), cx: &mut Context<Self>) {
-        self.marked.clear();
-        if self.read_fen(&fen) {
-            self.variant = variant;
+    fn restore(&mut self, kept: Snapshot, cx: &mut Context<Self>) {
+        if self.read_fen(&kept.fen) {
+            self.variant = kept.variant;
         }
+        let turned = self.from_picture.map(|side| !side);
+        if turned.is_some() && turned == kept.from_picture {
+            self.orientation = !self.orientation;
+        }
+        self.marked = kept.marked;
+        self.from_picture = kept.from_picture;
         self.shown = self.snapshot();
         self.show_changed(cx);
     }
@@ -429,16 +447,8 @@ impl EditorPage {
     }
 
     fn redraw(&mut self, cx: &mut Context<Self>) {
-        let mut state = BoardState::of(
-            &kchess_domain::rules::setup_start(
-                kchess_domain::variant::Variant::Standard,
-                STANDARD_FEN,
-            )
-            .unwrap_or_default(),
-            self.orientation,
-            None,
-            None,
-        );
+        let mut state = BoardState::start();
+        state.orientation = self.orientation;
         state.fen = self.setup.fen();
         state.edit = Some(self.tool);
         state.circles = self.marked.iter().copied().map(Circle::yellow).collect();
@@ -463,7 +473,7 @@ impl EditorPage {
             return false;
         }
         self.marked.clear();
-        self.from_picture = false;
+        self.from_picture = None;
         self.changed(cx);
         true
     }
@@ -584,13 +594,13 @@ impl EditorPage {
         }
         self.variant = variant;
         self.marked.clear();
-        self.from_picture = false;
+        self.from_picture = None;
         self.changed(cx);
     }
 
     fn clear_board(&mut self, cx: &mut Context<Self>) {
         self.marked.clear();
-        self.from_picture = false;
+        self.from_picture = None;
         self.setup.board = EMPTY_BOARD.into();
         self.setup.ep.clear();
         self.changed(cx);
@@ -604,6 +614,7 @@ impl EditorPage {
     fn turn_around(&mut self, cx: &mut Context<Self>) {
         self.setup = self.setup.turned_around();
         self.orientation = !self.orientation;
+        self.from_picture = self.from_picture.map(|side| !side);
         for square in &mut self.marked {
             *square = square.flip_vertical().flip_horizontal();
         }
@@ -670,9 +681,9 @@ impl PageView for EditorPage {
         EditorPage::new(window, cx)
     }
 
-    fn follow(&mut self, link: Link, window: &mut Window, cx: &mut Context<Self>) {
+    fn follow(&mut self, link: Link, _: &mut Window, cx: &mut Context<Self>) {
         if let Link::EditPosition { setup, orientation } = link {
-            self.set_position(setup.variant, &setup.fen, orientation, window, cx);
+            self.set_position(setup.variant, &setup.fen, orientation, cx);
         }
     }
 
@@ -707,7 +718,7 @@ pub fn edit_picture(
 ) {
     if let Some(editor) = kchess_ui_nav::shell::made::<EditorPage>(window, cx) {
         editor.update(cx, |editor, cx| {
-            editor.set_picture_position(fen, orientation, marked, window, cx)
+            editor.set_picture_position(fen, orientation, marked, cx)
         });
     }
     kchess_ui_nav::shell::open(Page::Editor, window, cx);

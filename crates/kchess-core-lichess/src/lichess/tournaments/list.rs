@@ -21,7 +21,7 @@ fn team_problem(cause: &CoreError) -> &'static str {
     }
 }
 
-pub async fn tournaments(lichess: &Lichess, account: &str) -> CoreResult<TournamentList> {
+async fn public_arenas(lichess: &Lichess, account: &str) -> CoreResult<Vec<TournamentSummary>> {
     let raw: Loose<RawArenaList> = lichess
         .client()
         .get(
@@ -35,11 +35,22 @@ pub async fn tournaments(lichess: &Lichess, account: &str) -> CoreResult<Tournam
         created,
         finished,
     } = raw.0.unwrap_or_default();
-    let mut arenas: Vec<TournamentSummary> = [started, created, finished]
+    Ok([started, created, finished]
         .into_iter()
         .flat_map(|list| list.0.into_iter().flatten())
         .filter_map(|entry| entry.0.map(arena_summary))
-        .collect();
+        .collect())
+}
+
+pub async fn tournaments(lichess: &Lichess, account: &str) -> CoreResult<TournamentList> {
+    let kept = lichess.take_public_arenas().filter(|_| !account.is_empty());
+    let mut arenas = match kept {
+        Some(arenas) => arenas,
+        None => public_arenas(lichess, account).await?,
+    };
+    if account.is_empty() {
+        lichess.keep_public_arenas(arenas.clone());
+    }
     let mut events = TeamEvents::default();
     let teams = if account.is_empty() {
         Ok(())
