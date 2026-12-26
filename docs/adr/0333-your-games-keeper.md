@@ -20,14 +20,14 @@ one import at a time. Tests need to hold a pass as a long one would be held.
   the slot ends.
 - **Only what changed.** The database keeps a row for each source game (`own_sources`: account
   and id, or the played game's id, with its version and the ids of the stored games it gave). A
-  pass reads the text of the games that differ and, in one transaction, removes those that changed or went (`edit::remove_within`, ADR 0106) and adds those that changed
-  or came (`own_write::follow`). A search reads the old games or the new ones, never a mix, and a
+  pass reads the text of the games that differ and, in one transaction, removes those that changed
+  or went (`edit::remove_within`, ADR 0106) and adds those that changed or came (`own_write::follow`). A search reads the old games or the new ones, never a mix, and a
   cancel or a crash leaves the file as it was. The table is in the own database alone: it is
   neither a migration of `kchess.db` nor of the other game databases.
 - **Which games differ.** Every pass compares every game's version with the one in the file
   (`compared`), so a change that was written to `kchess.db` and never followed, by a crash or an
   earlier release, is found by the next pass. Having each connection name the games it changed
-  would save that read (20 ms of 5,000 games, 360 ms of 100,000), but a name lost would leave the
+  would save that read (15 ms of 5,000 games, 370 ms of 100,000), but a name lost would leave the
   file wrong.
 - **From every game.** A file without the table or with another `WRITTEN_AS` (an earlier
   release's, or one an earlier release wrote again), a damaged file, no file, or more than
@@ -45,7 +45,8 @@ one import at a time. Tests need to hold a pass as a long one would be held.
 - **Ids keep the order.** Games of the same day are listed by id, and the tree breaks ties by id,
   so the ids must run in the order of writing afresh. That writes them `ID_STEP` apart, with room
   after the synced games for new ones to come before the played games, and a new game takes an id
-  between its neighbours'. Where none is left the database is written afresh. The step stays
+  between its neighbours'. Where none is left, as when a second
+  account's sync puts five games between two of the first's, the database is written afresh. The step stays
   within `scan::WIDEST_GAP_READ_THROUGH`, and the ids within 32 bits, which the indexes keep. A
   file written in place takes ids above the ones it had, and starts from the bottom again past
   `LAST_ID_TO_COUNT_ON_FROM`.
@@ -94,7 +95,17 @@ A new writer of the own games needs nothing more: the count makes the keeper fol
 import path must take the import slot so it cancels a pass, and a new write to a database
 must refuse `OWN_ID`, or `own_sources` would no longer tell what the file holds. A new column that
 the games' text is written from belongs in a version (`LIGHT`). Removing a game reads the other
-games' openings once (ADR 0106), so that part still grows with the number of games. MEASURED
+games' openings once (ADR 0106), so that part still grows with the number of games.
+
+Measured on a release build, in place of the 0.7 s (5,000 games) and 13 s (100,000) that writing
+every game took after each change:
+
+| A pass with | 5,000 games | 100,000 games |
+| --- | --- | --- |
+| nothing changed | 15 ms | 370 ms |
+| one game added | 21 ms | 350 ms |
+| one added, the oldest gone | 28 ms | 490 ms |
+| 300 removed | 170 ms | 1.5 s |
 
 ## Where
 - `crates/kchess-core-gamedb/src/gamedb/own.rs`: `keep`, `pass`, `claim`, `differing`, `compared`, `follow`, `build`, `refuse`, `QUIET`
