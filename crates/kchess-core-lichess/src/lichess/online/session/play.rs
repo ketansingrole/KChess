@@ -114,6 +114,8 @@ impl LiveGame {
 
 impl OnlineSession {
     pub(super) fn begin_game(&self, id: &str, auth: &Auth) {
+        let look_again = tokio::sync::watch::Sender::new(());
+        let asked_again = look_again.subscribe();
         let (handle, account, session) = {
             let mut st = self.st();
             if let Some(previous) = st.game_controller.take() {
@@ -129,6 +131,8 @@ impl OnlineSession {
                 state: None,
                 unconfirmed: false,
                 pending_ply: None,
+                look_again,
+                recounted: tokio::sync::watch::Sender::new(None),
             });
             st.protected_game = id.to_string();
             st.protected_account = st.current_account.clone();
@@ -153,6 +157,7 @@ impl OnlineSession {
             game_id: id.to_string(),
             refused: None,
             challenges: None,
+            look_again: Some(asked_again),
         };
         let request =
             StreamRequest::get(format!("/api/board/game/stream/{}", path_segment(id)), auth)
@@ -192,6 +197,7 @@ impl OnlineSession {
                             game.unconfirmed = false;
                         }
                         game.reported(moves);
+                        game.recounted.send_replace(game.plies);
                         game.full = Some(event.clone());
                         game.state = None;
                     }
@@ -395,7 +401,7 @@ impl OnlineSession {
         let _sending = MoveInFlight::claim(self)?;
         let stream = self.st().game_controller.as_ref().map(|handle| handle.id);
         let auth = self.live_login(id, "sending a move").await?;
-        let before = {
+        let (before, mut recounted) = {
             let mut st = self.st();
             if st.game_controller.as_ref().map(|handle| handle.id) != stream
                 || st.protected_account != st.current_account
@@ -419,14 +425,25 @@ impl OnlineSession {
                 return Err(moved_on());
             }
             game.pending_ply = Some(game.plies.or(after).unwrap_or_default());
-            game.plies
+            (game.plies, game.recounted.subscribe())
         };
         let path = format!(
             "/api/board/game/{}/move/{}",
             path_segment(id),
             path_segment(uci)
         );
-        let sent = self.send_action(&auth, &path).await;
+        let recounts = recounted.clone();
+        let played = async {
+            let further = |count: &Option<u32>| before.is_some() && *count > before;
+            if recounted.wait_for(further).await.is_err() {
+                std::future::pending::<()>().await;
+            }
+        };
+        let sent = tokio::select! {
+            biased;
+            sent = self.send_action(&auth, &path) => sent,
+            () = played => return Ok(()),
+        };
         if let Err(error) = &sent {
             {
                 let mut st = self.st();
@@ -456,6 +473,9 @@ impl OnlineSession {
                     return sent;
                 }
                 game.unconfirmed = true;
+                if recounts.has_changed().unwrap_or_default() {
+                    game.look_again.send_replace(());
+                }
             }
             self.share(|game, now| game.unconfirmed(id, now));
         }

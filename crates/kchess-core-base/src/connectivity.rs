@@ -18,6 +18,8 @@ const NOTHING_HEARD: u8 = 0;
 const ANSWERED: u8 = 1;
 const UNREACHED: u8 = 2;
 
+const JOINED_SPACING: Duration = Duration::from_secs(15);
+
 const FAMILIES: [(&str, &str); 2] = [("0.0.0.0:0", "192.0.2.1:9"), ("[::]:0", "[2001:db8::1]:9")];
 
 pub struct Connectivity {
@@ -31,6 +33,7 @@ pub struct Connectivity {
     answered_at: std::sync::Mutex<Option<tokio::time::Instant>>,
     seen: std::sync::Mutex<Seen>,
     moves: tokio::sync::watch::Sender<u64>,
+    joined: tokio::sync::watch::Sender<Option<tokio::time::Instant>>,
     followers: AtomicUsize,
     followed: tokio::sync::Notify,
 }
@@ -219,6 +222,7 @@ impl Connectivity {
             seen: std::sync::Mutex::new(Seen::new(&around)),
             around,
             moves: tokio::sync::watch::Sender::new(0),
+            joined: tokio::sync::watch::Sender::new(None),
             followers: AtomicUsize::new(0),
             followed: tokio::sync::Notify::new(),
         })
@@ -232,6 +236,13 @@ impl Connectivity {
         let moved = !self.pinned && crate::tasks::lock(&self.seen).moved(&self.around);
         if moved {
             self.moves.send_modify(|moves| *moves += 1);
+            self.joined.send_if_modified(|last| {
+                let spaced = last.is_none_or(|at| at.elapsed() >= JOINED_SPACING);
+                if spaced {
+                    *last = Some(tokio::time::Instant::now());
+                }
+                spaced
+            });
         }
         moved
     }
@@ -260,13 +271,21 @@ impl Connectivity {
 
     pub fn back_online(&self) -> impl Future<Output = ()> + Send + 'static {
         let mut changes = self.online.subscribe();
+        let mut joined = self.joined.subscribe();
         async move {
-            while changes.changed().await.is_ok() {
-                if *changes.borrow_and_update() {
-                    return;
+            let returned = async {
+                while changes.changed().await.is_ok() {
+                    if *changes.borrow_and_update() {
+                        return;
+                    }
                 }
+                std::future::pending().await
+            };
+            tokio::select! {
+                () = returned => {}
+                Ok(()) = joined.changed() => {}
+                else => std::future::pending().await,
             }
-            std::future::pending().await
         }
     }
 
@@ -495,6 +514,29 @@ mod tests {
         connectivity.answered();
         settle().await;
         assert!(returned.load(Ordering::SeqCst));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn back_online_also_answers_a_move_to_another_network_but_not_each_of_many() {
+        static ADDRESS: AtomicU8 = AtomicU8::new(1);
+        let connectivity = Connectivity::looking_at(Surroundings {
+            addresses: || {
+                let last = ADDRESS.load(Ordering::SeqCst);
+                [Some(IpAddr::from([10, 0, 0, last])), None]
+            },
+            still_ours: |_| false,
+            ..Surroundings::unmoving(|| true)
+        });
+        let mut answered = 0;
+        for _ in 0..60 {
+            let waiting = connectivity.back_online();
+            ADDRESS.fetch_add(1, Ordering::SeqCst);
+            assert!(connectivity.glance());
+            let woken = tokio::time::timeout(Duration::from_millis(1), waiting).await;
+            answered += u32::from(woken.is_ok());
+            tokio::time::advance(Duration::from_secs(1)).await;
+        }
+        assert_eq!(answered, 4);
     }
 
     struct Answers;

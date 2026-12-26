@@ -3,7 +3,6 @@ use kchess_contracts::said::{self, Said};
 use kchess_domain::online_game::server::ServerEvent;
 use kchess_readers::lichess::events::EventKind;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard};
 
 use kchess_contracts::types::{OnlineConnection, OnlinePhase, Revised};
@@ -19,6 +18,8 @@ use crate::time::now_ms;
 use kchess_contracts::error::{CoreError, ErrorKind, Result as CoreResult};
 use kchess_contracts::types::UsageKind;
 use kchess_core_base::retry::Retry;
+
+use fresh::{Fresh, Opening};
 
 use super::requests::{Emitter, Listen, StreamRequest};
 use super::state::{
@@ -44,6 +45,7 @@ pub const RECHECK: Retry = Retry {
 };
 
 mod arenas;
+mod fresh;
 mod lobby;
 mod watchers;
 pub(crate) use watchers::AccountStream;
@@ -306,6 +308,7 @@ impl OnlineSession {
         let mut refusals: u32 = 0;
         let mut heard_at = tokio::time::Instant::now();
         let mut superseded: u32 = 0;
+        let mut fresh = Fresh::new(&self.inner.host, options);
         self.listen_state(options, cancel, OnlinePhase::Connecting, None);
         while !cancel.is_cancelled() {
             let opened = tokio::time::Instant::now();
@@ -313,7 +316,9 @@ impl OnlineSession {
                 outcome,
                 received,
                 malformed,
-            } = self.read_once(request, cancel, emit, options).await;
+            } = self
+                .read_and_replace(request, cancel, emit, options, &mut fresh)
+                .await;
             let ended_cleanly = outcome.is_ok();
             let network = outcome.as_ref().is_err_and(CoreError::is_transient);
             if let Err(cause) = outcome
@@ -321,12 +326,7 @@ impl OnlineSession {
             {
                 return;
             }
-            if cancel.is_cancelled()
-                || options
-                    .finished
-                    .as_ref()
-                    .is_some_and(|finished| finished.load(Ordering::SeqCst))
-            {
+            if cancel.is_cancelled() || options.over() {
                 return;
             }
             if !options.reconnect {
@@ -415,12 +415,16 @@ impl OnlineSession {
         cancel: &CancellationToken,
         emit: &Emitter,
         options: &Listen,
+        opening: &Opening,
     ) -> StreamRead {
-        let mut received = false;
         let line_cancel = cancel.child_token();
         let mut line_error: Option<Said> = None;
         let mut on_open = || {
+            opening.opened();
             if options.quiet.is_some() {
+                if opening.replaces {
+                    self.listen_state(options, cancel, OnlinePhase::Connecting, None);
+                }
                 self.listen_state(options, cancel, OnlinePhase::Connected, None);
             }
             if let Some(auth) = &options.challenges {
@@ -431,7 +435,7 @@ impl OnlineSession {
             if cancel.is_cancelled() || line_error.is_some() {
                 return Ok(());
             }
-            received = true;
+            opening.heard();
             if line.is_empty() {
                 return Ok(());
             }
@@ -462,7 +466,7 @@ impl OnlineSession {
         };
         StreamRead {
             outcome,
-            received,
+            received: opening.has_heard(),
             malformed,
         }
     }
@@ -514,6 +518,7 @@ impl OnlineSession {
             game_id: st.lane_game(lane).to_string(),
             refused: None,
             challenges: None,
+            look_again: None,
         }
     }
 

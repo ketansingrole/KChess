@@ -24,6 +24,20 @@ seek) and reconnects them when they drop. Facts the code cannot show:
   made no progress for a reason other than a transient failure, or once nothing has been heard
   for `RETRY`'s budget (ten minutes); the wait after a transient failure ends early when the
   computer is back online (`reconnect_wait`).
+- When the computer moved ([0157](0157-lichess-asked-one-thing-at-a-time.md), `Connectivity::glance`), a game's and an account's event stream
+  is replaced rather than dropped (`read_and_replace`): the old one is read until Lichess has
+  answered the new one, so a false alarm loses nothing and shows nothing. A replacement that
+  fails for now is tried `TRIES` times with the usual backoff; then the old one is kept until it
+  ends by itself. A seek is never replaced: reading it is what posts it.
+- A stream waiting to reconnect tries at once after such a move, as when the computer is back online
+  (`Connectivity::back_online`), at most every `JOINED_SPACING` (15 s).
+- Moves close together are heard of ever less often (`Moves`: 5 s doubling to 60 s, back to at
+  once after a minute's calm), each stream keeping its own count, and the last is never missed.
+- A move whose sending failed without an answer, after the game stream was replaced under it, asks
+  for one more replacement (`LiveGame::look_again`): the board waits for a fresh account of the
+  game to know whether it was played, and the stream replaced before the failure has none to give.
+- A move still being sent when a newly opened game stream shows it played counts as sent
+  (`LiveGame::recounted`), so the next one need not wait for an answer that was lost.
 - `stream_failed` ends listening at once on a permanent kind, reporting `AuthRequired` for a
   refused login and `Disconnected` otherwise.
 - `RETRY` (1 s doubling to 60 s, for ten minutes) is also how a transient request elsewhere is
@@ -35,6 +49,8 @@ that only replays a refused line from reconnecting forever.
 
 ## Where
 - `crates/kchess-core-lichess/src/lichess/online/session.rs`: `RETRY`, `OnlineSession::read_stream`, `OnlineSession::listen_loop`, `OnlineSession::read_once`, `OnlineSession::stream_failed`, `OnlineSession::reconnect_wait`, `StreamRead`
+- `crates/kchess-core-lichess/src/lichess/online/session/fresh.rs`: `OnlineSession::read_and_replace`, `Fresh`, `TRIES`
+- `crates/kchess-core-base/src/connectivity.rs`: `Moves`
 - `crates/kchess-core-lichess/src/lichess/client.rs`: `Request::heartbeats`
 - `crates/kchess-core-lichess/src/lichess/online/state.rs`: `MAX_RECONNECTS`
 - `crates/kchess-core/src/facade/tournaments.rs`
