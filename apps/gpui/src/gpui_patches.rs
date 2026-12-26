@@ -125,7 +125,6 @@ impl Render for Around {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div()
             .size_full()
-            .bg(gpui_kit::black())
             .child(AnyView::from(self.0.clone()).cached(StyleRefinement::default().size_full()))
     }
 }
@@ -175,7 +174,6 @@ impl Waited {
                     .painted_quads()
                     .iter()
                     .filter_map(|quad| quad.background.as_solid())
-                    .filter(|color| *color != gpui_kit::black())
                     .map(|color| color.a)
                     .collect();
                 alphas.dedup();
@@ -187,8 +185,7 @@ impl Waited {
 
 fn placeholder(_: &App) -> AnyElement {
     Skeleton::new()
-        .bg(gpui_kit::white())
-        .rounded(px(4.))
+        .rounded(crate::theme::radii::BOX)
         .into_any_element()
 }
 
