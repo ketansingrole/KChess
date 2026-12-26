@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 
 use super::WatchPage;
 
+mod broadcast_players;
 mod broadcasts;
 mod reconnect;
 mod tv;

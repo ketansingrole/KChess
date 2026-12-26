@@ -10,7 +10,7 @@ use super::*;
 use crate::Tab;
 
 const FEED_SESSION: u64 = 20;
-const TOUR: &str = "tour0001";
+pub(super) const TOUR: &str = "tour0001";
 
 fn summary(id: &str, name: &str, section: &str, ongoing: bool) -> Value {
     json!({
@@ -40,7 +40,13 @@ fn tour(id: &str, team_table: bool) -> Value {
     })
 }
 
-fn board(id: &str, white: &str, black: &str, moves: &[&str], ongoing: bool) -> BroadcastGame {
+pub(super) fn board(
+    id: &str,
+    white: &str,
+    black: &str,
+    moves: &[&str],
+    ongoing: bool,
+) -> BroadcastGame {
     let setup = kchess_domain::variant::Setup::standard_at(kchess_domain::rules::INITIAL_FEN);
     let moves: Vec<String> = moves.iter().map(|uci| uci.to_string()).collect();
     let fen = crate::game::view::position_at(&setup, &moves, moves.len())
@@ -73,14 +79,14 @@ fn board(id: &str, white: &str, black: &str, moves: &[&str], ongoing: bool) -> B
     }
 }
 
-fn boards() -> Vec<BroadcastGame> {
+pub(super) fn boards() -> Vec<BroadcastGame> {
     vec![
         board("game0001", "Carlsen", "Caruana", &["e2e4", "e7e5"], true),
         board("game0002", "Ding", "Nepo", &["d2d4", "d7d5", "c2c4"], false),
     ]
 }
 
-fn round_update(
+pub(super) fn round_update(
     session: u64,
     round: &str,
     games: Vec<BroadcastGame>,
@@ -97,7 +103,7 @@ fn round_update(
     })
 }
 
-fn broadcasts_with(
+pub(super) fn broadcasts_with(
     cx: &mut gpui_kit::TestAppContext,
     script: impl FnOnce(&kchess_ui_app::scripted::Script),
 ) -> Watch {
@@ -115,7 +121,7 @@ fn broadcasts_with(
     page
 }
 
-fn open_tour(page: &mut Watch) {
+pub(super) fn open_tour(page: &mut Watch) {
     page.click(("broadcast-card", 1usize));
     page.emit(round_update(FEED_SESSION, "round002", boards(), None));
 }
@@ -376,7 +382,7 @@ fn leaving_a_broadcast_discards_late_presence_analysis_and_round_updates(
     assert_eq!(page.script.count::<calls::StartAnalysis>(), searches.len());
 }
 
-const ROUND: u64 = 20;
+pub(super) const ROUND: u64 = 20;
 
 fn broadcasts(cx: &mut gpui_kit::TestAppContext) -> Watch {
     broadcasts_with(cx, |_| {})

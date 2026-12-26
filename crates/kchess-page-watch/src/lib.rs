@@ -147,6 +147,7 @@ pub struct WatchPage {
     live_faces_shown: Faces<[Option<(String, bool)>; 2]>,
     live_clocks: Faces<[bool; 2]>,
     layout: PlayLayout,
+    players_in_view: widgets::LongRows,
     shown: bool,
     focus: FocusHandle,
     wheel: crate::game::view::Wheel,
