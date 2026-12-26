@@ -36,6 +36,7 @@ const FILTERS: [(PuzzleHistoryFilter, kchess_ui::text::Message); 5] = [
 ];
 const COLUMNS_WIDTH: f32 = 96. + 120. + 130. + 80. + 110. + 120. + 6. * 12. + 24. + 160.;
 const CARD_PADDING: f32 = 40.;
+const ESTIMATED_ROW: Pixels = px(44.);
 fn compact(card: Pixels) -> bool {
     let laid_out = card > px(0.);
     laid_out && card - px(CARD_PADDING) < px(COLUMNS_WIDTH)
@@ -183,6 +184,7 @@ pub(crate) struct PuzzleHistory {
     themes: Vec<Theme>,
     filter: Entity<SelectState<Vec<Choice>>>,
     area: Measured,
+    rows: widgets::LongRows,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -239,8 +241,13 @@ impl PuzzleHistory {
             themes,
             filter,
             area: Measured::default(),
+            rows: widgets::LongRows::default(),
             _subscriptions: subscriptions,
         }
+    }
+
+    pub(crate) fn leave(&self) {
+        self.rows.to_top();
     }
 
     pub(crate) fn shown(&mut self, account: String, cx: &mut Context<Self>) {
@@ -370,7 +377,8 @@ impl Render for PuzzleHistory {
             .id("puzzle-history")
             .test_support()
             .size_full()
-            .overflow_y_scroll();
+            .overflow_y_scroll()
+            .track_scroll(self.rows.scroll());
         if !self.progress_known {
             return page.child(
                 div()
@@ -444,7 +452,7 @@ impl Render for PuzzleHistory {
             )
             .into_any_element()
         } else {
-            self.render_table(rows, &palette, cx)
+            self.render_table(&rows, &palette, window, cx)
         };
         let notes = self.render_notes(has_account, &palette, cx);
         page.child(
@@ -501,7 +509,13 @@ impl PuzzleHistory {
             })
     }
 
-    fn render_table(&self, rows: Vec<Row>, palette: &Palette, cx: &Context<Self>) -> AnyElement {
+    fn render_table(
+        &self,
+        rows: &[Row],
+        palette: &Palette,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let now = jiff::ZonedDateTime::now();
         let muted = palette.text_muted;
         let compact = compact(self.area.size().width);
@@ -521,17 +535,23 @@ impl PuzzleHistory {
                 .child(div().w(px(110.)).child(text::puzzles::PLAYED.heading()))
                 .child(div().w(px(120.)))
         });
-        let list = rows
-            .into_iter()
-            .enumerate()
-            .map(|(index, row)| self.render_row(index, row, compact, &now, palette, cx));
-        v_flex().children(head).children(list).into_any_element()
+        let list = self.rows.draw(
+            rows.len(),
+            (Pixels::ZERO, ESTIMATED_ROW),
+            window,
+            cx,
+            |index, cx| {
+                self.render_row(index, &rows[index], compact, &now, palette, cx)
+                    .into_any_element()
+            },
+        );
+        v_flex().children(head).child(list).into_any_element()
     }
 
     fn render_row(
         &self,
         index: usize,
-        row: Row,
+        row: &Row,
         compact: bool,
         now: &jiff::ZonedDateTime,
         palette: &Palette,
@@ -568,7 +588,7 @@ impl PuzzleHistory {
             .child(glyph.size(icon_size::SMALL))
             .when(compact, |mode| mode.aria_label(label))
             .when(!compact, |mode| mode.w(px(120.)).child(label));
-        let actions = row_actions(index, &row, cx);
+        let actions = row_actions(index, row, &self.rows, cx);
         let line = h_flex()
             .id(("puzzle-attempt", index))
             .px(space::M)
@@ -609,7 +629,7 @@ impl PuzzleHistory {
                         } else {
                             palette.border_accented
                         })
-                        .child(row.moves.unwrap_or_else(|| "—".into())),
+                        .child(row.moves.clone().unwrap_or_else(|| "—".into())),
                 )
                 .child(div().w(px(80.)).child(rating))
                 .child(div().w(px(110.)).text_color(muted).child(played))
@@ -658,7 +678,12 @@ impl PuzzleHistory {
     }
 }
 
-fn row_actions(index: usize, row: &Row, cx: &Context<PuzzleHistory>) -> Div {
+fn row_actions(
+    index: usize,
+    row: &Row,
+    rows: &widgets::LongRows,
+    cx: &Context<PuzzleHistory>,
+) -> Div {
     let (retry, analysed, wrong) = (row.puzzle.clone(), row.puzzle.clone(), row.wrong.clone());
     h_flex()
         .w(px(120.))
@@ -666,6 +691,7 @@ fn row_actions(index: usize, row: &Row, cx: &Context<PuzzleHistory>) -> Div {
         .gap(space::XS)
         .child(
             Button::new(("puzzle-retry", index))
+                .track_focus(&rows.focus_of(index, "retry", cx))
                 .outline()
                 .small()
                 .label(text::TRY_AGAIN)
@@ -675,6 +701,7 @@ fn row_actions(index: usize, row: &Row, cx: &Context<PuzzleHistory>) -> Div {
         )
         .child(
             Button::new(("puzzle-analyse", index))
+                .track_focus(&rows.focus_of(index, "analyse", cx))
                 .ghost()
                 .small()
                 .size(kchess_ui::widgets::ICON_TARGET)
