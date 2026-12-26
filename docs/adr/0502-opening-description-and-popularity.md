@@ -40,11 +40,22 @@ the month. A month with few games at the earlier position gives no honest share.
   the lines it is part of: a line's parent position is its sibling lines' parent too, and the
   child of the line before it. `HistoryKept` keeps the history as Lichess sent it when the field
   is present, null included; when it is absent, no months are kept.
+- The page asks for the popularity with `AppCore::lookup`, so showing another line, or none, cancels
+  it in the core (see 0119). It shares the explorer's one place with the move table (see
+  [0157](0157-lichess-asked-one-thing-at-a-time.md)), and the histories of lines already left used
+  to hold up the table of the line shown. Going to another
+  page keeps the line, so its popularity still loads. The description does not wait in that place,
+  so it runs to its end and is saved.
 
 ## Consequences
 Changing a cache key (`wikibooks:`, `popularity:`, `history:`) or a saved shape orphans what is
 saved. A Wikibooks change to its extract format or section names needs `description_blocks` and
 its lists changed with it. Month counts must stay saturating.
 
+A position's history that had not arrived when its line was left is not saved, so the line's chart
+loads again on return.
+
 ## Where
 - `crates/kchess-core-lichess/src/lichess/lookups/opening_info.rs`: `FRESH_MS`, `MAX_LINE_MOVES`, `MIN_MONTH_GAMES`, `STOP_HEADINGS`, `BOILERPLATE`, `SavedDescription`, `SavedPopularity`, `SavedHistory`, `HistoryKept`, `legal_line`, `description_blocks`, `popularity`, `WikiPages`, `WikiPage`, `described`, `PositionLookups::opening_description`, `PositionLookups::opening_popularity`, `PositionLookups::history`, `PositionLookups::wikibooks`
+- `crates/kchess-page-openings/src/lib.rs`: `OpeningsPage::show_line` (`popularity_task`, dropped
+  when the line changes), `tests::leaving_a_line_cancels_its_popularity_in_the_core`
