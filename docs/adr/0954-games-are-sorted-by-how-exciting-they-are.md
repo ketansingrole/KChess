@@ -31,6 +31,13 @@ through. Judging each by an engine would take days.
   count and the rating sort, which they slow, and wherever a rating, player, opponent or event
   is to be found through its own index, because they draw SQLite away from it: on 600,000 games,
   2700+ up to 2010 went from 0.3 to 50 ms.
+- **A page in the last quarter is read from the other end**: both sort directions are turned, the
+  offset is counted back from the total, and the games found are put back in order (`from_the_end`).
+  Not from the middle on: games are stored by date, and walking the date index newest first was
+  twice as slow a game on 600,000 games. A rating floor, or a first year with the rating sort, can
+  put every match at one end, so there only the last page, which would be read to the end anyway,
+  or a page surely nearer the end is. The total and the page are read in one transaction, or a
+  deletion between the two would shift the page.
 
 ## Consequences
 The score says a game is lively, not that it is good. Changing the formula needs a migration that
