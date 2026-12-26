@@ -15,9 +15,9 @@ the core wrote it. When the error carries a detail, the whole error (`{:#}`) is 
 to stderr through `log`, beside the message.
 
 ## Consequences
-A new `ErrorKind` with a command-line fix adds its sentence in `told_with`. The core's messages stay
+A new `ErrorKind` with a command-line fix adds its sentence in `told`. The core's messages stay
 written for the app; the command line never rewrites them.
 
 ## Where
-- `apps/cli/src/core.rs`: `told`, `told_with`
+- `apps/cli/src/core.rs`: `told`
 - `crates/kchess-contracts/src/error.rs`: `CoreError`

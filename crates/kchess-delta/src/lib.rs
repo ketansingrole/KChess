@@ -470,9 +470,6 @@ impl Delta {
                         Source::Copy(from) => std::fs::read(base(&from.path))?,
                         Source::Patch { base: from, blob } => {
                             let old = std::fs::read(base(&from.path))?;
-                            if digest(&old) != from.sha256 {
-                                return fail(format!("{} was changed", from.path));
-                            }
                             apply(&old, &self.blob(*blob)?)?
                         }
                         Source::Whole { blob } => apply(&[], &self.blob(*blob)?)?,

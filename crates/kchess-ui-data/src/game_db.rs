@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use futures::FutureExt as _;
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::select::SelectState;
 use gpui_kit::component::{Sizable as _, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -24,7 +25,7 @@ use kchess_ui_app::log::ResultExt as _;
 
 use crate::core::AppCore;
 use crate::theme::Palette;
-use crate::widgets;
+use crate::widgets::{self, Choice};
 use kchess_ui::icon;
 use kchess_ui_app::live::Live;
 
@@ -601,6 +602,42 @@ pub fn import_with_room(path: PathBuf, window: &mut Window, cx: &mut App) {
             .ok();
         })
         .detach();
+}
+
+pub fn follow_databases(
+    select: &Entity<SelectState<Vec<Choice>>>,
+    listed: &mut Vec<(String, String)>,
+    chosen: &mut Option<String>,
+    window: &mut Window,
+    cx: &mut App,
+) -> bool {
+    let now: Vec<(String, String)> = cx
+        .global::<GameDbHandle>()
+        .0
+        .read(cx)
+        .databases(cx)
+        .iter()
+        .map(|info| (info.id.clone(), info.name.clone()))
+        .collect();
+    if now == *listed {
+        return false;
+    }
+    *listed = now;
+    *chosen = chosen
+        .take()
+        .filter(|id| listed.iter().any(|(listed, _)| listed == id))
+        .or_else(|| listed.first().map(|(id, _)| id.clone()));
+    let items = listed
+        .iter()
+        .map(|(id, name)| Choice::new(id.clone(), name.clone()))
+        .collect();
+    select.update(cx, |state, cx| {
+        state.set_items(items, window, cx);
+        if let Some(id) = chosen {
+            state.set_selected_value(&SharedString::from(id.clone()), window, cx);
+        }
+    });
+    true
 }
 
 pub fn choose_and_import(window: &mut Window, cx: &mut App) {

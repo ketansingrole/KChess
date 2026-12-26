@@ -51,31 +51,18 @@ fn variables(stockfish: &Path, fairy: &Path) -> String {
 }
 
 pub fn run(args: &[String]) -> Result {
-    let fetch = |dir: &Path| Ok((stockfish(dir, false)?, crate::fairy::build()?));
-    if let Some(text) = run_with(args, fetch, std::env::var_os("GITHUB_ENV"))? {
-        print!("{text}");
-    }
-    Ok(())
-}
-
-fn run_with(
-    args: &[String],
-    fetch: impl FnOnce(&Path) -> Result<(PathBuf, PathBuf)>,
-    github_env: Option<std::ffi::OsString>,
-) -> Result<Option<String>> {
     let to_file = args.iter().any(|arg| arg == "--github-env");
     let dir = args
         .iter()
         .find(|arg| !arg.starts_with("--"))
         .ok_or("engines needs the folder to fetch Stockfish into.")?;
-    let (stockfish, fairy) = fetch(Path::new(dir))?;
-    let text = variables(&stockfish, &fairy);
+    let text = variables(&stockfish(Path::new(dir), false)?, &crate::fairy::build()?);
     if !to_file {
-        return Ok(Some(text));
+        print!("{text}");
+        return Ok(());
     }
-    let file = github_env.ok_or("--github-env needs GITHUB_ENV (CI).")?;
-    append(Path::new(&file), &text)?;
-    Ok(None)
+    let file = std::env::var_os("GITHUB_ENV").ok_or("--github-env needs GITHUB_ENV (CI).")?;
+    append(Path::new(&file), &text)
 }
 
 fn append(file: &Path, text: &str) -> Result {

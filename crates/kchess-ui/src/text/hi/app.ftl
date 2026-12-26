@@ -52,8 +52,6 @@ app-the-gallery = गैलरी
 
 ## Help
 
-app-export-diagnostics = डायग्नोस्टिक्स एक्सपोर्ट करें…
-app-diagnostics = डायग्नोस्टिक्स
 app-close = बंद करें
 app-kchess-help = KChess सहायता
 app-articles = लेख
@@ -169,10 +167,6 @@ app-was-not-played = { $san } नहीं चली गई
 app-play-against = { $opponent } के खिलाफ़ { $san } चलें?
 app-play = { $san } चलें
 app-played-against = { $opponent } के खिलाफ़ { $san } चली
-
-## Windows shortcuts
-
-
 
 ## Actions
 

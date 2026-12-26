@@ -2,6 +2,7 @@ use crate::direction::h_flex;
 use crate::space;
 use crate::theme::font;
 use gpui_kit::component::v_flex;
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::theme::{Palette, Tint, radii, tint};
@@ -219,7 +220,13 @@ impl LineChart {
         let tip = v_flex()
             .absolute()
             .top(px(TOP))
-            .when_flip(flip, at, width)
+            .map(|tip| {
+                if flip {
+                    tip.right(px(width - at + 12.))
+                } else {
+                    tip.left(px(at + 12.))
+                }
+            })
             .gap(space::XXS)
             .px(space::S)
             .py(space::XS)
@@ -440,15 +447,3 @@ fn runs(values: &[Option<f32>]) -> Vec<Vec<(usize, f32)>> {
     }
     runs
 }
-
-trait FlipPlacement: Styled + Sized {
-    fn when_flip(self, flip: bool, at: f32, width: f32) -> Self {
-        if flip {
-            self.right(px(width - at + 12.))
-        } else {
-            self.left(px(at + 12.))
-        }
-    }
-}
-
-impl<E: Styled> FlipPlacement for E {}

@@ -607,7 +607,7 @@ impl Visualise {
         } else if length != 0 {
             let best = self.run.best(&self.record_variant(cx));
             panel = panel.child(widgets::caption(
-                text::practice::best_2(
+                text::practice::best(
                     LEVELS[self.level].1,
                     run::length_label(length),
                     best.map_or_else(|| "—".to_string(), |best| best.to_string()),

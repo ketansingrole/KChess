@@ -13,7 +13,7 @@ fn fresh() -> Store {
 
 fn save_games(store: &Store, games: Vec<Value>) {
     store
-        .write(|c| games::save_games(c.host, c.db, "Alice", list(&json!(games)), Some(1)))
+        .write(|c| games::save_games(c.host, c.db, "Alice", list(&json!(games)), 1))
         .expect("saveGames");
 }
 
@@ -136,7 +136,7 @@ fn games_by_speed_counts_what_the_report_counts() {
     store
         .write(|c| {
             let theirs = json!([game("BobsGame1", &[("account", json!("Bob"))])]);
-            games::save_games(c.host, c.db, "Bob", list(&theirs), Some(1))
+            games::save_games(c.host, c.db, "Bob", list(&theirs), 1)
         })
         .expect("saveGames");
 
@@ -288,7 +288,9 @@ fn endgames_count_the_won_and_drawn_positions_by_their_pieces() {
         let query = insights_query(&query);
         store
             .db
-            .read(|c| insights::replayed_games(c.db, &query, NOW, tables))
+            .read(|c| {
+                insights::replay(insights::replay_rows(c.db, &query, NOW)?.as_deref(), tables)
+            })
             .expect("endgames")
             .0
     };
@@ -388,7 +390,7 @@ fn structures_count_the_games_each_side_kept_one() {
         let query = insights_query(&query);
         store
             .db
-            .read(|c| insights::replayed_games(c.db, &query, NOW, None))
+            .read(|c| insights::replay(insights::replay_rows(c.db, &query, NOW)?.as_deref(), None))
             .expect("structures")
             .1
     };

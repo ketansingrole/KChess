@@ -123,7 +123,6 @@ pub struct ScriptedHost {
     pub hold_settings: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
     pub settings_reads: AtomicUsize,
     pub panic_on_update: AtomicBool,
-    pub fail_lookups: AtomicBool,
     pub lookups_held: tokio::sync::watch::Sender<bool>,
     pub on_lichess: Mutex<Vec<StoredReview>>,
 }
@@ -141,7 +140,6 @@ impl ScriptedHost {
             hold_settings: Mutex::new(None),
             settings_reads: AtomicUsize::new(0),
             panic_on_update: AtomicBool::new(false),
-            fail_lookups: AtomicBool::new(false),
             lookups_held: tokio::sync::watch::channel(false).0,
             on_lichess: Mutex::new(Vec::new()),
         })
@@ -204,11 +202,6 @@ impl ReviewHost for ScriptedHost {
                 .push((account, ids.clone()));
             let mut held = self.lookups_held.subscribe();
             let _ = held.wait_for(|held| !*held).await;
-            if self.fail_lookups.load(Ordering::SeqCst) {
-                return Err(kchess_contracts::error::CoreError::new(
-                    kchess_contracts::said::Said::data("offline"),
-                ));
-            }
             let found: Vec<StoredReview> = self
                 .on_lichess
                 .lock()

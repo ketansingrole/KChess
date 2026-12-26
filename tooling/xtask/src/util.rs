@@ -331,31 +331,24 @@ pub fn download(url: &str, path: &Path) -> Result {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|cause| cause.to_string())?;
     }
-    let target = path.to_string_lossy().to_string();
-    run_with(Command::new("curl").args(curl_args(url, &target, 60)))
-}
-
-fn curl_args(url: &str, target: &str, stall_seconds: u32) -> Vec<String> {
-    [
-        "-fsSL",
-        "--retry",
-        "3",
-        "--retry-all-errors",
-        "--connect-timeout",
-        "30",
-        "--speed-limit",
-        "1024",
-    ]
-    .iter()
-    .map(|arg| arg.to_string())
-    .chain([
-        "--speed-time".to_string(),
-        stall_seconds.to_string(),
-        "-o".to_string(),
-        target.to_string(),
-        url.to_string(),
-    ])
-    .collect()
+    run_with(
+        Command::new("curl")
+            .args([
+                "-fsSL",
+                "--retry",
+                "3",
+                "--retry-all-errors",
+                "--connect-timeout",
+                "30",
+                "--speed-limit",
+                "1024",
+                "--speed-time",
+                "60",
+                "-o",
+            ])
+            .arg(path)
+            .arg(url),
+    )
 }
 
 pub fn pinned(

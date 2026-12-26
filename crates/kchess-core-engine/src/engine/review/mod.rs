@@ -13,17 +13,15 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures_util::future::BoxFuture;
-use kchess_domain::named::Named;
-use kchess_domain::perf::Perf;
 use kchess_domain::replay::ReplayedPosition;
 use kchess_domain::variant::Variant;
-use serde::{Deserialize, Serialize};
 use tokio::sync::{Notify, watch};
 use tokio::task::AbortHandle;
 use tokio_util::sync::CancellationToken;
 
 use super::EngineContext;
 use super::slot::EngineSlot;
+use crate::store::reviews::GameToReview;
 use crate::tasks::lock;
 use kchess_contracts::error::Result;
 
@@ -49,18 +47,6 @@ pub use kchess_contracts::types::{
     ReviewCurrent as ReviewProgress, ReviewEval, ReviewFailure, ReviewPause as Pause,
     ReviewRequest, ReviewRequestFields, ReviewStatus, ReviewUpdate, StoredReview,
 };
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct GameToReview {
-    pub id: String,
-    pub account: String,
-    pub moves: String,
-    pub pgn: Option<String>,
-    pub perf: Named<Perf>,
-    pub created_at: i64,
-    pub checked: bool,
-}
 
 pub use store::ReviewStore;
 

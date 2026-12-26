@@ -55,11 +55,7 @@ mod study_bar;
 mod tree_view;
 mod view;
 
-#[cfg(feature = "test-support")]
-pub use study_bar::save_game;
-
 use crate::game::surface::TakesKeys as _;
-use crate::game::tree::TreePgn as _;
 use kchess_contracts::calls;
 use kchess_contracts::types::AnalysisUpdate;
 use kchess_ui_nav::page::PageKey;
@@ -323,7 +319,7 @@ impl Resumes for AnalysisPage {
 
     fn snapshot(&mut self, _: &mut Context<Self>) -> SessionDocument {
         SessionDocument::Analysis(AnalysisSession {
-            pgn: self.root.pgn_text(),
+            pgn: self.root.to_pgn(),
             path: self.path.clone(),
             orientation: self.orientation,
             study: self.study.clone(),

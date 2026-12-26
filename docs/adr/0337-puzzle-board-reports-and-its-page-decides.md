@@ -14,8 +14,10 @@ on its timer.
 - `PuzzleBoard` reports every attempted move, the first verdict (once), the end of the puzzle and
   a spoken "next" as `PuzzleBoardEvent`s, and leaves scoring and choosing the next puzzle to its
   page.
-- A solve counts only without mistakes, without the solution shown and without a coach asked
-  (`counts_as_solved`): a hint still counts, a coach's nudge (`PuzzleBoard::nudged`) does not.
+- A solve counts only without mistakes, without the solution shown and without a coach asked: a
+  wrong move or the solution shown decides the puzzle as failed at once, and the first verdict
+  stands (`PuzzleBoard::decide`). A hint still counts, a coach's nudge (`PuzzleBoard::nudged`)
+  does not.
 - The board holds its `VoiceMoves` for its whole life, so the speech model is not reloaded for
   every puzzle.
 - On a page that takes "next" (`PuzzleBoard::take_next`), voice offers "next" only once the
@@ -41,7 +43,7 @@ puzzle reloads the speech model on every puzzle. Offering "next" mid-puzzle lets
 skip a puzzle.
 
 ## Where
-- `crates/kchess-ui-board/src/puzzle_board.rs`: `PuzzleBoard`, `PuzzleBoardEvent`, `counts_as_solved`, `PuzzleBoard::voice_offers`, `PuzzleBoard::show_solution`
+- `crates/kchess-ui-board/src/puzzle_board.rs`: `PuzzleBoard`, `PuzzleBoardEvent`, `PuzzleBoard::decide`, `PuzzleBoard::voice_offers`, `PuzzleBoard::show_solution`
 - `crates/kchess-ui-board/src/ai.rs`: `OnAnswer`, `Explainer::ask`
 - `crates/kchess-page-puzzles/src/panel.rs`
 - `crates/kchess-page-practice/src/repertoire/drill.rs`: `Repertoire::voice_offers`

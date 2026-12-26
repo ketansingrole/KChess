@@ -208,18 +208,6 @@ impl OpeningsPage {
         }
     }
 
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn arrive(
-        &mut self,
-        description: OpeningDescription,
-        months: &[PopularityMonth],
-        cx: &mut Context<Self>,
-    ) {
-        self.description = Some(description);
-        self.show_popularity(months, "e5", cx);
-        cx.notify();
-    }
-
     fn preview(&mut self, fen: &str, in_card: bool, cx: &mut Context<Self>) -> Entity<ChessBoard> {
         let corners = if in_card {
             widgets::card_picture_corners()

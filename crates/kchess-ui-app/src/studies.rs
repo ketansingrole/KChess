@@ -285,7 +285,7 @@ fn show_answers(
                 .update(cx, |this, cx| {
                     match answer {
                         Ok(result) => {
-                            this.apply(&result);
+                            this.apply(&result, cx);
                             this.reads.edited();
                             this.error = None;
                         }
@@ -398,7 +398,8 @@ impl StudyLibrary {
         self.writes.flushed()
     }
 
-    pub fn apply(&mut self, result: &StudyCommandResult) {
+    pub fn apply(&mut self, result: &StudyCommandResult, cx: &mut Context<Self>) {
+        cx.notify();
         let studies = result.studies.clone();
         let Some(order) = &result.order else {
             self.items = Rc::new(studies);
@@ -438,6 +439,29 @@ impl StudyLibrary {
     }
 }
 
+pub fn run(
+    command: StudyCommandFields,
+    window: &mut gpui_kit::Window,
+    cx: &mut App,
+    then: impl FnOnce(StudyCommandResult, &mut gpui_kit::Window, &mut App) + 'static,
+) {
+    let library = cx.global::<StudyHandle>().0.clone();
+    let answer = library.read(cx).command(command);
+    window
+        .spawn(cx, async move |cx| {
+            let result = answer.await;
+            cx.update(|window, cx| match result {
+                Ok(result) => {
+                    library.update(cx, |library, cx| library.apply(&result, cx));
+                    then(result, window, cx);
+                }
+                Err(cause) => crate::notifications::error(None, text::said(&cause), window, cx),
+            })
+            .ok();
+        })
+        .detach();
+}
+
 pub fn ask_name(
     title: kchess_ui::text::Message,
     current: &str,
@@ -462,10 +486,7 @@ pub fn ask_name(
                     let result = answer.await;
                     cx.update(|window, cx| match result {
                         Ok(result) => {
-                            library.update(cx, |library, cx| {
-                                library.apply(&result);
-                                cx.notify();
-                            });
+                            library.update(cx, |library, cx| library.apply(&result, cx));
                             window.close_dialog(cx);
                         }
                         Err(cause) => dialog.update(cx, |dialog, cx| {

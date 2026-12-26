@@ -37,12 +37,14 @@ away: it waits behind running game exports and out a rate limit.
   the lookup shares a queue with game exports, so waiting for it held a review back for as long as a
   download ran (50 seconds measured behind 1,500 games). Whichever is first counts. An analysis that
   arrives while the engine works is shown at once and stops the engine's search (`Job::answered`);
-  a local review sent after it reaches no window, and the store ranks Lichess's above it. A lookup
-  still unanswered when the local review completes is dropped, which takes it out of the queue.
-- The lookup is waited for only when the engine has nothing to give: it did not start or failed, it
-  left positions without a score, or the review was already complete when it was asked for again (so
-  an analysis made on Lichess since still replaces it). That wait ends as soon as another review is
-  asked for, the review is cancelled or a live game starts (`unless_wanted_elsewhere`).
+  a local review sent after it reaches no window, and the store ranks Lichess's above it. Once
+  the engine has finished or failed, the job goes on waiting for the lookup, so Lichess's analysis
+  still takes over, and a failure is said only when Lichess has none either. That wait shows no
+  progress and ends as soon as another review is asked for, the review is cancelled or a live game
+  starts (`unless_wanted_elsewhere`), which drops the lookup.
+- Lichess is never asked twice at once about a game: a requested review of a game the automatic
+  lookup is asking about waits for that lookup (`Lookup::asking_about`) beside its local passes and
+  reads what it saved.
 - Lichess is not asked about a requested game it cannot answer for: a Chess.com player's, or a
   variant's, whose analysis `review_from_lichess` does not take.
 - An automatic review does ask Lichess first, a batch per account (`ReviewHost::fetch_lichess`),
@@ -81,10 +83,8 @@ away: it waits behind running game exports and out a rate limit.
   review), unless the job was cancelled and is only winding down: such a job ends without
   queueing itself again, so the request is queued afresh. Letting the cancelled job serve it lost
   the request, and a command line waiting for the review waited forever.
-- The automatic queue reads the store's games to review (`reviews::games_to_review`) as
-  `GameToReview`, whose `created_at` is an `i64`. The store must answer `createdAt` as an
-  integer: a floating-point value fails the whole pass ("expected i64") and automatic reviews
-  stop for every game, not just that one.
+- The automatic queue reads the store's games to review (`reviews::games_to_review`) as the
+  store's own `GameToReview`, built from the row.
 - A Chess.com game (id starting `cc-`) has no Lichess analysis to look up, so
   `reviews::games_to_review` answers it as already checked and the queue reviews it locally.
 - A review saved while a live game is in progress (`ReviewHost::busy` answering `Pause::Online`)
@@ -111,9 +111,8 @@ away: it waits behind running game exports and out a rate limit.
   is not reviewed again: `next_background_job` links that review to the game (`game_id`) and moves
   on.
 - A synced game is reviewed automatically only in a variant an engine can review
-  (`synced_variant`): standard chess for the standard speeds `is_reviewable_perf` allows, Chess960
-  by Stockfish, and the variants with a `fairy_name` by Fairy-Stockfish; any other is left out of
-  `reviewable_games`.
+  (`synced_variant`): standard chess at any speed, Chess960 by Stockfish, and
+  the variants with a `fairy_name` by Fairy-Stockfish; any other is left out of `reviewable_games`.
 - A review's search threads follow its job, read before each position: one thread while the job
   runs in the background (`Job::background`), the engine budget (`Scheduler::search_threads`) once
   someone asks for it, so a job promoted mid-review speeds up from its next position. Unlike the
@@ -134,9 +133,6 @@ A requested review of a game Lichess has analysed spends the engine until the an
 can show a few local labels first. A change must not put a wait for Lichess back in front of the
 engine's work, nor in the queue where a requested review would stand behind it.
 
-A change to the games-to-review query or to `GameToReview` must keep the two agreeing on every
-field's type; `games_to_review_rows_parse_as_the_queue_expects` holds this.
-
 ## Where
 - `crates/kchess-core-engine/src/engine/review/mod.rs`: `ReviewHost`, `Job`, `State`, `Shared`,
   `PendingReview`, `QUICK_DEPTH`, `FULL_DEPTH`, `RECHECK_MS`, `RECENT_MS`
@@ -144,13 +140,14 @@ field's type; `games_to_review_rows_parse_as_the_queue_expects` holds this.
   `publish`, `lichess_analysis`, `unless_wanted_elsewhere`
 - `crates/kchess-core-engine/src/engine/review/background.rs`: `synced_variant`,
   `next_background_job`, `reviewable_games`, `Lookup`
+- `crates/kchess-core-engine/tests/engine/engine_review_random.rs`: random orders of requests,
+  cancels, deletions, live games, engine failures and Lichess's answers, on a clock the test moves
 - `crates/kchess-core-engine/src/engine/review/pump.rs`: `pump`, `pump_loop`, `after_pass`,
   `send_status`
 - `crates/kchess-core-engine/src/engine/bridge.rs`: `ReviewBridge`, `FetchLichess`,
   `COMPUTER_GAME_GOES_ON_MS`
 - `crates/kchess-core-engine/src/engine/review/service.rs`: `Reviews::request_review`,
   `Reviews::stop_reviews`, `Reviews::discard_account_reviews`
-- `crates/kchess-core/tests/core/store_reviews.rs`: `games_to_review_rows_parse_as_the_queue_expects`
-- `crates/kchess-core-store/src/store/reviews.rs`: `games_to_review` (answers `createdAt` as an
-  integer, as `GameToReview::created_at` needs; counts a `cc-` game as checked)
+- `crates/kchess-core-store/src/store/reviews.rs`: `GameToReview`, `games_to_review` (counts a
+  `cc-` game as checked)
 - `crates/kchess-core-engine/src/engine/review/search.rs`: `open_engine`, `search`, `search_once`

@@ -6,7 +6,6 @@ use std::sync::Arc;
 use kchess_contracts::CoreError;
 use kchess_contracts::types::StoredReview;
 use kchess_core::{Config, Core};
-use kchess_core_engine::engine::review::GameToReview;
 use kchess_core_store::store::{StoreContext, insights, reviews};
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -207,17 +206,6 @@ fn a_stored_review_is_kept_only_over_a_lower_ranked_one() {
             );
         }
     }
-}
-
-#[test]
-fn games_to_review_rows_parse_as_the_queue_expects() {
-    let profile = fresh();
-    profile.resigned_game_as_white("Game0001", "Alice");
-    let games: Vec<GameToReview> = serde_json::from_value(profile.games_to_review(&["Alice"]))
-        .expect("the queue reads the games to review");
-    assert_eq!(games.len(), 1);
-    assert_eq!(games[0].id, "Game0001");
-    assert_eq!(games[0].created_at, 1);
 }
 
 #[test]

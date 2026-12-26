@@ -70,7 +70,7 @@ pub(crate) fn authorize_url(
 
 mod page;
 pub mod scopes;
-pub use page::{callback_page, connection_page, look};
+pub use page::{callback_page, connection_page};
 pub use scopes::{FEATURE_SCOPES, SIGN_IN_SCOPES, every_scope};
 
 pub struct Callback {
@@ -247,13 +247,10 @@ pub(crate) async fn wait_for_callback(
     cancel: &CancellationToken,
     on_return: &(dyn Fn() + Sync),
 ) -> CoreResult<String> {
-    let look = look();
-    let page =
-        |authorized, accept_language: &str| callback_page(authorized, &look, accept_language);
     let redirect = Redirect {
         path: "/callback",
         state,
-        page: &page,
+        page: &callback_page,
         timed_out: kchess_contracts::said::LICHESS_LOGIN_TIMED_OUT,
         timeout,
     };

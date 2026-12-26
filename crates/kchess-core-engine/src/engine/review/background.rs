@@ -2,7 +2,6 @@ use std::sync::Arc;
 
 use kchess_domain::named::Named;
 use kchess_domain::perf::Perf;
-use kchess_domain::records::review::is_reviewable_perf;
 use kchess_domain::variant::Variant;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::AbortOnDropHandle;
@@ -20,7 +19,7 @@ use kchess_contracts::error::Result;
 
 pub(super) fn synced_variant(perf: &Named<Perf>) -> Option<Variant> {
     match perf.known()? {
-        Perf::Speed(speed) => is_reviewable_perf(speed.as_str()).then_some(Variant::Standard),
+        Perf::Speed(_) => Some(Variant::Standard),
         Perf::Variant(variant) => {
             (variant == Variant::Chess960 || variant.fairy_name().is_some()).then_some(variant)
         }
@@ -219,7 +218,7 @@ pub(super) fn review_request(game: &GameToReview) -> ReviewRequestFields {
             kchess_domain::review::lichess_line(&game.moves, game.pgn.as_deref(), None)
         }
         Some(variant) => {
-            kchess_domain::review::lichess_line_in(variant, &game.moves, game.pgn.as_deref(), None)
+            kchess_domain::review::lichess_line_in(variant, &game.moves, game.pgn.as_deref())
                 .unwrap_or_default()
         }
     };

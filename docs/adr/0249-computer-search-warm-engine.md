@@ -19,12 +19,12 @@ newer search can arrive before the asking future is first polled.
 - Moves of a standard or Chess960 game go to the engine as `kchess_domain::replay::engine_line`
   spells them for the `UCI_Chess960` mode; a Fairy-Stockfish variant's moves (drops among them)
   are replayed by its own rules to check them and go as they are.
-- `best_move`, `best_line` and `human_move` do their synchronous part (`Search::register`) as
-  soon as they are called, before their future is polled: they supersede the search the same
-  connection asked for, take a ticket and join the line. This happens before the engine
-  settings are read, so a stop or suspend also cancels that wait, and the place in line is held
-  even when the settings wait is cancelled. The search runs inside the returned future, and
-  dropping that future ends it.
+- `best_move_with_settings`, `best_line_with_settings` and `human_move_with_settings` do their
+  synchronous part (`Search::register`) as soon as they are called, before their future is polled:
+  they supersede the search the same connection asked for, take a ticket and join the line. This
+  happens before the engine settings are read, so a stop or suspend also cancels that wait, and the
+  place in line is held even when the settings wait is cancelled. The search runs inside the
+  returned future, and dropping that future ends it.
 - A search's `Finish` is dropped before its `Place` (it is declared after it), so the search is
   removed from the active ones before the next search in line may start.
 - A service's jobs run in the order they were asked for, through a `Line` of numbered tickets:

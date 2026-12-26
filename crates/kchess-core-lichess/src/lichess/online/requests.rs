@@ -12,7 +12,6 @@ use crate::lichess::client::Auth;
 pub(crate) struct StreamRequest {
     pub(crate) method: reqwest::Method,
     pub(crate) path: String,
-    pub(crate) query: Vec<(&'static str, String)>,
     pub(crate) auth: Auth,
     pub(crate) form: Option<Vec<(&'static str, String)>>,
     pub(crate) keep_alive: Option<std::time::Duration>,
@@ -23,7 +22,6 @@ impl StreamRequest {
         StreamRequest {
             method: reqwest::Method::GET,
             path: path.into(),
-            query: Vec::new(),
             auth: auth.clone(),
             form: None,
             keep_alive: None,

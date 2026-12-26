@@ -22,9 +22,9 @@ close and reopen it (`reopen_with`) as a relaunch with another keychain. The fak
 "encrypts" by prefixing `ENCRYPTED_PREFIX` (`enc:`); `Secrets` says whether encryption is
 available and whether ciphertext decrypts, so `Secrets::OFF` and a locked keychain are both
 expressible. `read` and `write` run the one-time import and the sealing of waiting legacy logins
-(once per start) before the call and answer the JSON a frontend sees. `rows`, `rows_with` and
-`exec` open their own connection only after the core has opened the file. `canonical` writes
-whole-number floats as integers before tests compare JSON.
+(once per start) before the call and answer the JSON a frontend sees. `rows` and `exec` open their
+own connection only after the core has opened the file. `canonical` writes whole-number floats as
+integers before tests compare JSON.
 
 ## Consequences
 A test sees a stored token as `enc:<token>`; a change to the fake encryption must keep it

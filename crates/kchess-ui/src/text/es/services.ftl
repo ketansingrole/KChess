@@ -39,9 +39,6 @@ services-lichess-games-synced = Partidas de Lichess sincronizadas
 services-the-core-did-not-close-within = El núcleo no se cerró en { $as_secs } s
 services-the-kchess-core-stopped = El núcleo de KChess se detuvo
 
-## Crashes
-
-
 ## Lichess engines
 
 services-connect-again-to-allow-lichess-engines = Vuelve a conectar @{ $account } para permitir los motores de Lichess

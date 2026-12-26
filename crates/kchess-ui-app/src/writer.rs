@@ -25,15 +25,6 @@ pub(crate) struct Writer<W> {
     closed_error: &'static str,
 }
 
-impl<W> Clone for Writer<W> {
-    fn clone(&self) -> Self {
-        Writer {
-            queue: self.queue.clone(),
-            closed_error: self.closed_error,
-        }
-    }
-}
-
 impl<W: Send + 'static> Writer<W> {
     pub(crate) fn start<S: Store<Write = W>>(
         store: S,

@@ -279,10 +279,6 @@ impl Core {
             .await
     }
 
-    pub(crate) fn next_request(&self) -> u64 {
-        self.requests.fetch_add(1, Ordering::SeqCst) + 1
-    }
-
     pub fn before_release(&self, cleanup: impl FnOnce() + Send + 'static) {
         lock(&self.before_release).push(Box::new(cleanup));
     }
@@ -312,7 +308,7 @@ impl Core {
         self.usage.flush().await;
         self.capabilities.close();
         self.battery.close();
-        self.cancel_installs();
+        self.installs.cancel();
         self.puzzles.cancel();
         self.gamedb.stop();
         self.services.abort();
@@ -356,10 +352,6 @@ impl Migration {
     async fn run(self) -> Result<()> {
         let _running = self.running.lock().await;
         self.database.write_async(import::migrate).await?;
-        self.retry_deferred().await
-    }
-
-    async fn retry_deferred(&self) -> Result<()> {
         import::seal_legacy_logins(&self.database, self.capabilities.as_ref()).await
     }
 }

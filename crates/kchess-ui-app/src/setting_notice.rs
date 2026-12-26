@@ -15,9 +15,9 @@ pub fn offer(
     cx: &mut App,
 ) {
     let note = Notice::new().title(title).id::<SettingNotice>();
-    let note =
-        kchess_ui::widgets::action_notification(note, UNDO, text::services::UNDO.as_str(), undo)
-            .autohide(true);
+    let note = note
+        .action(UNDO, text::services::UNDO.as_str(), undo)
+        .autohide(true);
     window.push_notice(note, cx);
 }
 

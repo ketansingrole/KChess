@@ -161,9 +161,6 @@ fn start_models(profile: startup::Profile, cx: &mut App) {
         quit: Some(|cx| cx.defer(quit::quit_saved)),
     });
     cx.set_global(player_search::OpenPlayer(pages::players::open_player));
-    cx.set_global(player_search::OpenFidePlayer(
-        pages::players::open_fide_player,
-    ));
     accounts::init(cx);
     ai::init(cx);
     lichess_engines::init(cx);
@@ -208,22 +205,24 @@ impl Render for BlankPromptWindow {
     }
 }
 
+fn prompt_then_quit(message: &str, window: &mut Window, cx: &mut App) {
+    let answer = window.prompt(
+        PromptLevel::Warning,
+        text::app::KCHESS_CANNOT_OPEN_THIS_PROFILE.as_str(),
+        Some(message),
+        &[text::app::QUIT.as_str()],
+        cx,
+    );
+    cx.spawn(async move |cx| {
+        let _ = answer.await;
+        cx.update(|cx| cx.quit());
+    })
+    .detach();
+}
+
 fn explain_and_quit(message: String, cx: &mut App) {
     if let Some(window) = launch::current(cx) {
-        let asked = window.update(cx, |_, window, cx| {
-            let answer = window.prompt(
-                PromptLevel::Warning,
-                text::app::KCHESS_CANNOT_OPEN_THIS_PROFILE.as_str(),
-                Some(&message),
-                &[text::app::QUIT.as_str()],
-                cx,
-            );
-            cx.spawn(async move |cx| {
-                let _ = answer.await;
-                cx.update(|cx| cx.quit());
-            })
-            .detach();
-        });
+        let asked = window.update(cx, |_, window, cx| prompt_then_quit(&message, window, cx));
         if asked.is_ok() {
             return;
         }
@@ -233,18 +232,7 @@ fn explain_and_quit(message: String, cx: &mut App) {
         ..WindowOptions::default()
     };
     let opened = gpui_kit::open_window(options, cx, move |window, cx| {
-        let answer = window.prompt(
-            PromptLevel::Warning,
-            text::app::KCHESS_CANNOT_OPEN_THIS_PROFILE.as_str(),
-            Some(&message),
-            &[text::app::QUIT.as_str()],
-            cx,
-        );
-        cx.spawn(async move |cx| {
-            let _ = answer.await;
-            cx.update(|cx| cx.quit());
-        })
-        .detach();
+        prompt_then_quit(&message, window, cx);
         cx.new(|_| BlankPromptWindow)
     });
     when_open(opened, cx, |opened, cx| {
@@ -285,17 +273,17 @@ fn log_unless_open<V: 'static>(
 }
 
 fn main_window_options(cx: &mut App) -> WindowOptions {
-    main_window_options_at(window_state::bounds(cx).0)
+    main_window_options_at(window_state::bounds_for(window_state::read(cx), cx))
 }
 
-fn main_window_options_at(window_bounds: Option<WindowBounds>) -> WindowOptions {
+fn main_window_options_at(window_bounds: WindowBounds) -> WindowOptions {
     WindowOptions {
         titlebar: Some(TitlebarOptions {
             title: Some(profile::APP_NAME.into()),
             appears_transparent: true,
             traffic_light_position: Some(point(px(12.), px(21.))),
         }),
-        window_bounds,
+        window_bounds: Some(window_bounds),
         window_min_size: Some(size(
             px(window_state::MIN_SIZE.0),
             px(window_state::MIN_SIZE.1),

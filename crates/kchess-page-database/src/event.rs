@@ -162,7 +162,14 @@ impl EventTable {
         cx: &mut App,
     ) {
         window.close_dialog(cx);
-        crate::open_game_by_id(self.database.clone(), game, white, black, window, cx);
+        kchess_ui_board::analysis::open_database_game(
+            self.database.clone(),
+            game,
+            white,
+            black,
+            window,
+            cx,
+        );
     }
 
     fn player_cell(
@@ -338,16 +345,11 @@ impl Render for EventTable {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = *cx.global::<Palette>();
         let Some(report) = self.report.clone() else {
-            let body = match self.loading.error() {
-                Some(error) => div()
-                    .text_color(palette.error)
-                    .child(error.clone())
-                    .into_any_element(),
-                None => {
-                    widgets::loading(text::database::READING_THE_EVENT, &palette).into_any_element()
-                }
-            };
-            return v_flex().gap(space::M).child(body);
+            return v_flex().gap(space::M).child(widgets::loading_or_error(
+                self.loading.error(),
+                text::database::READING_THE_EVENT,
+                &palette,
+            ));
         };
         let summary = summary(&report);
         v_flex()
