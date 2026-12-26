@@ -29,6 +29,7 @@ pub enum Reply {
 
 pub enum Step {
     Send(Vec<u8>),
+    Pause(Duration),
     Stall,
     Close,
 }
@@ -179,10 +180,21 @@ async fn handle(
     }
 }
 
+pub fn trickled(body: &[u8], pieces: usize, gap: Duration) -> Reply {
+    let head = crate::sized_head(200, &[], body.len());
+    let mut steps = vec![Step::Send(head.into_bytes())];
+    for piece in body.chunks(body.len().div_ceil(pieces)) {
+        steps.push(Step::Pause(gap));
+        steps.push(Step::Send(piece.to_vec()));
+    }
+    Reply::Script(steps)
+}
+
 async fn play(mut socket: TcpStream, steps: Vec<Step>) -> std::io::Result<()> {
     for step in steps {
         match step {
             Step::Send(bytes) => socket.write_all(&bytes).await?,
+            Step::Pause(gap) => tokio::time::sleep(gap).await,
             Step::Stall => std::future::pending::<()>().await,
             Step::Close => {
                 socket.shutdown().await?;

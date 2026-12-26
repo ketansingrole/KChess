@@ -21,7 +21,6 @@ use crate::host::{Host, Level};
 use crate::usage::Meter;
 use kchess_contracts::error::{CoreError, Result};
 
-const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(300);
 const PREPARE_TIMEOUT: Duration = Duration::from_secs(120);
 #[doc(hidden)]
 pub const MAX_DOWNLOAD_BYTES: u64 = 50 * 1024 * 1024;
@@ -533,10 +532,10 @@ impl VoiceModelCache {
     }
 
     async fn download(&self, url: &str, zip: &Path) -> Result<u64> {
-        let client = download::client(&*self.inner.host, None)?;
+        let client = download::client(&*self.inner.host, Some(download::SILENCE))?;
         let limits = download::Limits {
             max_bytes: MAX_DOWNLOAD_BYTES,
-            deadline: Some(tokio::time::Instant::now() + DOWNLOAD_TIMEOUT),
+            deadline: None,
         };
         let closing = &self.inner.closing;
         let usage = download::Usage {

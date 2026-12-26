@@ -1,4 +1,4 @@
-# 0268. Voice model preparation is one shared task that only its deadline or the core closing stops
+# 0268. Voice model preparation is one shared task that only its limits or the core closing stops
 
 Status: Accepted. Recorded from code comments, 2026-12-10.
 
@@ -10,9 +10,9 @@ opened the profile and prepared the model too.
 ## Decision
 `ensure` starts at most one preparation, on its own task, and every caller awaits the same shared
 future; its progress is emitted once to every client (`voicemodel:progress`). Dropping a caller
-does not abandon the download: there is no caller to cancel it, so only `DOWNLOAD_TIMEOUT`,
-`PREPARE_TIMEOUT` and the core closing end it. Work happens in a `.prepare-*` folder inside the
-voice folder that is removed on every outcome. When the unpacking times out or the core closes,
+does not abandon the download: there is no caller to cancel it, so only a connection
+lost for longer than a download waits out (ADR 0329), `PREPARE_TIMEOUT` and the core closing
+end it. Work happens in a `.prepare-*` folder inside the voice folder that is removed on every outcome. When the unpacking times out or the core closes,
 the blocking work is told to stop at its next member and awaited before the staging folder goes,
 so nothing still writes into it.
 
