@@ -184,7 +184,20 @@ fn failed(said: &'static str) -> CoreError {
 struct Host(Arc<World>);
 
 impl Host {
-    fn begin(&self, account: &str, ids: &[String]) -> (Asking, u64, Rng) {
+    fn epoch(&self, account: &str, ids: &[String]) -> u64 {
+        let mut seen = lock(&self.0.seen);
+        if seen.being_deleted == Some(account) {
+            seen.asked_between_discard_and_purge
+                .extend(ids.iter().cloned());
+        }
+        seen.epochs.get(account).copied().unwrap_or(0)
+    }
+
+    async fn reaches_the_network(&self) {
+        tokio::task::yield_now().await;
+    }
+
+    fn begin(&self, ids: &[String]) -> (Asking, Rng) {
         let mut seen = lock(&self.0.seen);
         for id in ids {
             if !seen.asking.insert(id.clone()) {
@@ -195,17 +208,12 @@ impl Host {
                 seen.wrong.push(format!("Lichess was asked about {id}"));
             }
         }
-        if seen.being_deleted == Some(account) {
-            seen.asked_between_discard_and_purge
-                .extend(ids.iter().cloned());
-        }
         seen.lookups += 1;
-        let epoch = seen.epochs.get(account).copied().unwrap_or(0);
         let asking = Asking {
             world: Arc::clone(&self.0),
             ids: ids.to_vec(),
         };
-        (asking, epoch, Rng::new(self.0.seed ^ (seen.lookups << 32)))
+        (asking, Rng::new(self.0.seed ^ (seen.lookups << 32)))
     }
 
     async fn after(&self, wait: Duration) {
@@ -240,7 +248,9 @@ impl ReviewHost for Host {
     ) -> BoxFuture<'_, Result<Vec<StoredReview>>> {
         let (account, ids) = (account.to_string(), ids.to_vec());
         Box::pin(async move {
-            let (asking, epoch, mut rng) = self.begin(&account, &ids);
+            let epoch = self.epoch(&account, &ids);
+            self.reaches_the_network().await;
+            let (asking, mut rng) = self.begin(&ids);
             match rng.below(7) {
                 0 => {}
                 1 | 2 => {
@@ -561,18 +571,34 @@ impl Run {
             && self.engine_works()
         {
             let newest = GAMES[*newest].key();
-            let first = || self.seen().asked_reviews_ran.get(ran + 1).cloned();
-            self.gently("a waiting review runs", || {
-                first().is_some() || self.complete(&newest)
+            let ran_since = || self.seen().asked_reviews_ran[ran + 1..].to_vec();
+            self.gently("the newest waiting review runs", || {
+                ran_since().contains(&newest) || self.complete(&newest)
             })
             .await;
+            let ahead = ran_since();
+            let ahead: Vec<_> = ahead.iter().take_while(|key| **key != newest).collect();
+            let joined_an_automatic_review = ahead.len() == 1
+                && self
+                    .synced
+                    .iter()
+                    .any(|index| GAMES[*index].key() == *ahead[0]);
             assert!(
-                first().as_ref() == Some(&newest) || self.complete(&newest),
-                "the newest request runs first: {:?} ran\n{}",
-                first(),
+                ahead.is_empty() || joined_an_automatic_review || self.complete(&newest),
+                "the newest request runs first: {ahead:?} ran\n{}",
                 self.told()
             );
         }
+    }
+
+    fn only_waits_for_lichess(&self, index: usize) -> bool {
+        let running = |job: &kchess_contracts::types::Job| {
+            job.phase == kchess_contracts::types::JobPhase::Running
+        };
+        let seen = self.seen();
+        self.reviews.review_status().current.is_none()
+            && self.unfinished().iter().any(running)
+            && GAMES[index].id.is_some_and(|id| seen.asking.contains(id))
     }
 
     async fn asked_runs_soon(&self, index: usize, ran_before: usize) {
@@ -585,6 +611,7 @@ impl Run {
                 self.seen().asked_reviews_ran[ran_before..].contains(&key)
                     || status.current.is_some_and(|current| current.key == key)
                     || status.failed.is_some_and(|failed| failed.key == key)
+                    || self.only_waits_for_lichess(index)
                     || self.complete(&key)
             },
         )

@@ -432,7 +432,7 @@ async fn review_locally(
 }
 
 pub(super) async fn lichess_analysis(s: &Shared, job: &Job) -> Option<StoredReview> {
-    if job.background.load(Ordering::SeqCst) {
+    if job.background.load(Ordering::SeqCst) || job.cancelled.load(Ordering::SeqCst) {
         return None;
     }
     let (Some(game), Some(account), Some(host)) =
