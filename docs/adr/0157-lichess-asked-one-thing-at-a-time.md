@@ -37,7 +37,8 @@ long after KChess gave it up.
   (`ORDINARY_AT_ONCE`). One action the player is waiting on may go beside it (`ACTIONS_BESIDE`):
   a game action (a move, resign, draw, takeback), so a slow read never costs a player their clock,
   or the login revoked on sign-out, which otherwise gave up behind a slow read and left the token
-  valid. This is the one exception taken to the rule, on purpose.
+  valid. This is the one exception taken to the rule, on purpose. A challenge is not one: it goes
+  before the reads waiting, never beside the one running (`Lane::Asked`, 0184).
 - Live streams (the event, game and seek streams, TV) and an engine provider's long poll take no
   place: the Board API is built on a stream that stays open while moves are sent, and a stream
   waiting for Lichess's headers, or a long poll waiting for work, must not hold up every other

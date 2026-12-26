@@ -1,9 +1,6 @@
-use std::collections::VecDeque;
-
 use kchess_contracts::types::{
-    Puzzle, PuzzleActivityEntry, PuzzleDashboard, PuzzleDraw, PuzzleGlicko, PuzzleRace,
-    PuzzleReplay, PuzzleRequest, PuzzleSolveRequest, PuzzleSolveResult, RacePlayer, StormDashboard,
-    UsageKind,
+    Puzzle, PuzzleActivityEntry, PuzzleDashboard, PuzzleDraw, PuzzleRace, PuzzleReplay,
+    PuzzleRequest, PuzzleSolveRequest, PuzzleSolveResult, RacePlayer, StormDashboard, UsageKind,
 };
 use serde::Deserialize;
 use serde::de::IgnoredAny;
@@ -12,6 +9,7 @@ use serde_json::{Value, json};
 use super::accounts::{Lichess, Reply, no_such_user, path_segment};
 use super::client::Lane;
 use super::decode::{List, Loose, Object, each, present, read};
+use super::puzzle_draws::{Batch, LoginEpochs, Turn};
 use kchess_contracts::error::{CoreError, ErrorKind, Result as CoreResult};
 use kchess_domain::training;
 
@@ -115,36 +113,79 @@ fn readable_puzzle(raw: &Value) -> CoreResult<Puzzle> {
 }
 
 const DRAW_BATCH: usize = 10;
-const RECENT_DRAWS: usize = 50;
 
-fn pick_unseen(recent: &mut VecDeque<String>, ids: &[&str]) -> usize {
-    let age = |id: &str| recent.iter().position(|seen| seen == id);
-    let chosen = ids
-        .iter()
-        .position(|id| age(id).is_none())
-        .or_else(|| (0..ids.len()).min_by_key(|&index| age(ids[index])))
-        .unwrap_or(0);
-    if let Some(id) = ids.get(chosen).filter(|id| !id.is_empty()) {
-        recent.retain(|seen| seen != id);
-        recent.push_back((*id).to_string());
-        while recent.len() > RECENT_DRAWS {
-            recent.pop_front();
-        }
+fn selected(request: &PuzzleRequest) -> Vec<(&'static str, String)> {
+    let mut query = vec![("difficulty", request.difficulty.as_str().to_string())];
+    if let Some(color) = request.color {
+        query.push(("color", kchess_domain::color::name(color).to_string()));
     }
-    chosen
+    query
+}
+
+fn batch_of(request: &PuzzleRequest) -> Vec<(&'static str, String)> {
+    let mut query = vec![("nb", DRAW_BATCH.to_string())];
+    query.extend(selected(request));
+    query
+}
+
+fn login_epochs(lichess: &Lichess, account: &str) -> LoginEpochs {
+    LoginEpochs {
+        any: lichess.login_epoch(),
+        account: lichess.account_epoch(account),
+    }
+}
+
+fn draw_from(
+    lichess: &Lichess,
+    request: &PuzzleRequest,
+    turn: Turn,
+    batch: Batch,
+) -> CoreResult<PuzzleDraw> {
+    let glicko = batch.glicko.0;
+    let Some(items) = batch.puzzles.0.filter(|items| !items.is_empty()) else {
+        return Ok(PuzzleDraw {
+            puzzle: None,
+            glicko,
+        });
+    };
+    let ids: Vec<String> = items
+        .iter()
+        .map(|item| {
+            read::<BatchItem>(item)
+                .and_then(|item| item.puzzle.0)
+                .and_then(|puzzle| puzzle.id.0)
+                .unwrap_or_default()
+        })
+        .collect();
+    let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+    let chosen = {
+        let mut drawn = lichess.drawn_puzzles();
+        let draws = drawn.entry(request.account.to_lowercase()).or_default();
+        let chosen = draws.pick_unseen(&ids);
+        draws.drew(turn, request, ids.get(chosen).copied().unwrap_or_default());
+        chosen
+    };
+    Ok(PuzzleDraw {
+        puzzle: Some(readable_puzzle(items.get(chosen).unwrap_or(&Value::Null))?),
+        glicko,
+    })
+}
+
+fn is_the_asked_color(request: &PuzzleRequest, draw: &PuzzleDraw) -> bool {
+    draw.puzzle.as_ref().is_some_and(|puzzle| {
+        request
+            .color
+            .is_none_or(|color| kchess_domain::rules::fen_turn(&puzzle.fen) == color)
+    })
 }
 
 pub async fn puzzle_next(
     lichess: &Lichess,
     request: &PuzzleRequest,
 ) -> CoreResult<Reply<PuzzleDraw>> {
-    let mut query: Vec<(&str, String)> = Vec::new();
-    query.push(("angle", request.angle.clone()));
-    query.push(("difficulty", request.difficulty.as_str().to_string()));
-    if let Some(color) = request.color {
-        query.push(("color", kchess_domain::color::name(color).to_string()));
-    }
     if request.account.is_empty() {
+        let mut query = vec![("angle", request.angle.clone())];
+        query.extend(selected(request));
         let raw: CoreResult<Value> = lichess
             .client()
             .get("/api/puzzle/next", &lichess.anonymous(UsageKind::Puzzles))
@@ -160,55 +201,30 @@ pub async fn puzzle_next(
             glicko: None,
         }));
     }
-    let batch_query: Vec<(&str, String)> = {
-        let mut list = vec![("nb", DRAW_BATCH.to_string())];
-        list.extend(query.iter().skip(1).cloned());
-        list
-    };
     lichess
         .as_account(&request.account, UsageKind::Puzzles, |auth| async move {
+            let logins = login_epochs(lichess, &request.account);
+            let (turn, next) = lichess
+                .drawn_puzzles()
+                .entry(request.account.to_lowercase())
+                .or_default()
+                .start_draw(request, logins);
+            if let Some(next) = next
+                && let Ok(draw) = draw_from(lichess, request, turn, next)
+                && is_the_asked_color(request, &draw)
+            {
+                return Ok(draw);
+            }
             let path = format!("/api/puzzle/batch/{}", path_segment(&request.angle));
             let batch: Object<Batch> = lichess
                 .client()
                 .get(&path, &auth)
-                .query(&batch_query)
+                .query(&batch_of(request))
                 .read_json()
                 .await?;
-            let Batch { puzzles, glicko } = batch.0.unwrap_or_default();
-            let Some(items) = puzzles.0.filter(|items| !items.is_empty()) else {
-                return Ok(PuzzleDraw {
-                    puzzle: None,
-                    glicko: glicko.0,
-                });
-            };
-            let ids: Vec<String> = items
-                .iter()
-                .map(|item| {
-                    read::<BatchItem>(item)
-                        .and_then(|item| item.puzzle.0)
-                        .and_then(|puzzle| puzzle.id.0)
-                        .unwrap_or_default()
-                })
-                .collect();
-            let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
-            let chosen = {
-                let mut drawn = lichess.drawn_puzzles();
-                let recent = drawn.entry(request.account.to_lowercase()).or_default();
-                pick_unseen(recent, &ids)
-            };
-            Ok(PuzzleDraw {
-                puzzle: Some(readable_puzzle(items.get(chosen).unwrap_or(&Value::Null))?),
-                glicko: glicko.0,
-            })
+            draw_from(lichess, request, turn, batch.0.unwrap_or_default())
         })
         .await
-}
-
-#[derive(Default, Deserialize)]
-#[serde(default)]
-struct Batch {
-    puzzles: Loose<Vec<Value>>,
-    glicko: Loose<PuzzleGlicko>,
 }
 
 pub async fn puzzle_solve(
@@ -217,6 +233,13 @@ pub async fn puzzle_solve(
 ) -> CoreResult<Reply<PuzzleSolveResult>> {
     lichess
         .as_account(&request.account, UsageKind::Puzzles, |auth| async move {
+            let logins = login_epochs(lichess, &request.account);
+            let account = request.account.to_lowercase();
+            let (turn, drawn) = lichess
+                .drawn_puzzles()
+                .entry(account.clone())
+                .or_default()
+                .start_solve(request);
             let path = format!("/api/puzzle/batch/{}", path_segment(&request.angle));
             let body = json!({
                 "solutions": [{ "id": request.id, "win": request.win, "rated": request.rated }]
@@ -224,9 +247,19 @@ pub async fn puzzle_solve(
             let result: Value = lichess
                 .client()
                 .post(&path, &auth)
+                .query(&drawn.as_ref().map(batch_of).unwrap_or_default())
                 .json(&body)
                 .read_json()
                 .await?;
+            if let Some(drawn) = drawn
+                && let Some(batch) = read::<Batch>(&result)
+            {
+                lichess
+                    .drawn_puzzles()
+                    .entry(account)
+                    .or_default()
+                    .keep_next(turn, drawn, batch, logins);
+            }
             let rounds = read::<SolveAnswer>(&result)
                 .and_then(|answer| answer.rounds.0)
                 .unwrap_or_default();
