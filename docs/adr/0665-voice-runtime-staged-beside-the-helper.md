@@ -12,7 +12,7 @@ beside the app. Staging removes and remakes that folder, which disturbs a helper
 is running from it.
 
 ## Decision
-- `stage_with` copies the built helper, the pinned archive's members `pin` lists for this
+- `stage` copies the built helper, the pinned archive's members `pin` lists for this
   platform (on Windows libvosk and the three MinGW runtime libraries) and the notices in
   `crates/kchess-voice/licenses` into one folder, `target/voice-runtime`, which the packagers and
   a development run both use.
@@ -28,6 +28,6 @@ pull the folder from under a running helper; restaging after a rebuild is what
 `stop_outdated_service` (ADR 0363) answers by restarting the core service.
 
 ## Where
-- `tooling/xtask/src/voice.rs`: `pin`, `stage_if_outdated`, `outdated`, `stage_with`
+- `tooling/xtask/src/voice.rs`: `pin`, `stage_if_outdated`, `outdated`, `stage`
 - `crates/kchess-delta/src/installed.rs`: `BUILT_VOICE`
 - `crates/kchess-client/src/layout.rs`

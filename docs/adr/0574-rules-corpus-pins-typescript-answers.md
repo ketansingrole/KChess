@@ -25,8 +25,8 @@ digits of the SHA-256 of its answer (keys sorted, fractions to 9 significant dig
 the error. The test calls each through the corpus's own dispatcher (`crates/kchess-domain/tests/corpus/`),
 which reads each method's JSON arguments and calls the typed rules, and compares the digest.
 
-- Methods whose rules were deleted are listed in `RETIRED`: their recorded cases are kept and
-  skipped.
+- When a method's rules are deleted, its recorded cases are deleted with them. Until 2026-12-25
+  they were kept and skipped, though no test read them.
 - Methods that moved to a service are listed in `MOVED` with the test that checks them; that
   crate checks their recorded digests through the same reader (`kchess_testkit::rules_corpus`),
   and this test skips them.
@@ -53,11 +53,11 @@ which reads each method's JSON arguments and calls the typed rules, and compares
 Regenerate the corpus only for an intended change:
 `KCHESS_WRITE_CORPUS=1 cargo test -p kchess-domain --test rules_corpus` rewrites each digest. The
 total of checked and superseded cases is asserted, so a method dropped from the dispatcher fails
-the test rather than going unchecked. A method retired or moved keeps its recorded cases in the
-corpus for the crate that still checks them.
+the test rather than going unchecked. A method that moved keeps its recorded cases in
+the corpus for the crate that still checks them.
 
 ## Where
-- `crates/kchess-domain/tests/rules_corpus.rs`: `RETIRED`, `MOVED`, `SUPERSEDED_BY_ILLEGAL_SETUP`,
+- `crates/kchess-domain/tests/rules_corpus.rs`: `MOVED`, `SUPERSEDED_BY_ILLEGAL_SETUP`,
   `STACK_FOR_DEEPLY_NESTED_JSON`, `check_the_corpus`
 - `crates/kchess-domain/tests/corpus/mod.rs`: `call`, `MAX_JSON_DEPTH`, `nesting_depth`, `dispatch`,
   `variant`, `side`, `arg`

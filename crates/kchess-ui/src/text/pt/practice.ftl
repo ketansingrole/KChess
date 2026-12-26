@@ -16,6 +16,8 @@ practice-kasparov-versus-the-world = Kasparov contra o Mundo
 
 practice-say-one-square-such-as-e = Diga uma casa, como “E four” ou “Echo four”
 practice-try-again = tente de novo
+practice-right = certo
+practice-not-right = errado
 practice-mode = Modo
 practice-board-from-the-side-of = Tabuleiro do lado das
 practice-say-e-four-or-echo-four = Diga “E four” ou “Echo four”
@@ -52,7 +54,11 @@ practice-drill-restarted = Exercício reiniciado
 practice-nothing-to-restart = Nada para reiniciar
 practice-checkmate-within-50-moves = Dê xeque-mate em até 50 lances.
 practice-hold-the-draw = Segure o empate.
-practice-moves = { $div_ceil } lances · { $join }
+practice-moves =
+    { $count ->
+        [one] { $count } lance · { $join }
+       *[other] { $count } lances · { $join }
+    }
 practice-say-e-four-hint-or-retry = Diga “E four”, “hint” ou “retry”
 practice-to-use-the-drills = para usar os exercícios
 practice-stockfish-is-thinking = O Stockfish está pensando…
@@ -62,6 +68,7 @@ practice-restart = Reiniciar
 practice-wins-let-go = Vitórias perdidas
 practice-draws-let-go = Empates perdidos
 practice-only-draws = só empata
+practice-loses = perde
 practice-against-you-played-here-which = Contra { $opponent } você jogou { $number }{ $dots } { $san } aqui, o que { $outcome }.
 practice-your-endgames = Seus finais
 practice-the-endgame-tablebases-find-the-endgames = As tablebases acham os finais que suas partidas deixaram escapar
@@ -92,7 +99,6 @@ practice-you-guess = Você adivinha
 practice-open-file = Abrir arquivo…
 practice-played = Jogado { $played }
 practice-your-is-better = Seu { $san } é melhor: { $verdict } · { $points }
-practice-your = { $format }Seu { $san }: { $grade } · { $points }
 practice-not-the-move-played = Não foi o lance jogado
 practice-say-e-four-or-knight-f = Diga “E four” ou “Knight F three”
 practice-no-moves-yet = Nenhum lance ainda
@@ -131,8 +137,6 @@ practice-shortest-paths = caminhos mínimos
 practice-so-far = { $jumps } até agora
 practice-skip = Pular
 practice-shortest-paths-reached = { $optimal } caminhos mínimos · { $reached } alcançados
-practice-best-so-far-2 = Melhor até agora: { $optimal }
-practice-best-2 = Melhor ({ $level }, { $length }): { $best }
 
 practice-well-done = Muito bem
 practice-every-square-reached = Todas as casas alcançadas
@@ -279,7 +283,6 @@ practice-too-few-of-games-as = { $whose ->
        *[other] Poucas partidas de { $whose } com as { $side }
     }
 practice-could-not-make-the-repertoire = Não foi possível criar o repertório
-practice-as-2 = { $name } de { $side }
 practice-your-games-as = Suas partidas de { $side }
 practice-saved-to-studies = Salvo em Estudos
 practice-could-not-save-the-study = Não foi possível salvar o estudo
@@ -289,7 +292,6 @@ practice-mistakes-forgotten = Erros esquecidos
 practice-undo = Desfazer
 practice-restoring-repertoire-misses = restaurando erros de repertório
 
-practice-expected-nothing-line-ended = Nada esperado (a linha acabou)
 practice-expected = Esperado { $join }
 practice-or = {" "}ou{" "}
 practice-lines-from = Linhas de

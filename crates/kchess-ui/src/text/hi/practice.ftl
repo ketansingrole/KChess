@@ -20,6 +20,8 @@ practice-kasparov-versus-the-world = कास्पारोव बनाम �
 
 practice-say-one-square-such-as-e = कोई एक खाना बोलें, जैसे “E four” या “Echo four”
 practice-try-again = फिर कोशिश करें
+practice-right = सही
+practice-not-right = गलत
 practice-mode = मोड
 practice-board-from-the-side-of = बोर्ड किसकी ओर से
 practice-say-e-four-or-echo-four = “E four” या “Echo four” कहें
@@ -62,7 +64,11 @@ practice-drill-restarted = ड्रिल फिर शुरू हुई
 practice-nothing-to-restart = फिर शुरू करने के लिए कुछ नहीं
 practice-checkmate-within-50-moves = 50 चालों में मात दें।
 practice-hold-the-draw = ड्रॉ बचाएँ।
-practice-moves = { $div_ceil } चालें · { $join }
+practice-moves =
+    { $count ->
+        [one] { $count } चाल · { $join }
+       *[other] { $count } चालें · { $join }
+    }
 practice-say-e-four-hint-or-retry = “E four”, “hint” या “retry” कहें
 practice-to-use-the-drills = ड्रिल इस्तेमाल करने के लिए
 practice-stockfish-is-thinking = Stockfish सोच रहा है…
@@ -73,7 +79,8 @@ practice-restart = फिर शुरू करें
 
 practice-wins-let-go = गँवाई जीत
 practice-draws-let-go = गँवाए ड्रॉ
-practice-only-draws = केवल ड्रॉ
+practice-only-draws = केवल ड्रॉ कराती है
+practice-loses = हार जाती है
 practice-against-you-played-here-which = { $opponent } के खिलाफ़ आपने यहाँ { $number }{ $dots } { $san } चली, जो { $outcome }।
 practice-your-endgames = आपके एंडगेम
 practice-the-endgame-tablebases-find-the-endgames = एंडगेम टेबलबेस आपके गेम में हाथ से निकले एंडगेम खोजते हैं
@@ -106,7 +113,6 @@ practice-you-guess = आपका अंदाज़ा
 practice-open-file = फ़ाइल खोलें…
 practice-played = { $played } चली गई
 practice-your-is-better = आपकी { $san } बेहतर है: { $verdict } · { $points }
-practice-your = { $format }आपकी { $san }: { $grade } · { $points }
 practice-not-the-move-played = यह खेली गई चाल नहीं
 practice-say-e-four-or-knight-f = “E four” या “Knight F three” कहें
 practice-no-moves-yet = अभी कोई चाल नहीं
@@ -151,8 +157,6 @@ practice-shortest-paths = सबसे छोटे रास्ते
 practice-so-far = अब तक { $jumps }
 practice-skip = छोड़ें
 practice-shortest-paths-reached = { $optimal } सबसे छोटे रास्ते · { $reached } पहुँचे
-practice-best-so-far-2 = अब तक सर्वश्रेष्ठ: { $optimal }
-practice-best-2 = सर्वश्रेष्ठ ({ $level }, { $length }): { $best }
 
 ## Lesson
 
@@ -317,7 +321,6 @@ practice-too-few-of-games-as = { $whose ->
        *[other] { $side } से { $whose } के बहुत कम गेम
     }
 practice-could-not-make-the-repertoire = रेपर्टवार नहीं बन सका
-practice-as-2 = { $side } के रूप में { $name }
 practice-your-games-as = { $side } से आपके गेम
 practice-saved-to-studies = स्टडी में सहेजा गया
 practice-could-not-save-the-study = स्टडी सहेजी नहीं जा सकी
@@ -331,7 +334,6 @@ practice-restoring-repertoire-misses = रेपर्टवार की चू
 
 ## Repertoire
 
-practice-expected-nothing-line-ended = कोई चाल अपेक्षित नहीं थी (लाइन खत्म)
 practice-expected = अपेक्षित { $join }
 practice-or = {" "}या{" "}
 practice-lines-from = लाइनें कहाँ से

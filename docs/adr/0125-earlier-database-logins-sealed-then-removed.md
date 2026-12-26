@@ -33,8 +33,7 @@ treated as a login gone. The plaintext stays on disk until a start seals or give
 
 ## Where
 - `crates/kchess-core-store/src/store/import.rs`: `PlainToken`, `LegacyLogins`, `LEGACY_LOGIN_ATTEMPTS`, `due_legacy_logins`, `legacy_token`, `restore_legacy_login`, `scrub_legacy_tokens`, `forget_legacy_logins`, `record_legacy_logins`, `has_login`
-- `crates/kchess-core/src/facade.rs`: `Migration::run`, `Migration::retry_deferred`,
-  `Migration::scrub`
+- `crates/kchess-core/src/facade.rs`: `Migration::run`
 - `crates/kchess-core-store/src/store/migrations.rs`: `MIGRATIONS` (`legacy_logins`)
 - `crates/kchess-core/tests/core/store_import.rs`:
   `a_waiting_login_gives_way_to_what_the_player_did_since`,

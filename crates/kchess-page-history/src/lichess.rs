@@ -519,7 +519,6 @@ impl HistoryPage {
 
     pub(super) fn render_lichess(
         &mut self,
-        _: &mut Window,
         cx: &mut Context<Self>,
         palette: &Palette,
     ) -> AnyElement {
@@ -690,12 +689,12 @@ impl HistoryPage {
                 .text_size(font::CAPTION)
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(palette.text_muted)
-                .child(div().w(px(64.)).child("RESULT"))
-                .child(div().flex_1().child("OPPONENT"))
-                .child(div().w(px(90.)).child("MODE"))
-                .child(div().w(px(60.)).child("RATING"))
-                .child(div().w(px(110.)).child("ACCURACY"))
-                .child(div().w(px(100.)).child("DATE"));
+                .child(div().w(px(72.)).child(text::history::RESULT.heading()))
+                .child(div().flex_1().child(text::history::OPPONENT.heading()))
+                .child(div().w(px(90.)).child(text::puzzles::MODE.heading()))
+                .child(div().w(px(80.)).child(text::puzzles::RATING.heading()))
+                .child(div().w(px(110.)).child(text::puzzles::ACCURACY.heading()))
+                .child(div().w(px(100.)).child(text::history::DATE.heading()));
             let rows: Vec<AnyElement> = tab
                 .games
                 .iter()

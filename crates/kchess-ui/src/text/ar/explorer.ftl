@@ -18,7 +18,6 @@ explorer-guess-the-moves = خمّن النقلات
 explorer-from-a-game-database-on-this = من قاعدة بيانات مباريات على هذا الحاسوب. تصف الإحصاءات المباريات، لا جودة النقلات.
 explorer-sends-this-position-to-lichess-results = يرسل هذا الوضع إلى Lichess؛ وتبقى النتائج التي ظهرت مرة متاحة دون اتصال. تصف الإحصاءات المباريات، لا جودة النقلات.
 explorer-explorer-filters = مرشحات المستكشف
-explorer-games = · { $f64 } مباراة
 explorer-plies-to-a-pawn-move-or = أنصاف نقلات حتى نقلة بيدق أو أسر؛ لا المسافة إلى الكش مات. تراعي الانتصارات الملعونة والهزائم المباركة قاعدة الخمسين نقلة.
 explorer-dtz = DTZ { $dtz }
 explorer-saved-lookup = بحث محفوظ

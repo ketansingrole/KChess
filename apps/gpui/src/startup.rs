@@ -32,32 +32,22 @@ pub(crate) struct Profile {
 fn check_later(cx: &App) -> impl Future<Output = Result<Profile, String>> + 'static + use<> {
     let bridge = cx.global::<AppCore>().bridge.clone();
     async move {
-        let rest = || async {
-            let (library, themes, view_preferences) = futures::join!(
-                bridge.request(calls::Library {}),
-                bridge.request(calls::CustomThemes {}),
-                bridge.request(calls::ViewPreferences {}),
-            );
-            library.map(|library| (library, themes, view_preferences))
-        };
-        readable(bridge.request(calls::DesktopSettings {}), rest)
+        let settings = bridge
+            .request(calls::DesktopSettings {})
             .await
-            .map(|(settings, (library, themes, view_preferences))| Profile {
-                settings,
-                library,
-                themes,
-                view_preferences,
-            })
-            .map_err(|cause| cause.message)
+            .map_err(|cause| cause.message)?;
+        let (library, themes, view_preferences) = futures::join!(
+            bridge.request(calls::Library {}),
+            bridge.request(calls::CustomThemes {}),
+            bridge.request(calls::ViewPreferences {}),
+        );
+        Ok(Profile {
+            settings,
+            library: library.map_err(|cause| cause.message)?,
+            themes,
+            view_preferences,
+        })
     }
-}
-
-async fn readable<S, T, R: Future<Output = Result<T, CoreError>>>(
-    settings: impl Future<Output = Result<S, CoreError>>,
-    rest: impl FnOnce() -> R,
-) -> Result<(S, T), CoreError> {
-    let settings = settings.await?;
-    Ok((settings, rest().await?))
 }
 
 pub(crate) fn start(cx: &mut App) {
@@ -166,38 +156,39 @@ impl Render for StartupScreen {
 
 #[cfg(test)]
 mod tests {
-    use super::readable;
-    use kchess_contracts::CoreError;
-    use serde_json::{Value, json};
+    use super::{check_later, init};
+    use kchess_contracts::calls;
+    use kchess_contracts::types::Library;
 
-    fn read<S, T>(
-        settings: Result<S, CoreError>,
-        library: impl FnOnce() -> Result<T, CoreError>,
-    ) -> Result<(S, T), CoreError> {
-        futures::executor::block_on(readable(async { settings }, || async { library() }))
-    }
+    #[gpui_kit::test]
+    async fn an_unreadable_profile_is_reported_and_never_replaced_by_defaults(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        let script = cx.update(|cx| {
+            gpui_kit::init(cx);
+            kchess_ui_app::scripted::start(cx)
+        });
+        script.fail::<calls::DesktopSettings>("The settings file is locked");
+        let settings = cx.update(|cx| check_later(cx)).await;
+        assert_eq!(
+            settings.err().as_deref(),
+            Some("The settings file is locked")
+        );
+        assert_eq!(script.count::<calls::Library>(), 0);
 
-    #[test]
-    fn a_failed_read_keeps_the_models_from_starting() {
-        assert_eq!(
-            read(Ok(json!("settings")), || Ok(json!("library"))).map_err(|e| e.message),
-            Ok((json!("settings"), json!("library")))
-        );
-        let failed = read(
-            Err::<(), _>(CoreError::new(kchess_contracts::said::Said::data(
-                "The settings file is locked",
-            ))),
-            || Ok(Value::Null),
-        );
-        assert_eq!(
-            failed.map_err(|e| e.message),
-            Err("The settings file is locked".into())
-        );
+        script.answer::<calls::DesktopSettings>(kchess_contracts::defaults::default_settings());
+        script.fail::<calls::Library>("The library is locked");
+        script.fail::<calls::CustomThemes>("No themes");
+        script.fail::<calls::ViewPreferences>("No preferences");
+        let library = cx.update(|cx| check_later(cx)).await;
+        assert_eq!(library.err().as_deref(), Some("The library is locked"));
+
+        script.answer::<calls::Library>(Library::default());
+        let profile = cx.update(|cx| check_later(cx)).await;
         assert!(
-            read(Ok(()), || Err::<(), _>(CoreError::new(
-                kchess_contracts::said::Said::data("x")
-            )))
-            .is_err()
+            profile.is_ok_and(|profile| {
+                profile.themes.is_err() && profile.view_preferences.is_err()
+            })
         );
     }
 
@@ -206,7 +197,7 @@ mod tests {
         cx: &mut gpui_kit::TestAppContext,
     ) {
         cx.update(|cx| {
-            super::init(cx);
+            init(cx);
             assert!(!crate::pages::places(cx).is_empty());
             assert!(crate::pages::opened_by(crate::pages::Page::Settings, cx).is_some());
             assert!(!crate::shortcuts::groups(cx).is_empty());

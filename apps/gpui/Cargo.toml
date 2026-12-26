@@ -151,8 +151,7 @@ kchess-ui-app = { workspace = true, features = ["test-support"] }
 # The sounds played and the board images kept, which the end-to-end tests read, and the pages'
 # test app on a real core (`online::tests`).
 kchess-ui-board = { workspace = true, features = ["real-core"] }
-# The free space the end-to-end tests pin (`room::PinnedFreeSpace`), a download shown busy
-# (`puzzle_db`) and a FIDE card opened (`player_search::open_fide_player`).
+# The free space the end-to-end tests pin (`room::PinnedFreeSpace`).
 kchess-ui-data = { workspace = true, features = ["test-support"] }
 # The Puzzles page's board and puzzle, which the end-to-end tests read.
 kchess-page-puzzles = { workspace = true, features = ["test-support"] }
@@ -161,36 +160,22 @@ kchess-page-history = { workspace = true, features = ["test-support"] }
 # The Insights page's report and filters, which the end-to-end tests read and set.
 kchess-page-insights = { workspace = true, features = ["test-support"] }
 kchess-page-analysis = { workspace = true, features = ["test-support"] }
-# The Books page's board and page read, and the books its end-to-end tests write.
+# The Books page's board, and the books its end-to-end tests write.
 kchess-page-books = { workspace = true, features = ["test-support"] }
 # The Play with computer page, built as the end-to-end tests drive it.
 kchess-page-computer = { workspace = true, features = ["test-support"] }
 kchess-page-database = { workspace = true, features = ["test-support"] }
 # The board editor's squares to check on a picture's position, which the end-to-end tests read.
 kchess-page-editor = { workspace = true, features = ["test-support"] }
-# The Following page's record against a player, which the end-to-end tests read.
-kchess-page-friends = { workspace = true, features = ["test-support"] }
-# The Home page's Lichess activity card, which the end-to-end tests read.
-kchess-page-home = { workspace = true, features = ["test-support"] }
-# The Over the board page's turned faces and saved game, which the end-to-end tests read.
+# Whether the Over the board page has read its saved game, which the end-to-end tests read.
 kchess-page-local = { workspace = true, features = ["test-support"] }
-# The Play on Lichess page, built as the end-to-end tests drive it.
-kchess-page-online = { workspace = true, features = ["test-support"] }
-# The Openings page's description and popularity, which the end-to-end tests set.
-kchess-page-openings = { workspace = true, features = ["test-support"] }
 # The Players page's player open, Chess.com record and notes, which the end-to-end tests read.
 kchess-page-players = { workspace = true, features = ["test-support"] }
 # The Practice page's trainers, which the end-to-end tests read.
 kchess-page-practice = { workspace = true, features = ["test-support"] }
 # The Settings page, built as the end-to-end tests drive it.
 kchess-page-settings = { workspace = true, features = ["test-support"] }
-# The Studies page's grid and summaries, which the end-to-end tests read.
-kchess-page-studies = { workspace = true, features = ["test-support"] }
-# The Teams page's team opened by id, which the end-to-end tests drive.
-kchess-page-teams = { workspace = true, features = ["test-support"] }
-# The Tournaments page, built as the end-to-end tests drive it.
-kchess-page-tournaments = { workspace = true, features = ["test-support"] }
-# The Watch page's channels and broadcasts, which the end-to-end tests read.
+# The Watch page, built as the end-to-end tests drive it.
 kchess-page-watch = { workspace = true, features = ["test-support"] }
 # Headless windows for the rendering regressions (`#[gpui_kit::test]`).
 gpui-kit = { version = "=1.0.0", features = ["test-support"] }

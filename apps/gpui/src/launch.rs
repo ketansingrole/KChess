@@ -177,8 +177,7 @@ pub(crate) fn options(cx: &mut App) -> WindowOptions {
     let saved = cx
         .try_global::<Launch>()
         .and_then(|launch| launch.look.window);
-    let (bounds, _) = crate::window_state::bounds_for(saved, cx);
-    crate::main_window_options_at(bounds)
+    crate::main_window_options_at(crate::window_state::bounds_for(saved, cx))
 }
 
 struct Content(AnyView);

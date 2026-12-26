@@ -192,7 +192,7 @@ fn the_pages_hold_their_place_in_german(cx: &mut gpui_kit::TestAppContext) {
 }
 
 fn holds_its_place_in(language: kchess_ui::text::Language, cx: &mut gpui_kit::TestAppContext) {
-    let written = written_only_in(language);
+    let written = differing_from_english(language, false);
     let findings = every_page_in(language, cx, |label| written.contains(label));
     assert_no_findings(&findings);
 }
@@ -248,10 +248,6 @@ fn holds_its_place_in_letters(
         label.chars().any(|letter| letters.contains(&letter))
     });
     assert_no_findings(&findings);
-}
-
-fn written_only_in(language: kchess_ui::text::Language) -> std::collections::HashSet<String> {
-    differing_from_english(language, false)
 }
 
 fn differing_from_english(

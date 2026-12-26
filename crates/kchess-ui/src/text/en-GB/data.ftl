@@ -14,7 +14,6 @@ data-copy-anyway = Copy anyway
 ## Event rows
 
 data-starts = starts { $time }
-data-players = { $name }, { $clock } { $rated }, { $as_f64 } players, { $state }{ $playable }
 data-rated = Rated
 data-casual = Casual
 
@@ -67,13 +66,10 @@ data-for-offline-puzzles-storm-streak-and = For offline puzzles, Storm, Streak a
 data-puzzle = Puzzle
 data-all = All
 data-rating-history-from-to = { $label } rating history from { $round } to { $round2 }
-data-rating-history = Rating history
 data-rating-history-2 = { $label } rating history
-data-speed = Speed
 data-period = Period
 data-no-rating-points = No rating points
 data-try-another-mode-or-date-range = Try another mode or date range
-data-now = { $now } now ·
 data-over-range = over range
 
 ## Room

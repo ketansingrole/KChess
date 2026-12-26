@@ -675,6 +675,30 @@ fn vendor_gpui_is_saved_with_its_rust_cache() {
         )
     };
     let vendor = action("vendor-gpui");
+    let mut patched: Vec<String> = std::fs::read_dir(crate::util::root().join("vendor"))
+        .unwrap()
+        .map(|folder| {
+            let name = folder.unwrap().file_name();
+            format!("target/**/build/{}", name.to_string_lossy())
+        })
+        .collect();
+    patched.sort();
+    let cached: Vec<Vec<String>> = vendor["runs"]["steps"]
+        .as_vec()
+        .into_iter()
+        .flatten()
+        .filter_map(|step| step["with"]["path"].as_str())
+        .map(|paths| {
+            let mut paths: Vec<String> = paths.lines().map(str::to_string).collect();
+            paths.sort();
+            paths
+        })
+        .collect();
+    assert_eq!(
+        cached,
+        [patched.clone(), patched],
+        "the vendored build's cache holds every vendored crate"
+    );
     let save = vendor["runs"]["steps"]
         .as_vec()
         .into_iter()

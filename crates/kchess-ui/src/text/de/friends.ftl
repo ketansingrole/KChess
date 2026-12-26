@@ -20,16 +20,13 @@ friends-could-not-read-who-it-follows = @{ $account }: Konnte nicht lesen, wem e
 friends-could-not-reach-lichess = Lichess nicht erreichbar: { $error }
 friends-selected = { $value } ausgewählt
 friends-lichess-username = Lichess-Benutzername
-friends-the-players-followed-changed = die gefolgten Spieler haben sich geändert
-friends-the-page-was-shown = die Seite wurde angezeigt
-friends-page-read = Seite { $entity_id } gelesen { $reads_started }
-friends-asks-for-the-saved-profile-of = { $value }: fragt nach dem gespeicherten Profil von { $name }
-friends-asks-lichess-for = { $value }: fragt Lichess nach { $chunk }
-friends-ends = { $value }: endet
-friends-a-follow-ended = ein Folgen wurde beendet
 friends-stop-following-this-player = Diesem Spieler nicht mehr folgen?
 friends-remove = Entfernen
-friends-deletes-s-stored-games-and-cached = Löscht die { $games } gespeicherten Partien und das zwischengespeicherte Profil von @{ $name } ({ $stored }) von diesem Gerät. Der Spieler bleibt unter „Gefolgt“, und erneutes Synchronisieren lädt alles neu herunter.
+friends-deletes-s-stored-games-and-cached =
+    { $games ->
+        [one] Löscht die { $games } gespeicherte Partie und das zwischengespeicherte Profil von @{ $name } ({ $stored }) von diesem Gerät. Der Spieler bleibt unter „Gefolgt“, und erneutes Synchronisieren lädt alles neu herunter.
+       *[other] Löscht die { $games } gespeicherten Partien und das zwischengespeicherte Profil von @{ $name } ({ $stored }) von diesem Gerät. Der Spieler bleibt unter „Gefolgt“, und erneutes Synchronisieren lädt alles neu herunter.
+    }
 friends-clear-this-players-synced-data = Synchronisierte Daten dieses Spielers löschen?
 friends-clear-data = Daten löschen
 friends-import-followed-players-from-lichess = Gefolgte Spieler von Lichess importieren

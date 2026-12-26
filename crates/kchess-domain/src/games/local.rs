@@ -34,7 +34,7 @@ impl LocalClock {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct State {
     pub setup: Setup,
@@ -45,30 +45,20 @@ pub struct State {
     pub paused: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Runtime {
     pub turn_started: f64,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct Saved {
-    pub setup: Option<Setup>,
-    pub moves: Option<Vec<String>>,
-    pub clock: Option<LocalClock>,
-    pub times: Option<Times>,
-    pub result: Option<GameEnd>,
-}
-
-impl State {
-    pub fn from_saved(saved: Saved) -> State {
+impl From<LocalSession> for State {
+    fn from(session: LocalSession) -> State {
         State {
-            setup: saved.setup.unwrap_or_else(Setup::standard),
-            moves: saved.moves.unwrap_or_default(),
-            clock: saved.clock,
-            times: saved.times,
-            result: saved.result,
+            setup: session.setup,
+            moves: session.moves,
+            clock: session.clock,
+            times: session.times,
+            result: session.result,
             paused: true,
         }
     }
@@ -93,8 +83,8 @@ impl LocalGame {
         })
     }
 
-    pub fn resume(saved: Option<Saved>, now: f64) -> Result<LocalGame, Refusal> {
-        let mut state = State::from_saved(saved.unwrap_or_default());
+    pub fn resume(saved: Option<LocalSession>, now: f64) -> Result<LocalGame, Refusal> {
+        let mut state = State::from(saved.unwrap_or_default());
         state.moves = Board::playable(state.setup.clone(), state.moves.clone())?
             .moves()
             .to_vec();
@@ -333,16 +323,6 @@ impl LocalGame {
         false
     }
 
-    pub fn snapshot(&self, at: f64) -> Saved {
-        Saved {
-            setup: Some(self.state.setup.clone()),
-            moves: Some(self.state.moves.clone()),
-            clock: self.state.clock,
-            times: self.state.times.map(|_| self.clocking().times_at(at)),
-            result: self.state.result.clone(),
-        }
-    }
-
     pub fn session(&self, at: f64) -> LocalSession {
         LocalSession {
             setup: self.state.setup.clone(),
@@ -460,7 +440,7 @@ mod tests {
         assert!(!game.expire(30_000.));
         assert!(game.expire(100_000.));
         assert!(game.over());
-        assert_eq!(json!(game.snapshot(100_000.))["moves"], json!(["e2e4"]));
+        assert_eq!(json!(game.session(100_000.))["moves"], json!(["e2e4"]));
         let archived = json!(game.archive_snapshot());
         assert_eq!(archived["source"], "board");
         assert_eq!(archived["result"], "1-0");
@@ -510,13 +490,12 @@ mod tests {
         let game =
             LocalGame::resume(Some(serde_json::from_value(stored.clone()).unwrap()), 0.).unwrap();
         assert_eq!(game.outcome(), Some(Outcome::Wins(Color::Black)));
-        assert_eq!(json!(game.snapshot(0.)), stored);
-        let drawn = json!({ "result": { "reason": "Draw agreed" } });
-        let game = LocalGame::resume(Some(serde_json::from_value(drawn).unwrap()), 0.).unwrap();
-        assert_eq!(
-            json!(game.snapshot(0.))["result"],
-            json!({ "reason": "Draw agreed" })
-        );
+        assert_eq!(json!(game.session(0.)), stored);
+        let mut drawn = stored;
+        drawn["result"] = json!({ "reason": "Draw agreed" });
+        let game =
+            LocalGame::resume(Some(serde_json::from_value(drawn.clone()).unwrap()), 0.).unwrap();
+        assert_eq!(json!(game.session(0.)), drawn);
     }
 
     #[test]
@@ -525,7 +504,7 @@ mod tests {
         game.play("e2e4", 1.);
         game.play("e7e5", 2.);
         let saved = game.session(3.);
-        let mut resumed = LocalGame::resume(Some(saved.into()), 3.).unwrap();
+        let mut resumed = LocalGame::resume(Some(saved), 3.).unwrap();
         assert_eq!(resumed.play("e2e4", 4.).0, None);
         assert_eq!(resumed.play("g1f3", 5.).0.as_deref(), Some("Nf3"));
     }
@@ -537,7 +516,7 @@ mod tests {
         game.play("e2e4", 1_000.);
         let left = game.remaining(Color::Black, 21_000.);
         let saved = game.session(21_000.);
-        let mut resumed = LocalGame::resume(Some(saved.into()), 900_000.).unwrap();
+        let mut resumed = LocalGame::resume(Some(saved), 900_000.).unwrap();
         assert!(resumed.paused());
         assert!(!resumed.expire(900_000.));
         assert_eq!(resumed.remaining(Color::Black, 990_000.), left);

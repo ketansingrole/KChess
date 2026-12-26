@@ -202,11 +202,6 @@ fn incoming(overrides: Value) -> ChallengeInfo {
     if let Some(account) = overrides.get("account").and_then(Value::as_str) {
         info.account = account.into();
     }
-    if overrides.get("correspondence").is_some() {
-        info.time_control = TimeControl::Correspondence {
-            days: Number::from(3),
-        };
-    }
     info
 }
 

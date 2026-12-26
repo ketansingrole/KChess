@@ -819,10 +819,21 @@ fn studies_are_listed_newest_first_or_by_name(cx: &mut gpui_kit::TestAppContext)
 
 #[gpui_kit::test]
 fn a_search_finds_studies_by_name_players_or_event(cx: &mut gpui_kit::TestAppContext) {
+    const MARK: &str = " (made once)";
     let mut page = open(cx, three(), &[]);
     assert_eq!(page.listed().len(), 3);
-    let made = page.read(StudiesPage::summaries_made);
-    assert_eq!(made, 3);
+    page.on_page(|page, _, _| {
+        for kept in page.summaries.borrow_mut().values_mut() {
+            kept.search_text.push_str(MARK);
+        }
+    });
+    let marked = |page: &StudiesPage| {
+        let summaries = page.summaries.borrow();
+        summaries.len() == 3
+            && summaries
+                .values()
+                .all(|kept| kept.search_text.ends_with(MARK))
+    };
 
     page.click_label("Search studies");
     page.type_text("carlsen WORLD");
@@ -833,11 +844,7 @@ fn a_search_finds_studies_by_name_players_or_event(cx: &mut gpui_kit::TestAppCon
     page.press("secondary-a");
     page.type_text("najd");
     assert_eq!(page.listed(), ["Najdorf"]);
-    assert_eq!(
-        page.read(StudiesPage::summaries_made),
-        made,
-        "searching reads the kept summaries"
-    );
+    assert!(page.read(marked), "searching reads the kept summaries");
 
     page.press("secondary-a");
     page.type_text("caruana");
@@ -846,7 +853,7 @@ fn a_search_finds_studies_by_name_players_or_event(cx: &mut gpui_kit::TestAppCon
     page.press("secondary-a");
     page.press("backspace");
     assert_eq!(page.listed().len(), 3);
-    assert_eq!(page.read(StudiesPage::summaries_made), made);
+    assert!(page.read(marked));
 }
 
 #[gpui_kit::test]

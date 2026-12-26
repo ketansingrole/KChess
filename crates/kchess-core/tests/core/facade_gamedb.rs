@@ -186,7 +186,7 @@ async fn your_games_are_a_database_the_core_keeps() {
         library_game("g2", &[("pgn", json!(pgn.replace("e4 e5", "d4 d5")))]),
     ]);
     core.database_for_tests()
-        .write_async(move |c| games::save_games(c.host, c.db, "Alice", list(&synced), Some(1)))
+        .write_async(move |c| games::save_games(c.host, c.db, "Alice", list(&synced), 1))
         .await
         .expect("synced");
     let start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";

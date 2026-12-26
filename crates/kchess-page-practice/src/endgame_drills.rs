@@ -454,14 +454,14 @@ impl Render for EndgameDrills {
                         banner.detail(value)
                     })
                     .when(missing, |banner| {
-                        banner.extra(kchess_ui_nav::engine_setup::actions("engine-setup", None))
+                        banner.extra(kchess_ui_nav::engine_setup::actions("engine-setup"))
                     }),
             )
             .children(engine_error(&self.engine, &palette))
             .child(self.render_actions((over, thinking, your_turn), cx))
             .when(!self.moves.is_empty(), |panel| {
                 panel.child(widgets::hint(
-                    text::practice::moves(self.moves.len().div_ceil(2), sans.join(" ")),
+                    text::practice::moves(self.moves.len().div_ceil(2).into(), sans.join(" ")),
                     &palette,
                 ))
             })

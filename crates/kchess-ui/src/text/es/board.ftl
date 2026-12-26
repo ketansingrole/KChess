@@ -25,6 +25,21 @@ board-best = La mejor
 board-excellent = Excelente
 board-good = Buena
 board-inaccuracy = Imprecisión
+board-inaccuracies-count =
+    { $count ->
+        [one] { $count } imprecisión
+       *[other] { $count } imprecisiones
+    }
+board-mistakes-count =
+    { $count ->
+        [one] { $count } error
+       *[other] { $count } errores
+    }
+board-blunders-count =
+    { $count ->
+        [one] { $count } error grave
+       *[other] { $count } errores graves
+    }
 board-mistake = Error
 board-blunder = Error grave
 board-could-not-open-the-game = No se pudo abrir la partida
@@ -87,6 +102,7 @@ board-black-mates-in = Las negras dan mate en { $moves }
 board-white-mates-in = Las blancas dan mate en { $moves }
 board-white-is-better = Las blancas están mejor
 board-black-is-better = Las negras están mejor
+board-equal = igualado
 board-evaluation = Evaluación
 board-play-line = Jugar línea { $line }
 board-line-still-calculating = La línea aún se calcula
@@ -162,10 +178,6 @@ board-game-against = Partida contra { $opponent }
 board-rated = Puntuada
 board-casual = Amistosa
 
-## Page
-
-board-flip-board = Girar tablero ({ $key })
-
 ## Live game
 
 board-checking-lichess-for-a-game-in = Buscando en Lichess una partida en curso…
@@ -209,7 +221,6 @@ board-reconnect = Reconectar
 
 ## Setting rows
 
-board-zen-mode = Modo zen ({ $key })
 board-zen-mode-2 = Modo zen
 board-blindfold-hide-the-pieces = A ciegas: ocultar las piezas
 

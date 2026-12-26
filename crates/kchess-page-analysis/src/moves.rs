@@ -257,38 +257,21 @@ impl AnalysisPage {
             .or(novelty);
         if let Some((badge, hint)) = self.computer_shapes(dark) {
             state.badge = badge.or(state.badge);
-            state.arrows = Vec::new();
             state.hint = hint;
-            self.board
-                .update(cx, |board, cx| board.set_state(state, cx));
-            cx.notify();
-            return;
-        }
-        if let Some(practice::PracticeShapes { played, hint }) = self.practice_shapes() {
+        } else if let Some(practice::PracticeShapes { played, hint }) = self.practice_shapes() {
             state.arrows = played
                 .map(|(from, to)| Arrow::brush("red", from, to))
                 .into_iter()
                 .collect();
             state.hint = hint;
-            self.board
-                .update(cx, |board, cx| board.set_state(state, cx));
-            cx.notify();
-            return;
-        }
-        if let Some(hint) = self.quiz_hint() {
-            state.arrows = Vec::new();
+        } else if let Some(hint) = self.quiz_hint() {
             state.drawn = Some(Vec::new());
             state.hint = hint;
-            self.board
-                .update(cx, |board, cx| board.set_state(state, cx));
-            cx.notify();
-            return;
-        }
-        let engine_shown = (Self::engine_on(cx) || self.using_cloud(cx))
+        } else if (Self::engine_on(cx) || self.using_cloud(cx))
             && crate::prefs::get(cx).analysis_arrows.unwrap_or(true)
-            && game_over(Some(&position)).is_none();
-        let threat = self.threat_position().is_some();
-        if engine_shown {
+            && game_over(Some(&position)).is_none()
+        {
+            let threat = self.threat_position().is_some();
             state.arrows = self
                 .lines(cx)
                 .iter()

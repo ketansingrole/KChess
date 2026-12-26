@@ -12,9 +12,7 @@ yanked = "deny"
 # vulnerability, and none has a GPUI release without it yet; review them when GPUI Kit is
 # upgraded.
 ignore = [
-  { id = "RUSTSEC-2024-0384", reason = "instant: unmaintained, through GPUI Kit" },
   { id = "RUSTSEC-2024-0436", reason = "paste: unmaintained, through GPUI Kit" },
-  { id = "RUSTSEC-2025-0134", reason = "rustls-pemfile: unmaintained, through GPUI Kit" },
   { id = "RUSTSEC-2026-0192", reason = "ttf-parser: unmaintained, through GPUI Kit's text shaping" },
   # zbus 6 merged these in; they leave once every zbus 5 user moves to it: GPUI's Linux platform
   # (ashpd 0.13, oo7 0.6 and accesskit_unix, still so in gpui_platform_linux 0.3.0), and KChess's own

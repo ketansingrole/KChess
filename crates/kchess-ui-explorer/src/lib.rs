@@ -22,7 +22,7 @@ use crate::loading::Epoch;
 use futures::FutureExt as _;
 use futures::future::LocalBoxFuture;
 use kchess_contracts::calls;
-use kchess_contracts::check::{DatabaseId, Fen, GameDbGameId, GameId};
+use kchess_contracts::check::{DatabaseId, EXPLORER_RATINGS, Fen, GameDbGameId, GameId};
 use kchess_contracts::types::{
     ExplorerGame, LookupMove, LookupOptions, LookupOptionsFields, PositionLookup,
     PositionLookupKind, Speed, TablebaseCategory,
@@ -48,7 +48,6 @@ use crate::game::played::GameOrigin;
 use crate::play_layout::Measured;
 use crate::theme::{Palette, radii};
 use crate::widgets::Pressable as _;
-use kchess_domain::misc::constants::EXPLORER_RATINGS;
 use kchess_domain::variant::Variant;
 use kchess_ui::icon;
 use kchess_ui_board::analysis::{Open, Opening};

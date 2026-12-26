@@ -153,7 +153,6 @@ impl Control {
             heard: self.heard.clone(),
             extra: Vec::new(),
             inline,
-            end: !inline,
         };
         (bar, grammar)
     }
