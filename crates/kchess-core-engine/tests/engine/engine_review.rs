@@ -1192,6 +1192,21 @@ async fn a_game_asked_for_shares_the_automatic_lookup_that_asks_about_it() {
 }
 
 #[tokio::test]
+async fn a_game_deleted_as_its_review_begins_is_not_looked_up() {
+    let rig = rig("review", "deleted-as-it-begins", false, "off", true);
+    rig.store.add_account("tester");
+    rig.reviews
+        .request_review(of_a_lichess_game(&["e2e4", "e7e5"]))
+        .await
+        .expect("the request");
+    tokio::task::yield_now().await;
+    rig.reviews.discard_account_reviews(&["tester".to_string()]);
+    queue_at_rest(&rig).await;
+    assert_eq!(lookups(&rig), 0);
+    rig.reviews.stop_reviews().await;
+}
+
+#[tokio::test]
 async fn lichess_s_answer_ends_a_review_whose_own_save_waits_for_the_store() {
     let rig = rig("review", "answer-while-saving", false, "off", true);
     rig.store.add_account("tester");
