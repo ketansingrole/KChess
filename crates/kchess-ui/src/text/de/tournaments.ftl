@@ -112,7 +112,6 @@ tournaments-no-early-draws = Keine frühen Remis
 tournaments-clocks-started = Uhren gestartet
 tournaments-bulk-pairing = Massenpaarung { $f64 }
 tournaments-saved-the-games-to = Partien in { $name } gespeichert
-tournaments-min-2 = { $m } Min.
 tournaments-the-usual-start = Der übliche Start
 tournaments-scheduled-games =
     { $count ->
@@ -145,7 +144,6 @@ tournaments-games-start = Partien beginnen
 tournaments-clocks-start-2 = Uhren starten
 tournaments-starting-position-fen = Ausgangsstellung (FEN)
 tournaments-message-the-players-their-game = Den Spielern ihre Partie schicken
-tournaments-min-3 = { $seconds } Min.
 tournaments-automatic = Automatisch
 tournaments-start-each-round-by-hand = Jede Runde von Hand starten
 tournaments-1-week = 1 Woche

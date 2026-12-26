@@ -76,12 +76,9 @@ pub(super) fn tiles(per_row: usize, palette: &Palette) -> Div {
         )
         .into_any_element(),
     ];
-    let mut tiles = tiles.into_iter().peekable();
-    let mut rows = Vec::new();
-    while tiles.peek().is_some() {
-        rows.push(h_flex().gap(GAP).children(tiles.by_ref().take(per_row)));
-    }
-    v_flex().gap(GAP).children(rows)
+    v_flex()
+        .gap(GAP)
+        .children(widgets::rows(tiles, per_row, GAP))
 }
 
 pub(super) fn today_card(today: &Today, palette: &Palette) -> Div {

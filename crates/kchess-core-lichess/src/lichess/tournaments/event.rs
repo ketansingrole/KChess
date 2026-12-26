@@ -45,24 +45,20 @@ pub async fn join_tournament(
     password: Option<&str>,
     team: Option<&str>,
 ) -> CoreResult<Reply<()>> {
-    let team = team
-        .filter(|team| !team.is_empty() && system == TournamentSystem::Arena)
-        .map(str::to_string);
+    let arena = system == TournamentSystem::Arena;
+    let team = team.filter(|team| !team.is_empty() && arena);
     let path = format!("/api/{}/{}/join", system_path(system), path_segment(id));
-    let password = password
-        .filter(|value| !value.is_empty())
-        .map(str::to_string);
-    let pair_me = (system == TournamentSystem::Arena).then(|| "true".to_string());
+    let password = password.filter(|value| !value.is_empty());
     lichess
         .as_account(account, UsageKind::Tournament, |auth| async move {
             let mut form: Vec<(&str, &str)> = Vec::new();
-            if let Some(password) = password.as_deref() {
+            if let Some(password) = password {
                 form.push(("password", password));
             }
-            if let Some(pair_me) = pair_me.as_deref() {
-                form.push(("pairMeAsap", pair_me));
+            if arena {
+                form.push(("pairMeAsap", "true"));
             }
-            if let Some(team) = team.as_deref() {
+            if let Some(team) = team {
                 form.push(("team", team));
             }
             lichess
@@ -82,18 +78,7 @@ pub async fn leave_tournament(
     id: &str,
     account: &str,
 ) -> CoreResult<Reply<()>> {
-    let path = format!("/api/{}/{}/withdraw", system_path(system), path_segment(id));
-    lichess
-        .as_account(account, UsageKind::Tournament, |auth| async move {
-            lichess
-                .client()
-                .post(&path, &auth)
-                .form::<&str, &str>(&[])
-                .read_json::<IgnoredAny>()
-                .await
-                .map(|_| ())
-        })
-        .await
+    act(lichess, system, id, account, "withdraw").await
 }
 
 pub async fn terminate_tournament(
@@ -102,11 +87,17 @@ pub async fn terminate_tournament(
     id: &str,
     account: &str,
 ) -> CoreResult<Reply<()>> {
-    let path = format!(
-        "/api/{}/{}/terminate",
-        system_path(system),
-        path_segment(id)
-    );
+    act(lichess, system, id, account, "terminate").await
+}
+
+async fn act(
+    lichess: &Lichess,
+    system: TournamentSystem,
+    id: &str,
+    account: &str,
+    verb: &str,
+) -> CoreResult<Reply<()>> {
+    let path = format!("/api/{}/{}/{verb}", system_path(system), path_segment(id));
     lichess
         .as_account(account, UsageKind::Tournament, |auth| async move {
             lichess

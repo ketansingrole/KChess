@@ -25,7 +25,7 @@ use crate::game::STANDARD_FEN;
 use crate::theme::Palette;
 use crate::voice::control::{BarSpec, Control, DrillLog};
 use crate::voice::{Attempt, VoiceEvent, VoiceSource};
-use crate::widgets::{self, Pill, Tone};
+use crate::widgets::{self, Pill};
 use kchess_games::random_unit;
 use kchess_ui::icon;
 use kchess_ui_nav::play_layout::{PANEL_MAX, PANEL_MIN, PlayLayout, tab_bar_height};

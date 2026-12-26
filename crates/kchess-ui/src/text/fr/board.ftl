@@ -231,6 +231,5 @@ board-moves-count =
         [one] { $count } coup
        *[other] { $count } coups
     }
-board-game-cannot-be-replayed = Cette partie ne peut pas être rejouée
 board-the-pdf-could-not-be-made = Impossible de créer le PDF
 board-pdf-with-diagrams = PDF avec diagrammes

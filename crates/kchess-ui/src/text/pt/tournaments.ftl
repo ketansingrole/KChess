@@ -117,7 +117,6 @@ tournaments-no-early-draws = Sem empates precoces
 tournaments-clocks-started = Relógios iniciados
 tournaments-bulk-pairing = Emparceiramento em lote { $f64 }
 tournaments-saved-the-games-to = Partidas salvas em { $name }
-tournaments-min-2 = { $m } min
 tournaments-the-usual-start = O início usual
 tournaments-scheduled-games =
     { $count ->
@@ -151,7 +150,6 @@ tournaments-clocks-start-2 = Relógios começam
 tournaments-starting-position-fen = Posição inicial (FEN)
 tournaments-message-the-players-their-game = Avisar cada jogador da partida
 
-tournaments-min-3 = { $seconds } min
 tournaments-automatic = Automático
 tournaments-start-each-round-by-hand = Iniciar cada rodada à mão
 tournaments-1-week = 1 semana

@@ -1,25 +1,25 @@
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState, Textarea, TextareaState};
-use gpui_kit::component::select::{Select, SelectState};
 use gpui_kit::component::{Disableable as _, Sizable as _, WindowExt as _, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use kchess_contracts::calls;
 use kchess_contracts::check::{Bounded, TeamIds, TournamentId, Username};
-use kchess_contracts::types::{Reply, TournamentDetail, TournamentStatus, TournamentSystem};
+use kchess_contracts::types::{TournamentDetail, TournamentStatus, TournamentSystem};
 use kchess_ui::dialog_size::DialogSize;
 use kchess_ui::direction::h_flex;
 use kchess_ui::notice::PushNotice as _;
-use kchess_ui::relabel::Placeholder as _;
 use kchess_ui::space;
 use kchess_ui::text;
 
+use super::form::{self, Choices};
 use super::{Action, TournamentsPage};
 use kchess_ui::icon;
 use kchess_ui::theme::Palette;
 use kchess_ui_app::core::AppCore;
 use kchess_ui_board::widgets::{self, Choice};
 use kchess_ui_data::game_db::GameDbHandle;
+use kchess_ui_nav::page::PageAction as _;
 
 const LICHESS_LEADER_CHOICES: [u64; 12] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20];
 
@@ -74,40 +74,19 @@ impl TournamentsPage {
                 .gap(space::S)
                 .flex_wrap()
                 .children(actions.into_iter().map(|action| {
-                    let (id, label, glyph) = match action {
-                        Action::Download => (
-                            "tournament-download",
-                            text::tournaments::DOWNLOAD_GAMES,
-                            "download",
-                        ),
-                        Action::SaveTrf => {
-                            ("tournament-trf", text::tournaments::SAVE_TRF, "file-text")
-                        }
-                        Action::Edit => ("tournament-edit", text::tournaments::EDIT, "pencil"),
-                        Action::TeamBattle => ("tournament-teams", text::PAGE_TEAMS, "people-team"),
-                        Action::NextRound => (
-                            "tournament-next-round",
-                            text::tournaments::NEXT_ROUND,
-                            "skip-forward",
-                        ),
-                        _ => (
-                            "tournament-end",
-                            text::tournaments::CANCEL_EVENT,
-                            "circle-x",
-                        ),
-                    };
+                    let info = action.info();
                     let busy = match action {
                         Action::Download => downloading,
                         Action::SaveTrf => self.saving_trf,
                         Action::End => self.acting.busy(),
                         _ => false,
                     };
-                    Button::new(id)
+                    Button::new(info.id)
                         .small()
                         .outline()
                         .when(action == Action::End, |button| button.danger())
-                        .icon(icon(glyph))
-                        .label(label)
+                        .icon(icon(info.icon))
+                        .label(info.label)
                         .when(action == Action::SaveTrf, |button| {
                             button.tooltip(text::tournaments::A_TOURNAMENT_REPORT_FILE_THE_RESULTS)
                         })
@@ -315,7 +294,7 @@ pub(crate) struct TeamBattleForm {
     id: String,
     page: WeakEntity<TournamentsPage>,
     teams: Entity<TextareaState>,
-    leaders: Entity<SelectState<Vec<Choice>>>,
+    leaders: Choices,
     saving: kchess_ui_app::loading::Loading,
 }
 
@@ -334,25 +313,20 @@ impl TeamBattleForm {
                 .rows(5)
                 .default_value(listed.join("\n"))
         });
-        let leaders = cx.new(|cx| {
-            SelectState::new(
-                LICHESS_LEADER_CHOICES
-                    .iter()
-                    .map(|n| Choice::new(n.to_string(), n.to_string()))
-                    .collect::<Vec<_>>(),
-                None,
-                window,
-                cx,
-            )
-        });
         let chosen = battle
             .nb_leaders
             .as_ref()
             .and_then(serde_json::Number::as_u64)
             .unwrap_or(5);
-        leaders.update(cx, |state, cx| {
-            state.set_selected_value(&SharedString::from(chosen.to_string()), window, cx)
-        });
+        let leaders = form::select(
+            LICHESS_LEADER_CHOICES
+                .iter()
+                .map(|n| Choice::new(n.to_string(), n.to_string()))
+                .collect(),
+            chosen.to_string(),
+            window,
+            cx,
+        );
         TeamBattleForm {
             account,
             id,
@@ -402,22 +376,14 @@ impl TeamBattleForm {
                 leaders: Bounded::new(leaders)?,
             })
         }));
-        let page = self.page.clone();
-        cx.spawn_in(window, async move |this, cx| {
-            let answer = call.await;
-            this.update_in(cx, |this, window, cx| {
-                if !this.saving.settle_reply(turn, "tournaments", &answer) {
-                    return;
-                }
-                if let Ok(Reply::Done(_)) = answer {
-                    window.close_dialog(cx);
-                    page.update(cx, |page, cx| page.edited(window, cx)).ok();
-                }
-                cx.notify();
-            })
-            .ok();
-        })
-        .detach();
+        form::settle(
+            call,
+            (turn, |this: &mut Self| &mut this.saving),
+            self.page.clone(),
+            |page, _, window, cx| page.edited(window, cx),
+            window,
+            cx,
+        );
     }
 }
 
@@ -432,11 +398,9 @@ impl Render for TeamBattleForm {
                 None,
                 &palette,
             ))
-            .child(widgets::field(
-                text::tournaments::LEADERS_WHO_SCORE.as_str(),
-                Select::new(&self.leaders)
-                    .accessibility_label(text::tournaments::LEADERS_WHO_SCORE),
-                None,
+            .child(form::choice(
+                text::tournaments::LEADERS_WHO_SCORE,
+                &self.leaders,
                 &palette,
             ))
             .when(self.saving.needs_reconnect(), |form| {
@@ -506,12 +470,7 @@ impl NextRound {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> NextRound {
-        let next_hour = super::create::next_round_hour(&jiff::ZonedDateTime::now());
-        let at = cx.new(|cx| {
-            InputState::new(window, cx)
-                .placeholder_in_language(text::tournaments::YYYY_MM_DD_HH_MM, window, cx)
-                .default_value(next_hour)
-        });
+        let at = form::start_input(None, window, cx);
         let subscriptions = vec![cx.observe(&at, |_, _, cx| cx.notify())];
         NextRound {
             account,
@@ -523,13 +482,8 @@ impl NextRound {
         }
     }
 
-    fn date(&self, cx: &App) -> Option<f64> {
-        let soon = kchess_games::now_ms() as f64 + 60_000.;
-        kchess_ui::dates::parse_start(&self.at.read(cx).value()).filter(|at| *at >= soon)
-    }
-
     fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(date) = self.date(cx) else {
+        let Some(date) = form::future_start(&self.at, cx) else {
             return;
         };
         if self.saving.busy() {
@@ -544,30 +498,21 @@ impl NextRound {
                 date: Bounded::new(date as u64)?,
             })
         }));
-        let page = self.page.clone();
-        cx.spawn_in(window, async move |this, cx| {
-            let answer = call.await;
-            this.update_in(cx, |this, window, cx| {
-                if !this.saving.settle_reply(turn, "tournaments", &answer) {
-                    return;
-                }
-                if let Ok(Reply::Done(_)) = answer {
-                    window.close_dialog(cx);
-                    page.update(cx, |page, cx| page.edited(window, cx)).ok();
-                }
-                cx.notify();
-            })
-            .ok();
-        })
-        .detach();
+        form::settle(
+            call,
+            (turn, |this: &mut Self| &mut this.saving),
+            self.page.clone(),
+            |page, _, window, cx| page.edited(window, cx),
+            window,
+            cx,
+        );
     }
 }
 
 impl Render for NextRound {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = *cx.global::<Palette>();
-        let problem = self
-            .date(cx)
+        let problem = form::future_start(&self.at, cx)
             .is_none()
             .then_some(text::tournaments::PICK_A_TIME_IN_THE_FUTURE.text());
         let invalid = problem.is_some();

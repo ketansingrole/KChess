@@ -204,7 +204,6 @@ mod tests {
 
     #[test]
     fn a_variant_analysis_replays_its_moves() {
-        use serde_json::json;
         let start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR[] w KQkq - 0 1";
         let after = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR[] b KQkq - 0 1";
         let request = |fen: &str| {
@@ -229,26 +228,16 @@ mod tests {
         );
     }
 
-    fn obj(fields: Vec<(&str, Value)>) -> Value {
-        Value::Object(fields.into_iter().map(|(k, v)| (k.into(), v)).collect())
-    }
-
     #[test]
     fn the_engine_is_not_given_positions_stockfish_refuses() {
         let crowded = "rnbqkbnr/pppppppp/8/8/3q3N/4K3/1PPPPPPP/RNBQ1BNR w kq - 0 1";
         let refused = crate::said::CHECK_EACH_SIDE_CAN_HAVE_AT_MOST_16_PIECES;
-        let analysis = obj(vec![
-            ("fen", Value::String(crowded.into())),
-            ("lines", json!(3.0)),
-        ]);
+        let analysis = json!({"fen": crowded, "lines": 3.0});
         assert_eq!(check::<AnalysisRequest>(analysis), Err(refused.clone()));
-        let search = obj(vec![("fen", Value::String(crowded.into()))]);
+        let search = json!({"fen": crowded});
         assert_eq!(check::<BestMoveOptions>(search), Err(refused));
         let horde = "rnbqkbnr/pppppppp/8/1PP2PP1/PPPPPPPP/PPPPPPPP/PPPPPPPP/PPPPPPPP w kq - 0 1";
-        let search = obj(vec![
-            ("fen", Value::String(horde.into())),
-            ("variant", Value::String("horde".into())),
-        ]);
+        let search = json!({"fen": horde, "variant": "horde"});
         assert_eq!(
             check::<BestMoveOptions>(search),
             BestMoveOptions::new(BestMoveOptionsFields {
@@ -258,15 +247,12 @@ mod tests {
             })
             .map_err(|error| error.said)
         );
-        let search = obj(vec![
-            ("fen", Value::String(horde.into())),
-            ("variant", Value::String("crazyhouse".into())),
-        ]);
+        let search = json!({"fen": horde, "variant": "crazyhouse"});
         assert_eq!(
             check::<BestMoveOptions>(search),
             Err(crate::said::CHECK_INVALID_POSITION)
         );
-        let search = obj(vec![("variant", Value::String("bughouse".into()))]);
+        let search = json!({"variant": "bughouse"});
         assert_eq!(
             check::<BestMoveOptions>(search),
             Err(crate::said::CHECK_INVALID_VARIANT)

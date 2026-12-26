@@ -572,15 +572,6 @@ fn replayed<T: Tally>(
     Ok(tally)
 }
 
-fn index_depth(db: &Connection) -> Result<usize> {
-    let depth: i64 = db
-        .query_row("SELECT index_depth FROM meta WHERE id = 1", [], |row| {
-            row.get(0)
-        })
-        .sql()?;
-    Ok(usize::try_from(depth).unwrap_or(0))
-}
-
 fn passed(db: &Connection, pos: &VariantPosition) -> Result<Option<Option<Vec<i64>>>> {
     if !deep::built(db)? {
         return Ok(Some(None));
@@ -595,7 +586,7 @@ fn found(
     pos: &VariantPosition,
     stop: &AtomicBool,
 ) -> Result<Vec<TreeMove>> {
-    let depth = index_depth(db)?;
+    let depth = schema::index_depth(db)? as usize;
     let tree = tree::moves(db, gamedb::position_key(pos))?;
     let mut moves: HashMap<u16, Stats> = match query {
         None => tree.into_iter().map(|m| (m.mv, m.stats)).collect(),
@@ -645,7 +636,7 @@ fn reached_at(
             kchess_contracts::said::THAT_POSITION_IS_NOT_LEGAL,
         ));
     };
-    let depth = index_depth(db)?;
+    let depth = schema::index_depth(db)? as usize;
     let mut games: Vec<Reached> = if tree::moves(db, gamedb::position_key(&pos))?.is_empty() {
         Vec::new()
     } else {

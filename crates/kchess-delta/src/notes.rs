@@ -7,7 +7,7 @@ pub const UNRELEASED: &str = "Unreleased";
 pub const MAX_ITEM: usize = 280;
 pub(crate) const MAX_SUMMARY: usize = 400;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Kind {
     Added,
     Changed,
@@ -29,14 +29,6 @@ impl Kind {
         Kind::ALL
             .into_iter()
             .find(|kind| kind.heading().eq_ignore_ascii_case(heading.trim()))
-    }
-
-    pub fn rank(self) -> usize {
-        match self {
-            Kind::Added => 0,
-            Kind::Changed => 1,
-            Kind::Fixed => 2,
-        }
     }
 }
 

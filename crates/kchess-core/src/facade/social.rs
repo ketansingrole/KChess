@@ -1,3 +1,4 @@
+use kchess_contracts::Perf;
 use kchess_contracts::check::{
     FideId, FideQuery, FriendList, LichessId, MessageText, NoteText, OptionalAccount, PgnText,
     Username,
@@ -5,7 +6,7 @@ use kchess_contracts::check::{
 use kchess_contracts::core_api::SocialApi;
 use kchess_contracts::types::{
     ActivityDay, Crosstable, FidePlayer, FideRatingHistory, ImportedGame, LeaderboardEntry,
-    LichessGame, LichessRelation, LichessUser, MessageSent, PerfStats, PerfType, PlayerNote,
+    LichessGame, LichessRelation, LichessUser, MessageSent, PerfStats, PlayerNote,
     PlayerSuggestion, RelationAction, Reply, TimelineEntry, TopList, UploadedGame,
 };
 
@@ -13,7 +14,7 @@ use crate::core::Core;
 use kchess_contracts::error::Result;
 
 impl SocialApi for Core {
-    async fn player_perf(&self, username: Username, perf: PerfType) -> Result<PerfStats> {
+    async fn player_perf(&self, username: Username, perf: Perf) -> Result<PerfStats> {
         self.services
             .lichess()
             .player_perf(username.as_str(), perf)
@@ -81,7 +82,7 @@ impl SocialApi for Core {
         self.services.lichess().profiles(usernames.as_slice()).await
     }
 
-    async fn leaderboard(&self, perf: PerfType) -> Result<Vec<LeaderboardEntry>> {
+    async fn leaderboard(&self, perf: Perf) -> Result<Vec<LeaderboardEntry>> {
         self.services.lichess().leaderboard(perf).await
     }
 

@@ -22,7 +22,7 @@ fn resolved(colors: serde_json::Map<String, serde_json::Value>) -> Colors {
         .collect()
 }
 
-fn presets() -> Vec<AppTheme> {
+pub fn presets() -> Vec<AppTheme> {
     serde_json::from_value(theme::presets().clone()).unwrap_or_default()
 }
 

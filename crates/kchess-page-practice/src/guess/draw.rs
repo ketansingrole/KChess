@@ -12,12 +12,7 @@ impl GuessMoves {
             id,
             [text::SIDE_WHITE, text::SIDE_BLACK]
                 .into_iter()
-                .map(|label| Pill {
-                    icon: None,
-                    label: label.into(),
-                    badge: None,
-                    disabled: false,
-                })
+                .map(Pill::labelled)
                 .collect(),
             usize::from(self.side == Color::Black),
             move |index, _, cx| {

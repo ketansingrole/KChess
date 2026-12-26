@@ -6,7 +6,30 @@
 use kchess_core_testkit::lichess_http as fixtures;
 
 mod support {
+    use std::sync::Arc;
+
+    use kchess_core_lichess::lichess::accounts::Lichess;
     pub use kchess_core_testkit::waits::until;
+
+    use crate::fixtures::{MemoryStore, MemoryTokens, Recording, lichess_service};
+
+    pub fn alice_service(base: &str) -> Arc<Lichess> {
+        lichess_service(
+            base,
+            &Arc::new(Recording::default()),
+            MemoryStore::with_accounts(&[("Alice", true)]),
+            MemoryTokens::with(&[("Alice", "lip_alice")]),
+        )
+    }
+
+    pub fn signed_out_service(base: &str, host: &Arc<Recording>) -> Arc<Lichess> {
+        lichess_service(
+            base,
+            host,
+            MemoryStore::with_accounts(&[]),
+            MemoryTokens::with(&[]),
+        )
+    }
 
     pub mod wire {
         kchess_core_testkit::wire_recordings!();

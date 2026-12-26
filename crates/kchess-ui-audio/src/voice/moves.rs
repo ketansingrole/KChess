@@ -7,19 +7,13 @@ use kchess_ui::text;
 use super::control::Control;
 use super::{Entry, Heard, VoiceEvent};
 use kchess_contracts::types::{VoiceOutcome, VoiceSource, VoiceUpdateFields};
-use kchess_domain::voice::{PuzzleCommand, SpokenMove};
+use kchess_domain::voice::{MoveChoice, PuzzleCommand, SpokenMove};
 use kchess_ui::icon;
 
 pub struct Reply {
     pub said: String,
     pub feedback: String,
     pub understood: bool,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Choice {
-    pub uci: String,
-    pub san: String,
 }
 
 pub struct Turn<'a> {
@@ -74,7 +68,7 @@ const FIRST_CHOICE_ID_PAST_BAR_BUTTONS: usize = 10;
 pub struct VoiceMoves {
     pub source: VoiceSource,
     pub control: Control,
-    pub choices: Vec<Choice>,
+    pub choices: Vec<MoveChoice>,
     context: String,
     line: Option<Vec<String>>,
     pending: Option<Entry>,
@@ -352,16 +346,7 @@ impl VoiceMoves {
                     }
                 }
             }
-            SpokenMove::Move { choices } => {
-                let offered: Vec<Choice> = choices
-                    .into_iter()
-                    .map(|choice| Choice {
-                        uci: choice.uci,
-                        san: choice.san,
-                    })
-                    .collect();
-                self.offer(heard, offered, immediate, fen, cx)
-            }
+            SpokenMove::Move { choices } => self.offer(heard, choices, immediate, fen, cx),
             _ => {
                 self.record(
                     heard,
@@ -417,7 +402,7 @@ impl VoiceMoves {
     fn offer(
         &mut self,
         heard: &Heard,
-        offered: Vec<Choice>,
+        offered: Vec<MoveChoice>,
         immediate: bool,
         fen: &str,
         cx: &mut App,
@@ -465,7 +450,7 @@ impl VoiceMoves {
         Action::Nothing
     }
 
-    fn choose(&mut self, choice: Choice, outcome: VoiceOutcome, cx: &App) -> Action {
+    fn choose(&mut self, choice: MoveChoice, outcome: VoiceOutcome, cx: &App) -> Action {
         self.settle(outcome, Some(&choice.san), cx);
         self.choices.clear();
         self.control.feedback = Some(text::audio::played(&choice.san).into());

@@ -402,12 +402,7 @@ impl RatingSpeeds {
             "speeds-range",
             ranges_of
                 .iter()
-                .map(|(label, _)| widgets::Pill {
-                    icon: None,
-                    label: (*label).into(),
-                    badge: None,
-                    disabled: false,
-                })
+                .map(|(label, _)| widgets::Pill::labelled(*label))
                 .collect(),
             ranges_of
                 .iter()

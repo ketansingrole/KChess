@@ -55,18 +55,9 @@ fn inline_variables(
 }
 
 fn messages_in_catalog() -> Vec<(&'static str, BTreeSet<&'static str>)> {
-    catalogs()
-        .flat_map(|catalog| catalog.body)
-        .filter_map(|entry| match entry {
-            ast::Entry::Message(message) => {
-                let mut found = BTreeSet::new();
-                if let Some(value) = &message.value {
-                    variables_of(value, &mut found);
-                }
-                Some((message.id.name, found))
-            }
-            _ => None,
-        })
+    AREAS
+        .iter()
+        .flat_map(|area| messages_in(area.catalog))
         .collect()
 }
 
@@ -412,4 +403,16 @@ fn one_bulk_pairing_is_not_said_as_games() {
     assert_eq!(tournaments::scheduled_games(Count(1)), "Scheduled 1 game");
     assert_eq!(tournaments::scheduled_games(Count(2)), "Scheduled 2 games");
     use_language_on_this_thread(None);
+}
+
+#[test]
+fn a_speed_lichess_names_another_way_is_still_put_in_words() {
+    for (sent, shown) in [
+        ("ultraBullet", "UltraBullet"),
+        ("Blitz", "Blitz"),
+        ("chess960", "Chess960"),
+        ("hyper", "hyper"),
+    ] {
+        assert_eq!(named_speed(&Named::from(sent)), shown);
+    }
 }

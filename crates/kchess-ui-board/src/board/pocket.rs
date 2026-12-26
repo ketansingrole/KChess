@@ -12,7 +12,7 @@ use crate::theme::{Palette, Tint, radii, tint};
 use crate::widgets::KeyboardFocus as _;
 use crate::widgets::Pressable as _;
 
-const LICHESS_POCKET_ORDER: [Role; 5] = [
+pub(crate) const LICHESS_POCKET_ORDER: [Role; 5] = [
     Role::Pawn,
     Role::Knight,
     Role::Bishop,

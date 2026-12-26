@@ -32,6 +32,8 @@ hyper = { version = "1", default-features = false }
 http = "1"
 # The chunks `download::Resumable` hands on, as reqwest reads them (already in Cargo.lock).
 bytes = "1"
+# The digest of a download as it is saved (`download::Body::save_to`).
+sha2 = { version = "0.11", default-features = false }
 # Pure-Rust zstd decoder (`zst`), for the puzzle database (no C library to build).
 ruzstd = "0.9"
 # Random ids (`ids`; already in Cargo.lock through rustls and tempfile).
@@ -56,15 +58,9 @@ keyring = { version = "4", default-features = false, features = ["v1"] }
 tokio-util = { version = "0.7", features = ["rt"] }
 kchess-hack = { version = "0.1", path = "../kchess-hack" }
 
-# rustix (already in Cargo.lock through tempfile): `statvfs(2)` for the free disk space
-# (`disk.rs`), without unsafe.
-[target.'cfg(unix)'.dependencies]
-rustix = { version = "1", features = ["fs", "process"] }
-
-# The power state (`power.rs`) and the free disk space (`disk.rs`); already in Cargo.lock through
-# the service's pipe security.
+# The power state (`power.rs`); already in Cargo.lock through the service's pipe security.
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_System_Power", "Win32_Storage_FileSystem"] }
+windows-sys = { version = "0.61", features = ["Win32_System_Power"] }
 
 [features]
 # Set by `cargo xtask package` through `kchess-core/packaged`: the development overrides are ignored.

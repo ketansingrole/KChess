@@ -22,4 +22,3 @@ ui-tab = Tab
 
 ## Panel
 
-ui-try-again = फिर कोशिश करें

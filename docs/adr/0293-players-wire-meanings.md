@@ -23,7 +23,7 @@ Units and formats
   this computer's latency to Lichess.
 
 Keys
-- `LichessUser.perfs` is keyed by Lichess's rating category, which is wider than `PerfType`:
+- `LichessUser.perfs` is keyed by Lichess's rating category, which is wider than `Perf`:
   `puzzle`, `storm` and `streak` are keys too. For Storm and Streak, `UserPerf.runs` and
   `UserPerf.score` are the runs played and the best score.
 - `Crosstable.users` and `PresenceReport.users` are keyed by lower-cased username; a user
@@ -31,8 +31,8 @@ Keys
   their lower-cased name. `Crosstable.users` holds points: wins plus half-points for draws.
 
 Orders
-- `PuzzleDashboard.themes` keeps Lichess's order of themes. The `ordered_map` module reads a
-  JSON object into its entries in the order they arrive and writes them back in that order;
+- `PuzzleDashboard.themes` keeps Lichess's order of themes. `Keyed` reads a JSON object
+  into its entries in the order they arrive and writes them back in that order;
   wherever such an object passes through a `serde_json::Value`, the workspace's `serde_json`
   feature `preserve_order` (`Cargo.toml`) is what keeps that order.
 - `FideRatingHistory` lists each time control oldest first. A rating holds until the next
@@ -67,7 +67,7 @@ reads it in the same change. Turning off `preserve_order` would let a theme list
 through a `Value` come back sorted by key instead of in Lichess's order.
 
 ## Where
-- `crates/kchess-contracts/src/types/players.rs`: `ordered_map`
+- `crates/kchess-domain/src/keyed.rs`: `Keyed`
 - `crates/kchess-contracts/src/types/players.rs`: `PresenceReport`
 - `crates/kchess-contracts/src/types/players.rs`: `FideRatingHistory`
 - `crates/kchess-core-lichess/src/lichess/fide.rs`: `rating_points`

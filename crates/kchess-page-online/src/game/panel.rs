@@ -116,16 +116,7 @@ impl OnlinePage {
                 widgets::player_line(
                     h_flex()
                         .gap(space::S)
-                        .child(widgets::avatar(
-                            icon("user"),
-                            if side == Color::White {
-                                Side::White
-                            } else {
-                                Side::Black
-                            },
-                            running,
-                            &palette,
-                        ))
+                        .child(widgets::avatar(icon("user"), side, running, &palette))
                         .child(shown)
                         .children(pockets[usize::from(side == Color::Black)].take().or_else(
                             || {
