@@ -1,15 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
-use std::process::Command;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use base64::Engine as _;
 
 use crate::runner_retry::{
-    self, Clock, DEQUEUED_FOR_CHECKS, Gh, MERGIFY, PATIENCE, QUEUE_COMMAND, SUMMARY_JOB,
-    WORKFLOW_BOT,
+    self, Clock, DEQUEUED_FOR_CHECKS, Gh, MERGIFY, SUMMARY_JOB, WORKFLOW_BOT,
 };
-use crate::util::{Result, git, output, repository, root, say, unix_now, unix_seconds};
+use crate::util::{Result, git, git_answer, git_in, output, repository, root, say, unix_seconds};
 
 const MAIN: &str = "main";
 
@@ -33,8 +31,6 @@ const HELD_RUN_LOOKS: usize = 12;
 
 const LOOK_AGAIN: Duration = Duration::from_secs(5);
 
-const BOT_NAME: &str = "github-actions[bot]";
-
 const BOT_EMAIL: &str = "41898282+github-actions[bot]@users.noreply.github.com";
 
 const PULLS: &str = r#".[] | [.number, .user.login, .draft, (.head.repo.full_name // ""), .head.ref, .head.sha, .base.ref, ([.labels[].name] | join(","))] | @tsv"#;
@@ -43,22 +39,13 @@ pub fn run(args: &[String]) -> Result {
     if !args.is_empty() {
         return Err("keep-queued takes no arguments.".into());
     }
+    runner_retry::with_clock(keep_all)
+}
+
+fn keep_all(clock: &Clock) -> Result {
     let repo = repository();
     let checkout = root();
     let gh = |args: &[&str]| output("gh", args);
-    let deadline = Instant::now() + PATIENCE;
-    let now = unix_now;
-    let wait = |length: Duration| {
-        if Instant::now() + length > deadline {
-            return false;
-        }
-        std::thread::sleep(length);
-        true
-    };
-    let clock = Clock {
-        unix_now: &now,
-        wait_unless_past_deadline: &wait,
-    };
     remote_git(
         &checkout,
         &[
@@ -85,7 +72,7 @@ pub fn run(args: &[String]) -> Result {
             say(&format!("#{} is left: {reason}", pull.number));
             continue;
         }
-        match keep_merged(&repo, &checkout, &main, pull, &gh, &clock) {
+        match keep_merged(&repo, &checkout, &main, pull, &gh, clock) {
             Ok((said, clean)) => {
                 say(&said);
                 if clean {
@@ -96,7 +83,7 @@ pub fn run(args: &[String]) -> Result {
         }
     }
     for pull in merged_cleanly {
-        match requeue_after_checks(&repo, pull, &gh, &clock) {
+        match requeue_after_checks(&repo, pull, &gh, clock) {
             Ok(said) => say(&said),
             Err(cause) => failures.push(format!("#{}: {cause}", pull.number)),
         }
@@ -304,7 +291,7 @@ fn merge_main(repo: &Path, work: &Path, head: &str, main: &str, message: &str) -
 }
 
 fn merge_in(work: &Path, main: &str, message: &str) -> Result<Merged> {
-    let name = format!("user.name={BOT_NAME}");
+    let name = format!("user.name={WORKFLOW_BOT}");
     let email = format!("user.email={BOT_EMAIL}");
     let as_bot = ["-c", name.as_str(), "-c", email.as_str()];
     git(
@@ -627,19 +614,7 @@ fn requeue_decision(dequeue: &Dequeue) -> std::result::Result<i64, String> {
 fn requeue_after_checks(repo: &str, pull: &Pull, gh: Gh, clock: &Clock) -> Result<String> {
     let number = pull.number;
     let sha = &pull.sha;
-    let check = gh(&[
-        "api",
-        &format!("repos/{repo}/commits/{sha}/check-runs?check_name=Mergify%20Merge%20Queue"),
-        "--jq",
-        r#".check_runs[0] | [.status // "", .output.title // "", .completed_at // ""] | @tsv"#,
-    ])?;
-    let [status, title, completed] =
-        check.trim_end_matches('\n').split('\t').collect::<Vec<_>>()[..]
-    else {
-        return Err(format!(
-            "GitHub described #{number}'s Mergify check as {check:?}."
-        ));
-    };
+    let [status, title, completed] = runner_retry::mergify_check(repo, number, sha, gh)?;
     if status != "completed" || !title.starts_with(DEQUEUED_FOR_CHECKS) {
         return Ok(format!("#{number} is not dequeued for failed checks."));
     }
@@ -687,21 +662,13 @@ fn requeue_after_checks(repo: &str, pull: &Pull, gh: Gh, clock: &Clock) -> Resul
     .min()
     .unwrap_or_default()
     .to_string();
-    let queued_since_head = gh(&[
-        "api",
-        "--paginate",
-        &format!("repos/{repo}/issues/{number}/comments?per_page=100"),
-        "--jq",
-        &format!(
-            r#".[] | select(.user.login == "{WORKFLOW_BOT}" and (.body | startswith("{QUEUE_COMMAND}"))) | .created_at"#
-        ),
-    ])?
-    .lines()
-    .filter(|sent| *sent >= appeared.as_str())
-    .count();
+    let queued_since_head = runner_retry::queue_comments(repo, number, gh)?
+        .lines()
+        .filter(|sent| *sent >= appeared.as_str())
+        .count();
     let dequeue = Dequeue {
-        title: title.into(),
-        completed: completed.into(),
+        title,
+        completed,
         report,
         ci,
         runner_retry_busy,
@@ -714,9 +681,7 @@ fn requeue_after_checks(repo: &str, pull: &Pull, gh: Gh, clock: &Clock) -> Resul
 }
 
 fn remote_git(repo: &Path, args: &[&str]) -> Result<String> {
-    let mut command = Command::new("git");
-    command.current_dir(repo).args(args);
-    crate::util::without_git_location(&mut command);
+    let mut command = git_in(repo);
     if let Some(token) = std::env::var("GH_TOKEN")
         .ok()
         .filter(|token| !token.is_empty())
@@ -731,17 +696,7 @@ fn remote_git(repo: &Path, args: &[&str]) -> Result<String> {
                 format!("AUTHORIZATION: basic {basic}"),
             );
     }
-    let out = command
-        .output()
-        .map_err(|cause| format!("Could not run git: {cause}"))?;
-    if !out.status.success() {
-        return Err(format!(
-            "git {} failed: {}",
-            args.join(" "),
-            String::from_utf8_lossy(&out.stderr).trim()
-        ));
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    git_answer(&mut command, args, &[0])
 }
 
 #[cfg(test)]

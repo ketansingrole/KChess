@@ -48,6 +48,19 @@ pub fn subfolders(folder: &Path) -> Vec<PathBuf> {
         .unwrap_or_default()
 }
 
+pub fn file_names(folder: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(folder)
+        .map(|entries| {
+            entries
+                .flatten()
+                .filter_map(|entry| entry.file_name().into_string().ok())
+                .collect()
+        })
+        .unwrap_or_default();
+    names.sort();
+    names
+}
+
 pub fn run(program: &str, args: &[&str]) -> Result {
     run_with(Command::new(program).args(args))
 }
@@ -169,6 +182,21 @@ pub fn output(program: &str, args: &[&str]) -> Result<String> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
+pub fn cargo_metadata(no_deps: bool) -> Result<serde_json::Value> {
+    let mut args = vec!["metadata", "--format-version", "1", "--locked"];
+    if no_deps {
+        args.push("--no-deps");
+    }
+    let text = output("cargo", &args)?;
+    serde_json::from_str(&text).map_err(|cause| format!("cargo metadata: {cause}"))
+}
+
+pub fn escape_markup(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
+
 pub fn unix_now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -261,14 +289,14 @@ const GIT_LOCATION: [&str; 6] = [
     "GIT_ALTERNATE_OBJECT_DIRECTORIES",
 ];
 
-pub fn without_git_location(command: &mut Command) -> &mut Command {
+fn without_git_location(command: &mut Command) -> &mut Command {
     for variable in GIT_LOCATION {
         command.env_remove(variable);
     }
     command
 }
 
-fn git_in(repo: &Path) -> Command {
+pub fn git_in(repo: &Path) -> Command {
     let mut command = Command::new("git");
     command.current_dir(repo);
     without_git_location(&mut command);
@@ -276,7 +304,11 @@ fn git_in(repo: &Path) -> Command {
 }
 
 pub fn git(repo: &Path, args: &[&str], accepted: &[i32]) -> Result<String> {
-    let out = git_in(repo)
+    git_answer(&mut git_in(repo), args, accepted)
+}
+
+pub fn git_answer(command: &mut Command, args: &[&str], accepted: &[i32]) -> Result<String> {
+    let out = command
         .args(args)
         .output()
         .map_err(|cause| format!("Could not run git: {cause}"))?;
@@ -417,13 +449,6 @@ mod tests {
 
     const HELLO_SHA256: &str = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
 
-    fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("xtask-pinned-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir.join("file")
-    }
-
     fn writes(bytes: &'static [u8]) -> impl FnOnce(&str, &Path) -> Result {
         move |_, path| std::fs::write(path, bytes).map_err(|cause| cause.to_string())
     }
@@ -447,7 +472,8 @@ mod tests {
 
     #[test]
     fn a_download_that_does_not_match_its_pin_is_removed_and_refused() {
-        let path = scratch("refused");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("file");
         std::fs::write(&path, b"tampered").unwrap();
         let error = pinned(
             "the AppImage runtime",

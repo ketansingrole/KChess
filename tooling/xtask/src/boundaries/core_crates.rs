@@ -32,12 +32,7 @@ fn ui_crates_building_the_core(metadata: &serde_json::Value) -> Vec<String> {
 
 #[test]
 fn the_crates_the_app_is_built_from_never_build_the_core() {
-    let text = crate::util::output(
-        "cargo",
-        &["metadata", "--no-deps", "--format-version", "1", "--locked"],
-    )
-    .expect("cargo metadata");
-    let metadata = serde_json::from_str(&text).expect("its JSON");
+    let metadata = crate::util::cargo_metadata(true).unwrap();
     let found = ui_crates_building_the_core(&metadata);
     assert!(
         found.is_empty(),

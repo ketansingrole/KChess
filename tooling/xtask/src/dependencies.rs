@@ -204,12 +204,7 @@ mod tests {
 
     #[test]
     fn the_tests_helpers_are_only_dev_dependencies() {
-        let text = crate::util::output(
-            "cargo",
-            &["metadata", "--no-deps", "--format-version", "1", "--locked"],
-        )
-        .expect("cargo metadata");
-        let metadata: serde_json::Value = serde_json::from_str(&text).expect("its JSON");
+        let metadata = crate::util::cargo_metadata(true).unwrap();
         let found = test_support_built(&metadata);
         assert!(
             found.is_empty(),
@@ -237,12 +232,7 @@ mod tests {
 
     #[test]
     fn a_members_tests_turn_on_what_its_test_support_does() {
-        let text = crate::util::output(
-            "cargo",
-            &["metadata", "--no-deps", "--format-version", "1", "--locked"],
-        )
-        .expect("cargo metadata");
-        let metadata: serde_json::Value = serde_json::from_str(&text).expect("its JSON");
+        let metadata = crate::util::cargo_metadata(true).unwrap();
         let packages = metadata["packages"].as_array().expect("its packages");
         let table = |name: &str| {
             packages

@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use crate::runner_retry::WORKFLOW_BOT;
 use crate::util::{Result, output, repository, say, unix_now};
 
 type Gh<'a> = &'a (dyn Fn(&[&str]) -> Result<String> + Sync);
@@ -46,8 +47,6 @@ const ATTEMPT: &str = r#"[.conclusion // "", .triggering_actor.login // ""] | @t
 const ESCAPES_KEPT: &str = "--allow-escape-sequences";
 
 const HELD: &str = "action_required";
-
-const AUTOMATION: &str = "github-actions[bot]";
 
 pub fn run(args: &[String]) -> Result {
     let days = days(args)?;
@@ -730,7 +729,7 @@ fn attempts_table(
             .iter()
             .find(|next| next.run == attempt.run && next.number == attempt.number + 1);
         match next {
-            Some(next) if next.actor == AUTOMATION => row.by_a_workflow += 1,
+            Some(next) if next.actor == WORKFLOW_BOT => row.by_a_workflow += 1,
             Some(_) => row.by_a_person += 1,
             None => {}
         }
@@ -864,12 +863,12 @@ mod tests {
         ];
         let attempts = [
             attempt(10, 1, "failure", "mergify[bot]"),
-            attempt(10, 2, "failure", AUTOMATION),
-            attempt(10, 3, "success", AUTOMATION),
+            attempt(10, 2, "failure", WORKFLOW_BOT),
+            attempt(10, 3, "success", WORKFLOW_BOT),
             attempt(11, 1, "failure", "someone"),
             attempt(11, 2, "success", "someone"),
-            attempt(12, 1, HELD, AUTOMATION),
-            attempt(12, 2, "success", AUTOMATION),
+            attempt(12, 1, HELD, WORKFLOW_BOT),
+            attempt(12, 2, "success", WORKFLOW_BOT),
         ];
         let failed = [(
             jobs[2].clone(),

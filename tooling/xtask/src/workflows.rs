@@ -881,9 +881,7 @@ fn xtask_program_is_keyed_by_its_sources() {
         ["a/**", "Cargo.lock"]
     );
 
-    let text =
-        crate::util::output("cargo", &["metadata", "--format-version", "1", "--locked"]).unwrap();
-    let sources = xtask_sources(&serde_json::from_str(&text).unwrap());
+    let sources = xtask_sources(&crate::util::cargo_metadata(false).unwrap());
     assert!(
         sources.contains(&"tooling/xtask".to_string()),
         "{sources:?}"

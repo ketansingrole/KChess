@@ -3,7 +3,7 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::members::{self, APP};
-use crate::util::{Result, available, output, root, run, run_with, say};
+use crate::util::{Result, available, cargo_metadata, output, root, run, run_with, say};
 
 const FLOORS: [(&str, f64); 3] = [("lines", 80.0), ("regions", 79.0), ("functions", 79.0)];
 
@@ -640,20 +640,11 @@ struct Packages {
 }
 
 pub fn members() -> Result<Vec<String>> {
-    let text = output(
-        "cargo",
-        &["metadata", "--no-deps", "--format-version", "1", "--locked"],
-    )?;
-    let metadata: serde_json::Value =
-        serde_json::from_str(&text).map_err(|cause| cause.to_string())?;
-    Ok(packages_in(&metadata).members)
+    Ok(packages_in(&cargo_metadata(true)?).members)
 }
 
 fn workspace_packages() -> Result<Packages> {
-    let text = output("cargo", &["metadata", "--format-version", "1", "--locked"])?;
-    let metadata: serde_json::Value =
-        serde_json::from_str(&text).map_err(|cause| cause.to_string())?;
-    Ok(packages_in(&metadata))
+    Ok(packages_in(&cargo_metadata(false)?))
 }
 
 fn packages_in(metadata: &serde_json::Value) -> Packages {
@@ -1517,13 +1508,7 @@ mod tests {
 
     #[test]
     fn every_crate_root_denies_unwrap_outside_tests() {
-        let text = output(
-            "cargo",
-            &["metadata", "--no-deps", "--format-version", "1", "--locked"],
-        )
-        .unwrap();
-        let metadata: serde_json::Value = serde_json::from_str(&text).unwrap();
-        let roots = unwrap_free_roots(&metadata);
+        let roots = unwrap_free_roots(&cargo_metadata(true).unwrap());
         for expected in [
             "crates/kchess-core/src/lib.rs",
             "crates/kchess-ui-board/src/lib.rs",

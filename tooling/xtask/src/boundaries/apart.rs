@@ -18,12 +18,7 @@ fn apart_crates_building_each_other(metadata: &serde_json::Value) -> Vec<String>
 
 #[test]
 fn the_engines_never_build_the_lichess_client() {
-    let text = crate::util::output(
-        "cargo",
-        &["metadata", "--no-deps", "--format-version", "1", "--locked"],
-    )
-    .expect("cargo metadata");
-    let metadata = serde_json::from_str(&text).expect("its JSON");
+    let metadata = crate::util::cargo_metadata(true).unwrap();
     let found = apart_crates_building_each_other(&metadata);
     assert!(
         found.is_empty(),
