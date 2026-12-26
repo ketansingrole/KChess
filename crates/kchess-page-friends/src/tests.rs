@@ -5,9 +5,9 @@ use gpui_kit::Focusable as _;
 use gpui_kit::test::TestWindowExt as _;
 use kchess_contracts::calls;
 use kchess_contracts::types::{
-    Account, ActivityItem, ActivityKind, AppData, CachedProfile, FollowedRatings, FollowedUser,
-    FollowingReport, GameLibraryOverview, GameRecord, LichessUser, PresenceReport, Reply,
-    TimelineEntry, UsageReport, UserPresence,
+    Account, AccountStorage, ActivityItem, ActivityKind, AppData, CachedProfile, FollowedRatings,
+    FollowedUser, FollowingReport, GameLibraryOverview, GameRecord, Keyed, LichessUser,
+    PresenceReport, Reply, TimelineEntry, UserPresence,
 };
 use kchess_ui_app::fixtures::{account, app_data};
 use kchess_ui_app::scripted::Script;
@@ -70,13 +70,15 @@ fn report(names: &[String], online: &[&str], playing: &[&str]) -> PresenceReport
     }
 }
 
-fn usage() -> UsageReport {
-    serde_json::from_value(serde_json::json!({
-        "accounts": {},
-        "storage": { DANA: { "games": 12, "bytes": 4096, "cacheBytes": 512 } },
-        "dbBytes": 0,
-    }))
-    .expect("a usage report")
+fn kept_on_this_computer() -> Keyed<AccountStorage> {
+    Keyed(vec![(
+        DANA.into(),
+        AccountStorage {
+            games: 12,
+            bytes: 4096,
+            cache_bytes: 512,
+        },
+    )])
 }
 
 fn timeline_entry(player: &str, text: &str, date: f64) -> TimelineEntry {
@@ -124,7 +126,8 @@ fn script_core(script: &Script, kept: &Kept) {
     let (alerts, removes, syncs, clears) = (kept.clone(), kept.clone(), kept.clone(), kept.clone());
     script
         .on::<calls::LoadData>(move |_| Ok(reads.data()))
-        .answer::<calls::Usage>(usage())
+        .answer::<calls::Usage>(Default::default())
+        .answer::<calls::AccountsStorage>(kept_on_this_computer())
         .answer::<calls::ChesscomAccounts>(Vec::new())
         .answer::<calls::SearchPlayers>(Vec::new())
         .answer::<calls::CachedProfile>(CachedProfile {
@@ -581,6 +584,65 @@ fn the_order_waits_for_every_part_of_a_long_list(cx: &mut gpui_kit::TestAppConte
     hold.release();
     friends.settle();
     assert_eq!(friends.names(1), ["@player059"]);
+}
+
+#[gpui_kit::test]
+fn sizes_are_known_on_return_and_read_at_once_only_while_shown(cx: &mut gpui_kit::TestAppContext) {
+    let mut friends = open(cx, &[DANA]);
+    assert_eq!(stored(&mut friends), Some((12., 4608.)));
+    leave(&mut friends);
+    let left = friends.script.count::<calls::AccountsStorage>();
+    let sync = |friends: &mut Friends| {
+        friends.in_window(|window, cx| {
+            kchess_ui_app::accounts::handle(cx)
+                .update(cx, |accounts, cx| accounts.sync(None, window, cx));
+        });
+    };
+    sync(&mut friends);
+    sync(&mut friends);
+    assert_eq!(friends.script.count::<calls::AccountsStorage>(), left);
+    friends
+        .app
+        .cx()
+        .executor()
+        .advance_clock(kchess_ui_app::accounts::MEASURED_UNSEEN_AFTER);
+    friends.settle();
+    assert_eq!(
+        friends.script.count::<calls::AccountsStorage>(),
+        left + 1,
+        "measured once, unseen, after the last sync"
+    );
+    let held = friends.script.hold::<calls::AccountsStorage>();
+    friends.show();
+    assert_eq!(
+        stored(&mut friends),
+        Some((12., 4608.)),
+        "the sizes known stay while they are read again"
+    );
+    held.release();
+    friends.settle();
+    let shown = friends.script.count::<calls::AccountsStorage>();
+    assert!(shown > left + 1, "read again though no profile is due");
+    sync(&mut friends);
+    assert!(friends.script.count::<calls::AccountsStorage>() > shown);
+}
+
+fn stored(friends: &mut Friends) -> Option<(f64, f64)> {
+    friends.read_with(|_, cx| kchess_ui_app::accounts::handle(cx).read(cx).stored(DANA))
+}
+
+#[gpui_kit::test]
+fn a_delete_updates_the_sizes_on_screen(cx: &mut gpui_kit::TestAppContext) {
+    let mut friends = open(cx, &[DANA]);
+    assert_eq!(stored(&mut friends), Some((12., 4608.)));
+    friends
+        .script
+        .answer::<calls::AccountsStorage>(Keyed(Vec::new()));
+    friends.click(("friend-more", 0usize));
+    friends.click_label("Clear data");
+    assert_eq!(stored(&mut friends), Some((12., 4608.)), "not cleared yet");
+    friends.click("ok");
+    assert_eq!(stored(&mut friends), Some((0., 0.)));
 }
 
 #[gpui_kit::test]
