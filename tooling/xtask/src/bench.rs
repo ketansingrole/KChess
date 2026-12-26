@@ -240,13 +240,7 @@ fn regressions(options: &Options, results: &[Value], ratio: f64) -> Vec<String> 
         &options.builds[options.builds.len() - 1].0,
     );
     let figure = |label: &str, scenario: &str, metric: &str| {
-        median(
-            results
-                .iter()
-                .filter(|r| r["build"] == label && r["report"]["scenario"] == scenario)
-                .filter_map(|r| r["report"][metric].as_f64())
-                .collect(),
-        )
+        median_of(results, label, scenario, |report| &report[metric])
     };
     let mut found = Vec::new();
     for scenario in &options.scenarios {
