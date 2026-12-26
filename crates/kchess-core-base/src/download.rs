@@ -358,8 +358,15 @@ impl Resumable {
         while let Some(&wait) = RESUME_WAITS_IN_SECONDS.get(self.waits_used)
             && lost.elapsed() < OUTAGE_COVERED
         {
+            let wait = Duration::from_secs(wait).max(std::mem::take(&mut asked_to_wait));
+            if self
+                .deadline
+                .is_some_and(|deadline| Instant::now() + wait >= deadline)
+            {
+                return false;
+            }
             self.waits_used += 1;
-            tokio::time::sleep(Duration::from_secs(wait).max(asked_to_wait)).await;
+            tokio::time::sleep(wait).await;
             let mut request = self
                 .client
                 .get(self.url.clone())
@@ -446,6 +453,7 @@ mod tests {
         Whole,
         IgnoresRange,
         Unavailable,
+        Busy(&'static str),
     }
 
     struct Fixture {
@@ -476,6 +484,9 @@ mod tests {
             }
             let (status, from) = match (start, serve) {
                 (_, Serve::Unavailable) => return Reply::Bytes(503, Vec::new(), Vec::new()),
+                (_, Serve::Busy(seconds)) => {
+                    return Reply::Bytes(429, vec![("Retry-After", seconds.into())], Vec::new());
+                }
                 (_, Serve::IgnoresRange) => (200, 0),
                 (Some(from), _) => (206, from),
                 (None, _) => (200, 0),
@@ -519,9 +530,16 @@ mod tests {
     }
 
     async fn read_all(fixture: &Fixture) -> (reqwest::Result<Vec<u8>>, usize) {
+        read_until(fixture, None).await
+    }
+
+    async fn read_until(
+        fixture: &Fixture,
+        deadline: Option<Instant>,
+    ) -> (reqwest::Result<Vec<u8>>, usize) {
         let client = client();
         let response = client.get(&fixture.url).send().await.unwrap();
-        let mut body = Resumable::new(&client, response, None);
+        let mut body = Resumable::new(&client, response, deadline);
         let mut bytes = Vec::new();
         loop {
             match body.chunk().await {
@@ -620,6 +638,35 @@ mod tests {
         let (bytes, resumed) = read_all(&fixture).await;
         assert!(bytes.is_err());
         assert_eq!(resumed, 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_download_with_a_deadline_does_not_wait_past_it_for_a_busy_server() {
+        let plan = vec![Serve::HalfThenDrop, Serve::Busy("100"), Serve::Whole];
+        let fixture = fixture(file(), plan, true).await;
+        let started = Instant::now();
+        let limit = Duration::from_secs(30);
+        let (bytes, resumed) = read_until(&fixture, Some(started + limit)).await;
+        assert!(bytes.is_err());
+        assert_eq!(resumed, 1);
+        assert!(started.elapsed() <= limit, "{:?}", started.elapsed());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_wait_a_busy_server_asked_for_is_taken_once() {
+        let plan = vec![
+            Serve::HalfThenDrop,
+            Serve::Busy("50"),
+            Serve::Unavailable,
+            Serve::Whole,
+        ];
+        let fixture = fixture(file(), plan, true).await;
+        let started = Instant::now();
+        let (bytes, _) = read_all(&fixture).await;
+        assert_eq!(bytes.unwrap(), file());
+        let waited = started.elapsed();
+        assert!(waited >= Duration::from_secs(1 + 50 + 8), "{waited:?}");
+        assert!(waited < Duration::from_secs(1 + 50 + 50), "{waited:?}");
     }
 
     #[tokio::test]

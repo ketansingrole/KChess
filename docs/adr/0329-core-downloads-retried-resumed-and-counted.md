@@ -30,10 +30,10 @@ a progress total and the digests not those of the published file.
   `Last-Modified`. It asks with `Range` and `If-Range` from the byte reached, after each of
   `RESUME_WAITS_IN_SECONDS` (1, 3, 8, then every 15) in turn, and accepts only a `206` whose
   `Content-Range` is exactly the rest of that length. A refused connection, a 5xx or a 429 means
-  "not yet" and takes the next wait (a 429's `Retry-After` when longer, up to `OUTAGE_COVERED`);
+  "not yet" and takes the next wait (a 429's `Retry-After` when longer, up to `OUTAGE_COVERED`, once);
   anything else ends the read with the connection's failure. No attempt starts once one outage has
   lasted `OUTAGE_COVERED` (120 s) and its waits, so a router restarting or a laptop changing
-  networks does not lose the file, and a dead link is still reported. The waits start again once
+  networks does not lose the file, and a dead link is still reported, and no wait runs past the deadline. The waits start again once
   `PROGRESS_RENEWING_WAITS` (1 MiB) more has arrived since they last did, so a 300 MB file is not
   given up for its many drops, while a server that sends a few bytes and drops runs out of them: at
   most eleven resumes for each MiB received. A cancel ends a wait at once, and meanwhile the
