@@ -42,7 +42,6 @@ pub(crate) fn tag_url(tag: &str) -> String {
 pub(crate) const MAX_DOWNLOAD_BYTES: u64 = 300 * 1024 * 1024;
 pub(crate) const MAX_EXTRACTED_BYTES: u64 = 1024 * 1024 * 1024;
 const RELEASE_TIMEOUT: Duration = Duration::from_secs(30);
-const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(300);
 const EXTRACT_TIMEOUT: Duration = Duration::from_secs(60);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(15);
 const VERSION_FILE: &str = "VERSION";
@@ -345,7 +344,7 @@ async fn install(
     }
     let dir = location.dir.clone();
     let cancel = &location.cancel;
-    let client = download::client(host, None).map_err(|cause| {
+    let client = download::client(host, Some(download::SILENCE)).map_err(|cause| {
         CoreError::new(kchess_contracts::said::COULD_NOT_START_THE_STOCKFISH_DOWNLOAD_NO_CONNECTION)
             .with_cause(cause)
     })?;
@@ -645,7 +644,7 @@ async fn download_archive(
 ) -> Result<download::Saved> {
     let limits = download::Limits {
         max_bytes: MAX_DOWNLOAD_BYTES,
-        deadline: Some(tokio::time::Instant::now() + DOWNLOAD_TIMEOUT),
+        deadline: None,
     };
     let body = download::open(
         client,

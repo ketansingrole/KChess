@@ -459,3 +459,28 @@ async fn rejects_a_download_that_fails_its_digest_and_keeps_the_old_engine() {
     assert!(!engine.join(format!("{EXE}.pending")).exists());
     assert!(!engine.join(format!("{VERSION_FILE}.pending")).exists());
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_slow_download_that_keeps_moving_past_five_minutes_is_not_given_up() {
+    let whole = vec![7_u8; 4_000];
+    let body = whole.clone();
+    let fixture = kchess_testkit::loopback::serve(move |_| {
+        kchess_testkit::loopback::trickled(&body, 40, Duration::from_secs(10))
+    })
+    .await;
+    let dir = tempfile::tempdir().unwrap();
+    let archive = dir.path().join("archive");
+    let client = download::client(&TestHost::default(), Some(download::SILENCE)).unwrap();
+    let started = tokio::time::Instant::now();
+    let saved = download_archive(
+        &Unmetered,
+        &client,
+        &fixture.base,
+        &archive,
+        &CancellationToken::new(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(saved.bytes, whole.len() as u64);
+    assert!(started.elapsed() > Duration::from_secs(300));
+}

@@ -2,10 +2,11 @@ use std::fs;
 use std::io::{Cursor, Write};
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use kchess_core_base::test_host::TestHost;
 use kchess_core_voice::voice::{Archive, Status, VoiceModel, VoiceModelCache};
-use kchess_testkit::loopback::{Reply, serve};
+use kchess_testkit::loopback::{Reply, serve, trickled};
 
 const NAME: &str = "test-model";
 
@@ -91,5 +92,18 @@ async fn checks_installation_without_downloading_and_rejects_a_damaged_cache() {
     *damaged.last_mut().expect("byte") ^= 1;
     fs::write(&file, &damaged).expect("damage");
     assert_eq!(cache.status().await, idle(false, 0));
+    assert_eq!(server.requests().len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_slow_download_that_keeps_moving_past_five_minutes_is_not_given_up() {
+    let zip = model_zip();
+    let body = zip.clone();
+    let server = serve(move |_| trickled(&body, 40, Duration::from_secs(10))).await;
+    let directory = tempfile::tempdir().expect("directory");
+    let (cache, _) = cache_in(directory.path(), &server.base, &zip);
+    let started = tokio::time::Instant::now();
+    cache.ensure().await.expect("ensure");
+    assert!(started.elapsed() > Duration::from_secs(300));
     assert_eq!(server.requests().len(), 1);
 }
