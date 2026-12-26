@@ -101,18 +101,9 @@ fn system_reduces_motion() -> bool {
 }
 
 #[cfg(target_os = "linux")]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "`refresh` runs it on the background executor"
-)]
 fn system_reduces_motion() -> bool {
-    let gnome = std::process::Command::new("gsettings")
-        .args(["get", "org.gnome.desktop.interface", "enable-animations"])
-        .stderr(std::process::Stdio::null())
-        .output()
-        .ok()
-        .filter(|output| output.status.success())
-        .and_then(|output| gnome_reduces(&String::from_utf8_lossy(&output.stdout)));
+    let gnome = crate::gsettings::get("org.gnome.desktop.interface", "enable-animations")
+        .and_then(|printed| gnome_reduces(&printed));
     gnome.unwrap_or_else(|| {
         dirs::config_dir()
             .and_then(|dir| std::fs::read_to_string(dir.join("kdeglobals")).ok())

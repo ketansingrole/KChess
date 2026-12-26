@@ -53,10 +53,7 @@ fn start(
             cx.update(|window, cx| match answer {
                 Ok(merged) => {
                     let library = cx.global::<StudyHandle>().0.clone();
-                    library.update(cx, |library, cx| {
-                        library.apply(&merged.saved);
-                        cx.notify();
-                    });
+                    library.update(cx, |library, cx| library.apply(&merged.saved, cx));
                     let name = library
                         .read(cx)
                         .study(&merged.study)

@@ -15,6 +15,22 @@ through. Judging each by an engine would take days.
   every other search reads does not grow. Deleting a game deletes its row by a trigger.
 - **An older database is scored once**, by replaying its games in parallel as the position index is
   (`replayed.rs`). Until it is, the sort falls back to the rating rather than refusing.
+- **A page is chosen by game number first**, and names are read only for the games on it. When
+  enough games match to fill the page early, the index by score is read from the best down;
+  otherwise the matching games are found first and then sorted. Draws and short games score low,
+  so they are always found first (`page_sql`).
+- **The other sorts read their own index when that fills the page early**, by the same rule. With a
+  rating floor many games pass, newest first and by rating, SQLite would find every match through
+  the rating's index and sort them all, so the floor is written `+g.low_elo`, which keeps it off
+  that index. A floor few games pass, and a player, opponent or event, keep SQLite's choice. The
+  rule takes matches to be spread evenly: where the newest third of 600,000 games was all below
+  2300, the first page of 2300+ took 54 ms instead of 40.
+- **A year filter bounds the date index too** when a page is sorted by date (`date_bounds`):
+  years have no index, so the walk would pass every game outside them. The year clauses stay,
+  because an undated game has a `date_key` under 32 and no year. The bounds are left out of the
+  count and the rating sort, which they slow, and wherever a rating, player, opponent or event
+  is to be found through its own index, because they draw SQLite away from it: on 600,000 games,
+  2700+ up to 2010 went from 0.3 to 50 ms.
 
 ## Consequences
 The score says a game is lively, not that it is good. Changing the formula needs a migration that

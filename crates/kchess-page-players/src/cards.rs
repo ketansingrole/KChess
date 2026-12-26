@@ -69,14 +69,9 @@ impl PlayersPage {
             "players-site",
             sites
                 .iter()
-                .map(|site| super::chesscom::site_label(*site))
+                .map(|site| kchess_ui_data::player_search::site_label(*site))
                 .chain(std::iter::once("FIDE"))
-                .map(|label| widgets::Pill {
-                    icon: None,
-                    label: SharedString::new_static(label),
-                    badge: None,
-                    disabled: false,
-                })
+                .map(widgets::Pill::labelled)
                 .collect(),
             if self.fide_search {
                 sites.len()
@@ -166,18 +161,12 @@ impl PlayersPage {
 
     fn profile_actions(&self, username: &str, cx: &Context<Self>) -> Div {
         let accounts = kchess_ui_app::accounts::handle(cx).read(cx);
-        let me = accounts.active(cx);
-        let connected = !accounts.connected().is_empty();
         let followed = accounts
             .all()
             .iter()
             .any(|account| account.username.eq_ignore_ascii_case(username));
         let busy = accounts.busy;
-        let kid = accounts.kid_mode(cx);
-        let not_me = me
-            .as_deref()
-            .is_none_or(|me| !me.eq_ignore_ascii_case(username));
-        let playing = self.status.as_ref().is_some_and(|status| status.playing);
+        let actions = self.actions(cx);
         let (follow_name, challenge_name, watched) = (
             username.to_string(),
             username.to_string(),
@@ -197,7 +186,7 @@ impl PlayersPage {
                         .on_click(move |_, window, cx| follow(follow_name.clone(), window, cx)),
                 )
             })
-            .when(connected && not_me, |row| {
+            .when(actions.contains(&Action::Challenge), |row| {
                 row.child(
                     Button::new("players-challenge")
                         .small()
@@ -208,20 +197,18 @@ impl PlayersPage {
                             follow_link(Link::ChallengePlayer(challenge_name.clone()), window, cx)
                         }),
                 )
-                .when(!kid, |row| {
-                    row.child(
-                        Button::new("players-message")
-                            .small()
-                            .outline()
-                            .icon(icon("message-circle"))
-                            .label(text::players::MESSAGE)
-                            .on_click(
-                                cx.listener(|this, _, window, cx| this.open_message(window, cx)),
-                            ),
-                    )
-                })
             })
-            .when(playing, |row| {
+            .when(actions.contains(&Action::Message), |row| {
+                row.child(
+                    Button::new("players-message")
+                        .small()
+                        .outline()
+                        .icon(icon("message-circle"))
+                        .label(text::players::MESSAGE)
+                        .on_click(cx.listener(|this, _, window, cx| this.open_message(window, cx))),
+                )
+            })
+            .when(actions.contains(&Action::Watch), |row| {
                 row.child(
                     Button::new("players-watch")
                         .small()
@@ -294,18 +281,17 @@ impl PlayersPage {
         let me = accounts.active(cx);
         let status = self.status.clone().unwrap_or_default();
         let title = profile.title.as_deref();
-        let mut line = text::players::games_joined(
-            widgets::format_count(
-                profile
-                    .count
-                    .as_ref()
-                    .and_then(|count| count.all)
-                    .unwrap_or_default() as f64,
-            ),
+        let games = profile
+            .count
+            .as_ref()
+            .and_then(|count| count.all)
+            .unwrap_or_default();
+        let mut line = text::games_count(text::Count::of(games as f64));
+        line.push_str(&text::players::joined(
             profile
                 .created_at
                 .map_or("?".into(), |at| local_date(at as f64)),
-        );
+        ));
         if let Some(seen) = profile.seen_at {
             line.push_str(&text::players::seen(local_date(seen as f64)));
         }
@@ -597,8 +583,8 @@ impl PlayersPage {
             .gap(space::L)
             .text_size(font::BODY)
             .children(tops.iter().enumerate().map(|(list, top)| {
-                let key = top.perf.as_str();
-                let perf = Perf::from_key(key);
+                let perf = top.perf;
+                let key = perf.key();
                 let label = kchess_domain::records::ratings::perf_label(key)
                     .unwrap_or(key)
                     .to_string();
@@ -609,9 +595,7 @@ impl PlayersPage {
                         widgets::text_button(("players-tops-category", list))
                             .label(label)
                             .on_click(cx.listener(move |this, _, window, cx| {
-                                if let Some(perf) = perf {
-                                    this.show_category(perf, window, cx)
-                                }
+                                this.show_category(perf, window, cx)
                             })),
                     )
                     .children(top.players.iter().enumerate().map(|(index, entry)| {

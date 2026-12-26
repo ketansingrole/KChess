@@ -20,6 +20,27 @@ board-best = الأفضل
 board-excellent = ممتازة
 board-good = جيدة
 board-inaccuracy = عدم دقة
+board-inaccuracies-count =
+    { $count ->
+        [one] عدم دقة واحد
+        [two] عدما دقة
+        [few] { $count } حالات عدم دقة
+       *[other] { $count } حالة عدم دقة
+    }
+board-mistakes-count =
+    { $count ->
+        [one] خطأ واحد
+        [two] خطآن
+        [few] { $count } أخطاء
+       *[other] { $count } خطأً
+    }
+board-blunders-count =
+    { $count ->
+        [one] خطأ فادح واحد
+        [two] خطآن فادحان
+        [few] { $count } أخطاء فادحة
+       *[other] { $count } خطأً فادحاً
+    }
 board-mistake = خطأ
 board-blunder = خطأ فادح
 board-could-not-open-the-game = تعذّر فتح المباراة
@@ -27,6 +48,7 @@ board-queen = الوزير
 board-knight = الحصان
 board-rook = الرخ
 board-bishop = الفيل
+board-king = الملك
 board-white = أبيض{" "}
 board-black = أسود{" "}
 board-legal-move = ، نقلة قانونية
@@ -57,6 +79,7 @@ board-black-mates-in = الأسود يكش مات في { $moves }
 board-white-mates-in = الأبيض يكش مات في { $moves }
 board-white-is-better = الأبيض أفضل
 board-black-is-better = الأسود أفضل
+board-equal = متعادل
 board-evaluation = التقييم
 board-play-line = لعب الخط { $line }
 board-line-still-calculating = ما زال الخط قيد الحساب
@@ -110,7 +133,6 @@ board-reviewed = رُوجعت
 board-game-against = مباراة ضد { $opponent }
 board-rated = مصنّفة
 board-casual = ودية
-board-flip-board = قلب الرقعة ({ $key })
 board-checking-lichess-for-a-game-in = يجري سؤال Lichess عن مباراة جارية…
 board-could-not-check-lichess-for-a = تعذّر سؤال Lichess عن مباراة جارية
 board-paused-during-your-lichess-game = متوقف مؤقتاً أثناء مباراتك في Lichess
@@ -121,9 +143,9 @@ board-finish-this-puzzle-first = أنهِ هذا اللغز أولاً
 board-hint-hidden = التلميح مخفي
 board-hint-shown = التلميح ظاهر
 board-no-hint-now = لا تلميح الآن
-board-say-next-for-the-next-puzzle = قل «التالي» للغز التالي
-board-say-e-four-hint-or-next = قل «E أربعة» أو «تلميح» أو «التالي»
-board-say-e-four-or-knight-f = قل «E أربعة» أو «حصان F ثلاثة»
+board-say-next-for-the-next-puzzle = قل «next» للغز التالي
+board-say-e-four-hint-or-next = قل «E four» أو «hint» أو «next»
+board-say-e-four-or-knight-f = قل «E four» أو «Knight F three»
 board-corr = مراسلة
 board-analyse-from-here = التحليل من هنا
 board-go-to-start = الذهاب إلى البداية
@@ -134,7 +156,6 @@ board-enter-a-chess-move-in-san = أدخل نقلة شطرنج بصيغة SAN أ
 board-clock-2 = ساعة { $owner }، { $text }
 board-lichess-needs-a-new-permission = يحتاج Lichess إلى إذن جديد
 board-reconnect = إعادة الاتصال
-board-zen-mode = وضع التركيز ({ $key })
 board-zen-mode-2 = وضع التركيز
 board-blindfold-hide-the-pieces = معصوب العينين: إخفاء القطع
 board-moves-count =
@@ -144,6 +165,5 @@ board-moves-count =
         [few] { $count } نقلات
        *[other] { $count } نقلة
     }
-board-game-cannot-be-replayed = لا يمكن إعادة هذه المباراة
 board-the-pdf-could-not-be-made = تعذّر إنشاء ملف PDF
 board-pdf-with-diagrams = ملف PDF مع رسوم الرقعة

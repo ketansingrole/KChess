@@ -13,7 +13,7 @@ fn variant_end(pos: &VariantPosition) -> bool {
     }
 }
 
-fn moves(pos: &VariantPosition) -> shakmaty::MoveList {
+pub(crate) fn moves(pos: &VariantPosition) -> shakmaty::MoveList {
     if variant_end(pos) {
         shakmaty::MoveList::new()
     } else {
@@ -21,7 +21,7 @@ fn moves(pos: &VariantPosition) -> shakmaty::MoveList {
     }
 }
 
-fn outcome(pos: &VariantPosition, no_moves: bool) -> Option<Option<Color>> {
+pub(crate) fn outcome(pos: &VariantPosition, no_moves: bool) -> Option<Option<Color>> {
     let ended = variant_end(pos);
     if let VariantPosition::Antichess(_) = pos {
         if ended || no_moves {
@@ -184,6 +184,7 @@ pub fn legal_moves(pos: &VariantPosition) -> Vec<LegalMove> {
                     Some(Role::Rook),
                     Some(Role::Bishop),
                     Some(Role::Knight),
+                    Some(Role::King),
                 ]
             } else {
                 &[None]
@@ -282,15 +283,10 @@ pub fn line<S: AsRef<str>>(
     mut pos: VariantPosition,
     moves: &[S],
     san: bool,
-    trim: bool,
 ) -> (VariantPosition, Vec<LineMove>) {
     let mut out = Vec::with_capacity(moves.len());
     for text in moves {
-        let text = if trim {
-            js::trim(text.as_ref())
-        } else {
-            text.as_ref()
-        };
+        let text = text.as_ref();
         let m = if san {
             rules::parse_san(&pos, text)
         } else {
@@ -615,6 +611,19 @@ mod tests {
         assert_eq!(sans.len(), 3 + 62, "{sans:?}");
         assert_eq!(sans.last().map(String::as_str), Some("N@h8"));
         assert!(sans[..3].iter().all(|san| san.starts_with('K')));
+    }
+
+    #[test]
+    fn a_pawn_becomes_a_king_only_in_antichess() {
+        let promotions = |variant| {
+            let setup = rules::parse_fen("8/P7/8/8/8/8/8/K6k w - - 0 1").unwrap();
+            legal_sans(&rules::setup_position(variant, setup).unwrap())
+                .into_iter()
+                .filter(|san| san.starts_with("a8=K"))
+                .count()
+        };
+        assert_eq!(promotions(shakmaty::variant::Variant::Antichess), 1);
+        assert_eq!(promotions(shakmaty::variant::Variant::Chess), 0);
     }
 
     #[test]

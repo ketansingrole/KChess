@@ -120,19 +120,10 @@ impl RowMark {
     }
 }
 
-pub(super) fn info(
-    title: impl Into<SharedString>,
-    hint: Option<SharedString>,
-    palette: &Palette,
-) -> Div {
-    widgets::setting_info(title, hint, palette)
-}
-
 pub(super) struct Rows {
     pub(super) narrow: bool,
     pub(super) reveal: Option<RowMark>,
     pub(super) rows: Vec<AnyElement>,
-    pub(super) shown: std::cell::OnceCell<defaults::Shown>,
 }
 
 impl Rows {
@@ -142,13 +133,6 @@ impl Rows {
             _ => row,
         };
         self.rows.push(row);
-    }
-
-    fn reset(&self, title: &str, reset: Option<defaults::Reset<'_>>) -> Option<AnyElement> {
-        let reset = reset?;
-        self.shown
-            .get_or_init(|| defaults::Shown::of(reset.settings))
-            .reset(title, reset)
     }
 
     pub(super) fn row(
@@ -162,7 +146,7 @@ impl Rows {
         let title = title.into();
         self.row_with(
             &title.clone(),
-            info(title, hint, palette),
+            widgets::setting_info(title, hint, palette),
             control,
             reset,
             palette,
@@ -177,7 +161,7 @@ impl Rows {
         reset: Option<defaults::Reset<'_>>,
         palette: &Palette,
     ) -> Rows {
-        let reset = self.reset(title, reset);
+        let reset = reset.and_then(|reset| reset.button(title));
         let row = if self.narrow {
             v_flex()
                 .gap(space::S)
@@ -216,12 +200,11 @@ impl Rows {
                     crate::settings::change(cx, move |settings| set(settings, checked));
                 }),
         );
-        let reset = self.reset(
-            toggle.title.as_str(),
-            defaults::Reset::toggle(toggle, settings),
-        );
+        let reset = defaults::Reset::toggle(toggle, settings)
+            .and_then(|reset| reset.button(toggle.title.as_str()));
         let row = widgets::resettable_row(
-            info(toggle.title, toggle.hint.map(SharedString::from), palette).min_w_0(),
+            widgets::setting_info(toggle.title, toggle.hint.map(SharedString::from), palette)
+                .min_w_0(),
             control,
             reset,
         )
@@ -238,13 +221,16 @@ impl Rows {
         reset: Option<defaults::Reset<'_>>,
         palette: &Palette,
     ) -> Rows {
-        let reset = self.reset(title, reset);
+        let reset = reset.and_then(|reset| reset.button(title));
         let row = v_flex()
             .gap(space::S)
             .child(
                 h_flex()
                     .gap(space::S)
-                    .child(info(title, hint.map(SharedString::from), palette).flex_1())
+                    .child(
+                        widgets::setting_info(title, hint.map(SharedString::from), palette)
+                            .flex_1(),
+                    )
                     .child(widgets::setting_reset(reset)),
             )
             .child(control)
@@ -375,14 +361,7 @@ pub(super) fn option(
 }
 
 pub(super) fn grid(count: usize, options: Vec<AnyElement>) -> impl IntoElement {
-    let mut rows = Vec::new();
-    let mut options = options.into_iter().peekable();
-    while options.peek().is_some() {
-        rows.push(
-            h_flex()
-                .gap(OPTION_GAP)
-                .children(options.by_ref().take(count)),
-        );
-    }
-    v_flex().gap(OPTION_GAP).children(rows)
+    v_flex()
+        .gap(OPTION_GAP)
+        .children(widgets::rows(options, count, OPTION_GAP))
 }

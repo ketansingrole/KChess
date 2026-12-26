@@ -21,6 +21,21 @@ board-best = Melhor
 board-excellent = Excelente
 board-good = Bom
 board-inaccuracy = Imprecisão
+board-inaccuracies-count =
+    { $count ->
+        [one] { $count } imprecisão
+       *[other] { $count } imprecisões
+    }
+board-mistakes-count =
+    { $count ->
+        [one] { $count } erro
+       *[other] { $count } erros
+    }
+board-blunders-count =
+    { $count ->
+        [one] { $count } erro grave
+       *[other] { $count } erros graves
+    }
 board-mistake = Erro
 board-blunder = Erro grave
 board-could-not-open-the-game = Não foi possível abrir a partida
@@ -29,6 +44,7 @@ board-queen = Dama
 board-knight = Cavalo
 board-rook = Torre
 board-bishop = Bispo
+board-king = Rei
 board-white = brancas:{" "}
 board-black = pretas:{" "}
 board-legal-move = , lance legal
@@ -66,6 +82,7 @@ board-black-mates-in = Pretas dão mate em { $moves }
 board-white-mates-in = Brancas dão mate em { $moves }
 board-white-is-better = Brancas estão melhores
 board-black-is-better = Pretas estão melhores
+board-equal = igual
 board-evaluation = Avaliação
 board-play-line = Jogar linha { $line }
 board-line-still-calculating = Linha ainda em cálculo
@@ -127,7 +144,6 @@ board-game-against = Partida contra { $opponent }
 board-rated = Ranqueada
 board-casual = Amistosa
 
-board-flip-board = Virar tabuleiro ({ $key })
 
 board-checking-lichess-for-a-game-in = Verificando partida em andamento no Lichess…
 board-could-not-check-lichess-for-a = Não foi possível verificar partida em andamento no Lichess
@@ -158,7 +174,6 @@ board-clock-2 = Relógio de { $owner }, { $text }
 board-lichess-needs-a-new-permission = O Lichess pede nova permissão
 board-reconnect = Reconectar
 
-board-zen-mode = Modo zen ({ $key })
 board-zen-mode-2 = Modo zen
 board-blindfold-hide-the-pieces = Às cegas: ocultar as peças
 
@@ -167,6 +182,5 @@ board-moves-count =
         [one] { $count } lance
        *[other] { $count } lances
     }
-board-game-cannot-be-replayed = Essa partida não pode ser reproduzida
 board-the-pdf-could-not-be-made = Não foi possível criar o PDF
 board-pdf-with-diagrams = PDF com diagramas

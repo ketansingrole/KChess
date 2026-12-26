@@ -25,13 +25,6 @@ friends-selected = Выбрано: { $value }
 ## Page
 
 friends-lichess-username = Имя на Lichess
-friends-the-players-followed-changed = список подписок изменился
-friends-the-page-was-shown = страница показана
-friends-page-read = страница { $entity_id }, чтение { $reads_started }
-friends-asks-for-the-saved-profile-of = { $value }: запрашивает сохранённый профиль { $name }
-friends-asks-lichess-for = { $value }: запрашивает у Lichess { $chunk }
-friends-ends = { $value }: завершение
-friends-a-follow-ended = подписка отменена
 friends-stop-following-this-player = Отписаться от игрока?
 friends-remove = Убрать
 friends-deletes-s-stored-games-and-cached = С этого устройства будут удалены сохранённые партии @{ $name } ({ $games }) и профиль ({ $stored }). Подписка останется, при синхронизации всё скачается заново.

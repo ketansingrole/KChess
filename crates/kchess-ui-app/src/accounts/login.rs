@@ -47,7 +47,7 @@ impl Accounts {
                     );
                     return true;
                 }
-                this.set_active(&username, cx);
+                super::set_active_account(&username, cx);
                 say(window, cx, text::services::connected(&username));
                 this.sync(Some(username), window, cx);
                 true

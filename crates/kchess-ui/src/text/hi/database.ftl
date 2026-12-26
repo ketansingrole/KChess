@@ -190,6 +190,7 @@ database-remove = { $f64 } निकालें?
 database-games-with-the-same-players-date = एक जैसे खिलाड़ी, तारीख, परिणाम और चालों वाले गेम। हर एक का पहला { $name } में रहता है।
 database-remove-2 = निकालें
 database-merge-player-names-2 = खिलाड़ी नाम मिलाएँ
+database-could-not-merge-the-player-names = खिलाड़ियों के नाम मिलाए नहीं जा सके
 database-merge-into = { $kept } में मिलाएँ
 database-finding-names = नाम खोजे जा रहे हैं…
 database-no-names-to-merge = मिलाने के लिए कोई नाम नहीं

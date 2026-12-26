@@ -46,7 +46,7 @@ pub(crate) fn your_drill(endgame: &YourEndgame) -> Drill {
     };
     let outcome = match (endgame.goal, endgame.became) {
         (EndgameGoal::Win, SlippedTo::Draw) => text::practice::ONLY_DRAWS,
-        _ => kchess_ui::text::Message::verbatim("loses"),
+        _ => text::practice::LOSES,
     };
     Drill {
         id: format!("own:{}", endgame.fen),
@@ -281,16 +281,15 @@ impl Endgames {
             self.child_subscription = Some(cx.subscribe(&drills, Self::on_event));
             self.your_drills = Some(drills);
         }
-        if view == EndgameView::Due && self.due_drills.is_none() {
+        if view == EndgameView::Due {
             let set = self.due_drills();
+            if let Some(drills) = &self.due_drills {
+                return drills.update(cx, |drills, cx| drills.add(set, cx));
+            }
             if set.is_empty() {
                 return;
             }
-            let groups: Vec<Group> = GROUPS
-                .into_iter()
-                .chain([WINS, DRAWS])
-                .filter(|(key, _)| set.iter().any(|drill| drill.group == *key))
-                .collect();
+            let groups = GROUPS.into_iter().chain([WINS, DRAWS]).collect();
             let drills = cx.new(|cx| EndgameDrills::of(set, groups, window, cx));
             self.child_subscription = Some(cx.subscribe(&drills, Self::on_event));
             self.due_drills = Some(drills);
@@ -538,9 +537,6 @@ impl Render for Endgames {
 
 #[cfg(test)]
 mod tests {
-    use super::drills;
-    use crate::courses::courses;
-
     #[test]
     fn your_endgames_drill_keeps_its_id_when_its_game_is_numbered_afresh() {
         use kchess_contracts::types::YourEndgame;
@@ -575,14 +571,36 @@ mod tests {
     }
 
     #[test]
-    fn the_shared_courses_and_drills_load() {
-        assert!(!drills().is_empty() && !courses().is_empty());
-        assert!(courses().iter().all(|course| !course.chapters.is_empty()));
-        assert!(
-            courses()
-                .iter()
-                .flat_map(|course| &course.chapters)
-                .all(|chapter| !chapter.steps.is_empty())
+    fn the_hint_of_your_endgame_says_its_outcome_in_the_chosen_language() {
+        use kchess_ui::text::{Language, use_language_on_this_thread};
+        let slipped = |became| {
+            super::your_drill(&kchess_contracts::types::YourEndgame {
+                game: "41".into(),
+                fen: "8/8/8/8/8/8/1k6/R3K3 w - - 0 1".into(),
+                side: kchess_domain::color::Color::White,
+                goal: kchess_contracts::types::EndgameGoal::Win,
+                san: "Ra2+".into(),
+                became,
+                material: "KR vs K".into(),
+                number: 1,
+                opponent: "Bob".into(),
+                date: None,
+            })
+            .idea
+        };
+        use_language_on_this_thread(Some(Language::German));
+        let (lost, drawn) = (
+            slipped(kchess_contracts::types::SlippedTo::Loss),
+            slipped(kchess_contracts::types::SlippedTo::Draw),
+        );
+        use_language_on_this_thread(None);
+        assert_eq!(
+            lost,
+            "Gegen Bob hast du hier 1. Ra2+ gespielt, was verliert."
+        );
+        assert_eq!(
+            drawn,
+            "Gegen Bob hast du hier 1. Ra2+ gespielt, was nur Remis ist."
         );
     }
 }

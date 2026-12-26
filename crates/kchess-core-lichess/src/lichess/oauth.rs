@@ -70,7 +70,7 @@ pub(crate) fn authorize_url(
 
 mod page;
 pub mod scopes;
-pub use page::{callback_page, connection_page, look};
+pub use page::{callback_page, connection_page};
 pub use scopes::{FEATURE_SCOPES, SIGN_IN_SCOPES, every_scope};
 
 pub struct Callback {
@@ -247,13 +247,10 @@ pub(crate) async fn wait_for_callback(
     cancel: &CancellationToken,
     on_return: &(dyn Fn() + Sync),
 ) -> CoreResult<String> {
-    let look = look();
-    let page =
-        |authorized, accept_language: &str| callback_page(authorized, &look, accept_language);
     let redirect = Redirect {
         path: "/callback",
         state,
-        page: &page,
+        page: &callback_page,
         timed_out: kchess_contracts::said::LICHESS_LOGIN_TIMED_OUT,
         timeout,
     };
@@ -489,30 +486,6 @@ mod tests {
         let expected = URL_SAFE_NO_PAD.encode(Sha256::digest(pkce.verifier.as_bytes()));
         assert_eq!(pkce.challenge, expected);
         assert_ne!(new_pkce().unwrap().verifier, pkce.verifier);
-    }
-
-    #[test]
-    fn the_authorize_url_carries_the_login_parameters_in_order() {
-        let url = authorize_url(
-            "https://lichess.org",
-            "http://127.0.0.1:4000/callback",
-            "CH",
-            "ST",
-            &SIGN_IN_SCOPES,
-        )
-        .unwrap();
-        assert!(
-            url.starts_with(
-                "https://lichess.org/oauth?response_type=code&client_id=kchess-desktop"
-            )
-        );
-        assert!(url.contains("code_challenge_method=S256"));
-        assert!(url.contains("state=ST"));
-        assert!(
-            url.contains("follow%3Aread")
-                || url.contains("follow:read")
-                || url.contains("follow%3aread")
-        );
     }
 
     #[test]

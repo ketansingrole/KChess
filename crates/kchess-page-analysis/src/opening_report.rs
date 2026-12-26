@@ -24,6 +24,27 @@ fn results(white: u64, draws: u64, black: u64) -> LookupMove {
     }
 }
 
+fn tally_columns(white: u64, draws: u64, black: u64, palette: &Palette) -> [Div; 2] {
+    [
+        div()
+            .w(px(56.))
+            .flex_none()
+            .text_align_end()
+            .text_size(font::SMALL)
+            .text_color(palette.text_muted)
+            .child(widgets::format_count((white + draws + black) as f64)),
+        div()
+            .w(px(140.))
+            .flex_none()
+            .flex()
+            .child(kchess_ui_explorer::result_bar(
+                &results(white, draws, black),
+                20,
+                palette,
+            )),
+    ]
+}
+
 fn games_in(tally: &GameDbTally) -> u64 {
     tally.white + tally.draws + tally.black
 }
@@ -188,25 +209,12 @@ impl OpeningReport {
             .px(space::S)
             .text_size(font::SMALL)
             .child(div().flex_1().min_w_0().child(name))
-            .child(
-                div()
-                    .w(px(56.))
-                    .flex_none()
-                    .text_align_end()
-                    .text_color(palette.text_muted)
-                    .child(widgets::format_count(games as f64)),
-            )
-            .child(
-                div()
-                    .w(px(140.))
-                    .flex_none()
-                    .flex()
-                    .child(kchess_ui_explorer::result_bar(
-                        &results(band.tally.white, band.tally.draws, band.tally.black),
-                        20,
-                        palette,
-                    )),
-            )
+            .children(tally_columns(
+                band.tally.white,
+                band.tally.draws,
+                band.tally.black,
+                palette,
+            ))
     }
 
     fn shares(
@@ -388,7 +396,6 @@ impl OpeningReport {
         palette: &Palette,
     ) -> impl IntoElement + use<> {
         let text = line_text(&self.fen, line);
-        let games = line.white + line.draws + line.black;
         let chosen = line.clone();
         h_flex()
             .id(("opening-line", index))
@@ -405,26 +412,7 @@ impl OpeningReport {
             .pressable(palette)
             .on_click(cx.listener(move |this, _, window, cx| this.play(&chosen, window, cx)))
             .child(div().flex_1().min_w_0().child(text))
-            .child(
-                div()
-                    .w(px(56.))
-                    .flex_none()
-                    .text_align_end()
-                    .text_size(font::SMALL)
-                    .text_color(palette.text_muted)
-                    .child(widgets::format_count(games as f64)),
-            )
-            .child(
-                div()
-                    .w(px(140.))
-                    .flex_none()
-                    .flex()
-                    .child(kchess_ui_explorer::result_bar(
-                        &results(line.white, line.draws, line.black),
-                        20,
-                        palette,
-                    )),
-            )
+            .children(tally_columns(line.white, line.draws, line.black, palette))
     }
 }
 
@@ -497,15 +485,11 @@ impl Render for OpeningReport {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = *cx.global::<Palette>();
         let Some(report) = self.report.clone() else {
-            let body = match self.loading.error() {
-                Some(error) => div()
-                    .text_color(palette.error)
-                    .child(error.clone())
-                    .into_any_element(),
-                None => widgets::loading(text::analysis::READING_THE_DATABASES, &palette)
-                    .into_any_element(),
-            };
-            return v_flex().child(body);
+            return v_flex().child(widgets::loading_or_error(
+                self.loading.error(),
+                text::analysis::READING_THE_DATABASES,
+                &palette,
+            ));
         };
         let games = report.white + report.draws + report.black;
         if games == 0 {

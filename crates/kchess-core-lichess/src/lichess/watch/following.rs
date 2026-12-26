@@ -5,7 +5,6 @@ use std::time::Duration;
 
 use kchess_contracts::CoreEvent;
 use kchess_contracts::types::{FollowedGameStarted, PresenceReport};
-use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
@@ -53,7 +52,6 @@ pub(crate) fn look(
 
 #[derive(Default)]
 pub struct FollowingWatch {
-    wake: Arc<Notify>,
     started: AtomicBool,
 }
 
@@ -69,8 +67,7 @@ impl FollowingWatch {
         if self.started.swap(true, Ordering::SeqCst) {
             return;
         }
-        let wake = Arc::clone(&self.wake);
-        tracker.spawn(async move { run(watching, wake).await });
+        tracker.spawn(run(watching));
     }
 }
 
@@ -91,7 +88,7 @@ async fn players(database: &Arc<Database>) -> kchess_contracts::error::Result<Ve
         .await
 }
 
-async fn run(watching: Watching, wake: Arc<Notify>) {
+async fn run(watching: Watching) {
     let Watching {
         database,
         online,
@@ -141,7 +138,6 @@ async fn run(watching: Watching, wake: Arc<Notify>) {
         }
         tokio::select! {
             () = lifetime.cancelled() => return,
-            () = wake.notified() => {}
             () = tokio::time::sleep(wait) => {}
         }
     }

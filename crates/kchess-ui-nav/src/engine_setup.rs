@@ -15,12 +15,11 @@ pub fn detail(to: &str) -> String {
     text::nav::download_it_or_choose_an_engine(to)
 }
 
-pub fn actions(id: &str, more: Option<AnyElement>) -> AnyElement {
+pub fn actions(id: &str) -> AnyElement {
     h_flex()
         .gap(kchess_ui::space::S)
         .flex_wrap()
         .children(buttons(id))
-        .children(more)
         .into_any_element()
 }
 

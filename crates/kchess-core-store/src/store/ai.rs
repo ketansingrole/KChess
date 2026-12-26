@@ -21,7 +21,6 @@ pub fn save_connection(ctx: &StoreContext, connection: &Value) -> Result<()> {
         connection,
         &kchess_contracts::said::THE_CHATGPT_CONNECTION_IS_TOO_LARGE,
     )
-    .map(|_| ())
 }
 
 #[derive(Default, Deserialize)]
@@ -67,5 +66,4 @@ pub fn save_explanation(ctx: &StoreContext, key: Value, text: Value) -> Result<(
         &Value::Array(list),
         &kchess_contracts::said::EXPLANATIONS_ARE_TOO_LARGE,
     )
-    .map(|_| ())
 }

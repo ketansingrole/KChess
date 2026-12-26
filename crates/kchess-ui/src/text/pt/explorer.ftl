@@ -18,7 +18,6 @@ explorer-guess-the-moves = Adivinhe os lances
 explorer-from-a-game-database-on-this = De um banco de partidas neste computador. As estatísticas descrevem partidas, não a qualidade dos lances.
 explorer-sends-this-position-to-lichess-results = Envia esta posição ao Lichess; resultados já vistos ficam offline. As estatísticas descrevem partidas, não a qualidade dos lances.
 explorer-explorer-filters = Filtros do explorador
-explorer-games = · { $f64 } partidas
 explorer-plies-to-a-pawn-move-or = Meios-lances até um lance de peão ou captura; não é distância até o mate. Vitórias e derrotas amaldiçoadas consideram a regra dos 50 lances.
 explorer-dtz = DTZ { $dtz }
 explorer-saved-lookup = Consulta salva

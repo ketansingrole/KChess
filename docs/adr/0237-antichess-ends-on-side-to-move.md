@@ -15,9 +15,8 @@ moves is a mate or a stalemate.
 gives an Antichess game to the side to move when it has no pieces or no moves, before any check
 for mate, stalemate or too little material.
 
-A replayed position (`review.replay`'s `end`) judges Antichess the same way:
-`antichess_side_to_move_has_won` ends it when the side to move has no pieces or no legal moves,
-not shakmaty's `is_variant_end`, and names that side the winner (`won`).
+A replayed position (`review.replay`'s `end`) judges Antichess the same way, because `end_of` only
+names what `outcome` answers from the side to move: `won` when that side is the winner.
 
 ## Consequences
 `info`, `dests`, `drop_dests`, `legal_moves` and every frontend's view of a finished game read
@@ -28,6 +27,6 @@ wrong winner.
 ## Where
 - `crates/kchess-domain/src/position.rs`: `variant_end`, `moves`, `outcome`,
   `antichess_ends_when_the_side_to_move_has_no_pieces`
-- `crates/kchess-domain/src/replay.rs`: `variant_end_of`, `antichess_side_to_move_has_won`,
+- `crates/kchess-domain/src/replay.rs`: `end_of`,
   `an_antichess_side_left_without_moves_has_won`,
   `antichess_goes_on_while_only_the_side_not_to_move_has_no_pieces`

@@ -11,7 +11,7 @@ treats a time-out as final.
 `ComputerGame::takeback` does nothing once a side has flagged. As on Lichess, a time-out ends
 the game for good.
 
-A time-out in a game over the board is final too: `LocalGame::takeback` does nothing once a side's clock ran out, and the Over the board page offers no Take back then (`board_actions`, `LocalPage::timed_out`), since a takeback cannot refill the flagged clock.
+A time-out in a game over the board is final too: `LocalGame::takeback` does nothing once a side's clock ran out, and the Over the board page offers no Take back then (`board_actions`), since a takeback cannot refill the flagged clock.
 
 ## Consequences
 A change to takebacks must keep refusing them after a flag; allowing one would also need the
@@ -21,4 +21,4 @@ flagged side's time restored, which the game does not record.
 - `crates/kchess-domain/src/games/computer.rs`: `ComputerGame::takeback`, test `a_time_out_is_not_taken_back`
 - `crates/kchess-domain/src/games/local.rs`: `LocalGame::takeback`, `LocalGame::timed_out`,
   test `a_time_out_is_not_taken_back`
-- `crates/kchess-page-local/src/lib.rs`: `board_actions`, `LocalPage::timed_out`
+- `crates/kchess-page-local/src/lib.rs`: `board_actions`

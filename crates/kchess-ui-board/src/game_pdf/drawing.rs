@@ -173,19 +173,6 @@ pub(super) fn picture(svg: &[u8], file: &mut File) -> Result<(Form, f32), String
     Ok((form, size.width()))
 }
 
-fn escaped(text: &str) -> String {
-    let mut safe = String::new();
-    for c in text.chars().filter(|c| !c.is_control()) {
-        match c {
-            '&' => safe.push_str("&amp;"),
-            '<' => safe.push_str("&lt;"),
-            '>' => safe.push_str("&gt;"),
-            c => safe.push(c),
-        }
-    }
-    safe
-}
-
 impl Words {
     pub(super) fn draw<'a>(
         &mut self,
@@ -213,7 +200,7 @@ impl Words {
                 svg,
                 "<text id='w{index}' font-weight='{weight}' font-size='{}'>{}</text>",
                 style.size(),
-                escaped(text)
+                crate::game_image::escape(text)
             );
         }
         svg.push_str("</svg>");

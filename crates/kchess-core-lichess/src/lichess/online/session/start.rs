@@ -225,12 +225,7 @@ impl OnlineSession {
             }
         }
         self.start_lobby();
-        Ok(StartResult {
-            id: created.id,
-            url: created.url,
-            seeking: None,
-            correspondence: Some(true),
-        })
+        Ok(created)
     }
 
     async fn challenge(
@@ -309,8 +304,7 @@ impl OnlineSession {
         Ok(StartResult {
             id: Some(id),
             url: challenge.url.0,
-            seeking: None,
-            correspondence: None,
+            ..StartResult::default()
         })
     }
 
@@ -329,7 +323,6 @@ impl OnlineSession {
         let request = StreamRequest {
             method: reqwest::Method::POST,
             path: "/api/board/seek".into(),
-            query: Vec::new(),
             auth,
             form: Some(form),
             keep_alive: Some(crate::lichess::stream::SEEK_KEEP_ALIVE),
@@ -338,7 +331,7 @@ impl OnlineSession {
         let emit: Emitter = Arc::new(move |event| {
             emit_self.emit(CoreEvent::OnlineEvent(ServerEvent::read(&event)))
         });
-        let mut options_listen = self.listen_options(Lane::Seek, false, None, None);
+        let mut options_listen = self.listen_options(Lane::Seek, false);
         options_listen.refused = Some(&SEEK_REJECTED);
         let listen_self = self.clone();
         crate::tasks::spawn(async move {
@@ -347,10 +340,8 @@ impl OnlineSession {
                 .await;
         });
         StartResult {
-            id: None,
-            url: None,
             seeking: Some(true),
-            correspondence: None,
+            ..StartResult::default()
         }
     }
 
@@ -369,9 +360,8 @@ impl OnlineSession {
                 .await?;
             return Ok(StartResult {
                 id: created.id.0,
-                url: None,
-                seeking: None,
-                correspondence: None,
+                correspondence: Some(true),
+                ..StartResult::default()
             });
         }
         let mut form: Vec<(&'static str, String)> = vec![("days", days.to_string())];
@@ -385,8 +375,8 @@ impl OnlineSession {
         Ok(StartResult {
             id: created.id.0,
             url: created.url.0,
-            seeking: None,
-            correspondence: None,
+            correspondence: Some(true),
+            ..StartResult::default()
         })
     }
 

@@ -1,7 +1,5 @@
 use std::path::Path;
 
-use sha2::{Digest as _, Sha256};
-use tokio::io::AsyncWriteExt as _;
 use tokio_util::sync::CancellationToken;
 
 use crate::download;
@@ -65,7 +63,7 @@ async fn write(
         max_bytes: file.bytes,
         deadline: None,
     };
-    let mut body = download::open(
+    let body = download::open(
         client,
         || client.get(file.url),
         limits,
@@ -74,16 +72,8 @@ async fn write(
         &words.download,
     )
     .await?;
-    let not_saved = |cause| CoreError::caused_by(words.not_saved.clone(), cause);
-    let mut out = tokio::fs::File::create(part).await.map_err(not_saved)?;
-    let mut hash = Sha256::new();
-    while let Some(chunk) = body.next().await? {
-        hash.update(&chunk);
-        out.write_all(&chunk).await.map_err(not_saved)?;
-        tell(chunk.len() as u64);
-    }
-    out.flush().await.map_err(not_saved)?;
-    if body.received() != file.bytes || kchess_delta::hex(&hash.finalize()) != file.sha256 {
+    let saved = body.save_to(part, &words.not_saved, tell).await?;
+    if saved.bytes != file.bytes || saved.sha256 != file.sha256 {
         return Err(CoreError::new(words.mismatch.clone()));
     }
     Ok(())

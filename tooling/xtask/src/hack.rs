@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::util::{Result, available, output, root, run, say};
+use crate::util::{Result, available, cargo_metadata, output, root, run, say};
 
 const MANIFEST: &str = "crates/kchess-hack/Cargo.toml";
 const CONFIG: &str = ".config/hakari.toml";
@@ -50,7 +50,7 @@ pub fn check() -> Result {
     for platform in &platforms {
         one_feature_set(platform)?;
     }
-    let metadata = metadata()?;
+    let metadata = cargo_metadata(true)?;
     let source = |path: &str| std::fs::read_to_string(path).unwrap_or_default();
     if let unnamed @ [_, ..] = unnamed(&metadata, source).as_slice() {
         return Err(format!("{} {NAMED_HELP}", unnamed.join(", ")));
@@ -161,7 +161,7 @@ pub fn write() -> Result {
     run("cargo", &["hakari", "generate"])?;
     run("cargo", &["hakari", "manage-deps", "--yes"])?;
     let config = read(DEPENDABOT)?;
-    let held = hold(&config, &hack_only(&metadata()?))?;
+    let held = hold(&config, &hack_only(&cargo_metadata(true)?))?;
     if held != config {
         std::fs::write(root().join(DEPENDABOT), held)
             .map_err(|cause| format!("{DEPENDABOT}: {cause}"))?;
@@ -175,14 +175,6 @@ pub fn write() -> Result {
 
 fn read(path: &str) -> Result<String> {
     std::fs::read_to_string(root().join(path)).map_err(|cause| format!("{path}: {cause}"))
-}
-
-fn metadata() -> Result<serde_json::Value> {
-    let metadata = output(
-        "cargo",
-        &["metadata", "--format-version", "1", "--no-deps", "--locked"],
-    )?;
-    serde_json::from_str(&metadata).map_err(|cause| format!("cargo metadata: {cause}"))
 }
 
 const NAMED: &str = "use kchess_hack as _;";

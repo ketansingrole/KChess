@@ -15,7 +15,7 @@ Each request draws from a generator made from the seed, its method, its path, th
 paused clock and how many requests with the same method and path were answered at that instant
 (`World::request_rng`). Its latency is drawn uncounted as it arrives; the counted generator is
 made only once it is answered, so a dropped request takes nobody's draws. Each thing Lichess does
-later by itself (Bob's reply, Alice's phone, a pairing, a simul's host, a gallery) seeds a
+later by itself (Bob's reply, Alice's phone, a pairing, a gallery) seeds a
 generator of its own from the one that started it. An actor holds the world through `Turn`, which
 swaps its generator into the world's for as long as it holds it; between turns the world's
 generator is the test's own.

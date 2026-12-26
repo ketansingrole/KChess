@@ -98,7 +98,6 @@ analysis-saved-as-the-study = حُفظت كدراسة «{ $name }»
 analysis-could-not-save-the-analysis = تعذّر حفظ التحليل
 analysis-could-not-open-the-game = تعذّر فتح المباراة: { $cause }
 analysis-could-not-open-the-study = تعذّر فتح الدراسة: { $cause }
-analysis-that-study-could-not-be-read = تعذّرت قراءة هذه الدراسة
 analysis-the-analysis-board-cannot-open-this = لا يمكن للوحة التحليل فتح هذه المباراة
 analysis-that-game-isnt-in-your-synced = هذه المباراة ليست ضمن مبارياتك المتزامنة في Chess.com
 analysis-add-player = إضافة لاعب
@@ -244,7 +243,7 @@ analysis-nothing-to-review-yet = لا شيء للمراجعة بعد
 analysis-make-some-moves-or-import-a = العب بعض النقلات أو استورد مباراة لمراجعتها.
 analysis-hidden-while-you-practise = مخفي أثناء التمرّن
 analysis-shown-once-you-find-the-move = يظهر عندما تجد النقلة
-analysis-say-a-move-like-knight-f = انطق نقلة مثل «حصان F ثلاثة»، أو «رجوع» أو «التالي» أو «أفضل نقلة»
+analysis-say-a-move-like-knight-f = انطق نقلة مثل «Knight F three»، أو «back» أو «next» أو «best move»
 analysis-played-judged = ، { $judgment ->
     [inaccuracy] عدم دقة
     [mistake] خطأ

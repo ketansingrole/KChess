@@ -65,7 +65,7 @@ pub(crate) fn spare_line(rate: f64) -> String {
 }
 
 pub(crate) fn blunder_rate(entry: &Blunders) -> Option<f64> {
-    (entry.moves > 0).then(|| 100. * entry.blunders as f64 / entry.moves as f64)
+    (entry.moves > 0).then_some(100. * entry.blunders as f64 / entry.moves as f64)
 }
 
 pub(crate) fn balance(heights: &[f32], columns: usize) -> Vec<usize> {
@@ -119,7 +119,7 @@ pub(crate) fn result_parts(report: &InsightsReport) -> Vec<(text::Message, Rows)
                 .by_speed
                 .iter()
                 .map(|entry| {
-                    let name = text::speed_text(entry.speed.label());
+                    let name = text::named_speed(&entry.speed);
                     (name.to_string(), record(&entry.record))
                 })
                 .collect(),

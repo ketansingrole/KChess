@@ -151,7 +151,6 @@ online-cancel-seek = खोज रद्द करें
 online-copy-pgn = PGN कॉपी करें
 online-connect-again = @{ $account } से फिर जुड़ें
 online-lichess-needs-a-new-permission-to = यह चुनौती दिखाने के लिए Lichess को नई अनुमति चाहिए।
-online-min = { $minutes } मिनट
 online-find-a-game = गेम खोजें
 online-a-person = कोई व्यक्ति
 online-lichess-ai = Lichess AI
@@ -198,7 +197,6 @@ online-connecting-to-lichess = Lichess से जुड़ रहे हैं�
 online-rematch-2 = रीमैच ·{" "}
 online-to = {" "}· @{ $account } को
 online-to-2 = को
-online-waiting = { $variant_name } · { $time_control } · { $rated } · { $challenge } · इंतज़ार
 online-withdraw = वापस लें
 online-played-elsewhere = कहीं और खेला गया
 online-waiting-for-opponent = प्रतिद्वंद्वी का इंतज़ार
@@ -211,10 +209,8 @@ online-challenges-you-2 = { $name } आपको चुनौती देते
 
 ## State
 
-online-starting-the-game = गेम शुरू हो रहा है…
 online-low-on-time = समय कम है
 online-left-against = { $opponent } के खिलाफ़ { $left } बाकी
-online-could-not-check-the-game = गेम जाँचा नहीं जा सका।
 online-correspondence-game-against-lichess-ai-started = Lichess AI के खिलाफ़ कॉरेस्पॉन्डेंस गेम शुरू हुआ। यह आपके गेम में दिखेगा।
 online-correspondence-challenge-sent-to-it-appears = @{ $target } को कॉरेस्पॉन्डेंस चुनौती भेजी गई। स्वीकार होने पर आपके गेम में दिखेगी।
 online-correspondence-seek-created-on-lichess-it = Lichess पर कॉरेस्पॉन्डेंस खोज बनाई गई। किसी के जुड़ने तक वहाँ खुली रहेगी।

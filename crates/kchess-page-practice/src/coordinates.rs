@@ -25,7 +25,7 @@ use crate::game::STANDARD_FEN;
 use crate::theme::Palette;
 use crate::voice::control::{BarSpec, Control, DrillLog};
 use crate::voice::{Attempt, VoiceEvent, VoiceSource};
-use crate::widgets::{self, Pill, Tone};
+use crate::widgets::{self, Pill};
 use kchess_games::random_unit;
 use kchess_ui::icon;
 use kchess_ui_nav::play_layout::{PANEL_MAX, PANEL_MIN, PlayLayout, tab_bar_height};
@@ -132,6 +132,14 @@ fn record_base(mode: Mode, spoken: bool) -> &'static str {
         Mode::Find => "find",
         Mode::Name if spoken => "name-voice",
         Mode::Name => "name",
+    }
+}
+
+fn record_name(mode: Mode, spoken: bool) -> text::Message {
+    match mode {
+        Mode::Find => text::practice::FIND_THE_SQUARE,
+        Mode::Name if spoken => text::audio::VOICE,
+        Mode::Name => text::practice::NAME_THE_SQUARE,
     }
 }
 
@@ -398,9 +406,9 @@ impl Coordinates {
             return;
         };
         let verdict = if square == target {
-            "correct"
+            text::practice::RIGHT
         } else {
-            text::practice::TRY_AGAIN.as_str()
+            text::practice::TRY_AGAIN
         };
         self.voice.feedback = Some(format!("{square} · {verdict}").into());
         self.answer(&square, cx);
@@ -470,12 +478,8 @@ impl Coordinates {
                 ColorChoice::Random => self.orientation,
             }
         };
-        let position = kchess_domain::rules::setup_start(
-            kchess_domain::variant::Variant::Standard,
-            STANDARD_FEN,
-        )
-        .unwrap_or_default();
-        let mut state = BoardState::of(&position, orientation, None, None);
+        let mut state = BoardState::start();
+        state.orientation = orientation;
         state.fen = fen.to_string();
         let show = crate::prefs::get(cx).coordinates_show.unwrap_or(false);
         let on_squares = crate::prefs::get(cx)
@@ -693,6 +697,7 @@ mod tests {
     use super::pressed;
     use super::random_square;
     use super::record_base;
+    use super::record_name;
     use super::side_scores;
     use super::squares_on;
     use super::toggled;
@@ -851,5 +856,30 @@ mod tests {
         let one = vec!["c".to_string()];
         assert_eq!(toggled(&one, "c"), one);
         assert_eq!(toggled(&one, "d"), vec!["c", "d"]);
+    }
+
+    #[gpui_kit::test]
+    fn the_drill_speaks_the_chosen_language(cx: &mut gpui_kit::TestAppContext) {
+        use gpui_kit::AppContext as _;
+        use kchess_ui::text::{Language, use_language_on_this_thread};
+        let (mut app, script) = kchess_ui_board::testing::Started::scripted(cx);
+        script.answer::<calls::RunSummary>(summary(&[]));
+        let drill = app.with_window(|window, cx| cx.new(|cx| super::Coordinates::new(window, cx)));
+        app.cx().run_until_parked();
+        use_language_on_this_thread(Some(Language::German));
+        let (target, said) = app.with_window(|_, cx| {
+            drill.update(cx, |drill, cx| {
+                drill.mode = Mode::Name;
+                drill.start(cx);
+                let target = drill.target.clone();
+                drill.hear_for_test(&target, cx);
+                (target, drill.voice.feedback.clone())
+            })
+        });
+        let names = [(Mode::Find, false), (Mode::Name, false), (Mode::Name, true)]
+            .map(|(mode, spoken)| record_name(mode, spoken).text());
+        use_language_on_this_thread(None);
+        assert_eq!(said, Some(format!("{target} · richtig").into()));
+        assert_eq!(names, ["Finde das Feld", "Benenne das Feld", "Stimme"]);
     }
 }

@@ -61,11 +61,7 @@ fn restored(
     (Some((x, y)), (width, height))
 }
 
-pub fn bounds_for(
-    sizes: Sizes,
-    saved: Option<WindowState>,
-    cx: &App,
-) -> (Option<WindowBounds>, WindowState) {
+pub fn bounds_for(sizes: Sizes, saved: Option<WindowState>, cx: &App) -> WindowBounds {
     let area = |bounds: Bounds<Pixels>| {
         (
             bounds.origin.x.as_f32(),
@@ -88,22 +84,11 @@ pub fn bounds_for(
         Some((x, y)) => Bounds::new(point(px(x), px(y)), size(px(width), px(height))),
         None => Bounds::centered(None, size(px(width), px(height)), cx),
     };
-    let state = WindowState {
-        x: windowed.origin.x.as_f32(),
-        y: windowed.origin.y.as_f32(),
-        width,
-        height,
-        maximized: saved.is_some_and(|s| s.maximized),
-        full_screen: saved.is_some_and(|s| s.full_screen),
-    };
-    let bounds = if state.full_screen {
-        WindowBounds::Fullscreen(windowed)
-    } else if state.maximized {
-        WindowBounds::Maximized(windowed)
-    } else {
-        WindowBounds::Windowed(windowed)
-    };
-    (Some(bounds), state)
+    match saved {
+        Some(saved) if saved.full_screen => WindowBounds::Fullscreen(windowed),
+        Some(saved) if saved.maximized => WindowBounds::Maximized(windowed),
+        _ => WindowBounds::Windowed(windowed),
+    }
 }
 
 pub fn track<V: 'static>(

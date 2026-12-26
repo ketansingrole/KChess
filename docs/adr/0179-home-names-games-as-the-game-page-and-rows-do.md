@@ -12,16 +12,16 @@ and the wrong side to move.
 ## Decision
 - An unfinished computer game is named as the game page names it: its variant first, when it is
   not standard chess, then the move number, your side and whose move it is.
-- The move number and the side to move come from the position the moves reach from the game's
-  set-up. When that position cannot be replayed, White is taken to move on even plies, counting
-  from the usual start.
+- The move number and the side to move come from the position the resumed game's board
+  reached from its set-up.
 - The last game is named as its Recent games row says it: who won and against whom, then its
   variant when it has one, else its opening, while opening names are shown.
 
 ## Consequences
 A change to how the game page or a Recent games row names a game changes Home's card with it.
-A game whose moves cannot be replayed shows a move number counted from the usual start.
+A game whose moves cannot be replayed is not offered: `ComputerGame::resume` refuses it or drops
+the moves it cannot replay.
 
 ## Where
-- `crates/kchess-page-home/src/lib.rs`: `continue_line`, `turn_and_move_number_reached`, `HomePage::last_game`, `variant_of`
-- `crates/kchess-ui-board/src/game/view.rs`: `position_at`
+- `crates/kchess-page-home/src/lib.rs`: `continue_line`, `HomePage::last_game`, `variant_of`
+- `crates/kchess-domain/src/games/computer.rs`: `ComputerGame::resume`

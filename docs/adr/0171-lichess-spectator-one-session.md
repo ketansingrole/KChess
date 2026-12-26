@@ -10,8 +10,8 @@ watch moved on, and must then report nothing.
 ## Decision
 `Control` holds the running session's number and its `CancellationToken`. `Inner::begin`,
 `Inner::stop` and `Spectator::stop_session` cancel the token whenever they move `session` on,
-under the same lock, so a cancelled token is a session no longer current: a game stream's line
-callback checks only its token. A feed that ends by a stop or a newer watch is reported as
+under the same lock, so a cancelled token is a session no longer current: everything that may
+still run checks only its token. A feed that ends by a stop or a newer watch is reported as
 nothing (`Inner::outcome`), and a panic in a feed's task is a failure the viewer may retry
 (`FEED_PANICKED`).
 

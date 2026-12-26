@@ -79,10 +79,7 @@ impl Profile {
     pub fn connect(&self, name: &str, login: &str) {
         self.core
             .database_for_tests()
-            .write(|c| {
-                games::add_account(c.db, name, true)?;
-                games::import_token_ciphertext(c.db, Some(name), login)
-            })
+            .write(|c| games::save_login(c.db, name, login))
             .unwrap();
     }
 }
@@ -127,10 +124,7 @@ fn open_on(switches: TestSwitches, transport: Option<Arc<dyn Transport>>) -> Pro
     let core = Arc::new(Core::open(config, Arc::clone(&host) as Arc<dyn Host>).unwrap());
     host.core.set(Arc::downgrade(&core)).unwrap();
     core.database_for_tests()
-        .write(|c| {
-            games::add_account(c.db, "Alice", true)?;
-            games::import_token_ciphertext(c.db, Some("Alice"), "lip_alice")
-        })
+        .write(|c| games::save_login(c.db, "Alice", "lip_alice"))
         .unwrap();
     Profile {
         core,

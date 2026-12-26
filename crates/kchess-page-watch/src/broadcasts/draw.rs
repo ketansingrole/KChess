@@ -5,8 +5,8 @@ use crate::game::view;
 use crate::prefs::ViewPreference;
 use crate::theme::{Palette, radii};
 use crate::widgets::Pressable as _;
-use crate::widgets::{self, KeyboardFocus as _, Side, Tone};
-use crate::{WatchPage, label, origin_of, player_of};
+use crate::widgets::{self, KeyboardFocus as _, Tone};
+use crate::{WatchPage, label, player_of};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::select::Select;
 use gpui_kit::component::{Sizable as _, v_flex};
@@ -200,14 +200,7 @@ impl WatchPage {
                     palette,
                 ))
             })
-            .children({
-                let mut cells = cells.into_iter().peekable();
-                let mut rows = Vec::new();
-                while cells.peek().is_some() {
-                    rows.push(h_flex().gap(GRID_GAP).children(cells.by_ref().take(count)));
-                }
-                rows
-            })
+            .children(widgets::rows(cells, count, GRID_GAP))
             .into_any_element()
     }
 
@@ -299,7 +292,7 @@ impl WatchPage {
                 select,
                 widgets::TurnButton::Flip(flip),
             ))
-            .child(game_actions(&game, ply, orientation, palette, cx));
+            .child(game_actions(palette, cx));
         if self.layout.is_stacked() {
             return v_flex()
                 .items_center()
@@ -328,7 +321,7 @@ fn square_board_height(cell_width: Pixels, eval_bar_shown: bool) -> Pixels {
     cell_width - cell_padding - eval_bar_room
 }
 
-pub(super) fn analyse_board(
+pub(crate) fn analyse_board(
     pgn: String,
     ply: usize,
     orientation: Color,
@@ -395,16 +388,7 @@ fn player_line(
     widgets::player_line(
         h_flex()
             .gap(space::S)
-            .child(widgets::avatar(
-                icon("user"),
-                if color == Color::White {
-                    Side::White
-                } else {
-                    Side::Black
-                },
-                running,
-                palette,
-            ))
+            .child(widgets::avatar(icon("user"), color, running, palette))
             .child(widgets::spoken_as(
                 ("player-name", usize::from(color == Color::Black)),
                 label(player),
@@ -415,15 +399,7 @@ fn player_line(
     )
 }
 
-fn game_actions(
-    game: &BroadcastGame,
-    ply: usize,
-    orientation: Color,
-    palette: &Palette,
-    cx: &Context<WatchPage>,
-) -> Div {
-    let pgn = game.pgn.clone();
-    let origin = origin_of(&game.white, &game.black);
+fn game_actions(palette: &Palette, cx: &Context<WatchPage>) -> Div {
     h_flex()
         .gap(space::S)
         .pt(space::M)
@@ -441,9 +417,7 @@ fn game_actions(
                 .outline()
                 .icon(icon("microscope"))
                 .label(text::watch::ANALYSE)
-                .on_click(move |_, window, cx| {
-                    analyse_board(pgn.clone(), ply, orientation, origin.clone(), window, cx)
-                }),
+                .on_click(cx.listener(|this, _, window, cx| this.analyse_broadcast(window, cx))),
         )
 }
 
@@ -452,9 +426,7 @@ fn select_ply(
 ) -> impl Fn(usize, &mut Window, &mut App) + Clone + 'static {
     move |ply: usize, _: &mut Window, cx: &mut App| {
         page.update(cx, |page, cx| {
-            let count = page.broadcasts.current().map_or(0, |game| game.moves.len());
-            page.broadcasts.return_to_game();
-            page.broadcasts.ply = (ply < count).then_some(ply);
+            page.broadcasts.go_to(ply, cx);
             page.engine_changed(cx);
         })
         .ok();

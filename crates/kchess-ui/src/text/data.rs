@@ -33,8 +33,6 @@ labels! {
     FOR_OFFLINE_PUZZLES_STORM_STREAK_AND = "data-for-offline-puzzles-storm-streak-and";
     PUZZLE = "data-puzzle";
     ALL = "data-all";
-    RATING_HISTORY = "data-rating-history";
-    SPEED = "data-speed";
     PERIOD = "data-period";
     NO_RATING_POINTS = "data-no-rating-points";
     TRY_ANOTHER_MODE_OR_DATE_RANGE = "data-try-another-mode-or-date-range";
@@ -49,7 +47,6 @@ labels! {
 messages! {
     fn copy(f64: impl Argument) = "data-copy";
     fn starts(time: impl Argument) = "data-starts";
-    fn players(name: impl Argument, clock: impl Argument, rated: impl Argument, as_f64: impl Argument, state: impl Argument, playable: impl Argument) = "data-players";
     fn downloading_lichess_games(month: impl Argument, f64: impl Argument) = "data-downloading-lichess-games";
     fn downloading_broadcast_games(month: impl Argument) = "data-downloading-broadcast-games";
     fn downloading(f64: impl Argument) = "data-downloading";
@@ -62,7 +59,6 @@ messages! {
     fn downloaded(day: impl Argument) = "data-downloaded";
     fn rating_history_from_to(label: impl Argument, round: impl Argument, round2: impl Argument) = "data-rating-history-from-to";
     fn rating_history_2(label: impl Argument) = "data-rating-history-2";
-    fn now(now: impl Argument) = "data-now";
     fn is_free_this_could_take_about(free: impl Argument, f64: impl Argument) = "data-is-free-this-could-take-about";
     fn is_free(free: impl Argument) = "data-is-free";
     fn rating_now(now: impl Argument) = "data-rating-now";

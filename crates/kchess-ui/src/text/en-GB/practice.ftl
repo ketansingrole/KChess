@@ -17,6 +17,8 @@ practice-kasparov-versus-the-world = Kasparov versus the World
 
 practice-say-one-square-such-as-e = Say one square, such as “E four” or “Echo four”
 practice-try-again = try again
+practice-right = correct
+practice-not-right = wrong
 practice-mode = Mode
 practice-board-from-the-side-of = Board from the side of
 practice-say-e-four-or-echo-four = Say “E four” or “Echo four”
@@ -59,7 +61,11 @@ practice-drill-restarted = Drill restarted
 practice-nothing-to-restart = Nothing to restart
 practice-checkmate-within-50-moves = Checkmate within 50 moves.
 practice-hold-the-draw = Hold the draw.
-practice-moves = { $div_ceil } moves · { $join }
+practice-moves =
+    { $count ->
+        [one] { $count } move · { $join }
+       *[other] { $count } moves · { $join }
+    }
 practice-say-e-four-hint-or-retry = Say “E four”, “hint” or “retry”
 practice-to-use-the-drills = to use the drills
 practice-stockfish-is-thinking = Stockfish is thinking…
@@ -71,6 +77,7 @@ practice-restart = Restart
 practice-wins-let-go = Wins let go
 practice-draws-let-go = Draws let go
 practice-only-draws = only draws
+practice-loses = loses
 practice-against-you-played-here-which = Against { $opponent } you played { $number }{ $dots } { $san } here, which { $outcome }.
 practice-your-endgames = Your endgames
 practice-the-endgame-tablebases-find-the-endgames = The endgame tablebases find the endgames your games let slip
@@ -103,7 +110,6 @@ practice-you-guess = You guess
 practice-open-file = Open file…
 practice-played = Played { $played }
 practice-your-is-better = Your { $san } is better: { $verdict } · { $points }
-practice-your = { $format }Your { $san }: { $grade } · { $points }
 practice-not-the-move-played = Not the move played
 practice-say-e-four-or-knight-f = Say “E four” or “Knight F three”
 practice-no-moves-yet = No moves yet
@@ -148,8 +154,6 @@ practice-shortest-paths = shortest paths
 practice-so-far = { $jumps } so far
 practice-skip = Skip
 practice-shortest-paths-reached = { $optimal } shortest paths · { $reached } reached
-practice-best-so-far-2 = Best so far: { $optimal }
-practice-best-2 = Best ({ $level }, { $length }): { $best }
 
 ## Lesson
 
@@ -314,7 +318,6 @@ practice-too-few-of-games-as = { $whose ->
        *[other] Too few of { $whose }'s games as { $side }
     }
 practice-could-not-make-the-repertoire = Could not make the repertoire
-practice-as-2 = { $name } as { $side }
 practice-your-games-as = Your games as { $side }
 practice-saved-to-studies = Saved to Studies
 practice-could-not-save-the-study = Could not save the study
@@ -328,7 +331,6 @@ practice-restoring-repertoire-misses = restoring repertoire misses
 
 ## Repertoire
 
-practice-expected-nothing-line-ended = Expected nothing (line ended)
 practice-expected = Expected { $join }
 practice-or = {" "}or{" "}
 practice-lines-from = Lines from

@@ -5,31 +5,17 @@ use kchess_contracts::types::{
     LocalLadderQueryFields, LocalPuzzleQueryFields, Puzzle, PuzzleDbStatus,
 };
 use rusqlite::{Connection, OptionalExtension, Statement, ToSql, params};
-use serde::{Deserialize, Serialize};
 
+use super::add_missing_column;
 use crate::store::sql::{Sql as _, transaction};
 use kchess_contracts::error::{CoreError, ErrorKind, Result};
+use kchess_domain::puzzle::DbPuzzle;
 use kchess_domain::variant::Variant;
-use kchess_domain::{position, rules};
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DbPuzzle {
-    pub id: String,
-    pub fen: String,
-    pub moves: String,
-    pub rating: f64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub plays: Option<f64>,
-    pub themes: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub openings: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub game_id: String,
-}
+use kchess_domain::{js, position, rules};
 
 const COLUMNS: &str =
     "SELECT id, fen, moves, rating, plays, themes, openings, game_id FROM puzzles";
+const IN_RANGE: &str = "SELECT rowid FROM puzzles WHERE rating BETWEEN ? AND ?";
 const ANGLES: &str = "(' ' || themes || ' ' || openings || ' ')";
 
 pub(crate) fn create_schema(db: &Connection) -> Result<()> {
@@ -41,23 +27,8 @@ CREATE TABLE IF NOT EXISTS puzzle_meta (id INTEGER PRIMARY KEY CHECK(id = 1), im
 CREATE TABLE IF NOT EXISTS worker_meta (id INTEGER PRIMARY KEY CHECK(id = 1));",
     )
     .sql()?;
-    let has_openings = db
-        .prepare("SELECT 1 FROM pragma_table_info('puzzles') WHERE name = 'openings'")
-        .and_then(|mut statement| statement.exists([]))
-        .sql()?;
-    if !has_openings {
-        db.execute_batch("ALTER TABLE puzzles ADD COLUMN openings TEXT NOT NULL DEFAULT ''")
-            .sql()?;
-    }
-    let has_game = db
-        .prepare("SELECT 1 FROM pragma_table_info('puzzles') WHERE name = 'game_id'")
-        .and_then(|mut statement| statement.exists([]))
-        .sql()?;
-    if !has_game {
-        db.execute_batch("ALTER TABLE puzzles ADD COLUMN game_id TEXT NOT NULL DEFAULT ''")
-            .sql()?;
-    }
-    Ok(())
+    add_missing_column(db, "puzzles", "openings", "TEXT NOT NULL DEFAULT ''")?;
+    add_missing_column(db, "puzzles", "game_id", "TEXT NOT NULL DEFAULT ''")
 }
 
 pub(crate) fn read_status(db: &Connection, busy: bool) -> Result<PuzzleDbStatus> {
@@ -123,7 +94,7 @@ fn write_sample(
                 row.fen,
                 row.moves,
                 row.rating,
-                row.plays.unwrap_or(0.0),
+                row.plays,
                 row.themes,
                 row.openings,
                 row.game_id
@@ -184,9 +155,7 @@ fn puzzle_from_db(row: &DbPuzzle) -> Option<Puzzle> {
     let mut tokens = row.moves.split(' ').filter(|token| !token.is_empty());
     let first = tokens.next()?;
     let solution: Vec<String> = tokens.map(str::to_string).collect();
-    let start = rules::standard_from_fen(&row.fen)?;
-    let normalized = rules::make_fen(&start);
-    let position = rules::standard_from_fen(&normalized)?;
+    let position = rules::standard_from_fen(&row.fen)?;
     let played = position::play_uci(&position, first)?;
     if solution.is_empty() {
         return None;
@@ -203,7 +172,7 @@ fn puzzle_from_db(row: &DbPuzzle) -> Option<Puzzle> {
             .filter(|theme| !theme.is_empty())
             .map(str::to_string)
             .collect(),
-        plays: row.plays,
+        plays: Some(row.plays),
         game_id: Some(row.game_id.clone()).filter(|id| !id.is_empty()),
         variant: Variant::Standard,
     })
@@ -222,7 +191,7 @@ fn fetch(db: &Connection, sql: &str, params: &[&dyn ToSql]) -> Result<Vec<DbPuzz
                 fen: row.get(1)?,
                 moves: row.get(2)?,
                 rating: row.get(3)?,
-                plays: Some(row.get(4)?),
+                plays: row.get(4)?,
                 themes: row.get(5)?,
                 openings: row.get(6)?,
                 game_id: row.get(7)?,
@@ -232,7 +201,11 @@ fn fetch(db: &Connection, sql: &str, params: &[&dyn ToSql]) -> Result<Vec<DbPuzz
     rows.collect::<rusqlite::Result<Vec<_>>>().sql()
 }
 
-const CANDIDATE_CAP: i64 = 5_000;
+fn rowids(db: &Connection, sql: &str, params: &[&dyn ToSql]) -> Result<Vec<i64>> {
+    let mut statement = db.prepare(sql).sql()?;
+    let rows = statement.query_map(params, |row| row.get(0)).sql()?;
+    rows.collect::<rusqlite::Result<Vec<_>>>().sql()
+}
 
 fn take_random<T: Clone>(items: &mut [T], count: f64, random: &mut dyn FnMut() -> f64) -> Vec<T> {
     let length = items.len();
@@ -247,10 +220,6 @@ fn take_random<T: Clone>(items: &mut [T], count: f64, random: &mut dyn FnMut() -
     items.iter().take(keep.trunc() as usize).cloned().collect()
 }
 
-fn has_theme(row: &DbPuzzle, theme: &str) -> bool {
-    format!(" {} {} ", row.themes, row.openings).contains(&format!(" {theme} "))
-}
-
 fn pick_window(
     db: &Connection,
     min: f64,
@@ -258,31 +227,20 @@ fn pick_window(
     used: &HashSet<String>,
     random: &mut dyn FnMut() -> f64,
 ) -> Result<Vec<Puzzle>> {
-    if min > max {
-        return Ok(Vec::new());
-    }
     let pivot = min + random() * (max - min);
-    let rows = fetch(
+    let mut rows = fetch(
         db,
         &format!("{COLUMNS} WHERE rating BETWEEN ? AND ? AND rating >= ? LIMIT 8"),
         params![min, max, pivot],
     )?;
-    let extra = if rows.len() < 8 {
-        let below = fetch(
+    if rows.len() < 8 {
+        rows.extend(fetch(
             db,
             &format!("{COLUMNS} WHERE rating BETWEEN ? AND ? AND rating < ? LIMIT 8"),
             params![min, max, pivot],
-        )?;
-        below
-            .into_iter()
-            .filter(|row| !rows.iter().any(|other| other.id == row.id))
-            .collect()
-    } else {
-        Vec::new()
-    };
-    let mut combined = rows;
-    combined.extend(extra);
-    Ok(to_puzzles(&combined)
+        )?);
+    }
+    Ok(to_puzzles(&rows)
         .into_iter()
         .filter(|puzzle| !used.contains(&puzzle.id))
         .collect())
@@ -297,87 +255,27 @@ pub(crate) fn query_puzzles(
     let min = query.min_rating.map_or(0.0, f64::from);
     let max = query.max_rating.map_or(4000.0, f64::from);
     let count = f64::from(query.count);
-    if count == 0.0 {
-        return Ok(Vec::new());
-    }
     let theme = query
         .theme
         .as_deref()
         .filter(|theme| !theme.is_empty() && *theme != "mix");
-    let rows = match theme {
-        Some(theme) => fetch(
+    let mut found = match theme {
+        Some(theme) => rowids(
             db,
-            &format!(
-                "{COLUMNS} WHERE rating BETWEEN ? AND ? AND ({ANGLES} LIKE '% ' || ? || ' %') LIMIT ?"
-            ),
-            params![min, max, theme, CANDIDATE_CAP],
+            &format!("{IN_RANGE} AND instr({ANGLES}, ' ' || ? || ' ') > 0"),
+            params![min, max, theme],
         )?,
-        None => fetch(
+        None => rowids(db, IN_RANGE, params![min, max])?,
+    };
+    let mut picked = Vec::new();
+    for rowid in take_random(&mut found, count, random) {
+        picked.extend(fetch(
             db,
-            &format!("{COLUMNS} WHERE rating BETWEEN ? AND ? LIMIT ?"),
-            params![min, max, CANDIDATE_CAP],
-        )?,
-    };
-    let mut pool: Vec<DbPuzzle> = match theme {
-        Some(theme) => rows
-            .into_iter()
-            .filter(|row| has_theme(row, theme))
-            .collect(),
-        None => rows,
-    };
-    let mut picked = take_random(&mut pool, count, random);
-    if let Some(theme) = theme
-        && (picked.len() as f64) < count
-    {
-        let mut seen: HashSet<String> = pool.iter().map(|row| row.id.clone()).collect();
-        let like = format!("({ANGLES} LIKE '% ' || ? || ' %')");
-        let mut attempt = 0;
-        while attempt < 25 && (picked.len() as f64) < count {
-            attempt += 1;
-            let pivot = min + random() * (max - min).max(0.0);
-            let mut candidates: Vec<DbPuzzle> = fetch(
-                db,
-                &format!(
-                    "{COLUMNS} WHERE rating BETWEEN ? AND ? AND rating >= ? AND {like} LIMIT 8"
-                ),
-                params![min, max, pivot, theme],
-            )?
-            .into_iter()
-            .filter(|row| !seen.contains(&row.id))
-            .collect();
-            if candidates.len() < 8 {
-                for row in fetch(
-                    db,
-                    &format!(
-                        "{COLUMNS} WHERE rating BETWEEN ? AND ? AND rating < ? AND {like} LIMIT 8"
-                    ),
-                    params![min, max, pivot, theme],
-                )? {
-                    if !seen.contains(&row.id) {
-                        candidates.push(row);
-                    }
-                    if candidates.len() >= 8 {
-                        break;
-                    }
-                }
-            }
-            for row in candidates {
-                if (picked.len() as f64) >= count {
-                    break;
-                }
-                if seen.contains(&row.id) || !has_theme(&row, theme) {
-                    continue;
-                }
-                seen.insert(row.id.clone());
-                picked.push(row);
-            }
-        }
+            &format!("{COLUMNS} WHERE rowid = ?"),
+            params![rowid],
+        )?);
     }
     Ok(to_puzzles(&picked))
-}
-
-fn js_round(value: f64) -> f64 {
-    (value + 0.5).floor()
 }
 
 pub(crate) fn query_ladder(
@@ -395,11 +293,11 @@ pub(crate) fn query_ladder(
     );
     let mut step = 0.0_f64;
     while step < count {
-        let target = js_round(from + ((to - from) * step) / (count - 1.0).max(1.0));
+        let target = js::round(from + ((to - from) * step) / (count - 1.0).max(1.0));
         for reach in [30.0, 80.0, 200.0, 500.0] {
             let pick = pick_window(db, target - reach, target + reach, &used, random)?
                 .into_iter()
-                .find(|puzzle| !used.contains(&puzzle.id));
+                .next();
             if let Some(pick) = pick {
                 used.insert(pick.id.clone());
                 ladder.push(pick);
@@ -433,7 +331,7 @@ mod tests {
             fen: FEN.to_string(),
             moves: "e2e4 e7e5 g1f3".to_string(),
             rating,
-            plays: Some(10.0),
+            plays: 10.0,
             themes: themes.to_string(),
             openings: String::new(),
             game_id: String::new(),
@@ -442,10 +340,7 @@ mod tests {
 
     fn setup(count: usize) -> Connection {
         let db = Connection::open_in_memory().expect("in-memory database");
-        db.execute_batch(
-            "CREATE TABLE puzzles (id TEXT PRIMARY KEY, fen TEXT NOT NULL, moves TEXT NOT NULL, rating INTEGER NOT NULL, plays INTEGER NOT NULL DEFAULT 0, themes TEXT NOT NULL, openings TEXT NOT NULL DEFAULT '', game_id TEXT NOT NULL DEFAULT ''); CREATE INDEX idx_puzzles_rating ON puzzles(rating); CREATE TABLE puzzle_meta (id INTEGER PRIMARY KEY CHECK(id = 1), importedAt INTEGER NOT NULL, count INTEGER NOT NULL, bytes INTEGER NOT NULL DEFAULT 0);",
-        )
-        .expect("test schema");
+        create_schema(&db).expect("schema");
         let themes = ["mate", "fork", "pin", "mate mateIn2", "fork pin"];
         let rows: Vec<DbPuzzle> = (0..count)
             .map(|i| {
@@ -668,5 +563,32 @@ mod tests {
         let error = store_sample(&db, &rows, &|| true).expect_err("cancelled");
         assert_eq!(error.message, "Puzzle import cancelled.");
         assert_eq!(read_status(&db, false).expect("status").count, before);
+    }
+
+    #[test]
+    fn puzzles_come_from_the_whole_rating_range() {
+        let db = Connection::open_in_memory().expect("in-memory database");
+        create_schema(&db).expect("schema");
+        let rows: Vec<DbPuzzle> = (0..20_000)
+            .map(|i| row(&format!("p{i:05}"), f64::from(1000 + i / 20), "fork"))
+            .collect();
+        store_sample(&db, &rows, &|| false).expect("store sample");
+        for theme in [None, Some("fork".to_string())] {
+            let mut random = seeded(5);
+            let puzzles = query_puzzles(
+                &db,
+                &LocalPuzzleQueryFields {
+                    theme,
+                    min_rating: None,
+                    max_rating: None,
+                    count: 100,
+                },
+                &mut random,
+            )
+            .expect("query");
+            assert_eq!(puzzles.len(), 100);
+            let upper = puzzles.iter().filter(|p| p.rating >= 1500.0).count();
+            assert!((30..=70).contains(&upper), "{upper} of the upper half");
+        }
     }
 }

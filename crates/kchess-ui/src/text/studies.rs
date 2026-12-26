@@ -79,7 +79,6 @@ messages! {
     fn created_a_private_study_with(chapter_name: impl Argument) = "studies-created-a-private-study-with";
     fn added_as_a_chapter(chapter_name: impl Argument) = "studies-added-as-a-chapter";
     fn made_the_study_without_this_board(chapter_name: impl Argument) = "studies-made-the-study-without-this-board";
-    fn edited_2(at: impl Argument) = "studies-edited-2";
     fn connect_again_to_let_kchess_read(account: impl Argument) = "studies-connect-again-to-let-kchess-read";
     fn connect_again(account: impl Argument) = "studies-connect-again";
     fn available_offline(f64: impl Argument) = "studies-available-offline";

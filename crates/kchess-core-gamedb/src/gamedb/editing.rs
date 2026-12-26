@@ -38,16 +38,7 @@ impl GameDbService {
     ) -> Result<GameDbSaved> {
         let (id, target) = match into {
             edit::Into::Existing(id) => {
-                own::refuse(
-                    &id,
-                    kchess_contracts::said::YOUR_GAMES_HOLDS_ONLY_YOUR_OWN_GAMES,
-                )?;
-                let file = self.inner.file(&id);
-                if !file.is_file() {
-                    return Err(CoreError::new(
-                        kchess_contracts::said::THAT_DATABASE_IS_NOT_ON_THIS_COMPUTER,
-                    ));
-                }
+                let file = self.inner.accepts_games(&id)?;
                 let target = match replacing {
                     Some(old) => import::Target::Swap {
                         file,
@@ -59,12 +50,7 @@ impl GameDbService {
             }
             edit::Into::New(name) => {
                 let id = new_id(&name);
-                std::fs::create_dir_all(&self.inner.dir).map_err(|e| {
-                    CoreError::caused_by(
-                        kchess_contracts::said::COULD_NOT_CREATE_THE_DATABASES_FOLDER,
-                        e,
-                    )
-                })?;
+                self.inner.make_dir()?;
                 let target = self
                     .inner
                     .new_target(&id, name, DatabaseSource::Imported, None);
@@ -89,6 +75,9 @@ impl GameDbService {
             };
             let count = import::read_into(input, &target, &dir, FEW_ROWS, &mut reporter)?;
             if count.games == 0 {
+                if let import::Target::New { file, .. } = &target {
+                    import::remove_files(file);
+                }
                 return Err(CoreError::new(
                     kchess_contracts::said::NO_GAME_COULD_BE_READ_FROM_THAT,
                 ));
@@ -267,15 +256,7 @@ impl GameDbService {
                 ));
             }
             Some(into) => {
-                own::refuse(
-                    into,
-                    kchess_contracts::said::YOUR_GAMES_HOLDS_ONLY_YOUR_OWN_GAMES,
-                )?;
-                if !self.inner.file(into).is_file() {
-                    return Err(CoreError::new(
-                        kchess_contracts::said::THAT_DATABASE_IS_NOT_ON_THIS_COMPUTER,
-                    ));
-                }
+                self.inner.accepts_games(into)?;
                 into.clone()
             }
             None => new_id(name.as_deref().unwrap_or(&source.name)),
@@ -435,7 +416,7 @@ impl GameDbService {
         let lane = self.inner.reader(id)?;
         let merged = lane
             .run(move |db| {
-                let mut merger = Merger::new();
+                let mut merger = Merger::default();
                 for (read, &game) in ids.iter().enumerate() {
                     if merger.full() {
                         merger.no_room_for(ids.len() - read);
@@ -536,5 +517,18 @@ mod tests {
         );
         games.game(&id, 1).await.unwrap_err();
         assert!(games.game(&id, saved.game).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn a_new_database_for_a_game_that_cannot_be_stored_is_not_left_behind() {
+        let profile = tempfile::tempdir().unwrap();
+        let (games, _host) = service(profile.path());
+        let atomic = "[Variant \"Atomic\"]\n\n1. e4 e5 *\n";
+        let error = games
+            .add_games(super::edit::Into::New("Atomic".into()), atomic.into())
+            .await
+            .unwrap_err();
+        assert_eq!(error.message, "No game could be read from that PGN.");
+        assert!(games.status().await.unwrap().databases.is_empty());
     }
 }

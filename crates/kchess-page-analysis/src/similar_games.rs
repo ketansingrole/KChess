@@ -92,15 +92,11 @@ impl Render for SimilarGames {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = *cx.global::<Palette>();
         let Some(games) = &self.games else {
-            let body = match self.loading.error() {
-                Some(error) => div()
-                    .text_color(palette.error)
-                    .child(error.clone())
-                    .into_any_element(),
-                None => widgets::loading(text::analysis::READING_THE_DATABASES, &palette)
-                    .into_any_element(),
-            };
-            return v_flex().child(body);
+            return v_flex().child(widgets::loading_or_error(
+                self.loading.error(),
+                text::analysis::READING_THE_DATABASES,
+                &palette,
+            ));
         };
         if games.is_empty() {
             return v_flex().child(widgets::empty_state(

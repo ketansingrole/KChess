@@ -13,11 +13,12 @@ waited forever. Another client sharing the core (the Analysis page) can stop the
 the core then reports its key in `ReviewStatus.cancelled`, and nothing more comes for it.
 
 ## Decision
-`Line::key` replays the line with `replay_positions_in` (Fairy-Stockfish variants by their own
-rules, everything else as standard) and keys it with `review_key` from the first replayed
-position, as the core's review request does. `run` waits for events until a complete review
-under that key arrives, and stops with an error when a status names the key as cancelled or
-failed (`failure`), or when the person interrupts, in which case it cancels the review first.
+`Line::key` keys the line with `line_review_key` in `kchess_domain`, as the store does to match a
+played game to its review: Fairy-Stockfish variants by their own rules and everything else as
+standard, from the first replayed position and with only the moves that reach one, as the core's
+review request does. `run` waits for events until a complete review under that key arrives, and
+stops with an error when a status names the key as cancelled or failed (`failure`), or when the
+person interrupts, in which case it cancels the review first.
 
 - When the review engine is deleted or replaced (`Reviews::restart_review_engine`), a running
   review someone asked for (not a background one) is named in `ReviewStatus.cancelled`, since
@@ -32,12 +33,13 @@ failed (`failure`), or when the person interrupts, in which case it cancels the 
   next job can fail and replace it unsaid.
 
 ## Consequences
-A change to how the core keys a review must change `Line::key` with it; the test
-`a_line_is_keyed_as_the_core_keys_its_review` holds the two together. Treating a cancellation as
-anything but the end would leave the command waiting forever.
+A change to how the core's review request (`job_for`) keys a review must change `line_review_key`
+with it; the test `a_line_is_keyed_as_the_core_keys_its_review` holds the two together. Treating a
+cancellation as anything but the end would leave the command waiting forever.
 
 ## Where
 - `apps/cli/src/review.rs`: `Line::key`, `failure`, `run`, `a_line_is_keyed_as_the_core_keys_its_review`
+- `crates/kchess-domain/src/records/review.rs`: `line_review_key`, `review_key`
 - `crates/kchess-core-engine/src/engine/review/request.rs`: `job_for`, `review_key`
 - `crates/kchess-core-engine/src/engine/review/service.rs`: `Reviews::restart_review_engine`
 - `crates/kchess-core-engine/src/engine/review/run.rs`: `run`, `left_incomplete`

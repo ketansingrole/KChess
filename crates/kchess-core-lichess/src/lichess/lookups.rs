@@ -8,15 +8,14 @@ use kchess_contracts::types::{
     PositionLookupKind as Kind, SavedLookup as Cached, Speed, TablebaseCategory, UsageKind,
 };
 
-use futures_util::future::BoxFuture;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
+use super::adapters::DbExplorerLogin;
 use super::client::{Auth, Lane, LichessClient, Request};
 use super::decode::{Loose, Text, read};
 use super::policy::{Clock, Policy, timed_out};
-use super::reviews::split_whitespace;
 use crate::host::Host;
 use kchess_contracts::error::{CoreError, ErrorKind, Result as CoreResult};
 use kchess_domain::color::{self, Color};
@@ -91,8 +90,7 @@ pub async fn cloud_eval(
     let data = decode_cloud(&raw)?;
     let mut result_lines = Vec::new();
     for (index, pv) in data.pvs.iter().enumerate() {
-        let trimmed = js::trim(&pv.moves);
-        let moves: Vec<&str> = split_whitespace(trimmed).into_iter().take(30).collect();
+        let moves: Vec<&str> = pv.moves.split_whitespace().take(30).collect();
         let legal = replay::replay_positions(fen, &moves)
             .len()
             .saturating_sub(1);
@@ -212,14 +210,9 @@ pub struct PositionLookups {
     cache: Arc<dyn LookupCache>,
     now: Clock,
     pending: SingleFlight<CoreResult<PositionLookup>>,
-    login: Option<Arc<dyn ExplorerLogin>>,
+    login: Option<DbExplorerLogin>,
     lifetime: CancellationToken,
     timeout: Duration,
-}
-
-#[doc(hidden)]
-pub trait ExplorerLogin: Send + Sync {
-    fn token(&self) -> BoxFuture<'_, CoreResult<Option<String>>>;
 }
 
 impl PositionLookups {
@@ -252,8 +245,7 @@ impl PositionLookups {
         }
     }
 
-    #[doc(hidden)]
-    pub fn with_login(mut self, login: Arc<dyn ExplorerLogin>) -> PositionLookups {
+    pub(crate) fn with_login(mut self, login: DbExplorerLogin) -> PositionLookups {
         self.login = Some(login);
         self
     }
@@ -501,7 +493,7 @@ impl PositionLookups {
 
     async fn masters_game_inner(&self, id: &str) -> CoreResult<String> {
         if !super::is_lichess_id(id) {
-            return Err(CoreError::new(kchess_contracts::said::INVALID_ID));
+            return Err(CoreError::new(kchess_contracts::said::CHECK_INVALID_ID));
         }
         let text = self
             .explorer_get(&format!("/masters/pgn/{id}"))

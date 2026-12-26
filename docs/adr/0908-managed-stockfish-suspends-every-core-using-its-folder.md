@@ -22,4 +22,4 @@ spellings through a link are not seen as one folder.
 
 ## Where
 - `crates/kchess-core-engine/src/engine/managed.rs`: `FolderUse`, `owners_of`, `suspend_owners`, `delete`, `publish`
-- `crates/kchess-core/src/core.rs`: `Core::opened`, `managed_request`
+- `crates/kchess-core/src/core.rs`: `Core::opened`, `managed_location`

@@ -2,14 +2,6 @@
 
 use crate::{js, rules};
 
-fn is_uci_move(token: &str) -> bool {
-    rules::is_uci_text(token)
-        || rules::is_drop_text(token)
-        || token
-            .strip_suffix('k')
-            .is_some_and(|from_to| from_to.len() == 4 && rules::is_uci_text(from_to))
-}
-
 fn number_of(token: Option<&str>) -> f64 {
     token.map_or(f64::NAN, js::string_to_number)
 }
@@ -83,7 +75,7 @@ pub fn parse_info(text: &str, white_to_move: bool) -> Option<Info> {
                 pv = Some(
                     tail.iter()
                         .copied()
-                        .filter(|move_| is_uci_move(move_))
+                        .filter(|move_| rules::is_uci_move(move_))
                         .collect(),
                 );
                 break;

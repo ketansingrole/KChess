@@ -3,6 +3,7 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use kchess_host::disk::IoResultExt as _;
 use notify::Watcher as _;
 
 use crate::util::{Result, modified, root, say};
@@ -184,9 +185,6 @@ fn startable(
         return Err(format!(
             "KChess already runs (pid {pid}); `cargo xtask app --stop` first."
         ));
-    }
-    if profile.as_os_str().is_empty() {
-        return Err("--profile needs the profile folder.".into());
     }
     if is_real_profile(profile, &var) {
         return Err(format!(
@@ -384,10 +382,8 @@ impl SetAside {
 }
 
 fn remove_quietly(path: &Path) {
-    match std::fs::remove_file(path) {
-        Ok(()) => {}
-        Err(cause) if cause.kind() == std::io::ErrorKind::NotFound => {}
-        Err(cause) => say(&format!("Could not remove {}: {cause}", path.display())),
+    if let Err(cause) = std::fs::remove_file(path).ok_if_missing() {
+        say(&format!("Could not remove {}: {cause}", path.display()));
     }
 }
 
@@ -660,11 +656,8 @@ mod tests {
 
     #[test]
     fn an_empty_profile_is_refused() {
-        let env = |_: &str| None;
-        let refused = startable(Path::new(""), None, env).unwrap_err();
-
+        let refused = scratch_profile("").unwrap_err();
         assert!(refused.contains("--profile"), "{refused}");
-        assert!(scratch_profile("").is_err());
         let relative = scratch_profile("scratch").unwrap();
         assert!(relative.is_absolute());
         assert_eq!(relative, std::env::current_dir().unwrap().join("scratch"));

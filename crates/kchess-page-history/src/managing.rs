@@ -20,7 +20,7 @@ impl HistoryPage {
             window.push_notice(text::history::CLOCK_SUMMARY_COPIED, cx);
             return;
         }
-        let Some(pgn) = pgn(game) else {
+        let Some(pgn) = played_game_pgn(game) else {
             self.message = Some(text::history::EXPORT_FAILED.into());
             cx.notify();
             return;
@@ -57,7 +57,7 @@ impl HistoryPage {
             crate::dates::today_iso()
         );
         let composing = cx.background_spawn(async move {
-            let pgns: Vec<String> = games.iter().filter_map(pgn).collect();
+            let pgns: Vec<String> = games.iter().filter_map(played_game_pgn).collect();
             (pgns.len(), pgns.join("\n\n"))
         });
         let chosen = crate::export::choose_new_path(&name, cx);
@@ -107,8 +107,7 @@ impl HistoryPage {
             return;
         };
         window.push_notice(
-            widgets::action_notification(
-                Notice::new().title(text::history::GAME_DELETED),
+            Notice::new().title(text::history::GAME_DELETED).action(
                 "undo-delete-game",
                 text::history::UNDO.as_str(),
                 move |_, cx| {
@@ -165,8 +164,7 @@ impl HistoryPage {
         let title =
             text::history::deleted(text::games_count(text::Count::of(removed.len() as f64)));
         window.push_notice(
-            widgets::action_notification(
-                Notice::new().title(title),
+            Notice::new().title(title).action(
                 "undo-delete-games",
                 text::history::UNDO.as_str(),
                 move |_, cx| {

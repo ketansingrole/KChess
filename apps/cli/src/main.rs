@@ -171,7 +171,6 @@ fn command(word: &str) -> Option<Command> {
 
 const MAX_INPUT_BYTES: u64 = 2_000_000;
 
-#[cfg_attr(test, derive(Debug, PartialEq))]
 struct Cli {
     options: Options,
     args: Vec<String>,
@@ -540,7 +539,6 @@ async fn linked_pgn(core: &CoreClient, link: &str) -> Result<String, String> {
     }
 }
 
-#[derive(Debug, PartialEq)]
 enum Change {
     Read,
     Clear,
@@ -566,7 +564,6 @@ fn notifications_change(
     }
 }
 
-#[derive(Debug, PartialEq)]
 enum Watched {
     Feed(WatchTargetFields),
     Round(String),
@@ -744,7 +741,7 @@ fn standard_analysis_request(
     command: &str,
     words: &[String],
 ) -> Result<AnalysisRequestFields, String> {
-    if let Ok(fen) = analysis_fen(words) {
+    if let Some(fen) = analysis_fen(words) {
         return Ok(three_lines(fen));
     }
     let text = words.join(" ");
@@ -778,17 +775,15 @@ fn three_lines(fen: String) -> AnalysisRequestFields {
     }
 }
 
-fn analysis_fen(words: &[String]) -> Result<String, String> {
-    let fen = words.join(" ");
-    let fen = match fen.trim() {
-        "" => return Err("analyze requires a FEN.".into()),
-        "startpos" => kchess_domain::rules::INITIAL_FEN.to_string(),
-        fen => fen.to_string(),
+fn analysis_fen(words: &[String]) -> Option<String> {
+    let text = words.join(" ");
+    let fen = match text.trim() {
+        "startpos" => kchess_domain::rules::INITIAL_FEN,
+        fen => fen,
     };
-    if kchess_domain::position::fen_problem(&fen).is_some() {
-        return Err(format!("Not a legal position: {fen}"));
-    }
-    Ok(fen)
+    kchess_domain::position::fen_problem(fen)
+        .is_none()
+        .then(|| fen.to_string())
 }
 
 fn opening_name(words: &[String]) -> Result<OpeningOutput, String> {
@@ -882,21 +877,17 @@ fn explore_request(
     }
     let fen = request.fen;
     if let Some(variant) = request.variant {
+        let options = LookupOptionsFields {
+            variant: Some(variant),
+            ..LookupOptionsFields::default()
+        };
         return match named {
             None | Some(PositionLookupKind::Opening) => {
-                let options = LookupOptionsFields {
-                    variant: Some(variant),
-                    ..LookupOptionsFields::default()
-                };
                 Ok((PositionLookupKind::Opening, fen, options))
             }
             Some(PositionLookupKind::Tablebase)
                 if matches!(variant, Variant::Atomic | Variant::Antichess) =>
             {
-                let options = LookupOptionsFields {
-                    variant: Some(variant),
-                    ..LookupOptionsFields::default()
-                };
                 Ok((PositionLookupKind::Tablebase, fen, options))
             }
             Some(PositionLookupKind::Tablebase) => {
@@ -971,6 +962,26 @@ mod tests {
 
     fn strings(values: &[&str]) -> Vec<String> {
         values.iter().map(|value| (*value).to_string()).collect()
+    }
+
+    #[test]
+    fn an_unquoted_position_keeps_its_counts_of_checks() {
+        const START: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -";
+        let taken = |line: String| {
+            let words: Vec<String> = line.split(' ').map(str::to_string).collect();
+            play::take_fen(&words).unwrap()
+        };
+        for counts in ["0 1", "3+3 0 1", "0 1 +0+0"] {
+            let fen = format!("{START} {counts}");
+            assert_eq!(
+                taken(format!("threeCheck --fen {fen} white")),
+                (Some(fen), strings(&["threeCheck", "white"]))
+            );
+        }
+        assert_eq!(
+            taken(format!("--fen {START} club 3")),
+            (Some(START.to_string()), strings(&["club", "3"]))
+        );
     }
 
     #[test]

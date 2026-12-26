@@ -1,7 +1,7 @@
 use kchess_core::{Config, Core};
 use serde_json::{Value, json};
 
-use crate::support;
+use crate::support::{self, check_no_game_is_live, import};
 
 fn game(
     event: Option<&str>,
@@ -59,31 +59,13 @@ async fn an_event_s_edition_reads_as_a_table() {
         game(None, "A", "F", "2024.02.01", "?", "1-0"),
     ]
     .concat();
-    let path = files.path().join("hastings.pgn");
-    std::fs::write(&path, pgn).expect("writes");
-    let imported = core
-        .call(
-            "gameDbImport",
-            vec![
-                json!(path.to_string_lossy()),
-                Value::Null,
-                json!("Hastings"),
-            ],
-        )
-        .await
-        .expect("imports");
-    let id = imported["database"]["id"]
-        .as_str()
-        .expect("an id")
-        .to_string();
+    let id = import(&core, files.path(), "Hastings", &pgn).await;
     let refused = core
         .call("gameDbEvent", vec![json!(id), json!(1)])
         .await
         .expect_err("withheld until no game is live");
     assert_eq!(refused.kind, Some(kchess_contracts::ErrorKind::Withheld));
-    core.call("resumeOnline", vec![])
-        .await
-        .expect("no game is live");
+    check_no_game_is_live(&core).await;
 
     let page = core
         .call(

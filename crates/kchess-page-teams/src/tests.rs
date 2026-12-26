@@ -6,6 +6,7 @@ use kchess_contracts::types::{
     LichessTeam, Reply, TeamJoinRequest, TeamList, TeamMember, TeamUpdate, TeamUpdatePage,
     TournamentSummary,
 };
+use kchess_ui_app::fixtures::{hold_accounts, signed_in};
 use kchess_ui_app::scripted::Script;
 use kchess_ui_board::testing::{PageWindow, Started};
 use kchess_ui_nav::link::Link;
@@ -143,23 +144,7 @@ fn open(cx: &mut gpui_kit::TestAppContext, account: bool, leader: bool) -> Teams
     script_lichess(&script, leader);
     app.cx().run_until_parked();
     if account {
-        app.with_window(|_, cx| {
-            let settings = kchess_contracts::defaults::default_settings().core();
-            kchess_ui_app::accounts::handle(cx).update(cx, |accounts, cx| {
-                accounts.data = Some(kchess_contracts::types::AppData {
-                    settings,
-                    accounts: vec![kchess_contracts::types::Account {
-                        username: ACCOUNT.into(),
-                        connected: true,
-                        last_synced_at: None,
-                        synced_play_time: None,
-                        game_alerts: true,
-                    }],
-                    game_count: 0,
-                });
-                cx.notify();
-            });
-        });
+        app.with_window(|_, cx| hold_accounts(signed_in(&[ACCOUNT]), cx));
     }
     let size = gpui_kit::size(gpui_kit::px(1200.), gpui_kit::px(3000.));
     let mut teams = Teams(PageWindow::open(app, script, size, TeamsPage::new));
@@ -171,6 +156,38 @@ impl Teams {
     fn open_team(&mut self, id: &str) {
         self.on_page(|page, _, cx| page.show_team(id, cx));
     }
+}
+
+#[gpui_kit::test]
+fn an_account_connected_on_the_page_loads_its_teams(cx: &mut gpui_kit::TestAppContext) {
+    let mut teams = open(cx, false, false);
+    teams.in_window(|_, cx| hold_accounts(signed_in(&[ACCOUNT]), cx));
+    assert_eq!(teams.script.count::<calls::TeamsOf>(), 1);
+    assert_eq!(teams.script.count::<calls::TeamUpdates>(), 1);
+    assert!(teams.shows(("teams-mine", 0usize)));
+    assert!(!teams.shows("teams-mine-loading"));
+}
+
+#[gpui_kit::test]
+fn switching_the_account_reads_the_open_team_again(cx: &mut gpui_kit::TestAppContext) {
+    let mut teams = open(cx, true, false);
+    teams.in_window(|_, cx| hold_accounts(signed_in(&[ACCOUNT, "bob"]), cx));
+    teams.open_team(CLUB);
+    assert!(teams.shows("teams-leave"));
+    teams
+        .script
+        .answer::<calls::Team>(team(CLUB, "KChess Club", 25));
+    let held = teams.script.hold::<calls::Team>();
+    teams.in_window(|_, cx| kchess_ui_app::accounts::set_active_account("bob", cx));
+    assert!(
+        !teams.shows("teams-leave"),
+        "bob is not shown what alice may do"
+    );
+    held.release_one(0);
+    teams.settle();
+    let asked = teams.script.calls::<calls::Team>();
+    assert_eq!(asked.last().expect("the team")[1].as_str(), Some("bob"));
+    assert!(teams.shows("teams-join"));
 }
 
 #[gpui_kit::test]
