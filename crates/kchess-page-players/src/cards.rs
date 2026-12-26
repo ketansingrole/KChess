@@ -676,7 +676,7 @@ impl PlayersPage {
                 "players-games-retry",
                 text::players::LICHESS_ISNT_SENDING_THIS_PLAYERS_GAMES,
                 palette.text_muted,
-                cx.listener(|this, _, _, cx| this.load_activity(cx)),
+                cx.listener(|this, _, _, cx| this.load_activity(loading::ActivityLoad::Retry, cx)),
             ));
         }
         match &self.games {
