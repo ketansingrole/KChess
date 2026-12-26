@@ -157,7 +157,7 @@ the app must keep adopting `online:rechecked`, or help stays locked for good.
 - `crates/kchess-page-analysis/src/review/data.rs`: `AnalysisPage::follow_review`
 - `crates/kchess-page-analysis/src/follow.rs`: `AnalysisPage::follow_app`
 - `crates/kchess-contracts/src/types/review.rs`: `Assistance`
-- `crates/kchess-core/tests/core/gamedb_player.rs`: `check_no_game_is_live` (asks
+- `crates/kchess-core/tests/support/mod.rs`: `check_no_game_is_live` (asks
   `resumeOnline` first, since `gameDbGames` is withheld until the core knows no game is live)
 - `crates/kchess-core/src/facade/engine.rs`: `Core::configured_engine` (asks `assistance_allowed`
   again after reading the settings, since a game can start while they are read),

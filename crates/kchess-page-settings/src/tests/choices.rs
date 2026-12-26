@@ -329,10 +329,7 @@ fn the_language_picker_sets_the_language_and_follows_another_windows_choice(
 
     let mut settings = open(cx);
     settings.show(Section::Appearance);
-    let picker = settings
-        .app
-        .cx()
-        .update(|cx| settings.page.read(cx).language.clone());
+    let picker = settings.read(|page| page.language.clone());
     let shown = |settings: &mut Settings| {
         settings
             .app

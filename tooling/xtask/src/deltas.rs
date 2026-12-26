@@ -4,7 +4,7 @@ use std::process::Command;
 
 use kchess_delta::{APPIMAGE, Arch, Asset, Node, Tree, Version, WINDOWS_INSTALLER};
 
-use crate::util::{Result, output, root, run_with, say, version};
+use crate::util::{Result, available, output, root, run_with, say, version};
 
 const PREVIOUS: usize = 3;
 const LARGEST_PUBLISHED_SHARE: f64 = 0.75;
@@ -133,15 +133,8 @@ fn forget_installation() -> Result {
         return Ok(());
     }
     let key = format!("HKCU\\Software\\{}", crate::package::GUID);
-    let reg = |args: &[&str]| {
-        Command::new("reg")
-            .args(args)
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .status()
-            .is_ok_and(|status| status.success())
-    };
-    forgotten(&key, reg(&["delete", &key, "/f"]), || reg(&["query", &key]))
+    let deleted = available("reg", &["delete", &key, "/f"]);
+    forgotten(&key, deleted, || available("reg", &["query", &key]))
 }
 
 fn forgotten(key: &str, deleted: bool, present: impl FnOnce() -> bool) -> Result {

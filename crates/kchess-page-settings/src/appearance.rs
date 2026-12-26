@@ -100,10 +100,7 @@ pub(super) fn theme_list(custom: &[AppTheme]) -> Vec<AppTheme> {
         dark: None,
         custom: None,
     }];
-    themes.extend(
-        serde_json::from_value::<Vec<AppTheme>>(kchess_domain::theme::presets().clone())
-            .unwrap_or_default(),
-    );
+    themes.extend(kchess_ui::theme::presets());
     for theme in custom {
         let theme = AppTheme {
             custom: Some(true),
@@ -165,6 +162,33 @@ fn board_options(chosen: &str, item: Pixels, palette: &Palette) -> Vec<AnyElemen
             .into_any_element()
         })
         .collect()
+}
+
+fn appearance_row(
+    rows: Rows,
+    title: text::Message,
+    id: &'static str,
+    settings: &SettingsFields,
+    palette: &Palette,
+) -> Rows {
+    let appearances = APPEARANCES.map(|(value, name, _)| (value, name));
+    rows.row(
+        title,
+        None,
+        choice(
+            id,
+            &appearance_items(),
+            settings.frontend.appearance,
+            |s, value| s.frontend.appearance = value,
+            palette,
+        ),
+        Some(defaults::Reset::new(
+            kchess_ui_app::settings::SettingKey::Appearance,
+            settings,
+            move |d| name_of(&appearances, d.frontend.appearance),
+        )),
+        palette,
+    )
 }
 
 fn look_rows(rows: Rows, settings: &SettingsFields, palette: &Palette) -> Rows {
@@ -316,45 +340,32 @@ impl SettingsPage {
         let (count, item) = columns(width, OPTION_MIN, OPTION_GAP);
         let pieces = piece_options(&frontend.piece_set, item, palette);
         let boards = board_options(&frontend.board_theme, item, palette);
-        let appearances = APPEARANCES.map(|(value, name, _)| (value, name));
-        let rows = self
-            .rows()
-            .row(
-                text::settings::THEME,
-                None,
-                choice(
-                    "appearance",
-                    &appearance_items(),
-                    frontend.appearance,
-                    |s, value| s.frontend.appearance = value,
-                    palette,
-                ),
-                Some(defaults::Reset::new(
-                    kchess_ui_app::settings::SettingKey::Appearance,
-                    settings,
-                    move |d| name_of(&appearances, d.frontend.appearance),
-                )),
-                palette,
-            )
-            .row(
-                text::settings::INTERFACE_SIZE,
-                Some(zoom_hint(cx).into()),
-                widgets::setting_field(
-                    Select::new(&self.zoom).accessibility_label(text::settings::INTERFACE_SIZE),
-                ),
-                None,
-                palette,
-            )
-            .row(
-                text::settings::LANGUAGE,
-                None,
-                widgets::setting_field(
-                    Select::new(&self.language).accessibility_label(text::settings::LANGUAGE),
-                ),
-                None,
-                palette,
-            )
-            .switch("reduce-motion", settings, true, palette);
+        let rows = appearance_row(
+            self.rows(),
+            text::settings::THEME,
+            "appearance",
+            settings,
+            palette,
+        )
+        .row(
+            text::settings::INTERFACE_SIZE,
+            Some(zoom_hint(cx).into()),
+            widgets::setting_field(
+                Select::new(&self.zoom).accessibility_label(text::settings::INTERFACE_SIZE),
+            ),
+            None,
+            palette,
+        )
+        .row(
+            text::settings::LANGUAGE,
+            None,
+            widgets::setting_field(
+                Select::new(&self.language).accessibility_label(text::settings::LANGUAGE),
+            ),
+            None,
+            palette,
+        )
+        .switch("reduce-motion", settings, true, palette);
         look_rows(rows, settings, palette)
             .stacked(
                 text::settings::PIECE_SET.as_str(),
@@ -407,7 +418,6 @@ impl SettingsPage {
         let themes = theme_list(custom);
         let system_hint =
             || high_contrast.then_some(text::settings::YOUR_SYSTEM_ASKS_FOR_MORE_CONTRAST.as_str());
-        let appearances = APPEARANCES.map(|(value, name, _)| (value, name));
         let names: Vec<(String, SharedString)> = themes
             .iter()
             .map(|theme| (theme.id.clone(), theme.name.clone().into()))
@@ -420,65 +430,54 @@ impl SettingsPage {
                 .unwrap_or_default()
         };
         let dark_name = theme_name.clone();
-        self.rows()
-            .row(
-                text::settings::APPEARANCE,
-                None,
-                choice(
-                    "theme-appearance",
-                    &appearance_items(),
-                    frontend.appearance,
-                    |s, value| s.frontend.appearance = value,
-                    palette,
-                ),
-                Some(defaults::Reset::new(
-                    kchess_ui_app::settings::SettingKey::Appearance,
-                    settings,
-                    move |d| name_of(&appearances, d.frontend.appearance),
-                )),
+        appearance_row(
+            self.rows(),
+            text::settings::APPEARANCE,
+            "theme-appearance",
+            settings,
+            palette,
+        )
+        .stacked(
+            text::settings::LIGHT_MODE_THEME.as_str(),
+            system_hint(),
+            theme_picker(
+                &themes,
+                custom,
+                (false, &frontend.light_theme),
+                (count, item),
                 palette,
-            )
-            .stacked(
-                text::settings::LIGHT_MODE_THEME.as_str(),
-                system_hint(),
-                theme_picker(
-                    &themes,
-                    custom,
-                    (false, &frontend.light_theme),
-                    (count, item),
-                    palette,
-                ),
-                Some(defaults::Reset::new(
-                    kchess_ui_app::settings::SettingKey::LightTheme,
-                    settings,
-                    move |d| theme_name(&d.frontend.light_theme),
-                )),
+            ),
+            Some(defaults::Reset::new(
+                kchess_ui_app::settings::SettingKey::LightTheme,
+                settings,
+                move |d| theme_name(&d.frontend.light_theme),
+            )),
+            palette,
+        )
+        .stacked(
+            text::settings::DARK_MODE_THEME.as_str(),
+            system_hint(),
+            theme_picker(
+                &themes,
+                custom,
+                (true, &frontend.dark_theme),
+                (count, item),
                 palette,
-            )
-            .stacked(
-                text::settings::DARK_MODE_THEME.as_str(),
-                system_hint(),
-                theme_picker(
-                    &themes,
-                    custom,
-                    (true, &frontend.dark_theme),
-                    (count, item),
-                    palette,
-                ),
-                Some(defaults::Reset::new(
-                    kchess_ui_app::settings::SettingKey::DarkTheme,
-                    settings,
-                    move |d| dark_name(&d.frontend.dark_theme),
-                )),
-                palette,
-            )
-            .stacked(
-                text::settings::YOUR_OWN_THEMES.as_str(),
-                None,
-                own,
-                None,
-                palette,
-            )
-            .card(palette)
+            ),
+            Some(defaults::Reset::new(
+                kchess_ui_app::settings::SettingKey::DarkTheme,
+                settings,
+                move |d| dark_name(&d.frontend.dark_theme),
+            )),
+            palette,
+        )
+        .stacked(
+            text::settings::YOUR_OWN_THEMES.as_str(),
+            None,
+            own,
+            None,
+            palette,
+        )
+        .card(palette)
     }
 }

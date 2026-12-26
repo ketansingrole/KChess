@@ -1,10 +1,11 @@
 use gpui_kit::{App, AppContext as _, Entity, Global};
 use kchess_contracts::CoreEvent;
 use kchess_contracts::calls;
-use kchess_contracts::subscription::{Follow, Followed};
+use kchess_contracts::subscription::Follow;
 use kchess_contracts::types::{Job, JobId, Revised};
 
-use crate::core::{AppCore, ClientEvent};
+use crate::core::AppCore;
+use crate::follow::Follows;
 use crate::log::ResultExt as _;
 
 pub struct Jobs {
@@ -38,32 +39,22 @@ pub fn cancel(id: JobId, cx: &mut App) {
     .detach();
 }
 
-fn followed(
-    jobs: &Entity<Jobs>,
-    step: impl FnOnce(&mut Follow<Vec<Job>>) -> Followed,
-    cx: &mut App,
-) {
-    let followed = jobs.update(cx, |jobs, cx| {
-        let followed = step(&mut jobs.follow);
-        if followed == Followed::Changed {
-            cx.notify();
-        }
-        followed
-    });
-    if followed == Followed::Resync {
-        subscribe(jobs.clone(), cx);
-    }
-}
+impl Follows for Jobs {
+    type Value = Vec<Job>;
+    type Call = calls::WatchJobs;
 
-fn subscribe(jobs: Entity<Jobs>, cx: &mut App) {
-    let attempt = jobs.update(cx, |jobs, _| jobs.follow.subscribing());
-    cx.global::<AppCore>().clone().snapshot(
-        jobs,
-        || calls::WatchJobs {},
-        move |view| view.follow.waiting_for(attempt),
-        move |view, snapshot, cx| followed(view, |follow| follow.snapshot(attempt, snapshot), cx),
-        cx,
-    );
+    const CALL: calls::WatchJobs = calls::WatchJobs {};
+
+    fn follow(&mut self) -> &mut Follow<Vec<Job>> {
+        &mut self.follow
+    }
+
+    fn revised(event: &CoreEvent) -> Option<Revised<Vec<Job>>> {
+        match event {
+            CoreEvent::JobsRevised(revised) => Some(revised.clone()),
+            _ => None,
+        }
+    }
 }
 
 pub fn init(cx: &mut App) {
@@ -71,20 +62,7 @@ pub fn init(cx: &mut App) {
         follow: Follow::new(),
     });
     cx.set_global(JobsHandle(jobs.clone()));
-    subscribe(jobs.clone(), cx);
-    let events = cx.global::<AppCore>().events.clone();
-    cx.subscribe(&events, move |_, event: &ClientEvent, cx| match event {
-        ClientEvent::Event(CoreEvent::JobsRevised(revised)) => {
-            let revised: Revised<Vec<Job>> = revised.clone();
-            followed(&jobs, |follow| follow.revised(revised), cx);
-        }
-        ClientEvent::Reconnected => {
-            jobs.update(cx, |jobs, _| jobs.follow.reset());
-            subscribe(jobs.clone(), cx);
-        }
-        _ => {}
-    })
-    .detach();
+    crate::follow::start(jobs, cx);
 }
 
 #[cfg(test)]

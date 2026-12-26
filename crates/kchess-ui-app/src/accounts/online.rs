@@ -1,4 +1,4 @@
-use gpui_kit::{App, Context};
+use gpui_kit::App;
 use kchess_domain::records::accounts::{ListedAccount, connected_account_index};
 
 use super::Accounts;
@@ -7,14 +7,6 @@ use crate::prefs::ViewPreference;
 impl Accounts {
     pub fn active(&self, cx: &App) -> Option<String> {
         active_account(self.all(), cx)
-    }
-
-    pub fn set_active(&mut self, username: &str, cx: &mut Context<Self>) {
-        crate::prefs::set(
-            cx,
-            ViewPreference::OnlineAccount(Some(username.to_string())),
-        );
-        cx.notify();
     }
 }
 

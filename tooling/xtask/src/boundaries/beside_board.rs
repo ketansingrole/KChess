@@ -30,12 +30,7 @@ fn naming_the_board(metadata: &serde_json::Value) -> Vec<String> {
 
 #[test]
 fn the_shell_and_the_sounds_build_beside_the_board() {
-    let text = crate::util::output(
-        "cargo",
-        &["metadata", "--no-deps", "--format-version", "1", "--locked"],
-    )
-    .expect("cargo metadata");
-    let metadata = serde_json::from_str(&text).expect("its JSON");
+    let metadata = crate::util::cargo_metadata(true).unwrap();
     let found = naming_the_board(&metadata);
     assert!(
         found.is_empty(),

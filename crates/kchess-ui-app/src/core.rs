@@ -50,18 +50,15 @@ pub struct HeldAnswers {
 
 #[cfg(any(test, feature = "test-support"))]
 impl HeldAnswers {
-    #[cfg(any(test, feature = "test-support"))]
     pub fn stop_holding(&self) {
         kchess_host::lock(&self.held).take();
     }
 
-    #[cfg(any(test, feature = "test-support"))]
     pub fn held(&self) -> usize {
         let holding = usize::from(kchess_host::lock(&self.held).is_some());
         self.release.receiver_count() - holding
     }
 
-    #[cfg(any(test, feature = "test-support"))]
     pub fn release(self) {}
 }
 
@@ -633,41 +630,6 @@ pub struct AppCore {
 impl Global for AppCore {}
 
 impl AppCore {
-    pub(crate) fn snapshot<T, C, V>(
-        &self,
-        entity: Entity<V>,
-        call: impl Fn() -> C + 'static,
-        current: impl Fn(&V) -> bool + 'static,
-        apply: impl FnOnce(&Entity<V>, kchess_contracts::types::Revised<T>, &mut App) + 'static,
-        cx: &mut App,
-    ) where
-        T: Send + 'static,
-        V: 'static,
-        C: CoreCall<Answer = kchess_contracts::types::Revised<T>> + Send + 'static,
-    {
-        let core = self.clone();
-        let first = self.request(call());
-        cx.spawn(async move |cx| {
-            let mut result = first.await.warn_on_err();
-            for seconds in [1, 3, 10] {
-                if result.is_some() {
-                    break;
-                }
-                cx.background_executor()
-                    .timer(std::time::Duration::from_secs(seconds))
-                    .await;
-                if !cx.update(|cx| current(entity.read(cx))) {
-                    return;
-                }
-                result = core.request(call()).await.warn_on_err();
-            }
-            if let Some(snapshot) = result {
-                cx.update(|cx| apply(&entity, snapshot, cx));
-            }
-        })
-        .detach();
-    }
-
     pub fn request<C: CoreCall + Send + 'static>(
         &self,
         call: C,

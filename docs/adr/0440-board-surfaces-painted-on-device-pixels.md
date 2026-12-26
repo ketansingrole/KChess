@@ -29,5 +29,5 @@ squares, or squares blur and corners poke out of the rounded box. Flat boards co
 no layout per square.
 
 ## Where
-- `crates/kchess-ui-board/src/board/looks.rs`: `Surface`, `surface`, `paint_squares`, `dark_squares`, `dark_square`
-- `crates/kchess-ui-board/src/board/paint.rs`: `paint_frame`, `square_corners`
+- `crates/kchess-ui-board/src/board/looks.rs`: `Surface`, `surface`, `paint_squares`, `dark_squares`, `dark_square`, `square_corners`
+- `crates/kchess-ui-board/src/board/paint.rs`: `paint_frame`

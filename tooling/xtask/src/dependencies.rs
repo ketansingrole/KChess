@@ -2,7 +2,7 @@
 mod tests {
     use std::path::Path;
 
-    use crate::util::root;
+    use crate::util::{root, sources_under};
 
     const KEPT: [(&str, &str, &str); 0] = [];
 
@@ -70,23 +70,10 @@ mod tests {
         false
     }
 
-    fn sources(dir: &Path, into: &mut String) {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                if path.file_name().is_some_and(|name| name != "target") {
-                    sources(&path, into);
-                }
-            } else if path.extension().is_some_and(|extension| extension == "rs")
-                && let Ok(text) = std::fs::read_to_string(&path)
-            {
-                into.push_str(&text);
-                into.push('\n');
-            }
-        }
+    fn sources(root: &Path, member: &str) -> Vec<(String, String)> {
+        let mut files = Vec::new();
+        sources_under(root, member, &mut files).expect("a member's sources");
+        files
     }
 
     fn by_path(manifest: &str) -> Vec<String> {
@@ -124,20 +111,21 @@ mod tests {
             std::fs::read_to_string(root.join("Cargo.toml")).expect("the root manifest");
         let mut unused = Vec::new();
         for member in members(&workspace) {
-            let dir = root.join(&member);
-            let manifest =
-                std::fs::read_to_string(dir.join("Cargo.toml")).expect("a member's manifest");
+            let manifest = std::fs::read_to_string(root.join(&member).join("Cargo.toml"))
+                .expect("a member's manifest");
             if member == "crates/kchess-hack" {
                 continue;
             }
-            let mut text = String::new();
-            sources(&dir, &mut text);
+            let files = sources(&root, &member);
             for dependency in dependencies(&manifest) {
                 let ident = dependency.replace('-', "_");
                 let kept = KEPT
                     .iter()
                     .any(|(kept_in, name, _)| *kept_in == member && *name == dependency);
-                if dependency != "kchess-hack" && !kept && !names_as_first_segment(&text, &ident) {
+                let named = files
+                    .iter()
+                    .any(|(_, text)| names_as_first_segment(text, &ident));
+                if dependency != "kchess-hack" && !kept && !named {
                     unused.push(format!("{member}: {dependency}"));
                 }
             }
@@ -175,26 +163,6 @@ mod tests {
         found
     }
 
-    fn includes_outside(member: &Path, dir: &Path, into: &mut Vec<String>) {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                if path.file_name().is_some_and(|name| name != "target") {
-                    includes_outside(member, &path, into);
-                }
-            } else if path.extension().is_some_and(|extension| extension == "rs")
-                && let Ok(text) = std::fs::read_to_string(&path)
-            {
-                for named in outside_paths(member, dir, &text) {
-                    into.push(format!("{}: {named}", path.display()));
-                }
-            }
-        }
-    }
-
     #[test]
     fn no_member_includes_another_members_files() {
         let root = root();
@@ -203,7 +171,13 @@ mod tests {
         let mut found = Vec::new();
         for member in members(&workspace) {
             let dir = root.join(&member);
-            includes_outside(&dir, &dir, &mut found);
+            for (path, text) in sources(&root, &member) {
+                let file = root.join(&path);
+                let folder = file.parent().expect("a file's folder");
+                for named in outside_paths(&dir, folder, &text) {
+                    found.push(format!("{path}: {named}"));
+                }
+            }
         }
         assert!(
             found.is_empty(),
@@ -230,12 +204,7 @@ mod tests {
 
     #[test]
     fn the_tests_helpers_are_only_dev_dependencies() {
-        let text = crate::util::output(
-            "cargo",
-            &["metadata", "--no-deps", "--format-version", "1", "--locked"],
-        )
-        .expect("cargo metadata");
-        let metadata: serde_json::Value = serde_json::from_str(&text).expect("its JSON");
+        let metadata = crate::util::cargo_metadata(true).unwrap();
         let found = test_support_built(&metadata);
         assert!(
             found.is_empty(),
@@ -263,12 +232,7 @@ mod tests {
 
     #[test]
     fn a_members_tests_turn_on_what_its_test_support_does() {
-        let text = crate::util::output(
-            "cargo",
-            &["metadata", "--no-deps", "--format-version", "1", "--locked"],
-        )
-        .expect("cargo metadata");
-        let metadata: serde_json::Value = serde_json::from_str(&text).expect("its JSON");
+        let metadata = crate::util::cargo_metadata(true).unwrap();
         let packages = metadata["packages"].as_array().expect("its packages");
         let table = |name: &str| {
             packages

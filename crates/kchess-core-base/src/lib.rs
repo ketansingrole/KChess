@@ -15,7 +15,6 @@ pub mod capabilities;
 pub mod connection;
 pub mod connectivity;
 pub mod decode;
-pub mod disk;
 pub mod download;
 pub mod external_engine;
 pub mod host;

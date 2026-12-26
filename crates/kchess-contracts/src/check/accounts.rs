@@ -2,13 +2,12 @@ use serde::{Deserialize, Serialize};
 
 use kchess_domain::js;
 use kchess_domain::misc::patterns;
-use kchess_domain::variant::VARIANTS;
 
 use super::*;
 use crate::types::{
-    APPEARANCES, CLOSE_ACTIONS, COORDINATE_MODES, CoreSettings, CoreSettingsFields, ENGINE_LEVELS,
+    Appearance, CloseAction, CoordinateMode, CoreSettings, CoreSettingsFields, EngineLevel,
     FrontendPreferences, GamePageQuery, GamePageQueryFields, InsightsFilters,
-    InsightsFiltersFields, InsightsQuery, PIECE_ANIMATIONS, PROMOTION_MODES, REVIEW_AUTO, SPEEDS,
+    InsightsFiltersFields, InsightsQuery, PieceAnimation, PromotionMode, ReviewAuto, SPEEDS,
     Settings, SettingsFields,
 };
 
@@ -62,14 +61,7 @@ impl TryFrom<Value> for FriendList {
     type Error = Refusal;
 
     fn try_from(value: Value) -> Result<Self, Refusal> {
-        let names: Vec<String> = decode(value, |keys| match keys {
-            [] => Some(crate::said::CHECK_INVALID_USERS),
-            _ => Some(USERNAME),
-        })?;
-        let names = names
-            .into_iter()
-            .map(|name| check::<Username>(Value::String(name)).map(|Username(name)| name))
-            .collect::<Result<Vec<_>, _>>()?;
+        let names = usernames(value)?;
         ensure(
             !names.is_empty(),
             Some(crate::said::CHECK_CHOOSE_AT_LEAST_ONE_PLAYER),
@@ -209,11 +201,6 @@ fn settings_messages(keys: &[&str]) -> Msg {
     })
 }
 
-fn chosen<T: serde::de::DeserializeOwned>(text: String) -> Result<T, Refusal> {
-    serde_json::from_value(serde_json::Value::String(text))
-        .map_err(|error| crate::said::Said::data(error.to_string()))
-}
-
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(expecting = "an object")]
 #[serde(rename_all = "camelCase")]
@@ -221,8 +208,8 @@ struct SentCoreSettings {
     engine_path: String,
     #[serde(default)]
     second_engine_path: String,
-    engine_levels: Vec<String>,
-    review_auto: String,
+    engine_levels: Vec<EngineLevel>,
+    review_auto: ReviewAuto,
     review_on_battery: bool,
     receive_challenges: bool,
     online_chat: bool,
@@ -235,31 +222,17 @@ fn core_settings(sent: SentCoreSettings) -> Result<CoreSettingsFields, Refusal> 
     for path in [&sent.engine_path, &sent.second_engine_path] {
         max_chars(path, 4096, Some(crate::said::CHECK_INVALID_ENGINE_PATH), "")?;
     }
-    for level in &sent.engine_levels {
-        one_of(
-            level,
-            ENGINE_LEVELS,
-            Some(crate::said::CHECK_INVALID_ENGINE_LEVEL),
-            "",
-        )?;
-    }
     ensure(
         !sent.engine_levels.is_empty(),
         Some(crate::said::CHECK_KEEP_AT_LEAST_ONE_COMPUTER_LEVEL),
         "",
         String::new,
     )?;
-    let engine_levels = ENGINE_LEVELS
+    let engine_levels = EngineLevel::ALL
         .iter()
-        .filter(|level| sent.engine_levels.iter().any(|chosen| chosen == *level))
-        .map(|level| chosen((*level).to_owned()))
-        .collect::<Result<_, _>>()?;
-    one_of(
-        &sent.review_auto,
-        REVIEW_AUTO,
-        Some(crate::said::CHECK_INVALID_REVIEW_SETTING),
-        "",
-    )?;
+        .copied()
+        .filter(|level| sent.engine_levels.contains(level))
+        .collect();
     let poll = Some(crate::said::CHECK_INVALID_CORRESPONDENCE_CHECK_INTERVAL);
     within(sent.correspondence_poll, 0, 120, poll, "")?;
     Ok(CoreSettingsFields {
@@ -267,7 +240,7 @@ fn core_settings(sent: SentCoreSettings) -> Result<CoreSettingsFields, Refusal> 
         second_engine_path: sent.second_engine_path,
         voice_history: sent.voice_history,
         engine_levels,
-        review_auto: chosen(sent.review_auto)?,
+        review_auto: sent.review_auto,
         review_on_battery: sent.review_on_battery,
         receive_challenges: sent.receive_challenges,
         online_chat: sent.online_chat,
@@ -288,13 +261,13 @@ impl TryFrom<Value> for CoreSettings {
 #[serde(expecting = "an object")]
 #[serde(rename_all = "camelCase")]
 struct SentSettings {
-    appearance: String,
+    appearance: Appearance,
     board_theme: String,
     light_theme: String,
     dark_theme: String,
     piece_set: String,
-    piece_animation: String,
-    coordinates: String,
+    piece_animation: PieceAnimation,
+    coordinates: CoordinateMode,
     sound_enabled: bool,
     sound_volume: f64,
     #[serde(default = "standard_sounds")]
@@ -303,7 +276,7 @@ struct SentSettings {
     #[serde(default)]
     second_engine_path: String,
     premove: bool,
-    promotion: String,
+    promotion: PromotionMode,
     show_legal_moves: bool,
     notifications_enabled: bool,
     notify_active: bool,
@@ -319,8 +292,8 @@ struct SentSettings {
     update_auto_check: bool,
     update_auto_download: bool,
     update_install_on_quit: bool,
-    engine_levels: Vec<String>,
-    review_auto: String,
+    engine_levels: Vec<EngineLevel>,
+    review_auto: ReviewAuto,
     review_on_battery: bool,
     receive_challenges: bool,
     notify_challenges: bool,
@@ -340,7 +313,7 @@ struct SentSettings {
     #[serde(default)]
     open_at_login: bool,
     #[serde(default = "platform_close")]
-    close_action: String,
+    close_action: CloseAction,
     #[serde(default = "on")]
     show_tray_icon: bool,
     #[serde(default = "on")]
@@ -367,8 +340,8 @@ fn on() -> bool {
     true
 }
 
-fn platform_close() -> String {
-    "default".into()
+fn platform_close() -> CloseAction {
+    CloseAction::Default
 }
 
 fn standard_sounds() -> String {
@@ -395,18 +368,7 @@ impl TryFrom<Value> for SettingsFilePath {
     type Error = Refusal;
 
     fn try_from(value: Value) -> Result<Self, Refusal> {
-        const PATH: crate::said::Said = crate::said::CHECK_CHOOSE_A_JSON_FILE;
-        let path: String = decode(value, |_| Some(PATH))?;
-        ensure(
-            std::path::Path::new(&path).is_absolute()
-                && path.len() <= 4096
-                && !path.contains('\0')
-                && path.to_ascii_lowercase().ends_with(".json"),
-            Some(PATH),
-            "",
-            String::new,
-        )?;
-        Ok(SettingsFilePath(path))
+        file_path(value, &[".json"], crate::said::CHECK_CHOOSE_A_JSON_FILE).map(SettingsFilePath)
     }
 }
 
@@ -430,27 +392,16 @@ impl TryFrom<Value> for Settings {
 
     fn try_from(value: Value) -> Result<Self, Refusal> {
         let s: SentSettings = decode(value, settings_messages)?;
-        one_of(
-            &s.appearance,
-            APPEARANCES,
-            Some(crate::said::CHECK_INVALID_APPEARANCE),
-            "",
-        )?;
         theme_setting(&s.board_theme, crate::said::CHECK_INVALID_BOARD_THEME)?;
         theme_setting(&s.light_theme, crate::said::CHECK_INVALID_COLOUR_THEME)?;
         theme_setting(&s.dark_theme, crate::said::CHECK_INVALID_COLOUR_THEME)?;
         theme_setting(&s.piece_set, crate::said::CHECK_INVALID_PIECE_SET)?;
-        let animation = Some(crate::said::CHECK_INVALID_PIECE_ANIMATION);
-        one_of(&s.piece_animation, PIECE_ANIMATIONS, animation, "")?;
-        let coordinates = Some(crate::said::CHECK_INVALID_COORDINATES_MODE);
-        one_of(&s.coordinates, COORDINATE_MODES, coordinates, "")?;
         ensure(
             s.sound_volume.is_finite(),
             Some(crate::said::CHECK_INVALID_SOUND_VOLUME),
             "",
             String::new,
         )?;
-        let promotion = Some(crate::said::CHECK_INVALID_PROMOTION_SETTING);
         let core = SentCoreSettings {
             engine_path: s.engine_path,
             second_engine_path: s.second_engine_path,
@@ -463,30 +414,21 @@ impl TryFrom<Value> for Settings {
             cloud_eval: s.cloud_eval,
             voice_history: s.voice_history,
         };
-        max_chars(
-            &core.engine_path,
-            4096,
-            Some(crate::said::CHECK_INVALID_ENGINE_PATH),
-            "",
-        )?;
-        one_of(&s.promotion, PROMOTION_MODES, promotion, "")?;
-        let close = Some(crate::said::CHECK_INVALID_BACKGROUND_SETTING);
-        one_of(&s.close_action, CLOSE_ACTIONS, close, "")?;
         Ok(Settings(SettingsFields {
             core: core_settings(core)?,
             frontend: FrontendPreferences {
-                appearance: chosen(s.appearance)?,
+                appearance: s.appearance,
                 board_theme: s.board_theme,
                 light_theme: s.light_theme,
                 dark_theme: s.dark_theme,
                 piece_set: s.piece_set,
-                piece_animation: chosen(s.piece_animation)?,
-                coordinates: chosen(s.coordinates)?,
+                piece_animation: s.piece_animation,
+                coordinates: s.coordinates,
                 sound_enabled: s.sound_enabled,
                 sound_volume: s.sound_volume.clamp(0.0, 1.0),
-                sound_theme: chosen(s.sound_theme)?,
+                sound_theme: wire(s.sound_theme)?,
                 premove: s.premove,
-                promotion: chosen(s.promotion)?,
+                promotion: s.promotion,
                 show_legal_moves: s.show_legal_moves,
                 notifications_enabled: s.notifications_enabled,
                 notify_active: s.notify_active,
@@ -511,15 +453,15 @@ impl TryFrom<Value> for Settings {
                 confirm_correspondence: s.confirm_correspondence,
                 figurine_notation: s.figurine_notation,
                 open_at_login: s.open_at_login,
-                close_action: chosen(s.close_action)?,
+                close_action: s.close_action,
                 show_tray_icon: s.show_tray_icon,
                 update_show_notes: s.update_show_notes,
                 highlight_moves: s.highlight_moves,
                 premove_queue: s.premove_queue,
                 reduce_motion: s.reduce_motion,
                 confirm_every_move: s.confirm_every_move,
-                speak_moves: chosen(s.speak_moves)?,
-                speech_rate: chosen(s.speech_rate)?,
+                speak_moves: wire(s.speak_moves)?,
+                speech_rate: wire(s.speech_rate)?,
                 speak_results: s.speak_results,
                 notify_following: s.notify_following,
             },
@@ -575,7 +517,7 @@ struct SentInsightsQuery {
     speed: Option<String>,
     rated: Option<bool>,
     days: Option<u64>,
-    variant: Option<String>,
+    variant: Option<Variant>,
 }
 
 impl TryFrom<Value> for InsightsQuery {
@@ -586,6 +528,7 @@ impl TryFrom<Value> for InsightsQuery {
             [] => Some(crate::said::CHECK_INVALID_INSIGHTS_FILTER),
             ["account"] => Some(USERNAME),
             ["days"] => Some(crate::said::CHECK_INVALID_PERIOD),
+            ["variant"] => Some(crate::said::CHECK_INVALID_VARIANT),
             _ => None,
         })?;
         let account = game_account(&sent.account, "account")?;
@@ -600,7 +543,7 @@ struct SentInsightsFilters {
     speed: Option<String>,
     rated: Option<bool>,
     days: Option<u64>,
-    variant: Option<String>,
+    variant: Option<Variant>,
 }
 
 impl TryFrom<Value> for InsightsFilters {
@@ -610,6 +553,7 @@ impl TryFrom<Value> for InsightsFilters {
         let sent: SentInsightsFilters = decode(value, |keys| match keys {
             [] => Some(crate::said::CHECK_INVALID_INSIGHTS_FILTER),
             ["days"] => Some(crate::said::CHECK_INVALID_PERIOD),
+            ["variant"] => Some(crate::said::CHECK_INVALID_VARIANT),
             _ => None,
         })?;
         insights_filters(sent.speed, sent.rated, sent.days, sent.variant).map(InsightsFilters)
@@ -620,12 +564,12 @@ fn insights_filters(
     speed: Option<String>,
     rated: Option<bool>,
     days: Option<u64>,
-    variant: Option<String>,
+    variant: Option<Variant>,
 ) -> Result<InsightsFiltersFields, Refusal> {
     let speed = match speed {
         Some(speed) => {
             one_of(&speed, SPEEDS, None, "speed")?;
-            Some(chosen(speed)?)
+            Some(wire(speed)?)
         }
         None => None,
     };
@@ -638,18 +582,6 @@ fn insights_filters(
             "days",
         )?;
     }
-    let variant = match variant {
-        Some(key) => {
-            one_of(
-                &key,
-                VARIANTS,
-                Some(crate::said::CHECK_INVALID_VARIANT),
-                "variant",
-            )?;
-            kchess_domain::variant::Variant::from_key(&key)
-        }
-        None => None,
-    };
     Ok(InsightsFiltersFields {
         speed,
         rated,

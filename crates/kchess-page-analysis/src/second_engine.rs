@@ -113,10 +113,10 @@ impl AnalysisPage {
             crate::engine_view::engine_lines(
                 crate::engine_view::EngineLines {
                     beside: true,
-                    fen: &self.engine_fen(),
+                    fen: self.engine_fen(),
                     variant: self.root.variant(),
                     orientation: self.orientation,
-                    lines,
+                    lines: lines.to_vec(),
                     pending: prefs_lines(cx),
                     ended: None,
                 },

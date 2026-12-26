@@ -230,12 +230,7 @@ async fn pass(inner: &Arc<Inner>, database: &Arc<Database>) -> Result<Pass> {
             (fingerprint, Arc::<[u8]>::from(pgn.into_bytes()))
         }
     };
-    std::fs::create_dir_all(&inner.dir).map_err(|e| {
-        CoreError::caused_by(
-            kchess_contracts::said::COULD_NOT_CREATE_THE_DATABASES_FOLDER,
-            e,
-        )
-    })?;
+    inner.make_dir()?;
     inner
         .own
         .report

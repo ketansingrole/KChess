@@ -6,7 +6,7 @@ use kchess_ui::space;
 use kchess_ui::text;
 use shakmaty::{Color, Position as _};
 
-use crate::widgets::{self, Side};
+use crate::widgets;
 use kchess_ui::icon;
 use kchess_ui::theme::Palette;
 use kchess_ui_app::settings;
@@ -171,11 +171,7 @@ impl Render for GameReplay {
                         .gap(space::S)
                         .child(widgets::avatar(
                             icon("user"),
-                            if color == Color::White {
-                                Side::White
-                            } else {
-                                Side::Black
-                            },
+                            color,
                             turn == color && !over,
                             &palette,
                         ))

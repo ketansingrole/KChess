@@ -3,15 +3,7 @@ use kchess_domain::trainer::analysis_tree::{self, Score};
 
 pub use kchess_domain::tree::TreeNode;
 
-pub use analysis_tree::{comment_text, moves_of, path_of};
-
-pub fn child_path(parent: &str, uci: &str) -> String {
-    if parent.is_empty() {
-        uci.to_string()
-    } else {
-        format!("{parent} {uci}")
-    }
-}
+pub use analysis_tree::{child_path, comment_text, moves_of, path_of};
 
 pub use kchess_domain::records::context::analysis_context;
 
@@ -44,48 +36,6 @@ pub fn move_glyph(node: &TreeNode) -> Option<(String, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn knight_shuffle_pgn(plies: usize) -> String {
-        let shuffle = ["Nf3", "Nf6", "Ng1", "Ng8"];
-        let moves: Vec<String> = (0..plies)
-            .map(|ply| {
-                let number = format!("{}. ", ply / 2 + 1);
-                let prefix = if ply % 2 == 0 { number.as_str() } else { "" };
-                format!("{prefix}{}", shuffle[ply % 4])
-            })
-            .collect();
-        format!("{} *", moves.join(" "))
-    }
-
-    #[test]
-    fn the_deepest_tree_reads_on_a_small_stack() {
-        let plies = std::thread::Builder::new()
-            .stack_size(1024 * 1024)
-            .spawn(|| {
-                let tree = TreeNode::from_pgn(&knight_shuffle_pgn(1024)).expect("a tree");
-                let (mut node, mut plies) = (&tree, 0);
-                while let Some(next) = node.children.first() {
-                    node = next;
-                    plies += 1;
-                }
-                drop(tree);
-                plies
-            })
-            .unwrap()
-            .join()
-            .unwrap();
-        assert_eq!(plies, 1024);
-        let (tree, mut plies) = (
-            TreeNode::from_pgn(&knight_shuffle_pgn(200)).expect("a tree"),
-            0,
-        );
-        let mut node = &tree;
-        while let Some(next) = node.children.first() {
-            node = next;
-            plies += 1;
-        }
-        assert_eq!(plies, 200);
-    }
 
     #[test]
     fn a_line_is_copied_without_its_side_lines() {

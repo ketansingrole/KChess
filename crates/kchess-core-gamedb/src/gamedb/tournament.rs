@@ -1,8 +1,9 @@
 use std::fs::File;
 use std::future::Future;
 
-use super::player::{Partial, Sink};
-use super::{GameDbService, Reporter, import, new_id, own};
+use super::master::Partial;
+use super::player::Sink;
+use super::{GameDbService, Reporter, import, new_id};
 use kchess_contracts::check::PgnPacking;
 use kchess_contracts::error::{CoreError, Result};
 use kchess_contracts::types::{DatabaseSource, GameDbImported, GameDbPhase as Phase};
@@ -20,19 +21,7 @@ impl GameDbService {
         Fut: Future<Output = Result<Sink>>,
     {
         let id = match (&into, &name) {
-            (Some(id), None) => own::refuse(
-                id,
-                kchess_contracts::said::YOUR_GAMES_HOLDS_ONLY_YOUR_OWN_GAMES,
-            )
-            .and_then(|()| {
-                if self.inner.file(id).is_file() {
-                    Ok(id.clone())
-                } else {
-                    Err(CoreError::new(
-                        kchess_contracts::said::THAT_DATABASE_IS_NOT_ON_THIS_COMPUTER,
-                    ))
-                }
-            }),
+            (Some(id), None) => self.inner.accepts_games(id).map(|_| id.clone()),
             (None, Some(name)) => Ok(new_id(name)),
             _ => Err(CoreError::new(
                 kchess_contracts::said::CHOOSE_A_DATABASE_OR_NAME_A_NEW,
@@ -43,12 +32,7 @@ impl GameDbService {
         self.download_run("tournament download", &id, |running| async move {
             let id = target_id;
             let inner = &self.inner;
-            std::fs::create_dir_all(&inner.dir).map_err(|e| {
-                CoreError::caused_by(
-                    kchess_contracts::said::COULD_NOT_CREATE_THE_DATABASES_FOLDER,
-                    e,
-                )
-            })?;
+            inner.make_dir()?;
             let partial = Partial(inner.dir.join(format!("{id}.pgn.partial")));
             let file = File::create(&partial.0).map_err(Sink::saved)?;
             let mut reporter = Reporter::new(&inner.host, &id, &running.cancel);
