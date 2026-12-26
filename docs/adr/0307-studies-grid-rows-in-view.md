@@ -34,4 +34,5 @@ width.
   `StudiesPage::render_cards`
 - `crates/kchess-ui/src/widgets/in_view.rs`: `rows_in_view`, `view_span`, shared with
   `LongRows` (`long_rows.rs`), which does the same for a long list of rows on a scrolling page and
-  keeps the row with keyboard focus, and the ones beside it, made
+  keeps made the row with keyboard focus and the ones beside it, and the first and last rows, so
+  that Tab and Shift+Tab enter the list where they would if every row were made
