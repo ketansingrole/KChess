@@ -118,7 +118,6 @@ analysis-saved-as-the-study = Saved as the study “{ $name }”
 analysis-could-not-save-the-analysis = Could not save the analysis
 analysis-could-not-open-the-game = Could not open the game: { $cause }
 analysis-could-not-open-the-study = Could not open the study: { $cause }
-analysis-that-study-could-not-be-read = That study could not be read
 analysis-the-analysis-board-cannot-open-this = The analysis board cannot open this game
 analysis-that-game-isnt-in-your-synced = That game isn't in your synced Chess.com games
 analysis-add-player = Add player
@@ -126,10 +125,6 @@ analysis-sync = Sync
 analysis-could-not-open-the-game-2 = Could not open the game
 analysis-that-game-could-not-be-read = That game could not be read
 analysis-event = Event
-
-## Moves
-
-
 
 ## Notes
 

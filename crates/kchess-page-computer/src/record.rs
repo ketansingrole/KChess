@@ -27,7 +27,7 @@ impl Resumes for ComputerPage {
     fn resume(&mut self, saved: Option<Sessions>, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(mut saved) = saved {
             if let Some(game) = saved.computer.take() {
-                match ComputerGame::resume(Some(game.into()), &self.host()) {
+                match ComputerGame::resume(Some(game), &self.host()) {
                     Ok(game) => {
                         self.end_sound = crate::sound::EndSound::opened(game.over());
                         self.session = new_session(game);
@@ -82,11 +82,10 @@ impl ComputerPage {
 
     #[doc(hidden)]
     pub fn opponent_name(&self) -> SharedString {
-        match self.game().opponent() {
-            Opponent::Player(sparring) => sparring.player.into(),
-            Opponent::People(band) => human::name(band).into(),
-            Opponent::Engine => text::computer::STOCKFISH.text(),
-        }
+        self.game()
+            .opponent()
+            .name()
+            .map_or_else(|| text::computer::STOCKFISH.text(), SharedString::from)
     }
 
     #[doc(hidden)]

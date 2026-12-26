@@ -56,7 +56,7 @@ pub fn eval_said(line: Option<&EngineLine>, result: Option<GameResult>) -> Strin
     } else if chances < -0.05 {
         text::board::BLACK_IS_BETTER
     } else {
-        kchess_ui::text::Message::verbatim("equal")
+        text::board::EQUAL
     };
     format!("{score}, {leader}")
 }
@@ -152,39 +152,24 @@ pub fn eval_bar(
     meter.child(bar)
 }
 
-pub struct EngineLines<'a> {
+pub struct EngineLines {
     pub beside: bool,
-    pub fen: &'a str,
+    pub fen: String,
     pub variant: kchess_domain::variant::Variant,
     pub orientation: Color,
-    pub lines: &'a [EngineLine],
+    pub lines: Vec<EngineLine>,
     pub pending: usize,
     pub ended: Option<&'static str>,
 }
 
 pub fn engine_lines(
-    shown: EngineLines<'_>,
+    shown: EngineLines,
     on_play: PlayLine,
     palette: &Palette,
     figurine: crate::notation::Figurine,
 ) -> AnyElement {
-    let EngineLines {
-        beside,
-        fen,
-        variant,
-        lines,
-        pending,
-        ended,
-        orientation,
-    } = shown;
     LinesView {
-        beside,
-        fen: fen.to_string(),
-        variant,
-        orientation,
-        lines: lines.to_vec(),
-        pending,
-        ended,
+        shown,
         on_play,
         palette: *palette,
         figurine,
@@ -229,13 +214,7 @@ impl LinePreview {
 
 #[derive(IntoElement)]
 struct LinesView {
-    beside: bool,
-    fen: String,
-    variant: kchess_domain::variant::Variant,
-    orientation: Color,
-    lines: Vec<EngineLine>,
-    pending: usize,
-    ended: Option<&'static str>,
+    shown: EngineLines,
     on_play: PlayLine,
     palette: Palette,
     figurine: crate::notation::Figurine,
@@ -249,20 +228,20 @@ impl LinesView {
     ) -> Vec<AnyElement> {
         let palette = &self.palette;
         let mut rows: Vec<AnyElement> = Vec::new();
-        if let Some(ended) = self.ended {
+        if let Some(ended) = self.shown.ended {
             rows.push(
                 h_flex()
-                    .h(PV_ROW * self.pending.max(1) as f32)
+                    .h(PV_ROW * self.shown.pending.max(1) as f32)
                     .justify_center()
                     .text_color(palette.text_muted)
                     .child(ended)
                     .into_any_element(),
             );
         } else {
-            for (index, line) in self.lines.iter().enumerate() {
+            for (index, line) in self.shown.lines.iter().enumerate() {
                 rows.push(self.line_row(index, line, previewed, preview));
             }
-            for index in self.lines.len()..self.pending {
+            for index in self.shown.lines.len()..self.shown.pending {
                 rows.push(pending_row(index, palette));
             }
         }
@@ -278,7 +257,7 @@ impl LinesView {
     ) -> AnyElement {
         let palette = &self.palette;
         let pv = line.pv.clone();
-        let moves = pv_san(&self.fen, &pv, 12, self.variant);
+        let moves = pv_san(&self.shown.fen, &pv, 12, self.shown.variant);
         let eval_pv = pv.clone();
         h_flex()
             .h(PV_ROW)
@@ -290,7 +269,7 @@ impl LinesView {
             .child(
                 div()
                     .id((
-                        if self.beside {
+                        if self.shown.beside {
                             "second-pv-eval"
                         } else {
                             "pv-eval"
@@ -346,8 +325,8 @@ impl LinesView {
         let fill = tint(palette.primary, Tint::Soft);
         let state = crate::board::BoardState::preview(
             &played.fen,
-            self.variant,
-            self.orientation,
+            self.shown.variant,
+            self.shown.orientation,
             Some(&played.uci),
         );
         let reached = pv[..(at + 1).min(pv.len())].to_vec();
@@ -355,7 +334,7 @@ impl LinesView {
         div()
             .id(SharedString::from(format!(
                 "{}-{index}-{at}",
-                if self.beside { "second-pv" } else { "pv" }
+                if self.shown.beside { "second-pv" } else { "pv" }
             )))
             .test_support()
             .role(Role::Button)
@@ -422,7 +401,13 @@ fn pending_row(index: usize, palette: &Palette) -> AnyElement {
 
 impl RenderOnce for LinesView {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let (fen, variant, lines, ended) = (&self.fen, self.variant, &self.lines, self.ended);
+        let EngineLines {
+            fen,
+            variant,
+            lines,
+            ended,
+            ..
+        } = &self.shown;
         let palette = &self.palette;
         let preview =
             window.use_keyed_state("engine-line-preview", cx, |_, _| LinePreview::default());
@@ -438,7 +423,7 @@ impl RenderOnce for LinesView {
         };
         let board = previewed.and(preview.read(cx).board.clone());
         let previewed_move = previewed.and_then(|(line, at)| {
-            pv_san(fen, &lines[line].pv, 12, variant)
+            pv_san(fen, &lines[line].pv, 12, *variant)
                 .into_iter()
                 .nth(at)
                 .map(|played| played.label)
@@ -594,5 +579,21 @@ mod tests {
             super::eval_said(None, Some(GameResult::Draw)),
             "Game over, ½-½"
         );
+    }
+
+    #[test]
+    fn a_level_position_is_said_in_the_chosen_language() {
+        use kchess_ui::text::{Language, use_language_on_this_thread};
+        let level = kchess_contracts::types::EngineLine {
+            rank: 1,
+            depth: 20.,
+            cp: Some(0.),
+            mate: None,
+            pv: Vec::new(),
+        };
+        use_language_on_this_thread(Some(Language::German));
+        let said = super::eval_said(Some(&level), None);
+        use_language_on_this_thread(None);
+        assert!(said.ends_with(", ausgeglichen"), "{said}");
     }
 }

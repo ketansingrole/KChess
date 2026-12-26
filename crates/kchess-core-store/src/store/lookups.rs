@@ -11,7 +11,7 @@ use kchess_domain::js::utf16_len;
 const MAX_READ_LENGTH: usize = 512_000;
 const MAX_ENTRIES: i64 = 256;
 
-pub fn read(db: &Connection, key: &str) -> Result<Value> {
+pub fn read(db: &Connection, key: &str) -> Result<Option<String>> {
     let data: Option<String> = db
         .query_row(
             "SELECT data FROM position_lookups WHERE key = ?1",
@@ -20,22 +20,17 @@ pub fn read(db: &Connection, key: &str) -> Result<Value> {
         )
         .optional()
         .sql()?;
-    Ok(match data {
-        Some(data) if utf16_len(&data) <= MAX_READ_LENGTH => Value::String(data),
-        _ => Value::Null,
-    })
+    Ok(data.filter(|data| utf16_len(data) <= MAX_READ_LENGTH))
 }
 
-pub fn explorer_account(db: &Connection) -> Result<Value> {
-    let username: Option<String> = db
-        .query_row(
-            "SELECT username FROM accounts WHERE connected = 1 ORDER BY username LIMIT 1",
-            [],
-            |row| row.get(0),
-        )
-        .optional()
-        .sql()?;
-    Ok(username.map_or(Value::Null, Value::String))
+pub fn explorer_account(db: &Connection) -> Result<Option<String>> {
+    db.query_row(
+        "SELECT username FROM accounts WHERE connected = 1 ORDER BY username LIMIT 1",
+        [],
+        |row| row.get(0),
+    )
+    .optional()
+    .sql()
 }
 
 #[derive(Default, Deserialize)]
@@ -44,7 +39,7 @@ struct Fetched {
     fetched_at: Option<Value>,
 }
 
-pub fn write(db: &Connection, key: &str, value: &Value) -> Result<Value> {
+pub fn write(db: &Connection, key: &str, value: &Value) -> Result<()> {
     let fetched = object::<Fetched>(value).unwrap_or_default();
     let fetched_at = match super::sql::number(fetched.fetched_at.as_ref()) {
         Sql::Null => Sql::Integer(0),
@@ -60,5 +55,5 @@ pub fn write(db: &Connection, key: &str, value: &Value) -> Result<Value> {
         params![MAX_ENTRIES],
     )
     .sql()?;
-    Ok(Value::Null)
+    Ok(())
 }

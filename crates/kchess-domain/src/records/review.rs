@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::named::Named;
+use crate::replay;
 use crate::variant::Variant;
 
 crate::union!(#[doc = "Severity of a move mistake in review."] Judgment {
@@ -95,8 +96,6 @@ pub struct ReviewSummary {
     pub black: ReviewSide,
 }
 
-const STANDARD_PERFS: &[&str] = crate::perf::SPEEDS;
-
 pub fn review_key<S: AsRef<str>>(fen: &str, moves: &[S], variant: Option<Variant>) -> String {
     let moves: Vec<&str> = moves.iter().map(AsRef::as_ref).collect();
     match variant {
@@ -107,8 +106,10 @@ pub fn review_key<S: AsRef<str>>(fen: &str, moves: &[S], variant: Option<Variant
     }
 }
 
-pub fn is_reviewable_perf(perf: &str) -> bool {
-    STANDARD_PERFS.contains(&perf)
+pub fn line_review_key<S: AsRef<str>>(variant: Variant, fen: &str, moves: &[S]) -> Option<String> {
+    let start = replay::fen_after_in(variant, fen, moves, 0)?;
+    let positions = replay::replay_positions_count_in(variant, fen, moves);
+    (positions > 1).then(|| review_key(&start, &moves[..positions - 1], Some(variant)))
 }
 
 fn cyrb53(fen: &str, moves: &str) -> String {
@@ -149,6 +150,7 @@ pub fn end_eval(end: &str, turn: &str) -> Score {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::rules::INITIAL_FEN;
     use serde_json::json;
 
     #[test]
@@ -174,5 +176,50 @@ mod tests {
             assert_eq!((read.known(), read.as_str()), (None, key));
         }
         assert_eq!(stored(None), None);
+    }
+
+    fn key_of_every_position_described(fen: &str, moves: &[String]) -> Option<String> {
+        let positions = replay::replay_positions(fen, moves);
+        let start = positions.first()?;
+        (positions.len() > 1).then(|| {
+            let played = &moves[..positions.len() - 1];
+            review_key(&start.fen, played, None)
+        })
+    }
+
+    #[test]
+    fn a_line_keeps_the_review_key_of_its_described_positions() {
+        let unplayable_en_passant = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2";
+        let chess960 = "bqnbnrkr/pppppppp/8/8/8/8/PPPPPPPP/BQNBNRKR w HFhf - 0 1";
+        let castling = "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 200 1";
+        let crazyhouse = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR[Qn] w KQkq - 0 1";
+        let three_check = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 3+3 0 1";
+        let horde = "rnbqkbnr/pppppppp/8/1PP2PP1/PPPPPPPP/PPPPPPPP/PPPPPPPP/PPPPPPPP w kq - 0 1";
+        let cases: [(&str, &[&str], bool); 14] = [
+            (INITIAL_FEN, &["e2e4", "e7e5", "g1f3"], true),
+            (INITIAL_FEN, &["e2e4"], true),
+            (INITIAL_FEN, &[], false),
+            (INITIAL_FEN, &["e2e4", "e7e5", "e1e3", "d2d4"], true),
+            (INITIAL_FEN, &["e2e4", " e7e5"], true),
+            (INITIAL_FEN, &["e2e5"], false),
+            ("not a position", &["e2e4"], false),
+            (unplayable_en_passant, &["g1f3", "b8c6"], true),
+            (chess960, &["c1b3", "c8b6", "g1f1"], true),
+            (castling, &["e1h1", "e8c8"], true),
+            (crazyhouse, &["e2e4", "N@e5"], true),
+            (three_check, &["e2e4", "e7e5"], true),
+            (horde, &["e4e5"], false),
+            (INITIAL_FEN, &["f2f3", "e7e5", "g2g4", "d8h4"], true),
+        ];
+        for (fen, moves, keyed) in cases {
+            let moves: Vec<String> = moves.iter().map(ToString::to_string).collect();
+            let key = line_review_key(Variant::Standard, fen, &moves);
+            assert_eq!(
+                key,
+                key_of_every_position_described(fen, &moves),
+                "{fen} {moves:?}"
+            );
+            assert_eq!(key.is_some(), keyed, "{fen} {moves:?}");
+        }
     }
 }

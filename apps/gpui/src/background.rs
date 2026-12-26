@@ -1,7 +1,6 @@
 use crate::prefs::ViewPreference;
 use kchess_ui::text;
 use std::collections::HashMap;
-use std::sync::Arc;
 
 use futures::StreamExt as _;
 use gpui_kit::*;
@@ -153,7 +152,7 @@ fn show(
         template_png: include_bytes!("../build/tray-template.png"),
         color_png: include_bytes!("../build/tray.png"),
     };
-    let forward: tray::Events = Arc::new(move |event| {
+    let forward: tray::Events = std::sync::Arc::new(move |event| {
         events.unbounded_send(event).ok();
     });
     tray::Tray::new(crate::profile::APP_NAME, &icon, menu, forward).map(Shown::Real)
@@ -162,11 +161,8 @@ fn show(
 #[cfg(test)]
 fn show(
     _: Vec<tray::Item>,
-    events: futures::channel::mpsc::UnboundedSender<tray::Event>,
+    _: futures::channel::mpsc::UnboundedSender<tray::Event>,
 ) -> Result<Shown, String> {
-    let _: tray::Events = Arc::new(move |event| {
-        events.unbounded_send(event).ok();
-    });
     Ok(Shown::Recorded)
 }
 

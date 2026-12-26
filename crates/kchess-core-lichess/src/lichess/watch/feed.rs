@@ -5,9 +5,8 @@ use serde_json::Value;
 
 use super::{BroadcastGame, MAX_BROADCAST_PGN, WatchClock, WatchPlayer};
 use crate::lichess::decode::{Loose, Object, Text, present, read};
-use crate::lichess::reviews::split_whitespace;
 use kchess_contracts::types::LiveGame;
-use kchess_domain::color::Color;
+use kchess_domain::color::{Color, ColorName};
 use kchess_domain::named::Named;
 use kchess_domain::perf::Speed;
 use kchess_domain::records::games::GameStatus;
@@ -16,7 +15,7 @@ use kchess_domain::variant::{Setup, Variant};
 use kchess_domain::{js, position, rules};
 
 pub(crate) fn display_fen(raw: &str) -> Option<String> {
-    let parts: Vec<&str> = split_whitespace(js::trim(raw));
+    let parts: Vec<&str> = raw.split_whitespace().collect();
     let board = parts.first().copied().unwrap_or("");
     let turn = parts.get(1).copied().unwrap_or("w");
     let castling = parts.get(2).copied().unwrap_or("-");
@@ -81,21 +80,8 @@ fn is_en_passant(text: &str) -> bool {
 }
 
 pub(super) fn uci_or_none(text: Option<&str>) -> Option<String> {
-    let text = text?;
-    let square = |file: u8, rank: u8| matches!(file, b'a'..=b'h') && matches!(rank, b'1'..=b'8');
-    let kept = match *text.as_bytes() {
-        [f1, r1, f2, r2] => {
-            (square(f1, r1) && square(f2, r2))
-                || (matches!(f1, b'P' | b'N' | b'B' | b'R' | b'Q') && r1 == b'@' && square(f2, r2))
-        }
-        [f1, r1, f2, r2, promotion] => {
-            square(f1, r1)
-                && square(f2, r2)
-                && matches!(promotion, b'q' | b'r' | b'b' | b'n' | b'k')
-        }
-        _ => false,
-    };
-    kept.then(|| text.to_string())
+    text.filter(|text| rules::is_uci_move(text))
+        .map(str::to_string)
 }
 
 pub(super) fn position_key(fen: &str) -> String {
@@ -215,13 +201,6 @@ pub struct TvGame {
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum Winner {
-    White,
-    Black,
-}
-
-#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RawTvGame {
     #[serde(default, deserialize_with = "present")]
@@ -233,7 +212,7 @@ struct RawTvGame {
     #[serde(default, deserialize_with = "present")]
     status: Option<Text<30>>,
     #[serde(default, deserialize_with = "present")]
-    winner: Option<Winner>,
+    winner: Option<ColorName>,
 }
 
 pub fn parse_tv_game(raw: &Value) -> TvGame {
@@ -256,10 +235,7 @@ pub fn parse_tv_game(raw: &Value) -> TvGame {
         game.variant.as_deref(),
         game.status.as_deref(),
     );
-    let winner = game.winner.map(|winner| match winner {
-        Winner::White => Color::White,
-        Winner::Black => Color::Black,
-    });
+    let winner = game.winner.map(Color::from);
     let setup = Variant::from_lichess(Some(variant.unwrap_or("standard"))).map(|variant| Setup {
         variant,
         fen: initial.map_or_else(|| variant.default_fen(), str::to_string),
@@ -303,7 +279,7 @@ pub fn live_game(raw: &Value) -> Option<LiveGame> {
     let position = game.setup.as_ref().and_then(|setup| {
         let start = rules::setup_start(setup.variant, &setup.fen)?;
         let start_fen = rules::make_fen(&start);
-        let (_, line) = position::line(start, &game.san, true, false);
+        let (_, line) = position::line(start, &game.san, true);
         let (fen, last) = match line.last() {
             Some(last) => (last.fen.clone(), Some(last.uci.clone())),
             None => (start_fen, None),
@@ -409,7 +385,7 @@ pub fn align_tv_moves(
     if feed.is_empty() {
         return None;
     }
-    let (_, line) = position::line(start, san, true, false);
+    let (_, line) = position::line(start, san, true);
     if line.len() < san.len() {
         return None;
     }
@@ -457,7 +433,7 @@ pub fn tv_moves(
     let Some(start) = rules::setup_start(setup.variant, &setup.fen) else {
         return TvMoves::Unknown;
     };
-    let (end, line) = position::line(start, san, true, false);
+    let (end, line) = position::line(start, san, true);
     if line.len() < san.len() {
         return TvMoves::Unknown;
     }

@@ -96,91 +96,88 @@ impl Lichess {
         let name = row.username.as_str();
         let current = || self.account_epoch(name) == epoch;
         let started_at = now_ms();
-        async {
-            self.refresh_pending_games(name, &current).await?;
-            let since = row.last_synced_at.map(|at| at - SYNC_OVERLAP_MS);
-            let mut fetched = 0usize;
-            let mut oldest: Option<i64> = None;
-            let mut until: Option<i64> = None;
-            let mut drops = DROPS_WITHOUT_NEW_GAMES;
-            let mut resumes = 0;
-            let mut downgraded = false;
-            while fetched < MAX_GAMES {
-                let page = self.fetch_games_page(name, since, until).await?;
-                let games = &page.games;
-                downgraded |= page.downgraded;
-                if !current() {
-                    return Err(sync_cancelled());
-                }
-                if !games.is_empty() {
-                    self.store
-                        .save_games_page(name, games, &page.reviews, &current)
-                        .await?;
-                }
-                if !current() {
-                    return Err(sync_cancelled());
-                }
-                self.store.mark_checked(&page.settled, &current).await?;
-                let new_games = games
-                    .iter()
-                    .filter(|game| oldest.is_none_or(|bound| game.created_at < bound))
-                    .count();
-                fetched += new_games;
-                oldest = games.iter().map(|game| game.created_at).chain(oldest).min();
-                if new_games > 0 {
-                    drops = 0;
-                }
-                let Some(cause) = page.dropped else {
-                    if games.len() < SYNC_PAGE || new_games == 0 {
-                        break;
-                    }
-                    until = oldest;
-                    continue;
-                };
-                let newest_first =
-                    games.is_sorted_by(|newer, older| newer.created_at >= older.created_at);
-                if drops == DROPS_WITHOUT_NEW_GAMES || resumes == MOST_RESUMES || !newest_first {
-                    return Err(cause);
-                }
-                self.host.log(
-                    Level::Info,
-                    "lichess",
-                    &format!(
-                        "Game sync for {name} goes on after {fetched} games: {}",
-                        cause.message
-                    ),
-                );
-                tokio::select! {
-                    () = tokio::time::sleep(Backoff::default().after(drops)) => {}
-                    () = self.lifetime().cancelled() => return Err(sync_cancelled()),
-                }
-                if !current() {
-                    return Err(sync_cancelled());
-                }
-                drops += 1;
-                resumes += 1;
-                until = oldest.map(|at| at + 1);
+        self.refresh_pending_games(name, &current).await?;
+        let since = row.last_synced_at.map(|at| at - SYNC_OVERLAP_MS);
+        let mut fetched = 0usize;
+        let mut oldest: Option<i64> = None;
+        let mut until: Option<i64> = None;
+        let mut drops = DROPS_WITHOUT_NEW_GAMES;
+        let mut resumes = 0;
+        let mut downgraded = false;
+        while fetched < MAX_GAMES {
+            let page = self.fetch_games_page(name, since, until).await?;
+            let games = &page.games;
+            downgraded |= page.downgraded;
+            if !current() {
+                return Err(sync_cancelled());
             }
-            if !downgraded || !row.connected {
+            if !games.is_empty() {
                 self.store
-                    .save_games_cursor(name, started_at, &current)
+                    .save_games_page(name, games, &page.reviews, &current)
                     .await?;
-                if let Some(play_time) = play_time {
-                    self.store
-                        .save_synced_play_time(name, play_time, &current)
-                        .await?;
-                }
-            } else {
-                self.host.log(
-                    Level::Warn,
-                    "lichess",
-                    &format!("Game sync for {name} used public games only; cursor unchanged."),
-                );
             }
-            self.forget_profile(name);
-            Ok::<usize, CoreError>(fetched)
+            if !current() {
+                return Err(sync_cancelled());
+            }
+            self.store.mark_checked(&page.settled, &current).await?;
+            let new_games = games
+                .iter()
+                .filter(|game| oldest.is_none_or(|bound| game.created_at < bound))
+                .count();
+            fetched += new_games;
+            oldest = games.iter().map(|game| game.created_at).chain(oldest).min();
+            if new_games > 0 {
+                drops = 0;
+            }
+            let Some(cause) = page.dropped else {
+                if games.len() < SYNC_PAGE || new_games == 0 {
+                    break;
+                }
+                until = oldest;
+                continue;
+            };
+            let newest_first =
+                games.is_sorted_by(|newer, older| newer.created_at >= older.created_at);
+            if drops == DROPS_WITHOUT_NEW_GAMES || resumes == MOST_RESUMES || !newest_first {
+                return Err(cause);
+            }
+            self.host.log(
+                Level::Info,
+                "lichess",
+                &format!(
+                    "Game sync for {name} goes on after {fetched} games: {}",
+                    cause.message
+                ),
+            );
+            tokio::select! {
+                () = tokio::time::sleep(Backoff::default().after(drops)) => {}
+                () = self.lifetime().cancelled() => return Err(sync_cancelled()),
+            }
+            if !current() {
+                return Err(sync_cancelled());
+            }
+            drops += 1;
+            resumes += 1;
+            until = oldest.map(|at| at + 1);
         }
-        .await
+        if !downgraded || !row.connected {
+            self.store
+                .save_games_cursor(name, started_at, &current)
+                .await?;
+            if let Some(play_time) = play_time {
+                self.store
+                    .save_synced_play_time(name, play_time, &current)
+                    .await?;
+            }
+        } else {
+            self.host.log(
+                Level::Warn,
+                "lichess",
+                &format!("Game sync for {name} used public games only; cursor unchanged."),
+            );
+        }
+        self.forget_profile(name);
+        Ok(fetched)
     }
 
     async fn fetch_games_page(

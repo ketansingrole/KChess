@@ -1,15 +1,25 @@
 use kchess_ui::text;
 
+use super::premove::PremoveRules;
 use shakmaty::{Color, File, Piece, Rank, Role, Square};
 
 pub(super) const CONTEXT: &str = kchess_ui::keys::BOARD_CONTEXT;
 
-pub(super) const PROMOTION: [(Role, kchess_ui::text::Message); 4] = [
+const PROMOTION: [(Role, kchess_ui::text::Message); 5] = [
     (Role::Queen, text::board::QUEEN),
     (Role::Knight, text::board::KNIGHT),
     (Role::Rook, text::board::ROOK),
     (Role::Bishop, text::board::BISHOP),
+    (Role::King, text::board::KING),
 ];
+
+pub(super) fn promotions(rules: PremoveRules) -> &'static [(Role, kchess_ui::text::Message)] {
+    if rules == PremoveRules::Antichess {
+        &PROMOTION
+    } else {
+        &PROMOTION[..4]
+    }
+}
 
 pub(super) fn step(square: Square, orientation: Color, key: &str) -> Option<Square> {
     let (file, rank) = match key {
@@ -78,18 +88,43 @@ pub(super) enum PromotionKey {
     Cancel,
 }
 
-pub(super) fn promotion_key(highlighted: usize, key: &str) -> Option<PromotionKey> {
-    let count = PROMOTION.len();
+pub(super) fn promotion_key(
+    choices: &[(Role, kchess_ui::text::Message)],
+    highlighted: usize,
+    key: &str,
+) -> Option<PromotionKey> {
+    let count = choices.len();
     let highlighted = highlighted % count;
     Some(match key {
         "left" | "up" => PromotionKey::Highlight((highlighted + count - 1) % count),
         "right" | "down" => PromotionKey::Highlight((highlighted + 1) % count),
-        "enter" | "space" => PromotionKey::Pick(PROMOTION[highlighted].0),
+        "enter" | "space" => PromotionKey::Pick(choices[highlighted].0),
         "q" => PromotionKey::Pick(Role::Queen),
         "r" => PromotionKey::Pick(Role::Rook),
         "b" => PromotionKey::Pick(Role::Bishop),
         "n" => PromotionKey::Pick(Role::Knight),
+        "k" if choices.iter().any(|(role, _)| *role == Role::King) => {
+            PromotionKey::Pick(Role::King)
+        }
         "escape" => PromotionKey::Cancel,
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_antichess_offers_a_king() {
+        let picked = |rules| {
+            matches!(
+                promotion_key(promotions(rules), 0, "k"),
+                Some(PromotionKey::Pick(Role::King))
+            )
+        };
+        assert!(picked(PremoveRules::Antichess));
+        assert!(!picked(PremoveRules::Standard));
+        assert!(!picked(PremoveRules::Unrestricted));
+    }
 }

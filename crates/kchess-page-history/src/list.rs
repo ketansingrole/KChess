@@ -1,9 +1,6 @@
 use super::*;
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu};
 use kchess_ui::direction::LogicalEdges as _;
-use kchess_ui::space;
-use kchess_ui::text;
-use kchess_ui::theme::font;
 use kchess_ui::theme::icon_size;
 
 pub(super) fn source_tabs(
@@ -21,12 +18,7 @@ pub(super) fn source_tabs(
         "history-source",
         sources
             .iter()
-            .map(|source| widgets::Pill {
-                icon: None,
-                label: SharedString::new_static(source.label()),
-                badge: None,
-                disabled: false,
-            })
+            .map(|source| Pill::labelled(source.label()))
             .collect(),
         sources.iter().position(|item| *item == source).unwrap_or(0),
         move |index, _, cx| {
@@ -90,7 +82,7 @@ impl HistoryPage {
                                 cx.listener(|this, _, window, cx| this.step_game(1, window, cx)),
                             ),
                     )
-                    .child(badge(&self.outcome_of(game, cx), None, palette))
+                    .child(badge(game.outcome(), None, palette))
                     .child(text::history::vs_2(
                         game.white.as_str(),
                         game.black.as_str(),
@@ -149,12 +141,12 @@ impl HistoryPage {
             )
             .into_any_element();
         }
-        let outcomes: Vec<String> = games.iter().map(|game| self.outcome_of(game, cx)).collect();
+        let outcomes: Vec<&str> = games.iter().map(|game| game.outcome()).collect();
         let filter_tabs = self.render_filters(&outcomes, cx, palette);
-        let shown: Vec<(&PlayedGame, &String)> = games
+        let shown: Vec<(&PlayedGame, &str)> = games
             .iter()
             .copied()
-            .zip(&outcomes)
+            .zip(outcomes)
             .filter(|(_, outcome)| self.filter.shows(outcome))
             .collect();
         let nothing_shown = shown.is_empty();
@@ -260,7 +252,7 @@ impl HistoryPage {
 
     fn render_filters(
         &self,
-        outcomes: &[String],
+        outcomes: &[&str],
         cx: &Context<Self>,
         palette: &Palette,
     ) -> AnyElement {
@@ -386,14 +378,14 @@ impl HistoryPage {
                 move_count(game.moves.len())
             })
             .child(widgets::caption(kind, palette));
-        let actions = row_actions(&id, game, clock, cx);
         let opened = id.clone();
         let menu = GameMenu {
-            id: id.clone(),
+            id,
             clock,
             finished: game.finished,
             page: cx.entity().downgrade(),
         };
+        let actions = row_actions(menu.clone(), game);
         let row = columns(
             h_flex()
                 .id(("history-row", index))
@@ -519,19 +511,8 @@ impl GameMenu {
     }
 }
 
-fn row_actions(
-    id: &str,
-    game: &PlayedGame,
-    clock: bool,
-    cx: &Context<HistoryPage>,
-) -> impl IntoElement + use<> {
-    let menu = GameMenu {
-        id: id.to_string(),
-        clock,
-        finished: game.finished,
-        page: cx.entity().downgrade(),
-    };
-    Button::new(SharedString::from(format!("actions-{id}")))
+fn row_actions(menu: GameMenu, game: &PlayedGame) -> impl IntoElement + use<> {
+    Button::new(SharedString::from(format!("actions-{}", menu.id)))
         .ghost()
         .small()
         .size(kchess_ui::widgets::ICON_TARGET)
@@ -577,6 +558,7 @@ fn no_match(cx: &Context<HistoryPage>) -> impl IntoElement + use<> {
                 .label(text::history::SHOW_ALL_GAMES)
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.clear_search(window, cx);
+                    this.choose_period(Period::Any, cx);
                     this.choose_filter(Filter::All, cx)
                 })),
         )

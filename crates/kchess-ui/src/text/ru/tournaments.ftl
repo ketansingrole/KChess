@@ -41,7 +41,6 @@ tournaments-rank = Место { $rank }
 tournaments-go-to-your-game = К вашей партии
 tournaments-pause = Пауза
 tournaments-withdraw = Выйти
-tournaments-players = {" "}· игроков: { $as_f64 } ·{" "}
 tournaments-results = Результаты
 tournaments-standings = Таблица
 tournaments-no-players-yet = Игроков пока нет
@@ -130,10 +129,8 @@ tournaments-no-early-draws = Без ранних ничьих
 tournaments-clocks-started = Часы запущены
 tournaments-bulk-pairing = Массовая жеребьёвка { $f64 }
 tournaments-saved-the-games-to = Партии сохранены в { $name }
-tournaments-min-2 = { $m } мин
-tournaments-days = { $d } дн.
 tournaments-the-usual-start = Обычное начало
-tournaments-scheduled-games = Назначено партий: { $max }
+tournaments-scheduled-games = Назначено партий: { $count }
 tournaments-connect-again-to-allow-bulk-pairings = Подключите @{ $account } снова, чтобы разрешить массовую жеребьёвку
 tournaments-start-clocks = Запустить часы
 tournaments-save-games = Сохранить партии
@@ -163,7 +160,6 @@ tournaments-message-the-players-their-game = Сообщить игрокам о�
 
 ## Swiss
 
-tournaments-min-3 = { $seconds } мин
 tournaments-automatic = Автоматически
 tournaments-start-each-round-by-hand = Начинать туры вручную
 tournaments-1-week = 1 неделя

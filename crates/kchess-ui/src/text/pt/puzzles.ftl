@@ -21,8 +21,6 @@ puzzles-counted-in-your-lichess-puzzle-rating = Contou no seu rating de problema
 puzzles-tried-again-not-counted = Nova tentativa: não conta
 puzzles-recorded-by-lichess-only-the-result = Registrado pelo Lichess: só o resultado é conhecido
 puzzles-lichess-puzzle-unrated = Problema do Lichess, sem rating
-puzzles-moves = { $found }/{ $total } lances{ $new }
-puzzles-wrong = {" "}· { $wrong } errados
 puzzles-yesterday = Ontem { $time }
 puzzles-today = Hoje
 puzzles-solved-moves = { $hinted } resolvidos · { $moves_found }/{ $moves_tried } lances
@@ -93,12 +91,12 @@ puzzles-good-move = Bom lance…
 puzzles-find-the-best-move-for = Ache o melhor lance das { $color }
 puzzles-rating = Rating
 puzzles-themes = Temas
+puzzles-played = Jogado
 puzzles-train = Treinar { $name }
 puzzles-analyse = Analisar
 puzzles-makes-this-puzzle-unrated = Tira o rating deste problema
 
 puzzles-loading = Carregando…
-puzzles-puzzles = { $puzzles } problemas{ $running }
 puzzles-nobody-raced = Ninguém correu
 
 puzzles-the-puzzle-database-is-too-small = O banco de problemas é pequeno demais; baixe-o de novo
@@ -118,6 +116,7 @@ puzzles-saved-on-this-computer = Salvo neste computador
 puzzles-not-saved = Não salvo: { $error }
 puzzles-saving = Salvando…
 puzzles-score = Pontuação
+puzzles-kind = Tipo
 puzzles-moves-2 = Lances
 puzzles-accuracy = Precisão
 puzzles-best-combo = Melhor combo
@@ -137,13 +136,19 @@ puzzles-most-played = Mais jogados
 puzzles-puzzle-rating-history-from-to = Histórico de rating de problemas de { $round } a { $round2 }
 puzzles-this-week = Esta semana
 puzzles-this-month = Este mês
-puzzles-runs = { $runs } sequências
+puzzles-runs =
+    { $count ->
+        [one] { $count } sequência
+       *[other] { $count } sequências
+    }
 puzzles-your-results-on-lichess = Seus resultados no Lichess
 puzzles-storm-high-scores = Recordes do Storm
 puzzles-storm-best = Recorde Storm
 puzzles-streak-best = Recorde Streak
 puzzles-no-storm-runs-on-lichess-in = Nenhum Storm no Lichess nos últimos 30 dias
 puzzles-best-score = MELHOR PONTUAÇÃO
+puzzles-day = Dia
+puzzles-runs-each-day = Sequências
 puzzles-best-combo-2 = MELHOR COMBO
 puzzles-no-lichess-account-connected = Nenhuma conta Lichess conectada
 puzzles-your-lichess-puzzle-rating-storm-and = Seu rating de problemas do Lichess e os recordes de Storm e Streak aparecem aqui ao conectar uma conta.

@@ -38,6 +38,69 @@ fn text_not_shown_for_a_while_is_not_shaped_again(cx: &mut TestAppContext) {
     .unwrap();
 }
 
+struct Framed;
+
+impl Render for Framed {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        gpui_kit::component::window_border()
+    }
+}
+
+#[gpui_kit::test]
+fn a_zoomed_window_is_resized_at_the_edges_it_shows(cx: &mut TestAppContext) {
+    use gpui_kit::{Decorations, Modifiers, MouseButton, ResizeEdge, Tiling, point, size};
+    cx.update(gpui_kit::init);
+    let window = cx.add_window(|_, _| Framed).into();
+    let (width, height) = (px(1600.), px(1000.));
+    cx.simulate_window_resize(window, size(width, height));
+    let tiling = Tiling::default();
+    cx.simulate_window_decorations_change(window, Decorations::Client { tiling });
+    let mut frame = None;
+    for zoom in [1., 0.5, 2.] {
+        let (inset, before) = cx
+            .update_window(window, |_, window, cx| {
+                window.set_zoom(zoom);
+                window.draw(cx).clear(cx);
+                let requests = window.frame_requests();
+                let inset = requests.inset.expect("the invisible frame's width");
+                let shown = gpui_kit::component::window_paddings(window).right;
+                assert_eq!(inset, shown * zoom, "at {zoom}");
+                assert_eq!(inset, *frame.get_or_insert(inset), "at {zoom}");
+                (inset, requests.resizes.len())
+            })
+            .unwrap();
+        let mut pointer = gpui_kit::VisualTestContext::from_window(window, cx);
+        for at in [
+            point(width - inset - px(1.), height / 2.),
+            point(width / 2., height - inset - px(1.)),
+            point(width / 2., height / 2.),
+        ] {
+            pointer.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+            pointer.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+        }
+        let resizes = cx
+            .update_window(window, |_, window, _| window.frame_requests().resizes)
+            .unwrap();
+        assert_eq!(
+            resizes[before..],
+            [ResizeEdge::Right, ResizeEdge::Bottom],
+            "at {zoom}"
+        );
+    }
+}
+
+#[gpui_kit::test]
+fn a_zoomed_windows_menu_opens_at_the_pointer(cx: &mut TestAppContext) {
+    use gpui_kit::point;
+    let window = cx.add_window(|_, _| Blank);
+    cx.update_window(window.into(), |_, window, _| {
+        window.set_zoom(2.);
+        window.show_window_menu(point(px(500.), px(10.)));
+        assert_eq!(window.frame_requests().menus, [point(px(1000.), px(20.))]);
+    })
+    .unwrap();
+}
+
 struct Waiting {
     drawn: std::rc::Rc<std::cell::Cell<usize>>,
 }

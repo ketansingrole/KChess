@@ -197,7 +197,6 @@ pub struct Sampler {
     openings: Vec<Reservoir>,
     opening_index: FastMap<String, usize>,
     tail: Vec<u8>,
-    released: Option<usize>,
     pub lines: u64,
 }
 
@@ -212,7 +211,6 @@ impl Sampler {
             openings: Vec::new(),
             opening_index: FastMap::default(),
             tail: Vec::new(),
-            released: None,
             lines: 0,
         }
     }
@@ -372,20 +370,7 @@ impl Sampler {
     }
 
     pub fn rating_bucket_rows(&self) -> usize {
-        self.released
-            .unwrap_or_else(|| self.buckets.iter().map(|r| r.rows.len()).sum())
-    }
-
-    #[cfg(test)]
-    pub(crate) fn release(&mut self) {
-        self.released = Some(self.rating_bucket_rows());
-        self.buckets = Vec::new();
-        self.themes = Vec::new();
-        self.openings = Vec::new();
-        self.bucket_index = FastMap::default();
-        self.theme_index = FastMap::default();
-        self.opening_index = FastMap::default();
-        self.tail = Vec::new();
+        self.buckets.iter().map(|r| r.rows.len()).sum()
     }
 
     pub fn kept(&self) -> Vec<&DbPuzzle> {
@@ -591,14 +576,11 @@ mod tests {
     }
 
     #[test]
-    fn counting_follows_the_kept_rows_and_release_frees_them() {
+    fn counting_follows_the_kept_rows() {
         let mut sampler = sampler_with(&[]);
         assert_eq!(sampler.rating_bucket_rows(), 0);
         sampler.add(&solid_row("a", 1500, "fork", "")).unwrap();
         sampler.add(&solid_row("b", 1700, "fork", "")).unwrap();
         assert_eq!(sampler.rating_bucket_rows(), 2);
-        sampler.release();
-        assert_eq!(sampler.rating_bucket_rows(), 2);
-        assert!(sampler.kept().is_empty());
     }
 }

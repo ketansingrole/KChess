@@ -205,6 +205,18 @@ fn path_within(root: &TreeNode, path: &str) -> String {
     moves.join(" ")
 }
 
+impl Default for LocalSession {
+    fn default() -> LocalSession {
+        LocalSession {
+            setup: Setup::standard(),
+            moves: Vec::new(),
+            clock: None,
+            times: None,
+            result: None,
+        }
+    }
+}
+
 impl LocalSession {
     fn checked(self) -> Option<LocalSession> {
         if js::utf16_len(&self.setup.fen) > VARIANT_FEN_MAX {
@@ -243,6 +255,24 @@ impl LocalSession {
             result: stored.result.0.and_then(StoredResult::end),
         }
         .checked()
+    }
+}
+
+impl Default for ComputerSession {
+    fn default() -> ComputerSession {
+        ComputerSession {
+            moves: Vec::new(),
+            ply: 0,
+            level: EngineLevel::Club,
+            color: Color::White,
+            resigned: false,
+            setup: Setup::standard(),
+            clock: None,
+            times: None,
+            flagged: None,
+            sparring: None,
+            people: None,
+        }
     }
 }
 
@@ -613,36 +643,6 @@ impl Sessions {
     }
 }
 
-impl From<ComputerSession> for super::computer::Saved {
-    fn from(session: ComputerSession) -> Self {
-        super::computer::Saved {
-            moves: Some(session.moves),
-            ply: Some(session.ply),
-            level: Some(session.level),
-            color: Some(session.color),
-            resigned: Some(session.resigned),
-            setup: Some(session.setup),
-            clock: session.clock,
-            times: session.times,
-            flagged: session.flagged,
-            sparring: session.sparring,
-            people: session.people,
-        }
-    }
-}
-
-impl From<LocalSession> for super::local::Saved {
-    fn from(session: LocalSession) -> Self {
-        super::local::Saved {
-            setup: Some(session.setup),
-            moves: Some(session.moves),
-            clock: session.clock,
-            times: session.times,
-            result: session.result,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -686,15 +686,7 @@ mod tests {
         ComputerSession {
             moves: moves.iter().map(|m| (*m).to_string()).collect(),
             ply: moves.len(),
-            level: EngineLevel::Club,
-            color: Color::White,
-            resigned: false,
-            setup: Setup::standard(),
-            clock: None,
-            times: None,
-            flagged: None,
-            sparring: None,
-            people: None,
+            ..ComputerSession::default()
         }
     }
 
@@ -788,14 +780,9 @@ mod tests {
             "clock": { "minutes": 3, "increment": 2 }, "times": { "white": 1, "black": 2.5 },
             "flagged": "white",
         });
-        let Some(SessionDocument::Computer(session)) =
-            SessionDocument::from_stored(SessionKind::Computer, &stored)
-        else {
-            panic!("a computer session");
-        };
-        let saved = super::super::computer::Saved::from(session);
-        let expected: super::super::computer::Saved = serde_json::from_value(stored).unwrap();
-        assert_eq!(saved, expected);
+        let session = SessionDocument::from_stored(SessionKind::Computer, &stored)
+            .expect("a computer session");
+        assert_eq!(session.stored().unwrap(), stored);
         assert_eq!(
             SessionDocument::from_stored(SessionKind::Computer, &json!("no")),
             None

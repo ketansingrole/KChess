@@ -8,6 +8,7 @@ labels! {
     NO_IMPORTED_GAMES = "history-no-imported-games";
     LOADING = "history-loading";
     GAMES_YOU_MARK_ON_LICHESS_ARE = "history-games-you-mark-on-lichess-are";
+    GAMES_YOU_IMPORT_ON_LICHESS_ARE = "history-games-you-import-on-lichess-are";
     ONLINE = "history-online";
     BOOKMARKS = "history-bookmarks";
     IMPORTED = "history-imported";
@@ -23,10 +24,8 @@ labels! {
     UNFINISHED = "history-unfinished";
     WHITE_WON = "history-white-won";
     BLACK_WON = "history-black-won";
-    EVENT = "history-event";
     RESULT = "history-result";
     DATE = "history-date";
-    TERMINATION = "history-termination";
     OPPONENT_OR_OPENING = "history-opponent-or-opening";
     CLOCK_SUMMARY_COPIED = "history-clock-summary-copied";
     EXPORT_FAILED = "history-export-failed";
@@ -91,7 +90,6 @@ messages! {
     fn delete(value: impl Argument) = "history-delete";
     fn deleted(f64: impl Argument) = "history-deleted";
     fn per_page(size: impl Argument) = "history-per-page";
-    fn accuracy(accuracy: impl Argument) = "history-accuracy";
     fn vs_2(white: impl Argument, black: impl Argument) = "history-vs-2";
     fn actions_for_the_game_from(started_at: impl Argument) = "history-actions-for-the-game-from";
     fn moves_count(count: Count) = "history-moves-count";

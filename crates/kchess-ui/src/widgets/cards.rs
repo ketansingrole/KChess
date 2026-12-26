@@ -1,8 +1,10 @@
 use super::*;
 use crate::space;
+use crate::text;
 use crate::theme::font;
 use crate::theme::font::TextRole as _;
 use crate::theme::icon_size;
+use kchess_domain::variant::Variant;
 
 #[derive(Clone)]
 pub struct Choice {
@@ -28,6 +30,20 @@ impl Choice {
             value: value.into(),
             label: label.into(),
         }
+    }
+
+    pub fn list<L: Clone + Into<SharedString>>(items: &[(&str, L)]) -> Vec<Choice> {
+        items
+            .iter()
+            .map(|(value, label)| Choice::new(*value, label.clone()))
+            .collect()
+    }
+
+    pub fn variants() -> Vec<Choice> {
+        Variant::ALL
+            .iter()
+            .map(|variant| Choice::new(variant.as_str(), text::variant_named(*variant)))
+            .collect()
     }
 }
 
@@ -86,7 +102,7 @@ fn study_card(card: StudyCard, palette: &Palette) -> AnyElement {
     };
     let mut details = vec![
         row(Some(StyledText::new(card.location))),
-        row(card.description.map(&lit)),
+        row(card.description.map(lit)),
         row(card.edited.map(StyledText::new)),
     ];
     details.truncate(card.rows);

@@ -62,6 +62,8 @@ fn the_keys_step_through_the_tree(cx: &mut gpui_kit::TestAppContext) {
     board.press("left");
     board.press("shift-right");
     assert_eq!(board.san(), "c5", "into the variation");
+    board.press("right");
+    assert_eq!(board.san(), "Nf3", "along the variation");
     board.press("shift-left");
     assert_eq!(board.san(), "e4", "back where it branched off");
     board.press("end");
@@ -100,6 +102,9 @@ fn the_more_menu_edits_the_tree_and_takes_edits_back(cx: &mut gpui_kit::TestAppC
     board.click("analysis-back");
     board.drag_square("d7", "d5", true);
     assert_eq!(board.san(), "d5", "a new variation");
+    let played = board.act(|page, cx| page.play("e1e8", cx));
+    assert!(!played, "an illegal move is refused");
+    assert_eq!(board.san(), "d5");
     assert!(board.pgn().contains("1. e4 e5"), "{}", board.pgn());
     board.more("Make main line");
     assert!(board.pgn().contains("1. e4 d5"), "{}", board.pgn());

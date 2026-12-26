@@ -52,8 +52,6 @@ app-the-gallery = Галерея
 
 ## Help
 
-app-export-diagnostics = Экспорт диагностики…
-app-diagnostics = Диагностика
 app-close = Закрыть
 app-kchess-help = Справка KChess
 app-articles = Статьи
@@ -170,10 +168,6 @@ app-play-against = Сыграть { $san } против { $opponent }?
 app-play = Сыграть { $san }
 app-played-against = Сыграно { $san } против { $opponent }
 
-## Windows shortcuts
-
-
-
 ## Actions
 
 app-random-side = Случайный цвет
@@ -235,6 +229,8 @@ app-settings-3 = настройки
 
 app-on = Вкл.
 app-off = Выкл.
+app-switched-on = { $name }: вкл.
+app-switched-off = { $name }: выкл.
 app-appearance = Оформление: { $label }
 app-coordinates = Координаты: { $label }
 app-check-for-updates = Проверить обновления

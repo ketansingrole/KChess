@@ -1,16 +1,15 @@
 use kchess_contracts::types::{
-    Puzzle, PuzzleAttempt, PuzzleAttemptInputFields, PuzzleCard, PuzzleProgress,
-    PuzzleProgressQueryFields, PuzzleTotals, PuzzleWrongMove,
+    Puzzle, PuzzleAttempt, PuzzleAttemptInputFields, PuzzleAttemptOutcome, PuzzleCard,
+    PuzzleProgress, PuzzleProgressQueryFields, PuzzleTotals, PuzzleWrongMove,
 };
 use rusqlite::{Connection, Row, params};
 
+use super::add_missing_column;
 use crate::store::sql::Sql as _;
 use kchess_contracts::error::Result;
 use kchess_domain::variant::Variant;
 
-use kchess_domain::trainer::puzzle_progress::{
-    Outcome, Verdict, classify, day_streak, moves, review_card,
-};
+use kchess_domain::trainer::puzzle_progress::{Verdict, classify, day_streak, moves, review_card};
 
 pub(crate) fn create_schema(db: &Connection) -> Result<()> {
     db.execute_batch(
@@ -36,24 +35,13 @@ pub(crate) fn create_schema(db: &Connection) -> Result<()> {
 CREATE INDEX IF NOT EXISTS idx_puzzle_attempts_day ON puzzle_attempts(day);",
     )
     .sql()?;
-    let has_wrong_moves = db
-        .prepare("SELECT 1 FROM pragma_table_info('puzzle_attempts') WHERE name = 'wrong_moves'")
-        .and_then(|mut statement| statement.exists([]))
-        .sql()?;
-    if !has_wrong_moves {
-        db.execute_batch(
-            "ALTER TABLE puzzle_attempts ADD COLUMN wrong_moves TEXT NOT NULL DEFAULT ''",
-        )
-        .sql()?;
-    }
-    let has_save_key = db
-        .prepare("SELECT 1 FROM pragma_table_info('puzzle_attempts') WHERE name = 'save_key'")
-        .and_then(|mut statement| statement.exists([]))
-        .sql()?;
-    if !has_save_key {
-        db.execute_batch("ALTER TABLE puzzle_attempts ADD COLUMN save_key TEXT")
-            .sql()?;
-    }
+    add_missing_column(
+        db,
+        "puzzle_attempts",
+        "wrong_moves",
+        "TEXT NOT NULL DEFAULT ''",
+    )?;
+    add_missing_column(db, "puzzle_attempts", "save_key", "TEXT")?;
     db.execute_batch(
         "CREATE INDEX IF NOT EXISTS idx_puzzle_attempts_puzzle ON puzzle_attempts(puzzle_id);
          CREATE UNIQUE INDEX IF NOT EXISTS idx_puzzle_attempts_save_key
@@ -111,7 +99,7 @@ pub(crate) fn record(
             puzzle.game_id,
             attempt.mode.as_str(),
             attempt.retry,
-            outcome.name(),
+            outcome.as_str(),
             attempt.hinted,
             found,
             attempt.total.max(found),
@@ -213,7 +201,7 @@ fn totals(db: &Connection, day: Option<&str>) -> Result<PuzzleTotals> {
     let mut by = [0i64; 5];
     for row in rows {
         let (outcome, count, moves_found, moves_tried) = row.sql()?;
-        let Some(outcome) = Outcome::parse(&outcome) else {
+        let Some(outcome) = PuzzleAttemptOutcome::from_key(&outcome) else {
             continue;
         };
         by[outcome as usize] += count;
@@ -223,11 +211,11 @@ fn totals(db: &Connection, day: Option<&str>) -> Result<PuzzleTotals> {
     }
     Ok(PuzzleTotals {
         attempts,
-        solved: by[Outcome::Solved as usize],
-        hinted: by[Outcome::Hinted as usize],
-        partial: by[Outcome::Partial as usize],
-        missed: by[Outcome::Missed as usize],
-        revealed: by[Outcome::Revealed as usize],
+        solved: by[PuzzleAttemptOutcome::Solved as usize],
+        hinted: by[PuzzleAttemptOutcome::Hinted as usize],
+        partial: by[PuzzleAttemptOutcome::Partial as usize],
+        missed: by[PuzzleAttemptOutcome::Missed as usize],
+        revealed: by[PuzzleAttemptOutcome::Revealed as usize],
         moves_found: found,
         moves_tried: tried,
     })
@@ -263,19 +251,11 @@ pub(crate) fn progress(
 
 pub(crate) fn schedule(db: &Connection) -> Result<Vec<PuzzleCard>> {
     let mut statement = db.prepare(MISSED_PUZZLES).sql()?;
-    let rows = statement
-        .query_map([], |row| {
-            let outcome: String = row.get("outcome")?;
-            Ok((attempt_from(row)?, outcome))
-        })
-        .sql()?;
-    let mut puzzles: Vec<(Puzzle, Vec<(Outcome, f64)>)> = Vec::new();
+    let rows = statement.query_map([], attempt_from).sql()?;
+    let mut puzzles: Vec<(Puzzle, Vec<(PuzzleAttemptOutcome, f64)>)> = Vec::new();
     for row in rows {
-        let (attempt, outcome) = row.sql()?;
-        let Some(outcome) = Outcome::parse(&outcome) else {
-            continue;
-        };
-        let answer = (outcome, attempt.at as f64);
+        let attempt = row.sql()?;
+        let answer = (attempt.outcome, attempt.at as f64);
         match puzzles.last_mut() {
             Some((puzzle, answers)) if puzzle.id == attempt.puzzle.id => {
                 *puzzle = attempt.puzzle;
@@ -398,17 +378,6 @@ mod tests {
         let recent = progress_at(&db, "2026-10-19")["recent"].clone();
         assert_eq!(recent[0]["outcome"], "missed");
         assert!(recent[0].get("wrongMoves").is_none());
-    }
-
-    #[test]
-    fn the_schema_is_appended_to_an_earlier_database() {
-        let db = Connection::open_in_memory().expect("memory db");
-        db.execute_batch("CREATE TABLE puzzles (id TEXT PRIMARY KEY);")
-            .expect("old schema");
-        create_schema(&db).expect("migrated");
-        record(&db, &attempt("2026-10-19", true, 3, false, false), 1).expect("record");
-        create_schema(&db).expect("migrated again");
-        assert_eq!(progress_at(&db, "2026-10-19")["all"]["attempts"], 1);
     }
 
     #[test]

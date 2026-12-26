@@ -25,6 +25,8 @@ use kchess_contracts::types::{
     RatingSeries, Settings, StoredReview,
 };
 use kchess_domain::color::Color;
+use kchess_domain::named::Named;
+use kchess_domain::records::games::GameStatus;
 use kchess_domain::records::ratings::{RatedGame, rating_series};
 
 pub const MAX_GAMES: i64 = 5000;
@@ -65,37 +67,6 @@ pub fn as_json<T: Serialize>(value: T) -> Result<Value> {
     serde_json::to_value(value).map_err(|cause| {
         CoreError::caused_by(kchess_contracts::said::COULD_NOT_SAVE_THE_GAME, cause)
     })
-}
-
-#[cfg(any(test, feature = "test-support"))]
-#[doc(hidden)]
-pub fn disconnect_account(db: &Connection, username: &str) -> Result<()> {
-    transaction(db, || {
-        db.execute(
-            "UPDATE accounts SET connected = 0 WHERE username = ? COLLATE NOCASE",
-            [username],
-        )
-        .sql()?;
-        db.execute(
-            "DELETE FROM tokens WHERE username = ? COLLATE NOCASE",
-            [username],
-        )
-        .sql()?;
-        Ok(())
-    })
-}
-
-pub fn import_token_ciphertext(
-    db: &Connection,
-    username: Option<&str>,
-    encrypted: &str,
-) -> Result<()> {
-    db.execute(
-        "INSERT OR REPLACE INTO tokens (username, encrypted) VALUES (?, ?)",
-        params![username, encrypted],
-    )
-    .sql()?;
-    Ok(())
 }
 
 pub(super) fn to_sql(value: Option<&Value>) -> Result<SqlValue> {
@@ -569,7 +540,7 @@ pub fn synced_game(db: &Connection, id: &str) -> Result<Option<LichessGame>> {
     .sql()
 }
 
-pub fn read_api_cache(host: &dyn Host, db: &Connection, key: &str) -> Result<Value> {
+pub fn read_api_cache(host: &dyn Host, db: &Connection, key: &str) -> Result<Option<(Value, i64)>> {
     let row = db
         .query_row(
             "SELECT value, fetchedAt FROM api_cache WHERE key = ?",
@@ -578,20 +549,18 @@ pub fn read_api_cache(host: &dyn Host, db: &Connection, key: &str) -> Result<Val
         )
         .optional()
         .sql()?;
-    Ok(match row {
-        Some((text, fetched_at)) => match serde_json::from_str::<Value>(&text) {
-            Ok(value) => json!({ "value": value, "fetchedAt": fetched_at }),
-            Err(cause) => {
+    Ok(row.and_then(|(text, fetched_at)| {
+        serde_json::from_str(&text)
+            .inspect_err(|cause| {
                 host.log(
                     Level::Debug,
                     "store",
                     &format!("API cache entry is invalid: {key} {cause}"),
                 );
-                Value::Null
-            }
-        },
-        None => Value::Null,
-    })
+            })
+            .ok()
+            .map(|value| (value, fetched_at))
+    }))
 }
 
 pub const EXPORTED_GAME_CACHE: &str = "exportGame:";
@@ -673,8 +642,8 @@ pub(super) fn purge_account_data(
     Ok(())
 }
 
-pub(super) fn in_progress(game: &Value) -> bool {
-    kchess_domain::records::games::is_game_in_progress(game.get("status"))
+fn in_progress(status: &Named<GameStatus>) -> bool {
+    status.as_str().is_empty() || status.known().is_some_and(GameStatus::in_progress)
 }
 
 pub(super) struct GameRows<'db> {
@@ -699,13 +668,10 @@ impl<'db> GameRows<'db> {
         })
     }
 
-    pub(super) fn write(&mut self, game: &Value, account: Option<&str>) -> Result<()> {
+    pub(super) fn write(&mut self, game: &Value) -> Result<()> {
         let params = GAME_KEYS
             .iter()
-            .map(|key| match (*key, account) {
-                ("account", Some(account)) => Ok(SqlValue::Text(account.to_owned())),
-                (key, _) => to_sql(game.get(key)),
-            })
+            .map(|key| to_sql(game.get(*key)))
             .collect::<Result<Vec<_>>>()?;
         self.upsert.execute(params_from_iter(params)).sql()?;
         Ok(())
@@ -747,11 +713,11 @@ impl<'db> GameRows<'db> {
     }
 }
 
-pub(super) fn keep_pending(db: &Connection, account: &str, id: &Value) -> Result<()> {
+pub(super) fn keep_pending(db: &Connection, account: &str, id: SqlValue) -> Result<()> {
     db.execute(
         "INSERT OR IGNORE INTO pending_game_sync (account, id)
          SELECT ?1, ?2 WHERE EXISTS (SELECT 1 FROM accounts WHERE username = ?1 COLLATE NOCASE)",
-        params_from_iter([SqlValue::Text(account.to_owned()), to_sql(Some(id))?]),
+        params![account, id],
     )
     .sql()?;
     Ok(())
@@ -772,7 +738,7 @@ fn upsert_games(
     host: &dyn Host,
     db: &Connection,
     username: &str,
-    games: &[Value],
+    games: &[LichessGame],
     synced_at: Option<i64>,
     reviews: &[StoredReview],
 ) -> Result<()> {
@@ -792,14 +758,13 @@ fn upsert_games(
         }
         let mut rows = GameRows::new(db)?;
         for game in games {
-            let id = game.get("id").unwrap_or(&Value::Null);
-            if in_progress(game) {
-                keep_pending(db, username, id)?;
+            if in_progress(&game.status) {
+                keep_pending(db, username, SqlValue::Text(game.id.clone()))?;
             } else {
-                rows.write(game, None)?;
+                rows.write_game(game, &game.account)?;
                 db.execute(
                     "DELETE FROM pending_game_sync WHERE account = ? COLLATE NOCASE AND id = ?",
-                    params_from_iter([SqlValue::Text(username.to_owned()), to_sql(Some(id))?]),
+                    params![username, game.id],
                 )
                 .sql()?;
             }
@@ -823,7 +788,7 @@ pub fn save_games_page(
     host: &dyn Host,
     db: &Connection,
     username: &str,
-    games: &[Value],
+    games: &[LichessGame],
     reviews: &[StoredReview],
 ) -> Result<()> {
     upsert_games(host, db, username, games, None, reviews)
@@ -833,18 +798,10 @@ pub fn save_games(
     host: &dyn Host,
     db: &Connection,
     username: &str,
-    games: &[Value],
-    synced_at: Option<i64>,
-) -> Result<AppData> {
-    upsert_games(
-        host,
-        db,
-        username,
-        games,
-        Some(synced_at.unwrap_or_else(now_ms)),
-        &[],
-    )?;
-    load_app_data(db)
+    games: &[LichessGame],
+    synced_at: i64,
+) -> Result<()> {
+    upsert_games(host, db, username, games, Some(synced_at), &[])
 }
 
 pub fn save_synced_play_time(db: &Connection, username: &str, play_time: i64) -> Result<()> {
@@ -859,15 +816,10 @@ pub fn save_synced_play_time(db: &Connection, username: &str, play_time: i64) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::store::test_connection as database;
     use kchess_contracts::types::{
         CoordinateMode, EngineLevel, PieceAnimation, PromotionMode, ReviewAuto,
     };
-
-    fn database() -> Connection {
-        let db = Connection::open_in_memory().unwrap();
-        crate::store::migrations::migrate(&db).unwrap();
-        db
-    }
 
     #[test]
     fn stored_speeds_and_perfs_read_back_unchanged() {

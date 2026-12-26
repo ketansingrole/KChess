@@ -217,7 +217,7 @@ fn the_moves_step_back_and_back_to_live_follows_the_game(cx: &mut gpui_kit::Test
     page.click("watch-analyse");
     let opened = page.opened_on_board();
     assert!(
-        matches!(&opened[..], [Opened::Exported { id, .. }] if id == "watched1"),
+        matches!(&opened[..], [Open::Exported { id, .. }] if id == "watched1"),
         "{opened:?}"
     );
 }
@@ -241,7 +241,7 @@ fn analyse_flip_and_stop(cx: &mut gpui_kit::TestAppContext) {
     page.click("watch-analyse");
     let opened = page.opened_on_board();
     assert!(
-        matches!(&opened[..], [Opened::Pgn { ply: 1, pgn, .. }] if pgn.contains("[White \"Alice\"]")),
+        matches!(&opened[..], [Open::Pgn { opening, pgn, .. }] if opening.ply == 1 && pgn.contains("[White \"Alice\"]")),
         "{opened:?}"
     );
     drop(opened);
@@ -279,7 +279,7 @@ fn a_watched_game_keeps_its_players_names_when_analysed_in_german(
     let opened = page.opened_on_board();
     use_language_on_this_thread(None);
     assert!(
-        matches!(&opened[..], [Opened::Pgn { pgn, .. }] if pgn.contains("[White \"Alice\"]")),
+        matches!(&opened[..], [Open::Pgn { pgn, .. }] if pgn.contains("[White \"Alice\"]")),
         "{opened:?}"
     );
 }
@@ -406,6 +406,26 @@ fn channels_that_fail_say_why_in_the_list(cx: &mut gpui_kit::TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn an_earlier_channel_list_does_not_replace_a_later_one(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx);
+    let list = |name: &str| from(json!([channel("blitz", name, None)]));
+    let held = page.script.hold::<calls::TvChannels>();
+    page.script.answer::<calls::TvChannels>(list("Early"));
+    page.on_page(|page, _, cx| page.load_channels(cx));
+    page.script.answer::<calls::TvChannels>(list("Later"));
+    page.on_page(|page, _, cx| page.load_channels(cx));
+    page.settle();
+    assert_eq!(held.held(), 2);
+    held.release_one(1);
+    page.settle();
+    assert!(page.shows_label("Later"));
+    held.release();
+    page.settle();
+    assert!(page.shows_label("Later"));
+    assert!(!page.shows_label("Early"));
+}
+
+#[gpui_kit::test]
 fn a_channels_earlier_games_open_on_the_analysis_board(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx);
     let past = |id: &str, extra: Value| {
@@ -432,7 +452,7 @@ fn a_channels_earlier_games_open_on_the_analysis_board(cx: &mut gpui_kit::TestAp
     page.click(("watch-past-board", 0usize));
     let opened = page.opened_on_board();
     assert!(
-        matches!(&opened[..], [Opened::Exported { id, .. }] if id == "earlier1"),
+        matches!(&opened[..], [Open::Exported { id, .. }] if id == "earlier1"),
         "{opened:?}"
     );
     drop(opened);

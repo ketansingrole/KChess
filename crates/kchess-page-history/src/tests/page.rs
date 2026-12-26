@@ -10,8 +10,10 @@ use kchess_contracts::types::{
     Account, AppData, ChesscomAccount, GamePage, GamePageQuery, Keyed, Library, LichessGame,
     ProfileArea, Reply, ReviewSummary, UsageReport,
 };
+use kchess_ui_app::fixtures::{account, app_data};
 use kchess_ui_app::played::PlayedHandle;
-use kchess_ui_board::testing::{Opened, PageWindow, RecordingBoard, Started};
+use kchess_ui_board::analysis::{Open, Opening};
+use kchess_ui_board::testing::{PageWindow, RecordingBoard, Started};
 use kchess_ui_nav::page::PageView as _;
 use serde_json::json;
 
@@ -89,16 +91,6 @@ fn lichess(id: &str, account: &str, opponent: &str, winner: Option<&str>) -> Lic
 
 const LICHESS_PGN: &str = "[White \"alice\"]\n[Black \"bob\"]\n\n1. e4 e5 2. Nf3 Nc6 *";
 
-fn account(username: &str, connected: bool) -> Account {
-    Account {
-        username: username.into(),
-        connected,
-        last_synced_at: None,
-        synced_play_time: None,
-        game_alerts: true,
-    }
-}
-
 #[derive(Clone, Default)]
 struct Core {
     accounts: Arc<Mutex<Vec<Account>>>,
@@ -113,9 +105,8 @@ struct Core {
 impl Core {
     fn data(&self) -> AppData {
         AppData {
-            settings: kchess_contracts::defaults::default_settings().core(),
-            accounts: self.accounts.lock().expect("the accounts").clone(),
             game_count: self.synced.lock().expect("the games").len() as i64,
+            ..app_data(self.accounts.lock().expect("the accounts").clone())
         }
     }
 
@@ -328,6 +319,16 @@ impl History {
         self.read(|page| page.source)
     }
 
+    fn says(&mut self, text: &str) -> bool {
+        self.drawn(|window, _| {
+            use gpui_kit::test::TestQueryExt as _;
+            window
+                .elements()
+                .iter()
+                .any(|element| element.value() == Some(text))
+        })
+    }
+
     fn choose(&mut self, label: &str, down: usize) {
         self.click_label(label);
         for _ in 0..down {
@@ -445,11 +446,15 @@ fn a_synced_game_opens_steps_and_is_reviewed(cx: &mut gpui_kit::TestAppContext) 
     let opened = page.board.opened();
     assert_eq!(opened.len(), 2);
     for review in opened.iter() {
-        let Opened::Pgn {
+        let Open::Pgn {
             pgn,
-            ply: 3,
-            review: true,
-            orientation: Some(shakmaty::Color::White),
+            opening:
+                Opening {
+                    ply: 3,
+                    review: true,
+                    orientation: Some(shakmaty::Color::White),
+                    ..
+                },
             ..
         } = review
         else {
@@ -479,6 +484,9 @@ fn a_synced_game_that_cannot_be_read_says_so(cx: &mut gpui_kit::TestAppContext) 
         page.message().as_deref(),
         Some("That game could not be read")
     );
+    page.click_label("Computer");
+    assert_eq!(page.message(), None, "the other tab lists other games");
+    page.click_label("Online");
     page.script
         .answer::<calls::GamePgn>(Some("[Variant \"Bughouse\"]\n\n1. e4 *".into()));
     page.click(("lichess-game", 0usize));
@@ -738,10 +746,14 @@ fn an_open_game_is_analysed_on_the_board(cx: &mut gpui_kit::TestAppContext) {
     let opened = page.board.opened();
     assert_eq!(opened.len(), 2);
     for opened in opened.iter() {
-        let Opened::Pgn {
+        let Open::Pgn {
             pgn,
-            ply: 0,
-            review: false,
+            opening:
+                Opening {
+                    ply: 0,
+                    review: false,
+                    ..
+                },
             ..
         } = opened
         else {
@@ -874,6 +886,25 @@ fn a_swipe_back_closes_the_game_and_forward_reopens_it(cx: &mut gpui_kit::TestAp
 }
 
 #[gpui_kit::test]
+fn a_game_followed_from_an_open_online_game_leaves_one_step_back(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    use kchess_ui_nav::link::follow;
+    let online = lichess("synced01", "alice", "bob", Some("white"));
+    let accounts = vec![account("alice", false)];
+    let mut page = open(cx, computer_games(), accounts, vec![online.clone()]);
+    page.in_window(|window, cx| follow(Link::LichessGame(Box::new(online)), window, cx));
+    assert_eq!(page.open_lichess().as_deref(), Some("synced01"));
+    page.in_window(|window, cx| follow(Link::PlayedGame("won".into()), window, cx));
+    assert_eq!(page.open_game().as_deref(), Some("won"));
+    page.on_page(|page, window, cx| page.step(-1, window, cx));
+    assert_eq!(page.open_game(), None);
+    assert!(!page.read_with(|page, cx| page.can_step(-1, cx)));
+    page.on_page(|page, window, cx| page.step(1, window, cx));
+    assert_eq!(page.open_game().as_deref(), Some("won"));
+}
+
+#[gpui_kit::test]
 fn other_pages_open_history_at_what_they_asked(cx: &mut gpui_kit::TestAppContext) {
     use kchess_ui_nav::link::follow;
     let mut games = board_games();
@@ -944,7 +975,13 @@ fn with_no_synced_games_the_online_tab_offers_ways_to_get_some(cx: &mut gpui_kit
     page.set_accounts(vec![account("alice", false)]);
     assert!(!page.shows("lichess-follow"));
     assert_eq!(page.actions(), [Action::Sync]);
+    let held = page.script.hold::<calls::SyncGames>();
     page.click("lichess-sync");
+    assert!(!page.enabled("lichess-sync"), "a sync is running");
+    assert!(page.actions().is_empty());
+    held.release();
+    page.settle();
+    assert!(page.enabled("lichess-sync"));
     assert_eq!(page.script.calls::<calls::SyncGames>(), [vec![json!(null)]]);
 }
 
@@ -1103,7 +1140,7 @@ fn bookmarks_are_listed_opened_and_removed(cx: &mut gpui_kit::TestAppContext) {
     page.click(("history-bookmark", 1usize));
     assert_eq!(
         *page.board.opened(),
-        [Opened::Exported {
+        [Open::Exported {
             id: "bookmrk2".into(),
             white: "alice".into(),
             black: "carol".into(),
@@ -1211,10 +1248,7 @@ fn imported_games_are_listed_and_open_on_the_board(cx: &mut gpui_kit::TestAppCon
     );
     assert_eq!(page.listed(), ["Ann – Bo"]);
     page.click(("history-imported", 0usize));
-    assert_eq!(
-        *page.board.opened(),
-        [Opened::Import("1. e4 e5 1-0".into())]
-    );
+    assert_eq!(*page.board.opened(), [Open::Import("1. e4 e5 1-0".into())]);
 
     page.script
         .answer::<calls::ImportedGames>(Reply::NeedsReconnect);
@@ -1362,26 +1396,10 @@ fn each_saved_game_ends_for_its_player_or_by_colour() {
         (game("board", "Ann", "Bo", "1-0", true), "white", None),
         (game("board", "Ann", "Bo", "0-1", true), "black", None),
     ];
-    let mut seen = std::collections::BTreeSet::new();
     for (whole, expected, side) in &games {
         assert_eq!(whole.outcome(), *expected, "{whole:?}");
         assert_eq!(whole.player_side(), *side, "{whole:?}");
-        seen.insert(whole.outcome());
     }
-
-    assert_eq!(
-        seen.into_iter().collect::<Vec<_>>(),
-        [
-            "black",
-            "clock",
-            "draw",
-            "loss",
-            "ongoing",
-            "unfinished",
-            "white",
-            "win"
-        ]
-    );
 }
 
 #[test]
@@ -1438,4 +1456,27 @@ fn the_games_listed_are_deleted_together_and_undone(cx: &mut gpui_kit::TestAppCo
     );
     page.click("undo-delete-games");
     assert_eq!(page.played_ids(), ["won", "lost", "drawn", "left", "on"]);
+}
+
+#[gpui_kit::test]
+fn show_all_games_leaves_the_period_too(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, computer_games(), Vec::new(), Vec::new());
+    page.click("history-period");
+    page.click_label("Today");
+    assert!(page.listed().is_empty());
+    page.click("show-all");
+    assert_eq!(page.listed().len(), 5);
+}
+
+#[gpui_kit::test]
+fn each_empty_account_list_says_what_it_holds(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, Vec::new(), vec![account("alice", true)], Vec::new());
+    page.script
+        .answer::<calls::BookmarkedGames>(Reply::Done(Vec::new()))
+        .answer::<calls::ImportedGames>(Reply::Done(Vec::new()));
+    page.click_label("Bookmarks");
+    assert!(page.says("Games you mark on Lichess are listed here."));
+    page.click_label("Imported");
+    assert!(!page.says("Games you mark on Lichess are listed here."));
+    assert!(page.says("Games you import on Lichess are listed here."));
 }

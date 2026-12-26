@@ -40,10 +40,10 @@ fn is_zip(bytes: &[u8]) -> bool {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Request {
-    pub url: String,
-    pub range: Option<u64>,
-    pub accept: Option<&'static str>,
+struct Request {
+    url: String,
+    range: Option<u64>,
+    accept: Option<&'static str>,
 }
 
 impl Request {
@@ -64,9 +64,9 @@ impl Request {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Answer {
-    pub body: Vec<u8>,
-    pub total: Option<u64>,
+struct Answer {
+    body: Vec<u8>,
+    total: Option<u64>,
 }
 
 impl Answer {
@@ -75,44 +75,26 @@ impl Answer {
     }
 }
 
-pub type Fetch<'a> = dyn FnMut(&Request) -> Result<Answer> + 'a;
-
 type Found = Result<String>;
 
-#[derive(Clone, Copy)]
-struct Known<'a> {
-    today: (i64, u32),
-    tables: &'a str,
-}
-
-type Check = fn(&mut Fetch, &Known) -> Found;
+type Check = fn() -> Found;
 
 fn check_of(source: &Source) -> Option<Check> {
     let check: Check = match source.url {
-        url if url == sources::LICHESS_BROADCAST.url => |fetch, known| {
-            archive(
-                fetch,
-                &sources::LICHESS_BROADCAST,
-                "lichess_db_broadcast_",
-                known.today,
-            )
-        },
-        url if url == sources::LICHESS_STANDARD.url => |fetch, known| {
-            archive(
-                fetch,
-                &sources::LICHESS_STANDARD,
-                "lichess_db_standard_rated_",
-                known.today,
-            )
-        },
-        url if url == sources::LICHESS_PUZZLES.url => |fetch, _| puzzles(fetch),
-        url if url == sources::LICHESS.url => |fetch, _| lichess_games(fetch),
-        url if url == sources::TCEC.url => |fetch, _| tcec(fetch),
-        url if url == sources::STOCKFISH.url => |fetch, _| stockfish(fetch),
-        url if url == sources::VOSK_MODEL.url => |fetch, _| vosk_model(fetch),
-        url if url == sources::HUMAN_MODEL.url => |fetch, _| human_model(fetch),
-        url if url == sources::SYZYGY.url => |fetch, known| syzygy(fetch, known.tables),
-        url if url == sources::CHESSCOM.url => |fetch, _| chesscom_games(fetch),
+        url if url == sources::LICHESS_BROADCAST.url => {
+            || archive(&sources::LICHESS_BROADCAST, "lichess_db_broadcast_")
+        }
+        url if url == sources::LICHESS_STANDARD.url => {
+            || archive(&sources::LICHESS_STANDARD, "lichess_db_standard_rated_")
+        }
+        url if url == sources::LICHESS_PUZZLES.url => puzzles,
+        url if url == sources::LICHESS.url => lichess_games,
+        url if url == sources::TCEC.url => tcec,
+        url if url == sources::STOCKFISH.url => stockfish,
+        url if url == sources::VOSK_MODEL.url => vosk_model,
+        url if url == sources::HUMAN_MODEL.url => human_model,
+        url if url == sources::SYZYGY.url => syzygy,
+        url if url == sources::CHESSCOM.url => chesscom_games,
         _ => return None,
     };
     Some(check)
@@ -147,10 +129,10 @@ fn summed(sums: &str) -> Vec<&str> {
         .collect()
 }
 
-fn months_before(month: &str, (year, number): (i64, u32)) -> Option<i64> {
+fn months_before(month: &str, (year, number): (i64, i64)) -> Option<i64> {
     let (y, m) = month.split_once('-')?;
     let (y, m): (i64, i64) = (y.parse().ok()?, m.parse().ok()?);
-    Some(year * 12 + i64::from(number) - (y * 12 + m))
+    Some(year * 12 + number - (y * 12 + m))
 }
 
 fn magic(answer: &Answer, opens: fn(&[u8]) -> bool, what: &str, url: &str) -> Result {
@@ -161,28 +143,29 @@ fn magic(answer: &Answer, opens: fn(&[u8]) -> bool, what: &str, url: &str) -> Re
     }
 }
 
-fn archive(fetch: &mut Fetch, source: &Source, prefix: &str, today: (i64, u32)) -> Found {
+fn archive(source: &Source, prefix: &str) -> Found {
     let list_url = format!("{}list.txt", source.url);
-    let list = fetch(&Request::get(&list_url))?;
+    let list = curl(&Request::get(&list_url))?;
     let months = listed_months(list.text(&list_url)?, source.url, prefix);
     let newest = months
         .first()
         .ok_or_else(|| format!("{list_url} names no {prefix}YYYY-MM.pgn.zst month"))?;
-    let behind = months_before(newest, today).unwrap_or(i64::MAX);
+    let (year, month, _) = civil_date(unix_now());
+    let behind = months_before(newest, (year, month)).unwrap_or(i64::MAX);
     if behind >= SILENT_MONTHS {
         return Err(format!(
             "{list_url} has had no new month since {newest}, {behind} months ago"
         ));
     }
     let sums_url = format!("{}sha256sums.txt", source.url);
-    let sums = fetch(&Request::get(&sums_url))?;
+    let sums = curl(&Request::get(&sums_url))?;
     let file = format!("{prefix}{newest}.pgn.zst");
     if !summed(sums.text(&sums_url)?).contains(&file.as_str()) {
         return Err(format!("{sums_url} has no SHA-256 for {file}"));
     }
     let url = format!("{}{file}", source.url);
     magic(
-        &fetch(&Request::head(&url, 4))?,
+        &curl(&Request::head(&url, 4))?,
         is_zstd,
         "a zstd file",
         &url,
@@ -190,9 +173,9 @@ fn archive(fetch: &mut Fetch, source: &Source, prefix: &str, today: (i64, u32)) 
     Ok(format!("newest {newest} of {} months", months.len()))
 }
 
-fn puzzles(fetch: &mut Fetch) -> Found {
+fn puzzles() -> Found {
     let url = sources::LICHESS_PUZZLES.url;
-    let answer = fetch(&Request::head(url, 4))?;
+    let answer = curl(&Request::head(url, 4))?;
     magic(&answer, is_zstd, "a zstd file", url)?;
     match answer.total {
         Some(total) if total >= MIN_PUZZLE_BYTES => Ok(format!("{} MB", total / 1_000_000)),
@@ -203,12 +186,12 @@ fn puzzles(fetch: &mut Fetch) -> Found {
     }
 }
 
-fn lichess_games(fetch: &mut Fetch) -> Found {
+fn lichess_games() -> Found {
     let url = format!(
         "{}/api/games/user/{LICHESS_PLAYER}?max=1",
         sources::LICHESS.url
     );
-    let answer = fetch(&Request {
+    let answer = curl(&Request {
         accept: Some("application/x-chess-pgn"),
         ..Request::get(&url)
     })?;
@@ -221,8 +204,8 @@ fn lichess_games(fetch: &mut Fetch) -> Found {
     }
 }
 
-fn release(fetch: &mut Fetch, url: &str) -> Result<(String, Vec<serde_json::Value>)> {
-    let answer = fetch(&Request::get(url))?;
+fn release(url: &str) -> Result<(String, Vec<serde_json::Value>)> {
+    let answer = curl(&Request::get(url))?;
     let release: serde_json::Value = serde_json::from_slice(&answer.body)
         .map_err(|_| format!("{url} answered with no GitHub release"))?;
     let tag = release["tag_name"]
@@ -246,8 +229,8 @@ fn asset<'a>(
     })
 }
 
-fn tcec(fetch: &mut Fetch) -> Found {
-    let (tag, assets) = release(fetch, sources::TCEC.url)?;
+fn tcec() -> Found {
+    let (tag, assets) = release(sources::TCEC.url)?;
     let name = sources::TCEC_ASSET;
     let zip = asset(&assets, name, sources::TCEC_DOWNLOADS, &tag)
         .ok_or_else(|| format!("TCEC's release {tag} has no {name}"))?;
@@ -258,12 +241,12 @@ fn tcec(fetch: &mut Fetch) -> Found {
         return Err(format!("{name} of TCEC's release {tag} has no SHA-256"));
     }
     let url = format!("{}{tag}/{name}", sources::TCEC_DOWNLOADS);
-    magic(&fetch(&Request::head(&url, 4))?, is_zip, "a zip", &url)?;
+    magic(&curl(&Request::head(&url, 4))?, is_zip, "a zip", &url)?;
     Ok(format!("release {tag}"))
 }
 
-fn stockfish(fetch: &mut Fetch) -> Found {
-    let (tag, assets) = release(fetch, sources::STOCKFISH.url)?;
+fn stockfish() -> Found {
+    let (tag, assets) = release(sources::STOCKFISH.url)?;
     if !tag.starts_with("sf_") {
         return Err(format!(
             "Stockfish's latest release {tag} is no sf_ release"
@@ -284,23 +267,23 @@ fn stockfish(fetch: &mut Fetch) -> Found {
         ));
     }
     let pinned = format!("{}{}", sources::STOCKFISH_TAGS, SHIPPED.tag);
-    let (found, _) = release(fetch, &pinned)?;
+    let (found, _) = release(&pinned)?;
     if found != SHIPPED.tag {
         return Err(format!("{pinned} answered with release {found}"));
     }
     Ok(format!("latest {tag}, pinned {}", SHIPPED.tag))
 }
 
-fn vosk_model(fetch: &mut Fetch) -> Found {
+fn vosk_model() -> Found {
     let url = sources::VOSK_MODEL.url;
-    let answer = fetch(&Request::head(url, 4))?;
+    let answer = curl(&Request::head(url, 4))?;
     magic(&answer, is_zip, "a zip", url)?;
     pinned_size(&answer, VOSK_MODEL_BYTES, url)
 }
 
-fn human_model(fetch: &mut Fetch) -> Found {
+fn human_model() -> Found {
     let url = sources::HUMAN_MODEL.url;
-    let answer = fetch(&Request::head(url, 4))?;
+    let answer = curl(&Request::head(url, 4))?;
     pinned_size(&answer, kchess_upstream::human_model::BYTES, url)
 }
 
@@ -317,9 +300,9 @@ fn pinned_size(answer: &Answer, bytes: u64, url: &str) -> Found {
     }
 }
 
-fn syzygy(fetch: &mut Fetch, tables: &str) -> Found {
+fn syzygy() -> Found {
     for name in TABLES {
-        let (bytes, sha256) = tables
+        let (bytes, sha256) = kchess_upstream::tablebases::FILES
             .lines()
             .find_map(|line| {
                 let mut parts = line.split_whitespace();
@@ -333,7 +316,7 @@ fn syzygy(fetch: &mut Fetch, tables: &str) -> Found {
             "3-4-5-wdl"
         };
         let url = format!("{}/{folder}/{name}", sources::SYZYGY.url);
-        let answer = fetch(&Request::get(&url))?;
+        let answer = curl(&Request::get(&url))?;
         let found = kchess_delta::hex(&Sha256::digest(&answer.body));
         if answer.body.len() != bytes || found != sha256 {
             return Err(format!(
@@ -345,13 +328,13 @@ fn syzygy(fetch: &mut Fetch, tables: &str) -> Found {
     Ok(TABLES.join(", "))
 }
 
-fn chesscom_games(fetch: &mut Fetch) -> Found {
+fn chesscom_games() -> Found {
     let player = format!(
         "{}/pub/player/{CHESSCOM_PLAYER}/games/",
         sources::CHESSCOM.url
     );
     let url = format!("{player}archives");
-    let answer: serde_json::Value = serde_json::from_slice(&fetch(&Request::get(&url))?.body)
+    let answer: serde_json::Value = serde_json::from_slice(&curl(&Request::get(&url))?.body)
         .map_err(|_| format!("{url} answered with no JSON"))?;
     let archives = answer["archives"]
         .as_array()
@@ -368,12 +351,12 @@ fn chesscom_games(fetch: &mut Fetch) -> Found {
     }
 }
 
-fn check_all(fetch: &mut Fetch, known: &Known) -> Vec<(Source, Found)> {
+fn check_all() -> Vec<(Source, Found)> {
     sources::DOWNLOADS
         .iter()
         .map(|source| {
             let found = match check_of(source) {
-                Some(check) => check(fetch, known),
+                Some(check) => check(),
                 None => Err("no check is written for it (source_check.rs `check_of`)".into()),
             };
             (*source, found)
@@ -519,12 +502,7 @@ fn curl(request: &Request) -> Result<Answer> {
 }
 
 pub fn run(_args: &[String]) -> Result {
-    let (year, month, _) = civil_date(unix_now());
-    let known = Known {
-        today: (year, month),
-        tables: kchess_upstream::tablebases::FILES,
-    };
-    let results = check_all(&mut curl, &known);
+    let results = check_all();
     for (source, found) in &results {
         match found {
             Ok(evidence) => say(&format!("ok      {}: {evidence}", source.name)),
@@ -590,21 +568,10 @@ mod tests {
         found
     }
 
-    const CORE_SOURCES: [&str; 8] = [
-        "crates/kchess-core-base/src",
-        "crates/kchess-core-store/src",
-        "crates/kchess-core-lichess/src",
-        "crates/kchess-core-chesscom/src",
-        "crates/kchess-core-voice/src",
-        "crates/kchess-core-gamedb/src",
-        "crates/kchess-core-engine/src",
-        "crates/kchess-core/src",
-    ];
-
     #[test]
     fn every_third_party_address_is_a_source() {
         let mut files = Vec::new();
-        for core in CORE_SOURCES {
+        for core in crate::members::CORE_SOURCES {
             crate::util::sources_under(&crate::util::root(), core, &mut files).unwrap();
         }
         assert!(files.len() > 50);
@@ -620,7 +587,7 @@ mod tests {
     #[test]
     fn the_address_scan_reads_a_windows_checkout_alike() {
         let mut files = Vec::new();
-        for core in CORE_SOURCES {
+        for core in crate::members::CORE_SOURCES {
             crate::util::sources_under(&crate::util::root(), core, &mut files).unwrap();
         }
         let lf = addresses_outside_sources(&files);

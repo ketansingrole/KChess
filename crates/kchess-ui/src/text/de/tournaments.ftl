@@ -36,7 +36,6 @@ tournaments-rank = Rang { $rank }
 tournaments-go-to-your-game = Zu deiner Partie
 tournaments-pause = Pause
 tournaments-withdraw = Zurückziehen
-tournaments-players = {" "}· { $as_f64 } Spieler ·{" "}
 tournaments-results = Ergebnisse
 tournaments-standings = Tabelle
 tournaments-no-players-yet = Noch keine Spieler
@@ -113,10 +112,12 @@ tournaments-no-early-draws = Keine frühen Remis
 tournaments-clocks-started = Uhren gestartet
 tournaments-bulk-pairing = Massenpaarung { $f64 }
 tournaments-saved-the-games-to = Partien in { $name } gespeichert
-tournaments-min-2 = { $m } Min.
-tournaments-days = { $d } Tage
 tournaments-the-usual-start = Der übliche Start
-tournaments-scheduled-games = { $max } Partien geplant
+tournaments-scheduled-games =
+    { $count ->
+        [one] { $count } Partie geplant
+       *[other] { $count } Partien geplant
+    }
 tournaments-connect-again-to-allow-bulk-pairings = Verbinde @{ $account } erneut, um Massenpaarungen zu erlauben
 tournaments-start-clocks = Uhren starten
 tournaments-save-games = Partien speichern
@@ -143,7 +144,6 @@ tournaments-games-start = Partien beginnen
 tournaments-clocks-start-2 = Uhren starten
 tournaments-starting-position-fen = Ausgangsstellung (FEN)
 tournaments-message-the-players-their-game = Den Spielern ihre Partie schicken
-tournaments-min-3 = { $seconds } Min.
 tournaments-automatic = Automatisch
 tournaments-start-each-round-by-hand = Jede Runde von Hand starten
 tournaments-1-week = 1 Woche

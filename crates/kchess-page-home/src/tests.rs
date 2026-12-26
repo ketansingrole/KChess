@@ -3,9 +3,10 @@ use serde_json::json;
 
 use kchess_contracts::calls;
 use kchess_contracts::types::{
-    Account, AppData, CachedProfile, GameLibraryOverview, GamePage, Library, LichessGame,
-    LichessUser, PlayedGame, ProfileArea, PuzzleCard, RunCard, SessionDocument,
+    AppData, CachedProfile, GameLibraryOverview, GamePage, Library, LichessGame, LichessUser,
+    PlayedGame, ProfileArea, PuzzleCard, RatingSeries, RunCard, SessionDocument,
 };
+use kchess_ui_app::fixtures;
 use kchess_ui_app::scripted::Script;
 use kchess_ui_board::testing::{PageWindow, Started};
 use kchess_ui_nav::page::{PageAction as _, PageView as _};
@@ -36,21 +37,16 @@ fn against_the_computer(id: &str, started_at: u64) -> PlayedGame {
     .expect("a played game")
 }
 
+fn board_fen(page: &HomePage, cx: &gpui_kit::App) -> Option<String> {
+    let (_, board) = page.board.as_ref()?;
+    Some(board.read(cx).state().fen.clone())
+}
+
 fn app_data(accounts: &[(&str, bool)]) -> AppData {
-    AppData {
-        settings: kchess_contracts::defaults::default_settings().core(),
-        accounts: accounts
-            .iter()
-            .map(|(username, connected)| Account {
-                username: (*username).to_string(),
-                connected: *connected,
-                last_synced_at: None,
-                synced_play_time: None,
-                game_alerts: true,
-            })
-            .collect(),
-        game_count: 0,
-    }
+    let accounts = accounts
+        .iter()
+        .map(|(username, connected)| fixtures::account(username, *connected));
+    fixtures::app_data(accounts.collect())
 }
 
 fn fresh_profile(script: &Script) {
@@ -152,9 +148,10 @@ fn unfinished(moves: &[&str]) -> SessionDocument {
         allowed: true,
         ready: false,
     };
-    let saved =
-        serde_json::from_value(json!({ "moves": moves, "level": "club", "color": "white" }))
-            .expect("a saved game");
+    let saved = kchess_contracts::types::ComputerSession {
+        moves: moves.iter().map(ToString::to_string).collect(),
+        ..Default::default()
+    };
     let game =
         kchess_domain::games::computer::ComputerGame::resume(Some(saved), &host).expect("a game");
     SessionDocument::Computer(game.session(0.))
@@ -198,9 +195,7 @@ fn the_last_game_and_the_recent_ones_open_in_history(cx: &mut gpui_kit::TestAppC
     assert!(home.shows("home-review"));
     assert!(home.shows("home-play"), "a new game, not one to continue");
     assert_eq!(home.label("home-board").as_deref(), Some("Stockfish"));
-    let fen = home
-        .read_with(|page, cx| page.board_fen(cx))
-        .expect("a board");
+    let fen = home.read_with(board_fen).expect("a board");
     assert!(fen.starts_with("rnbqkbnr/pppp1ppp/8/4p3/4P3/"), "{fen}");
     assert_eq!(
         home.read_with(|page, cx| page
@@ -253,7 +248,7 @@ fn an_unfinished_game_is_continued(cx: &mut gpui_kit::TestAppContext) {
         "nothing to review while a game is left"
     );
     assert_eq!(
-        home.read_with(|page, cx| page.board_fen(cx)).as_deref(),
+        home.read_with(board_fen).as_deref(),
         Some("rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2")
     );
     let board = home.label("home-board").expect("the board's name");
@@ -424,7 +419,12 @@ fn the_accounts_games_open_and_sync(cx: &mut gpui_kit::TestAppContext) {
     assert_eq!(opened[1], "History:LichessGames");
 
     let read = home.script.count::<calls::GamePage>();
+    let held = home.script.hold::<calls::SyncGames>();
     home.click("home-sync");
+    assert!(!home.enabled("home-sync"), "a sync is running");
+    held.release();
+    home.settle();
+    assert!(home.enabled("home-sync"));
     assert_eq!(
         home.script.calls::<calls::SyncGames>(),
         [vec![json!("alice")]]
@@ -432,6 +432,77 @@ fn the_accounts_games_open_and_sync(cx: &mut gpui_kit::TestAppContext) {
     assert!(
         home.script.count::<calls::GamePage>() > read,
         "the games are read again once the sync ends"
+    );
+}
+
+fn chesscom_activity(script: &Script) {
+    let rated: Vec<RatingSeries> = serde_json::from_value(json!([
+        { "name": "blitz", "points": [[2026, 0, 1, 1450], [2026, 0, 2, 1462]] },
+    ]))
+    .expect("the ratings");
+    lichess_activity(script, vec![lichess_game("g1", CHESSCOM, "bob")]);
+    script
+        .answer::<calls::ChesscomAccounts>(vec![
+            serde_json::from_value(json!({ "username": "carol", "addedAt": 1 }))
+                .expect("an account"),
+        ])
+        .answer::<calls::GameRatingHistory>(rated)
+        .answer::<calls::GamesBySpeed>(
+            serde_json::from_value(json!([
+                { "speed": "rapid", "record": { "total": 7, "win": 4, "loss": 2, "draw": 1 } },
+                { "speed": "blitz", "record": { "total": 3, "win": 1, "loss": 1, "draw": 1 } },
+            ]))
+            .expect("the games by speed"),
+        );
+}
+
+const CHESSCOM: &str = "carol@chess.com";
+
+fn perfs(home: &mut Home) -> Vec<(String, Option<i64>, Option<i64>)> {
+    let activity = home
+        .read(|page| page.activity.as_ref().map(|(_, view)| view.clone()))
+        .expect("an activity");
+    home.read_with(|_, cx| {
+        let perfs = &activity.read(cx).profile.perfs;
+        perfs
+            .iter()
+            .map(|(speed, perf)| (speed.clone(), perf.rating, perf.games))
+            .collect()
+    })
+}
+
+#[gpui_kit::test]
+fn a_chesscom_players_card_counts_games_without_the_insights_report(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut home = open(cx, Vec::new(), chesscom_activity);
+    assert_eq!(
+        perfs(&mut home),
+        [
+            ("blitz".to_string(), Some(1462), Some(3)),
+            ("rapid".to_string(), None, Some(7)),
+        ]
+    );
+    assert!(home.shows("home-perf-blitz"));
+    assert!(home.shows("home-perf-rapid"));
+    assert_eq!(
+        home.script.calls::<calls::GamesBySpeed>().last(),
+        Some(&vec![json!(CHESSCOM)])
+    );
+    assert_eq!(home.script.count::<calls::Insights>(), 0);
+}
+
+#[gpui_kit::test]
+fn a_failed_count_of_games_by_speed_leaves_the_rest_of_the_card(cx: &mut gpui_kit::TestAppContext) {
+    let mut home = open(cx, Vec::new(), |script| {
+        chesscom_activity(script);
+        script.fail::<calls::GamesBySpeed>("The games could not be counted.");
+    });
+    assert!(!home.shows("home-lichess-error"));
+    assert!(home.shows(("home-lichess-game", 0usize)));
+    assert_eq!(
+        perfs(&mut home),
+        [("blitz".to_string(), Some(1462), Some(0))]
     );
 }
 

@@ -106,17 +106,10 @@ fn missed_counts(positions: &Value) -> Option<Vec<(String, serde_json::Number)>>
 }
 
 fn in_key_order<V>(fields: Vec<(String, V)>) -> Vec<(String, V)> {
-    let index = |k: &str| {
-        let canonical = k == "0"
-            || (!k.starts_with('0') && !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit()));
-        canonical
-            .then(|| k.parse::<u64>().ok())
-            .flatten()
-            .filter(|n| *n < u64::from(u32::MAX))
-    };
-    let (mut numbered, named): (Vec<_>, Vec<_>) =
-        fields.into_iter().partition(|(k, _)| index(k).is_some());
-    numbered.sort_by_key(|(k, _)| index(k));
+    let (mut numbered, named): (Vec<_>, Vec<_>) = fields
+        .into_iter()
+        .partition(|(k, _)| js::array_index(k).is_some());
+    numbered.sort_by_key(|(k, _)| js::array_index(k));
     numbered.into_iter().chain(named).collect()
 }
 

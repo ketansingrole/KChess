@@ -57,11 +57,6 @@ impl ImportDialog {
         cx.notify();
     }
 
-    #[cfg(any(test, feature = "test-support"))]
-    pub(super) fn error(&self) -> Option<String> {
-        self.loading.error().map(String::from)
-    }
-
     fn candidates(&self, cx: &App) -> Vec<FollowedUser> {
         let needle = self.filter.read(cx).value().trim().to_lowercase();
         self.report

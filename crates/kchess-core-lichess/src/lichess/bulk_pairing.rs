@@ -164,7 +164,7 @@ impl Lichess {
             form.push(("message", message.clone()));
         }
         if !pairing.rules.is_empty() {
-            let rules: Vec<&str> = pairing.rules.iter().map(|rule| rule.key()).collect();
+            let rules: Vec<&str> = pairing.rules.iter().map(|rule| rule.as_str()).collect();
             form.push(("rules", rules.join(",")));
         }
         self.as_account(account, UsageKind::Tournament, |auth| async move {

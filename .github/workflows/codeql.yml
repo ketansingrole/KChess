@@ -1,8 +1,12 @@
 name: CodeQL
+# It analyses only workflows and actions, which all live in .github, so a change elsewhere has
+# nothing for it to read. The weekly run checks them again with CodeQL's newer rules.
 on:
   push:
     branches: [main]
+    paths: ['.github/**']
   pull_request:
+    paths: ['.github/**']
   schedule:
     - cron: '0 6 * * 1'
 

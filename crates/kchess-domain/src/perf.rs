@@ -109,8 +109,7 @@ impl serde::Serialize for Perf {
 
 impl<'de> serde::Deserialize<'de> for Perf {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let key = std::borrow::Cow::<'de, str>::deserialize(deserializer)?;
-        Perf::from_key(&key).ok_or_else(|| serde::de::Error::unknown_variant(&key, &PERF_KEYS))
+        crate::named::key_or(deserializer, crate::said::CHECK_INVALID_RATING_CATEGORY)
     }
 }
 

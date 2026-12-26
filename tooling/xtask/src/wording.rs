@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use crate::members::APP_SOURCES;
+use crate::members::{app_sources, core_side_sources};
 use crate::util::{Result, git, root, sources_under};
 use kchess_delta::notes::MAX_ITEM;
 
@@ -245,28 +245,17 @@ fn catalog_as_literals() -> Vec<(String, String)> {
 #[test]
 fn the_app_shows_no_boilerplate() {
     let mut files = catalog_as_literals();
-    for dir in APP_SOURCES {
-        sources_under(&root(), dir, &mut files).expect("the app's sources");
+    for dir in app_sources() {
+        sources_under(&root(), &dir, &mut files).expect("the app's sources");
     }
     let found = boilerplate(&files);
     assert!(found.is_empty(), "{}", found.join("\n"));
 }
-const PLAYER_TEXT_BEYOND_THE_APP: [&str; 15] = [
-    "crates/kchess-client/src",
-    "crates/kchess-service/src",
+
+const PLAYER_TEXT_BEYOND_THE_APP_AND_CORE: [&str; 3] = [
     "crates/kchess-updater/src",
-    "crates/kchess-readers/src",
     "crates/kchess-books/src",
-    "crates/kchess-contracts/src",
     "crates/kchess-domain/src",
-    "crates/kchess-core/src",
-    "crates/kchess-core-base/src",
-    "crates/kchess-core-chesscom/src",
-    "crates/kchess-core-engine/src",
-    "crates/kchess-core-gamedb/src",
-    "crates/kchess-core-lichess/src",
-    "crates/kchess-core-store/src",
-    "crates/kchess-core-voice/src",
 ];
 
 const AMERICAN_SPELLINGS: [(&str, &str); 14] = [
@@ -674,8 +663,9 @@ fn settings_sections_rs() -> String {
 #[test]
 fn the_app_writes_one_way() {
     let mut files = catalog_as_literals();
-    for dir in APP_SOURCES.iter().chain(&PLAYER_TEXT_BEYOND_THE_APP) {
-        sources_under(&root(), dir, &mut files).expect("the sources");
+    let headless = core_side_sources().chain(PLAYER_TEXT_BEYOND_THE_APP_AND_CORE);
+    for dir in app_sources().chain(headless.map(str::to_string)) {
+        sources_under(&root(), &dir, &mut files).expect("the sources");
     }
     let found = inconsistent_wording(&files, &settings_section_labels(&settings_sections_rs()));
     assert!(found.is_empty(), "{}", found.join("\n"));

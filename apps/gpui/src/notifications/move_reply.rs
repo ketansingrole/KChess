@@ -4,7 +4,8 @@ use kchess_contracts::types::OngoingGame;
 use std::collections::HashMap;
 
 use gpui_kit::{App, Global};
-use shakmaty::Square;
+use shakmaty::uci::UciMove;
+use shakmaty::{Rank, Role, Square};
 
 use crate::core::AppCore;
 
@@ -51,7 +52,20 @@ pub(crate) fn position(game: &OngoingGame) -> Option<String> {
     if castling.is_empty() {
         castling.push('-');
     }
-    Some(format!("{placement} {side} {castling} - 0 1"))
+    let passed = passed_square(&board, game.last_move.as_deref())
+        .map_or_else(|| "-".to_string(), |square| square.to_string());
+    Some(format!("{placement} {side} {castling} {passed} 0 1"))
+}
+
+fn passed_square(board: &shakmaty::Board, last_move: Option<&str>) -> Option<Square> {
+    let UciMove::Normal { from, to, .. } = last_move?.parse().ok()? else {
+        return None;
+    };
+    let mover = board.piece_at(to)?;
+    let start = |rank| Square::from_coords(from.file(), mover.color.relative_rank(rank));
+    let advanced_two =
+        mover.role == Role::Pawn && from == start(Rank::Second) && to == start(Rank::Fourth);
+    advanced_two.then(|| start(Rank::Third))
 }
 
 pub(crate) fn read(game: &OngoingGame, text: &str) -> Option<Reply> {
@@ -140,6 +154,30 @@ mod tests {
             Some("rnbq1bnr/ppppkppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBN1 w Q - 0 1")
         );
         assert_eq!(position(&game("not a board", "white")), None);
+    }
+
+    #[test]
+    fn a_pawn_that_just_moved_two_squares_can_be_taken_en_passant() {
+        let mut white = game("rnbqkbnr/ppp1pppp/8/3pP3/8/8/PPPP1PPP/RNBQKBNR", "white");
+        assert_eq!(
+            read(&white, "exd6"),
+            None,
+            "nothing says the pawn just moved"
+        );
+        white.last_move = Some("d7d5".into());
+        for typed in ["exd6", "e5d6"] {
+            let reply = read(&white, typed).expect("a legal capture");
+            assert_eq!((reply.uci.as_str(), reply.san.as_str()), ("e5d6", "exd6"));
+        }
+        white.last_move = Some("d6d5".into());
+        assert_eq!(read(&white, "exd6"), None);
+
+        let mut black = game("rnbqkbnr/pppp1ppp/8/8/3Pp3/8/PPP1PPPP/RNBQKBNR", "black");
+        black.last_move = Some("d2d4".into());
+        assert_eq!(
+            read(&black, "exd3").map(|reply| reply.uci),
+            Some("e4d3".into())
+        );
     }
 
     #[test]
