@@ -19,6 +19,8 @@ pub use crate::tasks::ABORTED;
 
 pub const SILENCE: Duration = Duration::from_secs(60);
 
+pub const LONGEST_COMPONENT_DOWNLOAD: Duration = Duration::from_secs(60 * 60);
+
 pub fn client(host: &dyn crate::host::Host, silence: Option<Duration>) -> Result<crate::net::Http> {
     let builder = kchess_host::http::client()
         .user_agent(kchess_contracts::USER_AGENT)

@@ -535,7 +535,7 @@ impl VoiceModelCache {
         let client = download::client(&*self.inner.host, Some(download::SILENCE))?;
         let limits = download::Limits {
             max_bytes: MAX_DOWNLOAD_BYTES,
-            deadline: None,
+            deadline: Some(tokio::time::Instant::now() + download::LONGEST_COMPONENT_DOWNLOAD),
         };
         let closing = &self.inner.closing;
         let usage = download::Usage {

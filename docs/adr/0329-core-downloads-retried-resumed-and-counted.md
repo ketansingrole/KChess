@@ -16,9 +16,11 @@ a progress total and the digests not those of the published file.
 
 ## Decision
 - `client` never asks for gzip; it connects within `CONNECT_TIMEOUT`, and `silence`, when given,
-  ends a download whose server stops sending for that long (`SILENCE`, 60 s). A large file has no
-  total deadline: the engine and the voice model once had 300 s, so a link under 1.4 Mbit/s could
-  never finish their 50 MB.
+  ends a download whose server stops sending for that long (`SILENCE`, 60 s). A file a person can
+  cancel has no total deadline. The engine and the voice model have no cancel button, so a server
+  that trickles would hold them until the app closes: `LONGEST_COMPONENT_DOWNLOAD` (one hour)
+  ends them as `TimedOut`, and trying again starts afresh. They once had 300 s, so a link under
+  1.4 Mbit/s could never finish their 50 MB; an hour allows for 0.12 Mbit/s.
 - `open` sends through `send_retrying`: three attempts in all, waiting `SEND_WAITS` (1 s, 3 s)
   or a 429's `Retry-After` up to `MAX_RETRY_AFTER` (10 s), whichever is longer. `retry_wait`
   retries only 502, 503, 504, such a 429, and a connection that never answered (not a timeout);
@@ -54,5 +56,5 @@ or are cancelled.
 ## Where
 - `crates/kchess-core-base/src/download.rs`: `client`, `CONNECT_TIMEOUT`, `Wording`, `Body`,
   `open`, `SEND_WAITS`, `MAX_RETRY_AFTER`, `send_retrying`, `retry_wait`, `RESUME_WAITS_IN_SECONDS`,
-  `OUTAGE_COVERED`, `SILENCE`,
+  `OUTAGE_COVERED`, `SILENCE`, `LONGEST_COMPONENT_DOWNLOAD`,
   `PROGRESS_RENEWING_WAITS`, `Resumable`, `resume_terms`

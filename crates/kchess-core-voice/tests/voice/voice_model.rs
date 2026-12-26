@@ -4,6 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use kchess_core_base::download::LONGEST_COMPONENT_DOWNLOAD;
 use kchess_core_base::test_host::TestHost;
 use kchess_core_voice::voice::{Archive, Status, VoiceModel, VoiceModelCache};
 use kchess_testkit::loopback::{Reply, serve, trickled};
@@ -106,4 +107,34 @@ async fn a_slow_download_that_keeps_moving_past_five_minutes_is_not_given_up() {
     cache.ensure().await.expect("ensure");
     assert!(started.elapsed() > Duration::from_secs(300));
     assert_eq!(server.requests().len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_download_that_only_trickles_ends_at_the_limit_and_the_next_one_works() {
+    const GAP: Duration = Duration::from_secs(50);
+    let zip = model_zip();
+    let body = zip.clone();
+    let mut downloads = 0;
+    let server = serve(move |_| {
+        downloads += 1;
+        if downloads == 1 {
+            trickled(&body, 100, GAP)
+        } else {
+            Reply::Bytes(200, Vec::new(), body.clone())
+        }
+    })
+    .await;
+    let directory = tempfile::tempdir().expect("directory");
+    let (cache, _) = cache_in(directory.path(), &server.base, &zip);
+    let started = tokio::time::Instant::now();
+    let error = cache.ensure().await.expect_err("out of time");
+    let took = started.elapsed();
+    assert!(error.message.contains("took too long"), "{error:?}");
+    assert!(took >= LONGEST_COMPONENT_DOWNLOAD, "{took:?}");
+    assert!(took < LONGEST_COMPONENT_DOWNLOAD + GAP, "{took:?}");
+    assert_eq!(cache.status().await, idle(false, 0));
+
+    cache.ensure().await.expect("ensure");
+    assert_eq!(cache.status().await, idle(true, model_bytes()));
+    assert_eq!(server.requests().len(), 2);
 }

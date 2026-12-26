@@ -644,7 +644,7 @@ async fn download_archive(
 ) -> Result<download::Saved> {
     let limits = download::Limits {
         max_bytes: MAX_DOWNLOAD_BYTES,
-        deadline: None,
+        deadline: Some(tokio::time::Instant::now() + download::LONGEST_COMPONENT_DOWNLOAD),
     };
     let body = download::open(
         client,
