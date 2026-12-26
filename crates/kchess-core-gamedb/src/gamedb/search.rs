@@ -277,8 +277,10 @@ impl Order {
         }
     }
 
-    fn sql(self) -> String {
+    fn sql(self, sorting_matches: bool) -> String {
         let (column, id) = match self.key {
+            OrderKey::Date if sorting_matches => ("+g.date_key", "+g.id"),
+            OrderKey::Rating if sorting_matches => ("+g.rating", "+g.id"),
             OrderKey::Date => ("g.date_key", "g.id"),
             OrderKey::Rating => ("g.rating", "g.id"),
             OrderKey::Interest => ("i.score", "i.game"),
@@ -352,7 +354,7 @@ impl Window {
         let rows = self.rows(matches);
         Window {
             offset: matches.saturating_sub(self.offset) - rows,
-            limit: if rows == 0 { 0 } else { self.limit },
+            limit: self.limit,
         }
     }
 
@@ -360,8 +362,16 @@ impl Window {
         self.end() > matches
     }
 
+    fn may_hold_every_match(self, matches: u64) -> bool {
+        matches <= self.limit
+    }
+
     fn fills_early(self, matches: u64, games: u64) -> bool {
         u128::from(self.end()) * u128::from(games) <= u128::from(matches) * u128::from(matches)
+    }
+
+    fn likely_filled_by(self, matches: u64, games: u64) -> u64 {
+        self.end().saturating_mul(4).saturating_mul(games) / matches
     }
 
     fn is_in_last_quarter(self, matches: u64) -> bool {
@@ -375,6 +385,7 @@ impl Window {
 
 pub(super) struct PageSql {
     pub(super) sql: String,
+    pub(super) among_the_first_games: Option<String>,
     pub(super) rows: usize,
     pub(super) from_the_end: bool,
 }
@@ -398,15 +409,18 @@ pub(super) fn page_sql(
     matches: u64,
     clauses: &str,
     args: &mut Vec<SqlValue>,
-) -> Result<PageSql> {
-    let games = highest_game(db)?;
-    let mut order = Order::of(query.sort).answerable(db)?;
+) -> Result<Option<PageSql>> {
     let mut window = Window {
         offset: u64::from(query.offset),
         limit: u64::from(query.limit),
     };
-    let mut in_order = order.fills_before_matches_are_sorted(query, window, matches, games);
     let rows = window.rows(matches);
+    if rows == 0 {
+        return Ok(None);
+    }
+    let games = highest_game(db)?;
+    let mut order = Order::of(query.sort).answerable(db)?;
+    let mut in_order = order.fills_before_matches_are_sorted(query, window, matches, games);
     let surely_nearer = window.is_surely_nearer_the_end(games);
     let likely_nearer = !in_order && !order.matches_may_bunch_at_one_end(query);
     let from_the_end = window.is_in_last_quarter(matches)
@@ -417,30 +431,50 @@ pub(super) fn page_sql(
         in_order = (surely_nearer && order.may_skip_a_narrower_index(query))
             || order.fills_before_matches_are_sorted(query, window, matches, games);
     }
+    let sorts_matches =
+        !matches!(order.key, OrderKey::Interest) && window.may_hold_every_match(matches);
+    let sorts_past_a_common_rating = match query.min_elo {
+        Some(elo) if sorts_matches && !names_players_or_event(query) => rating_is_broad(db, elo)?,
+        _ => false,
+    };
+    let skips_rating_index = in_order || sorts_past_a_common_rating;
     let mut clauses = clauses.to_string();
-    if in_order {
+    if skips_rating_index {
         clauses = clauses.replace("g.low_elo", "+g.low_elo");
     }
-    let has_narrower_index = names_players_or_event(query) || query.min_elo.is_some();
-    if matches!(order.key, OrderKey::Date) && (in_order || !has_narrower_index) {
+    let has_narrower_index =
+        names_players_or_event(query) || (query.min_elo.is_some() && !skips_rating_index);
+    if matches!(order.key, OrderKey::Date) && !has_narrower_index {
         for bound in date_bounds(query, args) {
             clauses.push_str(" AND ");
             clauses.push_str(&bound);
         }
     }
-    let (source, order) = (order.source(in_order), order.sql());
+    let first_games = window.likely_filled_by(matches, games);
+    let tries_the_first_games = query.player.is_some()
+        && !matches!(order.key, OrderKey::Interest)
+        && first_games <= matches / 4;
+    let (source, order) = (order.source(in_order), order.sql(sorts_matches));
     for bound in [window.limit, window.offset] {
         args.push(SqlValue::Integer(i64::try_from(bound).unwrap_or(i64::MAX)));
     }
     let (limit, offset) = (args.len() - 1, args.len());
-    Ok(PageSql {
-        sql: format!(
+    let page_of = |source: &str| {
+        format!(
             "SELECT g.id FROM {source} WHERE {clauses}
              ORDER BY {order} LIMIT ?{limit} OFFSET ?{offset}"
-        ),
+        )
+    };
+    Ok(Some(PageSql {
+        sql: page_of(source),
+        among_the_first_games: tries_the_first_games.then(|| {
+            page_of(&format!(
+                "(SELECT * FROM games g ORDER BY {order} LIMIT {first_games}) g"
+            ))
+        }),
         rows: usize::try_from(rows).unwrap_or(usize::MAX),
         from_the_end,
-    })
+    }))
 }
 
 pub(crate) fn games(db: &Connection, query: &GameDbQueryFields) -> Result<GameDbPage> {
@@ -455,14 +489,28 @@ pub(crate) fn games(db: &Connection, query: &GameDbQueryFields) -> Result<GameDb
         )
         .sql()?;
     let total = u64::try_from(total).unwrap_or(0);
-    let page = page_sql(db, query, total, &clauses, &mut args)?;
-    let mut ids = db
-        .prepare(&page.sql)
-        .sql()?
-        .query_map(params_from_iter(args.iter()), |row| row.get(0))
-        .sql()?
-        .collect::<rusqlite::Result<Vec<i64>>>()
-        .sql()?;
+    let Some(page) = page_sql(db, query, total, &clauses, &mut args)? else {
+        return Ok(GameDbPage {
+            games: Vec::new(),
+            total,
+            offset: query.offset,
+        });
+    };
+    let found = |sql: &str| {
+        db.prepare(sql)
+            .sql()?
+            .query_map(params_from_iter(args.iter()), |row| row.get(0))
+            .sql()?
+            .collect::<rusqlite::Result<Vec<i64>>>()
+            .sql()
+    };
+    let mut ids = match &page.among_the_first_games {
+        Some(sql) => found(sql)?,
+        None => Vec::new(),
+    };
+    if ids.len() < page.rows {
+        ids = found(&page.sql)?;
+    }
     ids.truncate(page.rows);
     if page.from_the_end {
         ids.reverse();

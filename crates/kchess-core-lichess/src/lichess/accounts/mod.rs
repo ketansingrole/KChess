@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -16,6 +16,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::client::{Auth, Lane, LichessClient, TokenSource};
 use super::decode::{Loose, read};
+use super::puzzle_draws::PuzzleDraws;
 use super::reviews::review_from_lichess;
 use crate::capabilities::Capabilities;
 use crate::host::{Host, Level};
@@ -280,7 +281,7 @@ pub struct Lichess {
     last_following: Mutex<HashMap<String, Value>>,
     last_following_epoch: AtomicU64,
     syncs: crate::tasks::SingleFlight<CoreResult<usize>>,
-    drawn_puzzles: Mutex<HashMap<String, VecDeque<String>>>,
+    drawn_puzzles: Mutex<HashMap<String, PuzzleDraws>>,
     public_arenas: TtlCache<Vec<TournamentSummary>>,
 }
 
@@ -323,7 +324,7 @@ impl Lichess {
         arenas
     }
 
-    pub(crate) fn drawn_puzzles(&self) -> MutexGuard<'_, HashMap<String, VecDeque<String>>> {
+    pub(crate) fn drawn_puzzles(&self) -> MutexGuard<'_, HashMap<String, PuzzleDraws>> {
         lock(&self.drawn_puzzles)
     }
 

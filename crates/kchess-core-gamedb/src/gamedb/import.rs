@@ -839,6 +839,7 @@ fn undo(db: Connection, target: &Target) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use rusqlite::OpenFlags;
+    use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
 
     use super::*;
 
@@ -853,6 +854,35 @@ mod tests {
         assert_eq!(names.ids.get(format!("{name}y").as_str()), None);
         assert_eq!(names.ids.get("z"), Some(&3));
         assert!(names.cached_bytes <= NAME_CACHE_BYTES);
+    }
+
+    #[test]
+    fn an_import_deletes_only_when_an_earlier_one_never_finished() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("games.db");
+        let mut db = schema::create(&file, "Games", DatabaseSource::Imported, None, 1).unwrap();
+        let (deletes, prepared) = std::sync::mpsc::channel::<String>();
+        db.authorizer(Some(move |context: AuthContext<'_>| {
+            if let AuthAction::Delete {
+                table_name: table_name @ ("games" | "imports"),
+            } = context.action
+            {
+                deletes.send(table_name.to_string()).unwrap();
+            }
+            Authorization::Allow
+        }))
+        .unwrap();
+
+        let (_, finished) = begin_import(&db, None, 1).unwrap();
+        mark_finished(&db, finished, Count::default()).unwrap();
+        begin_import(&db, None, 2).unwrap();
+        assert_eq!(prepared.try_iter().collect::<Vec<_>>(), [""; 0]);
+
+        begin_import(&db, None, 3).unwrap();
+        assert_eq!(
+            prepared.try_iter().collect::<Vec<_>>(),
+            ["games", "imports"]
+        );
     }
 
     #[test]

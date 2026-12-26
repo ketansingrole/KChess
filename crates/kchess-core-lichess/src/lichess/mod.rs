@@ -15,6 +15,7 @@ pub mod online;
 pub mod pictures;
 pub(crate) mod play;
 pub mod policy;
+pub(crate) mod puzzle_draws;
 pub mod puzzles;
 pub mod reviews;
 pub mod services;

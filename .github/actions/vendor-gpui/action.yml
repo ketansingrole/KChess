@@ -3,77 +3,62 @@ description: >-
   The vendored GPUI (`vendor/`) heads the app's longest chain of crates, and was compiled anew on
   every run (2026-11-09: most of the 5 to 6 minutes the app's test build took): rust-cache keeps
   only crates from outside the repository, and Cargo rebuilds a path crate whose files are newer
-  than its build, as a fresh checkout's are. So its files get a fixed old date and its build a
-  cache of its own, keyed by those files: Cargo finds it up to date, and with it the registry
-  crates built on it, until a file of it changes.
+  than its build, as a fresh checkout's are. So its files get a fixed old date, and its build is
+  put where the job's Rust cache keeps it (`vendored-gpui: true` of
+  `.github/actions/rust-cache`): Cargo finds it up to date, and with it the registry crates built
+  on it, until a file of it changes.
 
-  Cargo also rebuilds a crate when one it depends on was built after it ("the dependency
-  `gpui_util` was rebuilt"). This build sits between the job's Rust cache's crates, under it
-  (`gpui_util`) and over it (`gpui-base`, `gpui-kit`), so the two must come from one build.
-  Keyed by its sources alone, it outlived Rust caches that new manifests and keys replaced, and
-  from 2026-11-20 every job rebuilt GPUI with both caches found (macOS's app tests: 2 more
-  minutes, 4m17s to compile). It is saved whenever the job's Rust cache is (its `cache-hit`), under
-  a key of this run's, and the newest build of the same sources is restored; the Rust cache's key
-  holds the vendored sources for the other way round (`.github/actions/rust-cache`).
+  In the Rust cache, never in a cache of its own: this build sits between that cache's crates,
+  under it (`gpui_util`) and over it (`gpui-base`, `gpui-kit`), so the two must come from one
+  build. Two caches came apart twice. Older than the other, it made every job rebuild GPUI
+  (2026-11-20). Saved by one of two runs on main that overlapped and the Rust cache by the other,
+  it failed every job that restored both, with "can't find crate for `gpui_kit`" (2026-12-26).
 
-  Use it twice: at the start of the job, after the Rust cache, to restore; and at its end with
-  `save: true`, the restore's `restored` and the Rust cache's `cache-hit`.
+  Use it twice: right after the Rust cache, to put the build back; and at the job's end, after
+  everything that builds the app, with `keep: true`. The Rust cache is saved after the last step.
 
 inputs:
-  name:
-    description: The cache's name, the start of its key (one per kind of build).
-    required: true
-  save:
+  keep:
     description: "'true' at the end of the job."
     default: 'false'
-  restored:
-    description: The restore's `restored` output, when saving.
-    default: ''
   rust-cache-hit:
-    description: The `cache-hit` of the job's Rust cache (`.github/actions/rust-cache`), when saving.
-    default: ''
-
-outputs:
-  restored:
-    description: Whether the restore found a build of these sources.
-    value: ${{ steps.restore.outputs.cache-matched-key != '' }}
+    description: The `cache-hit` of the job's Rust cache (`.github/actions/rust-cache`).
+    required: true
 
 runs:
   using: composite
   steps:
     - name: Date the vendored sources
-      if: inputs.save != 'true'
+      if: inputs.keep != 'true'
       shell: bash
       run: find vendor -type f -exec touch -t 200001010000 {} +
-    - id: restore
-      if: inputs.save != 'true'
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        # Since Cargo 1.100 every unit of a package is under `build/<package>`: the vendored
-        # packages whole (rust-cache keeps the registry's other `gpui_*` crates).
-        path: |
-          target/**/build/gpui
-          target/**/build/gpui-component
-          target/**/build/gpui_platform_apple
-          target/**/build/gpui_renderer_d3d11
-          target/**/build/gpui_platform_linux
-          target/**/build/gpui_platform_macos
-          target/**/build/gpui_platform_windows
-        key: ${{ inputs.name }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vendor/**', 'Cargo.lock', 'rust-toolchain.toml') }}-${{ github.run_id }}-${{ github.run_attempt }}
-        restore-keys: ${{ inputs.name }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vendor/**', 'Cargo.lock', 'rust-toolchain.toml') }}-
-    - if: inputs.save == 'true' && github.ref == 'refs/heads/main' && (inputs.rust-cache-hit != 'true' || inputs.restored != 'true')
-      uses: ./.github/actions/drop-caches
-      with:
-        prefix: ${{ inputs.name }}-${{ runner.os }}-${{ runner.arch }}-
-    - if: inputs.save == 'true' && github.ref == 'refs/heads/main' && (inputs.rust-cache-hit != 'true' || inputs.restored != 'true')
-      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: |
-          target/**/build/gpui
-          target/**/build/gpui-component
-          target/**/build/gpui_platform_apple
-          target/**/build/gpui_renderer_d3d11
-          target/**/build/gpui_platform_linux
-          target/**/build/gpui_platform_macos
-          target/**/build/gpui_platform_windows
-        key: ${{ inputs.name }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vendor/**', 'Cargo.lock', 'rust-toolchain.toml') }}-${{ github.run_id }}-${{ github.run_attempt }}
+    # Not from the cache of another lockfile, which rust-cache restores in part: its build would
+    # be kept beside the new one, in every cache from then on.
+    - name: Put the vendored build back
+      if: inputs.keep != 'true'
+      shell: bash
+      env:
+        WHOLE: ${{ inputs.rust-cache-hit }}
+      run: |
+        [ -d .vendored-gpui ] || exit 0
+        if [ "$WHOLE" = true ]; then
+          (cd .vendored-gpui && find . -type d -path '*/build/*' -prune) | while read -r build; do
+            mkdir -p "$(dirname "$build")"
+            rm -rf "$build"
+            mv ".vendored-gpui/$build" "$build"
+          done
+        fi
+        rm -rf .vendored-gpui
+    # Since Cargo 1.100 every unit of a package is under `build/<package>`: the vendored packages
+    # whole (rust-cache keeps the registry's other `gpui_*` crates). Moved, so that each file keeps
+    # its date, which Cargo compares.
+    - name: Keep the vendored build
+      if: inputs.keep == 'true' && github.ref == 'refs/heads/main' && inputs.rust-cache-hit != 'true'
+      shell: bash
+      run: |
+        for package in vendor/*/; do
+          find target -type d -path "*/build/$(basename "$package")" -prune
+        done | while read -r build; do
+          mkdir -p ".vendored-gpui/$(dirname "$build")"
+          mv "$build" ".vendored-gpui/$build"
+        done

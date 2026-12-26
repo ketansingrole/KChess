@@ -21,9 +21,10 @@ final-status-level = "slow"
 fail-fast = false
 failure-output = "immediate-final"
 
-# The service test starts and stops real service processes (5 to 11 s), so it starts first and the
-# run's end is not held for it. Every other test takes well under that; a slow test is a cause to
-# find before it is one to list here.
+# The service test starts and stops real service processes (11 to 14 s on 4 cores, 2026-12-26), so
+# it starts first and the run's end is not held for it. Where the run builds the service itself
+# (`KCHESS_TESTS_USE_BUILT` unset, ADR 0065), it waits for that build too.
+# A slow test is a cause to find before it is one to list here.
 [[profile.default.overrides]]
 filter = 'package(kchess-service) & test(the_first_app_starts_the_service_and_the_second_reuses_it)'
 priority = 90

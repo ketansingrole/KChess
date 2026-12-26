@@ -20,14 +20,18 @@ fn a_reconnect_behind_another_page_opens_no_streams(cx: &mut gpui_kit::TestAppCo
             watch.script.count::<calls::WatchGames>(),
         )
     };
-    let shown = opened(&watch);
-    watch.on_page(|page, _, cx| page.hidden(cx));
-    watch.reconnect();
-    assert_eq!(opened(&watch), shown);
+    for (tab, streams) in [(Tab::Friends, (1, 0)), (Tab::Boards, (0, 1))] {
+        watch.tab(tab);
+        let shown = opened(&watch);
+        watch.on_page(|page, _, cx| page.hidden(cx));
+        watch.reconnect();
+        assert_eq!(opened(&watch), shown);
 
-    watch.show();
-    watch.settle();
-    assert_eq!(opened(&watch), (shown.0 + 1, shown.1 + 1));
-    watch.reconnect();
-    assert_eq!(opened(&watch), (shown.0 + 2, shown.1 + 2));
+        watch.show();
+        watch.settle();
+        let back = (shown.0 + streams.0, shown.1 + streams.1);
+        assert_eq!(opened(&watch), back);
+        watch.reconnect();
+        assert_eq!(opened(&watch), (back.0 + streams.0, back.1 + streams.1));
+    }
 }
