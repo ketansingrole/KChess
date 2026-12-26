@@ -42,10 +42,10 @@ between finds an empty folder and builds it again.
 
 After the sweep a build is refused while the disk has less than `TOO_LOW` (15 GB) free
 (`enough_space`); where the free space cannot be read, nothing is said against it. Free space is
-read with `df -Pk` on Unix and .NET's `DriveInfo` through PowerShell on Windows. Windows
-PowerShell's `DriveInfo` refuses anything longer than a drive letter, so the path is cut to its
-letter, plain (`D:\a`) or verbatim (`\\?\D:\a`, as `canonicalize` gives it); a path on no drive
-letter, such as a network share, has no measured free space.
+read with `kchess_host::disk::free_bytes`, the core's own reading (`statvfs` on Unix,
+`GetDiskFreeSpaceExW` on Windows). Until 2026-12-26 it came from `df -Pk` and, through PowerShell,
+.NET's `DriveInfo`, which refuses anything longer than a drive letter, so a network share had no
+measured free space.
 
 `KCHESS_FREE_SPACE` (`FREE_SPACE_VAR`) states the free space in bytes instead, so a test of a sweep
 (`tooling/xtask/tests/commands.rs`) acts the same on any disk: with 15 GB or less free, the real
@@ -59,7 +59,7 @@ Cargo layouts write; the tests named for those incidents and for Cargo 1.100 hol
 ## Where
 - `tooling/xtask/src/worktrees.rs`: `sweep`, `sweep_at`, `MERGED_IDLE`, `IDLE`, `LOW`, `TOO_LOW`,
   `FREE_SPACE_VAR`, `enough_space`, `folder`, `last_built`, `delete`, `remove_all_but`,
-  `drive_letter`, and the tests `a_linked_build_folder_is_never_followed`,
+  and the tests `a_linked_build_folder_is_never_followed`,
   `a_linked_profile_folder_is_never_followed`, `a_build_folder_of_cargo_1_100_being_built_is_never_deleted`
 - `tooling/xtask/src/sweep.rs`: `profile_folders`
 - `tooling/xtask/tests/commands.rs`: `KCHESS_FREE_SPACE`, `PLENTY_OF_FREE_SPACE` (the test's pinned

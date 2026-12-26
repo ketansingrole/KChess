@@ -179,12 +179,7 @@ impl Workspace {
         let workspace = cx.entity().downgrade();
         let sidebar_shown = self.shown();
         let hints = self.palette.read(cx).hints;
-        let shortcuts: Vec<_> = hints
-            .then(crate::menu::numbered_pages)
-            .into_iter()
-            .flatten()
-            .enumerate()
-            .collect();
+        let numbered = hints.then(crate::menu::numbered_pages);
         nav_groups()
             .into_iter()
             .enumerate()
@@ -202,15 +197,19 @@ impl Workspace {
                             let label = info.label;
                             let marked = (page == Page::Online).then(|| game_mark(cx)).flatten();
                             let shown = if open { info.short } else { label };
-                            let shortcut = shortcuts
+                            let shortcut = numbered
                                 .iter()
-                                .find(|(_, (target, _))| *target == page)
-                                .and_then(|(index, (_, action))| {
+                                .flatten()
+                                .position(|target| *target == page)
+                                .and_then(|index| {
                                     if !open {
                                         badges.push(rail_badge(group, row, index + 1, cx));
                                         return None;
                                     }
-                                    Some((index + 1, crate::menu::keys(action.as_ref(), cx)?))
+                                    Some((
+                                        index + 1,
+                                        crate::menu::keys(&crate::menu::GoTo(page), cx)?,
+                                    ))
                                 });
                             nav_item(shown, icon(info.icon))
                                 .when_some(shortcut, |item, (number, keys)| {
@@ -381,26 +380,20 @@ impl Workspace {
     }
 
     fn footer_row(&self, open: bool, in_settings: bool, cx: &mut Context<Self>) -> AnyElement {
-        let settings = footer_button(
-            "settings",
-            icon("settings-2"),
-            text::SETTINGS.text(),
-            false,
-            cx,
-        )
-        .tooltip_with_action(text::SETTINGS, &crate::menu::OpenSettings, None)
-        .when(in_settings, |button| {
-            button.custom(open_sidebar(cx)).selected(true).toggled(true)
-        })
-        .when(open, |button| button.w(px(32.)).flex_none())
-        .on_click(cx.listener(move |this, _, window, cx| {
-            let page = if in_settings {
-                this.back
-            } else {
-                Page::Settings
-            };
-            this.choose(page, window, cx)
-        }));
+        let settings = footer_button("settings", icon("settings-2"), text::SETTINGS.text(), cx)
+            .tooltip_with_action(text::SETTINGS, &crate::menu::OpenSettings, None)
+            .when(in_settings, |button| {
+                button.custom(open_sidebar(cx)).selected(true).toggled(true)
+            })
+            .when(open, |button| button.w(px(32.)).flex_none())
+            .on_click(cx.listener(move |this, _, window, cx| {
+                let page = if in_settings {
+                    this.back
+                } else {
+                    Page::Settings
+                };
+                this.choose(page, window, cx)
+            }));
         if open {
             h_flex()
                 .gap(space::XS)
@@ -571,16 +564,10 @@ fn open_sidebar(cx: &App) -> ButtonCustomVariant {
         .active(theme.sidebar_accent)
 }
 
-fn footer_button(
-    id: &'static str,
-    glyph: Icon,
-    label: SharedString,
-    open: bool,
-    cx: &App,
-) -> Button {
+fn footer_button(id: &'static str, glyph: Icon, label: SharedString, cx: &App) -> Button {
     Button::new(id)
         .custom(ghost_sidebar(cx))
-        .accessibility_label(label.clone())
+        .accessibility_label(label)
         .w_full()
         .px(space::S_NUDGE)
         .child(
@@ -588,11 +575,9 @@ fn footer_button(
                 .flex_1()
                 .min_w_0()
                 .gap(space::S)
-                .when(!open, |row| row.justify_center())
-                .child(glyph.size(icon_size::NAV).flex_none())
-                .when(open, |row| row.child(label.clone())),
+                .justify_center()
+                .child(glyph.size(icon_size::NAV).flex_none()),
         )
-        .when(!open, |button| button.tooltip(label))
 }
 
 #[cfg(debug_assertions)]

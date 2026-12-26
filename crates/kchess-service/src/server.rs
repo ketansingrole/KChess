@@ -21,6 +21,7 @@ use crate::protocol::{
 use crate::transport::{self, Listener, Stream};
 
 const HELLO_DEADLINE: Duration = Duration::from_secs(5);
+const AFTER_A_FAILED_ACCEPT: Duration = Duration::from_millis(100);
 const MAX_HANDSHAKES: usize = 32;
 const QUEUED_FRAMES_PER_CLIENT: usize = 1024;
 const FLUSH_DEADLINE: Duration = Duration::from_secs(2);
@@ -233,8 +234,6 @@ impl State {
 }
 
 pub struct Serving {
-    core: Arc<Core>,
-    host: Arc<ServiceHost>,
     state: Arc<State>,
     listener: Listener,
     idle: Duration,
@@ -266,13 +265,9 @@ fn failed(error: &CoreError) -> StartReport {
     StartReport::failed(error.said.clone())
 }
 
-fn failed_with(said: kchess_contracts::said::Said) -> StartReport {
-    StartReport::failed(said)
-}
-
 pub async fn start(options: ServeOptions) -> Result<Serving, StartReport> {
     let profile: PathBuf = discovery::canonical(&options.config.data_dir).map_err(|error| {
-        failed_with(kchess_contracts::said::the_profile_is_unavailable(
+        StartReport::failed(kchess_contracts::said::the_profile_is_unavailable(
             error.to_string(),
         ))
     })?;
@@ -293,12 +288,12 @@ pub async fn start(options: ServeOptions) -> Result<Serving, StartReport> {
     let _ = std::fs::remove_file(profile.join(discovery::INFO_FILE));
     let _ = std::fs::remove_file(profile.join(discovery::TOKEN_FILE));
     let socket = discovery::socket_path(&profile).map_err(|error| {
-        failed_with(kchess_contracts::said::the_socket_folder_is_unavailable(
+        StartReport::failed(kchess_contracts::said::the_socket_folder_is_unavailable(
             error.to_string(),
         ))
     })?;
     let listener = Listener::bind(&socket).map_err(|error| {
-        failed_with(kchess_contracts::said::the_socket_could_not_open(
+        StartReport::failed(kchess_contracts::said::the_socket_could_not_open(
             error.to_string(),
         ))
     })?;
@@ -311,11 +306,12 @@ pub async fn start(options: ServeOptions) -> Result<Serving, StartReport> {
             let _ = std::fs::remove_file(profile.join(discovery::TOKEN_FILE));
         });
     }
-    let token = discovery::new_token()
-        .map_err(|error| failed_with(kchess_contracts::said::no_token(error.to_string())))?;
+    let token = discovery::new_token().map_err(|error| {
+        StartReport::failed(kchess_contracts::said::no_token(error.to_string()))
+    })?;
     discovery::write_private(&profile.join(discovery::TOKEN_FILE), token.as_bytes()).map_err(
         |error| {
-            failed_with(kchess_contracts::said::the_token_could_not_be_written(
+            StartReport::failed(kchess_contracts::said::the_token_could_not_be_written(
                 error.to_string(),
             ))
         },
@@ -327,10 +323,11 @@ pub async fn start(options: ServeOptions) -> Result<Serving, StartReport> {
         protocol: protocol::protocol(),
         started_at: u64::try_from(kchess_core::time::now_ms()).unwrap_or(0),
     };
-    let text = serde_json::to_vec_pretty(&info)
-        .map_err(|error| failed_with(kchess_contracts::said::Said::data(error.to_string())))?;
+    let text = serde_json::to_vec_pretty(&info).map_err(|error| {
+        StartReport::failed(kchess_contracts::said::Said::data(error.to_string()))
+    })?;
     discovery::write_private(&profile.join(discovery::INFO_FILE), &text).map_err(|error| {
-        failed_with(kchess_contracts::said::file_could_not_be_written(
+        StartReport::failed(kchess_contracts::said::file_could_not_be_written(
             "core.json",
             error.to_string(),
         ))
@@ -347,10 +344,8 @@ pub async fn start(options: ServeOptions) -> Result<Serving, StartReport> {
         ),
     );
 
-    let state = State::new(Arc::clone(&core), Arc::clone(&host), token);
+    let state = State::new(core, host, token);
     Ok(Serving {
-        core,
-        host,
         state,
         listener,
         idle: options.idle,
@@ -360,8 +355,6 @@ pub async fn start(options: ServeOptions) -> Result<Serving, StartReport> {
 impl Serving {
     pub async fn run(self) {
         let Serving {
-            core,
-            host,
             state,
             listener,
             idle,
@@ -370,20 +363,37 @@ impl Serving {
 
         loop {
             tokio::select! {
-                accepted = listener.accept() => match accepted {
-                    Ok((stream, same_user)) => {
-                        let state = Arc::clone(&state);
-                        tokio::spawn(async move { handle(state, stream, same_user).await });
-                    }
-                    Err(error) => host.log(Level::Warn, "service", &format!("Accept failed: {error}")),
-                },
+                (stream, same_user) = accepted(|| listener.accept(), &*state.host) => {
+                    let state = Arc::clone(&state);
+                    tokio::spawn(async move { handle(state, stream, same_user).await });
+                }
                 () = state.shutdown.notified() => break,
                 () = terminated() => break,
             }
         }
 
-        host.log(Level::Info, "service", "Closing.");
-        core.close().await;
+        state.host.log(Level::Info, "service", "Closing.");
+        state.core.close().await;
+    }
+}
+
+async fn accepted<T, F: Future<Output = std::io::Result<T>>>(
+    accept: impl Fn() -> F,
+    host: &dyn Host,
+) -> T {
+    let mut told = None;
+    loop {
+        match accept().await {
+            Ok(accepted) => return accepted,
+            Err(error) => {
+                let failure = error.to_string();
+                if told.as_ref() != Some(&failure) {
+                    host.log(Level::Warn, "service", &format!("Accept failed: {failure}"));
+                    told = Some(failure);
+                }
+                tokio::time::sleep(AFTER_A_FAILED_ACCEPT).await;
+            }
+        }
     }
 }
 
@@ -819,6 +829,29 @@ mod tests {
                 "error": "The answer was too large to send.",
                 "said": { "id": "core-the-answer-was-too-large-to-send" }
             })
+        );
+    }
+
+    #[tokio::test]
+    async fn a_failing_accept_waits_between_tries_and_is_logged_once() {
+        let logged = Arc::new(Mutex::new(Vec::new()));
+        let kept = Arc::clone(&logged);
+        let host = ServiceHost::logging_to(Arc::new(move |_, _, message: &str| {
+            kept.lock().unwrap().push(message.to_string());
+        }));
+        let tries = AtomicUsize::new(0);
+        let begun = tokio::time::Instant::now();
+        let accept = || async {
+            match tries.fetch_add(1, Ordering::SeqCst) {
+                0..3 => Err(std::io::Error::other("Too many open files")),
+                tried => Ok(tried),
+            }
+        };
+        assert_eq!(accepted(accept, &host).await, 3);
+        assert!(begun.elapsed() >= 3 * AFTER_A_FAILED_ACCEPT);
+        assert_eq!(
+            *logged.lock().unwrap(),
+            ["Accept failed: Too many open files"]
         );
     }
 

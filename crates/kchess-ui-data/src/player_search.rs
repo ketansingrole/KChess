@@ -29,18 +29,6 @@ pub fn open_player(username: &str, window: &mut Window, cx: &mut App) {
     }
 }
 
-#[derive(Clone, Copy)]
-pub struct OpenFidePlayer(pub fn(u64, &mut Window, &mut App));
-
-impl Global for OpenFidePlayer {}
-
-#[cfg(any(test, feature = "test-support"))]
-pub fn open_fide_player(id: u64, window: &mut Window, cx: &mut App) {
-    if let Some(OpenFidePlayer(open)) = cx.try_global::<OpenFidePlayer>().copied() {
-        open(id, window, cx);
-    }
-}
-
 pub fn player_link(id: impl Into<ElementId>, name: String, ring: Hsla) -> Stateful<Div> {
     div()
         .id(id)
@@ -55,6 +43,13 @@ pub fn player_link(id: impl Into<ElementId>, name: String, ring: Hsla) -> Statef
             cx.stop_propagation();
             open_player(&name, window, cx)
         })
+}
+
+pub fn site_label(site: GameSite) -> &'static str {
+    match site {
+        GameSite::Lichess => text::NAV_LICHESS.as_str(),
+        GameSite::Chesscom => "Chess.com",
+    }
 }
 
 fn keep_recent(site: GameSite, recent: Vec<String>) -> ViewPreference {
@@ -98,6 +93,16 @@ pub struct Found {
 }
 
 impl Found {
+    fn named(name: String) -> Found {
+        Found {
+            pick: name.clone(),
+            name,
+            title: None,
+            online: false,
+            detail: None,
+        }
+    }
+
     fn lichess(player: PlayerSuggestion) -> Found {
         Found {
             pick: player.username.clone(),
@@ -355,11 +360,7 @@ pub struct NameSearch<'a> {
 
 struct NameRow {
     id: ElementId,
-    pick: String,
-    name: String,
-    title: Option<String>,
-    online: bool,
-    detail: Option<String>,
+    found: Found,
     hint: Option<&'static str>,
 }
 
@@ -383,7 +384,7 @@ pub fn name_search<V: 'static>(
     let sections = name_sections(id, typed, typed_hint, known, shown, found);
     let names: Vec<String> = sections
         .iter()
-        .flat_map(|(_, _, rows)| rows.iter().map(|row| row.pick.clone()))
+        .flat_map(|(_, _, rows)| rows.iter().map(|row| row.found.pick.clone()))
         .collect();
     let typed_row_first = typed_hint.is_some()
         && sections
@@ -427,11 +428,7 @@ fn name_sections(
             None,
             vec![NameRow {
                 id: SharedString::from(format!("{id}-typed")).into(),
-                pick: typed.to_string(),
-                name: typed.to_string(),
-                title: None,
-                online: false,
-                detail: None,
+                found: Found::named(typed.to_string()),
                 hint: Some(hint),
             }],
         ));
@@ -443,11 +440,7 @@ fn name_sections(
             .enumerate()
             .map(|(index, player)| NameRow {
                 id: (id, index).into(),
-                pick: player.pick.clone(),
-                name: player.name.clone(),
-                title: player.title.clone(),
-                online: player.online,
-                detail: player.detail.clone(),
+                found: player.clone(),
                 hint: None,
             })
             .collect();
@@ -478,11 +471,7 @@ fn name_sections(
                 .enumerate()
                 .map(|(index, name)| NameRow {
                     id: (group.id, index).into(),
-                    pick: name.clone(),
-                    name,
-                    title: None,
-                    online: false,
-                    detail: None,
+                    found: Found::named(name),
                     hint: None,
                 })
                 .collect();
@@ -607,12 +596,12 @@ fn name_row<V: 'static>(
     cx: &mut Context<V>,
 ) -> AnyElement {
     use gpui_kit::prelude::FluentBuilder as _;
-    let (hover_name, pick_name) = (row.pick.clone(), row.pick.clone());
-    let mut label = match &row.title {
-        Some(title) => format!("{title} {}", row.name),
-        None => row.name.clone(),
+    let (hover_name, pick_name) = (row.found.pick.clone(), row.found.pick.clone());
+    let mut label = match &row.found.title {
+        Some(title) => format!("{title} {}", row.found.name),
+        None => row.found.name.clone(),
     };
-    if let Some(detail) = &row.detail {
+    if let Some(detail) = &row.found.detail {
         label = format!("{label}, {detail}");
     }
     h_flex()
@@ -621,7 +610,7 @@ fn name_row<V: 'static>(
         .role(Role::ListBoxOption)
         .aria_label(match row.hint {
             Some(hint) => format!("{hint} {label}"),
-            None if row.online => text::data::online(&label),
+            None if row.found.online => text::data::online(&label),
             None => label,
         })
         .aria_selected(selected)
@@ -666,7 +655,7 @@ fn name_row<V: 'static>(
                 .flex_1()
                 .min_w_0()
                 .gap(space::XS)
-                .children(row.title.map(|title| {
+                .children(row.found.title.map(|title| {
                     div()
                         .flex_none()
                         .font_weight(FontWeight::SEMIBOLD)
@@ -677,9 +666,9 @@ fn name_row<V: 'static>(
                     div()
                         .truncate()
                         .text_color(palette.highlighted)
-                        .child(row.name),
+                        .child(row.found.name),
                 )
-                .when(row.online, |name| {
+                .when(row.found.online, |name| {
                     name.child(
                         div()
                             .size(px(6.))
@@ -689,7 +678,7 @@ fn name_row<V: 'static>(
                     )
                 }),
         )
-        .children(row.detail.map(|detail| {
+        .children(row.found.detail.map(|detail| {
             div()
                 .flex_none()
                 .text_size(font::SMALL)
@@ -720,11 +709,4 @@ pub fn centred_search(search: impl IntoElement) -> Div {
                 .child(search),
         )
         .child(div().flex_1().min_w_0())
-}
-
-#[cfg(test)]
-mod tests {
-    thread_local! {
-        static OPENED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
-    }
 }

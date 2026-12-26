@@ -14,6 +14,11 @@ is over or that the account left.
 ## Decision
 - The schedule's `loading` turn drops an answer to an earlier request (another account's): the
   later refresh owns the list and its spinner.
+- With no list shown yet and an account active, one turn makes two reads: the public list, shown
+  as soon as it answers, then the full list with the teams' events, which replaces it. The
+  spinner stays until the second. If the first fails, its error shows and the second is still
+  asked; if the second fails, the public list stays with the error above it. With a list already
+  shown, a refresh is the one full read.
 - The joined tournaments are a `Live` read again whenever another window or the core changes
   them, which shows only its newest read, and again after every read of the open event.
 - An answer about the open event, its results or its teams is kept only when its turn
@@ -24,5 +29,5 @@ A new read of the page carries its own turn and checks the tournament it was abo
 that arrives late is dropped, never merged.
 
 ## Where
-- `crates/kchess-page-tournaments/src/lib.rs`: `TournamentsPage`, `TournamentsPage::refresh`, `TournamentsPage::load_event`, `TournamentsPage::load_results`, `TournamentsPage::load_teams`
+- `crates/kchess-page-tournaments/src/lib.rs`: `TournamentsPage`, `TournamentsPage::refresh`, `TournamentsPage::read_public_list_first`, `TournamentsPage::read_list`, `TournamentsPage::load_event`, `TournamentsPage::load_results`, `TournamentsPage::load_teams`
 - `crates/kchess-ui-app/src/live.rs`: `Live`

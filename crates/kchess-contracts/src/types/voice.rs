@@ -1,6 +1,6 @@
 use super::*;
 
-wire_enum!(#[doc = "Where a spoken phrase was said."] VoiceSource, VOICE_SOURCES {
+union!(#[doc = "Where a spoken phrase was said."] VoiceSource {
     Computer = "computer",
     Coordinates = "coordinates",
     SquareColor = "squareColor",
@@ -14,7 +14,7 @@ wire_enum!(#[doc = "Where a spoken phrase was said."] VoiceSource, VOICE_SOURCES
     Guess = "guess",
 });
 
-wire_enum!(#[doc = "What became of a spoken phrase. Moves: `played` at once, `pending` a choice that then was"] #[doc = "`confirmed` (by voice), `picked` (clicked), `cancelled`, `replaced` by another phrase or"] #[doc = "`abandoned` (the position moved on). `invalid` matched no legal move, `unclear` was too uncertain"] #[doc = "to use, `command` was “confirm”/“cancel”. Coordinates and square colours: `correct` or `wrong`;"] #[doc = "knight paths: `played` for a jump, `invalid` for a square the knight cannot reach."] VoiceOutcome, VOICE_OUTCOMES {
+union!(#[doc = "What became of a spoken phrase. Moves: `played` at once, `pending` a choice that then was"] #[doc = "`confirmed` (by voice), `picked` (clicked), `cancelled`, `replaced` by another phrase or"] #[doc = "`abandoned` (the position moved on). `invalid` matched no legal move, `unclear` was too uncertain"] #[doc = "to use, `command` was “confirm”/“cancel”. Coordinates and square colours: `correct` or `wrong`;"] #[doc = "knight paths: `played` for a jump, `invalid` for a square the knight cannot reach."] VoiceOutcome {
     Played = "played",
     Pending = "pending",
     Confirmed = "confirmed",
@@ -38,7 +38,7 @@ union!(#[doc = "OS permission state of the microphone."] MicrophoneStatus {
 });
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, schemars::JsonSchema)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", expecting = "an object")]
 pub struct VoiceWord {
     pub word: String,
     #[serde(with = "js_number")]
@@ -46,7 +46,7 @@ pub struct VoiceWord {
     pub conf: f64,
 }
 
-#[derive(Serialize, Debug, Clone, PartialEq, schemars::JsonSchema)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 #[schemars(rename = "VoiceAttemptInput")]
 pub struct VoiceAttemptInputFields {
@@ -78,7 +78,7 @@ pub struct VoiceAttempt {
     pub input: VoiceAttemptInput,
 }
 
-#[derive(Serialize, Debug, Clone, PartialEq, Default, schemars::JsonSchema)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 #[schemars(rename = "VoiceUpdate")]
 pub struct VoiceUpdateFields {

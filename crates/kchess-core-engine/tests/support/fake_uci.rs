@@ -51,23 +51,7 @@ fn scripted(mode: &str, position: &str) -> (String, &'static str) {
     }
 }
 
-const HUMAN_LINES: [(&str, &str); 5] = [
-    ("score cp 40", "e2e4 e7e5"),
-    ("score cp 25", "d2d4 d7d5"),
-    ("score cp 0", "g1f3"),
-    ("score cp -60", "a2a3"),
-    ("score mate -1", "f2f3 e7e5"),
-];
-
 fn info(mode: &str, position: &str, depth: u32, rank: usize) {
-    if mode == "human" {
-        if let Some((score, pv)) = HUMAN_LINES.get(rank - 1) {
-            emit(&format!(
-                "info depth {depth} seldepth {depth} multipv {rank} {score} nodes 9 pv {pv}"
-            ));
-        }
-        return;
-    }
     if mode == "scoreless" {
         emit(&format!(
             "info depth {depth} seldepth {depth} multipv {rank} nodes 9 pv e2e4"
@@ -112,10 +96,7 @@ fn run_search(mode: String, position: String, multipv: usize, stop: Arc<AtomicBo
             }
         }
         Kind::MoveTime(ms) => {
-            let ranks = if mode == "human" { multipv } else { 1 };
-            for rank in 1..=ranks {
-                info(&mode, &position, 1, rank);
-            }
+            info(&mode, &position, 1, 1);
             let started = Instant::now();
             while !stop.load(Ordering::SeqCst) && started.elapsed() < Duration::from_millis(ms) {
                 thread::sleep(Duration::from_millis(5));
@@ -173,10 +154,9 @@ fn search_command(mode: &str, line: &str, state: &Mutex<Search>) {
                     .and_then(|at| words.get(at + 1))
                     .and_then(|value| value.parse::<u64>().ok())
             };
-            let human_timed = mode == "human" && number("movetime").is_some();
             let kind = if words.contains(&"infinite") {
                 Kind::Infinite
-            } else if let Some(depth) = number("depth").filter(|_| !human_timed) {
+            } else if let Some(depth) = number("depth") {
                 Kind::Depth {
                     depth: depth as u32,
                 }
@@ -234,7 +214,7 @@ fn main() {
     });
     let searching = matches!(
         mode.as_str(),
-        "search" | "review" | "stall" | "stall-late" | "scoreless" | "human"
+        "search" | "review" | "stall" | "stall-late" | "scoreless"
     );
     let state = Mutex::new(Search::default());
 
@@ -289,8 +269,6 @@ fn main() {
         }
         let reply = match (mode.as_str(), line.as_str()) {
             ("silent", _) => None,
-            ("no-readyok", "uci") => Some("uciok"),
-            ("no-readyok", _) => None,
             ("stop-ack", "stop") => Some("bestmove e2e4"),
             (_, "uci") => Some("uciok"),
             (_, "isready") => Some("readyok"),

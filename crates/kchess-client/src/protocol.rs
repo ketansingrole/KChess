@@ -259,11 +259,7 @@ impl StartReport {
     }
 
     pub fn line(&self) -> String {
-        let mut line = serde_json::to_string(self).unwrap_or_else(|_| {
-            String::from(
-                r#"{"start":"failed","message":"The KChess core could not say it started.","said":{"id":"core-the-kchess-core-could-not-say-it-started"}}"#,
-            )
-        });
+        let mut line = serde_json::to_string(self).unwrap_or_default();
         line.push('\n');
         line
     }

@@ -1,20 +1,16 @@
 use serde_json::Number;
 
 use super::connection::{Lane, OnlineConnection, OnlinePhase};
-use super::model::{
-    ChatEntry, ChatRoom, ClockConfig, Effect, FinishedGame, GamePhase, Offer, Run, Setup, Told,
-};
-use super::server::{ChatLine, GameFull, GameRef, GameState, OpponentGone, Player, ServerEvent};
-use crate::color::{self, Color};
+use super::model::{ClockConfig, FinishedGame, GamePhase, Offer, Run, Setup, Told};
+use super::server::{GameFull, GameRef, GameState, OpponentGone, Player, ServerEvent};
+use crate::color::Color;
 use crate::js;
-use crate::misc::constants::NotificationKind;
+use crate::misc::constants::CORRESPONDENCE_DAYS;
 use crate::named::Named;
 use crate::records::games::GameStatus;
 use crate::result::GameResult;
 use crate::said::{self, Said};
 use crate::variant::Variant;
-
-const LICHESS_DAYS_PER_MOVE: [f64; 7] = [1.0, 2.0, 3.0, 5.0, 7.0, 10.0, 14.0];
 
 fn moves_of(text: Option<&str>) -> Vec<String> {
     js::trim(text.unwrap_or_default())
@@ -46,10 +42,9 @@ impl Run<'_> {
             ServerEvent::GameStart { game } => self.game_start(game.as_ref().unwrap_or(&default)),
             ServerEvent::GameFinish { game } => self.game_finish(game.as_ref().unwrap_or(&default)),
             ServerEvent::OpponentGone(gone) => self.opponent_gone(gone),
-            ServerEvent::ChatLine(line) => self.chat_line(line),
             ServerEvent::GameFull(full) => self.game_full(full),
             ServerEvent::GameState(state) => self.game_state(state),
-            ServerEvent::Other => {}
+            ServerEvent::ChatLine(_) | ServerEvent::Other => {}
         }
     }
 
@@ -60,10 +55,7 @@ impl Run<'_> {
         if session < self.m.state_epoch {
             return;
         }
-        if session != self.m.state_epoch {
-            self.m.state_epoch = session;
-            self.effect(Effect::ConnectionChanged);
-        }
+        self.m.state_epoch = session;
         let ends_check = self
             .m
             .online_connection
@@ -128,7 +120,6 @@ impl Run<'_> {
     }
 
     pub fn reset_game(&mut self) {
-        self.effect(Effect::ResetView);
         let m = &mut self.m;
         m.online_moves = Vec::new();
         m.online_result = None;
@@ -138,14 +129,12 @@ impl Run<'_> {
         m.takeback_offer = Offer::None;
         m.first_move_by = None;
         m.berserked = false;
-        m.chat.clear();
         m.told.clock = None;
         m.told.timings += 1;
         m.told.reads = 0;
         m.told.ended_by = None;
         m.online_initial = 0.0;
         m.online_setup = Setup::standard();
-        m.online_unsupported = String::new();
         m.online_speed = None;
         m.online_clock_config = None;
         m.online_days_per_turn = None;
@@ -154,8 +143,7 @@ impl Run<'_> {
         m.online_rating = None;
     }
 
-    pub fn finish(&mut self, winner: Option<Color>, reason: &Named<GameStatus>, notify: bool) {
-        let previous = self.m.online_phase;
+    pub fn finish(&mut self, winner: Option<Color>, reason: &Named<GameStatus>) {
         self.m.online_phase = GamePhase::Finished;
         self.m.online_status = Some(outcome_line(winner, reason, self.m.online_color));
         let aborted = reason.known().is_some_and(GameStatus::aborted);
@@ -170,10 +158,6 @@ impl Run<'_> {
         self.m.claim_at = None;
         self.m.first_move_by = None;
         self.clock_pause();
-        if previous == GamePhase::Playing && !self.m.online_id.is_empty() {
-            let id = self.m.online_id.clone();
-            self.effect(Effect::LoadChat { id });
-        }
         if !self.m.online_id.is_empty() && !self.m.opponent_id.is_empty() {
             let account = if self.m.online_account.is_empty() {
                 self.ctx.active_account.clone()
@@ -196,13 +180,8 @@ impl Run<'_> {
                 days: self
                     .m
                     .online_days_per_turn
-                    .filter(|_| LICHESS_DAYS_PER_MOVE.contains(&days)),
+                    .filter(|_| CORRESPONDENCE_DAYS.contains(&days)),
             });
-        }
-        if notify && previous == GamePhase::Playing {
-            let (title, body) =
-                ending(winner, reason, self.m.online_color, &self.m.online_opponent);
-            self.notify(NotificationKind::GameEvents, title, body);
         }
     }
 
@@ -224,11 +203,6 @@ impl Run<'_> {
         self.m.opponent_id = opponent.id.unwrap_or_default();
         self.m.online_phase = GamePhase::Playing;
         self.m.online_status = Some(said::GAME_IN_PROGRESS);
-        if !game.correspondence() {
-            let body =
-                said::you_are_playing_as(&self.m.online_opponent, color::name(self.m.online_color));
-            self.notify(NotificationKind::GameEvents, said::GAME_STARTED, body);
-        }
         if let Some(failed) = self.m.told.failed.clone()
             && failed.game_id == self.m.online_id
         {
@@ -245,7 +219,7 @@ impl Run<'_> {
             .as_ref()
             .and_then(|status| status.name.clone())
             .unwrap_or_else(|| Named::from("finished"));
-        self.finish(game.winner, &reason, true);
+        self.finish(game.winner, &reason);
     }
 
     fn other_game(&self, id: Option<&str>) -> bool {
@@ -274,67 +248,26 @@ impl Run<'_> {
         });
     }
 
-    fn chat_line(&mut self, event: &ChatLine) {
-        if self.other_game(event.id.as_deref()) {
-            return;
-        }
-        if !self.ctx.chat_enabled {
-            return;
-        }
-        let room = event.room.unwrap_or(ChatRoom::Player);
-        let line = ChatEntry {
-            user: event.username.clone(),
-            text: event.text.clone(),
-            room,
-        };
-        self.m.chat.line(line);
-    }
-
     fn game_full(&mut self, full: &GameFull) {
         if !self.m.online_id.is_empty() && self.other_game(full.id.as_deref()) {
             return;
         }
-        let previous = self.m.online_moves.len();
         self.read_full(full);
-        let state = full.state.clone().unwrap_or_default();
-        self.read_state(&state, previous, true);
+        self.read_state(&full.state.clone().unwrap_or_default());
     }
 
     fn game_state(&mut self, state: &GameState) {
         if !self.m.online_id.is_empty() && self.other_game(state.id.as_deref()) {
             return;
         }
-        let previous = self.m.online_moves.len();
-        self.read_state(state, previous, false);
+        self.read_state(state);
     }
 
-    fn read_state(&mut self, state: &GameState, previous: usize, full: bool) {
+    fn read_state(&mut self, state: &GameState) {
         self.m.online_moves = moves_of(state.moves.as_deref());
-        if previous > 0 && self.m.online_moves.len() > previous {
-            let replayed = self.m.replayed();
-            let san = replayed.played.last().cloned();
-            let opponent_moved = crate::rules::fen_turn(&replayed.setup.fen) == self.m.online_color;
-            self.effect(Effect::Moved {
-                san: san.clone(),
-                opponent: opponent_moved,
-            });
-            if opponent_moved {
-                let body = match &san {
-                    Some(san) => said::san_your_move(san),
-                    None => said::YOUR_MOVE_NOTICE,
-                };
-                let title = said::opponent_moved(&self.m.online_opponent);
-                self.notify(NotificationKind::OpponentMove, title, body);
-                self.m.takeback_offer = Offer::None;
-            }
-        }
         let white = self.m.online_color == Color::White;
         let their_draw = state.draw(!white);
         let my_draw = state.draw(white);
-        if their_draw && self.m.draw_offer != Offer::Theirs && !full {
-            let body = said::opponent_offers_a_draw(&self.m.online_opponent);
-            self.notify(NotificationKind::GameEvents, said::DRAW_OFFERED, body);
-        }
         self.m.draw_offer = if their_draw {
             Offer::Theirs
         } else if my_draw {
@@ -380,7 +313,7 @@ impl Run<'_> {
                 self.m.online_status = Some(said::GAME_IN_PROGRESS);
             }
         } else if let Some(reason) = &state.status {
-            self.finish(state.winner, reason, true);
+            self.finish(state.winner, reason);
         }
     }
 
@@ -390,7 +323,6 @@ impl Run<'_> {
             self.reset_game();
             self.m.shown_game = id.clone();
         }
-        self.effect(Effect::LoadChat { id: id.clone() });
         self.m.told.reads += 1;
         self.m.online_id = id;
         let clock = event.clock.clone().unwrap_or_default();
@@ -410,13 +342,7 @@ impl Run<'_> {
             .variant
             .as_ref()
             .and_then(|variant| variant.key.as_deref());
-        let variant = Variant::from_lichess(key);
-        self.m.online_unsupported = if variant.is_some() {
-            String::new()
-        } else {
-            key.unwrap_or("unknown").to_string()
-        };
-        let variant = variant.unwrap_or_default();
+        let variant = Variant::from_lichess(key).unwrap_or_default();
         let fen = match event.initial_fen.as_deref() {
             None | Some("") | Some("startpos") => variant.default_fen(),
             Some(fen) => fen.to_string(),
@@ -507,7 +433,7 @@ mod tests {
     use serde_json::json;
 
     use super::super::connection::ConnectionEpoch;
-    use super::super::model::{Ctx, Model, RequestGeneration};
+    use super::super::model::{Ctx, Effect, Model};
     use super::*;
 
     fn event(value: serde_json::Value) -> ServerEvent {
@@ -540,7 +466,8 @@ mod tests {
         {
             again.state = Some(latest.clone());
         }
-        let effects = model.event(&again, &ctx).effects;
+        model.event(&again, &ctx);
+        let effects = model.facts(0.0).changes_since(&before.facts(0.0));
         assert_eq!(model.online_moves, before.online_moves);
         let mut told = model.facts(0.0);
         assert_eq!(told.reads, before.facts(0.0).reads + 1);
@@ -735,18 +662,5 @@ mod tests {
         );
         assert!(serde_json::from_value::<ConnectionEpoch>(json!(0.5)).is_err());
         assert!(ConnectionEpoch::Unknown < ConnectionEpoch::At(0));
-    }
-
-    #[test]
-    fn a_request_generation_keeps_its_wire_number_and_refuses_others() {
-        let read: RequestGeneration = serde_json::from_value(json!(3.0)).unwrap();
-        assert_eq!(read, RequestGeneration::default().next().next().next());
-        assert_eq!(serde_json::to_value(read.next()).unwrap(), json!(4.0));
-        for refused in [json!(-1), json!(2.5), json!(null)] {
-            assert!(
-                serde_json::from_value::<RequestGeneration>(refused.clone()).is_err(),
-                "{refused}"
-            );
-        }
     }
 }

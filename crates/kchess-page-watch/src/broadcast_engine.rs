@@ -123,10 +123,20 @@ impl Broadcasts {
         moves[..self.shown_ply().min(moves.len())].to_vec()
     }
 
-    pub(super) fn terminal(&self) -> Option<GameResult> {
-        let game = self.current()?;
+    fn shown_position(&self) -> Option<shakmaty::variant::VariantPosition> {
         let history = self.history();
-        let position = view::position_at(&setup_of(game), &history, history.len())?;
+        view::position_at(&setup_of(self.current()?), &history, history.len())
+    }
+
+    fn shown_fen(&self) -> String {
+        self.shown_position()
+            .as_ref()
+            .map(kchess_domain::rules::make_fen)
+            .unwrap_or_default()
+    }
+
+    pub(super) fn terminal(&self) -> Option<GameResult> {
+        let position = self.shown_position()?;
         if position.is_checkmate() {
             Some(GameResult::won_by(Some(!position.turn())))
         } else if position.is_stalemate() || position.is_insufficient_material() {
@@ -232,14 +242,8 @@ impl WatchPage {
             if !broadcasts.engine_active(cx) || broadcasts.terminal().is_some() {
                 return (None, None);
             }
-            let history = broadcasts.history();
-            let position = view::position_at(&setup_of(game), &history, history.len());
-            let fen = position
-                .as_ref()
-                .map(kchess_domain::rules::make_fen)
-                .unwrap_or_default();
             let request = AnalysisRequestFields {
-                fen,
+                fen: broadcasts.shown_fen(),
                 lines: crate::prefs::get(cx)
                     .broadcast_engine_lines
                     .unwrap_or(3)
@@ -250,7 +254,7 @@ impl WatchPage {
                         .unwrap_or(false),
                 ),
                 root_fen: Some(game.start_fen.clone()),
-                moves: Some(history),
+                moves: Some(broadcasts.history()),
                 client_id: None,
                 variant: None,
                 lichess_engine: None,
@@ -537,24 +541,13 @@ impl WatchPage {
                 )
             })
             .when(active, |panel| {
-                let fen = {
-                    let history = broadcasts.history();
-                    broadcasts
-                        .current()
-                        .and_then(|game| {
-                            view::position_at(&setup_of(game), &history, history.len())
-                        })
-                        .as_ref()
-                        .map(kchess_domain::rules::make_fen)
-                        .unwrap_or_default()
-                };
                 panel.child(crate::engine_view::engine_lines(
                     crate::engine_view::EngineLines {
                         beside: false,
-                        fen: &fen,
+                        fen: broadcasts.shown_fen(),
                         variant: kchess_domain::variant::Variant::Standard,
                         orientation: broadcasts.orientation,
-                        lines: broadcasts.engine.engine.lines(),
+                        lines: broadcasts.engine.engine.lines().to_vec(),
                         pending: crate::prefs::get(cx)
                             .broadcast_engine_lines
                             .map_or(3, |lines| lines as usize)

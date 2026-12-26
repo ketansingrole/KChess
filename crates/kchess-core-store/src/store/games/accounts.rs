@@ -6,7 +6,7 @@ pub(super) fn lichess_username(name: &str) -> Result<String> {
         .map_err(CoreError::new)
 }
 
-pub fn add_account(db: &Connection, username: &str, connected: bool) -> Result<AppData> {
+fn put_account(db: &Connection, username: &str, connected: bool) -> Result<()> {
     let normalized = lichess_username(username)?;
     let existing = db
         .query_row(
@@ -39,33 +39,18 @@ pub fn add_account(db: &Connection, username: &str, connected: bool) -> Result<A
         [&normalized],
     )
     .sql()?;
+    Ok(())
+}
+
+pub fn add_account(db: &Connection, username: &str, connected: bool) -> Result<AppData> {
+    put_account(db, username, connected)?;
     load_app_data(db)
 }
 
 pub fn add_friends(db: &Connection, usernames: &[String]) -> Result<AppData> {
     transaction(db, || {
-        for raw in usernames {
-            let name = lichess_username(raw)?;
-            let exists = db
-                .query_row(
-                    "SELECT 1 FROM accounts WHERE username = ? COLLATE NOCASE",
-                    [&name],
-                    |_| Ok(()),
-                )
-                .optional()
-                .sql()?;
-            if exists.is_none() {
-                db.execute(
-                    "INSERT INTO accounts (username, connected) VALUES (?, 0)",
-                    [&name],
-                )
-                .sql()?;
-            }
-            db.execute(
-                "DELETE FROM dismissed_friends WHERE username = ? COLLATE NOCASE",
-                [&name],
-            )
-            .sql()?;
+        for username in usernames {
+            put_account(db, username, false)?;
         }
         Ok(())
     })?;

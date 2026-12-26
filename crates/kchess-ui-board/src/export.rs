@@ -35,11 +35,30 @@ pub fn save_bytes(
     data: Vec<u8>,
     cx: &mut App,
 ) -> impl Future<Output = Option<Result<PathBuf, String>>> + 'static + use<> {
+    save_when_made(name, Task::ready(data), cx)
+}
+
+pub fn save_diagnostics(
+    version: String,
+    problem: Option<String>,
+    cx: &mut App,
+) -> impl Future<Output = Option<Result<PathBuf, String>>> + 'static + use<> {
+    let composing = cx.background_spawn(async move {
+        kchess_ui_app::log::diagnostics(&version, problem.as_deref()).into_bytes()
+    });
+    save_when_made(&kchess_ui_app::log::diagnostics_file_name(), composing, cx)
+}
+
+fn save_when_made(
+    name: &str,
+    data: Task<Vec<u8>>,
+    cx: &mut App,
+) -> impl Future<Output = Option<Result<PathBuf, String>>> + 'static + use<> {
     let chosen = choose_new_path(name, cx);
     let executor = cx.background_executor().clone();
     async move {
         match chosen.await? {
-            Ok(path) => Some(write_file(&executor, path, data).await),
+            Ok(path) => Some(write_file(&executor, path, data.await).await),
             Err(cause) => Some(Err(cause)),
         }
     }
@@ -69,8 +88,7 @@ fn write_with(
 }
 
 pub fn saved_notice(title: impl Into<SharedString>, path: PathBuf) -> Notice {
-    crate::widgets::action_notification(
-        Notice::new().title(title),
+    Notice::new().title(title).action(
         "show-in-folder",
         text::board::SHOW_IN_FOLDER.as_str(),
         move |_, cx| cx.reveal_path(&path),
@@ -549,20 +567,11 @@ pub fn choose_game_file<V: 'static>(
     cx: &mut Context<V>,
     read: impl FnOnce(&mut V, Option<String>, &mut Window, &mut Context<V>) + 'static,
 ) {
-    let chosen = cx.prompt_for_paths(PathPromptOptions {
-        files: true,
-        directories: false,
-        multiple: false,
-        prompt: Some(text::DROP_TO_OPEN.into()),
-    });
+    let chosen = kchess_ui_app::file_prompt::choose_file(text::DROP_TO_OPEN, window, cx);
     cx.spawn_in(window, async move |this, cx| {
-        let Ok(Ok(Some(paths))) = chosen.await else {
+        let Some(path) = chosen.await else {
             return;
         };
-        let Some(path) = paths.first() else {
-            return;
-        };
-        let path = path.clone();
         let text = cx
             .background_spawn(async move { read_game_file(&path) })
             .await;

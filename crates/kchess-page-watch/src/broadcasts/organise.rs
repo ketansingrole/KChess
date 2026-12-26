@@ -40,10 +40,6 @@ pub(super) struct Directory {
     pub(super) creator: Option<(String, BroadcastPage)>,
 }
 
-pub(super) fn account(cx: &App) -> Option<String> {
-    crate::accounts::handle(cx).read(cx).active(cx)
-}
-
 fn round_card(round: &MyBroadcastRound) -> BroadcastSummary {
     BroadcastSummary {
         players: None,
@@ -96,11 +92,13 @@ impl Directory {
     }
 
     pub(super) fn owns(&self, tour: &str, cx: &App) -> bool {
-        self.owner.is_some() && self.owner == account(cx) && self.owned.contains(tour)
+        self.owner.is_some()
+            && self.owner == kchess_ui_app::accounts::active(cx)
+            && self.owned.contains(tour)
     }
 
     fn owned_out_of_date(&self, cx: &App) -> bool {
-        self.owner != account(cx)
+        self.owner != kchess_ui_app::accounts::active(cx)
     }
 }
 
@@ -132,7 +130,7 @@ impl WatchPage {
     }
 
     pub(super) fn load_mine(&mut self, page: u32, cx: &mut Context<Self>) {
-        let Some(account) = account(cx) else {
+        let Some(account) = kchess_ui_app::accounts::active(cx) else {
             return;
         };
         let core = cx.global::<AppCore>().clone();
@@ -216,7 +214,7 @@ impl WatchPage {
 
     pub(super) fn filter_pills(&self, cx: &mut Context<Self>, palette: &Palette) -> AnyElement {
         let mut filters = vec![Filter::Top, Filter::Official];
-        if account(cx).is_some() {
+        if kchess_ui_app::accounts::active(cx).is_some() {
             filters.push(Filter::Mine);
         }
         let selected = filters
@@ -225,15 +223,12 @@ impl WatchPage {
             .unwrap_or(0);
         let pills = filters
             .iter()
-            .map(|filter| widgets::Pill {
-                icon: None,
-                label: SharedString::new_static(match filter {
-                    Filter::Top => text::watch::TOP.as_str(),
-                    Filter::Official => text::watch::OFFICIAL.as_str(),
-                    Filter::Mine => text::watch::MINE.as_str(),
-                }),
-                badge: None,
-                disabled: false,
+            .map(|filter| {
+                widgets::Pill::labelled(match filter {
+                    Filter::Top => text::watch::TOP,
+                    Filter::Official => text::watch::OFFICIAL,
+                    Filter::Mine => text::watch::MINE,
+                })
             })
             .collect();
         let page = cx.entity().downgrade();
@@ -258,7 +253,7 @@ impl WatchPage {
     ) -> Option<AnyElement> {
         let directory = &self.broadcasts.directory;
         if directory.reads.needs_reconnect() {
-            let account = account(cx).unwrap_or_default();
+            let account = kchess_ui_app::accounts::active(cx).unwrap_or_default();
             return Some(
                 widgets::reconnect_banner(
                     "broadcast-mine-reconnect",
@@ -415,7 +410,7 @@ impl WatchPage {
     }
 
     fn edit_event(&mut self, editing: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(account) = account(cx) else {
+        let Some(account) = kchess_ui_app::accounts::active(cx) else {
             return;
         };
         let tour = if editing {
@@ -442,7 +437,10 @@ impl WatchPage {
     }
 
     fn edit_round(&mut self, editing: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let (Some(account), Some(tour)) = (account(cx), self.broadcasts.tour.as_ref()) else {
+        let (Some(account), Some(tour)) = (
+            kchess_ui_app::accounts::active(cx),
+            self.broadcasts.tour.as_ref(),
+        ) else {
             return;
         };
         let round = if editing {
@@ -471,7 +469,7 @@ impl WatchPage {
     }
 
     fn send_games(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(account) = account(cx) else {
+        let Some(account) = kchess_ui_app::accounts::active(cx) else {
             return;
         };
         let round = self.broadcasts.round.clone();
@@ -479,7 +477,10 @@ impl WatchPage {
     }
 
     fn reset_round(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (Some(account), Some(tour)) = (account(cx), self.broadcasts.tour.as_ref()) else {
+        let (Some(account), Some(tour)) = (
+            kchess_ui_app::accounts::active(cx),
+            self.broadcasts.tour.as_ref(),
+        ) else {
             return;
         };
         let round = self.broadcasts.round.clone();
@@ -545,7 +546,7 @@ impl WatchPage {
     ) {
         self.broadcasts.directory.owned.insert(tour.clone());
         if self.broadcasts.directory.owner.is_none() {
-            self.broadcasts.directory.owner = account(cx);
+            self.broadcasts.directory.owner = kchess_ui_app::accounts::active(cx);
         }
         self.open_tour_at(tour, round, String::new(), window, cx);
     }

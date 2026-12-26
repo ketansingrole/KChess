@@ -1,4 +1,4 @@
-use super::draw::analyse_board;
+use super::analyse_board;
 use super::organise::ALL_ROUNDS;
 use super::{Broadcasts, SEARCH_DELAY, want_covers};
 use crate::core::AppCore;
@@ -170,6 +170,9 @@ impl WatchPage {
     ) {
         self.target = None;
         let broadcasts = &mut self.broadcasts;
+        if broadcasts.round != round || broadcasts.selected != game {
+            broadcasts.return_to_game();
+        }
         broadcasts.round = round.clone();
         broadcasts.games.clear();
         broadcasts.clocks.clear();

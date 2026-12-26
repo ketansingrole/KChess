@@ -9,10 +9,7 @@ impl ChessBoard {
         slide: bool,
         cx: &mut Context<Self>,
     ) {
-        let promotes = self.pieces.piece_at(from).is_some_and(|piece| {
-            piece.role == Role::Pawn && matches!(to.rank(), Rank::First | Rank::Eighth)
-        });
-        if promotes {
+        if Self::promotes(&self.pieces, from, to) {
             let mode = crate::settings::frontend(cx).promotion;
             let chosen = self
                 .pre_promotion

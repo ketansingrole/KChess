@@ -15,7 +15,7 @@ use shakmaty::Color;
 use super::classics::winner;
 use super::guess_find::Found;
 use crate::core::AppCore;
-use crate::game_db::GameDbHandle;
+use crate::game_db::{GameDbHandle, follow_databases};
 use crate::game_db_list;
 use crate::loading::{Epoch, Loading};
 use crate::theme::Palette;
@@ -82,35 +82,15 @@ impl DatabaseFinder {
     }
 
     fn sync_databases(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let listed: Vec<(String, String)> = cx
-            .global::<GameDbHandle>()
-            .0
-            .read(cx)
-            .databases(cx)
-            .iter()
-            .map(|info| (info.id.clone(), info.name.clone()))
-            .collect();
-        if listed == self.listed {
-            return;
+        if follow_databases(
+            &self.select,
+            &mut self.listed,
+            &mut self.database,
+            window,
+            cx,
+        ) {
+            self.load(cx);
         }
-        self.listed = listed.clone();
-        let chosen = self
-            .database
-            .clone()
-            .filter(|id| listed.iter().any(|(listed, _)| listed == id))
-            .or_else(|| listed.first().map(|(id, _)| id.clone()));
-        let items: Vec<Choice> = listed
-            .iter()
-            .map(|(id, name)| Choice::new(id.clone(), name.clone()))
-            .collect();
-        self.select.update(cx, |state, cx| {
-            state.set_items(items, window, cx);
-            if let Some(id) = &chosen {
-                state.set_selected_value(&SharedString::from(id.clone()), window, cx);
-            }
-        });
-        self.database = chosen;
-        self.load(cx);
     }
 
     fn typed(&self, cx: &App) -> Option<String> {

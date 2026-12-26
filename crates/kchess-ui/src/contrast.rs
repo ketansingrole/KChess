@@ -75,18 +75,9 @@ fn system_high_contrast() -> bool {
 }
 
 #[cfg(target_os = "linux")]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "`refresh` runs it on the background executor"
-)]
 fn system_high_contrast() -> bool {
-    std::process::Command::new("gsettings")
-        .args(["get", "org.gnome.desktop.a11y.interface", "high-contrast"])
-        .stderr(std::process::Stdio::null())
-        .output()
-        .ok()
-        .filter(|output| output.status.success())
-        .is_some_and(|output| gnome_high(&String::from_utf8_lossy(&output.stdout)))
+    crate::gsettings::get("org.gnome.desktop.a11y.interface", "high-contrast")
+        .is_some_and(|printed| gnome_high(&printed))
 }
 
 #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]

@@ -1,7 +1,7 @@
 use kchess_core::{Config, Core};
 use serde_json::{Value, json};
 
-use crate::support;
+use crate::support::{self, check_no_game_is_live, import};
 
 const START: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const AFTER_E4: &str = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
@@ -30,23 +30,8 @@ async fn open() -> (tempfile::TempDir, tempfile::TempDir, Core) {
     );
     let core =
         Core::open(Config::new(profile.path().to_path_buf()), support::host()).expect("opens");
-    core.call("resumeOnline", vec![])
-        .await
-        .expect("no game is live");
+    check_no_game_is_live(&core).await;
     (profile, files, core)
-}
-
-async fn import(core: &Core, files: &std::path::Path, name: &str, pgn: &str) -> String {
-    let path = files.join(format!("{name}.pgn"));
-    std::fs::write(&path, pgn).expect("writes");
-    let imported = core
-        .call(
-            "gameDbImport",
-            vec![json!(path.to_string_lossy()), Value::Null, json!(name)],
-        )
-        .await
-        .expect("imports");
-    imported["database"]["id"].as_str().expect("an id").into()
 }
 
 async fn search(core: &Core, query: Value) -> Value {

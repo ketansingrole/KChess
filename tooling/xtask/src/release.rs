@@ -30,7 +30,7 @@ pub fn next_version(tags: &[&str], year: u32, month: u32) -> Result<Version> {
 
 fn utc_date() -> (u32, u32, u32) {
     let (year, month, day) = crate::util::civil_date(crate::util::unix_now());
-    (year as u32, month, day)
+    (year as u32, month as u32, day as u32)
 }
 
 pub fn date_notes(notes: &str, version: &str, date: &str) -> Result<String> {

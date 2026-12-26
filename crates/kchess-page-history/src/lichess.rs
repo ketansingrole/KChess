@@ -103,7 +103,7 @@ pub(crate) fn new_tab(
     let account_select =
         cx.new(|cx| SelectState::new(vec![Choice::new("all", ALL_ACCOUNTS)], None, window, cx));
     let rated_select =
-        cx.new(|cx| kchess_ui::relabel::select(|_| choices(&RATED), None, window, cx));
+        cx.new(|cx| kchess_ui::relabel::select(|_| Choice::list(&RATED), None, window, cx));
     let sizes = |_: &App| -> Vec<Choice> {
         PAGE_SIZES
             .iter()
@@ -385,8 +385,7 @@ impl HistoryPage {
 
     #[doc(hidden)]
     pub fn close_lichess(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.lichess.opening.invalidate();
-        self.lichess.open = None;
+        self.drop_lichess_game();
         self.redo = None;
         window.focus(&self.focus, cx);
         cx.notify();
@@ -520,7 +519,6 @@ impl HistoryPage {
 
     pub(super) fn render_lichess(
         &mut self,
-        _: &mut Window,
         cx: &mut Context<Self>,
         palette: &Palette,
     ) -> AnyElement {
@@ -530,7 +528,7 @@ impl HistoryPage {
             (
                 usize::try_from(accounts.game_count()).unwrap_or_default(),
                 accounts.can_sync(),
-                accounts.busy,
+                accounts.working(),
             )
         };
         let sync = Button::new("lichess-sync")
@@ -589,12 +587,7 @@ impl HistoryPage {
             "lichess-result",
             RESULTS
                 .iter()
-                .map(|(_, label)| Pill {
-                    icon: None,
-                    label: (*label).into(),
-                    badge: None,
-                    disabled: false,
-                })
+                .map(|(_, label)| Pill::labelled(*label))
                 .collect(),
             chosen,
             {
@@ -691,12 +684,12 @@ impl HistoryPage {
                 .text_size(font::CAPTION)
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(palette.text_muted)
-                .child(div().w(px(64.)).child("RESULT"))
-                .child(div().flex_1().child("OPPONENT"))
-                .child(div().w(px(90.)).child("MODE"))
-                .child(div().w(px(60.)).child("RATING"))
-                .child(div().w(px(110.)).child("ACCURACY"))
-                .child(div().w(px(100.)).child("DATE"));
+                .child(div().w(px(72.)).child(text::history::RESULT.heading()))
+                .child(div().flex_1().child(text::history::OPPONENT.heading()))
+                .child(div().w(px(90.)).child(text::puzzles::MODE.heading()))
+                .child(div().w(px(80.)).child(text::puzzles::RATING.heading()))
+                .child(div().w(px(110.)).child(text::puzzles::ACCURACY.heading()))
+                .child(div().w(px(100.)).child(text::history::DATE.heading()));
             let rows: Vec<AnyElement> = tab
                 .games
                 .iter()
@@ -800,13 +793,6 @@ pub(super) fn open_review(game: LichessGame, ply: usize, window: &mut Window, cx
         window,
         cx,
     );
-}
-
-fn choices(items: &[(&str, text::Message)]) -> Vec<Choice> {
-    items
-        .iter()
-        .map(|(value, label)| Choice::new(*value, label.text()))
-        .collect()
 }
 
 #[cfg(test)]

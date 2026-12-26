@@ -1,10 +1,9 @@
 use super::{Practice, open};
 use crate::Tab;
 use kchess_contracts::calls;
-use kchess_contracts::types::{
-    DatabaseInfo, DatabaseSource, GameDbStatus, ProfileArea, RunKind, YourEndgames,
-};
+use kchess_contracts::types::{DatabaseSource, GameDbStatus, ProfileArea, RunKind, YourEndgames};
 use kchess_domain::training::lessons::ENDGAME_GROUPS;
+use kchess_ui_app::fixtures::database;
 use kchess_ui_app::scripted::Script;
 use serde_json::json;
 
@@ -23,18 +22,7 @@ fn yours(tables: bool) -> YourEndgames {
 
 fn own_games() -> GameDbStatus {
     GameDbStatus {
-        databases: vec![DatabaseInfo {
-            id: "own".into(),
-            name: "My games".into(),
-            source: DatabaseSource::Own,
-            games: 1,
-            bytes: 1024,
-            updated_at: 0,
-            index_depth: 0,
-            attribution: None,
-            player: None,
-            lichess_rating: None,
-        }],
+        databases: vec![database("own", "My games", DatabaseSource::Own, 1)],
         busy: false,
     }
 }
@@ -157,4 +145,58 @@ fn a_lesson_course_opens_from_its_card(cx: &mut gpui_kit::TestAppContext) {
     assert!(page.shows("lesson-panel"));
     page.click("lesson-back");
     assert!(page.shows(format!("card-{}", course.id)));
+}
+
+fn due_cards(ids: &[&str]) -> Vec<kchess_contracts::types::RunCard> {
+    ids.iter()
+        .map(|id| {
+            serde_json::from_value(json!({
+                "kind": RunKind::Endgame, "variant": id,
+                "card": { "memory": { "stability": 1., "difficulty": 6. }, "reviewed": 0., "due": 0., "reps": 1, "lapses": 1 },
+            }))
+            .expect("a card")
+        })
+        .collect()
+}
+
+#[gpui_kit::test]
+fn missed_endgames_answered_late_join_the_open_drills(cx: &mut gpui_kit::TestAppContext) {
+    let [first, second] = [1, 2].map(|index| crate::endgames::drills()[index].clone());
+    let own = format!("own:{WON}");
+    let mut held = None;
+    let mut page = open_with_own_games(cx, true, |script| {
+        script.answer::<calls::RunSchedule>(due_cards(&[&first.id, &own]));
+        held = Some(script.hold::<calls::GameDbYourEndgames>());
+    });
+    page.on_page(|page, _, cx| page.missed_endgames(cx));
+    assert!(page.shows_label(&first.title));
+    assert!(!page.shows_label("KP vs K"));
+    drop(held);
+    page.settle();
+    assert!(page.shows_label("KP vs K"));
+
+    page.click("drills-back");
+    page.script
+        .answer::<calls::RunSchedule>(due_cards(&[&first.id, &own, &second.id]));
+    page.on_page(|page, _, cx| page.missed_endgames(cx));
+    assert!(page.shows_label(&second.title), "due since the last read");
+}
+
+#[gpui_kit::test]
+fn the_replies_in_a_lesson_are_spoken_as_the_opponents(cx: &mut gpui_kit::TestAppContext) {
+    use kchess_ui_board::speech::Spoken;
+    let mut page = open(cx, Tab::Lessons, |_| {});
+    page.in_window(|_, cx| {
+        crate::settings::change(cx, |settings| {
+            settings.frontend.speak_moves = kchess_contracts::types::SpeakMoves::Opponent;
+        });
+        cx.set_global(Spoken::default());
+    });
+    page.click("card-tactics-1");
+    page.click("lesson-next");
+    page.click_square("d5", true);
+    page.click_square("e7", true);
+    page.after(std::time::Duration::from_secs(2));
+    let spoken = page.read_with(|_, cx| cx.global::<Spoken>().0.clone());
+    assert_eq!(spoken, ["king F 8"]);
 }

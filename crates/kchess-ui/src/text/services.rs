@@ -6,8 +6,6 @@ labels! {
     RECONNECT = "services-reconnect";
     LICHESS_GAMES_SYNCED = "services-lichess-games-synced";
     THE_KCHESS_CORE_STOPPED = "services-the-kchess-core-stopped";
-    EPOCH = "services-epoch";
-    LOADING = "services-loading";
     THE_GAME_HISTORY_IS_CLOSED = "services-the-game-history-is-closed";
     VIEW_PREFERENCES_ARE_CLOSED = "services-view-preferences-are-closed";
     SAVING_IS_TAKING_LONGER_THAN_EXPECTED = "services-saving-is-taking-longer-than-expected";

@@ -2,7 +2,6 @@
 # Portuguese (Brazil), machine-drafted: a draft awaiting native review.
 
 openings-train = Treinar { $name }
-openings-variations = { $open } variantes de { $name }
 openings-search-openings = Buscar aberturas
 openings-recent = Recentes
 openings-popular = Populares

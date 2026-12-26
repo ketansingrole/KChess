@@ -3,9 +3,10 @@ use serde_json::json;
 
 use kchess_contracts::calls;
 use kchess_contracts::types::{
-    Account, AppData, CachedProfile, GameLibraryOverview, GamePage, Library, LichessGame,
-    LichessUser, PlayedGame, ProfileArea, PuzzleCard, RatingSeries, RunCard, SessionDocument,
+    AppData, CachedProfile, GameLibraryOverview, GamePage, Library, LichessGame, LichessUser,
+    PlayedGame, ProfileArea, PuzzleCard, RatingSeries, RunCard, SessionDocument,
 };
+use kchess_ui_app::fixtures;
 use kchess_ui_app::scripted::Script;
 use kchess_ui_board::testing::{PageWindow, Started};
 use kchess_ui_nav::page::{PageAction as _, PageView as _};
@@ -36,21 +37,16 @@ fn against_the_computer(id: &str, started_at: u64) -> PlayedGame {
     .expect("a played game")
 }
 
+fn board_fen(page: &HomePage, cx: &gpui_kit::App) -> Option<String> {
+    let (_, board) = page.board.as_ref()?;
+    Some(board.read(cx).state().fen.clone())
+}
+
 fn app_data(accounts: &[(&str, bool)]) -> AppData {
-    AppData {
-        settings: kchess_contracts::defaults::default_settings().core(),
-        accounts: accounts
-            .iter()
-            .map(|(username, connected)| Account {
-                username: (*username).to_string(),
-                connected: *connected,
-                last_synced_at: None,
-                synced_play_time: None,
-                game_alerts: true,
-            })
-            .collect(),
-        game_count: 0,
-    }
+    let accounts = accounts
+        .iter()
+        .map(|(username, connected)| fixtures::account(username, *connected));
+    fixtures::app_data(accounts.collect())
 }
 
 fn fresh_profile(script: &Script) {
@@ -152,9 +148,10 @@ fn unfinished(moves: &[&str]) -> SessionDocument {
         allowed: true,
         ready: false,
     };
-    let saved =
-        serde_json::from_value(json!({ "moves": moves, "level": "club", "color": "white" }))
-            .expect("a saved game");
+    let saved = kchess_contracts::types::ComputerSession {
+        moves: moves.iter().map(ToString::to_string).collect(),
+        ..Default::default()
+    };
     let game =
         kchess_domain::games::computer::ComputerGame::resume(Some(saved), &host).expect("a game");
     SessionDocument::Computer(game.session(0.))
@@ -198,9 +195,7 @@ fn the_last_game_and_the_recent_ones_open_in_history(cx: &mut gpui_kit::TestAppC
     assert!(home.shows("home-review"));
     assert!(home.shows("home-play"), "a new game, not one to continue");
     assert_eq!(home.label("home-board").as_deref(), Some("Stockfish"));
-    let fen = home
-        .read_with(|page, cx| page.board_fen(cx))
-        .expect("a board");
+    let fen = home.read_with(board_fen).expect("a board");
     assert!(fen.starts_with("rnbqkbnr/pppp1ppp/8/4p3/4P3/"), "{fen}");
     assert_eq!(
         home.read_with(|page, cx| page
@@ -253,7 +248,7 @@ fn an_unfinished_game_is_continued(cx: &mut gpui_kit::TestAppContext) {
         "nothing to review while a game is left"
     );
     assert_eq!(
-        home.read_with(|page, cx| page.board_fen(cx)).as_deref(),
+        home.read_with(board_fen).as_deref(),
         Some("rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2")
     );
     let board = home.label("home-board").expect("the board's name");
@@ -424,7 +419,12 @@ fn the_accounts_games_open_and_sync(cx: &mut gpui_kit::TestAppContext) {
     assert_eq!(opened[1], "History:LichessGames");
 
     let read = home.script.count::<calls::GamePage>();
+    let held = home.script.hold::<calls::SyncGames>();
     home.click("home-sync");
+    assert!(!home.enabled("home-sync"), "a sync is running");
+    held.release();
+    home.settle();
+    assert!(home.enabled("home-sync"));
     assert_eq!(
         home.script.calls::<calls::SyncGames>(),
         [vec![json!("alice")]]

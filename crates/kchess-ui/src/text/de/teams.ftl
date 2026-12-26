@@ -34,7 +34,6 @@ teams-remove = @{ $name } entfernen?
 teams-leaves-on-lichess = @{ $name } verlässt { $name2 } auf Lichess.
 teams-remove-2 = Entfernen
 teams-message-members = Mitgliedern schreiben
-teams-all-teams = Alle Teams
 teams-connect-again-to-allow-taking-part = Verbinde @{ $account } erneut, um an Teams teilzunehmen
 teams-led-by = Geleitet von { $join }
 teams-request-sent = Anfrage gesendet

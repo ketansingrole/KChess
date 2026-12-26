@@ -85,29 +85,12 @@ async fn an_earlier_databases_logins_are_sealed_and_removed_from_it() {
     let earlier = tempfile::tempdir().unwrap();
     let legacy = earlier_database(&earlier);
     let dir = tempfile::tempdir().unwrap();
-    let host = Arc::new(Sealer::default());
-    let config = Config {
-        legacy_database_path: Some(legacy.clone()),
-        ..Config::new(dir.path().to_path_buf())
-    };
-    let core = Arc::new(Core::open(config, Arc::clone(&host) as Arc<dyn Host>).unwrap());
-    host.core.set(Arc::downgrade(&core)).unwrap();
 
-    let data = core.call("loadData", vec![]).await.expect("loadData");
-    assert_eq!(data["accounts"][0]["username"], json!("Carol"));
-    assert_eq!(data["accounts"][0]["connected"], json!(true));
-    let sealed = core
-        .database_for_tests()
-        .read(|c| games::token_ciphertext(c.db, "Carol"))
-        .expect("the token");
+    let (carol, sealed) = start(dir.path(), &legacy, 0).await;
+    assert_eq!(carol["username"], json!("Carol"));
+    assert_eq!(carol["connected"], json!(true));
     assert_eq!(sealed.as_deref(), Some("sealed:lip_carol"));
-    let left: i64 = Connection::open(&legacy)
-        .and_then(|earlier| {
-            earlier.query_row("SELECT COUNT(*) FROM lichess_tokens", [], |row| row.get(0))
-        })
-        .expect("the earlier database");
-    assert_eq!(left, 0, "the plaintext login is gone");
-    core.close().await;
+    assert_eq!(plaintext_logins(&legacy), 0, "the plaintext login is gone");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

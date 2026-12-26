@@ -25,23 +25,18 @@ On 2026-12-09 the workspace held 36,706 comment lines in its Rust sources (`apps
 - What a comment would say goes into a name, a type or a test.
 - A shortcut becomes an issue labelled `comment-excuse`.
 - A decision becomes an ADR in this folder, naming the files it governs.
-- `tooling/xtask/src/boundaries/no_comments.rs` enforces this as a ratchet. It fails when a file
-  holds more comment lines than `tooling/xtask/comment-baseline.txt` allows, and when it holds
-  fewer, so each removal is locked in with `cargo xtask comment-baseline`.
-- The `/delete-comment` skill (`.claude/skills/delete-comment/SKILL.md`) burns the baseline down,
-  a few crates at a time.
+- `tooling/xtask/src/boundaries/no_comments.rs` enforces this: it fails when a file holds any other
+  comment. Until the last comment went (by 2026-12-14) it held each file to its count in a
+  baseline file, which is gone.
+- The `/delete-comment` skill (`.claude/skills/delete-comment/SKILL.md`) says how to remove one.
 
 ## Consequences
 
-- A new file starts at zero comments. An existing file can only lose them.
 - The documents test reads this folder, so an ADR that names a file which has moved fails CI.
   That keeps the records from going stale the way the comments did.
 - `rustdoc` output loses its prose.
-- Doc comments on the wire types are the descriptions in `crates/kchess-contracts/wire_schema.json`.
-  Removing them changes that file, which `cargo xtask wire-schema` writes again.
 
 ## Where
 
 - `tooling/xtask/src/comments.rs`
 - `tooling/xtask/src/boundaries/no_comments.rs`
-- `tooling/xtask/comment-baseline.txt`

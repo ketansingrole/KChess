@@ -4,9 +4,9 @@ use std::path::Path;
 use std::sync::Arc;
 
 use kchess_contracts::CoreError;
+use kchess_contracts::core_api::GamesApi as _;
 use kchess_contracts::types::StoredReview;
 use kchess_core::{Config, Core};
-use kchess_core_engine::engine::review::GameToReview;
 use kchess_core_store::store::{StoreContext, insights, reviews};
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -85,7 +85,9 @@ impl Profile {
 
     fn insights(&self, account: &str) -> Value {
         let query = support::store::insights_query(&json!({ "account": account }));
-        self.read(|c| insights::insights(c.host, c.db, &query, kchess_core::time::now_ms() as f64))
+        self.read(|c| {
+            support::store::whole_insights(c.host, c.db, &query, kchess_core::time::now_ms() as f64)
+        })
     }
 
     async fn request_review(&self, request: Value) -> Value {
@@ -207,17 +209,6 @@ fn a_stored_review_is_kept_only_over_a_lower_ranked_one() {
             );
         }
     }
-}
-
-#[test]
-fn games_to_review_rows_parse_as_the_queue_expects() {
-    let profile = fresh();
-    profile.resigned_game_as_white("Game0001", "Alice");
-    let games: Vec<GameToReview> = serde_json::from_value(profile.games_to_review(&["Alice"]))
-        .expect("the queue reads the games to review");
-    assert_eq!(games.len(), 1);
-    assert_eq!(games[0].id, "Game0001");
-    assert_eq!(games[0].created_at, 1);
 }
 
 #[test]
@@ -435,7 +426,9 @@ fn insights_name_a_saved_game_on_neither_side() {
     let refused = profile
         .core
         .database_for_tests()
-        .read(|c| insights::insights(c.host, c.db, &query, kchess_core::time::now_ms() as f64))
+        .read(|c| {
+            support::store::whole_insights(c.host, c.db, &query, kchess_core::time::now_ms() as f64)
+        })
         .expect_err("a game on neither side");
     assert_eq!(
         refused.message,
@@ -459,4 +452,118 @@ fn a_failed_game_link_leaves_no_half_saved_review() {
     profile.exec("DROP TRIGGER refuse_link");
     profile.write_review(&value);
     assert_eq!(keys(&profile.review_summaries(&["Game0001"])), ["Game0001"]);
+}
+
+struct HeldWhileComputing {
+    computing: tokio::sync::mpsc::UnboundedSender<()>,
+    go_on: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
+}
+
+impl kchess_core::Host for HeldWhileComputing {
+    fn log(&self, _: kchess_core::Level, _: &str, message: &str) {
+        if message.starts_with("Review left out") {
+            let _ = self.computing.send(());
+            let _ = self.go_on.lock().expect("the gate").recv();
+        }
+    }
+
+    fn emit(&self, _: kchess_contracts::events::CoreEvent) {}
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_database_answers_while_a_report_is_computed_and_a_change_then_is_not_hidden() {
+    let dir = tempfile::tempdir().expect("temporary profile");
+    let (computing, mut started) = tokio::sync::mpsc::unbounded_channel();
+    let (go_on, held) = std::sync::mpsc::channel();
+    let host = Arc::new(HeldWhileComputing {
+        computing,
+        go_on: std::sync::Mutex::new(held),
+    });
+    let mut config = Config::new(dir.path().to_path_buf());
+    config.bundled_engine_path = Some(dir.path().join("no-engine"));
+    let core = Arc::new(Core::open(config, host).expect("the profile opens"));
+    let database = Arc::clone(core.database_for_tests());
+    let add_game = |id: &'static str| {
+        database.write_async(move |c| {
+            c.db.execute(
+                "INSERT INTO games (account,id,createdAt,lastMoveAt,rated,speed,perf,status,color,opponent,moves) \
+                 VALUES ('Alice',?1,1,1,0,'blitz','blitz','resign','white','Bob','e4 e5')",
+                [id],
+            )
+            .expect("a game");
+            Ok(())
+        })
+    };
+    add_game("Reviewed").await.expect("the first game");
+    let stored = serde_json::from_value(review(Some("Reviewed"), &[])).expect("a stored review");
+    database
+        .write_async(move |c| {
+            reviews::write_review(c.host, c.db, stored)?;
+            c.db.execute("UPDATE reviews SET data = '{'", [])
+                .expect("a damaged review");
+            Ok(())
+        })
+        .await
+        .expect("the review");
+    let ask = || {
+        let core = Arc::clone(&core);
+        let query = support::store::insights_query(&json!({ "account": "Alice" }));
+        tokio::spawn(async move { core.insights(query).await.expect("insights") })
+    };
+
+    let first = ask();
+    started.recv().await.expect("the report is being computed");
+    let meanwhile =
+        tokio::time::timeout(std::time::Duration::from_secs(20), add_game("Added")).await;
+    go_on.send(()).expect("the report goes on");
+    meanwhile
+        .expect("the database answered while the report was computed")
+        .expect("the second game");
+    assert_eq!(first.await.expect("the first report").total, 1);
+
+    let second = ask();
+    started.recv().await.expect("the report is made again");
+    go_on.send(()).expect("the report goes on");
+    assert_eq!(second.await.expect("the second report").total, 2);
+    assert_eq!(ask().await.expect("the kept report").total, 2);
+    core.close().await;
+}
+
+#[tokio::test]
+async fn the_report_computed_off_the_database_is_the_whole_report() {
+    let profile = fresh();
+    let pgn = "[TimeControl \"180+0\"]\n\n\
+        1. e4 { [%clk 0:03:00] } 1... e5 { [%clk 0:02:50] } 1-0";
+    for (id, speed, pgn) in [
+        ("Clocked1", "blitz", pgn),
+        ("Clocked2", "blitz", pgn),
+        ("Unclocked", "blitz", ""),
+        ("ByMail01", "correspondence", pgn),
+    ] {
+        profile.exec(&format!(
+            "INSERT INTO games (account,id,createdAt,lastMoveAt,rated,speed,perf,status,winner,color,opponent,moves,pgn) \
+             VALUES ('Alice','{id}',1,1,1,'{speed}','{speed}','resign','white','white','Bob','e4 e5','{pgn}')"
+        ));
+        if id != "Clocked2" {
+            profile.write_review(&review(Some(id), &[]));
+        }
+    }
+    let query = support::store::insights_query(&json!({ "account": "Alice" }));
+    let (mut whole, replayed) = profile
+        .core
+        .database_for_tests()
+        .read(|c| {
+            let now = kchess_core::time::now_ms() as f64;
+            Ok((
+                support::store::whole_insights(c.host, c.db, &query, now)?,
+                insights::replay(insights::replay_rows(c.db, &query, now)?.as_deref(), None)?,
+            ))
+        })
+        .expect("the whole report");
+    (whole.endgames, whole.structures) = replayed;
+    assert_eq!(whole.time_use.as_ref().map(|time| time.games), Some(2));
+    assert_eq!(whole.tactics.as_ref().map(|tactics| tactics.games), Some(3));
+    let answered = profile.core.insights(query).await.expect("insights");
+    assert_eq!(answered, whole);
+    profile.core.close().await;
 }

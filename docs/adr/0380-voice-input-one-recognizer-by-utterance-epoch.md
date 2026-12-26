@@ -18,11 +18,11 @@ thread. The recognizer session does not survive a lost connection to the core.
   (`adopt_microphone`) or a model preparation (`open`) for an older epoch, or after the owner is
   gone, is dropped. A microphone that answers too late closes as it is dropped; `_opening`
   replaced or cleared drops its answer.
-- `reset` does nothing until the model is ready and the microphone is open: a new epoch then would
-  only drop that opening's answer and leave voice loading for good.
+- `reset` does nothing until the microphone is open, which it is only once the model is ready: a
+  new epoch before then would only drop that opening's answer and leave voice loading for good.
 - `answered` acts once per finished phrase and resets only if the epoch is still the one answered,
   since the owner may already have started a new utterance.
-- `install_model` drops its progress listener when the install ends, so the progress stream
+- `install_model` drops its progress subscription when the install ends, so the progress stream
   `open` waits on ends with the download and `open` goes on to the microphone.
 - On `ClientEvent::Reconnected`, `init`'s subscription resets: the recognizer session ended with
   the connection, so a listening control starts a fresh one.

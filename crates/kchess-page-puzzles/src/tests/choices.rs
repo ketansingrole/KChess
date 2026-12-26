@@ -1,8 +1,7 @@
 use super::args;
-use super::data;
 use super::drawn;
 use super::puzzle;
-use super::train::deal;
+use super::train::{deal, practice};
 use super::{Page, Tab, mate_in_one, open};
 use crate::Phase;
 use crate::PuzzlesPage;
@@ -15,13 +14,8 @@ use kchess_contracts::types::PuzzleReplay;
 use kchess_contracts::types::PuzzleSolveResult;
 use kchess_contracts::types::PuzzleTrainMode;
 use kchess_contracts::types::Reply;
+use kchess_ui_app::fixtures::signed_in;
 use serde_json::json;
-
-fn practice(cx: &mut gpui_kit::TestAppContext) -> Page {
-    open(cx, Tab::Train, |core| {
-        deal(core, vec![mate_in_one("Puz01"), mate_in_one("Puz02")]);
-    })
-}
 
 #[gpui_kit::test]
 fn a_puzzle_left_unfinished_is_logged_at_quit(cx: &mut gpui_kit::TestAppContext) {
@@ -40,7 +34,6 @@ fn a_puzzle_left_unfinished_is_logged_at_quit(cx: &mut gpui_kit::TestAppContext)
 
 #[gpui_kit::test]
 fn signing_out_forgets_the_account(cx: &mut gpui_kit::TestAppContext) {
-    use kchess_contracts::types::PuzzleTrainMode;
     use kchess_ui_app::prefs::ViewPreference;
     let mut page = practice(cx);
     let kept = |page: &mut Page| {
@@ -222,7 +215,7 @@ fn reset_starts_the_tally_again(cx: &mut gpui_kit::TestAppContext) {
 #[gpui_kit::test]
 fn rated_puzzles_go_to_the_account_chosen(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx, Tab::Train, |core| {
-        core.answer::<calls::LoadData>(data(&["alice", "bob"]))
+        core.answer::<calls::LoadData>(signed_in(&["alice", "bob"]))
             .answer::<calls::PuzzleNext>(drawn(mate_in_one("Puz01")));
     });
     page.click(("puzzle-mode", 2usize));
@@ -250,7 +243,7 @@ fn rated_puzzles_go_to_the_account_chosen(cx: &mut gpui_kit::TestAppContext) {
 #[gpui_kit::test]
 fn mistakes_failed_on_lichess_are_replayed(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx, Tab::Train, |core| {
-        core.answer::<calls::LoadData>(data(&["alice"]))
+        core.answer::<calls::LoadData>(signed_in(&["alice"]))
             .answer::<calls::PuzzleNext>(drawn(mate_in_one("Puz01")))
             .answer::<calls::PuzzleSolve>(Reply::Done(PuzzleSolveResult { rating_diff: None }))
             .answer::<calls::PuzzleReplay>(Reply::Done(PuzzleReplay {
@@ -292,6 +285,27 @@ fn mistakes_failed_on_lichess_are_replayed(cx: &mut gpui_kit::TestAppContext) {
     page.click("replay-stop");
     assert!(!page.shows("puzzle-replay"));
     assert_eq!(page.on_board().as_deref(), Some("Puz01"));
+}
+
+#[gpui_kit::test]
+fn training_the_theme_already_chosen_ends_a_replay(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, Tab::Train, |core| {
+        core.answer::<calls::LoadData>(signed_in(&["alice"]))
+            .answer::<calls::PuzzleNext>(drawn(mate_in_one("Puz01")))
+            .answer::<calls::PuzzleReplay>(Reply::Done(PuzzleReplay {
+                days: 30,
+                theme: "pin".into(),
+                name: "Pin".into(),
+                remaining: vec!["Pin01".into()],
+            }))
+            .on::<calls::PuzzleById>(|call| Ok(mate_in_one(call.id.as_str())));
+    });
+    page.on_page(|page, window, cx| page.train_theme("fork", window, cx));
+    page.on_page(|page, _, cx| page.replay_mistakes(30, "pin", cx));
+    assert_eq!(page.on_board().as_deref(), Some("Pin01"));
+    page.on_page(|page, window, cx| page.train_theme("fork", window, cx));
+    assert_eq!(page.on_board().as_deref(), Some("Puz01"));
+    assert!(!page.shows("puzzle-replay"));
 }
 
 #[gpui_kit::test]

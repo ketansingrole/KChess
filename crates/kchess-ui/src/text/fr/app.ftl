@@ -52,8 +52,6 @@ app-the-gallery = La galerie
 
 ## Help
 
-app-export-diagnostics = Exporter le diagnostic…
-app-diagnostics = Diagnostic
 app-close = Fermer
 app-kchess-help = Aide de KChess
 app-articles = Articles
@@ -170,10 +168,6 @@ app-play-against = Jouer { $san } contre { $opponent } ?
 app-play = Jouer { $san }
 app-played-against = { $san } joué contre { $opponent }
 
-## Windows shortcuts
-
-
-
 ## Actions
 
 app-random-side = Camp au hasard
@@ -235,6 +229,8 @@ app-settings-3 = réglages
 
 app-on = Activé
 app-off = Désactivé
+app-switched-on = { $name } : activé
+app-switched-off = { $name } : désactivé
 app-appearance = Apparence : { $label }
 app-coordinates = Coordonnées : { $label }
 app-check-for-updates = Rechercher des mises à jour

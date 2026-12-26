@@ -10,3 +10,5 @@ pub(crate) use window::*;
 
 #[cfg(any(test, feature = "test-support"))]
 pub use platform::{TestScreenCaptureSource, TestScreenCaptureStream};
+#[cfg(any(test, feature = "test-support"))]
+pub use window::TestFrameRequests; // KChess patch: what `Window::frame_requests` answers.

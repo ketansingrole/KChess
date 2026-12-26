@@ -2,141 +2,12 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gpui_kit::{App, Window};
-use kchess_domain::links::GameLink;
-use kchess_domain::variant::Setup;
-use shakmaty::Color;
 
 use crate::analysis::{Analysis, AnalysisBoard, Open, Saving, Shown};
 
-#[derive(Debug, PartialEq)]
-pub enum Opened {
-    Pgn {
-        pgn: String,
-        ply: usize,
-        orientation: Option<Color>,
-        review: bool,
-        lichess_id: Option<String>,
-        unreadable: bool,
-    },
-    Position(Option<String>),
-    Import(String),
-    Played {
-        moves: Vec<String>,
-        review: bool,
-    },
-    Setup {
-        setup: Setup,
-        orientation: Color,
-    },
-    Line(Vec<String>),
-    Study(String),
-    NewStudy(String),
-    StudyLine {
-        study: String,
-        chapter: String,
-        moves: Vec<String>,
-    },
-    StudyChanged(String),
-    LichessChapter {
-        study: String,
-        chapter: String,
-    },
-    Linked(GameLink),
-    Exported {
-        id: String,
-        white: String,
-        black: String,
-        orientation: Color,
-    },
-    Puzzle {
-        id: String,
-        wrong_moves: usize,
-    },
-    Practise {
-        game: String,
-        items: usize,
-    },
-}
-
-impl Opened {
-    pub fn pgn(pgn: impl Into<String>) -> Opened {
-        Opened::Pgn {
-            pgn: pgn.into(),
-            ply: 0,
-            orientation: None,
-            review: false,
-            lichess_id: None,
-            unreadable: false,
-        }
-    }
-}
-
-impl From<Open> for Opened {
-    fn from(open: Open) -> Opened {
-        match open {
-            Open::Pgn {
-                pgn,
-                opening,
-                unreadable,
-            } => Opened::Pgn {
-                pgn,
-                ply: opening.ply,
-                orientation: opening.orientation,
-                review: opening.review,
-                lichess_id: opening.origin.and_then(|origin| origin.game_id),
-                unreadable,
-            },
-            Open::Position(fen) => Opened::Position(fen),
-            Open::Import(text) => Opened::Import(text),
-            Open::Played { game, review } => Opened::Played {
-                moves: game.moves,
-                review,
-            },
-            Open::Setup { setup, orientation } => Opened::Setup { setup, orientation },
-            Open::Line(moves) => Opened::Line(moves),
-            Open::Study(id) => Opened::Study(id),
-            Open::NewStudy(name) => Opened::NewStudy(name),
-            Open::StudyLine {
-                study,
-                chapter,
-                moves,
-            } => Opened::StudyLine {
-                study,
-                chapter,
-                moves,
-            },
-            Open::StudyChanged(id) => Opened::StudyChanged(id),
-            Open::LichessChapter { study, chapter } => Opened::LichessChapter { study, chapter },
-            Open::Linked(link) => Opened::Linked(link),
-            Open::Exported {
-                id,
-                white,
-                black,
-                orientation,
-            } => Opened::Exported {
-                id,
-                white,
-                black,
-                orientation,
-            },
-            Open::Puzzle {
-                puzzle,
-                wrong_moves,
-            } => Opened::Puzzle {
-                id: puzzle.id,
-                wrong_moves: wrong_moves.len(),
-            },
-            Open::Practise { game, items } => Opened::Practise {
-                game: game.key,
-                items: items.len(),
-            },
-        }
-    }
-}
-
 #[derive(Default)]
 struct Kept {
-    opened: RefCell<Vec<Opened>>,
+    opened: RefCell<Vec<Open>>,
     shown: RefCell<Option<Shown>>,
     saving: RefCell<Option<Result<(), kchess_contracts::said::Said>>>,
     saves: Cell<usize>,
@@ -152,7 +23,7 @@ impl RecordingBoard {
         board
     }
 
-    pub fn opened(&self) -> std::cell::Ref<'_, Vec<Opened>> {
+    pub fn opened(&self) -> std::cell::Ref<'_, Vec<Open>> {
         self.0.opened.borrow()
     }
 
@@ -171,7 +42,7 @@ impl RecordingBoard {
 
 impl AnalysisBoard for RecordingBoard {
     fn open(&self, open: Open, _: &mut Window, _: &mut App) {
-        self.0.opened.borrow_mut().push(open.into());
+        self.0.opened.borrow_mut().push(open);
     }
 
     fn shown(&self, _: &mut Window, _: &mut App) -> Option<Shown> {

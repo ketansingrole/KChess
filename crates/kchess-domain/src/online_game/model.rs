@@ -6,10 +6,7 @@ use crate::records::challenge::OnlineOptions;
 use crate::said::Said;
 use crate::variant::Variant;
 
-use serde_json::Number;
-
-pub use super::chat::{Chat, ChatEntry, ChatHeard};
-use super::connection::{ConnectionEpoch, OnlineConnection, Whole, whole, wire_count};
+use super::connection::{ConnectionEpoch, OnlineConnection};
 pub use super::facts::{ClockReading, GameFacts, Timing};
 use crate::color::{self, Color};
 use crate::misc::constants::{ErrorKind, NotificationKind};
@@ -37,8 +34,8 @@ crate::union!(
     }
 );
 
-crate::wire_enum!(
-    ChatRoom, CHAT_ROOMS refused crate::said::CHECK_INVALID_CHAT_ROOM {
+crate::union!(
+    ChatRoom refused crate::said::CHECK_INVALID_CHAT_ROOM {
         Player = "player",
         Spectator = "spectator",
     }
@@ -120,7 +117,6 @@ pub struct Model {
     pub online_initial: f64,
     pub online_game_rated: bool,
     pub online_setup: Setup,
-    pub online_unsupported: String,
     #[serde(with = "crate::named::empty_as_none")]
     #[schemars(with = "String")]
     pub online_speed: Option<Named<Speed>>,
@@ -134,18 +130,12 @@ pub struct Model {
     pub takeback_offer: Offer,
     pub first_move_by: Option<f64>,
     pub berserked: bool,
-    #[schemars(with = "Vec<ChatEntry>")]
-    pub chat: Chat,
     pub last_game: Option<FinishedGame>,
     #[schemars(with = "i64")]
     pub state_epoch: ConnectionEpoch,
     pub shown_game: String,
-    #[schemars(with = "f64")]
-    pub generation: RequestGeneration,
     #[serde(skip)]
     pub checking: bool,
-    #[serde(skip)]
-    pub opening: Option<Left>,
     #[serde(skip)]
     pub(crate) told: Told,
 }
@@ -194,15 +184,10 @@ impl ClockSample {
 pub struct Ctx {
     pub now: f64,
     pub active_account: String,
-    pub chat_enabled: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
-#[serde(tag = "effect", rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Effect {
-    Warn {
-        message: &'static str,
-    },
     Notify {
         kind: NotificationKind,
         title: Said,
@@ -214,18 +199,13 @@ pub enum Effect {
     },
     ResetView,
     Started,
+    Ended,
     ConnectionChanged,
-    MoveAcknowledged {
-        ms: f64,
-    },
-    Failed,
     ClockPause,
     ClockSet {
         white: f64,
         black: f64,
-        #[serde(skip_serializing_if = "Option::is_none")]
         ticking: Option<&'static str>,
-        #[serde(skip_serializing_if = "Option::is_none")]
         initial_seconds: Option<f64>,
     },
     LoadChat {
@@ -241,96 +221,12 @@ pub enum Call {
     OpenGame { account: String, id: String },
     PlayOnline { id: String, uci: String, after: u32 },
     OnlineAction { id: String, action: OnlineAction },
-    OnlineChat { id: String },
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
-pub struct Left {
-    pub id: String,
-    pub account: String,
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(try_from = "Number", into = "Number")]
-pub struct RequestGeneration(u64);
-
-impl RequestGeneration {
-    pub fn next(self) -> RequestGeneration {
-        RequestGeneration(self.0.saturating_add(1))
-    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct NotAGeneration(pub Number);
-
-impl std::fmt::Display for NotAGeneration {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{} is not a request generation", self.0)
-    }
-}
-
-impl std::error::Error for NotAGeneration {}
-
-impl TryFrom<Number> for RequestGeneration {
-    type Error = NotAGeneration;
-
-    fn try_from(number: Number) -> Result<Self, NotAGeneration> {
-        match whole(&number) {
-            Some(Whole::Count(count)) => Ok(RequestGeneration(count)),
-            _ => Err(NotAGeneration(number)),
-        }
-    }
-}
-
-impl From<RequestGeneration> for Number {
-    fn from(generation: RequestGeneration) -> Number {
-        wire_count(generation.0)
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
-#[serde(tag = "op", rename_all = "camelCase")]
-pub enum Pending {
-    Start {
-        #[schemars(with = "f64")]
-        generation: RequestGeneration,
-        correspondence: bool,
-        previous: GamePhase,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        left: Option<Left>,
-    },
-    Stop,
-    Reconnect {
-        #[schemars(with = "f64")]
-        generation: RequestGeneration,
-    },
-    Open {
-        #[schemars(with = "f64")]
-        generation: RequestGeneration,
-        account: String,
-        id: String,
-    },
-    Move {
-        #[schemars(with = "f64")]
-        generation: RequestGeneration,
-        id: String,
-        #[schemars(with = "i64")]
-        epoch: ConnectionEpoch,
-        sent: f64,
-    },
-    Action {
-        #[schemars(with = "f64")]
-        generation: RequestGeneration,
-        id: String,
-        #[schemars(with = "i64")]
-        epoch: ConnectionEpoch,
-        action: OnlineAction,
-    },
-    Chat {
-        id: String,
-        #[serde(skip)]
-        heard: ChatHeard,
-    },
+pub struct Left {
+    pub id: String,
+    pub account: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -341,10 +237,9 @@ pub enum Op {
     Open { account: String, id: String },
     Move(String),
     Action(OnlineAction),
-    Chat(String),
 }
 
-crate::wire_enum!(#[doc = "An action the player can take in an online game, such as resigning, aborting, offering or declining a takeback or draw, claiming a result, going berserk, or giving the opponent 15 seconds."] OnlineAction, ONLINE_ACTIONS refused crate::said::CHECK_INVALID_GAME_ACTION {
+crate::union!(#[doc = "An action the player can take in an online game, such as resigning, aborting, offering or declining a takeback or draw, claiming a result, going berserk, or giving the opponent 15 seconds."] OnlineAction refused crate::said::CHECK_INVALID_GAME_ACTION {
     Resign = "resign",
     Abort = "abort",
     Takeback = "takeback",
@@ -358,42 +253,10 @@ crate::wire_enum!(#[doc = "An action the player can take in an online game, such
     AddTime = "addTime",
 });
 
-#[derive(Debug, Clone, PartialEq)]
-pub enum Reply {
-    Failed,
-    Done,
-    Started { challenge: bool },
-    Resumed(Option<Resumed>),
-    Chat(Vec<ChatEntry>),
-}
-
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, schemars::JsonSchema)]
 pub struct Resumed {
     pub id: String,
     pub account: String,
-}
-
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct Outcome {
-    pub effects: Vec<Effect>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub ret: Option<bool>,
-    #[serde(skip)]
-    pub call: Option<Call>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub pending: Option<Pending>,
-    pub rethrow: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct View {
-    pub position: Setup,
-    pub history: Vec<String>,
-    pub own_moves: usize,
-    pub correspondence: bool,
-    pub rematch: Option<Rematch>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
@@ -449,29 +312,12 @@ impl Replayed {
 
 pub struct Run<'a> {
     pub m: &'a mut Model,
-    pub fx: Vec<Effect>,
     pub ctx: &'a Ctx,
 }
 
 impl<'a> Run<'a> {
     pub fn new(m: &'a mut Model, ctx: &'a Ctx) -> Run<'a> {
-        Run {
-            m,
-            fx: Vec::new(),
-            ctx,
-        }
-    }
-
-    pub(crate) fn effect(&mut self, effect: Effect) {
-        self.fx.push(effect);
-    }
-
-    pub(crate) fn warn(&mut self, message: &'static str) {
-        self.fx.push(Effect::Warn { message });
-    }
-
-    pub(crate) fn notify(&mut self, kind: NotificationKind, title: Said, body: Said) {
-        self.fx.push(Effect::Notify { kind, title, body });
+        Run { m, ctx }
     }
 
     pub(crate) fn clock_pause(&mut self) {
@@ -488,7 +334,6 @@ impl<'a> Run<'a> {
             };
         }
         told.timings += 1;
-        self.fx.push(Effect::ClockPause);
     }
 
     pub(crate) fn clock_set(
@@ -506,54 +351,10 @@ impl<'a> Run<'a> {
             at: self.ctx.now,
         });
         self.m.told.timings += 1;
-        self.fx.push(Effect::ClockSet {
-            white,
-            black,
-            ticking: ticking.map(color::name),
-            initial_seconds,
-        });
-    }
-
-    pub(crate) fn next_generation(&mut self) -> RequestGeneration {
-        self.m.generation = self.m.generation.next();
-        self.m.generation
-    }
-
-    pub fn done(self) -> Outcome {
-        Outcome {
-            effects: self.fx,
-            ..Outcome::default()
-        }
-    }
-
-    pub(crate) fn answer(self, ret: bool) -> Outcome {
-        Outcome {
-            ret: Some(ret),
-            ..self.done()
-        }
-    }
-
-    pub(crate) fn call(self, call: Call, pending: Pending) -> Outcome {
-        Outcome {
-            call: Some(call),
-            pending: Some(pending),
-            ..self.done()
-        }
-    }
-
-    pub(crate) fn rethrow(self) -> Outcome {
-        Outcome {
-            rethrow: true,
-            ..self.done()
-        }
     }
 }
 
 impl Model {
-    pub(crate) fn replayed(&self) -> Replayed {
-        Replayed::of(&self.online_setup, &self.online_moves)
-    }
-
     pub(crate) fn turn(&self) -> Color {
         let setup = &self.online_setup;
         match crate::replay::replay_setup_turn(setup.variant, &setup.fen, &self.online_moves) {
@@ -572,10 +373,6 @@ impl Model {
             .as_ref()
             .is_some_and(|speed| *speed == Speed::Correspondence)
             || self.online_days_per_turn.is_some()
-    }
-
-    pub(crate) fn rematch(&self) -> Option<Rematch> {
-        self.last_game.as_ref().map(FinishedGame::rematch)
     }
 
     pub fn starting() -> Model {
@@ -601,7 +398,6 @@ impl Model {
             online_initial: 0.0,
             online_game_rated: false,
             online_setup: Setup::standard(),
-            online_unsupported: String::new(),
             online_speed: None,
             online_clock_config: None,
             online_days_per_turn: None,
@@ -613,13 +409,10 @@ impl Model {
             takeback_offer: Offer::None,
             first_move_by: None,
             berserked: false,
-            chat: Chat::default(),
             last_game: None,
             state_epoch: ConnectionEpoch::Unknown,
             shown_game: String::new(),
-            generation: RequestGeneration::default(),
             checking: false,
-            opening: None,
             told: Told::default(),
         }
     }

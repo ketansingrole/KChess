@@ -87,13 +87,3 @@ impl RemoteImages {
         .detach();
     }
 }
-
-impl RemoteImages {
-    #[cfg(any(test, feature = "test-support"))]
-    pub(crate) fn arrived_count(&self) -> usize {
-        self.images
-            .values()
-            .filter(|state| matches!(state, State::Ready(_)))
-            .count()
-    }
-}

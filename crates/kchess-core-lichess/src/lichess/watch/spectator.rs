@@ -24,8 +24,6 @@ use kchess_contracts::types::{Named, UsageKind, WatchPhase, WatchSource};
 use kchess_domain::color::Color;
 use records::{Control, Featured, FeedMove, GameRecord, TvRecord};
 
-const STANDARD_START: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-
 const FEED_PANICKED: kchess_contracts::said::Said =
     kchess_contracts::said::THE_FEED_STOPPED_AFTER_AN_INTERNAL_ERROR;
 
@@ -185,7 +183,7 @@ impl Spectator {
             let Some(outcome) = inner.outcome(&token, &what, followed).await else {
                 return;
             };
-            if inner.is_current(session) && !token.is_cancelled() {
+            if !token.is_cancelled() {
                 inner.sink.broadcast(BroadcastUpdate {
                     session,
                     round_id: id.clone(),
@@ -264,10 +262,6 @@ impl Inner {
         }
     }
 
-    fn is_current(&self, session: u64) -> bool {
-        lock(&self.control).session == session
-    }
-
     fn host_log(&self, level: Level, message: &str) {
         self.lichess.host().log(level, "spectate", message);
     }
@@ -279,7 +273,7 @@ impl Inner {
         phase: WatchPhase,
         message: Option<&kchess_contracts::said::Said>,
     ) {
-        if !token.is_cancelled() && self.is_current(session) {
+        if !token.is_cancelled() {
             self.sink.state(WatchState {
                 session,
                 phase,
@@ -296,7 +290,7 @@ impl Inner {
         message: &kchess_contracts::said::Said,
         kind: kchess_contracts::error::ErrorKind,
     ) {
-        if !token.is_cancelled() && self.is_current(session) {
+        if !token.is_cancelled() {
             self.sink.state(WatchState {
                 session,
                 phase: WatchPhase::Error,
@@ -328,10 +322,6 @@ impl Inner {
         };
         let live = Arc::new(Mutex::new(TvLive::default()));
         loop {
-            let live_for_lines = Arc::clone(&live);
-            let token_for_lines = token.clone();
-            let inner = Arc::clone(self);
-            let channel_owned = channel.to_string();
             let followed = self
                 .lichess
                 .client()
@@ -340,23 +330,16 @@ impl Inner {
                 .cancel(token)
                 .follow(
                     || {},
-                    move |line| {
-                        if token_for_lines.is_cancelled() || !inner.is_current(session) {
+                    |line| {
+                        if token.is_cancelled() {
                             return Ok(());
                         }
-                        inner.handle_tv_line(
-                            &channel_owned,
-                            session,
-                            &token_for_lines,
-                            &live_for_lines,
-                            line,
-                        )?;
-                        Ok(())
+                        self.handle_tv_line(channel, session, token, &live, line)
                     },
                 )
                 .await;
             match followed {
-                Ok(Followed::Stalled) if !token.is_cancelled() && self.is_current(session) => {}
+                Ok(Followed::Stalled) if !token.is_cancelled() => {}
                 other => return other.and_then(Followed::ended),
             }
         }
@@ -410,7 +393,7 @@ impl Inner {
             self.emit_tv(channel, frame);
             drop(state);
             if moved {
-                self.line_up(channel, live, &follow, &game_id, session, token);
+                self.line_up(channel, live, &follow, &game_id, token);
             }
             return;
         }
@@ -432,7 +415,7 @@ impl Inner {
         self.report_connected(session);
         self.emit_tv(channel, frame);
         drop(state);
-        self.line_up(channel, live, &follow, &game_id, session, token);
+        self.line_up(channel, live, &follow, &game_id, token);
     }
 
     fn tv_move(
@@ -483,7 +466,7 @@ impl Inner {
         self.emit_tv(channel, frame);
         drop(state);
         if !lined_up {
-            self.line_up(channel, live, &follow, &game_id, session, token);
+            self.line_up(channel, live, &follow, &game_id, token);
         }
     }
 
@@ -502,7 +485,6 @@ impl Inner {
         live: &Arc<Mutex<TvLive>>,
         follow: &Arc<TvFollow>,
         game_id: &str,
-        session: u64,
         token: &CancellationToken,
     ) {
         {
@@ -522,7 +504,7 @@ impl Inner {
         let (channel, game_id) = (channel.to_string(), game_id.to_string());
         crate::tasks::spawn(async move {
             inner
-                .lining_up(&channel, &live, &follow, &game_id, session, &token)
+                .lining_up(&channel, &live, &follow, &game_id, &token)
                 .await;
         });
     }
@@ -533,17 +515,16 @@ impl Inner {
         live: &Arc<Mutex<TvLive>>,
         follow: &Arc<TvFollow>,
         game_id: &str,
-        session: u64,
         token: &CancellationToken,
     ) {
         let mut left = self.timing.attempts;
         loop {
-            if token.is_cancelled() || !self.is_current(session) {
+            if token.is_cancelled() {
                 return;
             }
             let seen = lock(&follow.track).feed.len();
             let fetched = self.fetch_tv_game(game_id, token).await;
-            if token.is_cancelled() || !self.is_current(session) {
+            if token.is_cancelled() {
                 return;
             }
             if let Err(cause) = &fetched {
@@ -557,7 +538,7 @@ impl Inner {
                 Ok(game) => self.line_up_export(game, follow).await,
                 Err(_) => None,
             };
-            if token.is_cancelled() || !self.is_current(session) {
+            if token.is_cancelled() {
                 return;
             }
             if self.apply_line_up(channel, live, follow, game_id, fetched, lined) {
@@ -769,7 +750,7 @@ impl Inner {
                 .follow_game_once(&path, session, token, &mut current)
                 .await;
             match followed {
-                Ok(Followed::Stalled) if !token.is_cancelled() && self.is_current(session) => {}
+                Ok(Followed::Stalled) if !token.is_cancelled() => {}
                 other => {
                     return other
                         .and_then(Followed::ended)
@@ -809,7 +790,7 @@ impl Inner {
                         let Some(fen) = fen
                             .or_else(|| reached.map(|frame| frame.fen.clone()))
                             .or_else(|| display_fen(record.initial_fen.0.as_deref()?))
-                            .or_else(|| display_fen(STANDARD_START))
+                            .or_else(|| display_fen(kchess_domain::rules::INITIAL_FEN))
                         else {
                             return Ok(());
                         };
@@ -868,12 +849,7 @@ impl Inner {
                         });
                     }
                     if let Some(frame) = current.clone() {
-                        self.sink.state(WatchState {
-                            session,
-                            phase: WatchPhase::Connected,
-                            message: None,
-                            kind: None,
-                        });
+                        self.report_connected(session);
                         self.sink.frame(frame);
                     }
                     Ok(())
@@ -891,7 +867,7 @@ impl Inner {
     ) -> CoreResult<()> {
         let mut buffer = String::new();
         let deliver = |games: Vec<BroadcastGame>| {
-            if games.is_empty() || !self.is_current(session) || token.is_cancelled() {
+            if games.is_empty() || token.is_cancelled() {
                 return;
             }
             let mut rounds: Vec<(String, Vec<BroadcastGame>)> = Vec::new();
@@ -920,7 +896,7 @@ impl Inner {
             .lane(Lane::Live)
             .cancel(token)
             .chunks(|chunk| {
-                if token.is_cancelled() || !self.is_current(session) {
+                if token.is_cancelled() {
                     return Ok(());
                 }
                 buffer.push_str(chunk);

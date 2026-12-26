@@ -1,10 +1,11 @@
 use std::sync::{Arc, Mutex};
 
-use crate::tasks::lock;
-
-use serde_json::Value;
+use kchess_contracts::types::UsageKind;
+use serde_json::{Value, json};
 
 use crate::host::{CoreEvent, Host, Level};
+use crate::meter::Meter;
+use crate::tasks::lock;
 
 pub struct TestHost {
     keep: bool,
@@ -73,5 +74,22 @@ impl Host for TestHost {
                 Err(cause) => lock(&self.logs).push(format!("error [test-host] {name}: {cause}")),
             }
         }
+    }
+}
+
+#[derive(Default)]
+pub struct UsageLog(Mutex<Vec<Value>>);
+
+impl UsageLog {
+    pub fn counted(&self) -> Vec<Value> {
+        lock(&self.0).clone()
+    }
+}
+
+impl Meter for UsageLog {
+    fn count(&self, account: &str, kind: UsageKind, requests: u64, bytes: u64) {
+        lock(&self.0).push(
+            json!({ "account": account, "category": kind, "requests": requests, "bytes": bytes }),
+        );
     }
 }

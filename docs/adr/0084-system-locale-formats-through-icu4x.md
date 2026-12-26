@@ -1,4 +1,4 @@
-# 0084. Dates, times, numbers and plural forms follow the system's region, through ICU4X
+# 0084. Dates, times and numbers follow the system's region, through ICU4X
 
 Status: Accepted, 2026-12-09.
 
@@ -21,7 +21,7 @@ stage 1 of five: the system's formats, before any string catalog.
   a played game's date is `kchess_domain::pgn::utc_date`), and the start field people type and `parse_start` reads back (`start_field`).
   The `dates` boundary test (`tooling/xtask/src/boundaries/dates.rs`) refuses a `strftime`,
   `strptime`, a `"%…"` pattern or a list of month names anywhere else in the app's sources.
-- **ICU4X with its compiled data.** `icu_datetime`, `icu_decimal` and `icu_plurals` 2 are the
+- **ICU4X with its compiled data.** `icu_datetime` and `icu_decimal` 2 are the
   Unicode Consortium's own CLDR formatters; KChess already built `icu_locale_core`,
   `icu_provider` and `icu_segmenter` 2 through GPUI. The formatters are
   `FixedCalendarDateTimeFormatter<Gregorian, _>`, so only the Gregorian calendar's names and
@@ -38,11 +38,10 @@ stage 1 of five: the system's formats, before any string catalog.
   the answer at once, without a round trip. `follow_system` at launch and `refresh` when a window
   is activated read it again; until then, and in every test, the formats are en-US's, so tests
   read the same on every machine.
-- **Plural forms follow the language of the text.** Every string is English until the catalog
-  (stage 2), so `locale::counted` picks "game" or "games" by English's rules through
-  `icu_plurals`, while the number in it follows the region ("1.204 games" in Germany): a French
-  region must not make "0 game". `Formats::plural` gives the region language's categories, for
-  the catalog to use.
+- **Plural forms follow the language of the text**, not the region's: a French region must not make
+  "0 game". The Fluent catalog selects them (ADR 0900), while the number in the text follows the
+  region ("1.204 games" in Germany). The `locale::counted` and `Formats::plural` helpers, through
+  `icu_plurals`, that stood in until the catalog came are gone (2026-12-25).
 - **English text, the region's formats.** Every word is English until stage 5, so the formats
   are those of English in the system's region: `locale::in_text_language` turns `de-DE` into
   `en-DE` ("4 Nov 2026, 16:05", "1.204"), and keeps the region's `-u-` keywords (its hour cycle).

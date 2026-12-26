@@ -52,7 +52,7 @@ impl AnalysisPage {
                 Some(AnalysisKey::Delete) => self.delete_from_here(window, cx),
                 Some(AnalysisKey::NextError) if self.step_errors(false, cx) => {}
                 Some(AnalysisKey::Glyph) if !self.path.is_empty() => {
-                    let nag = key.parse::<i64>().unwrap_or_default();
+                    let nag = key.parse::<u32>().unwrap_or_default();
                     self.toggle_glyph(&self.path.clone(), nag, cx)
                 }
                 Some(AnalysisKey::Best) if !crate::settings::frontend(cx).voice_push_to_talk => {

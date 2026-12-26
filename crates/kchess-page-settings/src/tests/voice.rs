@@ -119,3 +119,23 @@ fn voice_switches_change_their_settings(cx: &mut gpui_kit::TestAppContext) {
     settings.click("voice-push-to-talk");
     assert_ne!(settings.settings().frontend, before.frontend);
 }
+
+#[test]
+fn every_voice_figure_is_named_in_the_chosen_language() {
+    use crate::voice_history::{figures, stats};
+    use kchess_ui::text::{Language, use_language_on_this_thread};
+    let named = |language| {
+        use_language_on_this_thread(Some(language));
+        figures(&stats(&[])).map(|(_, label)| label.text())
+    };
+    let (english, german) = (named(Language::English), named(Language::German));
+    use_language_on_this_thread(None);
+    assert_eq!(english[..2], ["phrases", "understood"]);
+    assert!(
+        english
+            .iter()
+            .zip(&german)
+            .all(|(english, german)| english != german),
+        "{german:?}"
+    );
+}

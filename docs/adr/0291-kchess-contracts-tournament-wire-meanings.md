@@ -51,7 +51,8 @@ Creating events
   clocks from `SWISS_CLOCK_SECONDS` (`clock.limit`, in seconds), increments of 0 to 120 seconds, 3
   to 100 rounds, and waits from the check's `SWISS_ROUND_INTERVALS` (`roundInterval`, in seconds),
   with -1 (`LICHESS_PICKS_WAIT`, sent as no `round_interval`) for Lichess's choice and 99999999
-  (`ROUNDS_STARTED_BY_HAND`) for each round started with Next round.
+  (`ROUNDS_STARTED_BY_HAND`) for each round started with Next round. The increments and rounds
+  the form lists are only some of those; editing an event lists its own values beside them.
 - `RoundDate`, the date a Swiss event's next round is set to, is milliseconds since the Unix epoch.
 - `NewSwiss.starts_at` is checked to be a finite, whole, non-negative number of milliseconds before
   it is turned into an integer, so the conversion loses nothing.

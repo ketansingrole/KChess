@@ -9,16 +9,14 @@ impl SettingsPage {
     ) -> Div {
         let frontend = &settings.frontend;
         let levels = settings.core.engine_levels.clone();
-        let ladder_ids: Vec<EngineLevel> = self.ladder.iter().map(|rung| rung.id).collect();
         let (count, width) = columns(self.inner_width(window), px(192.), px(24.));
         let checkboxes = h_flex()
             .flex_wrap()
             .gap_x(space::XXL)
             .gap_y(space::M)
-            .children(self.ladder.iter().map(|rung| {
+            .children(engine_levels::ladder().iter().map(|rung| {
                 let on = levels.contains(&rung.id);
                 let id = rung.id;
-                let ladder_ids = ladder_ids.clone();
                 Checkbox::new(SharedString::from(format!("level-{}", rung.label)))
                     .w(width - px(0.01) * count as f32)
                     .checked(on)
@@ -26,17 +24,15 @@ impl SettingsPage {
                     .label(rung.label.clone())
                     .child(widgets::caption(
                         match rung.elo {
-                            Some(elo) if elo != 0. => format!("~{elo}"),
-                            _ => text::FULL_STRENGTH.into(),
+                            Some(elo) => format!("~{elo}"),
+                            None => text::FULL_STRENGTH.into(),
                         },
                         palette,
                     ))
                     .on_click(move |checked, _, cx| {
                         let checked = *checked;
-                        let ladder_ids = ladder_ids.clone();
                         crate::settings::change(cx, move |s| {
                             if let Some(levels) = levels_in_ladder_order_keeping_one(
-                                &ladder_ids,
                                 &s.core.engine_levels,
                                 id,
                                 checked,

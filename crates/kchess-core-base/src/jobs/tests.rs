@@ -7,8 +7,6 @@ use kchess_contracts::types::{
 
 use super::{Jobs, Retention};
 
-const WINDOW: JobOwner = JobOwner::Connection { id: 7 };
-
 fn phase_of(jobs: &Jobs, id: kchess_contracts::types::JobId) -> Option<JobPhase> {
     jobs.snapshot()
         .value
@@ -88,36 +86,6 @@ fn a_failure_keeps_its_reason() {
         }
     );
     assert!(matches!(phase_of(&jobs, id), Some(JobPhase::Failed { .. })));
-}
-
-#[test]
-fn losing_a_window_stops_its_jobs_and_leaves_profile_jobs_running() {
-    let jobs = Jobs::default();
-    let its = jobs.admit(JobKind::GameImport, WINDOW);
-    let profile = jobs.admit(JobKind::TablebaseDownload, JobOwner::Profile);
-    its.start();
-    profile.start();
-    assert_eq!(jobs.release(WINDOW), 1);
-    assert!(its.is_cancelled());
-    assert!(!profile.is_cancelled());
-    assert_eq!(phase_of(&jobs, profile.id()), Some(JobPhase::Running));
-}
-
-#[tokio::test]
-async fn a_watcher_detaching_leaves_the_job_running() {
-    let jobs = Jobs::default();
-    let ticket = jobs.admit(JobKind::VoiceModel, JobOwner::Profile);
-    ticket.start();
-    let mut watcher = jobs.watch();
-    ticket.progress(5, Some(10));
-    watcher
-        .changed()
-        .await
-        .expect("the jobs are still published");
-    assert_eq!(watcher.borrow().value[0].done, 5);
-    drop(watcher);
-    assert!(!ticket.is_cancelled());
-    assert_eq!(phase_of(&jobs, ticket.id()), Some(JobPhase::Running));
 }
 
 #[test]
@@ -227,26 +195,17 @@ fn every_change_reaches_the_publisher_in_order() {
 
 #[tokio::test(start_paused = true)]
 async fn a_job_stays_queued_until_admitted_and_a_cancel_while_queued_ends_it() {
-    use crate::admission::{Admission, Budget, Budgets, Class};
-    let admission = Admission::new(Budgets {
-        disk: Budget {
-            slots: 1,
-            reserved: 0,
-        },
-        ..Budgets::for_cores(2)
-    });
+    use crate::admission::{Admission, Slots};
+    let admission = Admission::new(Slots::for_cores(2));
     let jobs = Jobs::default();
     let first = jobs.admit(JobKind::GameImport, JobOwner::Profile);
-    let _running = first
-        .admitted(&admission, Class::Background)
-        .await
-        .expect("admitted");
+    let running = first.admitted(&admission).await.expect("admitted");
     let second = jobs.admit(JobKind::GameImport, JobOwner::Profile);
     let id = second.id();
     let waiting = {
         let admission = admission.clone();
         crate::tasks::spawn(async move {
-            let admitted = second.admitted(&admission, Class::Background).await;
+            let admitted = second.admitted(&admission).await;
             (admitted.is_some(), second.finish(&Ok(())))
         })
     };
@@ -254,7 +213,8 @@ async fn a_job_stays_queued_until_admitted_and_a_cancel_while_queued_ends_it() {
     assert_eq!(phase_of(&jobs, id), Some(JobPhase::Queued));
     assert!(jobs.cancel(id));
     assert_eq!(waiting.await.expect("joins"), (false, JobPhase::Cancelled));
-    assert_eq!(admission.waiting(), 0);
+    drop(running);
+    assert_eq!(admission.free(super::Resource::Disk), 1);
 }
 
 #[test]

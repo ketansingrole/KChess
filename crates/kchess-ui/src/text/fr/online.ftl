@@ -151,7 +151,6 @@ online-cancel-seek = Annuler la recherche
 online-copy-pgn = Copier le PGN
 online-connect-again = Reconnecter @{ $account }
 online-lichess-needs-a-new-permission-to = Lichess demande une nouvelle autorisation pour afficher ce défi.
-online-min = { $minutes } min
 online-find-a-game = Trouver une partie
 online-a-person = Une personne
 online-lichess-ai = IA Lichess
@@ -198,7 +197,6 @@ online-connecting-to-lichess = Connexion à Lichess…
 online-rematch-2 = Revanche ·{" "}
 online-to = {" "}· à @{ $account }
 online-to-2 = À
-online-waiting = { $variant_name } · { $time_control } · { $rated } · { $challenge } · en attente
 online-withdraw = Retirer
 online-played-elsewhere = Jouée ailleurs
 online-waiting-for-opponent = En attente de l’adversaire
@@ -211,10 +209,8 @@ online-challenges-you-2 = { $name } vous défie
 
 ## State
 
-online-starting-the-game = Démarrage de la partie…
 online-low-on-time = Peu de temps
 online-left-against = { $left } restant contre { $opponent }
-online-could-not-check-the-game = Impossible de vérifier la partie.
 online-correspondence-game-against-lichess-ai-started = Partie par correspondance contre l’IA Lichess commencée. Elle apparaît dans vos parties.
 online-correspondence-challenge-sent-to-it-appears = Défi par correspondance envoyé à @{ $target }. La partie apparaîtra dans vos parties une fois acceptée.
 online-correspondence-seek-created-on-lichess-it = Offre par correspondance créée sur Lichess. Elle reste ouverte jusqu’à ce que quelqu’un la rejoigne.
