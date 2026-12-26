@@ -1,9 +1,6 @@
 # हिन्दी (hi)। मशीन से तैयार मसौदा, जिसे अभी मातृभाषी समीक्षकों की जाँच बाकी है।
 # Hindi, machine-drafted: a draft awaiting native review.
 
-## Microphone
-
-
 ## Playing
 
 audio-windows-media-controls-refused-kchesss-playing = Windows के मीडिया कंट्रोल ने KChess की चालू स्थिति अस्वीकार की
@@ -45,7 +42,6 @@ audio-downloading-voice-model = आवाज़ मॉडल डाउनलो�
 audio-downloading-voice-model-about-40-mb = आवाज़ मॉडल डाउनलोड हो रहा है · लगभग 40 MB…
 audio-preparing-voice-model = आवाज़ मॉडल तैयार हो रहा है…
 audio-loading-voice-model = आवाज़ मॉडल लोड हो रहा है…
-audio-the-voice-model-could-not-download = आवाज़ मॉडल डाउनलोड नहीं हो सका। इंटरनेट से जुड़कर फिर कोशिश करें।
 
 ## Moves
 

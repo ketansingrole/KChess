@@ -28,4 +28,5 @@ A change to these reads should match what lichess.org shows. The berserk grace a
 rule are Lichess's, not tuned here.
 
 ## Where
-- `crates/kchess-domain/src/online_game/events.rs`: `Run::read_state`, `Run::finish`, `outcome_line`, `LICHESS_DAYS_PER_MOVE`, `a_halved_clock_before_the_first_move_is_a_berserk`
+- `crates/kchess-domain/src/online_game/events.rs`: `Run::read_state`, `Run::finish`, `outcome_line`, `a_halved_clock_before_the_first_move_is_a_berserk`
+- `crates/kchess-domain/src/misc/constants.rs`: `CORRESPONDENCE_DAYS`

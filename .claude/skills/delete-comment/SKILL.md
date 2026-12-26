@@ -1,12 +1,12 @@
 ---
 name: delete-comment
-description: Remove Rust comments that the no-comments check refuses - delete a tautology or stale note, file an excuse for a hack as an issue, move a decision record into an ADR under docs/adr/. Use when `comments_only_ever_go` fails or when asked to remove comments.
+description: Remove Rust comments that the no-comments check refuses - delete a tautology or stale note, file an excuse for a hack as an issue, move a decision record into an ADR under docs/adr/. Use when `rust_code_carries_no_comments` fails or when asked to remove comments.
 ---
 
 # /delete-comment
 
-KChess bans comments in Rust, and none remain: `tooling/xtask/comment-baseline.txt` is empty and
-`tooling/xtask/src/boundaries/no_comments.rs` fails on any new one. The only comments allowed are
+KChess bans comments in Rust, and none remain: `tooling/xtask/src/boundaries/no_comments.rs` fails
+on any new one. The only comments allowed are
 `// SAFETY:` runs, the `/// # Safety` section of an unsafe function, which clippy requires, and the
 `// gpui-lints: allow(<lint>) <reason>` markers that `tooling/xtask/src/gpui_lints.rs` reads.
 
@@ -84,9 +84,5 @@ Name items, not line numbers.
 
 ## 5. Finish
 
-1. If anything under `crates/kchess-contracts` or `crates/kchess-domain` changed, run
-   `cargo xtask wire-schema`: doc comments on wire types are the schema's descriptions. Read the
-   diff it leaves.
-2. `cargo xtask check-fast`. The baseline stays empty: never run `cargo xtask comment-baseline` to
-   let a comment in.
-3. Report what was removed per category, with the issues filed and the ADRs written.
+1. `cargo xtask check-fast`.
+2. Report what was removed per category, with the issues filed and the ADRs written.

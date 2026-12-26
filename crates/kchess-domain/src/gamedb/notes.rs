@@ -502,10 +502,6 @@ pub(super) fn header(notes: &[u8], name: &str, stored: Option<&Stored>) -> Optio
     None
 }
 
-fn option_list(list: &Option<Vec<String>>) -> &[String] {
-    list.as_deref().unwrap_or_default()
-}
-
 fn side(index: usize) -> usize {
     index % 2
 }
@@ -622,35 +618,23 @@ pub(super) fn unpack(notes: &[u8], stored: &Stored, sans: &[String]) -> Option<G
     input.0.is_empty().then_some(game)
 }
 
+type Annotations<'a> = (
+    &'a Option<Vec<String>>,
+    &'a Option<Vec<String>>,
+    &'a Option<Vec<u32>>,
+);
+
+fn annotations(game: &Game) -> impl Iterator<Item = Annotations<'_>> {
+    game.main_line().map(|id| {
+        let node = game.node(id);
+        (&node.comments, &node.starting_comments, &node.nags)
+    })
+}
+
 fn writes_same_pgn(game: &Game, back: &Game) -> bool {
-    let annotations = |game: &Game| -> Vec<(Vec<String>, Vec<String>, Vec<u32>)> {
-        game.main_line()
-            .map(|id| {
-                let node = game.node(id);
-                (
-                    option_list(&node.comments).to_vec(),
-                    option_list(&node.starting_comments).to_vec(),
-                    node.nags.clone().unwrap_or_default(),
-                )
-            })
-            .collect()
-    };
-    let presence = |game: &Game| -> Vec<(bool, bool, bool)> {
-        game.main_line()
-            .map(|id| {
-                let node = game.node(id);
-                (
-                    node.comments.is_some(),
-                    node.starting_comments.is_some(),
-                    node.nags.is_some(),
-                )
-            })
-            .collect()
-    };
     game.headers == back.headers
         && game.comments == back.comments
-        && annotations(game) == annotations(back)
-        && presence(game) == presence(back)
+        && annotations(game).eq(annotations(back))
 }
 
 #[cfg(test)]

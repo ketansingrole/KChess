@@ -116,35 +116,6 @@ fn counts_and_decimals_are_grouped_by_the_region() {
 }
 
 #[test]
-fn plural_categories_follow_the_language() {
-    use PluralCategory::{Few, Many, One, Other};
-    let categories = |name: &str| {
-        let formats = formats(name);
-        [0, 1, 2, 5, 22].map(|count| formats.plural(count))
-    };
-    assert_eq!(categories("en-US"), [Other, One, Other, Other, Other]);
-    assert_eq!(categories("pl-PL"), [Many, One, Few, Many, Few]);
-    assert_eq!(categories("ru-RU"), [Many, One, Few, Many, Few]);
-}
-
-#[test]
-fn english_nouns_take_english_forms_in_any_region() {
-    for name in ["en-US", "fr-FR", "pl-PL"] {
-        let formats = formats(name);
-        let text = [0, 1, 2].map(|count| formats.text_plural(count));
-        assert_eq!(
-            text,
-            [
-                PluralCategory::Other,
-                PluralCategory::One,
-                PluralCategory::Other
-            ],
-            "{name}"
-        );
-    }
-}
-
-#[test]
 fn without_the_system_the_formats_are_american() {
     assert_eq!(current().unwrap().locale(), &UNREAD);
     assert_eq!(count(1204), "1,204");

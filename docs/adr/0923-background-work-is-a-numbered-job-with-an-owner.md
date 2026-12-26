@@ -16,13 +16,13 @@ should stop it, or which outcome won when a cancel and a completion crossed.
 - Work that completes while it is being cancelled is reported as finished: its result was
   kept. Work that stops because it was cancelled is reported as cancelled. A ticket dropped
   before it finishes ends its job as cancelled.
-- Each kind declares its resource (CPU, network, disk), whether it restarts from the start
-  or a checkpoint, whether it can be cancelled once running, and whether it can pause
-  (`jobs::policy`). None pauses yet. An account sync and the voice model install cannot be
+- Each kind declares its resource (CPU, network, disk) and whether it can be cancelled once
+  running (`jobs::policy`). An account sync and the voice model install cannot be
   stopped once they run: `cancelJob` answers false for them, and each job says whether it
   can be cancelled (`cancellable`). Any job can be cancelled while it is still queued.
-- Losing a connection cancels that connection's jobs and leaves profile jobs running. An
-  observer that stops watching does not cancel anything.
+- Every job is owned by the profile today, so losing a connection stops none. Whoever first
+  gives a job to a connection (`JobOwner::Connection`, already on the wire) also cancels it in
+  `Core::end_connection`. An observer that stops watching does not cancel anything.
 - Every change is published as a `Revised<Vec<Job>>`: `watchJobs` answers the snapshot,
   `jobs:revised` carries each later revision, and `cancelJob` cancels one job by id. A change
   that changes nothing publishes nothing.

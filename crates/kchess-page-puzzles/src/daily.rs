@@ -38,10 +38,6 @@ pub(crate) struct DailyPuzzle {
     _subscriptions: Vec<Subscription>,
 }
 
-pub(crate) fn utc_day() -> String {
-    crate::dates::utc_today_iso()
-}
-
 fn until_tomorrow() -> std::time::Duration {
     const DAY: i64 = 24 * 60 * 60;
     let into = jiff::Timestamp::now().as_second().rem_euclid(DAY);
@@ -80,14 +76,14 @@ impl DailyPuzzle {
         if self.loading
             || self.linked.is_some()
             || (!force && self.error.is_some() && self.puzzle.is_none())
-            || (self.puzzle.is_some() && !force && self.day == utc_day())
+            || (self.puzzle.is_some() && !force && self.day == crate::dates::utc_today_iso())
         {
             return;
         }
         self.loading = true;
         self.error = None;
         cx.notify();
-        let day = utc_day();
+        let day = crate::dates::utc_today_iso();
         let daily = cx.global::<AppCore>().lookup(calls::PuzzleDaily {});
         self.fetch(daily, day, cx);
     }

@@ -21,13 +21,6 @@ friends-could-not-reach-lichess = Não foi possível acessar o Lichess: { $error
 friends-selected = { $value } selecionados
 
 friends-lichess-username = Usuário do Lichess
-friends-the-players-followed-changed = os jogadores seguidos mudaram
-friends-the-page-was-shown = a página foi exibida
-friends-page-read = página { $entity_id } leu { $reads_started }
-friends-asks-for-the-saved-profile-of = { $value }: pede o perfil salvo de { $name }
-friends-asks-lichess-for = { $value }: pede { $chunk } ao Lichess
-friends-ends = { $value }: termina
-friends-a-follow-ended = um seguimento terminou
 friends-stop-following-this-player = Deixar de seguir este jogador?
 friends-remove = Remover
 friends-deletes-s-stored-games-and-cached =

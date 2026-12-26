@@ -518,7 +518,7 @@ impl PuzzleSets {
                 ),
             )
             .when(!ready, |card| {
-                card.child(crate::puzzle_db::card(false, cx, palette))
+                card.child(crate::puzzle_db::card(cx, palette))
             })
     }
 

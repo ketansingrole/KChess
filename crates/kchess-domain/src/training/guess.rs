@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::review::js_exp;
+use crate::review::winning_chances;
 
 pub(crate) const FULL_POINTS: u32 = 5;
 
@@ -49,14 +49,9 @@ impl Eval {
     }
 
     fn chances(self) -> f64 {
-        let curve = |cp: f64| 2. / (1. + js_exp(-0.003_682_08 * cp)) - 1.;
         match self {
-            Eval::Mate(0) => -1.,
-            Eval::Mate(moves) => {
-                let cp = f64::from(21 - moves.abs().min(10)) * 100.;
-                curve(if moves > 0 { cp } else { -cp })
-            }
-            Eval::Cp(cp) => curve(f64::from(cp.clamp(-CLAMP_CP, CLAMP_CP))),
+            Eval::Cp(cp) => winning_chances(Some(cp.into()), None),
+            Eval::Mate(moves) => winning_chances(None, Some(moves.into())),
         }
     }
 }
@@ -129,10 +124,6 @@ pub struct Judged {
     pub flaw: Option<Flaw>,
 }
 
-pub fn same_move(a: &str, b: &str) -> bool {
-    a == b
-}
-
 pub(crate) fn loss(best: Eval, after: Eval) -> u32 {
     (best.centipawns() - after.centipawns())
         .max(0)
@@ -151,7 +142,7 @@ pub fn judge(guess: &str, played: &str, evals: Evals) -> Judged {
         .best
         .zip(evals.played)
         .and_then(|(best, after)| flaw(best, after));
-    if same_move(guess, played) {
+    if guess == played {
         let lost = evals
             .best
             .zip(evals.played)

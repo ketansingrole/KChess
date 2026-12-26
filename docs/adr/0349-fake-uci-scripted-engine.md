@@ -28,9 +28,7 @@ on cannot be read from the program:
 - `stall` and `stall-late` hold only searches of depth 18 and up, so a quick pass finishes;
   `stall-late` answers `stop` only after 300 ms, as a busy engine does.
 - `quick` caps `go movetime` at 20 ms for tests that need the computer's move, not its clock (a
-  level's move takes a second or more). `human` reports up to `MultiPV` different lines at once
-  (two good moves, a fair one, a pawn's mistake and one that allows mate), takes its time even
-  with a depth beside it, and answers the best. Every search ends with `bestmove`, the first move
+  level's move takes a second or more). Every search ends with `bestmove`, the first move
   of its principal variation, as Stockfish's does.
 - The scripted engine is a program of the testing package, so its path is known only as that
   package's tests are built (`env!("CARGO_BIN_EXE_<name>")`). The testkit's helpers therefore take
@@ -56,7 +54,7 @@ them pass or fail for the wrong reason. A change to the controller's line limit 
 `CONTROLLER_LINE_LIMIT` with it.
 
 ## Where
-- `crates/kchess-core-engine/tests/support/fake_uci.rs`: `main`, `scripted`, `run_search`, `HUMAN_LINES`, `CONTROLLER_LINE_LIMIT`
+- `crates/kchess-core-engine/tests/support/fake_uci.rs`: `main`, `scripted`, `run_search`, `CONTROLLER_LINE_LIMIT`
 - `crates/kchess-core-engine/src/engine/uci.rs`: `LINE_LIMIT`
 - `crates/kchess-core-testkit/src/engines.rs`: `copy_of`
 - `crates/kchess-core-testkit/src/engines.rs`: `fake_engine!`, `expanded`, `fake_command`, `context_of`

@@ -21,7 +21,6 @@ pub(crate) struct Bar {
     pub heard: Option<SharedString>,
     pub extra: Vec<AnyElement>,
     pub inline: bool,
-    pub end: bool,
 }
 
 fn status(bar: &Bar, cx: &App) -> Option<(SharedString, bool)> {
@@ -82,7 +81,7 @@ fn recovery(id: &'static str, cx: &App) -> Vec<AnyElement> {
         return Vec::new();
     }
     let denied = matches!(voice.error, Some((_, ErrorKind::Denied)));
-    let privacy = crate::microphone::privacy_settings(cx).filter(|_| denied);
+    let privacy = crate::microphone::privacy_settings().filter(|_| denied);
     let mut actions = Vec::new();
     if let Some(url) = privacy {
         actions.push(
@@ -115,7 +114,6 @@ pub(crate) fn voice_bar(
     let push = crate::settings::frontend(cx).voice_push_to_talk;
     let line = status(&bar, cx).filter(|_| bar.inline);
     let enabled = bar.enabled;
-    let end = bar.end;
     let mut toggle = Some(
         Button::new((bar.id, 0usize))
             .small()
@@ -142,7 +140,7 @@ pub(crate) fn voice_bar(
         .gap(space::S)
         .min_w_0()
         .text_size(font::SMALL)
-        .when(!end, |row| row.children(toggle.take()))
+        .when(bar.inline, |row| row.children(toggle.take()))
         .when(mine, |row| {
             row.when(state == State::Listening, |row| {
                 row.child(

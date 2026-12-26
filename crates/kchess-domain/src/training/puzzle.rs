@@ -199,7 +199,7 @@ pub fn from_api(raw: &Value) -> Option<Value> {
         let initial_ply = js::to_number(puzzle.initial_ply.as_ref());
         let end = super::js_slice_end(sans.len(), initial_ply + 1.0);
         let wanted = &sans[..end];
-        let (_, line) = position::line(start.clone(), wanted, true, false);
+        let (_, line) = position::line(start.clone(), wanted, true);
         if line.len() < wanted.len() {
             return None;
         }

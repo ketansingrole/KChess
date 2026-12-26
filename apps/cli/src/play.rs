@@ -578,13 +578,12 @@ pub fn local_variant(words: &[String]) -> Result<Option<Variant>, String> {
 
 async fn computer_game(
     core: &CoreClient,
-    saved: Option<ComputerSession>,
+    mut saved: Option<ComputerSession>,
     level: Option<EngineLevel>,
     variant: Option<Variant>,
 ) -> Result<Game, String> {
-    let mut saved: Option<computer::Saved> = saved.map(computer::Saved::from);
     if let Some(level) = level {
-        saved.get_or_insert_default().level = Some(level);
+        saved.get_or_insert_default().level = level;
     }
 
     core.request(calls::ResumeOnline {}).await?;
@@ -690,10 +689,7 @@ pub async fn interactive(
     let game = if computer {
         computer_game(core, sessions.computer.take(), level, variant).await?
     } else {
-        Game::Local(
-            LocalGame::resume(sessions.local.take().map(local::Saved::from), 0.0)
-                .map_err(|e| e.message())?,
-        )
+        Game::Local(LocalGame::resume(sessions.local.take(), 0.0).map_err(|e| e.message())?)
     };
     let kind = if computer {
         HistoryKind::Computer

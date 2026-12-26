@@ -45,7 +45,7 @@ impl TryFrom<Value> for ChesscomUsername {
         let trimmed = js::trim(&text);
         matches(
             trimmed,
-            patterns::chesscom_username,
+            kchess_domain::chesscom::is_username,
             Some(CHESSCOM_USERNAME),
             "",
             "",

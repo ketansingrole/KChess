@@ -86,11 +86,7 @@ pub enum Package {
 
 impl Package {
     pub fn for_platform() -> Option<Self> {
-        Self::for_os(std::env::consts::OS)
-    }
-
-    fn for_os(os: &str) -> Option<Self> {
-        match os {
+        match std::env::consts::OS {
             "macos" => Some(Self::MacZip),
             "windows" => Some(Self::WindowsInstaller),
             "linux" => Some(Self::AppImage),

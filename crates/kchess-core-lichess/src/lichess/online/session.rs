@@ -3,7 +3,7 @@ use kchess_contracts::said::{self, Said};
 use kchess_domain::online_game::server::ServerEvent;
 use kchess_readers::lichess::events::EventKind;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard};
 
 use kchess_contracts::types::{OnlineConnection, OnlinePhase, Revised};
@@ -20,7 +20,7 @@ use kchess_contracts::error::{CoreError, ErrorKind, Result as CoreResult};
 use kchess_contracts::types::UsageKind;
 use kchess_core_base::retry::Retry;
 
-use super::requests::{Emitter, Listen, Quiet, StreamRequest};
+use super::requests::{Emitter, Listen, StreamRequest};
 use super::state::{
     ANNOUNCED_MAX, Handle, Inner, LOST_CONNECTION, LOST_STREAM, Lane, MAX_RECONNECTS,
     ONGOING_DEBOUNCE, OnlineSession, PLAYED_ELSEWHERE, SUPERSEDED_TIMES, SUPERSEDED_WITHIN, State,
@@ -117,7 +117,6 @@ impl OnlineSession {
         session: u64,
         account: &str,
         game_id: &str,
-        lane: Lane,
         phase: OnlinePhase,
         message: Option<&Said>,
     ) {
@@ -125,7 +124,7 @@ impl OnlineSession {
             session,
             account,
             game_id,
-            lane,
+            lane: Lane::Game,
             phase,
             message,
             kind: None,
@@ -212,7 +211,6 @@ impl OnlineSession {
             .lichess
             .client()
             .request(request.method.clone(), &request.path, &request.auth)
-            .query(&request.query)
             .lane(RequestLane::Live)
             .cancel(cancel)
             .heartbeats();
@@ -504,19 +502,13 @@ impl OnlineSession {
         true
     }
 
-    fn listen_options(
-        &self,
-        lane: Lane,
-        reconnect: bool,
-        finished: Option<Arc<AtomicBool>>,
-        quiet: Option<Quiet>,
-    ) -> Listen {
+    fn listen_options(&self, lane: Lane, reconnect: bool) -> Listen {
         let st = self.st();
         Listen {
             lane,
             reconnect,
-            finished,
-            quiet,
+            finished: None,
+            quiet: None,
             session: st.epoch,
             account: st.current_account.clone(),
             game_id: st.lane_game(lane).to_string(),
@@ -533,7 +525,7 @@ impl OnlineSession {
     fn start_event_stream(&self, auth: Auth, handle: Handle) {
         self.sync_streams();
         let account = self.st().current_account.clone();
-        let mut options = self.listen_options(Lane::Events, true, None, None);
+        let mut options = self.listen_options(Lane::Events, true);
         options.challenges = Some(auth.clone());
         let this = self.clone();
         let request = Self::events_request(&auth);

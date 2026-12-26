@@ -62,7 +62,6 @@ labels! {
     THE_ANALYSIS_BOARD_HAS_MOVES_THAT = "analysis-the-analysis-board-has-moves-that";
     UNTITLED_STUDY = "analysis-untitled-study";
     COULD_NOT_SAVE_THE_ANALYSIS = "analysis-could-not-save-the-analysis";
-    THAT_STUDY_COULD_NOT_BE_READ = "analysis-that-study-could-not-be-read";
     THE_ANALYSIS_BOARD_CANNOT_OPEN_THIS = "analysis-the-analysis-board-cannot-open-this";
     THAT_GAME_ISNT_IN_YOUR_SYNCED = "analysis-that-game-isnt-in-your-synced";
     ADD_PLAYER = "analysis-add-player";

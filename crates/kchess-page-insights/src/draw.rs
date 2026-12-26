@@ -34,11 +34,7 @@ pub(crate) fn streak_now(current: i64) -> String {
 fn headline(report: &InsightsReport, palette: &Palette) -> Div {
     let total = report.total as f64;
     let (win, draw, loss) = record(&report.record);
-    let score = if total > 0. {
-        (100. * (win + draw / 2.) / total).round()
-    } else {
-        0.
-    };
+    let score = (100. * (win + draw / 2.) / total).round();
     let accuracy = report.accuracy.as_ref().map(|accuracy| {
         let games = accuracy.games as f64;
         let mut sub = kchess_ui::text::reviewed_games_count(kchess_ui::text::Count::of(games));

@@ -65,6 +65,6 @@ A signed-in test that clicks near the window's corner calls `clear_notifications
 - `apps/gpui/src/e2e/mod.rs`: `Harness::enabled`
 - `apps/gpui/src/e2e/mod.rs`: `Harness::open`
 - `apps/gpui/src/e2e/mod.rs`: `Harness::wait_for_page`
-- `apps/gpui/src/e2e/mod.rs`: `Harness::connect_with`
+- `apps/gpui/src/e2e/mod.rs`: `Harness::connect`
 - `apps/gpui/src/e2e/mod.rs`: `Harness::synced`
 - `apps/gpui/src/e2e/social.rs`: `clear_notifications`

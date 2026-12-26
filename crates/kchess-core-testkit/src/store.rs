@@ -74,10 +74,6 @@ impl Store {
         self.dir.path()
     }
 
-    pub fn host(&self) -> &Arc<Recording> {
-        &self.host
-    }
-
     pub fn close(&self) {
         self.db.close();
     }
@@ -162,16 +158,10 @@ impl Store {
     }
 
     pub fn rows(&self, sql: &str) -> Vec<Value> {
-        self.rows_with(sql, &[])
-    }
-
-    pub fn rows_with(&self, sql: &str, params: &[&str]) -> Vec<Value> {
         let connection = self.connection();
         let mut statement = connection.prepare(sql).expect("query compiles");
         let names: Vec<String> = statement.column_names().map(str::to_string).collect();
-        let mut rows = statement
-            .query(rusqlite::params_from_iter(params.iter().copied()))
-            .expect("query runs");
+        let mut rows = statement.query([]).expect("query runs");
         let mut out = Vec::new();
         while let Some(row) = rows.next().expect("row") {
             let mut object = Map::new();

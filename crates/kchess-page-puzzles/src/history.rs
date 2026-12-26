@@ -27,13 +27,6 @@ use kchess_contracts::types::PuzzleHistoryFilter;
 use kchess_ui::icon;
 use kchess_ui_nav::play_layout::Measured;
 
-fn shown_mode(filter: PuzzleHistoryFilter) -> &'static str {
-    match filter {
-        PuzzleHistoryFilter::All => PuzzleHistoryFilter::Practice.as_str(),
-        filter => filter.as_str(),
-    }
-}
-
 const FILTERS: [(PuzzleHistoryFilter, kchess_ui::text::Message); 5] = [
     (PuzzleHistoryFilter::All, text::puzzles::ALL),
     (PuzzleHistoryFilter::Practice, text::PAGE_PRACTICE),
@@ -412,7 +405,7 @@ impl Render for PuzzleHistory {
         let result_pills = result_pills(shown_count, unsolved, unsolved_only, &palette);
         let has_account = !self.account.is_empty();
         let header = self.render_header(any.then_some(result_pills), has_account, cx);
-        let body: AnyElement = if shows_loading(self.loading.busy(), rows.is_empty()) {
+        let body: AnyElement = if self.loading.busy() && rows.is_empty() {
             crate::widgets::loading_rows(
                 "puzzles-lichess-loading",
                 text::puzzles::LOADING_FROM_LICHESS,
@@ -427,7 +420,7 @@ impl Render for PuzzleHistory {
                 .child(text::puzzles::EVERY_ONE_SOLVED)
                 .into_any_element()
         } else if any && rows.is_empty() {
-            let label = mode_look(shown_mode(filter)).0;
+            let label = mode_look(filter.as_str()).0;
             div()
                 .text_size(font::BODY)
                 .text_color(palette.text_muted)
@@ -724,10 +717,6 @@ fn result_pills(
         true,
         palette,
     )
-}
-
-fn shows_loading(busy: bool, no_rows: bool) -> bool {
-    busy && no_rows
 }
 
 #[cfg(test)]

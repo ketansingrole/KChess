@@ -94,7 +94,9 @@ impl Wanted {
         };
         let pieces = match query.pieces.as_deref() {
             Some(text) => Some(Placement::parse(text).ok_or_else(|| {
-                CoreError::new(kchess_contracts::said::WRITE_THE_PIECES_AS_EACH_SIDES_LIKE)
+                CoreError::new(
+                    kchess_contracts::said::CHECK_WRITE_THE_PIECES_AS_EACH_SIDES_LIKE_ND5,
+                )
             })?),
             None => None,
         };

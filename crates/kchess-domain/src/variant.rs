@@ -283,10 +283,7 @@ mod tests {
     #[test]
     fn a_setup_reads_its_own_position() {
         let position = Setup::of(Variant::Crazyhouse).position().unwrap();
-        assert_eq!(
-            crate::rules::variant_of(&position),
-            shakmaty::variant::Variant::Crazyhouse
-        );
+        assert_eq!(position.variant(), shakmaty::variant::Variant::Crazyhouse);
         let fen = "4k3/8/8/8/8/8/8/4K2R w K - 0 1";
         let position = Setup::standard_at(fen).position().unwrap();
         assert_eq!(crate::rules::make_fen(&position), fen);

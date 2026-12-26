@@ -21,7 +21,7 @@ from GPUI Kit's own translations (`TitleBar` in `src/title_bar.rs`), which have 
 follow a locale KChess never sets, so on Windows they stayed in English after the interface
 language changed (`e2e::audit::every_page_relabels_itself_when_the_language_changes`).
 `TitleBar::window_control_labels` takes the names from the caller (`WindowControlLabels`, which
-defaults to GPUI Kit's own), and `apps/gpui/src/launch.rs` passes KChess's text.
+defaults to GPUI Kit's own), and `crates/kchess-ui-nav/src/shell.rs` passes KChess's text.
 That audit keeps it: the crate's own tests read files of GPUI Kit's repository and do not build
 here.
 

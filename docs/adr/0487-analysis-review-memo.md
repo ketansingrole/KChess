@@ -15,7 +15,6 @@ with the analysis and main line they came from, and the main line's paths with t
 Each is reused while its inputs are unchanged. A review is shared by the review store, and a
 changed review is a new `Rc` (`ReviewCache`), so the memo compares reviews by identity
 (`Rc::ptr_eq`). A review's update time is not used: two updates can share a millisecond.
-`ReviewMemo::marks_built` counts how often the marks were worked out, for tests.
 
 ## Consequences
 The review store must keep handing out a new `Rc` whenever a review changes, or the page shows a
@@ -25,6 +24,6 @@ the same way.
 ## Where
 - `crates/kchess-page-analysis/src/review/mod.rs`: `ReviewState`, `ReviewMemo`
 - `crates/kchess-page-analysis/src/review/data.rs`: `game_analysis`, `review_marks`,
-  `mainline_paths`, `review_marks_built`
+  `mainline_paths`
 - `crates/kchess-ui-app/src/reviews.rs`: `ReviewCache`
 - `crates/kchess-core-engine/src/engine/analysis.rs`: `EMIT_EVERY`

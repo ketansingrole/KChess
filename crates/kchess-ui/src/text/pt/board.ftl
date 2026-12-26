@@ -144,7 +144,6 @@ board-game-against = Partida contra { $opponent }
 board-rated = Ranqueada
 board-casual = Amistosa
 
-board-flip-board = Virar tabuleiro ({ $key })
 
 board-checking-lichess-for-a-game-in = Verificando partida em andamento no Lichess…
 board-could-not-check-lichess-for-a = Não foi possível verificar partida em andamento no Lichess
@@ -175,7 +174,6 @@ board-clock-2 = Relógio de { $owner }, { $text }
 board-lichess-needs-a-new-permission = O Lichess pede nova permissão
 board-reconnect = Reconectar
 
-board-zen-mode = Modo zen ({ $key })
 board-zen-mode-2 = Modo zen
 board-blindfold-hide-the-pieces = Às cegas: ocultar as peças
 

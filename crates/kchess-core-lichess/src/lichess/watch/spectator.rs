@@ -185,7 +185,7 @@ impl Spectator {
             let Some(outcome) = inner.outcome(&token, &what, followed).await else {
                 return;
             };
-            if inner.is_current(session) && !token.is_cancelled() {
+            if !token.is_cancelled() {
                 inner.sink.broadcast(BroadcastUpdate {
                     session,
                     round_id: id.clone(),
@@ -264,10 +264,6 @@ impl Inner {
         }
     }
 
-    fn is_current(&self, session: u64) -> bool {
-        lock(&self.control).session == session
-    }
-
     fn host_log(&self, level: Level, message: &str) {
         self.lichess.host().log(level, "spectate", message);
     }
@@ -279,7 +275,7 @@ impl Inner {
         phase: WatchPhase,
         message: Option<&kchess_contracts::said::Said>,
     ) {
-        if !token.is_cancelled() && self.is_current(session) {
+        if !token.is_cancelled() {
             self.sink.state(WatchState {
                 session,
                 phase,
@@ -296,7 +292,7 @@ impl Inner {
         message: &kchess_contracts::said::Said,
         kind: kchess_contracts::error::ErrorKind,
     ) {
-        if !token.is_cancelled() && self.is_current(session) {
+        if !token.is_cancelled() {
             self.sink.state(WatchState {
                 session,
                 phase: WatchPhase::Error,
@@ -341,7 +337,7 @@ impl Inner {
                 .follow(
                     || {},
                     move |line| {
-                        if token_for_lines.is_cancelled() || !inner.is_current(session) {
+                        if token_for_lines.is_cancelled() {
                             return Ok(());
                         }
                         inner.handle_tv_line(
@@ -356,7 +352,7 @@ impl Inner {
                 )
                 .await;
             match followed {
-                Ok(Followed::Stalled) if !token.is_cancelled() && self.is_current(session) => {}
+                Ok(Followed::Stalled) if !token.is_cancelled() => {}
                 other => return other.and_then(Followed::ended),
             }
         }
@@ -410,7 +406,7 @@ impl Inner {
             self.emit_tv(channel, frame);
             drop(state);
             if moved {
-                self.line_up(channel, live, &follow, &game_id, session, token);
+                self.line_up(channel, live, &follow, &game_id, token);
             }
             return;
         }
@@ -432,7 +428,7 @@ impl Inner {
         self.report_connected(session);
         self.emit_tv(channel, frame);
         drop(state);
-        self.line_up(channel, live, &follow, &game_id, session, token);
+        self.line_up(channel, live, &follow, &game_id, token);
     }
 
     fn tv_move(
@@ -483,7 +479,7 @@ impl Inner {
         self.emit_tv(channel, frame);
         drop(state);
         if !lined_up {
-            self.line_up(channel, live, &follow, &game_id, session, token);
+            self.line_up(channel, live, &follow, &game_id, token);
         }
     }
 
@@ -502,7 +498,6 @@ impl Inner {
         live: &Arc<Mutex<TvLive>>,
         follow: &Arc<TvFollow>,
         game_id: &str,
-        session: u64,
         token: &CancellationToken,
     ) {
         {
@@ -522,7 +517,7 @@ impl Inner {
         let (channel, game_id) = (channel.to_string(), game_id.to_string());
         crate::tasks::spawn(async move {
             inner
-                .lining_up(&channel, &live, &follow, &game_id, session, &token)
+                .lining_up(&channel, &live, &follow, &game_id, &token)
                 .await;
         });
     }
@@ -533,17 +528,16 @@ impl Inner {
         live: &Arc<Mutex<TvLive>>,
         follow: &Arc<TvFollow>,
         game_id: &str,
-        session: u64,
         token: &CancellationToken,
     ) {
         let mut left = self.timing.attempts;
         loop {
-            if token.is_cancelled() || !self.is_current(session) {
+            if token.is_cancelled() {
                 return;
             }
             let seen = lock(&follow.track).feed.len();
             let fetched = self.fetch_tv_game(game_id, token).await;
-            if token.is_cancelled() || !self.is_current(session) {
+            if token.is_cancelled() {
                 return;
             }
             if let Err(cause) = &fetched {
@@ -557,7 +551,7 @@ impl Inner {
                 Ok(game) => self.line_up_export(game, follow).await,
                 Err(_) => None,
             };
-            if token.is_cancelled() || !self.is_current(session) {
+            if token.is_cancelled() {
                 return;
             }
             if self.apply_line_up(channel, live, follow, game_id, fetched, lined) {
@@ -769,7 +763,7 @@ impl Inner {
                 .follow_game_once(&path, session, token, &mut current)
                 .await;
             match followed {
-                Ok(Followed::Stalled) if !token.is_cancelled() && self.is_current(session) => {}
+                Ok(Followed::Stalled) if !token.is_cancelled() => {}
                 other => {
                     return other
                         .and_then(Followed::ended)
@@ -891,7 +885,7 @@ impl Inner {
     ) -> CoreResult<()> {
         let mut buffer = String::new();
         let deliver = |games: Vec<BroadcastGame>| {
-            if games.is_empty() || !self.is_current(session) || token.is_cancelled() {
+            if games.is_empty() || token.is_cancelled() {
                 return;
             }
             let mut rounds: Vec<(String, Vec<BroadcastGame>)> = Vec::new();
@@ -920,7 +914,7 @@ impl Inner {
             .lane(Lane::Live)
             .cancel(token)
             .chunks(|chunk| {
-                if token.is_cancelled() || !self.is_current(session) {
+                if token.is_cancelled() {
                     return Ok(());
                 }
                 buffer.push_str(chunk);

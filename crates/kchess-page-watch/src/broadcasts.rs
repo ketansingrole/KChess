@@ -152,10 +152,6 @@ pub(super) fn grid_evaluations(cx: &App) -> bool {
         && super::broadcast_engine::assistance(cx)
 }
 
-fn shows_load_error(searching: bool, load_failed: bool) -> bool {
-    !searching && load_failed
-}
-
 fn result_text(game: &BroadcastGame) -> String {
     if game.ongoing {
         return text::watch::LIVE.into();

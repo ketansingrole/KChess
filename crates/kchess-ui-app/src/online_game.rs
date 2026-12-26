@@ -6,8 +6,6 @@ use kchess_contracts::types::{GameFacts, Revised};
 
 use crate::core::{AppCore, ClientEvent};
 
-pub const LEGACY: &str = "KCHESS_ONLINE_GAME_LEGACY";
-
 pub struct OnlineGame {
     follow: Follow<GameFacts>,
 }
@@ -67,9 +65,6 @@ fn subscribe(game: Entity<OnlineGame>, cx: &mut App) {
 }
 
 pub fn init(cx: &mut App) {
-    if kchess_host::env::var_os(LEGACY).is_some() {
-        return;
-    }
     let game = cx.new(|_| OnlineGame {
         follow: Follow::new(),
     });

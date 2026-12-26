@@ -47,7 +47,6 @@ impl std::fmt::Display for Refusal {
 impl std::error::Error for Refusal {}
 
 pub struct PieceSet {
-    pub name: String,
     pub pieces: Vec<(Piece, Vec<u8>)>,
 }
 
@@ -86,10 +85,6 @@ impl Recogniser {
             sets,
             drawn: Mutex::new(Vec::new()),
         }
-    }
-
-    pub fn set_names(&self) -> impl Iterator<Item = &str> {
-        self.sets.iter().map(|set| set.name.as_str())
     }
 
     pub fn read(&self, bytes: &[u8]) -> Result<Recognised, Refusal> {

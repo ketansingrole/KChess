@@ -1,8 +1,5 @@
 use super::organise::Filter;
-use super::{
-    CARD_MIN, GRID_GAP, ROW_GAP, ROW_MIN, Section, THUMB_WIDTH, organise, shows_load_error,
-    status_line, timing,
-};
+use super::{CARD_MIN, GRID_GAP, ROW_GAP, ROW_MIN, Section, THUMB_WIDTH, status_line, timing};
 use crate::WatchPage;
 use crate::theme::{Palette, radii};
 use crate::widgets::Pressable as _;
@@ -81,7 +78,7 @@ impl WatchPage {
             .child(
                 h_flex()
                     .gap(space::S)
-                    .when(organise::account(cx).is_some(), |row| {
+                    .when(kchess_ui_app::accounts::active(cx).is_some(), |row| {
                         row.child(self.new_broadcast_button(cx))
                     })
                     .child(div().w(px(300.)).child(widgets::search_input(
@@ -175,7 +172,8 @@ impl WatchPage {
             }))
             .when(
                 broadcasts.directory.filter == Filter::Top
-                    && shows_load_error(searching, broadcasts.loading.error().is_some()),
+                    && !searching
+                    && broadcasts.loading.error().is_some(),
                 |body| {
                     body.child(widgets::retry_line(
                         "broadcasts-retry",
