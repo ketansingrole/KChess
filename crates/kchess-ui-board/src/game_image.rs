@@ -547,6 +547,17 @@ mod tests {
     }
 
     #[test]
+    fn a_control_character_in_a_name_does_not_stop_the_picture() {
+        let lines = [TextLine {
+            text: "A\u{1}nn & \"Bo\" <3".into(),
+            size: 48.,
+            bold: false,
+            opacity: 1.,
+        }];
+        assert!(rotated_text(&lines, "#000000", 0, 1.).is_ok());
+    }
+
+    #[test]
     fn generic_families_name_a_face_the_machine_has() {
         let mut fonts = fontdb::Database::new();
         fonts.load_font_data(
