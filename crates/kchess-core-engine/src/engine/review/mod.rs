@@ -8,14 +8,14 @@ mod service;
 mod store;
 
 use std::collections::HashSet;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures_util::future::BoxFuture;
 use kchess_domain::replay::ReplayedPosition;
 use kchess_domain::variant::Variant;
-use tokio::sync::watch;
+use tokio::sync::{Notify, watch};
 use tokio::task::AbortHandle;
 use tokio_util::sync::CancellationToken;
 
@@ -75,11 +75,17 @@ struct Job {
     background: AtomicBool,
     cancelled: AtomicBool,
     discarded: AtomicBool,
-    requested: u64,
+    answered: CancellationToken,
+    scored: AtomicBool,
+    requested: AtomicU64,
     listing: Mutex<Option<run::Listing>>,
 }
 
 impl Job {
+    fn requested(&self) -> u64 {
+        self.requested.load(Ordering::SeqCst)
+    }
+
     fn skipped_as(&self) -> &String {
         self.game_id.as_ref().unwrap_or(&self.key)
     }
@@ -118,8 +124,19 @@ struct State {
     not_starting: HashSet<Reviewer>,
     pumping: bool,
     recheck: Option<AbortHandle>,
+    lookup: Option<background::Lookup>,
     search: Option<(u64, CancellationToken)>,
     search_ticket: u64,
+}
+
+impl State {
+    fn ask_again(&mut self, job: &Arc<Job>) {
+        let requested = job.requested();
+        let older = |other: &Arc<Job>| other.requested() < requested;
+        let at = self.asked.iter().position(older);
+        self.asked
+            .insert(at.unwrap_or(self.asked.len()), Arc::clone(job));
+    }
 }
 
 struct Shared {
@@ -130,6 +147,7 @@ struct Shared {
     storage: ReviewStore,
     state: Mutex<State>,
     idle_tx: watch::Sender<bool>,
+    changed: Notify,
 }
 
 struct PendingReview {
@@ -141,7 +159,7 @@ impl Drop for PendingReview {
     fn drop(&mut self) {
         lock(&self.shared.state)
             .pending
-            .retain(|job| job.requested != self.requested);
+            .retain(|job| job.requested() != self.requested);
     }
 }
 

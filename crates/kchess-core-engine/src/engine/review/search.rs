@@ -38,7 +38,7 @@ pub(super) async fn search(
     depth: u32,
     ms: u64,
 ) -> Result<ReviewEval> {
-    let token = CancellationToken::new();
+    let token = job.answered.child_token();
     let ticket = {
         let mut state = lock(&s.state);
         state.search_ticket += 1;
