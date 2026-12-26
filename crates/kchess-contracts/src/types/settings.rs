@@ -13,7 +13,7 @@ union!(#[doc = "How a pawn reaching the last rank is promoted: always ask, alway
     Premove = "premove",
 });
 
-wire_enum!(#[doc = "Which set of Lichess clips plays for moves and game events."] SoundTheme, SOUND_THEMES {
+union!(#[doc = "Which set of Lichess clips plays for moves and game events."] SoundTheme {
     Standard = "standard",
     Piano = "piano",
     Nes = "nes",
@@ -21,19 +21,19 @@ wire_enum!(#[doc = "Which set of Lichess clips plays for moves and game events."
     Futuristic = "futuristic",
 });
 
-wire_enum!(#[doc = "Whose moves KChess says aloud."] SpeakMoves, SPEAK_MOVES {
+union!(#[doc = "Whose moves KChess says aloud."] SpeakMoves {
     Off = "off",
     Opponent = "opponent",
     All = "all",
 });
 
-wire_enum!(#[doc = "How fast KChess speaks."] SpeechRate, SPEECH_RATES {
+union!(#[doc = "How fast KChess speaks."] SpeechRate {
     Slow = "slow",
     Normal = "normal",
     Fast = "fast",
 });
 
-wire_enum!(#[doc = "The language KChess speaks."] SpeechLanguage, SPEECH_LANGUAGES {
+union!(#[doc = "The language KChess speaks."] SpeechLanguage {
     English = "en",
     German = "de",
     Arabic = "ar",

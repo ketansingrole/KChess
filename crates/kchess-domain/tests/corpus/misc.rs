@@ -1,7 +1,7 @@
 use serde_json::Value;
 
 use kchess_domain::games::session::SessionDocument;
-use kchess_domain::misc::constants::{SESSION_KINDS, SessionKind};
+use kchess_domain::misc::constants::SessionKind;
 use kchess_domain::misc::documents;
 use kchess_domain::refusal::Refusal;
 
@@ -164,7 +164,7 @@ fn answer(method: &str, values: Vec<Option<Value>>) -> Out {
         "decodeArchiveIdentity" => Ok(stored_session(SessionKind::ArchiveBoard, &arg(0))),
         "decodeStoredSession" => Ok(stored_session(kind()?, &arg(1))),
         "isSessionKind" => Ok(Value::Bool(
-            arg(0).as_str().is_some_and(|k| SESSION_KINDS.contains(&k)),
+            arg(0).as_str().and_then(SessionKind::from_key).is_some(),
         )),
         "decodeJoinedTournaments" => {
             serde_json::to_value(documents::decode_joined_tournaments(&arg(0)))

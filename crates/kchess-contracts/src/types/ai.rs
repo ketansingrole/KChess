@@ -1,6 +1,6 @@
 use super::*;
 
-wire_enum!(#[doc = "How hard the model thinks; `auto` leaves it to the model."] #[derive(Default)] AiEffort, AI_EFFORTS refused crate::said::CHECK_INVALID_EFFORT {
+union!(#[doc = "How hard the model thinks; `auto` leaves it to the model."] #[derive(Default)] AiEffort refused crate::said::CHECK_INVALID_EFFORT {
     #[default]
     Auto = "auto",
     Low = "low",

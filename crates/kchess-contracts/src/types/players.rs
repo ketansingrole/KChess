@@ -1,6 +1,6 @@
 use super::*;
 
-wire_enum!(#[doc = "What a connected account can do about a player on Lichess."] RelationAction, RELATION_ACTIONS refused crate::said::CHECK_INVALID_ACTION {
+union!(#[doc = "What a connected account can do about a player on Lichess."] RelationAction refused crate::said::CHECK_INVALID_ACTION {
     Follow = "follow",
     Unfollow = "unfollow",
     Block = "block",

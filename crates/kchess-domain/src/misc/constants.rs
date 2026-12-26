@@ -21,8 +21,8 @@ crate::union!(
         Max = "max",
     }
 );
-crate::wire_enum!(
-    SessionKind, SESSION_KINDS refused {
+crate::union!(
+    SessionKind refused {
         Analysis = "analysis",
         Local = "local",
         Computer = "computer",

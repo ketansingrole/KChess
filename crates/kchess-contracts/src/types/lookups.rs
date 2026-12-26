@@ -1,6 +1,6 @@
 use super::*;
 
-wire_enum!(#[doc = "`opening` is the Lichess games database, `masters` over-the-board master games, `player` one player's games, `database` a game database on this computer (`gameDbImport`)."] PositionLookupKind, POSITION_LOOKUP_KINDS refused {
+union!(#[doc = "`opening` is the Lichess games database, `masters` over-the-board master games, `player` one player's games, `database` a game database on this computer (`gameDbImport`)."] PositionLookupKind refused {
     Opening = "opening",
     Masters = "masters",
     Player = "player",
