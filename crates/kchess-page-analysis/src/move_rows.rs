@@ -103,6 +103,7 @@ fn line_steps<'a>(
     }
 }
 
+#[derive(Clone)]
 pub(super) struct PathTrail {
     path: String,
     ends: Vec<usize>,
@@ -329,13 +330,21 @@ impl<'a> Rows<'a> {
             return;
         };
         let mut trail = PathTrail::from(self.parent_path(at));
+        let mut left: Vec<PathTrail> = Vec::new();
         let mut nth = 0;
         steps(
             known.parent,
             &known.parent.children[cut.alternative],
             &mut |step| {
-                if let Step::Move { node, depth, .. } = step {
-                    trail.go_to(depth, &node.uci);
+                match step {
+                    Step::Open => left.push(trail.clone()),
+                    Step::Close => {
+                        if let Some(before) = left.pop() {
+                            trail = before;
+                        }
+                    }
+                    Step::Move { node, depth, .. } => trail.go_to(depth, &node.uci),
+                    Step::Comment(_) => {}
                 }
                 if cut.steps.contains(&nth) {
                     take(step, &trail.path);

@@ -431,6 +431,13 @@ fn assert_like_the_whole_list(
     whole_up_to(board, usize::MAX);
     act(board, before);
     let (all, whole_at) = (made(board), offset(board));
+    let mut in_tree = BTreeSet::new();
+    board.read(|page| paths(&page.root, "", &mut in_tree));
+    let drawn: BTreeSet<String> = all.keys().cloned().collect();
+    assert_eq!(
+        drawn, in_tree,
+        "{said}: every move is drawn under its own path"
+    );
     let window = board.drawn(|window, _| Bounds::new(Point::default(), window.viewport_size()));
     let seen = list(board).intersect(&window);
     whole_up_to(board, 0);
@@ -533,6 +540,17 @@ fn whatever_is_done_the_moves_are_where_the_whole_list_has_them(cx: &mut gpui_ki
     let compared: usize = (1..=RANDOM_WALKS).map(|nth| a_random_walk(cx, nth)).sum();
     let steps = RANDOM_WALKS as usize * STEPS;
     assert!(compared * 2 > steps, "{compared} of {steps} compared");
+}
+
+#[gpui_kit::test]
+fn a_move_after_a_variation_inside_a_variation_is_its_own(cx: &mut gpui_kit::TestAppContext) {
+    let nested =
+        "1. e4 (1. d4 d5 2. c4 (2. Nf3 Nf6 (2... e6 3. g3) 3. Bf4) 2... e6 3. Nc3) 1... e5 *";
+    let (mut board, all) = loaded(cx, nested);
+    let drawn: BTreeSet<String> = made(&mut board).into_keys().collect();
+    assert_eq!(drawn, all);
+    board.click("tree-d2d4 d7d5 c2c4 e7e6 b1c3");
+    assert_eq!(board.san(), "Nc3");
 }
 
 #[gpui_kit::test]
