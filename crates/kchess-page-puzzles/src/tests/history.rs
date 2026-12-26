@@ -130,6 +130,7 @@ fn every_row_is_reached_and_nothing_jumps(page: &mut Page, rows: usize) {
             assert!(after.len() < rows, "all {rows} rows were made");
             let moved: Vec<f32> = before
                 .iter()
+                .filter(|(_, was)| was.bottom() > -height && was.top() < height * 2.)
                 .filter_map(|(row, was)| Some(f32::from(after.get(row)?.top() - was.top())))
                 .collect();
             let least = moved.iter().copied().fold(f32::MAX, f32::min);
@@ -155,7 +156,6 @@ fn a_long_history_makes_only_the_rows_in_view(cx: &mut TestAppContext) {
     let last = made(&mut page);
     assert!(last.len() < 80, "{} of {ROWS} rows were made", last.len());
     assert!(in_window(&mut page, last[&(ROWS - 1)]));
-    assert!(!last.contains_key(&0));
 }
 
 #[gpui_kit::test]
@@ -189,6 +189,22 @@ fn tab_walks_the_history_past_the_rows_in_view(cx: &mut TestAppContext) {
         page.press("tab");
     }
     assert_eq!(walked.len(), 100, "Tab reached every row");
+}
+
+#[gpui_kit::test]
+fn shift_tab_from_the_top_reaches_the_last_row_and_walks_up_the_history(cx: &mut TestAppContext) {
+    let mut page = history(cx, ROWS);
+    let mut walked = Vec::new();
+    for _ in 0..20 {
+        page.press("shift-tab");
+        walked.extend(focused(&mut page).and_then(|id| {
+            id.strip_prefix("puzzle-retry-")
+                .and_then(|row| row.parse::<usize>().ok())
+        }));
+    }
+    assert!(walked.len() >= 5, "{walked:?}");
+    let expected: Vec<usize> = (0..ROWS).rev().take(walked.len()).collect();
+    assert_eq!(walked, expected);
 }
 
 #[gpui_kit::test]
@@ -280,7 +296,8 @@ fn a_history_left_and_opened_again_starts_at_its_top(cx: &mut TestAppContext) {
     let mut page = history(cx, ROWS);
     for leave in ["tab", "page"] {
         wheel(&mut page, px(-3000.));
-        assert!(!made(&mut page).contains_key(&0), "scrolled by {leave}");
+        let first = made(&mut page)[&0];
+        assert!(!in_window(&mut page, first), "scrolled by {leave}");
         if leave == "tab" {
             page.in_window(|_, cx| Tab::Train.store(cx));
             settled(&mut page);
