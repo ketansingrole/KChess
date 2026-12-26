@@ -812,3 +812,4 @@ the old one's status `Superseded by NNNN`.
 | [0959](0959-repertoire-holes-are-ranked-by-how-often-they-are-met.md) | Repertoire holes at a rating are looked up most likely first |
 | [0960](0960-puzzle-sets-keep-their-puzzles-and-their-rounds.md) | A puzzle set keeps its own puzzles, and its rounds stay out of puzzle progress |
 | [0961](0961-cloud-containers-start-from-mains-build.md) | A cloud container starts from main's build |
+| [0961](0961-the-analysis-move-list-makes-only-the-moves-in-view.md) | The analysis board's move list makes only the moves in view |

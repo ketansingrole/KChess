@@ -6,7 +6,8 @@ use gpui_kit::component::{IndexPath, Sizable as _, WindowExt as _, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use kchess_domain::trainer::questions::{
-    Answer, HINTS, MOST_POINTS, Question, earned, question_in, questions, with_question,
+    Answer, HINTS, MOST_POINTS, Question, earned, has_questions, question_in, questions,
+    with_question,
 };
 use kchess_ui::dialog_size::DialogSize;
 use kchess_ui::direction::h_flex;
@@ -63,7 +64,7 @@ fn parent_of(path: &str) -> Option<(String, String)> {
 
 impl AnalysisPage {
     pub(super) fn has_questions(&self) -> bool {
-        !questions(&self.root).is_empty()
+        has_questions(&self.root)
     }
 
     pub(super) fn start_quiz(&mut self, cx: &mut Context<Self>) {

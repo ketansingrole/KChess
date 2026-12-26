@@ -34,7 +34,12 @@ impl AnalysisPage {
         )
     }
 
-    fn render_moves(&self, cx: &mut Context<Self>, palette: &Palette) -> AnyElement {
+    fn render_moves(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        palette: &Palette,
+    ) -> AnyElement {
         if self.root.children.is_empty() {
             return div()
                 .px(space::L)
@@ -55,7 +60,8 @@ impl AnalysisPage {
             novelty: self.novelty_mark(),
             mainline: self.mainline_paths(),
             reveal: self.reveal_move.clone(),
-            scroll: self.moves_scroll.clone(),
+            focused: self.moves_in_view.focused(window),
+            in_view: self.moves_in_view.clone(),
             figurine: crate::notation::figurine(cx),
         };
         v_flex()
@@ -79,7 +85,7 @@ impl AnalysisPage {
                         }),
                 )
             })
-            .child(view.sheet(&self.root))
+            .child(view.sheet(&self.root, window, cx))
             .into_any_element()
     }
 
@@ -127,6 +133,13 @@ impl AnalysisPage {
             practisable,
             panel_out: self.panel_place.is_out(),
         }
+    }
+
+    fn exported(&self, cx: &Context<Self>) -> crate::export::Exported {
+        let page = cx.entity().downgrade();
+        crate::export::Exported::written_when_asked(self.game_export(), move |cx| {
+            Some(page.upgrade()?.read(cx).root.to_pgn())
+        })
     }
 
     fn render_controls(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -200,7 +213,7 @@ impl AnalysisPage {
             .child(crate::export::export_menu(
                 "analysis-export",
                 &self.exporter,
-                self.game_export(),
+                self.exported(cx),
                 Anchor::BottomRight,
                 false,
                 cx,
@@ -452,39 +465,48 @@ fn leave_page(
 }
 
 impl AnalysisPage {
-    fn render_moves_tool(&self, palette: &Palette, cx: &mut Context<Self>) -> AnyElement {
+    fn render_moves_tool(
+        &self,
+        palette: &Palette,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let grows = self.layout.is_stacked() && !self.panel_place.is_out();
+        let moves = div()
+            .id("analysis-moves")
+            .overflow_y_scroll()
+            .track_scroll(&self.moves_in_view.scroll)
+            .border_1()
+            .border_color(palette.border)
+            .rounded(radii::BOX)
+            .bg(palette.bg)
+            .context_menu({
+                let page = cx.entity().downgrade();
+                move |menu, _, _| {
+                    menu.item(
+                        PopupMenuItem::new(text::analysis::COPY_PGN)
+                            .icon(icon("file-text"))
+                            .on_click(page_action(&page, |page, window, cx| {
+                                page.copy_pgn(window, cx)
+                            })),
+                    )
+                }
+            })
+            .child(self.render_moves(window, cx, palette));
+        let moves = if grows {
+            moves.flex_1().min_h(px(240.)).into_any_element()
+        } else {
+            div()
+                .relative()
+                .flex_1()
+                .min_h(px(96.))
+                .child(moves.absolute().size_full())
+                .into_any_element()
+        };
         v_flex()
             .flex_1()
             .gap(space::S)
-            .child(
-                div()
-                    .id("analysis-moves")
-                    .flex_1()
-                    .min_h(if self.layout.is_stacked() {
-                        px(240.)
-                    } else {
-                        px(96.)
-                    })
-                    .overflow_y_scroll()
-                    .track_scroll(&self.moves_scroll)
-                    .border_1()
-                    .border_color(palette.border)
-                    .rounded(radii::BOX)
-                    .bg(palette.bg)
-                    .context_menu({
-                        let page = cx.entity().downgrade();
-                        move |menu, _, _| {
-                            menu.item(
-                                PopupMenuItem::new(text::analysis::COPY_PGN)
-                                    .icon(icon("file-text"))
-                                    .on_click(page_action(&page, |page, window, cx| {
-                                        page.copy_pgn(window, cx)
-                                    })),
-                            )
-                        }
-                    })
-                    .child(self.render_moves(cx, palette)),
-            )
+            .child(moves)
             .child(self.render_notes(cx, palette))
             .into_any_element()
     }
@@ -579,7 +601,7 @@ impl AnalysisPage {
                 text::analysis::SHOWN_ONCE_YOU_FIND_THE_MOVE.as_str(),
                 &palette,
             ),
-            Tool::Moves => self.render_moves_tool(&palette, cx),
+            Tool::Moves => self.render_moves_tool(&palette, window, cx),
             Tool::Review => self.render_review_tool(pause, &palette, cx),
             Tool::Explorer => self.render_explorer_tool(pause, &palette, cx),
         };

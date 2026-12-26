@@ -154,27 +154,37 @@ pub fn with_question(comment: &str, question: Option<&Question>) -> String {
         .join(" ")
 }
 
+fn playable_question(root: &TreeNode, node: &TreeNode) -> Option<Question> {
+    let mut question = question_in(node.comments.as_deref()?)?;
+    let position = crate::rules::setup_start(root.variant(), &node.fen)?;
+    question
+        .answers
+        .retain(|answer| crate::position::play_uci(&position, &answer.uci).is_some());
+    (!question.answers.is_empty()).then_some(question)
+}
+
+pub fn has_questions(root: &TreeNode) -> bool {
+    let mut waiting = vec![root];
+    while let Some(node) = waiting.pop() {
+        if playable_question(root, node).is_some() {
+            return true;
+        }
+        waiting.extend(&node.children);
+    }
+    false
+}
+
 pub fn questions(root: &TreeNode) -> Vec<(String, Question)> {
     let mut found = Vec::new();
     let mut waiting = vec![(String::new(), root)];
     while let Some((path, node)) = waiting.pop() {
-        let position = crate::rules::setup_start(root.variant(), &node.fen);
-        let playable =
-            question_in(node.comments.as_deref().unwrap_or_default()).and_then(|mut question| {
-                question.answers.retain(|answer| {
-                    position.as_ref().is_some_and(|position| {
-                        crate::position::play_uci(position, &answer.uci).is_some()
-                    })
-                });
-                (!question.answers.is_empty()).then_some(question)
-            });
         waiting.extend(
             node.children
                 .iter()
                 .rev()
                 .map(|child| (child_path(&path, &child.uci), child)),
         );
-        found.extend(playable.map(|question| (path, question)));
+        found.extend(playable_question(root, node).map(|question| (path, question)));
     }
     found
 }
@@ -243,8 +253,13 @@ mod tests {
         root.node_at_mut("d2d4").comments = ask("d7d5");
         root.node_at_mut("e2e4 e7e5").comments = ask("g1f3");
         root.node_at_mut("e2e4").comments = ask("a1a5");
+        assert!(has_questions(&root));
         let paths: Vec<String> = questions(&root).into_iter().map(|(path, _)| path).collect();
         assert_eq!(paths, ["e2e4 e7e5", "d2d4"]);
+
+        root.node_at_mut("d2d4").comments = None;
+        root.node_at_mut("e2e4 e7e5").comments = None;
+        assert!(!has_questions(&root), "no answer can be played");
     }
 
     #[test]
