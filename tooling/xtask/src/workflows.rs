@@ -1600,3 +1600,56 @@ fn asc_is_installed_at_its_pinned_release() {
         "asc not from install-asc in {unpinned:?}"
     );
 }
+
+fn holders_of(yaml: &yaml_rust2::Yaml, name: &str) -> Vec<yaml_rust2::Yaml> {
+    use yaml_rust2::Yaml;
+    match yaml {
+        Yaml::Hash(map) => {
+            let set_here = !yaml["env"][name].is_badvalue();
+            set_here
+                .then(|| yaml.clone())
+                .into_iter()
+                .chain(map.values().flat_map(|value| holders_of(value, name)))
+                .collect()
+        }
+        Yaml::Array(items) => items
+            .iter()
+            .flat_map(|item| holders_of(item, name))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+#[test]
+fn only_the_headless_tests_use_the_binaries_their_build_made() {
+    use kchess_testkit::build::USE_BUILT;
+    let naming: Vec<_> = workflow_files()
+        .into_iter()
+        .map(|path| std::fs::read_to_string(path).unwrap())
+        .filter(|text| text.contains(USE_BUILT))
+        .collect();
+    let [action] = naming.as_slice() else {
+        panic!(
+            "{} workflow files name {USE_BUILT}: only the headless-tests action may, so Linux \
+             `check` still tests a service built without the test hooks (ADR 0065)",
+            naming.len()
+        );
+    };
+    assert_eq!(action.matches(USE_BUILT).count(), 1);
+    let holders = holders_of(&parse(action), USE_BUILT);
+    let [step] = holders.as_slice() else {
+        panic!("{USE_BUILT} is set in no step's `env`");
+    };
+    let command = step["run"].as_str().expect("a step that runs the tests");
+    let words: Vec<&str> = command.split_whitespace().collect();
+    assert!(words.starts_with(&["cargo", "nextest", "run"]), "{command}");
+    assert!(words.contains(&"--workspace"), "{command}");
+    for package in ["kchess-service", "kchess-core", "kchess-cli"] {
+        let excluded = words.windows(2).any(|pair| pair == ["--exclude", package])
+            || words.contains(&format!("--exclude={package}").as_str());
+        assert!(
+            !excluded,
+            "{command} leaves out {package}, whose build makes a binary the tests start"
+        );
+    }
+}
