@@ -698,6 +698,94 @@ fn what_lichess_does_not_send_is_said(cx: &mut gpui_kit::TestAppContext) {
     assert!(players.shows(("players-played", 0usize)));
 }
 
+impl Players {
+    fn arenas_and_activity_asked(&self) -> [usize; 3] {
+        [
+            self.script.count::<calls::PlayedTournaments>(),
+            self.script.count::<calls::CreatedTournaments>(),
+            self.script.count::<calls::Activity>(),
+        ]
+    }
+}
+
+#[gpui_kit::test]
+fn arenas_wait_for_the_recent_games(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open(cx);
+    let games = players.script.hold::<calls::RecentGames>();
+    players.show(RIVAL);
+    assert_eq!(players.arenas_and_activity_asked(), [0, 0, 1]);
+    assert!(players.shows("players-events-loading"));
+    games.release();
+    players.settle();
+    assert_eq!(players.arenas_and_activity_asked(), [1, 1, 1]);
+    assert!(players.shows(("players-played", 0usize)));
+}
+
+#[gpui_kit::test]
+fn activity_waits_for_the_rating_history(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open(cx);
+    let history = players.script.hold::<calls::RatingHistory>();
+    players.show(RIVAL);
+    assert_eq!(players.arenas_and_activity_asked(), [1, 1, 0]);
+    assert!(players.shows("players-days-loading"));
+    history.release();
+    players.settle();
+    assert_eq!(players.arenas_and_activity_asked(), [1, 1, 1]);
+    assert!(!players.shows("players-days-loading"));
+}
+
+#[gpui_kit::test]
+fn activity_does_not_wait_for_a_rebuilt_chart(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open_with(cx, false, |script, _| {
+        script.answer::<calls::RatingHistory>(Vec::new());
+    });
+    let games = players.script.hold::<calls::RecentGames>();
+    players.show(RIVAL);
+    assert_eq!(games.waiting(), 2, "the recent games and the rebuilt chart");
+    assert_eq!(players.arenas_and_activity_asked(), [0, 0, 1]);
+}
+
+#[gpui_kit::test]
+fn failed_games_and_chart_still_load_arenas_and_activity_once(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open_with(cx, false, |script, _| {
+        script
+            .fail::<calls::RecentGames>("Not found.")
+            .fail::<calls::RatingHistory>("Lichess timed out.");
+    });
+    players.show(RIVAL);
+    assert_eq!(players.arenas_and_activity_asked(), [1, 1, 1]);
+    let asked = players.script.count::<calls::RatingHistory>();
+    players.click("rating-speeds-retry");
+    players.click("players-games-retry");
+    assert_eq!(
+        players.script.count::<calls::RatingHistory>(),
+        asked + 2,
+        "both retries asked again"
+    );
+    assert_eq!(
+        players.arenas_and_activity_asked(),
+        [1, 1, 1],
+        "a retry reloads nothing else"
+    );
+}
+
+#[gpui_kit::test]
+fn a_replaced_lookup_starts_no_arenas_or_activity(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open(cx);
+    let games = players.script.hold::<calls::RecentGames>();
+    let history = players.script.hold::<calls::RatingHistory>();
+    players.show("First");
+    let profile = players.script.hold::<calls::Profile>();
+    players.show("Second");
+    games.release();
+    history.release();
+    players.settle();
+    assert_eq!(players.arenas_and_activity_asked(), [0, 0, 0]);
+    profile.release();
+    players.settle();
+    assert_eq!(players.arenas_and_activity_asked(), [1, 1, 1]);
+}
+
 #[gpui_kit::test]
 fn a_withheld_rating_history_says_so(cx: &mut gpui_kit::TestAppContext) {
     let mut players = open_with(cx, false, |script, _| {
