@@ -1201,7 +1201,7 @@ async fn a_game_deleted_as_its_review_begins_is_not_looked_up() {
         .request_review(of_a_lichess_game(&["e2e4", "e7e5"]))
         .await
         .expect("the request");
-    let phase = || jobs.snapshot().value.first().map(|job| job.phase);
+    let phase = || jobs.snapshot().value.first().map(|job| job.phase.clone());
     while phase() == Some(JobPhase::Queued) {
         tokio::task::yield_now().await;
     }
