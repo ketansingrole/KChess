@@ -10,7 +10,7 @@ use kchess_contracts::{Level, calls};
 impl AnalysisPage {
     pub(super) fn clear_evaluations(&mut self) {
         self.engine.forget();
-        self.search.update = None;
+        self.search.disown();
     }
 
     pub(super) fn changed(&mut self, cx: &mut Context<Self>) {

@@ -131,6 +131,11 @@ impl AnalysisPage {
         self.redraw(cx);
     }
 
+    pub(super) fn analyse_afresh(&mut self, cx: &mut Context<Self>) {
+        self.search.disown();
+        self.analyse(cx);
+    }
+
     pub(super) fn analyse(&mut self, cx: &mut Context<Self>) {
         if self.deep.is_some() {
             self.follow_deep_analysis(cx);
@@ -162,10 +167,11 @@ impl AnalysisPage {
                 .map_or(0, |position| position.legal_moves().len()),
         };
         match self.engine.plan(&self.subject(), &wanted) {
-            Plan::Search(asked) => {
-                self.search
-                    .restart(Some(*asked), |page: &mut AnalysisPage| &mut page.search, cx)
-            }
+            Plan::Search(asked) => self.search.search_unless_running(
+                Some(*asked),
+                |page: &mut AnalysisPage| &mut page.search,
+                cx,
+            ),
             Plan::Settled => self.search.stop(false, cx),
             Plan::Rest { release_engine } => self.search.stop(release_engine, cx),
         }
