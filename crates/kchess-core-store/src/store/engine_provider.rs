@@ -30,5 +30,4 @@ pub fn save_provider(ctx: &StoreContext, state: &ProviderState) -> Result<()> {
         &value,
         &kchess_contracts::said::TOO_MANY_ENGINES_ARE_REGISTERED,
     )
-    .map(|_| ())
 }

@@ -185,7 +185,6 @@ pub struct Client {
     pending: Pending,
     next: Arc<AtomicU64>,
     connection: u64,
-    release: String,
 }
 
 impl Client {
@@ -234,12 +233,8 @@ impl Client {
         )
         .await
         .map_err(|_| ConnectError::NotRunning)?;
-        let (connection, release) = match read_frame(&mut reader).await {
-            Ok(Some(Frame::Welcome {
-                connection,
-                release,
-                ..
-            })) => (connection, release),
+        let connection = match read_frame(&mut reader).await {
+            Ok(Some(Frame::Welcome { connection, .. })) => connection,
             Ok(Some(Frame::Refuse {
                 reason,
                 message,
@@ -284,7 +279,6 @@ impl Client {
                 pending,
                 next: Arc::new(AtomicU64::new(1)),
                 connection,
-                release,
             },
             received,
         ))
@@ -293,11 +287,6 @@ impl Client {
     #[doc(hidden)]
     pub fn connection(&self) -> u64 {
         self.connection
-    }
-
-    #[doc(hidden)]
-    pub fn release(&self) -> &str {
-        &self.release
     }
 
     #[doc(hidden)]
@@ -664,7 +653,6 @@ pub(crate) mod tests {
             pending: Arc::new(Mutex::new(Some(HashMap::new()))),
             next: Arc::new(AtomicU64::new(1)),
             connection: 1,
-            release: String::new(),
         };
         (client, queue)
     }

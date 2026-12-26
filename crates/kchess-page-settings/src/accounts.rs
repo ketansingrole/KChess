@@ -18,27 +18,22 @@ use crate::widgets::{self, Look};
 use kchess_ui::icon;
 use kchess_ui_app::accounts::{Accounts, AccountsHandle, handle as accounts_handle};
 
-fn ask_remove(username: String, connected: bool, window: &mut Window, cx: &mut App) {
-    let (title, label, text) = if connected {
-        (
-            text::settings::DISCONNECT_YOUR_LICHESS_ACCOUNT,
-            text::settings::DISCONNECT,
-            text::settings::will_be_signed_out_and_its(&username),
-        )
-    } else {
-        (
-            text::settings::STOP_TRACKING_THIS_ACCOUNT,
-            text::settings::STOP_TRACKING,
-            text::settings::and_its_synced_games_will_be(&username),
-        )
-    };
+fn ask_disconnect(username: String, window: &mut Window, cx: &mut App) {
+    let text = text::settings::will_be_signed_out_and_its(&username);
     let handle = cx.global::<AccountsHandle>().0.downgrade();
-    crate::widgets::confirm_danger(window, cx, title, text, label, move |window, cx| {
-        let username = username.clone();
-        handle
-            .update(cx, |accounts, cx| accounts.remove(username, window, cx))
-            .ok();
-    });
+    crate::widgets::confirm_danger(
+        window,
+        cx,
+        text::settings::DISCONNECT_YOUR_LICHESS_ACCOUNT,
+        text,
+        text::settings::DISCONNECT,
+        move |window, cx| {
+            let username = username.clone();
+            handle
+                .update(cx, |accounts, cx| accounts.remove(username, window, cx))
+                .ok();
+        },
+    );
 }
 
 fn use_lichess_settings(username: String, window: &mut Window, cx: &mut App) {
@@ -149,7 +144,6 @@ fn account_actions(
     palette: &Palette,
 ) -> Div {
     let username = account.username.clone();
-    let connected = account.connected;
     let details = accounts.details(&username);
     let busy = accounts.busy;
     let act = {
@@ -162,10 +156,10 @@ fn account_actions(
             }
         }
     };
-    let remove_name = username.clone();
+    let (prefs_name, remove_name) = (username.clone(), username.clone());
     h_flex()
         .gap(space::S)
-        .when(several && connected && !plays, |row| {
+        .when(several && !plays, |row| {
             row.child(
                 Button::new(SharedString::from(format!("account-activate-{username}")))
                     .ghost()
@@ -173,7 +167,9 @@ fn account_actions(
                     .icon(icon("gamepad-2"))
                     .label(text::settings::USE_FOR_ONLINE_PLAY)
                     .disabled(busy)
-                    .on_click(act(|accounts, name, _, cx| accounts.set_active(&name, cx))),
+                    .on_click(act(|_, name, _, cx| {
+                        kchess_ui_app::accounts::set_active_account(&name, cx)
+                    })),
             )
         })
         .when(reconnect, |row| {
@@ -187,19 +183,18 @@ fn account_actions(
                     .on_click(act(|accounts, _, window, cx| accounts.connect(window, cx))),
             )
         })
-        .when(connected, |row| {
-            let name = username.clone();
-            row.child(
-                Button::new(SharedString::from(format!("account-prefs-{username}")))
-                    .ghost()
-                    .small()
-                    .icon(icon("sliders-horizontal"))
-                    .label(text::settings::USE_LICHESS_SETTINGS)
-                    .disabled(busy)
-                    .on_click(move |_, window, cx| use_lichess_settings(name.clone(), window, cx)),
-            )
-        })
-        .when_some(details.kid.filter(|_| connected), |row, kid| {
+        .child(
+            Button::new(SharedString::from(format!("account-prefs-{username}")))
+                .ghost()
+                .small()
+                .icon(icon("sliders-horizontal"))
+                .label(text::settings::USE_LICHESS_SETTINGS)
+                .disabled(busy)
+                .on_click(move |_, window, cx| {
+                    use_lichess_settings(prefs_name.clone(), window, cx)
+                }),
+        )
+        .when_some(details.kid, |row, kid| {
             row.child(kid_switch(&username, kid))
         })
         .child(
@@ -217,20 +212,10 @@ fn account_actions(
             Button::new(SharedString::from(format!("account-remove-{username}")))
                 .ghost()
                 .small()
-                .icon(if connected {
-                    icon("unlink")
-                } else {
-                    icon("user-minus")
-                })
-                .label(if connected {
-                    text::settings::DISCONNECT
-                } else {
-                    text::settings::STOP_TRACKING
-                })
+                .icon(icon("unlink"))
+                .label(text::settings::DISCONNECT)
                 .text_color(palette.error)
-                .on_click(move |_, window, cx| {
-                    ask_remove(remove_name.clone(), connected, window, cx)
-                }),
+                .on_click(move |_, window, cx| ask_disconnect(remove_name.clone(), window, cx)),
         )
 }
 
@@ -242,10 +227,9 @@ fn account_row(
     palette: &Palette,
 ) -> AnyElement {
     let username = account.username.clone();
-    let connected = account.connected;
     let plays = several && active == Some(username.as_str());
     let synced = synced_line(account.last_synced_at);
-    let reconnect = connected && accounts.needs_reconnect(&username);
+    let reconnect = accounts.needs_reconnect(&username);
     let (games, stored) = accounts.stored(&username);
     let usage = text::settings::games_stored_downloaded(
         widgets::format_count(games),
@@ -263,16 +247,8 @@ fn account_row(
             &username,
             [
                 Some(widgets::badge(
-                    if connected {
-                        text::settings::CONNECTED
-                    } else {
-                        text::settings::TRACKED
-                    },
-                    if connected {
-                        Look::Success
-                    } else {
-                        Look::NeutralSoft
-                    },
+                    text::settings::CONNECTED,
+                    Look::Success,
                     palette,
                 )),
                 plays.then(|| widgets::badge(text::settings::PLAYS_ONLINE, Look::Primary, palette)),

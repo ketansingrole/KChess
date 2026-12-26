@@ -178,10 +178,6 @@ board-game-against = Partida contra { $opponent }
 board-rated = Puntuada
 board-casual = Amistosa
 
-## Page
-
-board-flip-board = Girar tablero ({ $key })
-
 ## Live game
 
 board-checking-lichess-for-a-game-in = Buscando en Lichess una partida en curso…
@@ -225,7 +221,6 @@ board-reconnect = Reconectar
 
 ## Setting rows
 
-board-zen-mode = Modo zen ({ $key })
 board-zen-mode-2 = Modo zen
 board-blindfold-hide-the-pieces = A ciegas: ocultar las piezas
 
@@ -236,6 +231,5 @@ board-moves-count =
         [one] { $count } jugada
        *[other] { $count } jugadas
     }
-board-game-cannot-be-replayed = Esa partida no se puede reproducir
 board-the-pdf-could-not-be-made = No se pudo crear el PDF
 board-pdf-with-diagrams = PDF con diagramas

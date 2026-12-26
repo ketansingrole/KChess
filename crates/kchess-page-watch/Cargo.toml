@@ -7,7 +7,7 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-# What the app's end-to-end tests read: TV's channels and a broadcast's round.
+# What the page's tests read: a broadcast's round and whether the account organises it.
 test-support = ["kchess-ui-board/test-support"]
 
 [dependencies]
@@ -22,7 +22,6 @@ kchess-ui.workspace = true
 # Pinned with the app's (apps/gpui/Cargo.toml).
 gpui-kit = "=1.0.0"
 futures = "0.3"
-serde_json.workspace = true
 shakmaty.workspace = true
 # Pictures arrive from the core as base64 (`src/remote_image.rs`).
 base64 = "0.23"
@@ -31,15 +30,14 @@ kchess-hack = { version = "0.1", path = "../kchess-hack" }
 [dev-dependencies]
 # Headless windows for the tests (`#[gpui_kit::test]`).
 gpui-kit = { version = "=1.0.0", features = ["test-support"] }
-# A real core over a fresh profile, Settings, the theme and a window, for the tests
-# (`kchess_ui_board::testing::Started`).
+# A scripted core, Settings, the theme and a window, for the tests
+# (`kchess_ui_board::testing::Started::scripted`).
 kchess-ui-app = { workspace = true, features = ["test-support"] }
-kchess-ui-board = { workspace = true, features = ["real-core"] }
+kchess-ui-board = { workspace = true, features = ["test-support"] }
 # A shell holding only this page (`kchess_ui_nav::testing::OnlyPage`).
 kchess-ui-nav = { workspace = true, features = ["test-support"] }
-
-serde_json.workspace = true
 # The fixtures, written as JSON, read as the contract's types.
+serde_json.workspace = true
 serde.workspace = true
 
 [lints]

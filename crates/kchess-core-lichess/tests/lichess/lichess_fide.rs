@@ -1,19 +1,9 @@
 use crate::fixtures;
+use crate::support::alice_service;
 
-use std::sync::Arc;
-
-use fixtures::{MemoryStore, MemoryTokens, Recording, Reply, lichess_service, serve};
+use fixtures::{Reply, serve};
 use kchess_contracts::types::FidePlayer;
 use serde_json::json;
-
-fn logged_in_service(base: &str) -> Arc<kchess_core_lichess::lichess::accounts::Lichess> {
-    lichess_service(
-        base,
-        &Arc::new(Recording::default()),
-        MemoryStore::with_accounts(&[("Alice", true)]),
-        MemoryTokens::with(&[("Alice", "lip_alice")]),
-    )
-}
 
 fn arjun() -> serde_json::Value {
     json!({
@@ -37,7 +27,7 @@ async fn a_fide_search_asks_by_name_and_reads_each_player() {
         )
     })
     .await;
-    let lichess = logged_in_service(&fixture.base);
+    let lichess = alice_service(&fixture.base);
 
     assert!(
         lichess

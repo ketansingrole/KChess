@@ -45,7 +45,7 @@ pub(crate) fn write_document(
     key: &str,
     value: &Value,
     too_large: &kchess_contracts::said::Said,
-) -> Result<Value> {
+) -> Result<()> {
     let body = js_json(value);
     if utf16_len(&body) > MAX_DOCUMENT {
         return Err(CoreError::new(too_large.clone()));
@@ -57,7 +57,7 @@ pub(crate) fn write_document(
         params![key, body, now],
     )
     .sql()?;
-    Ok(Value::Null)
+    Ok(())
 }
 
 pub(crate) fn parse_text(text: &str) -> Option<Value> {

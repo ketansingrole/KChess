@@ -175,10 +175,6 @@ board-game-against = Game against { $opponent }
 board-rated = Rated
 board-casual = Casual
 
-## Page
-
-board-flip-board = Flip board ({ $key })
-
 ## Live game
 
 board-checking-lichess-for-a-game-in = Checking Lichess for a game in progress…
@@ -222,7 +218,6 @@ board-reconnect = Reconnect
 
 ## Setting rows
 
-board-zen-mode = Zen mode ({ $key })
 board-zen-mode-2 = Zen mode
 board-blindfold-hide-the-pieces = Blindfold: hide the pieces
 
@@ -233,6 +228,5 @@ board-moves-count =
         [one] { $count } move
        *[other] { $count } moves
     }
-board-game-cannot-be-replayed = That game cannot be replayed
 board-the-pdf-could-not-be-made = The PDF could not be made
 board-pdf-with-diagrams = PDF with diagrams

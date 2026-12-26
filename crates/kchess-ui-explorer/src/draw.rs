@@ -92,8 +92,6 @@ pub fn result_bar(entry: &LookupMove, min_label: u64, palette: &Palette) -> impl
 
 impl PositionExplorer {
     fn render_filters(&self, prefs: &Prefs, cx: &mut Context<Self>, palette: &Palette) -> Div {
-        let toggle =
-            |id: SharedString, label: String, on: bool| widgets::toggle_button(id, label, on);
         v_flex()
             .gap(space::S)
             .text_size(font::SMALL)
@@ -105,9 +103,9 @@ impl PositionExplorer {
                 |filters| {
                     filters.child(h_flex().flex_wrap().gap(space::XS).children(
                         Speed::ALL.iter().map(|&speed| {
-                            toggle(
+                            widgets::toggle_button(
                                 SharedString::from(format!("speed-{}", speed.as_str())),
-                                widgets::speed_label(speed).into(),
+                                widgets::speed_label(speed),
                                 prefs.speeds.contains(&speed),
                             )
                             .on_click(cx.listener(
@@ -132,7 +130,7 @@ impl PositionExplorer {
                                 0 => text::explorer::ANY_RATING.to_string(),
                                 elo => format!("{elo}+"),
                             };
-                            toggle(
+                            widgets::toggle_button(
                                 SharedString::from(format!("min-elo-{elo}")),
                                 label,
                                 prefs.min_elo == elo,
@@ -151,8 +149,8 @@ impl PositionExplorer {
                     h_flex()
                         .flex_wrap()
                         .gap(space::XS)
-                        .children(EXPLORER_RATINGS.map(|rating| {
-                            toggle(
+                        .children(EXPLORER_RATINGS.map(f64::from).map(|rating| {
+                            widgets::toggle_button(
                                 SharedString::from(format!("rating-{rating}")),
                                 format!("{rating}"),
                                 prefs.ratings.contains(&rating),
@@ -219,18 +217,8 @@ impl PositionExplorer {
             .child(widgets::pills(
                 "explorer-color",
                 vec![
-                    Pill {
-                        icon: None,
-                        label: text::explorer::AS_WHITE.into(),
-                        badge: None,
-                        disabled: false,
-                    },
-                    Pill {
-                        icon: None,
-                        label: text::explorer::AS_BLACK.into(),
-                        badge: None,
-                        disabled: false,
-                    },
+                    Pill::labelled(text::explorer::AS_WHITE),
+                    Pill::labelled(text::explorer::AS_BLACK),
                 ],
                 chosen,
                 {
@@ -260,12 +248,6 @@ impl PositionExplorer {
             .iter()
             .position(|side| *side == prefs.db_color)
             .unwrap_or_default();
-        let pill = |label: &'static str| Pill {
-            icon: None,
-            label: label.into(),
-            badge: None,
-            disabled: false,
-        };
         v_flex()
             .gap(space::S)
             .when(count > 0, |column| {
@@ -288,9 +270,9 @@ impl PositionExplorer {
                             row.child(widgets::pills(
                                 "explorer-db-side",
                                 vec![
-                                    pill(text::explorer::EITHER_SIDE.as_str()),
-                                    pill(text::explorer::AS_WHITE.as_str()),
-                                    pill(text::explorer::AS_BLACK.as_str()),
+                                    Pill::labelled(text::explorer::EITHER_SIDE),
+                                    Pill::labelled(text::explorer::AS_WHITE),
+                                    Pill::labelled(text::explorer::AS_BLACK),
                                 ],
                                 chosen,
                                 {
@@ -406,21 +388,13 @@ impl PositionExplorer {
             total,
             tile,
         };
-        let tiles: Vec<AnyElement> = moves
+        let tiles = moves
             .iter()
             .enumerate()
-            .map(|(index, entry)| self.move_tile(index, entry, &grid, cx, palette))
-            .collect();
-        let mut rows = Vec::new();
-        let mut tiles = tiles.into_iter().peekable();
-        while tiles.peek().is_some() {
-            rows.push(
-                h_flex()
-                    .gap(TILE_GAP)
-                    .items_start()
-                    .children(tiles.by_ref().take(columns)),
-            );
-        }
+            .map(|(index, entry)| self.move_tile(index, entry, &grid, cx, palette));
+        let rows = widgets::rows(tiles, columns, TILE_GAP)
+            .into_iter()
+            .map(|row| row.items_start());
         v_flex()
             .w_full()
             .gap(TILE_GAP)
@@ -638,12 +612,7 @@ impl PositionExplorer {
                 "explorer-kind",
                 kinds
                     .iter()
-                    .map(|kind| Pill {
-                        icon: None,
-                        label: kind_label(*kind).into(),
-                        badge: None,
-                        disabled: false,
-                    })
+                    .map(|kind| Pill::labelled(kind_label(*kind)))
                     .collect(),
                 chosen,
                 choose_kind,

@@ -1,7 +1,7 @@
 use serde_json::Value;
 
 pub use crate::api::{Assist, BoxFuture, Method, Param, method};
-use crate::api::{answer, core_api, count_error};
+use crate::api::{answer, core_api};
 use crate::api_puzzles::with_puzzles_api;
 use crate::check::*;
 use crate::error::CoreError;
@@ -324,7 +324,7 @@ with_puzzles_api! { core_api! {
     }
 
     trait SocialApi {
-        PlayerPerf = "playerPerf" fn player_perf(username: Username, perf: PerfType) -> PerfStats;
+        PlayerPerf = "playerPerf" fn player_perf(username: Username, perf: crate::Perf) -> PerfStats;
         Crosstable = "crosstable" fn crosstable(
             a: Username,
             b: Username
@@ -348,7 +348,7 @@ with_puzzles_api! { core_api! {
             action: RelationAction
         ) -> Reply<bool>;
         Profiles = "profiles" fn profiles(usernames: FriendList) -> Vec<LichessUser>;
-        Leaderboard = "leaderboard" fn leaderboard(perf: PerfType) -> Vec<LeaderboardEntry>;
+        Leaderboard = "leaderboard" fn leaderboard(perf: crate::Perf) -> Vec<LeaderboardEntry>;
         SearchPlayers = "searchPlayers" fn search_players(
             term: Username
         ) -> Vec<PlayerSuggestion>;

@@ -17,6 +17,8 @@ pub mod dates;
 pub mod dialog_size;
 pub mod direction;
 pub mod gallery;
+#[cfg(target_os = "linux")]
+mod gsettings;
 pub mod keys;
 pub mod locale;
 pub mod motion;

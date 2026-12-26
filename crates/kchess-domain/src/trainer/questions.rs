@@ -1,4 +1,4 @@
-use super::analysis_tree::{comment_parts, line_end};
+use super::analysis_tree::{child_path, comment_parts};
 use crate::js;
 use crate::tree::TreeNode;
 
@@ -172,7 +172,7 @@ pub fn questions(root: &TreeNode) -> Vec<(String, Question)> {
             node.children
                 .iter()
                 .rev()
-                .map(|child| (line_end(&path, std::slice::from_ref(&child.uci)), child)),
+                .map(|child| (child_path(&path, &child.uci), child)),
         );
         found.extend(playable.map(|question| (path, question)));
     }

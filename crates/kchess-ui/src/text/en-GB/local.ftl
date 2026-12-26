@@ -28,7 +28,6 @@ local-ready = Ready
 local-shared-board = Shared board
 local-chess-clock = Chess clock
 local-either-player-can-say-e-four = Either player can say “E four” or “Knight F three”
-local-to-move = { $white } to move
 local-take-back = Take back
 local-resume = Resume
 local-draw = Draw
@@ -70,8 +69,6 @@ local-leave-empty-for-equal-time = Leave empty for equal time
 
 ## Page tests
 
-local-at = { $variant } { $join } at { $ply }{ $review }
-local-reviewed = , reviewed
 local-black-to-move = Black to move
 
 ## Counts

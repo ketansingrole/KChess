@@ -28,8 +28,6 @@ labels! {
     THE_KCHESS_CORE_SERVICE_IS_MISSING_2 = "app-the-kchess-core-service-is-missing-2";
     COMPONENT_GALLERY = "app-component-gallery";
     THE_GALLERY = "app-the-gallery";
-    EXPORT_DIAGNOSTICS = "app-export-diagnostics";
-    DIAGNOSTICS = "app-diagnostics";
     CLOSE = "app-close";
     KCHESS_HELP = "app-kchess-help";
     ARTICLES = "app-articles";

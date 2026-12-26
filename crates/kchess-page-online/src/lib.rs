@@ -39,7 +39,6 @@ use crate::state::{OnlineHandle, OnlineState, Phase};
 use crate::theme::{Palette, radii};
 use crate::widgets::Pressable as _;
 use crate::widgets::{Choice, KeyboardFocus as _, Pill};
-use form::variant_choices;
 use kchess_contracts::types::{ChallengeColor, ChatRoom};
 use kchess_domain::misc::constants::CORRESPONDENCE_DAYS;
 use kchess_domain::records::time_control::{
@@ -166,7 +165,6 @@ impl OnlinePage {
                 |_, _, event: &SelectEvent<Vec<Choice>>, cx| {
                     if let SelectEvent::Confirm(Some(account)) = event {
                         crate::state::set_active_account(account, cx);
-                        crate::accounts::handle(cx).update(cx, |_, cx| cx.notify());
                         crate::state::handle(cx).update(cx, |online, cx| online.stay_connected(cx));
                     }
                 },
@@ -193,7 +191,7 @@ impl OnlinePage {
                 .default_value(form.target.clone())
         });
         let variant_select =
-            cx.new(|cx| kchess_ui::relabel::select(variant_choices, None, window, cx));
+            cx.new(|cx| kchess_ui::relabel::select(|_| Choice::variants(), None, window, cx));
         variant_select.update(cx, |select, cx| {
             select.set_selected_value(&SharedString::from(form.variant.as_str()), window, cx)
         });
@@ -295,19 +293,6 @@ impl OnlinePage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        crate::state::handle(cx).update(cx, |online, cx| {
-            online.form.rated = rated;
-            cx.notify();
-        });
-        self.challenge_keeping_rated(username, window, cx);
-    }
-
-    pub(crate) fn challenge_keeping_rated(
-        &mut self,
-        username: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
         let online = crate::state::handle(cx);
         if online.read(cx).busy_with_game() {
             crate::state::notice(cx, text::online::FINISH_OR_CANCEL_YOUR_GAME_BEFORE);
@@ -321,6 +306,7 @@ impl OnlinePage {
                 form.minutes = 10.;
                 form.increment = 0.;
             }
+            form.rated = rated;
             form.correspondence = false;
             form.computer = false;
             form.color = ChallengeColor::Random;

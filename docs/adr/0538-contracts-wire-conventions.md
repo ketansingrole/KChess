@@ -13,7 +13,7 @@ contracts.
 - Field names are camelCase on the wire (`#[serde(rename_all = "camelCase")]`). An `Option`
   field is omitted when absent unless the field's own serde attributes say otherwise.
 - A string-literal union is a Rust enum made with `kchess_domain::union!`. `wire_enum!` also
-  emits the array of its wire values under the given constant's name (`APPEARANCES`, ...);
+  emits the array of its wire values under the given constant's name (`SPEEDS`, ...);
   `union!` does not.
 - The unions domain rules read are declared in `kchess-domain` and re-exported by the contracts,
   so they have one definition.

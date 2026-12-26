@@ -11,7 +11,6 @@ kchess-contracts.workspace = true
 kchess-core-base.workspace = true
 kchess-domain.workspace = true
 kchess-core-store.workspace = true
-kchess-delta.workspace = true
 kchess-host.workspace = true
 # The Stockfish release KChess ships (`SHIPPED`).
 kchess-upstream.workspace = true
@@ -19,9 +18,8 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls-no-p
 futures-util = "0.3"
 bytes = "1"
 getrandom = "0.4"
-# Engine download: SHA-256 digest check (`sha2`), archive extraction (`flate2` inflates tar.gz,
-# `tar`, `zip` with deflate only, no symlinks), and a private staging directory (`tempfile`).
-sha2 = { version = "0.11", default-features = false }
+# Engine download: archive extraction (`flate2` inflates tar.gz, `tar`, `zip` with deflate only,
+# no symlinks), and a private staging directory (`tempfile`).
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 tar = { version = "0.4", default-features = false }
 zip = { version = "9", default-features = false, features = ["deflate"] }
@@ -53,6 +51,9 @@ kchess-core-engine = { workspace = true, features = ["test-support"] }
 # The test host (`kchess_core_base::test_host`), which shipped builds leave out.
 kchess-core-base = { workspace = true, features = ["test-support"] }
 tokio = { version = "1", features = ["test-util"] }
+# The digests of the archives and the model the tests serve.
+kchess-delta.workspace = true
+sha2 = { version = "0.11", default-features = false }
 # The scripted loopback server that stands in for GitHub (`engine/managed/tests.rs`).
 kchess-testkit.workspace = true
 # The engine services' surroundings (`engines`) and the wire recordings' check, which

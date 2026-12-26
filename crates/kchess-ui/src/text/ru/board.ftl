@@ -184,10 +184,6 @@ board-game-against = Партия против { $opponent }
 board-rated = Рейтинговая
 board-casual = Без рейтинга
 
-## Page
-
-board-flip-board = Перевернуть доску ({ $key })
-
 ## Live game
 
 board-checking-lichess-for-a-game-in = Проверяем на Lichess идущую партию…
@@ -231,7 +227,6 @@ board-reconnect = Переподключить
 
 ## Setting rows
 
-board-zen-mode = Режим дзен ({ $key })
 board-zen-mode-2 = Режим дзен
 board-blindfold-hide-the-pieces = Вслепую: скрыть фигуры
 
@@ -244,6 +239,5 @@ board-moves-count =
         [many] { $count } ходов
        *[other] { $count } хода
     }
-board-game-cannot-be-replayed = Эту партию нельзя воспроизвести
 board-the-pdf-could-not-be-made = Не удалось создать PDF
 board-pdf-with-diagrams = PDF с диаграммами

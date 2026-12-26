@@ -129,10 +129,7 @@ pub(crate) fn on_start(window: &mut Window, cx: &mut App) {
         Vec::new()
     };
     if !shown.is_empty() {
-        let live = cx
-            .try_global::<crate::online::OnlineHandle>()
-            .is_some_and(|_| crate::online::live_game_on(cx));
-        if live {
+        if crate::online::live_game_on(cx) {
             return;
         }
         open_after_update(shown, window, cx);

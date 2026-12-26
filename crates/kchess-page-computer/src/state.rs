@@ -28,8 +28,8 @@ impl ComputerPage {
         }
     }
 
-    pub(crate) fn moves(&self) -> Vec<String> {
-        self.game().moves().to_vec()
+    pub(crate) fn moves(&self) -> &[String] {
+        self.game().moves()
     }
 
     pub(crate) fn ply(&self) -> usize {
@@ -134,7 +134,7 @@ impl ComputerPage {
         let live = self.game().result().is_none();
         let mut state = view::board_state(
             self.game().setup(),
-            &self.moves(),
+            self.moves(),
             self.ply(),
             self.orientation(),
             interactive.then_some(self.user_color()),

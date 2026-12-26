@@ -17,7 +17,7 @@ use crate::board::{BoardEvent, BoardState, ChessBoard, Circle};
 use crate::theme::Palette;
 use crate::voice::control::{BarSpec, Control, DrillLog};
 use crate::voice::{Attempt, VoiceEvent, VoiceOutcome, VoiceSource};
-use crate::widgets::{self, Tone};
+use crate::widgets;
 use kchess_games::random_unit;
 use kchess_ui::icon;
 use kchess_ui_nav::play_layout::{PANEL_MAX, PANEL_MIN, PlayLayout, tab_bar_height};
@@ -203,7 +203,7 @@ impl KnightPaths {
 
     fn best_line(&self, length: u32, cx: &App) -> String {
         let best = self.run.best(&self.record_variant(cx));
-        text::practice::best_2(
+        text::practice::best(
             LEVELS[self.level].1,
             run::length_label(length),
             best.map_or_else(|| "—".to_string(), |best| best.to_string()),
@@ -332,13 +332,8 @@ impl KnightPaths {
             cx,
         );
         let fen = kchess_domain::training::board_vision::knight_fen(&self.knight);
-        let position = kchess_domain::rules::setup_start(
-            kchess_domain::variant::Variant::Standard,
-            crate::game::STANDARD_FEN,
-        )
-        .unwrap_or_default();
         let movable = running && self.knight != self.goal;
-        let mut state = BoardState::of(&position, Color::White, None, None);
+        let mut state = BoardState::start();
         state.fen = fen;
         if movable && let Ok(from) = self.knight.parse::<Square>() {
             state.movable = Some(Color::White);
@@ -554,16 +549,10 @@ impl KnightPaths {
         if self.run.stage() == Stage::Over {
             let is_best = self.run.is_best();
             panel = panel.child(
-                widgets::StatusBanner::new(
-                    if is_best { Tone::Win } else { Tone::Plain },
-                    if is_best {
-                        icon("trophy")
-                    } else {
-                        icon("timer")
-                    },
-                    text::practice::shortest_paths_reached(self.optimal, self.reached).into(),
+                run::result_banner(
+                    text::practice::shortest_paths_reached(self.optimal, self.reached),
+                    is_best,
                 )
-                .announce()
                 .detail(
                     if self.run.untimed() {
                         text::practice::in_text(self.run.clock())
@@ -571,7 +560,7 @@ impl KnightPaths {
                         text::practice::NEW_PERSONAL_BEST.to_string()
                     } else {
                         let best = self.run.best_of_saved();
-                        text::practice::best_so_far_2(&best.unwrap_or(f64::from(self.optimal)))
+                        text::practice::best_so_far(&best.unwrap_or(f64::from(self.optimal)))
                     }
                     .into(),
                 ),
@@ -580,16 +569,8 @@ impl KnightPaths {
             panel = panel.child(widgets::caption(self.best_line(length, cx), palette));
         }
         panel = panel.child(
-            Button::new("knight-start")
-                .primary()
-                .large()
+            run::start_button("knight-start", self.run.stage())
                 .w_full()
-                .icon(icon("play"))
-                .label(if self.run.stage() == Stage::Over {
-                    text::practice::PLAY_AGAIN
-                } else {
-                    text::practice::START
-                })
                 .loading(self.voice.waiting_to_start())
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.square_box.clear(window, cx);

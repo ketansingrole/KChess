@@ -85,58 +85,55 @@ impl Lichess {
         let name = row.username.as_str();
         let current = || self.account_epoch(name) == epoch;
         let started_at = now_ms();
-        async {
-            self.refresh_pending_games(name, &current).await?;
-            let since = row.last_synced_at.map(|at| at - SYNC_OVERLAP_MS);
-            let mut fetched = 0usize;
-            let mut until: Option<i64> = None;
-            let mut downgraded = false;
-            while fetched < MAX_GAMES {
-                let (games, reviews, settled, page_downgraded) =
-                    self.fetch_games_page(name, since, until).await?;
-                downgraded |= page_downgraded;
-                if !current() {
-                    return Err(sync_cancelled());
-                }
-                if !games.is_empty() {
-                    self.store
-                        .save_games_page(name, &games, &reviews, &current)
-                        .await?;
-                }
-                if !current() {
-                    return Err(sync_cancelled());
-                }
-                self.store.mark_checked(&settled, &current).await?;
-                fetched += games.len();
-                if games.len() < SYNC_PAGE {
-                    break;
-                }
-                let oldest = games.iter().map(|game| game.created_at).min().unwrap_or(0);
-                if until.is_some_and(|bound| oldest >= bound) {
-                    break;
-                }
-                until = Some(oldest);
+        self.refresh_pending_games(name, &current).await?;
+        let since = row.last_synced_at.map(|at| at - SYNC_OVERLAP_MS);
+        let mut fetched = 0usize;
+        let mut until: Option<i64> = None;
+        let mut downgraded = false;
+        while fetched < MAX_GAMES {
+            let (games, reviews, settled, page_downgraded) =
+                self.fetch_games_page(name, since, until).await?;
+            downgraded |= page_downgraded;
+            if !current() {
+                return Err(sync_cancelled());
             }
-            if !downgraded || !row.connected {
+            if !games.is_empty() {
                 self.store
-                    .save_games_cursor(name, started_at, &current)
+                    .save_games_page(name, &games, &reviews, &current)
                     .await?;
-                if let Some(play_time) = play_time {
-                    self.store
-                        .save_synced_play_time(name, play_time, &current)
-                        .await?;
-                }
-            } else {
-                self.host.log(
-                    Level::Warn,
-                    "lichess",
-                    &format!("Game sync for {name} used public games only; cursor unchanged."),
-                );
             }
-            self.forget_profile(name);
-            Ok::<usize, CoreError>(fetched)
+            if !current() {
+                return Err(sync_cancelled());
+            }
+            self.store.mark_checked(&settled, &current).await?;
+            fetched += games.len();
+            if games.len() < SYNC_PAGE {
+                break;
+            }
+            let oldest = games.iter().map(|game| game.created_at).min().unwrap_or(0);
+            if until.is_some_and(|bound| oldest >= bound) {
+                break;
+            }
+            until = Some(oldest);
         }
-        .await
+        if !downgraded || !row.connected {
+            self.store
+                .save_games_cursor(name, started_at, &current)
+                .await?;
+            if let Some(play_time) = play_time {
+                self.store
+                    .save_synced_play_time(name, play_time, &current)
+                    .await?;
+            }
+        } else {
+            self.host.log(
+                Level::Warn,
+                "lichess",
+                &format!("Game sync for {name} used public games only; cursor unchanged."),
+            );
+        }
+        self.forget_profile(name);
+        Ok(fetched)
     }
 
     async fn fetch_games_page(
@@ -240,24 +237,22 @@ impl Lichess {
         query: &[(&str, String)],
         body: Option<String>,
     ) -> CoreResult<(Vec<Value>, bool)> {
-        let (lines, downgraded) = self
-            .as_owner_downgraded(account, UsageKind::Games, |auth| {
-                let method = method.clone();
-                let body = body.clone();
-                async move {
-                    let mut request = self
-                        .client
-                        .request(method, path, &auth)
-                        .query(query)
-                        .lane(Lane::Export);
-                    if let Some(body) = body {
-                        request = request.text(body);
-                    }
-                    request.records("game", usize::MAX, Some::<Value>).await
+        self.as_owner_downgraded(account, UsageKind::Games, |auth| {
+            let method = method.clone();
+            let body = body.clone();
+            async move {
+                let mut request = self
+                    .client
+                    .request(method, path, &auth)
+                    .query(query)
+                    .lane(Lane::Export);
+                if let Some(body) = body {
+                    request = request.text(body);
                 }
-            })
-            .await?;
-        Ok((lines, downgraded))
+                request.records("game", usize::MAX, Some::<Value>).await
+            }
+        })
+        .await
     }
 }
 

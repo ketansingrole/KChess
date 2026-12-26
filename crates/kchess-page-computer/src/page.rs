@@ -189,11 +189,6 @@ impl ComputerPage {
         self.changed(cx);
     }
 
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn takes_moves(&self) -> bool {
-        self.interactive()
-    }
-
     pub(crate) fn log_warn(&self, message: &str) {
         crate::log::write(Level::Warn, "computer-game", message);
     }

@@ -41,6 +41,8 @@ mod navigate;
 mod organise;
 mod tour;
 
+pub(crate) use draw::analyse_board;
+
 use organise::Directory;
 use tour::TourTabs;
 
@@ -150,10 +152,6 @@ pub(super) fn grid_evaluations(cx: &App) -> bool {
         .broadcast_grid_evaluations
         .unwrap_or(true)
         && super::broadcast_engine::assistance(cx)
-}
-
-fn shows_load_error(searching: bool, load_failed: bool) -> bool {
-    !searching && load_failed
 }
 
 fn result_text(game: &BroadcastGame) -> String {

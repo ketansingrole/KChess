@@ -50,11 +50,11 @@ pub(crate) fn selected(
             explore::ids_at(db, query, stop)
         }
         Selection::Search(query) => search::ids(db, query),
-        Selection::Duplicates => duplicates(db, stop),
+        Selection::Duplicates => duplicates(db),
     }
 }
 
-pub(crate) fn duplicates(db: &Connection, stop: &AtomicBool) -> Result<Vec<i64>> {
+pub(crate) fn duplicates(db: &Connection) -> Result<Vec<i64>> {
     let visible = search::visible(db)?;
     let mut games = db
         .prepare(
@@ -69,13 +69,8 @@ pub(crate) fn duplicates(db: &Connection, stop: &AtomicBool) -> Result<Vec<i64>>
         .sql()?;
     let mut rows = games.query([visible]).sql()?;
     let mut ids = Vec::new();
-    let mut read = 0u64;
     while let Some(row) = rows.next().sql()? {
         ids.push(row.get(0).sql()?);
-        read += 1;
-        if read.is_multiple_of(10_000) && stop.load(std::sync::atomic::Ordering::Relaxed) {
-            return Err(CoreError::aborted(kchess_contracts::said::CANCELLED_2));
-        }
     }
     Ok(ids)
 }
@@ -149,18 +144,9 @@ fn remove_within(
     capacity: usize,
     watch: &mut dyn Watch,
 ) -> Result<u64> {
-    let depth: u32 = db
-        .query_row("SELECT index_depth FROM meta WHERE id = 1", [], |row| {
-            row.get(0)
-        })
-        .sql()?;
+    let depth = schema::index_depth(db)?;
     let mut removed = 0u64;
-    db.execute_batch(
-        "DELETE FROM games WHERE import_id IN
-               (SELECT id FROM imports WHERE finished_at IS NULL);
-             DELETE FROM imports WHERE finished_at IS NULL;",
-    )
-    .sql()?;
+    schema::drop_unfinished(db)?;
     {
         let mut uncount = db
             .prepare_cached(
@@ -174,18 +160,7 @@ fn remove_within(
             removed += delete.execute([id]).sql()? as u64;
         }
     }
-    db.execute_batch(
-        "DELETE FROM players WHERE id NOT IN
-               (SELECT white FROM games UNION SELECT black FROM games);
-             DELETE FROM player_words WHERE id NOT IN (SELECT id FROM players);
-             DELETE FROM events WHERE id NOT IN
-               (SELECT event FROM games WHERE event IS NOT NULL);
-             DELETE FROM event_words WHERE id NOT IN (SELECT id FROM events);
-             DELETE FROM tree;
-             DELETE FROM lone_games;
-             DELETE FROM deep;",
-    )
-    .sql()?;
+    schema::clear_indexes_and_orphans(db)?;
     reindex(db, dir, depth, capacity, watch)?;
     db.execute(
         "UPDATE meta SET updated_at = ?1, deep_built = 1 WHERE id = 1",

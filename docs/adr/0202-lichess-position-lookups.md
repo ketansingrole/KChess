@@ -23,7 +23,7 @@ away (its explorer moved on) while others still want the answer.
   loosely and only the twelve games kept are decoded (`explorer_game`), so a malformed game past
   them does not fail the lookup.
 - The explorer and the tablebase each have their own `LichessClient` and policy, so a 429 from one
-  pauses only it. The explorer is asked with the login `ExplorerLogin` gives; without a token it
+  pauses only it. The explorer is asked with the login `DbExplorerLogin` gives; without a token it
   is not asked at all and the lookup asks to connect an account (`CONNECT_EXPLORER`). Tablebase
   lookups never carry a login, and Wikibooks is asked through a plain client with no Lichess login.
 - A tablebase lookup of a Chess960 position goes to the standard tablebase: a tablebase position
@@ -62,6 +62,6 @@ saved lookup. A new database kind must validate its moves through `legal_san` an
 freshness. A pending lookup must stay removed on every exit, including cancellation.
 
 ## Where
-- `crates/kchess-core-lichess/src/lichess/lookups.rs`: `PositionLookups`, `PositionLookups::lookup`, `PositionLookups::load`, `PositionLookups::query`, `PositionLookups::fetch`, `PositionLookups::with_login`, `PendingLookup`, `ExplorerLogin`, `LookupCache`, `Endpoints`, `fresh_ms`, `max_bytes`, `normalize_options`, `filters_json`, `lookup_key`, `last_streamed_result`, `has_tablebase`, `tablebase_path`, `RawExplorer`, `explorer_game`, `decode_cached`, `wait_for`, `lookup_error`, `master_game_error`, `explorer_error`
-- `crates/kchess-core-lichess/src/lichess/adapters.rs`: `DbLookups::read`
+- `crates/kchess-core-lichess/src/lichess/lookups.rs`: `PositionLookups`, `PositionLookups::lookup`, `PositionLookups::load`, `PositionLookups::query`, `PositionLookups::fetch`, `PositionLookups::with_login`, `PendingLookup`, `LookupCache`, `Endpoints`, `fresh_ms`, `max_bytes`, `normalize_options`, `filters_json`, `lookup_key`, `last_streamed_result`, `has_tablebase`, `tablebase_path`, `RawExplorer`, `explorer_game`, `decode_cached`, `wait_for`, `lookup_error`, `master_game_error`, `explorer_error`
+- `crates/kchess-core-lichess/src/lichess/adapters.rs`: `DbLookups::read`, `DbExplorerLogin`
 - `crates/kchess-core-store/src/store/lookups.rs`: `read`, `write`, `MAX_READ_LENGTH`, `MAX_ENTRIES`

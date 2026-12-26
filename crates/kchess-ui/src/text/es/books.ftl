@@ -60,7 +60,3 @@ books-previous = Anterior
 books-previous-diagram = Diagrama anterior
 books-next = Siguiente
 books-next-diagram = Diagrama siguiente
-
-## Testing
-
-## Actions

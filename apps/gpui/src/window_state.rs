@@ -26,14 +26,7 @@ pub(crate) fn init(profile: &Path, cx: &mut App) {
     });
 }
 
-pub(crate) fn bounds(cx: &App) -> (Option<WindowBounds>, WindowState) {
-    bounds_for(read(cx), cx)
-}
-
-pub(crate) fn bounds_for(
-    saved: Option<WindowState>,
-    cx: &App,
-) -> (Option<WindowBounds>, WindowState) {
+pub(crate) fn bounds_for(saved: Option<WindowState>, cx: &App) -> WindowBounds {
     window_state::bounds_for(SIZES, saved, cx)
 }
 

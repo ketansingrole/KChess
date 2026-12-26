@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
 use crate::fixtures::{self, Fixture, Reply};
-use crate::support;
+use crate::support::{self, check_no_game_is_live, leftovers, until};
 
 fn game(white: &str, black: &str, result: &str, moves: &str) -> String {
     format!(
@@ -82,25 +82,6 @@ fn open(profile: &Path, base: &str) -> (Arc<Core>, Arc<support::Recording>) {
         Arc::new(Core::open(config, host.clone()).expect("opens")),
         host,
     )
-}
-
-async fn check_no_game_is_live(core: &Core) {
-    core.call("resumeOnline", vec![])
-        .await
-        .expect("no game is live");
-}
-
-fn leftovers(profile: &Path) -> Vec<String> {
-    std::fs::read_dir(profile.join("databases"))
-        .map(|entries| {
-            entries
-                .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
-                .filter(|name| {
-                    !name.ends_with(".kdb") && !name.ends_with("-wal") && !name.ends_with("-shm")
-                })
-                .collect()
-        })
-        .unwrap_or_default()
 }
 
 async fn databases(core: &Core) -> Vec<Value> {
@@ -242,14 +223,10 @@ async fn a_cancelled_download_keeps_the_players_database_as_it_was() {
         tokio::spawn(async move { core.call("gameDbPlayerInstall", vec![request]).await })
     };
     let partial = profile.path().join(format!("databases/{id}.pgn.partial"));
-    let arrived = async {
-        while std::fs::metadata(&partial).map_or(0, |m| m.len()) == 0 {
-            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
-        }
-    };
-    tokio::time::timeout(fixtures::REQUEST_WAIT, arrived)
-        .await
-        .expect("the game arrives");
+    until("the game to arrive", || {
+        std::fs::metadata(&partial).is_ok_and(|m| m.len() > 0)
+    })
+    .await;
     core.call("gameDbCancel", vec![]).await.expect("cancels");
     let cancelled = running.await.expect("joins").expect_err("cancelled");
     assert_eq!(cancelled.message, "Download cancelled.");

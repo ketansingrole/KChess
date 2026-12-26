@@ -81,13 +81,9 @@ impl PlayersPage {
             .update(cx, |history, cx| history.set_current(current, cx));
         let perfs = played_perfs(&found);
         self.perf = perfs.first().map_or("blitz", |(key, _)| key).to_string();
-        let items: Vec<Choice> = perfs
-            .iter()
-            .map(|(key, label)| Choice::new(*key, *label))
-            .collect();
         let perf = SharedString::from(self.perf.clone());
         self.perf_select.update(cx, |select, cx| {
-            select.set_items(items, window, cx);
+            select.set_items(Choice::list(&perfs), window, cx);
             select.set_selected_value(&perf, window, cx);
         });
         self.profile = Some(found);
@@ -168,7 +164,7 @@ impl PlayersPage {
             return;
         }
         let name = self.username().unwrap_or_default();
-        let account = Self::active_account(cx).unwrap_or_default();
+        let account = kchess_ui_app::accounts::active(cx).unwrap_or_default();
         kchess_ui_board::widgets::confirm_danger(
             window,
             cx,
@@ -213,7 +209,7 @@ impl PlayersPage {
         let Some(username) = self.username() else {
             return;
         };
-        let now = Self::active_account(cx);
+        let now = kchess_ui_app::accounts::active(cx);
         let same = match (&now, &self.extras_account) {
             (Some(now), Some(before)) => now.eq_ignore_ascii_case(before),
             (None, None) => true,
@@ -230,7 +226,7 @@ impl PlayersPage {
         self.relation = None;
         self.extras_failed
             .retain(|failed| *failed != text::players::YOUR_RECORD);
-        self.extras_account = Self::active_account(cx);
+        self.extras_account = kchess_ui_app::accounts::active(cx);
         self.notes = None;
         self.notes_loading.stop();
         let Some(me) = self
@@ -297,7 +293,7 @@ impl PlayersPage {
         let stats = cx.global::<AppCore>().lookup(calls::build(|| {
             Ok(calls::PlayerPerf {
                 username: Username::new(username)?,
-                perf: perf_type(&self.perf),
+                perf: Perf::from_key(&self.perf).unwrap_or(Perf::Speed(Speed::Blitz)),
             })
         }));
         self.stats_loading.load(

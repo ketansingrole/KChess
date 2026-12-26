@@ -1,10 +1,11 @@
 use serde_json::{Map, Value, json};
 use shakmaty::variant::VariantPosition;
 
+use kchess_domain::js;
 use kchess_domain::position::{self, DestMode};
 use kchess_domain::records::review::StoredReview;
 use kchess_domain::variant::Variant;
-use kchess_domain::{coach, pgn, records, replay, review, rules, tree};
+use kchess_domain::{pgn, records, replay, review, rules, tree};
 
 use super::{Out, arg};
 
@@ -32,8 +33,8 @@ fn setup(args: &[Value], i: usize) -> Result<(Variant, &str), String> {
     ))
 }
 
-fn setup_position(args: &[Value]) -> Result<VariantPosition, String> {
-    let (variant, fen) = setup(args, 0)?;
+pub(super) fn setup_position(args: &[Value], i: usize) -> Result<VariantPosition, String> {
+    let (variant, fen) = setup(args, i)?;
     rules::setup_start(variant, fen).ok_or_else(|| "setup is not a legal position".to_string())
 }
 
@@ -102,23 +103,6 @@ fn answer(method: &str, args: &[Value]) -> Result<Option<Value>, String> {
             to_value(stored_review(args)?.and_then(|r| review::classifications(&r)))?
         }
         "reviewPhases" => to_value(stored_review(args)?.and_then(|r| review::phases(&r)))?,
-        "reviewMoment" => {
-            let moment = stored_review(args)?.and_then(|r| {
-                coach::review_moment(
-                    &r,
-                    arg(args, 1).and_then(Value::as_u64).unwrap_or(0) as usize,
-                )
-            });
-            let mut value = to_value(&moment)?;
-            if let Some(moment) = &moment {
-                value["reason"] = json!(moment.reason.as_ref().map(|reason| reason.english()));
-            }
-            value
-        }
-        "puzzleClue" => json!(
-            coach::puzzle_clue(text(args, 0, "fen")?, &texts(args, 1, "moves")?)
-                .map(|clue| clue.english())
-        ),
         "analyseReview" => to_value(stored_review(args)?.and_then(|r| review::analyse(&r).ok()))?,
         "studyDocumentPgn" => {
             let chapters = arg(args, 0)
@@ -168,7 +152,7 @@ fn answer(method: &str, args: &[Value]) -> Result<Option<Value>, String> {
             to_value(rules::setup_start(variant, fen).map(|pos| position::info(&pos)))?
         }
         "dests" => {
-            let pos = setup_position(args)?;
+            let pos = setup_position(args, 0)?;
             let mode = match arg(args, 1).and_then(Value::as_str) {
                 Some("board") => DestMode::Board,
                 _ => DestMode::Rules,
@@ -185,18 +169,18 @@ fn answer(method: &str, args: &[Value]) -> Result<Option<Value>, String> {
                     .collect(),
             )
         }
-        "legalMoves" => to_value(position::legal_moves(&setup_position(args)?))?,
+        "legalMoves" => to_value(position::legal_moves(&setup_position(args, 0)?))?,
         "play" => to_value(position::play_uci(
-            &setup_position(args)?,
+            &setup_position(args, 0)?,
             text(args, 1, "uci")?,
         ))?,
         "playSan" => to_value(position::play_san(
-            &setup_position(args)?,
+            &setup_position(args, 0)?,
             text(args, 1, "san")?,
         ))?,
         "line" => {
             let (variant, fen) = setup(args, 0)?;
-            let moves = texts(args, 1, "moves")?;
+            let mut moves = texts(args, 1, "moves")?;
             let options = arg(args, 2);
             let flag = |key| {
                 options
@@ -204,11 +188,16 @@ fn answer(method: &str, args: &[Value]) -> Result<Option<Value>, String> {
                     .and_then(Value::as_bool)
                     .unwrap_or(false)
             };
+            if flag("trim") {
+                for text in &mut moves {
+                    *text = js::trim(text);
+                }
+            }
             match rules::setup_start(variant, fen) {
                 None => Value::Null,
                 Some(start) => {
                     let start_fen = rules::make_fen(&start);
-                    let (_, played) = position::line(start, &moves, flag("san"), flag("trim"));
+                    let (_, played) = position::line(start, &moves, flag("san"));
                     json!({ "start": start_fen, "moves": to_value(played)? })
                 }
             }

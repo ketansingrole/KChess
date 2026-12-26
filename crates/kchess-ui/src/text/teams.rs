@@ -22,7 +22,6 @@ labels! {
     LEAVE_2 = "teams-leave-2";
     REMOVE_2 = "teams-remove-2";
     MESSAGE_MEMBERS = "teams-message-members";
-    ALL_TEAMS = "teams-all-teams";
     REQUEST_SENT = "teams-request-sent";
     JOIN_REQUESTS = "teams-join-requests";
     NO_REQUESTS = "teams-no-requests";

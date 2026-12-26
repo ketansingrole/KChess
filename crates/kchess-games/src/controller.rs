@@ -1,17 +1,9 @@
-use std::fmt;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct SessionId(u64);
 
 impl SessionId {
     pub fn new(raw: u64) -> SessionId {
         SessionId(raw)
-    }
-}
-
-impl fmt::Display for SessionId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "session {}", self.0)
     }
 }
 
@@ -23,12 +15,6 @@ impl Revision {
 
     pub fn next(self) -> Revision {
         Revision(self.0.saturating_add(1))
-    }
-}
-
-impl fmt::Display for Revision {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "revision {}", self.0)
     }
 }
 

@@ -61,9 +61,9 @@ use kchess_games::computer::{
 use kchess_games::controller::{Controller as _, SessionId, Verdict};
 use kchess_ui::icon;
 use kchess_ui_app::core::AppCore;
-use options::{Chosen, Current, GameOptions};
+use options::GameOptions;
 use search::new_session;
-use widgets::{Side, Tone};
+use widgets::Tone;
 
 mod actions;
 mod draw;
@@ -123,7 +123,7 @@ pub struct ComputerPage {
     low_time: crate::game::low_time::LowTime,
     faces: Faces<[Option<SharedString>; 2]>,
     error: Option<kchess_contracts::said::Said>,
-    pending: Option<Chosen>,
+    pending: Option<NewGame>,
     history: Option<HistoryPlace>,
     voice: kchess_ui_board::voice::moves::VoiceMoves,
     asked: Option<Question>,

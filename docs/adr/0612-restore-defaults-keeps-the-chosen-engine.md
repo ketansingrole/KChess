@@ -12,7 +12,7 @@ choose the same file but by finding it again.
 ## Decision
 - A category's Restore defaults (`restore`, in Settings' header) puts each of its stored settings
   back as a new profile has them (`kchess_contracts::defaults::default_settings`), shown only while
-  one differs. A row's reset button (`Shown::reset`) does the same for its one setting.
+  one differs. A row's reset button (`Reset::button`) does the same for its one setting.
 - Neither asks first: the change goes through the Undo notice, which names a changed setting by
   what its row or Quick Pick calls it (`name`).
 - The engine path (`KEPT`) is left by both.
@@ -25,5 +25,5 @@ A new stored setting must be named in a toggle or `OTHERS` with its category, or
 setting that, like the engine, records a choice of something outside KChess belongs in `KEPT`.
 
 ## Where
-- `crates/kchess-page-settings/src/defaults.rs`: `OTHERS`, `KEPT`, `name`, `restore`, `Shown::reset`, `section_keys`
+- `crates/kchess-page-settings/src/defaults.rs`: `OTHERS`, `KEPT`, `name`, `restore`, `Reset::button`, `section_keys`
 - `apps/gpui/src/setting_notice.rs`

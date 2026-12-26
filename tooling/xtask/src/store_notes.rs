@@ -23,7 +23,7 @@ pub fn plain(notes: &str) -> Result<String> {
     let mut group = None;
     let mut list: Vec<String> = Vec::new();
     let mut items = section.items_on(Platform::Mac);
-    items.sort_by_key(|item| item.kind.map(|kind| kind.rank()));
+    items.sort_by_key(|item| item.kind);
     for item in items {
         if list.is_empty() || item.kind != group {
             if !list.is_empty() {

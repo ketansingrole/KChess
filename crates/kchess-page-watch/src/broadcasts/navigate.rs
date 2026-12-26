@@ -1,4 +1,4 @@
-use super::draw::analyse_board;
+use super::analyse_board;
 use super::organise::ALL_ROUNDS;
 use super::{Broadcasts, SEARCH_DELAY, want_covers};
 use crate::core::AppCore;
