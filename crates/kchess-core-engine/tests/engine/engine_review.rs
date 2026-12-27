@@ -1246,12 +1246,19 @@ async fn a_game_deleted_as_its_review_begins_is_not_looked_up() {
         .request_review(of_a_lichess_game(&["e2e4", "e7e5"]))
         .await
         .expect("the request");
+    let held_before_the_queue_goes_on = rig
+        .store
+        .database
+        .hold_execution()
+        .await
+        .expect("hold the store");
     let phase = || jobs.snapshot().value.first().map(|job| job.phase.clone());
-    while phase() == Some(JobPhase::Queued) {
-        tokio::task::yield_now().await;
-    }
-    assert_eq!(phase(), Some(JobPhase::Running));
+    wait_until(WAIT, "the review to begin", || {
+        (phase() == Some(JobPhase::Running)).then_some(())
+    })
+    .await;
     rig.reviews.discard_account_reviews(&["tester".to_string()]);
+    drop(held_before_the_queue_goes_on);
     wait_until(WAIT, "the discarded review to end", || {
         phase()
             .is_none_or(|phase| phase.is_terminal())
