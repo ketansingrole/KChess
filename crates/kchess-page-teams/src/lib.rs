@@ -230,6 +230,11 @@ impl TeamsPage {
             self.updates = None;
             return;
         };
+        self.load_mine(account, cx);
+        self.load_updates(0, cx);
+    }
+
+    fn load_mine(&mut self, account: String, cx: &mut Context<Self>) {
         let teams = cx.global::<AppCore>().lookup(calls::build(|| {
             Ok(calls::TeamsOf {
                 username: Username::new(account)?,
@@ -242,7 +247,6 @@ impl TeamsPage {
             teams,
             |this, answer, _| this.mine = answer.ok(),
         );
-        self.load_updates(0, cx);
     }
 
     fn load_updates(&mut self, page: usize, cx: &mut Context<Self>) {
@@ -529,8 +533,13 @@ impl PageView for TeamsPage {
         }
         let mut again: Vec<LoadAgain<Self>> = Vec::new();
         if self.mine_loading.unanswered() {
-            again.push(|this, _, cx| this.load_account(cx));
-        } else if self.updates_loading.unanswered() {
+            again.push(|this, _, cx| {
+                if let Some(account) = kchess_ui_app::accounts::active(cx) {
+                    this.load_mine(account, cx);
+                }
+            });
+        }
+        if self.updates_loading.unanswered() {
             again.push(|this, _, cx| this.load_updates(this.updates_page, cx));
         }
         let same_search = self.search.read(cx).value().trim() == self.searched;

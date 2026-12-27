@@ -740,8 +740,7 @@ impl PageView for PlayersPage {
         if self.site != GameSite::Lichess || self.fide.is_some() {
             return again;
         }
-        let same_name = self.input.read(cx).value().trim() == self.looked_up;
-        if same_name && self.profile_loading.unanswered() {
+        if self.profile_loading.unanswered() && self.asks_for_the_same_name(cx) {
             again.push(|this, window, cx| this.lookup(None, window, cx));
         }
         if self.profile.is_none() {

@@ -659,8 +659,8 @@ impl PageView for OnlinePage {
         window.defer(cx, game::connection_lost);
     }
 
-    fn unanswered(&self, cx: &App) -> Vec<LoadAgain<Self>> {
-        if self.bots.unanswered() && !shows_game(cx) {
+    fn unanswered(&self, _: &App) -> Vec<LoadAgain<Self>> {
+        if self.bots.unanswered() {
             vec![|this, _, cx| this.load_bots(cx)]
         } else {
             Vec::new()

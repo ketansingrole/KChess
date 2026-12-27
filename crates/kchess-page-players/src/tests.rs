@@ -1183,3 +1183,28 @@ fn a_name_being_typed_is_left_alone_when_lichess_answers_again(cx: &mut gpui_kit
     assert!(!players.waits_for_lichess());
     assert_eq!(players.typed(), "new");
 }
+
+#[gpui_kit::test]
+fn a_name_typed_while_a_player_loads_is_kept(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open_with(cx, false, |script, _| {
+        script.fail_as::<calls::Profile>(ErrorKind::Offline);
+    });
+    players.on_page(|page, window, cx| page.show_player(RIVAL, window, cx));
+    script_core(&players.script, &Arc::default());
+    let held = players.script.hold::<calls::Profile>();
+    players.on_page(|page, window, cx| page.lookup(None, window, cx));
+    players.clear_field();
+    players.type_text("new");
+    held.release();
+    players.settle();
+    assert!(players.read(|page| page.profile.is_some()));
+    assert_eq!(players.typed(), "new");
+}
+
+#[gpui_kit::test]
+fn a_player_is_shown_under_the_name_lichess_gives(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open(cx);
+    players.on_page(|page, window, cx| page.show_player(&RIVAL.to_uppercase(), window, cx));
+    let named = players.read(|page| page.profile.as_ref().map(|found| found.username.clone()));
+    assert_eq!(Some(players.typed()), named);
+}

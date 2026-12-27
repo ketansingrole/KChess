@@ -73,6 +73,10 @@ impl PlayersPage {
         self.profile_loading.hold(task);
     }
 
+    pub(super) fn asks_for_the_same_name(&self, cx: &App) -> bool {
+        self.input.read(cx).value().trim() == self.looked_up
+    }
+
     pub(super) fn found(
         &mut self,
         found: LichessUser,
@@ -80,9 +84,11 @@ impl PlayersPage {
         cx: &mut Context<Self>,
     ) {
         let username = found.username.clone();
-        self.input.update(cx, |input, cx| {
-            input.set_value(username.clone(), window, cx)
-        });
+        if self.asks_for_the_same_name(cx) {
+            self.input.update(cx, |input, cx| {
+                input.set_value(username.clone(), window, cx)
+            });
+        }
         player_search::remember(GameSite::Lichess, &username, cx);
         let current = found.perfs.clone();
         self.history

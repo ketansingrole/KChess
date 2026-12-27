@@ -1483,3 +1483,36 @@ fn a_busy_lichess_is_not_asked_for_the_broadcasts_again(cx: &mut gpui_kit::TestA
     assert!(page.shows("broadcasts-retry"));
     assert!(!page.waits_for_lichess());
 }
+
+#[gpui_kit::test]
+fn a_page_of_mine_left_unanswered_does_not_turn_back_to_the_first(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut page = broadcasts_with(cx, |script| {
+        script
+            .answer::<calls::UserBroadcasts>(BroadcastPage {
+                items: from(json!([summary(TOUR, "My Open", "past", false)])),
+                page: 1,
+                pages: 3,
+            })
+            .answer::<calls::MyBroadcastRounds>(Reply::Done(Vec::new()));
+    });
+    page.in_window(|_, cx| accounts(cx, &[], Some("me")));
+    page.script
+        .fail_as::<calls::UserBroadcasts>(ErrorKind::Offline);
+    page.click_label("Mine");
+    assert!(page.shows("broadcasts-filter-retry"));
+    page.when_lichess_answers_again(|script| {
+        script.answer::<calls::UserBroadcasts>(BroadcastPage {
+            items: from(json!([summary(TOUR, "My Open", "past", false)])),
+            page: 1,
+            pages: 3,
+        });
+    });
+    assert!(page.shows_label("My Open"));
+    page.script
+        .fail_as::<calls::UserBroadcasts>(ErrorKind::Offline);
+    page.click("broadcast-mine-pages-page-2");
+    assert!(page.shows("broadcasts-filter-retry") && page.shows_label("My Open"));
+    assert!(!page.waits_for_lichess());
+}

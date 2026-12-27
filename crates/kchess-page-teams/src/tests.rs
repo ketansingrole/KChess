@@ -616,3 +616,18 @@ fn a_search_being_typed_is_left_alone_when_lichess_answers_again(
     });
     assert!(!teams.waits_for_lichess());
 }
+
+#[gpui_kit::test]
+fn the_page_of_messages_shown_is_kept_when_the_teams_load_again(cx: &mut gpui_kit::TestAppContext) {
+    let mut teams = open(cx, true, false);
+    teams.script.fail_as::<calls::TeamsOf>(ErrorKind::Offline);
+    teams.on_page(|page, _, cx| {
+        page.load_account(cx);
+        page.load_updates(1, cx);
+    });
+    let asked = teams.script.count::<calls::TeamUpdates>();
+    teams.when_lichess_answers_again(|script| script_lichess(script, false));
+    assert!(teams.shows(("teams-mine", 0usize)));
+    assert_eq!(teams.read(|page| page.updates_page), 1);
+    assert_eq!(teams.script.count::<calls::TeamUpdates>(), asked);
+}
