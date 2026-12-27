@@ -9,6 +9,7 @@ pub(crate) mod explore;
 pub(crate) mod import;
 pub(crate) mod insights;
 pub(crate) mod interest;
+mod keyed;
 pub(crate) mod lichess;
 mod lone;
 pub(crate) mod master;
