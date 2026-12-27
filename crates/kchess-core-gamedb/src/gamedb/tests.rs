@@ -2332,6 +2332,49 @@ async fn your_games_of_an_earlier_release_follow_a_change_while_their_upgrade_wa
     own.games.close().await;
 }
 
+#[tokio::test]
+async fn no_upgrade_of_your_games_begins_while_they_are_followed_or_written_afresh() {
+    let own = Own::new(tempfile::tempdir().unwrap()).await;
+    own.sync(vec![synced("g1", &["e4", "e5"], true)]).await;
+    own.keep(NEVER_QUIET);
+    let mut before = own.games.settle_own().await;
+    let path = own.games.inner.file(own::OWN_ID);
+    for (id, afresh) in [("g2", false), ("g3", true)] {
+        let other = rusqlite::Connection::open(&path).unwrap();
+        if afresh {
+            other
+                .execute_batch("UPDATE imports SET file = 'another way'")
+                .unwrap();
+        }
+        own.sync(vec![synced(id, &["d4", "d5"], true)]).await;
+        other.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let games = Arc::clone(&own.games);
+        let settled = tokio::spawn(async move { games.settle_own().await });
+        let held = || own.games.inner.upgrades.held_by_a_writer(own::OWN_ID);
+        while !held() {
+            assert!(!settled.is_finished(), "{id}: written with no guard");
+            tokio::task::yield_now().await;
+        }
+        for _ in 0..3 {
+            assert!(own.own().await.is_some());
+            assert!(held(), "{id}: a read began an upgrade under the write");
+        }
+        other.execute_batch("ROLLBACK").unwrap();
+        let after = settled.await.unwrap();
+        assert_eq!(
+            (after.rebuilds, after.from_every_game),
+            (
+                before.rebuilds + 1,
+                before.from_every_game + u64::from(afresh)
+            )
+        );
+        assert!(!held(), "{id}: given back");
+        before = after;
+    }
+    assert_eq!(own.own().await.unwrap().games, 3);
+    own.games.close().await;
+}
+
 fn write_games_that_tie(profile: &Path) -> rusqlite::Connection {
     let openings = [
         ("1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7# 1-0", "1-0"),
