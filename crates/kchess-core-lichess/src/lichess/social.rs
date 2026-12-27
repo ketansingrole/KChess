@@ -382,8 +382,8 @@ impl Lichess {
         Ok(read_activity(&body))
     }
 
-    pub async fn timeline(&self) -> CoreResult<Vec<TimelineEntry>> {
-        let players: Vec<String> = self
+    async fn timeline_players(&self) -> CoreResult<Vec<String>> {
+        Ok(self
             .store()
             .accounts()
             .await?
@@ -391,7 +391,22 @@ impl Lichess {
             .filter(|row| !row.connected)
             .map(|row| row.username)
             .take(TIMELINE_PLAYERS)
-            .collect();
+            .collect())
+    }
+
+    pub async fn cached_timeline(&self) -> CoreResult<Vec<TimelineEntry>> {
+        let mut entries = Vec::new();
+        for name in &self.timeline_players().await? {
+            let key = profile_key(name, "activity");
+            if let Some(hit) = self.read_cache_or_log(&key, name).await {
+                entries.extend(player_timeline(name, read_activity(&hit.value)));
+            }
+        }
+        Ok(newest_first(entries))
+    }
+
+    pub async fn timeline(&self) -> CoreResult<Vec<TimelineEntry>> {
+        let players = self.timeline_players().await?;
         let mut entries = Vec::new();
         let mut failure = None;
         let mut answered = players.is_empty();
@@ -414,9 +429,7 @@ impl Lichess {
         if !answered && let Some(cause) = failure {
             return Err(cause);
         }
-        entries.sort_by(|a, b| b.date.total_cmp(&a.date));
-        entries.truncate(TIMELINE_SIZE);
-        Ok(entries)
+        Ok(newest_first(entries))
     }
 
     pub async fn import_game(&self, account: &str, pgn: &str) -> CoreResult<ImportedGame> {
@@ -815,6 +828,12 @@ pub(crate) fn read_activity(body: &Value) -> Vec<ActivityDay> {
             (!items.is_empty()).then_some(ActivityDay { start, items })
         })
         .collect()
+}
+
+fn newest_first(mut entries: Vec<TimelineEntry>) -> Vec<TimelineEntry> {
+    entries.sort_by(|a, b| b.date.total_cmp(&a.date));
+    entries.truncate(TIMELINE_SIZE);
+    entries
 }
 
 fn player_timeline(name: &str, days: Vec<ActivityDay>) -> Vec<TimelineEntry> {

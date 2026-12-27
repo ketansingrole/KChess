@@ -659,6 +659,15 @@
         "$ref": "#/$defs/CachedProfile"
       }
     },
+    "cachedTimeline": {
+      "params": [],
+      "answer": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/TimelineEntry"
+        }
+      }
+    },
     "cancelBulkPairing": {
       "params": [
         {
