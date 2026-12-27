@@ -44,4 +44,12 @@ its icon a `TimedTransformation` (`Icon::timed_transform` in `src/icon.rs`), whi
 presents, without drawing any view, at most `MAX_FPS` times a second. `Spinner::ease` takes an
 `Easing`, the easings such a transformation knows. `apps/gpui/src/gpui_patches.rs` checks it.
 
+## A placeholder the window fades
+
+`Skeleton` (`src/skeleton.rs`) pulsed with `with_animation` too, so every page with a placeholder
+drew itself again on every frame for as long as it waited: 60 times a second, or 120 on a faster
+display, on an Analysis board waiting for lines. It now paints its bar with
+`Window::paint_fading_quad` (`vendor/gpui/KCHESS-PATCH.md`), at the spinner's `MAX_FPS`, which looks
+the same and stands still with reduced motion as before. `apps/gpui/src/gpui_patches.rs` checks it.
+
 Take these patches to a newer GPUI Kit until it does the same itself.
