@@ -51,6 +51,7 @@ impl Returns {
     pub(crate) fn follow(&mut self, page: Rc<dyn AnyPage>, cx: &mut Context<Self>) {
         let this = cx.entity().downgrade();
         self.waiting = None;
+        self.in_a_row = 0;
         self.changed = Some(page.observe(
             Box::new(move |cx| {
                 this.update(cx, |returns, cx| returns.look(cx)).ok();

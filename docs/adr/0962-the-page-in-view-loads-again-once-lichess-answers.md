@@ -27,7 +27,7 @@ back either.
 - Leaving the page, or anything that ends the failure such as the player pressing Try again, drops
   the question, and with it the asking.
 - When Lichess answers and the page fails again, the next question waits 5 s, doubling to 60 s,
-  until two minutes pass without one. A connection that comes and goes cannot make a loop.
+  until two minutes pass without one or another page is shown. A connection that comes and goes cannot make a loop.
 
 ## Consequences
 Nothing is sent or timed while pages load. During an outage the page in view costs one small

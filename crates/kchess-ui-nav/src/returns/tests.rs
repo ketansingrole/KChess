@@ -213,6 +213,17 @@ fn a_connection_that_comes_and_goes_is_followed_ever_less_often(cx: &mut TestApp
     assert_eq!(pages.held.waiting(), 0);
 }
 
+#[gpui_kit::test]
+fn another_page_does_not_wait_out_the_last_ones_pause(cx: &mut TestAppContext) {
+    let mut pages = Pages::open(cx);
+    pages.load(0, true);
+    pages.lichess_answers();
+    assert_eq!(pages.held.waiting(), 0, "the first page pauses");
+    pages.load(1, true);
+    pages.show(1);
+    assert_eq!(pages.held.waiting(), 1);
+}
+
 #[test]
 fn the_pause_doubles_to_a_minute() {
     let pauses = [0, 1, 2, 3, 4, 5, 6, 90].map(|returns| pause_after(returns).as_secs());
