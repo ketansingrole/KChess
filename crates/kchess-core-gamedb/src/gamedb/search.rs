@@ -365,12 +365,27 @@ fn names_players_or_event(query: &GameDbQueryFields) -> bool {
     query.player.is_some() || query.opponent.is_some() || query.event.is_some()
 }
 
-fn highest_game(db: &Connection) -> Result<u64> {
+pub(super) fn games_to_look_through(db: &Connection) -> Result<u64> {
+    if !holds_unfinished_games(db)? {
+        return super::schema::finished_games(db);
+    }
     db.query_row("SELECT COALESCE(MAX(id), 0) FROM games", [], |row| {
         row.get(0)
     })
     .sql()
     .map(i64::unsigned_abs)
+}
+
+pub(super) fn ids_per_game(db: &Connection) -> Result<i64> {
+    let ids: Option<i64> = db
+        .query_row(
+            "SELECT (SELECT MAX(id) FROM games) - (SELECT MIN(id) FROM games) + 1",
+            [],
+            |row| row.get(0),
+        )
+        .sql()?;
+    let games = i64::try_from(games_to_look_through(db)?).unwrap_or(i64::MAX);
+    Ok((ids.unwrap_or(0) / games.max(1)).max(1))
 }
 
 #[derive(Clone, Copy)]
@@ -456,7 +471,7 @@ pub(super) fn page_sql(
     if rows == 0 {
         return Ok(None);
     }
-    let games = highest_game(db)?;
+    let games = games_to_look_through(db)?;
     let mut order = Order::of(query.sort).answerable(db)?;
     let mut in_order = order.fills_before_matches_are_sorted(query, window, matches, games);
     let surely_nearer = window.is_surely_nearer_the_end(games);
@@ -576,10 +591,10 @@ pub(crate) fn ids(db: &Connection, query: &GameDbQueryFields) -> Result<Vec<i64>
 }
 
 fn rating_is_broad(db: &Connection, elo: u32) -> Result<bool> {
+    let few = games_to_look_through(db)? as f64 * super::explore::BROAD_SHARE;
     db.query_row(
-        "SELECT EXISTS (SELECT 1 FROM games WHERE low_elo >= ?1 LIMIT 1
-         OFFSET (SELECT CAST(MAX(id) * ?2 AS INTEGER) FROM games))",
-        rusqlite::params![elo, super::explore::BROAD_SHARE],
+        "SELECT EXISTS (SELECT 1 FROM games WHERE low_elo >= ?1 LIMIT 1 OFFSET ?2)",
+        rusqlite::params![elo, few as i64],
         |row| row.get(0),
     )
     .sql()

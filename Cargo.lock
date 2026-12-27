@@ -5006,7 +5006,6 @@ dependencies = [
  "kchess-contracts",
  "kchess-core-base",
  "kchess-core-testkit",
- "kchess-delta",
  "kchess-domain",
  "kchess-hack",
  "kchess-testkit",
