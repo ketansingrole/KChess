@@ -2,6 +2,7 @@ use std::future::Future;
 use std::pin::pin;
 use std::sync::Arc;
 
+use futures::FutureExt as _;
 use futures::future::{Either, select};
 use gpui_kit::*;
 use kchess_contracts::calls::CoreCall;
@@ -102,8 +103,13 @@ impl PageCore {
         call: C,
     ) -> impl Future<Output = Result<C::Answer, CoreError>> + 'static + use<C> {
         let mut page = self.clone();
+        let mut place = Box::pin(Arc::clone(&page.asked).acquire_owned());
+        let queued_in_call_order = place.as_mut().now_or_never();
         async move {
-            let _place = page.asked.acquire_owned().await.ok();
+            let _place = match queued_in_call_order {
+                Some(place) => place,
+                None => place.await,
+            };
             let mut sent = pin!(page.sent.acquire_owned());
             loop {
                 let page_is_gone = page.shown.wait_for(|shown| *shown).await.is_err();

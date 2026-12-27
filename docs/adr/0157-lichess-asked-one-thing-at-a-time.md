@@ -47,8 +47,8 @@ until TCP gave up, and on macOS for minutes. The benchmark over HTTP/2
   the player's place in its queue, when the stream is abandoned, which the next move of a burst
   would do to a lookup made at once.
 - A page that asks for many things (a player is about eleven reads) keeps the ones not sent yet
-  itself (`PageReads`): it hands the core two at a time, the one on its way and the next, so
-  Lichess is not left idle between them. Hidden, the page takes the next one back and hands over
+  itself (`PageReads`): it hands the core two at a time in the order they were asked for,
+  the one on its way and the next, so Lichess is not left idle between them. Hidden, the page takes the next one back and hands over
   nothing, so the page opened next waits for at most the one on its way. What was read stays, and
   coming back goes on with the next read.
 - No request is sent beside itself. A read whose connection broke before any answer is sent again
