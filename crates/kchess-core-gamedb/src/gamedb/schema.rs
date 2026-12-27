@@ -200,12 +200,16 @@ fn bring_up_to_date(db: &mut Connection, path: &Path) -> Result<()> {
     if is_current(db)? {
         return Ok(());
     }
+    let brought = take_every_step(db, path);
+    db.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)").ok();
+    brought
+}
+
+fn take_every_step(db: &mut Connection, path: &Path) -> Result<()> {
     migrate(db)?;
     deep::ensure(db, path)?;
     interest::ensure(db)?;
-    lone::pack(db)?;
-    db.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)").ok();
-    Ok(())
+    lone::pack(db)
 }
 
 pub(crate) fn create(

@@ -69,9 +69,10 @@ A file opened to add games to (`schema::open_write`) is migrated, its position i
 first, and its journal WAL so searches go on meanwhile; `schema::open_read` opens read-only so a
 search can never change a file, and refuses one a newer release wrote. `schema::upgrade` reopens
 a file for writing only when it is behind (an older schema or no position index); a file already
-current is only read. The last step is a checkpoint, since the open read lane keeps SQLite from
-clearing the log, which holds a copy of the whole file after a `VACUUM`. A file that could not be
-upgraded may lack `meta.player`; `info` reads it as NULL there (`player_column`).
+current is only read. An upgrade ends with a checkpoint, also one that was stopped or failed (a full
+disk), since the open read lane keeps SQLite from clearing the log, which holds a copy of the whole
+file after a `VACUUM`. A file that could not be upgraded may lack `meta.player`; `info`
+reads it as NULL there (`player_column`).
 
 ## Consequences
 A change to the read path must keep searches off the writer's connection, and must answer from

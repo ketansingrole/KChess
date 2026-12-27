@@ -377,8 +377,12 @@ pub(super) mod tests {
                 let path = aged.copy(&format!("{stopped_at}.kdb"));
                 let looks = Arc::new(AtomicUsize::new(0));
                 let stop = move || looks.fetch_add(1, Ordering::SeqCst) >= stopped_at;
-                let finished = schema::upgrade(&path, stop).unwrap();
                 let when = format!("format {format} stopped at {stopped_at}");
+                let open = schema::open_read(&path).unwrap();
+                assert!(schema::info(&open, "a", 0).unwrap().is_some());
+                let finished = schema::upgrade(&path, stop).unwrap();
+                assert_eq!(log_size(&path), 0, "{when}: the log is given back");
+                drop(open);
                 aged.check(&path, &when);
                 if finished {
                     assert!(is_current(&path), "{when}");
