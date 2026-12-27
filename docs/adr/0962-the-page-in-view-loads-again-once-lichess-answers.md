@@ -24,6 +24,7 @@ back either.
   `CoreError::is_unanswered`) asks it. A page lists what to load again in `PageView::unanswered`,
   and `Returns` beside the pages asks and then runs each once. A page that shows what it loaded
   lists nothing, nor does one refused with a 401, 404, 429 or 5xx, or one already loading.
+  A name or a search is loaded again only while its field still says what was asked.
 - Leaving the page, or anything that ends the failure such as the player pressing Try again, drops
   the question, and with it the asking.
 - When Lichess answers and the page fails again, the next question waits 5 s, doubling to 60 s,

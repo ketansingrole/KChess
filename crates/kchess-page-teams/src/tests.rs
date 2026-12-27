@@ -599,3 +599,20 @@ fn a_list_lichess_answered_with_a_failure_is_left_to_the_player(cx: &mut gpui_ki
         assert!(!teams.waits_for_lichess(), "{kind:?}");
     }
 }
+
+#[gpui_kit::test]
+fn a_search_being_typed_is_left_alone_when_lichess_answers_again(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut teams = open(cx, false, false);
+    teams
+        .script
+        .fail_as::<calls::SearchTeams>(ErrorKind::Offline);
+    teams.on_page(|page, _, cx| page.find(0, cx));
+    assert!(teams.waits_for_lichess());
+    let search = teams.read(|page| page.search.clone());
+    teams.drawn(|window, cx| {
+        search.update(cx, |search, cx| search.set_value("qui", window, cx));
+    });
+    assert!(!teams.waits_for_lichess());
+}

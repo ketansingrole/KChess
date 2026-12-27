@@ -135,6 +135,7 @@ pub struct PlayersPage {
     games: Option<Vec<LichessGame>>,
     games_error: bool,
     games_unanswered: bool,
+    looked_up: String,
     events: tournaments::PlayerEvents,
     history: Entity<RatingSpeeds>,
     days: Option<Vec<ActivityDay>>,
@@ -311,6 +312,7 @@ impl PlayersPage {
             games: None,
             games_error: false,
             games_unanswered: false,
+            looked_up: String::new(),
             events: tournaments::PlayerEvents::default(),
             history,
             days: None,
@@ -733,12 +735,13 @@ impl PageView for PlayersPage {
         PlayersPage::new(window, cx)
     }
 
-    fn unanswered(&self, _cx: &App) -> Vec<LoadAgain<Self>> {
+    fn unanswered(&self, cx: &App) -> Vec<LoadAgain<Self>> {
         let mut again: Vec<LoadAgain<Self>> = Vec::new();
         if self.site != GameSite::Lichess || self.fide.is_some() {
             return again;
         }
-        if self.profile_loading.unanswered() {
+        let same_name = self.input.read(cx).value().trim() == self.looked_up;
+        if same_name && self.profile_loading.unanswered() {
             again.push(|this, window, cx| this.lookup(None, window, cx));
         }
         if self.profile.is_none() {

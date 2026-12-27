@@ -523,7 +523,7 @@ impl PageView for TeamsPage {
         }
     }
 
-    fn unanswered(&self, _cx: &App) -> Vec<LoadAgain<Self>> {
+    fn unanswered(&self, cx: &App) -> Vec<LoadAgain<Self>> {
         if self.view.id.is_some() {
             return self.view.unanswered();
         }
@@ -533,7 +533,8 @@ impl PageView for TeamsPage {
         } else if self.updates_loading.unanswered() {
             again.push(|this, _, cx| this.load_updates(this.updates_page, cx));
         }
-        if self.found_loading.unanswered() {
+        let same_search = self.search.read(cx).value().trim() == self.searched;
+        if same_search && self.found_loading.unanswered() {
             again.push(|this, _, cx| this.find(this.found_page, cx));
         }
         again

@@ -31,6 +31,7 @@ impl PlayersPage {
             return;
         }
         self.redo = None;
+        self.looked_up = name.clone();
         let turn = self.profile_loading.start();
         self.fide_loading.stop();
         self.fide = None;

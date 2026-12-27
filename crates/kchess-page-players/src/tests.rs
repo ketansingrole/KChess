@@ -1169,3 +1169,17 @@ fn a_players_cards_left_unanswered_load_alone_once_lichess_answers_again(
     assert_eq!(players.script.count::<calls::Profile>(), 1);
     assert_eq!(players.script.count::<calls::PlayerPerf>(), 2);
 }
+
+#[gpui_kit::test]
+fn a_name_being_typed_is_left_alone_when_lichess_answers_again(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open_with(cx, false, |script, _| {
+        script.fail_as::<calls::Profile>(ErrorKind::Offline);
+    });
+    players.on_page(|page, window, cx| page.show_player(RIVAL, window, cx));
+    assert!(players.shows("players-error"));
+    assert!(players.waits_for_lichess());
+    players.clear_field();
+    players.type_text("som");
+    assert!(!players.waits_for_lichess());
+    assert_eq!(players.typed(), "som");
+}
