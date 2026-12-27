@@ -61,7 +61,7 @@ fn filter_query(database: &str, options: &LookupOptionsFields) -> Option<GameDbQ
     filtered.then_some(query)
 }
 
-struct Reachable {
+pub(super) struct Reachable {
     pieces: usize,
     white_home: Bitboard,
     black_home: Bitboard,
@@ -69,7 +69,7 @@ struct Reachable {
 }
 
 impl Reachable {
-    fn of(pos: &VariantPosition) -> Reachable {
+    pub(super) fn of(pos: &VariantPosition) -> Reachable {
         let board = pos.board();
         let pawns = board.by_role(Role::Pawn);
         Reachable {
@@ -80,7 +80,7 @@ impl Reachable {
         }
     }
 
-    fn can_follow(&self, pos: &VariantPosition) -> bool {
+    pub(super) fn can_follow(&self, pos: &VariantPosition) -> bool {
         let board = pos.board();
         let pawns = board.by_role(Role::Pawn);
         board.occupied().count() >= self.pieces
