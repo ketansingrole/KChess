@@ -40,8 +40,8 @@ Usage and storage
 - `UsageCell.bytes_in` counts bytes received after decompression.
 - `AccountUsage.by_kind` is keyed by `UsageKind`'s wire name, in the order counted.
 - `UsageReport.accounts` is keyed by username; the empty key is traffic with no account, such as
-  logging in. `UsageReport.storage` is keyed by lower-cased username and holds what is kept on
-  this computer: `AccountStorage.bytes` approximates the size of the stored games and
+  logging in. The answer of `accountsStorage` is keyed by lower-cased username and holds what is
+  kept on this computer: `AccountStorage.bytes` approximates the size of the stored games and
   `AccountStorage.cache_bytes` is the profile and rating data cached for the account.
 - `UsageReport.since` is when counting started, absent when nothing has been counted.
 - `UsageReport.db_bytes` is the size on disk of the profile's own database (games, studies,
@@ -74,7 +74,7 @@ preference Lichess did not send leave the setting as it is.
 - `crates/kchess-contracts/src/types/accounts.rs`: `LichessPreferences`
 - `crates/kchess-core-lichess/src/lichess/oauth/scopes.rs`: `missing_sign_in_scopes`
 - `crates/kchess-core-lichess/src/lichess/account.rs`: `account_preferences`
-- `crates/kchess-core-store/src/store/usage.rs`: `usage_report`
+- `crates/kchess-core-store/src/store/usage.rs`: `usage_report`, `accounts_storage`
 - `crates/kchess-core-store/src/usage.rs`: `database_bytes`
 - `crates/kchess-core-chesscom/src/chesscom.rs`: `spelled`
 - `crates/kchess-page-settings/src/lichess_prefs.rs`: `adopted`, `animation`, `coordinates`,

@@ -390,7 +390,7 @@ the old one's status `Superseded by NNNN`.
 | [0379](0379-voice-history-best-effort.md) | The voice history is saved best effort and never disturbs play |
 | [0380](0380-voice-input-one-recognizer-by-utterance-epoch.md) | Voice input is one recognizer for the app, fed in order by one task, and answers to an earlier utterance are dropped |
 | [0381](0381-watch-listings-follow-lichess-addressing.md) | Broadcast players, round links, game chats and simul lists follow how Lichess addresses and answers them |
-| [0382](0382-analysis-board-search-asks-and-releases.md) | The analysis board searches afresh each time it asks, and releases the engine only when analysis is turned off |
+| [0382](0382-analysis-board-search-asks-and-releases.md) | The analysis board keeps a search running until its request changes, and releases the engine only when analysis is turned off |
 | [0383](0383-analysis-engine-lines-played-from-panel.md) | An engine line played from the panel sounds once, a threat is never played, and the cloud's play is its best move alone |
 | [0384](0384-guess-scored-against-the-engine.md) | Guess the move scores a guess against the engine, not only against the move played |
 | [0385](0385-release-notes-items-one-file-each.md) | The next release's notes are one file per item, in three groups, each item a short line |
@@ -811,3 +811,4 @@ the old one's status `Superseded by NNNN`.
 | [0958](0958-the-analysis-panel-can-have-its-own-window.md) | The analysis panel can have its own window, beside one main window |
 | [0959](0959-repertoire-holes-are-ranked-by-how-often-they-are-met.md) | Repertoire holes at a rating are looked up most likely first |
 | [0960](0960-puzzle-sets-keep-their-puzzles-and-their-rounds.md) | A puzzle set keeps its own puzzles, and its rounds stay out of puzzle progress |
+| [0961](0961-cloud-containers-start-from-mains-build.md) | A cloud container starts from main's build |

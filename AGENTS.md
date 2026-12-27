@@ -4,6 +4,9 @@ KChess is Rust: `cargo xtask --help` lists the tooling; `cargo xtask check-fast`
 lints and the tests of what you changed. A failing check names the rule it holds and the fix.
 Everything below is what no check can catch.
 
+In a fresh cloud container (no `target/`), run `tooling/cloud-build.sh` before the first `cargo`: it
+unpacks main's own build instead of compiling every dependency.
+
 ## Judgment
 
 - Fix the root cause. Reproduce or measure until the cause is known, and say so while it is

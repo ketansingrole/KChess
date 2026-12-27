@@ -59,11 +59,13 @@ const GAME: &str = "1. e4 e5 (1... c5 2. Nf3) 2. Nf3 {Develops} Nc6 *";
 mod deep_analysis;
 mod editing;
 mod import;
+mod kept_search;
 mod lookups;
 mod opens;
 mod questions;
 mod reconnect;
 mod study;
+mod undo;
 
 pub(crate) struct Board(kchess_ui_board::testing::PageWindow<AnalysisPage>);
 

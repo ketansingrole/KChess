@@ -99,6 +99,19 @@ pub async fn open_with_chesscom(base: &str) -> Profile {
     })
 }
 
+pub fn open_with_openai_alone(base: &str) -> Profile {
+    let profile = open_switched(TestSwitches {
+        openai_origin: Some(base.to_string()),
+        ..TestSwitches::default()
+    });
+    profile
+        .core
+        .database_for_tests()
+        .write(|c| games::remove_account(c.db, "Alice"))
+        .unwrap();
+    profile
+}
+
 pub fn open_simulated(origin: &str, transport: Arc<dyn Transport>) -> Profile {
     let switches = TestSwitches {
         lichess_origin: Some(origin.to_string()),
