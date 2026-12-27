@@ -800,7 +800,7 @@ pub(super) mod tests {
         let games = Arc::new(games);
         let other = Connection::open(file_of(profile.path(), &id)).unwrap();
         other.execute_batch("BEGIN IMMEDIATE").unwrap();
-        let rename = tokio::spawn({
+        let rename = crate::tasks::spawn({
             let (games, id) = (Arc::clone(&games), id.clone());
             async move { games.rename(&id, "Renamed".into()).await }
         });
