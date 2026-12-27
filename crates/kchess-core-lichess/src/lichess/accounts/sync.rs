@@ -4,7 +4,7 @@ use crate::lichess::stream::Backoff;
 
 const SYNC_PAGE: usize = 1000;
 const SYNC_OVERLAP_MS: i64 = 60_000;
-pub(super) const DROPS_WITHOUT_NEW_GAMES: u32 = 4;
+const DROPS_WITHOUT_NEW_GAMES: u32 = 4;
 pub(super) const MOST_RESUMES: u32 = 100;
 
 struct GamesPage {

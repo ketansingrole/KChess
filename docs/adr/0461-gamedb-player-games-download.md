@@ -32,9 +32,12 @@ Cancel comes, the site's request may end in an error, a partial answer or succes
   that lasts as long as the games take (some 20 to 30 a second). `Lichess::export_pgn` hands on
   whole games only. When the connection drops or goes silent it leaves out the game cut off and asks
   again with `until` one second after the oldest whole game, since a PGN dates a game to the second,
-  passing over the games of that second it already has. It goes on under the same limits as a sync
-  (ADR 0509: `DROPS_WITHOUT_NEW_GAMES`, `MOST_RESUMES`), and only while every game came with its
-  time and no newer than the one before; otherwise, or on a refusal, the download fails.
+  passing over the games of that second it already has. It waits longer each time
+  (`WAITS_IN_SECONDS`, about two minutes in all, from the start again once more games came), goes on
+  after a 429 or a server error too, since Lichess counts a broken download for a while and one
+  refusal would throw every game away, and goes on `MOST_RESUMES` times at most. It goes on only
+  while every game came with its time and no newer than the one before; otherwise the download
+  fails, as does one that received no whole game.
 - **Cancel wins.** Once Cancel has come, the download is cancelled however the site's request
   ended (`bring_player`).
 - **Request kept.** The request is stored with the database (`schema::set_player`), so an update

@@ -239,7 +239,7 @@ async fn a_link_that_brings_no_more_games_ends_the_download() {
     })
     .await;
     assert_eq!(exported.outcome.unwrap_err().kind, Some(ErrorKind::Offline));
-    assert_eq!(exported.asked.len(), 5);
+    assert_eq!(exported.asked.len(), 7);
 }
 
 #[tokio::test(start_paused = true)]
@@ -252,11 +252,41 @@ async fn a_download_that_received_nothing_or_was_refused_is_not_asked_again() {
     assert_eq!(refused.asked, [None]);
     let refused_later = export(&library(50), |turn| match turn {
         1 => Link::CutAfter(5_000),
-        _ => Link::Refused(500),
+        _ => Link::Refused(403),
     })
     .await;
     assert!(refused_later.outcome.is_err());
     assert_eq!(refused_later.asked.len(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_cut_download_waits_while_lichess_still_counts_it_or_is_away() {
+    let library = library(50);
+    let started = tokio::time::Instant::now();
+    let exported = export(&library, |turn| match turn {
+        1 => Link::CutAfter(5_000),
+        2 => Link::Refused(429),
+        3 => Link::Refused(502),
+        _ => Link::Whole,
+    })
+    .await;
+    exported.outcome.unwrap();
+    assert_eq!(exported.text, whole(&library));
+    assert!(started.elapsed() >= std::time::Duration::from_secs(60));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_cut_download_outlasts_a_minute_and_a_half_without_a_connection() {
+    let library = library(50);
+    let started = tokio::time::Instant::now();
+    let exported = export(&library, move |turn| match turn {
+        1 => Link::CutAfter(5_000),
+        _ if started.elapsed() < std::time::Duration::from_secs(90) => Link::Unreachable,
+        _ => Link::Whole,
+    })
+    .await;
+    exported.outcome.unwrap();
+    assert_eq!(exported.text, whole(&library));
 }
 
 #[tokio::test(start_paused = true)]

@@ -1,8 +1,8 @@
-use super::sync::{DROPS_WITHOUT_NEW_GAMES, MOST_RESUMES};
+use super::sync::MOST_RESUMES;
 use super::*;
-use crate::lichess::stream::Backoff;
 
 const NEXT_GAME: &str = "\n[Event ";
+const WAITS_IN_SECONDS: [u64; 6] = [1, 3, 8, 15, 30, 60];
 
 fn tag<'a>(pgn: &'a str, name: &str) -> Option<&'a str> {
     pgn.lines()
@@ -209,7 +209,7 @@ impl Lichess {
         let mut query = query.to_vec();
         let asked = query.len();
         let mut received = Received::new();
-        let mut drops = DROPS_WITHOUT_NEW_GAMES;
+        let mut waits = WAITS_IN_SECONDS.iter();
         let mut resumes = 0;
         loop {
             let read = self
@@ -221,13 +221,11 @@ impl Lichess {
                 return received.end(on_game);
             };
             if std::mem::take(&mut received.fresh) {
-                drops = 0;
+                waits = WAITS_IN_SECONDS.iter();
             }
-            let dropped = matches!(cause.kind, Some(ErrorKind::Offline | ErrorKind::TimedOut));
-            let until = received.cut_off().filter(|_| dropped);
-            let Some(until) =
-                until.filter(|_| drops < DROPS_WITHOUT_NEW_GAMES && resumes < MOST_RESUMES)
-            else {
+            let until = received.cut_off();
+            let goes_on = cause.is_transient() && resumes < MOST_RESUMES;
+            let (Some(until), true, Some(wait)) = (until, goes_on, waits.next()) else {
                 return Err(cause);
             };
             self.host.log(
@@ -239,11 +237,10 @@ impl Lichess {
                 ),
             );
             tokio::select! {
-                () = tokio::time::sleep(Backoff::default().after(drops)) => {}
+                () = tokio::time::sleep(Duration::from_secs(*wait)) => {}
                 () = cancel.cancelled() => return Err(cause),
                 () = self.lifetime().cancelled() => return Err(cause),
             }
-            drops += 1;
             resumes += 1;
             query.truncate(asked);
             query.push(("until", until.to_string()));
