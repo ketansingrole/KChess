@@ -99,6 +99,7 @@ impl ComputerPage {
 
     pub(crate) fn begin(&mut self, chosen: NewGame, window: &mut Window, cx: &mut Context<Self>) {
         self.flipped = false;
+        self.engine_opening = EngineOpening::Wanted;
         self.reset_archive(cx);
         self.step(ComputerInput::Start(Box::new(chosen)), cx);
         self.select_level(window, cx);
@@ -128,9 +129,11 @@ impl ComputerPage {
     }
 
     fn new_game(&mut self, color: Color, cx: &mut Context<Self>) {
+        self.engine_opening = EngineOpening::Wanted;
         self.reset_archive(cx);
         self.step(ComputerInput::Restart { color }, cx);
         self.changed(cx);
+        self.open_engine_early(cx);
     }
 
     pub(crate) fn takeback(&mut self, cx: &mut Context<Self>) {
