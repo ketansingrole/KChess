@@ -1,3 +1,4 @@
+use super::search::NAME_WAIT;
 use super::{DatabasePage, store};
 use crate::game_db::{GameDbEvent, GameDbHandle, follow_databases};
 use crate::live_game::Refused;
@@ -11,6 +12,7 @@ use kchess_contracts::types::{
 use kchess_ui::notice::Notice;
 use kchess_ui::notice::PushNotice as _;
 use kchess_ui::text;
+use kchess_ui_data::player_search::SEARCH_WAIT;
 
 impl DatabasePage {
     pub(super) fn subscribe(
@@ -40,10 +42,7 @@ impl DatabasePage {
             &self.size_select,
             cx,
         ));
-        subscriptions.extend(Self::subscribe_inputs(
-            self.filter_inputs().map(|(_, input)| input),
-            cx,
-        ));
+        subscriptions.extend(Self::subscribe_inputs(self.filter_inputs(), cx));
         subscriptions.extend(Self::follow_databases(window, cx));
         subscriptions
     }
@@ -119,15 +118,19 @@ impl DatabasePage {
     }
 
     fn subscribe_inputs(
-        inputs: [&Entity<InputState>; 11],
+        inputs: [(&'static str, &Entity<InputState>); 11],
         cx: &mut Context<Self>,
     ) -> Vec<Subscription> {
         inputs
             .into_iter()
-            .map(|input| {
-                cx.subscribe(input, |this, _, event: &InputEvent, cx| {
+            .map(|(key, input)| {
+                let wait = match key {
+                    "player" | "event" => NAME_WAIT,
+                    _ => SEARCH_WAIT,
+                };
+                cx.subscribe(input, move |this, _, event: &InputEvent, cx| {
                     if let InputEvent::Change = event {
-                        this.typed(cx);
+                        this.typed(wait, cx);
                     }
                 })
             })

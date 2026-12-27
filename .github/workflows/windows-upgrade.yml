@@ -60,11 +60,11 @@ jobs:
         with:
           shared-key: package-fast
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - id: vendor
-        if: inputs.fast
+          vendored-gpui: true
+      - if: inputs.fast
         uses: ./.github/actions/vendor-gpui
         with:
-          name: vendor-package-fast
+          rust-cache-hit: ${{ steps.cache.outputs.cache-hit }}
       - id: version
         name: Select versions for the upgrade
         shell: bash
@@ -101,9 +101,7 @@ jobs:
       - if: inputs.fast
         uses: ./.github/actions/vendor-gpui
         with:
-          name: vendor-package-fast
-          save: true
-          restored: ${{ steps.vendor.outputs.restored }}
+          keep: true
           rust-cache-hit: ${{ steps.cache.outputs.cache-hit }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

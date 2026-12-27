@@ -92,13 +92,14 @@ impl AnalysisPage {
         vec![
             cx.subscribe(&settings, |this, _, _: &SettingsChanged, cx| {
                 this.ask_cloud(cx);
-                this.analyse(cx);
+                this.analyse_afresh(cx);
                 this.redraw(cx);
             }),
             cx.observe(&crate::lichess_engines::handle(cx), |this, _, cx| {
                 this.pick_lichess_engine(cx)
             }),
             cx.observe(&live_game, |this, _, cx| {
+                this.search.disown();
                 this.engine_changed(cx);
                 let assisted = Self::assistance_allowed(cx);
                 if assisted != this.assisted {
@@ -132,7 +133,7 @@ impl AnalysisPage {
             }),
             cx.subscribe(&events, |this, _, event: &ClientEvent, cx| match event {
                 ClientEvent::Event(CoreEvent::Analysis(update)) => this.receive(update.clone(), cx),
-                ClientEvent::Reconnected => this.analyse(cx),
+                ClientEvent::Reconnected => this.analyse_afresh(cx),
                 _ => {}
             }),
         ]

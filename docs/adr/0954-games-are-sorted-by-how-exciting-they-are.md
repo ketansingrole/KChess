@@ -44,6 +44,15 @@ through. Judging each by an engine would take days.
   games pass is kept off its own index too, or its games would be looked up one by one: on
   200,000 games, 2000+ draws from 2026 went from 55 to 205 ms that way. A page past the last match
   is not looked for at all. Excitement keeps the rule above.
+- **A page of a name many games have is looked for among the first games of the sort**, by date or
+  rating, before every game of that name is found and sorted (`among_the_first_games`). Four times
+  the games that would fill the page if the name were spread evenly are read, and only when that is
+  at most a quarter of the matches. A page they do not fill is dropped and found the old way. On
+  600,000 games, the first page of a name 28% of them have went from about 400 to 2 ms. The limit is
+  what makes it safe: walking on until the page filled took 970 ms instead of 36 for a player with
+  the 24,000 lowest ratings, by rating. The first games are read for nothing when a name's games all
+  come last: 22 to 26 ms for that player, and from 84 to 182 ms in the worst case measured, 200
+  pages down the list of a name that has the 200,000 lowest ratings.
 
 ## Consequences
 The score says a game is lively, not that it is good. Changing the formula needs a migration that

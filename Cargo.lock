@@ -5299,6 +5299,7 @@ dependencies = [
  "kchess-domain",
  "kchess-games",
  "kchess-hack",
+ "kchess-testkit",
  "kchess-ui",
  "kchess-ui-app",
  "kchess-ui-board",
@@ -5712,6 +5713,7 @@ dependencies = [
  "kchess-host",
  "serde_json",
  "sha2",
+ "tempfile",
  "tokio",
 ]
 
