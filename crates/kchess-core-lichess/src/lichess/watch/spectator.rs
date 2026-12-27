@@ -661,7 +661,7 @@ impl Inner {
         let text = self
             .lichess
             .client()
-            .post("/api/games/export/_ids", &self.watcher())
+            .read_by_post("/api/games/export/_ids", &self.watcher())
             .query(&query)
             .accept("application/x-ndjson")
             .text(id)

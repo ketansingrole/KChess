@@ -426,7 +426,7 @@ impl Lichess {
         let tokens: Vec<&str> = logins.iter().map(|(_, token)| token.as_str()).collect();
         let answer: HashMap<String, Option<TokenInfo>> = self
             .client()
-            .post("/api/token/test", &self.anonymous(UsageKind::Other))
+            .read_by_post("/api/token/test", &self.anonymous(UsageKind::Other))
             .text(tokens.join(","))
             .read_json()
             .await?;

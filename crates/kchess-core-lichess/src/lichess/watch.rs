@@ -25,6 +25,7 @@ pub use feed::{
 };
 #[doc(hidden)]
 pub use games::GameStreams;
+pub(crate) use listings::game_chat_in;
 pub use listings::{
     broadcast_player_games, broadcast_players, broadcast_round, broadcast_summaries,
     broadcast_teams, broadcast_tour, broadcasts, current_game, current_simuls, game_chat,

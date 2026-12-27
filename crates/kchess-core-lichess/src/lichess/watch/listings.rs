@@ -663,10 +663,19 @@ struct ChatLineRaw {
 }
 
 pub async fn game_chat(lichess: &Lichess, id: &str) -> CoreResult<Vec<ChatLine>> {
+    game_chat_in(lichess, id, Lane::Background).await
+}
+
+pub(crate) async fn game_chat_in(
+    lichess: &Lichess,
+    id: &str,
+    lane: Lane,
+) -> CoreResult<Vec<ChatLine>> {
     let path = format!("/api/game/{}/chat", path_segment(id));
     let raw: ChatRaw = match lichess
         .client()
         .get(&path, &lichess.anonymous(UsageKind::Watch))
+        .lane(lane)
         .read_json()
         .await
     {

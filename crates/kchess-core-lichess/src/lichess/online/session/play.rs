@@ -569,9 +569,11 @@ impl OnlineSession {
                 None
             }
         };
-        let (players, spectators) =
-            futures_util::future::join(read_again(|| self.players_chat(id, &auth)), spectators)
-                .await;
+        let (players, spectators) = futures_util::future::join(
+            read_again(|| self.players_chat(id, &auth, RequestLane::Background)),
+            spectators,
+        )
+        .await;
         let all = players?;
         let start = all.len().saturating_sub(200);
         let mut lines: Vec<ChatLine> = all[start..]
@@ -596,13 +598,19 @@ impl OnlineSession {
         Ok(lines)
     }
 
-    async fn players_chat(&self, id: &str, auth: &Auth) -> CoreResult<Vec<ChatRaw>> {
+    async fn players_chat(
+        &self,
+        id: &str,
+        auth: &Auth,
+        lane: RequestLane,
+    ) -> CoreResult<Vec<ChatRaw>> {
         let path = format!("/api/board/game/{}/chat", path_segment(id));
         let lines: Loose<Vec<Loose<ChatRaw>>> = self
             .inner
             .lichess
             .client()
             .get(&path, auth)
+            .lane(lane)
             .read_json()
             .await?;
         Ok(lines
@@ -621,20 +629,23 @@ impl OnlineSession {
         account: &str,
         text: &str,
     ) -> CoreResult<usize> {
-        let lines: Vec<(String, String)> =
-            if room == kchess_contracts::types::ChatRoom::Player.as_str() {
-                let lines = self.players_chat(id, auth).await?;
-                lines
-                    .into_iter()
-                    .map(|line| (line.user, line.text))
-                    .collect()
-            } else {
-                let lines = crate::lichess::watch::game_chat(&self.inner.lichess, id).await?;
-                lines
-                    .into_iter()
-                    .map(|line| (line.user, line.text))
-                    .collect()
-            };
+        let lines: Vec<(String, String)> = if room
+            == kchess_contracts::types::ChatRoom::Player.as_str()
+        {
+            let lines = self.players_chat(id, auth, RequestLane::Asked).await?;
+            lines
+                .into_iter()
+                .map(|line| (line.user, line.text))
+                .collect()
+        } else {
+            let lines =
+                crate::lichess::watch::game_chat_in(&self.inner.lichess, id, RequestLane::Asked)
+                    .await?;
+            lines
+                .into_iter()
+                .map(|line| (line.user, line.text))
+                .collect()
+        };
         Ok(lines
             .iter()
             .filter(|(user, said)| user.eq_ignore_ascii_case(account) && said == text)
