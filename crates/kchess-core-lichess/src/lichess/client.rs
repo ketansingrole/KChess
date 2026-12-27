@@ -642,11 +642,6 @@ impl LichessClient {
     }
 
     pub(crate) fn request(&self, method: reqwest::Method, path: &str, auth: &Auth) -> Request<'_> {
-        let lane = if method.is_safe() {
-            Lane::Background
-        } else {
-            Lane::Asked
-        };
         Request {
             client: self,
             method,
@@ -655,7 +650,7 @@ impl LichessClient {
             body: Body::Empty,
             accept: None,
             auth: auth.clone(),
-            lane,
+            lane: Lane::Background,
             cancel: self.policy.lifetime().clone(),
             max_bytes: None,
             heartbeats: false,
@@ -671,10 +666,6 @@ impl LichessClient {
     #[doc(hidden)]
     pub fn post(&self, path: &str, auth: &Auth) -> Request<'_> {
         self.request(reqwest::Method::POST, path, auth)
-    }
-
-    pub(crate) fn read_by_post(&self, path: &str, auth: &Auth) -> Request<'_> {
-        self.post(path, auth).lane(Lane::Background)
     }
 
     pub(crate) fn delete(&self, path: &str, auth: &Auth) -> Request<'_> {

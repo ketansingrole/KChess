@@ -15,7 +15,8 @@ mod scripted {
     use kchess_contracts::calls;
     use kchess_contracts::events::CoreEvent;
     use kchess_contracts::types::{
-        GameFacts, OnlineAction, OnlineConnection, PresenceReport, Resumed, UserPresence,
+        ChatLine, ChatRoom, GameFacts, OnlineAction, OnlineConnection, PresenceReport, Resumed,
+        UserPresence,
     };
     use kchess_domain::online_game::model::Offer;
     use kchess_domain::online_game::server::ServerEvent;
@@ -472,6 +473,50 @@ mod scripted {
             )),
             (found.id, Phase::Disconnected)
         );
+    }
+
+    #[gpui_kit::test]
+    fn a_line_sent_before_the_chat_was_read_shows_once(cx: &mut gpui_kit::TestAppContext) {
+        for stream_first in [true, false] {
+            let (mut app, script, online) = open(cx);
+            script.answer::<calls::SendChat>(());
+            script.on::<calls::OnlineChat>(|_| {
+                let line = |user: &str, text: &str| ChatLine {
+                    user: user.into(),
+                    text: text.into(),
+                    room: ChatRoom::Player,
+                };
+                Ok(vec![line("Bob", "hello"), line(ME, "Good luck")])
+            });
+            let chat = script.hold::<calls::OnlineChat>();
+            start_game(&mut app, &script, "e2e4 e7e5");
+            assert_eq!(chat.held(), 1);
+            act(&mut app, &online, |online, cx| {
+                online
+                    .send_chat("Good luck".into(), ChatRoom::Player, cx)
+                    .detach();
+            });
+            assert_eq!(script.count::<calls::SendChat>(), 1);
+            let heard = json!({ "type": "chatLine", "id": GAME, "room": "player",
+                "username": ME, "text": "Good luck" });
+            if stream_first {
+                stream(&mut app, &script, heard);
+                chat.release();
+                app.cx().run_until_parked();
+            } else {
+                chat.release();
+                app.cx().run_until_parked();
+                stream(&mut app, &script, heard);
+            }
+            let said = read(&mut app, &online, |online| {
+                online
+                    .chat()
+                    .iter()
+                    .filter_map(|line| line.text.clone())
+                    .collect::<Vec<_>>()
+            });
+            assert_eq!(said, ["hello", "Good luck"], "stream first: {stream_first}");
+        }
     }
 
     #[gpui_kit::test]

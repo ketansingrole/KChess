@@ -240,6 +240,7 @@ pub async fn join_team(
         account,
         format!("/team/{}/join", path_segment(id)),
         &form,
+        Lane::Asked,
     )
     .await
 }
@@ -250,6 +251,7 @@ pub async fn leave_team(lichess: &Lichess, account: &str, id: &str) -> CoreResul
         account,
         format!("/team/{}/quit", path_segment(id)),
         &[],
+        Lane::Background,
     )
     .await
 }
@@ -390,7 +392,7 @@ pub async fn kick_team_member(
         path_segment(id),
         path_segment(username)
     );
-    write(lichess, account, path, &[]).await
+    write(lichess, account, path, &[], Lane::Background).await
 }
 
 const CLOCK_SKEW_MS: i64 = 5 * 60_000;
@@ -442,6 +444,7 @@ async fn write(
     account: &str,
     path: String,
     form: &[(&str, &str)],
+    lane: Lane,
 ) -> CoreResult<Reply<bool>> {
     lichess
         .as_account(account, UsageKind::Profile, |auth| async move {
@@ -449,6 +452,7 @@ async fn write(
                 .client()
                 .post(&path, &auth)
                 .form(form)
+                .lane(lane)
                 .read_json::<IgnoredAny>()
                 .await
                 .map(|_| true)

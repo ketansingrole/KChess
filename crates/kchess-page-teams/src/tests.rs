@@ -208,6 +208,39 @@ fn join_enters_an_open_team(cx: &mut gpui_kit::TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn joining_while_the_team_still_loads_ends_on_the_team_as_a_member(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut teams = open(cx, true, false);
+    let events = teams.script.hold::<calls::TeamTournaments>();
+    let members = teams.script.hold::<calls::TeamMembers>();
+    teams.open_team("open-rooks");
+    assert_eq!((events.held(), members.held()), (1, 1));
+    let join = teams.script.hold::<calls::JoinTeam>();
+    teams.click("teams-join");
+    let again = teams.script.hold::<calls::Team>();
+    teams.script.answer::<calls::Team>(LichessTeam {
+        joined: Some(true),
+        ..team("open-rooks", "Open Rooks", 4)
+    });
+    join.release();
+    teams.settle();
+    assert!(teams.shows("teams-leave"), "the answer alone turns it");
+    events.release();
+    members.release();
+    teams.settle();
+    assert!(teams.shows("teams-leave"), "the overtaken reads keep it");
+    assert_eq!(again.held(), 1, "the team is read again after the join");
+    again.release();
+    teams.settle();
+    assert!(teams.shows("teams-leave"));
+    assert!(!teams.shows("teams-join"));
+    assert_eq!(teams.script.count::<calls::JoinTeam>(), 1);
+    let members = teams.read(|page| page.view.team.as_ref().map(|team| team.nb_members));
+    assert_eq!(members, Some(4));
+}
+
+#[gpui_kit::test]
 fn leave_asks_then_leaves(cx: &mut gpui_kit::TestAppContext) {
     let mut teams = open(cx, true, false);
     teams.open_team(CLUB);

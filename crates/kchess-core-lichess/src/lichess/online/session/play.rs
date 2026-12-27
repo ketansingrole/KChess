@@ -629,23 +629,20 @@ impl OnlineSession {
         account: &str,
         text: &str,
     ) -> CoreResult<usize> {
-        let lines: Vec<(String, String)> = if room
-            == kchess_contracts::types::ChatRoom::Player.as_str()
-        {
-            let lines = self.players_chat(id, auth, RequestLane::Asked).await?;
-            lines
-                .into_iter()
-                .map(|line| (line.user, line.text))
-                .collect()
-        } else {
-            let lines =
-                crate::lichess::watch::game_chat_in(&self.inner.lichess, id, RequestLane::Asked)
-                    .await?;
-            lines
-                .into_iter()
-                .map(|line| (line.user, line.text))
-                .collect()
-        };
+        let lines: Vec<(String, String)> =
+            if room == kchess_contracts::types::ChatRoom::Player.as_str() {
+                let lines = self.players_chat(id, auth, RequestLane::Asked).await?;
+                lines
+                    .into_iter()
+                    .map(|line| (line.user, line.text))
+                    .collect()
+            } else {
+                let lines = crate::lichess::watch::game_chat(&self.inner.lichess, id).await?;
+                lines
+                    .into_iter()
+                    .map(|line| (line.user, line.text))
+                    .collect()
+            };
         Ok(lines
             .iter()
             .filter(|(user, said)| user.eq_ignore_ascii_case(account) && said == text)
@@ -662,6 +659,7 @@ impl OnlineSession {
             .client()
             .post(&path, &auth)
             .form(&[("room", room), ("text", text)])
+            .lane(RequestLane::Asked)
             .read_json::<IgnoredAny>()
             .await;
         let unsure = kchess_contracts::said::LICHESS_MAY_HAVE_SENT_YOUR_MESSAGE_LOOK;

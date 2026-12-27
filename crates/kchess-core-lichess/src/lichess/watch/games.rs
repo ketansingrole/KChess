@@ -136,7 +136,7 @@ impl GameStreams {
         let path = format!("/api/stream/games/{}/add", path_segment(&boards.stream_id));
         self.lichess
             .client()
-            .read_by_post(&path, &self.lichess.anonymous(UsageKind::Watch))
+            .post(&path, &self.lichess.anonymous(UsageKind::Watch))
             .text(new.join(","))
             .accept("application/json")
             .cancel(&token)

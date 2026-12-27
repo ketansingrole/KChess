@@ -318,7 +318,7 @@ pub async fn export_to_lichess_study(
     let exported = lichess
         .as_account(account, UsageKind::Study, |auth| async move {
             if !study_id.is_empty() {
-                import_pgn(lichess, &auth, study_id, name, pgn, Lane::Asked).await?;
+                import_pgn(lichess, &auth, study_id, name, pgn).await?;
                 return Ok(Exported::Filled(study_id.to_string()));
             }
             let created: Object<CreatedStudy> = lichess
@@ -342,12 +342,10 @@ pub async fn export_to_lichess_study(
                 .ok_or_else(|| {
                     CoreError::new(kchess_contracts::said::LICHESS_DID_NOT_CREATE_THE_STUDY)
                 })?;
-            Ok(
-                match import_pgn(lichess, &auth, &id, name, pgn, Lane::Asked).await {
-                    Ok(()) => Exported::Filled(id),
-                    Err(cause) => Exported::Unfilled(id, cause),
-                },
-            )
+            Ok(match import_pgn(lichess, &auth, &id, name, pgn).await {
+                Ok(()) => Exported::Filled(id),
+                Err(cause) => Exported::Unfilled(id, cause),
+            })
         })
         .await?;
     Ok(match exported {
@@ -374,13 +372,11 @@ async fn import_pgn(
     id: &str,
     name: &str,
     pgn: &str,
-    lane: Lane,
 ) -> CoreResult<()> {
     let path = format!("/api/study/{}/import-pgn", path_segment(id));
     let imported: Object<Imported> = lichess
         .client()
         .post(&path, auth)
-        .lane(lane)
         .form(&[("pgn", pgn), ("name", name)])
         .read_json()
         .await?;
@@ -444,15 +440,7 @@ async fn fill_made_study(
         done_or_reconnect!(
             lichess
                 .as_account(&request.account, UsageKind::Study, |auth| async move {
-                    import_pgn(
-                        lichess,
-                        &auth,
-                        &request.study_id,
-                        name,
-                        &rest,
-                        Lane::Background,
-                    )
-                    .await
+                    import_pgn(lichess, &auth, &request.study_id, name, &rest).await
                 })
                 .await?
         );
@@ -632,7 +620,6 @@ pub async fn sync_lichess_study(
                     let _: Value = lichess
                         .client()
                         .post(&format!("{base}/moves"), &auth)
-                        .lane(Lane::Background)
                         .form(&[("pgn", game.pgn.as_str())])
                         .read_json()
                         .await?;
@@ -641,7 +628,6 @@ pub async fn sync_lichess_study(
                 let _: Value = lichess
                     .client()
                     .post(&format!("{base}/tags"), &auth)
-                    .lane(Lane::Background)
                     .form(&[("pgn", tags_pgn.as_str())])
                     .read_json()
                     .await?;
@@ -653,7 +639,6 @@ pub async fn sync_lichess_study(
                     &request.study_id,
                     chapter_title(game),
                     &game.pgn,
-                    Lane::Background,
                 )
                 .await?;
             }

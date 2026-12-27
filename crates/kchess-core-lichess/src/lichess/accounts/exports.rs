@@ -10,7 +10,7 @@ impl Lichess {
         }
         let fetched = self
             .client
-            .read_by_post("/api/games/export/_ids", &self.anonymous(UsageKind::Games))
+            .post("/api/games/export/_ids", &self.anonymous(UsageKind::Games))
             .query(&[("clocks", "true"), ("evals", "false"), ("opening", "true")])
             .accept("application/x-chess-pgn")
             .text(id)

@@ -296,7 +296,7 @@ impl Lichess {
         for chunk in usernames.chunks(USERS_PER_REQUEST) {
             let page: Vec<LichessUser> = self
                 .client()
-                .read_by_post("/api/users", &self.anonymous(UsageKind::Profile))
+                .post("/api/users", &self.anonymous(UsageKind::Profile))
                 .text(chunk.join(","))
                 .read_json()
                 .await?;
