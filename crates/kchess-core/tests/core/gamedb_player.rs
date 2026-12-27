@@ -216,14 +216,16 @@ async fn a_cancelled_download_keeps_the_players_database_as_it_was() {
         .lock()
         .unwrap()
         .insert("some_player".into(), receive);
-    send.send(game("Some_Player", "Second", "1-0", "1. d4 d5"))
-        .expect("sends");
+    for rival in ["Second", "Third"] {
+        send.send(game("Some_Player", rival, "1-0", "1. d4 d5"))
+            .expect("sends");
+    }
     let running = {
         let core = Arc::clone(&core);
         tokio::spawn(async move { core.call("gameDbPlayerInstall", vec![request]).await })
     };
     let partial = profile.path().join(format!("databases/{id}.pgn.partial"));
-    until("the game to arrive", || {
+    until("a whole game to arrive", || {
         std::fs::metadata(&partial).is_ok_and(|m| m.len() > 0)
     })
     .await;
