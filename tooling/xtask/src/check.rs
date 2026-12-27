@@ -3,6 +3,7 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::members::{self, APP};
+use crate::nextest::runner;
 use crate::util::{Result, available, cargo_metadata, output, root, run, run_with, say};
 
 const FLOORS: [(&str, f64); 3] = [("lines", 80.0), ("regions", 79.0), ("functions", 79.0)];
@@ -133,29 +134,32 @@ fn test_commands(packages: &[String], nextest: bool) -> Vec<Vec<String>> {
 }
 
 fn run_tests(packages: &[String]) -> Result {
-    let nextest = nextest();
-    if !nextest {
+    let nextest = crate::nextest::program();
+    if nextest.is_none() {
         say(
             "cargo-nextest is not installed (`cargo install cargo-nextest`): running `cargo test`.",
         );
     }
-    for args in test_commands(packages, nextest) {
-        run_with(Command::new("cargo").args(&args))?;
+    for args in test_commands(packages, nextest.is_some()) {
+        run_with(Command::new(runner(nextest.as_deref(), &args)).args(&args))?;
     }
     Ok(())
 }
 
 fn run_tests_slowly(packages: &[String], slow: &crate::slow::Slow, base: &str) -> Result {
-    let nextest = nextest();
-    let commands = test_commands(packages, nextest);
+    let nextest = crate::nextest::program();
+    let commands = test_commands(packages, nextest.is_some());
     for args in &commands {
         let mut build = args.clone();
         build.push("--no-run".to_string());
-        run_with(Command::new("cargo").args(&build))?;
+        run_with(Command::new(runner(nextest.as_deref(), args)).args(&build))?;
     }
     crate::slow::announce(slow);
     for args in &commands {
-        run_with(&mut crate::slow::command(args))?;
+        run_with(&mut crate::slow::command(
+            runner(nextest.as_deref(), args),
+            args,
+        ))?;
     }
     let tests = crate::slow::changed_tests(&root(), base)?;
     if tests.is_empty() {
@@ -168,8 +172,11 @@ fn run_tests_slowly(packages: &[String], slow: &crate::slow::Slow, base: &str) -
         slow.repeat,
         tests.join(", ")
     ));
-    for args in crate::slow::repeat_commands(packages, &tests, slow.repeat, nextest) {
-        run_with(&mut crate::slow::command(&args))?;
+    for args in crate::slow::repeat_commands(packages, &tests, slow.repeat, nextest.is_some()) {
+        run_with(&mut crate::slow::command(
+            runner(nextest.as_deref(), &args),
+            &args,
+        ))?;
     }
     Ok(())
 }
