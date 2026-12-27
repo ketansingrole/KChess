@@ -3,6 +3,7 @@ mod rounds;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use serde::Deserialize;
 use serde_json::Value;
@@ -20,13 +21,14 @@ use crate::host::Level;
 use crate::lichess::accounts::{Lichess, path_segment};
 use crate::lichess::client::{Auth, Lane};
 use crate::lichess::decode::{Loose, Object, object, read};
-use crate::lichess::stream::{Followed, Reopening};
+use crate::lichess::stream::{Followed, Reopening, connection_dropped};
 use kchess_contracts::error::{CoreError, Result as CoreResult};
 use kchess_contracts::said::Said;
 use kchess_contracts::types::{Named, UsageKind, WatchPhase, WatchSource};
 use kchess_domain::color::Color;
 use records::{Control, Featured, FeedMove, GameRecord, TvRecord};
 
+const REPLAY_OVER_AFTER: Duration = Duration::from_secs(2);
 const FEED_PANICKED: kchess_contracts::said::Said =
     kchess_contracts::said::THE_FEED_STOPPED_AFTER_AN_INTERNAL_ERROR;
 
@@ -70,6 +72,7 @@ struct Reached {
     ply: u32,
     at: Instant,
     replaying: bool,
+    replayed_at: Option<Instant>,
 }
 
 impl Reached {
@@ -78,6 +81,7 @@ impl Reached {
             ply,
             at: Instant::now(),
             replaying: false,
+            replayed_at: None,
         }
     }
 
@@ -88,7 +92,11 @@ impl Reached {
         shown: &str,
     ) -> bool {
         if let Some(known) = reached.as_mut() {
-            if known.replaying && ply.is_some_and(|ply| ply < known.ply) {
+            let live = known
+                .replayed_at
+                .is_some_and(|at| at.elapsed() >= REPLAY_OVER_AFTER);
+            if known.replaying && !live && ply.is_some_and(|ply| ply < known.ply) {
+                known.replayed_at = Some(Instant::now());
                 return true;
             }
             known.replaying = false;
@@ -241,6 +249,7 @@ impl Spectator {
                     error: outcome.err().map(|cause| {
                         said_or(cause, kchess_contracts::said::THE_BROADCAST_FEED_STOPPED)
                     }),
+                    reconnecting: None,
                 });
             }
         });
@@ -379,6 +388,10 @@ impl Inner {
                     },
                 )
                 .await;
+            let followed = match followed {
+                Ok(Followed::Ended) => Err(connection_dropped()),
+                other => other,
+            };
             match followed {
                 Ok(Followed::Stalled) if !token.is_cancelled() => {}
                 Err(cause) => {
@@ -847,6 +860,7 @@ impl Inner {
     ) -> CoreResult<Followed> {
         if let Some(reached) = reached.as_mut() {
             reached.replaying = true;
+            reached.replayed_at = None;
         }
         self.lichess
             .client()

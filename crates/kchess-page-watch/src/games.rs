@@ -201,8 +201,7 @@ impl WatchPage {
     }
 
     fn take_following(&mut self, update: GamesUpdate) {
-        self.games.following_reconnecting =
-            kchess_games::watch::reopening(update.ended, &update.error);
+        self.games.following_reconnecting = update.reconnecting;
         self.games.following = update.games;
         if update.ended == Some(true) {
             self.games.following_feed.stop();
@@ -215,8 +214,7 @@ impl WatchPage {
     }
 
     fn take_boards(&mut self, update: GamesUpdate, cx: &mut Context<Self>) {
-        self.games.boards_reconnecting =
-            kchess_games::watch::reopening(update.ended, &update.error);
+        self.games.boards_reconnecting = update.reconnecting;
         let picked = &self.games.picked;
         self.games.boards = update
             .games

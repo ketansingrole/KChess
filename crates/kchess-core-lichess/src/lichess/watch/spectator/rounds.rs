@@ -14,13 +14,14 @@ impl Inner {
         let mut buffer = String::new();
         let mut reopening = Reopening::new(self.lichess.host(), token);
         let mut told = false;
-        let say = |error: Option<Said>| {
+        let say = |reconnecting: Option<Said>| {
             self.sink.broadcast(BroadcastUpdate {
                 session,
                 round_id: id.to_string(),
                 games: Vec::new(),
                 ended: None,
-                error,
+                error: None,
+                reconnecting,
             });
         };
         let deliver = |games: Vec<BroadcastGame>| {
@@ -44,6 +45,7 @@ impl Inner {
                     games,
                     ended: None,
                     error: None,
+                    reconnecting: None,
                 });
             }
         };

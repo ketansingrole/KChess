@@ -191,7 +191,7 @@ impl WatchPage {
                 self.failure = state.kind;
             }
             CoreEvent::WatchBroadcast(update) => {
-                self.reconnecting = kchess_games::watch::reopening(update.ended, &update.error);
+                self.reconnecting.clone_from(&update.reconnecting);
                 if let Some(error) = self.broadcasts.update(&update)
                     && self.broadcasts.tour.is_some()
                 {

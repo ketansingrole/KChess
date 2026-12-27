@@ -33,17 +33,19 @@ The spectator reads Lichess's watch feeds, which behave in ways the code cannot 
   from the drop because a quiet broadcast can be silent for longer. The waits start again from the
   shortest only after a connection that lasted as long as the longest wait, so a link that keeps
   dropping is not asked for every second.
-- A feed that never opened, a refusal, a missing game, a login, a clean close and a finished game
-  end at once. A rate limit is waited out by the request policy before the next request. A
+- A feed that never opened, a refusal, a missing game, a login, a clean close of anything but a TV feed, which
+  has no end of its own, and a finished game end at once. A rate limit is waited out by the request policy before the next request. A
   cancelled token ends the wait, so a page that is hidden or left asks for nothing more.
 - A first failed attempt says nothing; from the second the feed carries online play's words
   (`CONNECTION_INTERRUPTED_RECONNECTING`): `WatchState` in the `Connecting` phase, or an update with
-  `error` and no `ended`. The page shows them as a hint, not as an error.
+  `reconnecting`. The page shows them as a hint, not as an error.
 - While a TV feed is away (`TvLive::away`) a line-up changes neither the board nor its error; its
   first failure for now is never shown, because it can fail a moment before the feed does.
 - A game's stream opened again shows none of the positions before the one reached
-  (`Reached::replayed`), and the clock of the side to move goes on from when that position came
-  (`Reached::run_down`).
+  (`Reached::replayed`) until the replay pauses for `REPLAY_OVER_AFTER`, so after moves taken back
+  during the drop the next one played is shown at once. Lichess does not mark the replay's end, so
+  until that move the board shows the position reached. The clock of the side to move goes on from
+  when that position came (`Reached::run_down`).
 - A broadcast's half-received game is dropped with its connection, and `GameStreams::read_boards`
   asks for no positions until the boards' stream is open.
 - A `featured` record for the game already shown goes on with it (`Featured::go_on`): its moves,
@@ -73,7 +75,6 @@ game's move list survives a reconnect.
 - `crates/kchess-core-lichess/src/lichess/stream.rs`: `Followed`, `Reopening`, `reconnect_wait`
 - `crates/kchess-core-lichess/src/lichess/watch/games.rs`: `GameStreams::players_stream`,
   `GameStreams::boards_stream`, `GameStreams::read_boards`
-- `crates/kchess-games/src/watch.rs`: `reopening`
 - `crates/kchess-core-lichess/tests/lichess/lichess_watch_reopens.rs`
 - `crates/kchess-core-lichess/tests/lichess/lichess_watch.rs`:
   `a_game_that_ends_keeps_its_final_position` (the description Lichess sends again as a game ends

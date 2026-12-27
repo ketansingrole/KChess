@@ -94,6 +94,7 @@ fn round_update(
         error: ended
             .filter(|error| !error.is_empty())
             .map(kchess_contracts::said::Said::data),
+        reconnecting: None,
     })
 }
 
@@ -588,9 +589,9 @@ fn a_round_being_opened_again_keeps_its_games_and_says_so_until_it_is_back(
     let mut page = broadcasts(cx);
     page.click(("broadcast-card", 1usize));
     page.emit(round_update(FEED_SESSION, "round002", boards(), None));
-    let mut away = round_update(FEED_SESSION, "round002", Vec::new(), Some("Reconnecting"));
+    let mut away = round_update(FEED_SESSION, "round002", Vec::new(), None);
     if let CoreEvent::WatchBroadcast(update) = &mut away {
-        update.ended = None;
+        update.reconnecting = Some(kchess_contracts::said::Said::data("Reconnecting"));
     }
     page.emit(away);
     assert!(page.shows("watch-reconnecting"));

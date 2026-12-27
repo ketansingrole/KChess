@@ -141,7 +141,7 @@ impl<'a> Reopening<'a> {
     }
 }
 
-fn connection_dropped() -> CoreError {
+pub(crate) fn connection_dropped() -> CoreError {
     CoreError::new(kchess_contracts::said::THE_CONNECTION_TO_LICHESS_DROPPED)
         .with_kind(kchess_contracts::error::ErrorKind::Offline)
 }

@@ -214,6 +214,13 @@ impl GameStreams {
         ended: Option<bool>,
         error: Option<Said>,
     ) {
+        self.tell(session, token, |update| {
+            update.ended = ended;
+            update.error = error;
+        });
+    }
+
+    fn tell(&self, session: u64, token: &CancellationToken, say: impl FnOnce(&mut GamesUpdate)) {
         if token.is_cancelled() {
             return;
         }
@@ -224,15 +231,15 @@ impl GameStreams {
             };
             (running.connection, lock(&running.games).clone())
         };
-        self.host.emit_to(
-            connection,
-            CoreEvent::WatchGames(GamesUpdate {
-                session,
-                games,
-                ended,
-                error,
-            }),
-        );
+        let mut update = GamesUpdate {
+            session,
+            games,
+            ended: None,
+            error: None,
+            reconnecting: None,
+        };
+        say(&mut update);
+        self.host.emit_to(connection, CoreEvent::WatchGames(update));
     }
 
     async fn finish(
@@ -321,7 +328,7 @@ impl GameStreams {
                 Err(cause) => {
                     let lost = |said: Option<&Said>| {
                         if said.is_some() {
-                            self.emit(session, token, None, said.cloned());
+                            self.tell(session, token, |update| update.reconnecting = said.cloned());
                         }
                     };
                     if !reopening.after(&cause, lost).await {
@@ -384,7 +391,7 @@ impl GameStreams {
                     let lost = |said: Option<&Said>| {
                         if said.is_some() {
                             told = true;
-                            self.emit(session, token, None, said.cloned());
+                            self.tell(session, token, |update| update.reconnecting = said.cloned());
                         }
                     };
                     if !reopening.after(&cause, lost).await {

@@ -609,8 +609,6 @@ async fn watch_frames(events: &mut crate::core::Events, session: u64) -> Result<
             Next::Interrupted | Next::InputEnded => return Ok(()),
             Next::Closed => return Err("The core closed.".into()),
             Next::Event(CoreEvent::WatchFrame(frame)) => print_json(&frame),
-            Next::Event(CoreEvent::WatchBroadcast(update))
-                if kchess_games::watch::reopening(update.ended, &update.error).is_some() => {}
             Next::Event(CoreEvent::WatchBroadcast(update)) => {
                 if let Some(error) = update.error {
                     return Err(error.english());

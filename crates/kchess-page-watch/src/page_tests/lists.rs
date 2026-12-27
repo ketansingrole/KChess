@@ -20,7 +20,7 @@ fn games_update(session: u64, games: Vec<Value>, ended: Option<&str>) -> CoreEve
 fn being_opened_again(session: u64) -> CoreEvent {
     CoreEvent::WatchGames(from(json!({
         "session": session, "games": [],
-        "error": { "id": "said-data", "args": { "text": "Reconnecting" } },
+        "reconnecting": { "id": "said-data", "args": { "text": "Reconnecting" } },
     })))
 }
 

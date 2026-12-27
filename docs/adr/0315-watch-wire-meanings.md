@@ -19,8 +19,8 @@ Sessions and staleness
 - `BroadcastUpdate.games` holds the games that changed, all of them in the first update;
   `GamesUpdate.games` (`watch:games`, from `watchPlayersGames` and `watchGames`) holds every game
   the stream knows, each time. `ended` on either says the feed ended: the round is over, Lichess
-  closed it, or it failed (`error`). An `error` without `ended` says the feed is being opened again
-  after a drop: the games shown stay, and the next update without one takes it back.
+  closed it, or it failed (`error`). `reconnecting` says the feed is being opened
+  again after a drop: the games shown stay, and the next update without it takes it back.
 
 Units and formats
 - Clocks (`WatchFrame.white_clock`/`black_clock`, `BroadcastGame.white_clock`/`black_clock`)

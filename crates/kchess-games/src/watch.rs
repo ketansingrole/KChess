@@ -1,6 +1,5 @@
 use std::time::{Duration, Instant};
 
-use kchess_contracts::said::Said;
 use kchess_contracts::types::{WatchFrame, WatchPhase};
 use kchess_domain::variant::Setup;
 use shakmaty::Color;
@@ -72,10 +71,6 @@ impl<T> Feed<T> {
     pub fn starting(&self) -> bool {
         matches!(self.0, FeedState::Starting(_))
     }
-}
-
-pub fn reopening(ended: Option<bool>, error: &Option<Said>) -> Option<Said> {
-    error.clone().filter(|_| ended != Some(true))
 }
 
 pub fn deliver<T: Clone>(

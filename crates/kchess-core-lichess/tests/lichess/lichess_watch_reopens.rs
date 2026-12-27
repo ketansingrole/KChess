@@ -29,12 +29,14 @@ const EXPORT: &str = "/api/games/export/_ids";
 const AFTER_E4: &str = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
 const AFTER_E5: &str = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2";
 const AFTER_NF3: &str = "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2";
+const AFTER_C5: &str = "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2";
 const RECONNECTING: &str = "Connection interrupted. Reconnecting…";
 
 #[derive(Clone)]
 enum Feed {
     DropsAfter(u64, String),
     StaysOpen(String),
+    GoesOn(String, u64, String),
     Closes(String),
     Refused(u16),
     BusyFor(u32),
@@ -79,6 +81,14 @@ impl Transport for Wire {
             Feed::StaysOpen(body) => {
                 let open = futures_util::stream::pending();
                 answer(url, 200, &[], sent(body).chain(open))
+            }
+            Feed::GoesOn(body, seconds, next) => {
+                let later = futures_util::stream::once(async move {
+                    tokio::time::sleep(Duration::from_secs(seconds)).await;
+                    Ok(Bytes::from(next))
+                });
+                let open = futures_util::stream::pending();
+                answer(url, 200, &[], sent(body).chain(Box::pin(later)).chain(open))
             }
             Feed::Closes(body) => answer(url, 200, &[], sent(body)),
             Feed::Refused(status) => answer(url, status, &[], sent("{}".into())),
@@ -202,13 +212,14 @@ impl Watching {
         self.sink.frames.lock().unwrap().last().cloned().unwrap()
     }
 
-    fn round_said(&self) -> Vec<(Option<bool>, Option<String>)> {
+    fn round_said(&self) -> Vec<(Option<bool>, Option<String>, Option<String>)> {
         let updates = self.sink.broadcasts.lock().unwrap();
         let mut said: Vec<_> = updates
             .iter()
             .map(|update| {
                 let error = update.error.as_ref().map(|said| said.english());
-                (update.ended, error)
+                let reconnecting = update.reconnecting.as_ref().map(|said| said.english());
+                (update.ended, error, reconnecting)
             })
             .collect();
         said.dedup();
@@ -364,6 +375,66 @@ async fn a_dropped_games_replay_never_takes_the_board_back_and_its_clock_ran_on(
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_move_played_after_a_takeback_during_a_drop_is_shown_at_once() {
+    let one = [described("started"), played(AFTER_E4, "e2e4", 180, 180)];
+    let three = [
+        &one[..],
+        &[
+            played(AFTER_E5, "e7e5", 180, 178),
+            played(AFTER_NF3, "g1f3", 170, 178),
+        ],
+    ]
+    .concat();
+    let watching = over(move |path, nth| match (path, nth) {
+        (GAME, 1) => Feed::DropsAfter(20, lines(&three)),
+        (GAME, 2) => Feed::GoesOn(
+            lines(&one),
+            30,
+            lines(&[played(AFTER_C5, "c7c5", 180, 140)]),
+        ),
+        _ => Feed::Refused(404),
+    })
+    .game();
+    pass(40).await;
+    assert_eq!(
+        watching.last_frame().fen.split(' ').next(),
+        Some(&*board(AFTER_NF3))
+    );
+    pass(12).await;
+    let shown = watching.last_frame();
+    assert_eq!(shown.fen.split(' ').next(), Some(&*board(AFTER_C5)));
+    assert_eq!(shown.black_clock, Some(140.0));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_tv_feed_lichess_closes_is_opened_again() {
+    let watching = over(|path, nth| match (path, nth) {
+        (TV, 1) => Feed::Closes(lines(&[featured(AFTER_E4, 180, 180)])),
+        (TV, _) => Feed::StaysOpen(lines(&[featured(AFTER_E5, 180, 170)])),
+        (EXPORT, _) => exported("e4 e5"),
+        _ => Feed::Refused(404),
+    })
+    .tv();
+    pass(600).await;
+    assert_eq!(
+        watching.wire.asked(TV)[..3],
+        [0, 1, 46],
+        "then only on silence"
+    );
+    assert_eq!(watching.told().last(), Some(&(WatchPhase::Connected, None)));
+    assert_eq!(watching.positions(), [AFTER_E4, AFTER_E5].map(board));
+
+    let watching = over(|path, _| match path {
+        TV => Feed::Closes(String::new()),
+        _ => Feed::Refused(404),
+    })
+    .tv();
+    pass(600).await;
+    let asked = watching.wire.asked(TV).len();
+    assert!(asked < 20, "{asked} requests in ten minutes");
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_dropped_round_is_sent_again_whole_and_a_game_cut_short_is_left_out() {
     let boards = |moves: &str| -> String {
         (0..64)
@@ -381,7 +452,7 @@ async fn a_dropped_round_is_sent_again_whole_and_a_game_cut_short_is_left_out() 
     .round();
     pass(3700).await;
     assert_eq!(watching.wire.asked(ROUND), [0, 3601], "one request a drop");
-    assert_eq!(watching.round_said(), [(None, None)]);
+    assert_eq!(watching.round_said(), [(None, None, None)]);
     let updates = watching.sink.broadcasts.lock().unwrap().clone();
     let games: Vec<_> = updates.iter().flat_map(|update| &update.games).collect();
     assert_eq!(games.len(), 128);
@@ -421,9 +492,10 @@ async fn a_long_outage_says_so_then_ends_once_its_time_is_up() {
     let watching = over(script).round();
     pass(800).await;
     let said = watching.round_said();
-    assert_eq!(said[..2], [(None, None), (None, Some(RECONNECTING.into()))]);
+    let away = (None, None, Some(RECONNECTING.to_string()));
+    assert_eq!(said[..2], [(None, None, None), away]);
     assert_eq!(said.len(), 3);
-    assert_eq!(said[2].0, Some(true));
+    assert!(said[2].0 == Some(true) && said[2].1.is_some() && said[2].2.is_none());
 }
 
 #[tokio::test(start_paused = true)]
@@ -472,7 +544,10 @@ async fn a_game_that_is_over_and_a_round_that_closed_are_not_opened_again() {
     let watching = over(|_, _| Feed::Closes(pgn("Game0000", "1. e4"))).round();
     pass(600).await;
     assert_eq!(watching.wire.asked(ROUND), [0]);
-    assert_eq!(watching.round_said().last(), Some(&(Some(true), None)));
+    assert_eq!(
+        watching.round_said().last(),
+        Some(&(Some(true), None, None))
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -557,11 +632,12 @@ async fn the_boards_and_the_players_games_come_back_after_a_drop() {
     assert_eq!(boards.wire.asked(BOARDS), [0, 5, 7, 11, 19, 34]);
     let said = boards.games_said();
     assert!(
-        said.iter()
-            .any(|update| update["error"]["id"] == "core-connection-interrupted-reconnecting")
+        said.iter().any(
+            |update| update["reconnecting"]["id"] == "core-connection-interrupted-reconnecting"
+        )
     );
     let last = said.last().unwrap();
-    assert!(last.get("error").is_none() && last.get("ended").is_none());
+    assert!(last.get("reconnecting").is_none() && last.get("ended").is_none());
     assert_eq!(last["games"][0]["lastMove"], "e7e5");
 
     let players = over(script);
@@ -571,7 +647,117 @@ async fn the_boards_and_the_players_games_come_back_after_a_drop() {
     assert_eq!(players.wire.asked(PLAYERS), [0, 5, 7, 11, 19, 34]);
     let said = players.games_said();
     let last = said.last().unwrap();
-    assert!(last.get("error").is_none() && last.get("ended").is_none());
+    assert!(last.get("reconnecting").is_none() && last.get("ended").is_none());
     assert_eq!(last["games"].as_array().unwrap().len(), 1);
     streams.stop(session);
+}
+
+fn a_day_of_trouble(path: &str, nth: usize) -> Feed {
+    let shown = match path {
+        TV => lines(&[featured(AFTER_E4, 180, 180)]),
+        GAME => lines(&[described("started"), played(AFTER_E4, "e2e4", 180, 180)]),
+        ROUND => (0..64)
+            .map(|n| pgn(&format!("Game{n:04}"), "1. e4"))
+            .collect(),
+        EXPORT => return Feed::Refused(404),
+        _ => lines(
+            &(0..12)
+                .map(|n| streamed(&format!("Game{n:04}")))
+                .collect::<Vec<_>>(),
+        ),
+    };
+    match nth % 5 {
+        1 => Feed::DropsAfter(2, shown),
+        2 => Feed::Unreachable,
+        3 => Feed::BusyFor(5),
+        4 => Feed::Closes(shown),
+        _ => Feed::DropsAfter(3, shown),
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_feed_left_at_any_moment_asks_and_says_nothing_more() {
+    let feeds: [(&str, Watch); 3] = [
+        (TV, Watching::tv),
+        (GAME, Watching::game),
+        (ROUND, Watching::round),
+    ];
+    for moment in (0..40).map(|n| Duration::from_millis(100 + 700 * n)) {
+        for (path, watch) in feeds {
+            let watching = watch(over(a_day_of_trouble));
+            tokio::time::sleep(moment).await;
+            watching.spectator.stop();
+            let seen = |watching: &Watching| {
+                let frames = watching.sink.frames.lock().unwrap().len();
+                let rounds = watching.sink.broadcasts.lock().unwrap().len();
+                (
+                    watching.wire.asked(path).len(),
+                    watching.told(),
+                    frames,
+                    rounds,
+                )
+            };
+            let left = seen(&watching);
+            pass(700).await;
+            assert_eq!(seen(&watching), left, "{path} after {moment:?}");
+        }
+        let watching = over(a_day_of_trouble);
+        let streams = GameStreams::new(Arc::clone(&watching.lichess), watching.host.clone());
+        let boards = (0..12).map(|n| format!("Game{n:04}")).collect();
+        let sessions = [
+            streams.follow_boards(boards).unwrap(),
+            streams.follow_players(vec!["ann".into()]),
+        ];
+        tokio::time::sleep(moment).await;
+        for session in sessions {
+            streams.stop(session);
+        }
+        let left = (watching.wire.asked("/").len(), watching.games_said().len());
+        pass(700).await;
+        let after = (watching.wire.asked("/").len(), watching.games_said().len());
+        assert_eq!(after, left, "the boards after {moment:?}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn many_boards_on_a_flapping_link_ask_for_little_and_lose_no_board() {
+    let watching = over(|path, _| match path {
+        EXPORT => Feed::Closes(lines(
+            &(0..12)
+                .map(|n| {
+                    json!({ "id": format!("Game{n:04}"), "variant": "standard",
+                        "status": "started", "moves": "e4" })
+                })
+                .collect::<Vec<_>>(),
+        )),
+        _ => Feed::DropsAfter(
+            1,
+            lines(
+                &(0..12)
+                    .map(|n| streamed(&format!("Game{n:04}")))
+                    .collect::<Vec<_>>(),
+            ),
+        ),
+    });
+    let streams = GameStreams::new(Arc::clone(&watching.lichess), watching.host.clone());
+    let boards = (0..12).map(|n| format!("Game{n:04}")).collect();
+    streams.follow_boards(boards).unwrap();
+    pass(600).await;
+    let (opened, read) = (
+        watching.wire.asked(BOARDS).len(),
+        watching.wire.asked(EXPORT).len(),
+    );
+    assert!(
+        opened < 45 && read <= 2 * opened + 1,
+        "{opened} and {read} in ten minutes"
+    );
+    let said = watching.games_said();
+    let first = said
+        .iter()
+        .position(|update| update["games"].as_array().unwrap().len() == 12)
+        .expect("all the boards");
+    for update in &said[first..] {
+        assert_eq!(update["games"].as_array().unwrap().len(), 12);
+        assert!(update.get("ended").is_none());
+    }
 }
