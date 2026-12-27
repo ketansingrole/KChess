@@ -13,7 +13,17 @@ use crate::tasks::lock;
 pub(super) struct Upgrade {
     stop: CancellationToken,
     work: TaskTracker,
+    writers: Arc<Writer>,
 }
+
+impl Upgrade {
+    fn may_begin_again(&self) -> bool {
+        self.stop.is_cancelled() && self.work.is_empty() && Arc::strong_count(&self.writers) == 1
+    }
+}
+
+#[must_use = "the upgrade may begin again once this is dropped"]
+pub(super) struct Writer;
 
 pub(super) struct Upgrades {
     pub(super) one_at_a_time: Arc<Semaphore>,
@@ -34,28 +44,30 @@ impl Upgrades {
         Upgrade {
             stop: self.lifetime.child_token(),
             work: TaskTracker::new(),
+            writers: Arc::new(Writer),
         }
     }
 
     pub(super) fn begin(&self, inner: &Inner, id: &str) {
         let mut files = lock(&self.files);
-        if self.lifetime.is_cancelled() || files.contains_key(id) {
+        let begun = files.get(id).is_some_and(|known| !known.may_begin_again());
+        if self.lifetime.is_cancelled() || begun {
             return;
         }
         let upgrade = self.unstarted();
-        files.insert(id.to_string(), upgrade.clone());
+        let stop = upgrade.stop.clone();
         let turn = Arc::clone(&self.one_at_a_time);
         let (host, path) = (Arc::clone(&inner.host), inner.file(id));
         let (working, stopped) = (upgrade.work.token(), Arc::clone(&host));
+        files.insert(id.to_string(), upgrade);
         crate::tasks::spawn(async move {
             let _turn = tokio::select! {
                 biased;
-                () = upgrade.stop.cancelled() => return,
+                () = stop.cancelled() => return,
                 turn = turn.acquire_owned() => turn,
             };
             let done = tokio::task::spawn_blocking(move || {
                 let _working = working;
-                let stop = upgrade.stop;
                 match schema::upgrade(&path, move || stop.is_cancelled()) {
                     Ok(true) => databases_changed(host.as_ref()),
                     Ok(false) => {}
@@ -76,13 +88,14 @@ impl Upgrades {
         });
     }
 
-    pub(super) async fn end(&self, id: &str) {
+    pub(super) async fn end(&self, id: &str) -> Arc<Writer> {
         let upgrade = lock(&self.files)
             .entry(id.to_string())
             .or_insert_with(|| self.unstarted())
             .clone();
         upgrade.stop.cancel();
         ended(&upgrade).await;
+        upgrade.writers
     }
 
     pub(super) fn stop(&self) {
@@ -129,8 +142,8 @@ pub(super) mod tests {
     use tokio::sync::OwnedSemaphorePermit;
 
     use super::super::tests::{GAMES, every_kind_of_search, imported, query, service, source};
-    use super::super::{GameDbService, edit, event, explore, names, report, search};
-    use super::super::{lone, write_database};
+    use super::super::{GameDbService, edit, event, explore, import, names, report, search};
+    use super::super::{deep, interest, lone, write_database};
     use super::*;
     use crate::test_host::TestHost;
     use kchess_contracts::check::PgnPacking;
@@ -394,6 +407,212 @@ pub(super) mod tests {
                 std::fs::remove_file(path).unwrap();
             }
         }
+    }
+
+    struct Go;
+
+    impl import::Watch for Go {
+        fn reading(&mut self, _: import::Count) {}
+        fn indexing(&mut self, _: import::Count) {}
+        fn cancelled(&self) -> bool {
+            false
+        }
+    }
+
+    fn lock_is_free(path: &Path) -> bool {
+        let db = Connection::open(path).unwrap();
+        db.busy_timeout(Duration::ZERO).unwrap();
+        db.execute_batch("BEGIN IMMEDIATE; ROLLBACK;").is_ok()
+    }
+
+    fn write_without_ending_the_upgrade(path: &Path) {
+        let dir = path.parent().unwrap();
+        let file = path.to_path_buf();
+        let last: i64 = Connection::open(path)
+            .unwrap()
+            .query_row("SELECT MAX(id) FROM games", [], |row| row.get(0))
+            .unwrap();
+        edit::remove(path, dir, &[1, last - 1, last], 4_096, &mut Go).unwrap();
+        for target in [
+            import::Target::Existing { file: file.clone() },
+            import::Target::Swap { file, old: 4 },
+        ] {
+            let input = import::Input {
+                reader: std::io::Cursor::new(NEW_GAME.as_bytes()),
+                total_bytes: 0,
+                packing: PgnPacking::Plain,
+                label: None,
+                keep: None,
+                entry: None,
+            };
+            let count = import::read_into(input, &target, dir, 4_096, &mut Go).unwrap();
+            assert_eq!(count.games, 1);
+        }
+    }
+
+    const MANY: usize = 150;
+
+    const NEW_GAME: &str = "[White \"New\"]\n[Black \"Short 1\"]\n[Result \"0-1\"]\n\n\
+        1. e4 e5 2. Qh5 Ke7 3. Qxe5# 0-1\n\n";
+
+    type Derived = (Vec<(i64, Vec<u8>)>, Vec<(i64, i64)>, String);
+
+    fn derived(path: &Path) -> Derived {
+        let db = schema::open_read(path).unwrap();
+        let mut deep = db
+            .prepare("SELECT bucket, entries FROM deep ORDER BY 1")
+            .unwrap();
+        let mut scores = db
+            .prepare("SELECT game, score FROM interest ORDER BY 1")
+            .unwrap();
+        let deep = deep
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap();
+        let scores = scores
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap();
+        let moves = lone::tests::answers(path);
+        assert!(moves.iter().all(|moves| !moves.is_empty()));
+        (
+            deep.map(|row| row.unwrap()).collect(),
+            scores.map(|row| row.unwrap()).collect(),
+            format!("{moves:?}"),
+        )
+    }
+
+    fn check_against_one_built_afresh(path: &Path, when: &str) {
+        assert!(is_current(path), "{when}");
+        let afresh = path.with_extension("afresh");
+        let db = Connection::open(path).unwrap();
+        db.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)").unwrap();
+        std::fs::copy(path, &afresh).unwrap();
+        drop(db);
+        edit::remove(&afresh, afresh.parent().unwrap(), &[], 4_096, &mut Go).unwrap();
+        Connection::open(&afresh)
+            .unwrap()
+            .execute_batch("DELETE FROM interest; UPDATE meta SET interest_built = 0;")
+            .unwrap();
+        assert!(schema::upgrade(&afresh, || false).unwrap());
+        let (deep, scores, moves) = derived(path);
+        let (deep_afresh, scores_afresh, moves_afresh) = derived(&afresh);
+        assert_eq!(scores, scores_afresh, "{when}: scores");
+        assert!(deep == deep_afresh, "{when}: the position index");
+        assert!(moves == moves_afresh, "{when}: the tree and lone moves");
+        import::remove_files(&afresh);
+    }
+
+    fn looked_at_while_it_is_read(profile: &Path, format: usize) -> PathBuf {
+        let (pgn, _) = long_games(&mut random::Rng::new(7));
+        let pgn = format!("{pgn}{}", GAMES.repeat(MANY));
+        let id = write_database(profile, "Old", &pgn).unwrap();
+        let path = file_of(profile, &id);
+        write_as(&path, format);
+        assert!(!is_current(&path));
+        path
+    }
+
+    #[test]
+    fn a_writer_that_never_ends_the_upgrade_leaves_no_wrong_index() {
+        for format in 1..FORMATS {
+            let profile = tempfile::tempdir().unwrap();
+            let aged = looked_at_while_it_is_read(profile.path(), format);
+            let refused = Arc::new(AtomicUsize::new(0));
+            for asked_at in 0.. {
+                let path = aged.with_file_name(format!("{asked_at}.kdb"));
+                std::fs::copy(&aged, &path).unwrap();
+                let looks = Arc::new(AtomicUsize::new(0));
+                let written = Arc::new(AtomicBool::new(false));
+                let look = {
+                    let (looks, written, path) =
+                        (Arc::clone(&looks), Arc::clone(&written), path.clone());
+                    let refused = Arc::clone(&refused);
+                    move || {
+                        let due = looks.fetch_add(1, Ordering::SeqCst) >= asked_at;
+                        if due && !written.load(Ordering::SeqCst) {
+                            if lock_is_free(&path) {
+                                write_without_ending_the_upgrade(&path);
+                                written.store(true, Ordering::SeqCst);
+                            } else {
+                                refused.fetch_add(1, Ordering::SeqCst);
+                            }
+                        }
+                        false
+                    }
+                };
+                schema::upgrade(&path, look).unwrap();
+                if !written.load(Ordering::SeqCst) {
+                    write_without_ending_the_upgrade(&path);
+                }
+                let when = format!("format {format}, asked at look {asked_at}");
+                check_against_one_built_afresh(&path, &when);
+                import::remove_files(&path);
+                if looks.load(Ordering::SeqCst) <= asked_at {
+                    break;
+                }
+            }
+            let refused = refused.load(Ordering::SeqCst);
+            assert!(refused > 0, "format {format}: no step was looked at");
+        }
+    }
+
+    #[test]
+    fn a_write_after_a_stopped_upgrade_or_between_its_steps_leaves_no_wrong_index() {
+        for format in 1..FORMATS {
+            let aged = Aged::of(format);
+            for stopped_at in 0.. {
+                let path = aged.copy(&format!("{stopped_at}.kdb"));
+                let looks = Arc::new(AtomicUsize::new(0));
+                let stop = move || looks.fetch_add(1, Ordering::SeqCst) >= stopped_at;
+                let finished = schema::upgrade(&path, stop).unwrap();
+                write_without_ending_the_upgrade(&path);
+                schema::upgrade(&path, || false).unwrap();
+                let when = format!("format {format}, stopped at look {stopped_at}");
+                check_against_one_built_afresh(&path, &when);
+                import::remove_files(&path);
+                if finished {
+                    break;
+                }
+            }
+            for steps in 1..=3 {
+                let path = aged.copy(&format!("steps-{steps}.kdb"));
+                let mut db = Connection::open(&path).unwrap();
+                schema::migrate(&db).unwrap();
+                if steps == 1 {
+                    write_without_ending_the_upgrade(&path);
+                }
+                deep::ensure(&db, &path).unwrap();
+                if steps == 2 {
+                    write_without_ending_the_upgrade(&path);
+                }
+                interest::ensure(&db).unwrap();
+                if steps == 3 {
+                    write_without_ending_the_upgrade(&path);
+                }
+                lone::pack(&mut db).unwrap();
+                drop(db);
+                let when = format!("format {format}, written after step {steps}");
+                check_against_one_built_afresh(&path, &when);
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn an_upgrade_a_failed_write_ended_begins_again_on_the_next_read() {
+        let profile = tempfile::tempdir().unwrap();
+        let (games, _, id, turn) = queued(profile.path()).await;
+        games.status().await.unwrap();
+        let from = DatabaseSource::Imported;
+        let into = Some(id.clone());
+        let missing = "/nowhere/games.pgn".to_string();
+        let added = games.import(missing, PgnPacking::Plain, into, None, from);
+        assert!(soon(added).await.is_err());
+        let path = file_of(profile.path(), &id);
+        assert!(!is_current(&path));
+        drop(turn);
+        games.status().await.unwrap();
+        games.inner.upgrades.finished(&id).await;
+        assert!(is_current(&path));
+        games.close().await;
     }
 
     async fn queued(

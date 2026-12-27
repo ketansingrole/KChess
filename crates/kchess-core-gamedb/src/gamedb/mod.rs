@@ -96,10 +96,12 @@ struct Importing<'a> {
     inner: &'a Inner,
     running: Arc<Running>,
     end: Option<GameDbProgress>,
+    writer: Option<Arc<upgrades::Writer>>,
 }
 
 impl Drop for Importing<'_> {
     fn drop(&mut self) {
+        self.writer.take();
         self.running.cancel.cancel();
         {
             let mut running = lock(&self.inner.running);
@@ -279,6 +281,7 @@ impl Inner {
                 kchess_contracts::said::THAT_DATABASE_IS_NOT_ON_THIS_COMPUTER,
             ));
         }
+        self.upgrades.begin(self, id);
         let mut readers = lock(&self.readers);
         if let Some(lane) = readers.get(id) {
             return Ok(Arc::clone(lane));
@@ -294,16 +297,16 @@ impl Inner {
             move |_| schema::open_read(&path),
         ));
         readers.insert(id.to_string(), Arc::clone(&lane));
-        self.upgrades.begin(self, id);
         Ok(lane)
     }
 
-    async fn release(&self, id: &str) {
-        self.upgrades.end(id).await;
+    async fn release(&self, id: &str) -> Arc<upgrades::Writer> {
+        let writer = self.upgrades.end(id).await;
         let lane = lock(&self.readers).remove(id);
         if let Some(lane) = lane {
             lane.close().await;
         }
+        writer
     }
 
     fn running(&self) -> Option<Arc<Running>> {

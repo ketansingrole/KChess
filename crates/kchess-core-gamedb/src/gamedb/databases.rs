@@ -50,12 +50,13 @@ impl GameDbService {
                 build.cancel();
             }
         }
-        let importing = Importing {
+        let mut importing = Importing {
             inner: &self.inner,
             running,
             end: None,
+            writer: None,
         };
-        self.inner.upgrades.end(id).await;
+        importing.writer = Some(self.inner.upgrades.end(id).await);
         Ok(importing)
     }
 
@@ -183,8 +184,9 @@ impl GameDbService {
                 kchess_contracts::said::THAT_DATABASE_IS_NOT_ON_THIS_COMPUTER,
             ));
         }
-        self.inner.release(id).await;
+        let writer = self.inner.release(id).await;
         import::remove_files(&self.inner.file(id));
+        drop(writer);
         self.inner.listed.forget();
         self.status().await
     }
@@ -206,7 +208,7 @@ impl GameDbService {
                 kchess_contracts::said::another_database_is_named(name.trim().to_string()),
             ));
         }
-        self.inner.upgrades.end(id).await;
+        let writer = self.inner.upgrades.end(id).await;
         let result = tokio::task::spawn_blocking(move || {
             let db = schema::open_write(&file)?;
             db.execute("UPDATE meta SET name = ?1 WHERE id = 1", [name])
@@ -218,6 +220,7 @@ impl GameDbService {
             CoreError::new(kchess_contracts::said::GAME_DATABASE_STOPPED_RETRY_THE_OPERATION)
         })
         .and_then(|result| result);
+        drop(writer);
         self.inner.logged("rename", result)?;
         self.status().await
     }

@@ -25,15 +25,25 @@ in the middle of one long SQLite statement. A system can fail to give random byt
   the first read, so nothing was listed until every file was done (100,000 games: seconds; a slow
   disk: over ten).
 - **One upgrade at a time, once a run.** Upgrades take turns (`Upgrades::one_at_a_time`), since each
-  uses every core. A file's upgrade begins once in a run of the service: one that failed is logged
-  and not tried again until the next start, or until something writes to the file.
+  uses every core. One that failed by itself is logged and not tried again until the next start, or
+  until something writes to the file. One that a write ended may begin again on the next read after
+  the write is over (`Upgrade::may_begin_again`), so a write that failed before it opened the file
+  leaves no file behind.
 - **A write, a removal and quitting end an upgrade, not wait for it.** `Upgrades::end` interrupts
-  the running statement, waits until the connection is closed and keeps another from beginning.
-  Every writer calls it first (`GameDbService::claim`, `rename`, the "Your games" build), because
-  the position index and the scores are read before they are written, and games added in between
-  would be missing from them. `schema::open_write` then does the steps that are left. Each step
-  commits by itself, so what was done is kept and the next start goes on from there. Only the last
-  step, giving the room back (`VACUUM`), is not interrupted: nothing would do it again.
+  the running statement, waits until the connection is closed and keeps another from beginning
+  while the `Writer` it gave is held. Every writer calls it first (`GameDbService::claim`,
+  `rename`, the "Your games" build), so as not to wait for a whole step. `schema::open_write` then
+  does the steps that are left. Each step commits by itself, so what was done is kept and the next
+  start goes on from there. Only the last step, giving the room back (`VACUUM`), is not
+  interrupted: nothing would do it again.
+- **A step takes the write lock before it reads.** The migrations, the position index
+  (`deep::ensure`), the scores (`interest::ensure`) and the lone rows (`lone::pack`) each read what
+  they derive, and whether it is still to do, in the `BEGIN IMMEDIATE` transaction that writes it.
+  A writer that did not end the upgrade, such as another process, therefore cannot change games a
+  step has already read: it waits the five seconds of the busy timeout, then fails with "KChess's
+  data is in use". The index and the scores were once read before the lock, and a game deleted or
+  added meanwhile left them wrong
+  (`a_writer_that_never_ends_the_upgrade_leaves_no_wrong_index`).
 - **One import at a time.** One import or download (the broadcast games, `master`; a player's
   games, `player`) holds the `running` slot at a time. Its progress reaches every window as
   `gamedb:progress`, at most every `REPORT_EVERY` (250 ms) unless forced (`Reporter`); a
@@ -77,8 +87,8 @@ reads it as NULL there (`player_column`).
 ## Consequences
 A change to the read path must keep searches off the writer's connection, and must answer from
 every earlier format, also while its upgrade commits step after step
-(`every_earlier_format_answers_alike_all_through_its_upgrade`). A new writer must end the file's
-upgrade first. A new kind of
+(`every_earlier_format_answers_alike_all_through_its_upgrade`). A new writer should end the file's
+upgrade first, or it may fail as busy, and a new step must read inside its own transaction. A new kind of
 leftover file needs its prefix in `Inner::sweep`. Raising `TREE_ROWS` costs memory on every
 import; `FEW_ROWS` must stay small for saves from the board. A new long read over database files
 must hold a `StopOnDrop` and open its files with `open_stoppable`. A fallback id is unique only

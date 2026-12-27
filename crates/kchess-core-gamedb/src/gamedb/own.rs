@@ -234,7 +234,7 @@ async fn pass(inner: &Arc<Inner>, database: &Arc<Database>) -> Result<Pass> {
         .own
         .report
         .send_modify(|report| report.building = true);
-    inner.upgrades.end(OWN_ID).await;
+    let _writer = inner.upgrades.end(OWN_ID).await;
     let mut built = build(inner, file.is_file(), &fingerprint, &pgn, &token).await;
     if let Err(cause) = &built
         && file.is_file()
@@ -245,7 +245,7 @@ async fn pass(inner: &Arc<Inner>, database: &Arc<Database>) -> Result<Pass> {
             "gamedb",
             &format!("Your games written afresh: {}", cause.message),
         );
-        inner.release(OWN_ID).await;
+        let _writer = inner.release(OWN_ID).await;
         import::remove_files(&file);
         built = build(inner, false, &fingerprint, &pgn, &token).await;
     }
@@ -342,7 +342,7 @@ async fn fingerprint(inner: &Inner) -> Option<String> {
 }
 
 async fn remove(inner: &Inner) {
-    inner.release(OWN_ID).await;
+    let _writer = inner.release(OWN_ID).await;
     import::remove_files(&inner.file(OWN_ID));
     databases_changed(inner);
 }

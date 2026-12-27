@@ -201,7 +201,7 @@ pub(super) mod tests {
         db.execute_batch("DROP TABLE lone_games").unwrap();
     }
 
-    fn answers(path: &std::path::Path) -> Vec<Vec<tree::TreeMove>> {
+    pub(in super::super) fn answers(path: &std::path::Path) -> Vec<Vec<tree::TreeMove>> {
         let db = schema::open_read(path).unwrap();
         let mut keys: Vec<u64> = positions(&db).into_iter().map(|(key, ..)| key).collect();
         keys.dedup();
