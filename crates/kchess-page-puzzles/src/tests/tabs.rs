@@ -387,5 +387,7 @@ fn a_saved_request_count_asks_lichess_for_nothing_again(cx: &mut gpui_kit::TestA
             page.app.cx().run_until_parked();
         }
         assert_eq!(asked(&page), before, "{tab:?}");
+        page.show();
+        assert!(asked(&page) > before, "{tab:?} is read again on a visit");
     }
 }

@@ -427,6 +427,9 @@ impl PuzzlesPage {
 
     pub(crate) fn shown(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.sync_accounts(window, cx);
+        if matches!(self.shown_tab, Some(Tab::Stats | Tab::Rush | Tab::History)) {
+            self.shown_tab = None;
+        }
         self.show_tab(window, cx);
         if let Some(daily) = &self.daily {
             daily.update(cx, |daily, cx| daily.load(false, cx));
