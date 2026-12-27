@@ -27,8 +27,10 @@ seek) and reconnects them when they drop. Facts the code cannot show:
 - When the computer moved ([0157](0157-lichess-asked-one-thing-at-a-time.md), `Connectivity::glance`), a game's and an account's event stream
   is replaced rather than dropped (`read_and_replace`): the old one is read until Lichess has
   answered the new one, so a false alarm loses nothing and shows nothing. A replacement that
-  fails for now is tried `TRIES` times with the usual backoff; then the old one is kept until it
-  ends by itself. A seek is never replaced: reading it is what posts it.
+  fails for now is tried `TRIES` times with the usual backoff, and one Lichess is too busy for is
+  not tried again; then the old one is kept until it ends by itself. What the old one still has is
+  read before the new one's first line, so the board never goes back, and a finished game's stream is
+  not opened again. A seek is never replaced: reading it is what posts it.
 - A stream waiting to reconnect tries at once after such a move, as when the computer is back online
   (`Connectivity::back_online`), at most every `JOINED_SPACING` (15 s).
 - Moves close together are heard of ever less often (`Moves`: 5 s doubling to 60 s, back to at
@@ -37,7 +39,8 @@ seek) and reconnects them when they drop. Facts the code cannot show:
   for one more replacement (`LiveGame::look_again`): the board waits for a fresh account of the
   game to know whether it was played, and the stream replaced before the failure has none to give.
 - A move still being sent when a newly opened game stream shows it played counts as sent
-  (`LiveGame::recounted`), so the next one need not wait for an answer that was lost.
+  (`LiveGame::recounted`), so the next one need not wait for an answer that was lost. Only a count
+  heard after the sending began says so: an earlier one can be higher, before a takeback.
 - `stream_failed` ends listening at once on a permanent kind, reporting `AuthRequired` for a
   refused login and `Disconnected` otherwise.
 - `RETRY` (1 s doubling to 60 s, for ten minutes) is also how a transient request elsewhere is

@@ -233,7 +233,8 @@ impl Connectivity {
     }
 
     pub fn glance(&self) -> bool {
-        let moved = !self.pinned && crate::tasks::lock(&self.seen).moved(&self.around);
+        let mut seen = crate::tasks::lock(&self.seen);
+        let moved = !self.pinned && seen.moved(&self.around);
         if moved {
             self.moves.send_modify(|moves| *moves += 1);
             self.joined.send_if_modified(|last| {
@@ -665,6 +666,25 @@ mod tests {
             [false, true],
             "a sleep the network is slower to wake from"
         );
+    }
+
+    #[tokio::test]
+    async fn a_computer_started_without_a_network_counts_the_first_one_as_a_move() {
+        static ADDRESS: AtomicU8 = AtomicU8::new(0);
+        let connectivity = Connectivity::looking_at(Surroundings {
+            route_out: || ADDRESS.load(Ordering::SeqCst) > 0,
+            addresses: || {
+                let last = ADDRESS.load(Ordering::SeqCst);
+                [(last > 0).then(|| IpAddr::from([10, 0, 0, last])), None]
+            },
+            ..Surroundings::unmoving(|| true)
+        });
+        assert!(!connectivity.state().online);
+        assert!(!connectivity.glance() && !connectivity.glance());
+        ADDRESS.store(1, Ordering::SeqCst);
+        assert!(connectivity.glance());
+        assert!(!connectivity.glance());
+        assert_eq!(connectivity.moves(), 1);
     }
 
     #[tokio::test(start_paused = true)]

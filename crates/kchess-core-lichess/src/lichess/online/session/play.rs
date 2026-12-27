@@ -434,10 +434,12 @@ impl OnlineSession {
         );
         let recounts = recounted.clone();
         let played = async {
-            let further = |count: &Option<u32>| before.is_some() && *count > before;
-            if recounted.wait_for(further).await.is_err() {
-                std::future::pending::<()>().await;
+            while recounted.changed().await.is_ok() {
+                if before.is_some() && *recounted.borrow() > before {
+                    return;
+                }
             }
+            std::future::pending().await
         };
         let sent = tokio::select! {
             biased;

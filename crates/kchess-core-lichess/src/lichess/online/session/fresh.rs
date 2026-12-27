@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use kchess_contracts::error::CoreError;
+use kchess_contracts::error::ErrorKind;
 use kchess_core_base::connectivity::{Connectivity, Follower, Moves};
 use tokio_util::sync::CancellationToken;
 
@@ -100,6 +100,14 @@ enum Replacing {
     Outdated,
 }
 
+fn game_over() -> StreamRead {
+    StreamRead {
+        outcome: Ok(()),
+        received: true,
+        malformed: false,
+    }
+}
+
 impl OnlineSession {
     pub(super) async fn read_and_replace(
         &self,
@@ -127,6 +135,9 @@ impl OnlineSession {
             let mut ended = None;
             let mut failures = 0;
             loop {
+                if options.over() {
+                    return game_over();
+                }
                 let opening = Opening::new(&heard, true);
                 let opened = opening.opened.clone();
                 let mut next = read(opening);
@@ -134,17 +145,18 @@ impl OnlineSession {
                     tokio::select! {
                         biased;
                         () = opened.cancelled() => break Replacing::Opened,
-                        read = &mut next => break Replacing::Ended(read),
                         read = &mut current, if ended.is_none() => {
                             if cancel.is_cancelled() || options.over() {
                                 return read;
                             }
                             ended = Some(read);
                         }
+                        read = &mut next => break Replacing::Ended(read),
                         () = fresh.wanted() => break Replacing::Outdated,
                     }
                 };
                 let failed = match replacing {
+                    Replacing::Opened if options.over() => return game_over(),
                     Replacing::Opened => {
                         current = next;
                         continue 'reading;
@@ -157,7 +169,10 @@ impl OnlineSession {
                     return ended;
                 }
                 failures += 1;
-                if failures == TRIES || !failed.as_ref().is_err_and(CoreError::is_transient) {
+                let try_again = failed.as_ref().is_err_and(|cause| {
+                    cause.is_transient() && cause.kind != Some(ErrorKind::RateLimited)
+                });
+                if failures == TRIES || !try_again {
                     continue 'reading;
                 }
                 self.log(

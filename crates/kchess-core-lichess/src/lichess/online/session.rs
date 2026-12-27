@@ -432,7 +432,8 @@ impl OnlineSession {
             }
         };
         let mut on_line = |line: &str| -> CoreResult<()> {
-            if cancel.is_cancelled() || line_error.is_some() {
+            let told_already = opening.replaces && options.over();
+            if cancel.is_cancelled() || line_error.is_some() || told_already {
                 return Ok(());
             }
             opening.heard();
