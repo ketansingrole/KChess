@@ -126,7 +126,8 @@ pub(super) fn packed(db: &Connection) -> Result<bool> {
     .sql()
 }
 
-pub(super) fn pack(db: &Connection) -> Result<()> {
+pub(super) fn pack(connection: &mut Connection) -> Result<()> {
+    let db = &*connection;
     if packed(db)? {
         return Ok(());
     }
@@ -145,12 +146,17 @@ pub(super) fn pack(db: &Connection) -> Result<()> {
         buckets.finish()?;
         db.execute_batch("DELETE FROM lone").sql()
     })?;
+    give_the_room_back_unstopped(connection)
+}
+
+fn give_the_room_back_unstopped(db: &mut Connection) -> Result<()> {
+    db.progress_handler(0, None::<fn() -> bool>).sql()?;
     db.execute_batch("VACUUM").ok();
     Ok(())
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::super::tests::{GAMES, random_line};
     use super::super::{interest, schema, tree, write_database};
     use super::*;
@@ -178,6 +184,23 @@ mod tests {
         played
     }
 
+    pub(in super::super) fn unpack(db: &Connection) {
+        let mut counted: HashMap<(u64, u16), Vec<i64>> = HashMap::new();
+        for (key, mv, game) in positions(db) {
+            counted.entry((key, mv)).or_default().push(game);
+        }
+        for ((key, mv), games) in counted {
+            if let [game] = games[..] {
+                db.execute(
+                    "INSERT INTO lone VALUES (?1, ?2, ?3)",
+                    rusqlite::params![key as i64, mv, game],
+                )
+                .unwrap();
+            }
+        }
+        db.execute_batch("DROP TABLE lone_games").unwrap();
+    }
+
     fn answers(path: &std::path::Path) -> Vec<Vec<tree::TreeMove>> {
         let db = schema::open_read(path).unwrap();
         let mut keys: Vec<u64> = positions(&db).into_iter().map(|(key, ..)| key).collect();
@@ -203,23 +226,9 @@ mod tests {
             assert!(packed_answers.iter().all(|moves| !moves.is_empty()));
             {
                 let db = Connection::open(&path).unwrap();
-                let mut counted: std::collections::HashMap<(u64, u16), Vec<i64>> =
-                    std::collections::HashMap::new();
-                for (key, mv, game) in positions(&db) {
-                    counted.entry((key, mv)).or_default().push(game);
-                }
-                for ((key, mv), games) in counted {
-                    if let [game] = games[..] {
-                        db.execute(
-                            "INSERT INTO lone VALUES (?1, ?2, ?3)",
-                            rusqlite::params![key as i64, mv, game],
-                        )
-                        .unwrap();
-                    }
-                }
+                unpack(&db);
                 db.execute_batch(
-                    "DROP TABLE lone_games;
-                     DROP TRIGGER interest_of_a_deleted_game;
+                    "DROP TRIGGER interest_of_a_deleted_game;
                      DROP TABLE interest;
                      ALTER TABLE meta DROP COLUMN interest_built;
                      PRAGMA user_version = 5;",
@@ -227,7 +236,7 @@ mod tests {
                 .unwrap();
             }
             assert_eq!(answers(&path), packed_answers, "read as it is");
-            schema::upgrade(&path).unwrap();
+            schema::upgrade(&path, || false).unwrap();
             let db = schema::open_read(&path).unwrap();
             assert!(packed(&db).unwrap());
             assert!(interest::built(&db).unwrap());

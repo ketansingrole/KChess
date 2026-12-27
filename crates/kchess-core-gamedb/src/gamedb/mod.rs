@@ -33,6 +33,7 @@ pub(crate) mod tcec;
 pub(crate) mod tournament;
 pub(crate) mod tree;
 pub(crate) mod trends;
+mod upgrades;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -43,14 +44,16 @@ use tokio::time::Instant;
 
 use tokio_util::sync::CancellationToken;
 
-use crate::host::{Config, Host, Level};
+use crate::host::{Config, Host};
 use crate::store::Database;
 use crate::store::sql::{Lane, LaneMessages};
 use crate::tasks::lock;
 use kchess_contracts::CoreEvent;
 use kchess_contracts::check::PgnPacking;
 use kchess_contracts::error::{CoreError, Result};
-use kchess_contracts::types::{DatabaseInfo, DatabaseSource, GameDbPhase as Phase, GameDbProgress};
+use kchess_contracts::types::{
+    DatabaseInfo, DatabaseSource, GameDbPhase as Phase, GameDbProgress, ProfileArea, ProfileChange,
+};
 use kchess_domain::gamedb;
 
 const TREE_ROWS: usize = 1_835_008;
@@ -76,6 +79,7 @@ struct Inner {
     profile: PathBuf,
     dir: PathBuf,
     readers: Mutex<HashMap<String, Arc<Lane>>>,
+    upgrades: upgrades::Upgrades,
     running: Mutex<Option<Arc<Running>>>,
     listed: Arc<explore::Listed>,
     own: own::Own,
@@ -287,22 +291,15 @@ impl Inner {
                 stopped: kchess_contracts::said::GAME_DATABASE_STOPPED_RETRY_THE_OPERATION,
             },
             Arc::clone(&self.host),
-            move |host| {
-                if let Err(error) = schema::upgrade(&path) {
-                    host.log(
-                        Level::Warn,
-                        "gamedb",
-                        &format!("Could not upgrade a game database: {}", error.message),
-                    );
-                }
-                schema::open_read(&path)
-            },
+            move |_| schema::open_read(&path),
         ));
         readers.insert(id.to_string(), Arc::clone(&lane));
+        self.upgrades.begin(self, id);
         Ok(lane)
     }
 
     async fn release(&self, id: &str) {
+        self.upgrades.end(id).await;
         let lane = lock(&self.readers).remove(id);
         if let Some(lane) = lane {
             lane.close().await;
@@ -322,6 +319,9 @@ impl Inner {
         if running.is_some() || self.own.building() {
             return;
         }
+        let Some(_held_off) = self.upgrades.hold_off_if_none_runs() else {
+            return;
+        };
         let Ok(entries) = std::fs::read_dir(&self.dir) else {
             return;
         };
@@ -420,6 +420,13 @@ fn open_stoppable(file: &Path, stopped: &Arc<AtomicBool>) -> Result<rusqlite::Co
     Ok(db)
 }
 
+fn databases_changed(host: &dyn Host) {
+    host.emit(CoreEvent::ProfileChanged(ProfileChange {
+        areas: vec![ProfileArea::GameDb],
+        origin: crate::connection::NOBODY,
+    }));
+}
+
 fn cancelled() -> CoreError {
     CoreError::new(kchess_contracts::said::DOWNLOAD_CANCELLED)
 }
@@ -446,6 +453,7 @@ impl GameDbService {
                 profile: config.data_dir.clone(),
                 dir: config.data_dir.join("databases"),
                 readers: Mutex::new(HashMap::new()),
+                upgrades: upgrades::Upgrades::new(),
                 running: Mutex::new(None),
                 listed: Arc::default(),
                 own: own::Own::new(),
@@ -482,12 +490,14 @@ impl GameDbService {
 
     pub fn stop(&self) {
         self.cancel();
+        self.inner.upgrades.stop();
         own::stop(&self.inner);
     }
 
     pub async fn close(&self) {
         self.stop();
         own::close(&self.inner).await;
+        self.inner.upgrades.close().await;
         let lanes: Vec<Arc<Lane>> = lock(&self.inner.readers).drain().map(|(_, l)| l).collect();
         for lane in lanes {
             lane.close().await;

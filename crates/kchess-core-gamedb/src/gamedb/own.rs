@@ -14,10 +14,9 @@ use crate::store::Database;
 use crate::store::own_games::{self, OwnGames};
 use crate::store::sql::Sql as _;
 use crate::tasks::lock;
-use kchess_contracts::CoreEvent;
 use kchess_contracts::check::PgnPacking;
 use kchess_contracts::error::{CoreError, Result};
-use kchess_contracts::types::{DatabaseSource, ProfileArea, ProfileChange};
+use kchess_contracts::types::DatabaseSource;
 
 pub(crate) const OWN_ID: &str = "own";
 pub(crate) const OWN_NAME: &str = "Your games";
@@ -235,6 +234,7 @@ async fn pass(inner: &Arc<Inner>, database: &Arc<Database>) -> Result<Pass> {
         .own
         .report
         .send_modify(|report| report.building = true);
+    inner.upgrades.end(OWN_ID).await;
     let mut built = build(inner, file.is_file(), &fingerprint, &pgn, &token).await;
     if let Err(cause) = &built
         && file.is_file()
@@ -349,8 +349,5 @@ async fn remove(inner: &Inner) {
 
 fn databases_changed(inner: &Inner) {
     inner.listed.forget();
-    inner.host.emit(CoreEvent::ProfileChanged(ProfileChange {
-        areas: vec![ProfileArea::GameDb],
-        origin: crate::connection::NOBODY,
-    }));
+    super::databases_changed(inner.host.as_ref());
 }

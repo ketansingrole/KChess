@@ -1403,7 +1403,7 @@ fn a_position_past_the_tree_is_found_in_every_game_that_reached_it() {
             db.execute_batch("DELETE FROM interest; UPDATE meta SET interest_built = 0;")
                 .unwrap();
         }
-        schema::upgrade(&path).unwrap();
+        schema::upgrade(&path, || false).unwrap();
         assert_eq!(buckets(), imported, "built as the import built it");
         assert_eq!(scores(), scored, "scored as the import scored them");
         assert_eq!(answers(), indexed);
@@ -1513,6 +1513,7 @@ async fn an_older_file_answers_alike_and_gains_the_replay_and_word_indexes() {
         .lookup(START.into(), filters[0].clone())
         .await
         .unwrap();
+    games.inner.upgrades.finished(&id).await;
     let db = schema::open_read(&path).unwrap();
     assert!(replay_index(&db));
     assert_eq!(words(&db), imported);
@@ -1629,7 +1630,7 @@ fn a_rating_most_games_have_is_counted_from_the_replay_index_alone() {
     counts(false);
 }
 
-fn every_kind_of_search() -> Vec<GameDbQueryFields> {
+pub(super) fn every_kind_of_search() -> Vec<GameDbQueryFields> {
     let all = GameDbQueryFields {
         limit: 200,
         ..GameDbQueryFields::default()
@@ -1700,7 +1701,7 @@ fn every_kind_of_search() -> Vec<GameDbQueryFields> {
 
 const FOUND_BY_ONE_INDEX: usize = 9;
 
-fn write_games_of_every_kind(profile: &Path) -> std::path::PathBuf {
+pub(super) fn write_games_of_every_kind(profile: &Path) -> std::path::PathBuf {
     let pgn: String = (0..60)
         .map(|n| {
             let (white, black) = [("Kamsky, G", "Short, N"), ("Short, N", "Kamsky, G")][n % 2];

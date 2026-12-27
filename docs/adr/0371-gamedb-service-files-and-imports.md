@@ -17,8 +17,23 @@ in the middle of one long SQLite statement. A system can fail to give random byt
   file. Searches read each file through its own read-only `Lane` (ADR [0213](0213-sqlite-lane.md)), made on first use
   (`Inner::reader`), so they go on while an import writes. A file is released (`Inner::release`)
   before it is replaced or removed.
-- **Older files upgraded on open.** Opening a read lane first runs `schema::upgrade`; a file that
-  cannot be upgraded is logged and still read, more slowly.
+- **Older files read as they are, and upgraded behind the reads.** Opening a read lane also begins
+  the file's upgrade (`Upgrades::begin`), which no read waits for: every read answers from every
+  earlier format, as it always had to for a file that cannot be upgraded. Sorting by the most
+  exciting games orders by rating until the scores are there. A finished upgrade emits
+  `profile:changed` for the game databases, so what is shown is read again. It used to run before
+  the first read, so nothing was listed until every file was done (100,000 games: seconds; a slow
+  disk: over ten).
+- **One upgrade at a time, once a run.** Upgrades take turns (`Upgrades::one_at_a_time`), since each
+  uses every core. A file's upgrade begins once in a run of the service: one that failed is logged
+  and not tried again until the next start, or until something writes to the file.
+- **A write, a removal and quitting end an upgrade, not wait for it.** `Upgrades::end` interrupts
+  the running statement, waits until the connection is closed and keeps another from beginning.
+  Every writer calls it first (`GameDbService::claim`, `rename`, the "Your games" build), because
+  the position index and the scores are read before they are written, and games added in between
+  would be missing from them. `schema::open_write` then does the steps that are left. Each step
+  commits by itself, so what was done is kept and the next start goes on from there. Only the last
+  step, giving the room back (`VACUUM`), is not interrupted: nothing would do it again.
 - **One import at a time.** One import or download (the broadcast games, `master`; a player's
   games, `player`) holds the `running` slot at a time. Its progress reaches every window as
   `gamedb:progress`, at most every `REPORT_EVERY` (250 ms) unless forced (`Reporter`); a
@@ -31,8 +46,8 @@ in the middle of one long SQLite statement. A system can fail to give random byt
 - **Leftovers swept only while nothing writes.** `Inner::sweep` removes the run files of the
   opening tree (`.tree-`) and of the position index (`.deep-`), the copies an edit writes before
   importing them (`COPY_PREFIX`) and `.partial` files, but only while it holds the `running`
-  slot's lock with no import running and no rebuild of "Your games" under way, so none starts
-  meanwhile.
+  slot's lock with no import running, no rebuild of "Your games" under way and no upgrade begun
+  (`Upgrades::hold_off_if_none_runs`), so none starts meanwhile.
 - **Reads that can be given up.** A lookup's caller holds a `StopOnDrop`, so the replay it starts
   ends when the caller drops it. A read over several databases opens each with `open_stoppable`,
   which interrupts the running statement once the flag is raised, not only the loop between
@@ -54,11 +69,15 @@ A file opened to add games to (`schema::open_write`) is migrated, its position i
 first, and its journal WAL so searches go on meanwhile; `schema::open_read` opens read-only so a
 search can never change a file, and refuses one a newer release wrote. `schema::upgrade` reopens
 a file for writing only when it is behind (an older schema or no position index); a file already
-current is only read. A file that could not be upgraded may lack `meta.player`; `info` reads it
-as NULL there (`player_column`).
+current is only read. The last step is a checkpoint, since the open read lane keeps SQLite from
+clearing the log, which holds a copy of the whole file after a `VACUUM`. A file that could not be
+upgraded may lack `meta.player`; `info` reads it as NULL there (`player_column`).
 
 ## Consequences
-A change to the read path must keep searches off the writer's connection. A new kind of
+A change to the read path must keep searches off the writer's connection, and must answer from
+every earlier format, also while its upgrade commits step after step
+(`every_earlier_format_answers_alike_all_through_its_upgrade`). A new writer must end the file's
+upgrade first. A new kind of
 leftover file needs its prefix in `Inner::sweep`. Raising `TREE_ROWS` costs memory on every
 import; `FEW_ROWS` must stay small for saves from the board. A new long read over database files
 must hold a `StopOnDrop` and open its files with `open_stoppable`. A fallback id is unique only
@@ -66,6 +85,7 @@ in practice, never unguessable.
 
 ## Where
 - `crates/kchess-core-gamedb/src/gamedb/mod.rs`: `Inner::reader`, `Inner::release`, `Inner::sweep`, `Importing`, `Reporter`, `REPORT_EVERY`, `TREE_ROWS`, `FEW_ROWS`, `COPY_PREFIX`, `StopOnDrop`, `open_references`, `open_stoppable`, `new_id`
+- `crates/kchess-core-gamedb/src/gamedb/upgrades.rs`: `Upgrades`
 - `crates/kchess-core-gamedb/src/gamedb/references.rs`
 - `crates/kchess-core-gamedb/src/gamedb/editing.rs`
 - `crates/kchess-core-gamedb/src/gamedb/schema.rs`: `open_read`, `open_write`, `upgrade`, `player_column`

@@ -11,6 +11,8 @@ pub(crate) const EXTENSION: &str = "kdb";
 
 pub(crate) const INDEX_DEPTH: u32 = 40;
 
+const STEPS_BETWEEN_LOOKS: std::ffi::c_int = 1000;
+
 const MIGRATIONS: &[&str] = &[
     r#"CREATE TABLE meta (
     id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -157,34 +159,53 @@ pub fn open_read(path: &Path) -> Result<Connection> {
 }
 
 #[doc(hidden)]
-pub fn upgrade(path: &Path) -> Result<()> {
-    let db = opened(
-        path,
-        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    )?;
-    if sql::schema_version(&db)? < MIGRATIONS.len()
-        || !deep::built(&db)?
-        || !lone::packed(&db)?
-        || !interest::built(&db)?
-    {
-        drop(db);
-        open_write(path)?;
+pub fn upgrade(path: &Path, stop: impl Fn() -> bool + Clone + Send + 'static) -> Result<bool> {
+    if is_current(&open_read(path)?)? || stop() {
+        return Ok(false);
     }
-    Ok(())
+    let mut db = writable(path)?;
+    db.progress_handler(STEPS_BETWEEN_LOOKS, Some(stop.clone()))
+        .sql()?;
+    match bring_up_to_date(&mut db, path) {
+        Ok(()) => Ok(true),
+        Err(_) if stop() => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+pub(super) fn is_current(db: &Connection) -> Result<bool> {
+    Ok(sql::schema_version(db)? == MIGRATIONS.len()
+        && deep::built(db)?
+        && lone::packed(db)?
+        && interest::built(db)?)
 }
 
 pub(crate) fn open_write(path: &Path) -> Result<Connection> {
+    let mut db = writable(path)?;
+    bring_up_to_date(&mut db, path)?;
+    Ok(db)
+}
+
+fn writable(path: &Path) -> Result<Connection> {
     let db = opened(
         path,
         OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )?;
     db.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;")
         .sql()?;
-    migrate(&db)?;
-    lone::pack(&db)?;
-    deep::ensure(&db, path)?;
-    interest::ensure(&db)?;
     Ok(db)
+}
+
+fn bring_up_to_date(db: &mut Connection, path: &Path) -> Result<()> {
+    if is_current(db)? {
+        return Ok(());
+    }
+    migrate(db)?;
+    deep::ensure(db, path)?;
+    interest::ensure(db)?;
+    lone::pack(db)?;
+    db.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)").ok();
+    Ok(())
 }
 
 pub(crate) fn create(

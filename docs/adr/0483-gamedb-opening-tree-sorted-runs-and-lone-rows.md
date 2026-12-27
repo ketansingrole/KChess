@@ -44,7 +44,8 @@ empty row's 0, so a row that started empty would never take an unrated game as i
   `REPLAYED_GAMES`).
 - **Older files packed once.** An earlier release wrote lone moves one row each in `lone`. The
   first time such a file is opened, `lone::pack` moves them to `lone_games` and gives the room back
-  (`VACUUM`): two seconds for 200,000 games. Until then, and in a file that cannot be written,
+  (`VACUUM`), behind the reads and as the last step of the upgrade (ADR 0371): two seconds for
+  200,000 games. Until then, and in a file that cannot be written,
   `lone` is read as it is.
 - **One transaction.** The caller holds the transaction, in a new file too
   (`finish_import`): without one every row is its own, which took half of a new database's import.
