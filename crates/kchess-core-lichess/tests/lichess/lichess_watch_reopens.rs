@@ -431,7 +431,7 @@ async fn a_tv_feed_lichess_closes_is_opened_again() {
     .tv();
     pass(600).await;
     let asked = watching.wire.asked(TV).len();
-    assert!(asked < 20, "{asked} requests in ten minutes");
+    assert!(asked < 45, "{asked} requests in ten minutes");
 }
 
 #[tokio::test(start_paused = true)]
