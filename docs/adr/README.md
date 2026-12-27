@@ -276,7 +276,7 @@ the old one's status `Superseded by NNNN`.
 | [0265](0265-uci-controller-owns-the-engine-process.md) | A UCI controller owns its engine process, answers each line to the oldest matching command, and never reuses a process whose answer is still on the way |
 | [0266](0266-realtime-game-holds-online-board.md) | A real-time game holds the online board; a correspondence game gives way to one |
 | [0267](0267-voice-model-cache-trusted-by-its-marker.md) | The voice model is trusted only while its marker lists every file's size and SHA-256 |
-| [0268](0268-voice-model-one-shared-preparation.md) | Voice model preparation is one shared task that only its deadline or the core closing stops |
+| [0268](0268-voice-model-one-shared-preparation.md) | Voice model preparation is one shared task that only its limits or the core closing stops |
 | [0269](0269-kchess-recognise-reading-a-board-picture.md) | A board picture is read on this computer alone: grid, squares against drawn pieces, then a position the rules settle |
 | [0270](0270-core-work-in-its-scope.md) | Every task the core spawns belongs to its scope, and closing the core stops it |
 | [0271](0271-one-keyed-lock-map.md) | The core keeps one map of async locks by key |
