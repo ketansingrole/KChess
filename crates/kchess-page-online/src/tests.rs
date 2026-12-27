@@ -826,14 +826,20 @@ fn bots_left_unanswered_load_once_lichess_answers_again(cx: &mut gpui_kit::TestA
 }
 
 #[gpui_kit::test]
-fn a_lost_event_stream_does_not_end_the_wait_for_the_bots(cx: &mut gpui_kit::TestAppContext) {
+fn looking_for_an_ongoing_game_does_not_end_the_wait_for_the_bots(
+    cx: &mut gpui_kit::TestAppContext,
+) {
     let mut page = open(cx, &[PLAYER], |script| {
         script.fail_as::<calls::OnlineBots>(ErrorKind::Offline);
     });
-    let lost: OnlineConnection = serde_json::from_value(json!({
-        "session": 1, "account": PLAYER, "gameId": "", "lane": "game", "phase": "disconnected",
+    let checking: OnlineConnection = serde_json::from_value(json!({
+        "session": 1, "account": PLAYER, "gameId": "", "lane": "game", "phase": "checking",
     }))
     .expect("a connection report");
-    core_sends(&mut page, CoreEvent::OnlineState(lost));
+    core_sends(&mut page, CoreEvent::OnlineState(checking));
+    assert_eq!(
+        online(&mut page, |online| online.phase()),
+        Phase::Disconnected
+    );
     assert!(page.waits_for_lichess());
 }
