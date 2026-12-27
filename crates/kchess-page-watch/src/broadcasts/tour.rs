@@ -6,7 +6,9 @@ use kchess_ui::space;
 use kchess_ui::text;
 use kchess_ui::theme::font;
 use kchess_ui::theme::font::TextRole as _;
-use kchess_ui_board::widgets::{Standing, standings_rows};
+use kchess_ui_board::widgets::{Standing, standing_row, standings_rows};
+
+const ESTIMATED_PLAYER: Pixels = px(32.);
 
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
 pub(super) enum TourTab {
@@ -182,7 +184,12 @@ impl WatchPage {
         .into_any_element()
     }
 
-    pub(super) fn tour_tab_body(&self, cx: &mut Context<Self>, palette: &Palette) -> AnyElement {
+    pub(super) fn tour_tab_body(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        palette: &Palette,
+    ) -> AnyElement {
         let tabs = &self.broadcasts.tabs;
         if let Some(error) = tabs.reads.error() {
             let tab = tabs.tab;
@@ -204,40 +211,7 @@ impl WatchPage {
                     widgets::loading(text::watch::READING_THE_PLAYERS, palette).into_any_element()
                 }
                 Some(players) if players.is_empty() => empty(text::watch::NO_PLAYERS_YET.as_str()),
-                Some(players) => {
-                    let rows: Vec<Standing> = players
-                        .iter()
-                        .enumerate()
-                        .map(|(index, player)| player_standing(index, player))
-                        .collect();
-                    let ids: Vec<(String, String)> = players
-                        .iter()
-                        .map(|player| (player.id.clone(), player.name.clone()))
-                        .collect();
-                    v_flex()
-                        .gap(space::XXS)
-                        .children(
-                            standings_rows("broadcast-player-name", &rows, palette)
-                                .zip(ids)
-                                .enumerate()
-                                .map(|(index, (row, (id, name)))| {
-                                    div()
-                                        .id(("broadcast-player", index))
-                                        .test_support()
-                                        .role(Role::Button)
-                                        .keyboard_focus(palette.primary)
-                                        .aria_label(name)
-                                        .rounded(radii::BOX)
-                                        .cursor_pointer()
-                                        .pressable(palette)
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.open_broadcast_player(id.clone(), cx)
-                                        }))
-                                        .child(row)
-                                }),
-                        )
-                        .into_any_element()
-                }
+                Some(players) => self.players_list(players, window, cx, palette),
             },
             TourTab::Standings => match &tabs.teams {
                 None => {
@@ -276,6 +250,48 @@ impl WatchPage {
             },
             TourTab::Boards => div().into_any_element(),
         }
+    }
+
+    fn players_list(
+        &self,
+        players: &[BroadcastPlayer],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        palette: &Palette,
+    ) -> AnyElement {
+        let list = &self.players_in_view;
+        let row = |index: usize, cx: &mut Context<Self>| {
+            let player = &players[index];
+            let id = player.id.clone();
+            div()
+                .id(("broadcast-player", index))
+                .test_support()
+                .role(Role::Button)
+                .keyboard_focus(palette.primary)
+                .track_focus(&list.focus_of(index, "open", cx))
+                .aria_label(player.name.clone())
+                .rounded(radii::BOX)
+                .cursor_pointer()
+                .pressable(palette)
+                .on_click(
+                    cx.listener(move |this, _, _, cx| this.open_broadcast_player(id.clone(), cx)),
+                )
+                .child(standing_row(
+                    ("broadcast-player-name", index),
+                    &player_standing(index, player),
+                    true,
+                    palette,
+                ))
+                .into_any_element()
+        };
+        list.draw(
+            players.len(),
+            (space::XXS, ESTIMATED_PLAYER),
+            window,
+            cx,
+            row,
+        )
+        .into_any_element()
     }
 
     fn player_games(
