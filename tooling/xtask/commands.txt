@@ -40,6 +40,9 @@ cargo xtask <command>
   queue-tested <tree>   Print tested=true when a merge queue run of CI passed the app's and the
                         headless tests on every platform for the git tree <tree>, else tested=false
                         (CI's changes job, on a push to main)
+  macos-passed <tree>   Print gpui-macos-passed= and headless-macos-passed=, true for each macOS job
+                        that already passed for the git tree <tree> in a merge queue run of CI that
+                        failed only for want of a runner (CI's changes job, in the merge queue)
   ci-times [--days <n>] How long CI took over the last n days (7), job by job, the tests that failed
                         on main or on more than one branch, those that failed and then passed on the
                         same commit, and why each green run took more than one attempt, as Markdown
