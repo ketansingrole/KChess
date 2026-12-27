@@ -61,6 +61,7 @@ mod editing;
 mod import;
 mod kept_search;
 mod lookups;
+mod moves_in_view;
 mod opens;
 mod questions;
 mod reconnect;
