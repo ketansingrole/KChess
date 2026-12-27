@@ -430,7 +430,7 @@ impl<'c> Request<'c> {
                 .map(str::to_string)
         });
         let text = self.body_text(response, limit, streamed).await;
-        drop(hold);
+        hold.release(connection_broke(&text));
         Ok((text?, header))
     }
 
@@ -509,7 +509,7 @@ impl<'c> Request<'c> {
             ..LineOptions::default()
         };
         let outcome = read_lines(Box::pin(body), &self.cancel, &options, on_line).await;
-        drop(hold);
+        hold.release(connection_broke(&outcome) || matches!(outcome, Ok(Followed::Stalled)));
         outcome
     }
 
@@ -517,12 +517,43 @@ impl<'c> Request<'c> {
         self,
         what: &str,
         max: usize,
-        mut keep: impl FnMut(T) -> Option<U>,
+        keep: impl FnMut(T) -> Option<U>,
     ) -> Result<Vec<U>>
     where
         T: DeserializeOwned,
     {
         let mut kept = Vec::new();
+        self.records_into(&mut kept, what, max, keep).await?;
+        Ok(kept)
+    }
+
+    pub(crate) async fn records_until_dropped<T>(
+        self,
+        what: &str,
+    ) -> Result<(Vec<T>, Option<CoreError>)>
+    where
+        T: DeserializeOwned,
+    {
+        let mut kept = Vec::new();
+        match self.records_into(&mut kept, what, usize::MAX, Some).await {
+            Ok(()) => Ok((kept, None)),
+            Err(cause) if matches!(cause.kind, Some(ErrorKind::Offline | ErrorKind::TimedOut)) => {
+                Ok((kept, Some(cause)))
+            }
+            Err(cause) => Err(cause),
+        }
+    }
+
+    async fn records_into<T, U>(
+        self,
+        kept: &mut Vec<U>,
+        what: &str,
+        max: usize,
+        mut keep: impl FnMut(T) -> Option<U>,
+    ) -> Result<()>
+    where
+        T: DeserializeOwned,
+    {
         self.lines(
             || {},
             |line| {
@@ -540,8 +571,7 @@ impl<'c> Request<'c> {
                 Ok(())
             },
         )
-        .await?;
-        Ok(kept)
+        .await
     }
 
     pub(crate) async fn chunks<F>(mut self, on_chunk: F) -> Result<()>
@@ -559,7 +589,7 @@ impl<'c> Request<'c> {
             .metered(response.bytes_stream(), &self.auth.usage);
         let idle = hold.is_export().then_some(self.client.stream_idle);
         let outcome = read_chunks(Box::pin(body), &self.cancel, idle, on_chunk).await;
-        drop(hold);
+        hold.release(connection_broke(&outcome));
         outcome
     }
 }
@@ -641,6 +671,11 @@ impl LichessClient {
     pub(crate) fn delete(&self, path: &str, auth: &Auth) -> Request<'_> {
         self.request(reqwest::Method::DELETE, path, auth)
     }
+}
+
+fn connection_broke<T>(read: &Result<T>) -> bool {
+    let kind = read.as_ref().err().and_then(|cause| cause.kind);
+    matches!(kind, Some(ErrorKind::Offline | ErrorKind::TimedOut))
 }
 
 fn body_value(text: &str) -> Option<Value> {

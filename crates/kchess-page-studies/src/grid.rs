@@ -50,48 +50,6 @@ pub(super) fn resolved_heights(measured: &[Pixels], estimate: Pixels) -> Vec<Pix
         .collect()
 }
 
-pub(super) fn view_span(
-    viewport: Bounds<Pixels>,
-    grid: Bounds<Pixels>,
-    window: Pixels,
-) -> (Pixels, Pixels) {
-    let (top, bottom) = if viewport.size.height > Pixels::ZERO && grid.size.height > Pixels::ZERO {
-        (viewport.top() - grid.top(), viewport.bottom() - grid.top())
-    } else {
-        (Pixels::ZERO, window)
-    };
-    let margin = (bottom - top).max(px(200.));
-    (top - margin, bottom + margin)
-}
-
-pub(super) fn rows_in_view(
-    heights: &[Pixels],
-    gap: Pixels,
-    top: Pixels,
-    bottom: Pixels,
-) -> (std::ops::Range<usize>, Pixels, Pixels) {
-    let (mut first, mut last) = (heights.len(), 0);
-    let (mut above, mut below) = (Pixels::ZERO, Pixels::ZERO);
-    let mut y = Pixels::ZERO;
-    for (row, height) in heights.iter().enumerate() {
-        let space = if row > 0 { gap } else { Pixels::ZERO };
-        let (start, end) = (y + space, y + space + *height);
-        if end < top {
-            above = end;
-        } else if start <= bottom {
-            first = first.min(row);
-            last = row + 1;
-        } else {
-            below += space + *height;
-        }
-        y = end;
-    }
-    if first >= last {
-        return (0..0, y, Pixels::ZERO);
-    }
-    (first..last, above, below)
-}
-
 impl StudiesPage {
     fn study_card(
         &mut self,
@@ -186,12 +144,12 @@ impl StudiesPage {
             measured.fit(card_width, rows);
             resolved_heights(&measured.heights, estimated_row(card_width))
         };
-        let (top, bottom) = view_span(
+        let (top, bottom) = widgets::view_span(
             self.scroll.bounds(),
             self.grid.bounds(),
             window.viewport_size().height,
         );
-        let (shown, above, below) = rows_in_view(&heights, CARD_GAP, top, bottom);
+        let (shown, above, below) = widgets::rows_in_view(&heights, CARD_GAP, top, bottom);
         let mut grid_rows: Vec<AnyElement> = Vec::new();
         for row in shown.clone() {
             let cards: Vec<AnyElement> = studies
