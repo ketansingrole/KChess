@@ -45,6 +45,14 @@ kept read.
 The storage figures (`game_storage`) are kept in `StoreCache` (`StoreCache::storage`,
 `StoreCache::remember_storage`) until the games change, and are summed with SQLite's
 `octet_length`, which reads each value's size from its row header instead of decoding the text.
+With a cold file cache they still read a page for every game, so they have a call of their own,
+`accountsStorage`, apart from the download counters (`usage`) every launch and sync reads, and
+`UsageBatch::accounts_storage` adds them up in rowid order in turns of `MEASURING_TURN`, giving
+the lane back between turns. The totals are kept only when the games' `Stamp` is the one the
+first turn saw; when the games changed meanwhile, `game_storage` sums them again in one read.
+The accounts model asks for them at once while a page holds a `StorageShown`, and otherwise
+`MEASURED_UNSEEN_AFTER` the last refresh or sync, so they are normally known before a page
+shows them and never compete with a launch.
 
 `with_library` answers a part of the library (its games, its studies) from the kept snapshot
 without copying the rest, and `cached_library` clones it. A snapshot read afresh is remembered
@@ -61,4 +69,6 @@ this one holds the connection is not seen; a connection opened afresh reads anew
 - `crates/kchess-core-store/src/store/mod.rs`: `Database`, `StoreCache`, `StoreCache::watch`, `Changes`, `Stamp`, `Database::write_admitted`
 - `crates/kchess-core-store/src/store/library_import.rs`: `cached_library`, `with_library`
 - `crates/kchess-core-store/src/store/insights.rs`: `REPLAY_LIMIT`
-- `crates/kchess-core-store/src/store/usage.rs`: `game_storage`
+- `crates/kchess-core-store/src/store/usage.rs`: `measure_some_games`, `game_storage`, `accounts_storage`
+- `crates/kchess-core-store/src/usage.rs`: `UsageBatch::accounts_storage`, `MEASURING_TURN`
+- `crates/kchess-ui-app/src/accounts/usage.rs`: `StorageShown`, `Accounts::show_storage`, `MEASURED_UNSEEN_AFTER`

@@ -65,6 +65,8 @@ pub struct Scene {
     pub surfaces: Vec<PaintSurface>,
     pub native_views: Vec<PaintNativeView>,
     animations: Vec<SpriteAnimation>,
+    // KChess patch: quads whose background the window fades as it presents.
+    fades: Vec<QuadFade>,
 }
 
 #[expect(missing_docs)]
@@ -84,6 +86,24 @@ impl Scene {
         self.surfaces.clear();
         self.native_views.clear();
         self.animations.clear();
+        self.fades.clear();
+    }
+
+    /// KChess patch: inserts a quad whose background [`Self::advance_animations`] keeps fading by
+    /// the alpha of `transformation`, on top of the background it is inserted with.
+    pub(crate) fn insert_fading_quad(
+        &mut self,
+        mut quad: Quad,
+        transformation: TimedTransformation,
+    ) {
+        quad.background.pad = self.fades.len() as u32 + 1;
+        if self.try_insert_primitive(quad.into()) {
+            self.fades.push(QuadFade {
+                transformation,
+                background: quad.background,
+                quad_index: usize::MAX,
+            });
+        }
     }
 
     /// Inserts a sprite that [`Self::advance_animations`] keeps moving. The
@@ -106,12 +126,9 @@ impl Scene {
     pub(crate) fn animation_frame_interval(&self) -> Option<Duration> {
         self.animations
             .iter()
-            .map(|animation| {
-                animation
-                    .transformation
-                    .min_frame_interval()
-                    .unwrap_or_default()
-            })
+            .map(|animation| &animation.transformation)
+            .chain(self.fades.iter().map(|fade| &fade.transformation))
+            .map(|transformation| transformation.min_frame_interval().unwrap_or_default())
             .min()
     }
 
@@ -125,6 +142,13 @@ impl Scene {
             let pose = animation.transformation.at(elapsed);
             sprite.transformation = pose.into_matrix(animation.center, animation.scale_factor);
             sprite.color = animation.base_color.opacity(pose.alpha_factor());
+        }
+        // KChess patch: fading quads.
+        for fade in &self.fades {
+            if let Some(quad) = self.quads.get_mut(fade.quad_index) {
+                let alpha = fade.transformation.at(elapsed).alpha_factor();
+                quad.background = fade.background.opacity(alpha);
+            }
         }
     }
 
@@ -297,7 +321,7 @@ impl Scene {
         // their bounds go into the tree once, at the highest of those orders, so anything drawn
         // after them that overlaps them is still ordered above. Upstream inserted each one into
         // the tree again, which was most of the cost of reusing a cached view. Inside a layer
-        // still being painted, and for native views and animated sprites, which upstream's
+        // still being painted, and for native views and what the window animates, which upstream's
         // insertion handles itself, each is inserted as before.
         if self.layer_stack.is_empty()
             && let Some(span) = ordered_span(operations)
@@ -334,6 +358,12 @@ impl Scene {
                             prev_scene.animations.get(sprite.animation.0 as usize)
                     {
                         self.insert_animated_sprite(*sprite, *animation);
+                    } else if let Primitive::Quad(quad) = primitive
+                        && let Some(fade) = quad.fade_index()
+                        && let Some(fade) = prev_scene.fades.get(fade)
+                    {
+                        // KChess patch: a fading quad.
+                        self.insert_fading_quad(*quad, fade.transformation);
                     } else {
                         self.insert_primitive(primitive.clone());
                     }
@@ -370,6 +400,14 @@ impl Scene {
             for (index, sprite) in self.monochrome_sprites.iter().enumerate() {
                 if let Some(animation) = self.animations.get_mut(sprite.animation.0 as usize) {
                     animation.sprite_index = index;
+                }
+            }
+        }
+        // KChess patch: and so do fades.
+        if !self.fades.is_empty() {
+            for (index, quad) in self.quads.iter().enumerate() {
+                if let Some(fade) = quad.fade_index().and_then(|fade| self.fades.get_mut(fade)) {
+                    fade.quad_index = index;
                 }
             }
         }
@@ -657,6 +695,7 @@ fn ordered_span(operations: &[PaintOperation]) -> Option<OrderedSpan> {
             Primitive::MonochromeSprite(sprite) if sprite.animation != SpriteAnimationId::NONE => {
                 return None;
             }
+            Primitive::Quad(quad) if quad.fade_index().is_some() => return None,
             _ => {}
         }
         let bounds = primitive.clipped_bounds();
@@ -1238,6 +1277,23 @@ impl SpriteAnimation {
             base_color: Hsla::default(),
             sprite_index: usize::MAX,
         }
+    }
+}
+
+/// KChess patch: a [`TimedTransformation`] whose alpha the window applies to a quad's background
+/// right before every present, as a [`SpriteAnimation`] is applied to a sprite.
+#[derive(Copy, Clone, Debug)]
+struct QuadFade {
+    transformation: TimedTransformation,
+    background: Background,
+    quad_index: usize,
+}
+
+impl Quad {
+    /// KChess patch: which of its scene's fades the quad follows. It is kept in the background's
+    /// padding, which renderers ignore, so the instance layout is unchanged on every backend.
+    fn fade_index(&self) -> Option<usize> {
+        (self.background.pad as usize).checked_sub(1)
     }
 }
 
