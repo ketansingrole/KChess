@@ -195,13 +195,18 @@ impl BooksPage {
             window,
             cx,
         );
-        for at in wanted.chain(awaited_by_diagram) {
+        for at in std::iter::once(page)
+            .chain(awaited_by_diagram)
+            .chain(wanted)
+        {
             self.draw(at, window, cx);
         }
+        self.find_diagrams(window, cx);
     }
 
     fn release(&mut self, keep: impl Fn(usize) -> bool, window: &mut Window, cx: &mut App) {
         self.drawing.retain(|&at, _| keep(at));
+        self.finding.take_if(|(at, _)| !keep(*at));
         let gone: Vec<usize> = self.drawn.keys().copied().filter(|&at| !keep(at)).collect();
         for at in gone {
             if let Some(page) = self.drawn.remove(&at) {
@@ -228,12 +233,12 @@ impl BooksPage {
                         if let Some(old) = this.drawn.insert(page, drawn) {
                             cx.drop_image(old.image, Some(window));
                         }
-                        this.arrived(page, window, cx);
                     }
                     None => {
                         this.problem = Some(text::books::page_could_not_be_drawn(page + 1).into());
                     }
                 }
+                this.find_diagrams(window, cx);
                 cx.notify();
             })
             .ok();
@@ -241,24 +246,71 @@ impl BooksPage {
         self.drawing.insert(page, task);
     }
 
+    fn find_diagrams(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.finding.is_some() || self.drawing.contains_key(&self.page) {
+            return;
+        }
+        let restored = self.restore.map(|(page, _)| page);
+        let Some(drawn) = self
+            .drawn
+            .values()
+            .filter(|drawn| drawn.diagrams.is_none())
+            .min_by_key(|drawn| {
+                (
+                    drawn.index != self.page,
+                    Some(drawn.index) != restored,
+                    drawn.index.abs_diff(self.page),
+                    drawn.index < self.page,
+                )
+            })
+            .cloned()
+        else {
+            return;
+        };
+        let page = drawn.index;
+        let found = cx.background_spawn(async move { book::find_diagrams(&drawn) });
+        let task = cx.spawn_in(window, async move |this, cx| {
+            let found = found.await;
+            this.update_in(cx, |this, window, cx| {
+                this.finding = None;
+                if let Some(drawn) = this.drawn.get_mut(&page) {
+                    drawn.diagrams = Some(found);
+                }
+                this.arrived(page, window, cx);
+                this.find_diagrams(window, cx);
+                cx.notify();
+            })
+            .ok();
+        });
+        self.finding = Some((page, task));
+    }
+
+    pub(crate) fn diagrams(&self, page: usize) -> Option<&[Area]> {
+        self.drawn.get(&page)?.diagrams.as_deref()
+    }
+
     fn arrived(&mut self, page: usize, window: &mut Window, cx: &mut Context<Self>) {
         if let Some((at, index)) = self.restore
             && at == page
-            && let Some(drawn) = self.drawn.get(&page)
+            && let Some(diagrams) = self.diagrams(page)
         {
+            let found = index < diagrams.len();
             self.restore = None;
-            if index < drawn.diagrams.len() {
+            if found {
                 self.choose(page, index, window, cx);
             }
         }
         let Some((target, then)) = self.then else {
             return;
         };
-        let Some(drawn) = self.drawn.get(&page).filter(|_| target == page) else {
+        let Some(count) = self
+            .diagrams(page)
+            .filter(|_| target == page)
+            .map(<[Area]>::len)
+        else {
             return;
         };
         self.then = None;
-        let count = drawn.diagrams.len();
         if count > 0 {
             let index = match then {
                 Then::First => 0,
@@ -281,7 +333,7 @@ impl BooksPage {
         let Some(drawn) = self.drawn.get(&page) else {
             return;
         };
-        let Some(area) = drawn.diagrams.get(index) else {
+        let Some(area) = self.diagrams(page).and_then(|diagrams| diagrams.get(index)) else {
             return;
         };
         let viewport = self.list.viewport_bounds();
@@ -488,6 +540,7 @@ impl BooksPage {
                             drawn
                                 .diagrams
                                 .iter()
+                                .flatten()
                                 .enumerate()
                                 .map(|(index, &area)| outline(drawn, index, area)),
                         )
