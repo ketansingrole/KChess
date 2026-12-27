@@ -1,5 +1,8 @@
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
 
 use rusqlite::Connection;
 use shakmaty::{Color, Position as _};
@@ -8,6 +11,7 @@ use super::explore::Reached;
 use super::scan::{self, Seen};
 use super::{report, search};
 use crate::store::sql::Sql as _;
+use crate::tasks::lock;
 use kchess_contracts::error::{CoreError, Result};
 use kchess_contracts::types::{GameDbQueryFields, GameDbRecord, GameDbStyle, GameDbTrait};
 use kchess_domain::gamedb;
@@ -112,9 +116,68 @@ fn spread(games: Vec<Reached>, most: usize) -> Vec<Reached> {
     games.into_iter().step_by(step).collect()
 }
 
+#[derive(PartialEq, Eq)]
+struct AsWritten(Vec<(PathBuf, u64, SystemTime)>);
+
+impl AsWritten {
+    fn of(db: &Connection) -> Option<AsWritten> {
+        let file = db.path().filter(|path| !path.is_empty())?;
+        let written = |path: &Path| {
+            let found = std::fs::metadata(path).ok()?;
+            Some((path.to_path_buf(), found.len(), found.modified().ok()?))
+        };
+        let mut files = vec![written(Path::new(file))?];
+        files.extend(written(Path::new(&format!("{file}-wal"))).filter(|(_, bytes, _)| *bytes > 0));
+        Some(AsWritten(files))
+    }
+}
+
+struct Sample {
+    most: usize,
+    of: AsWritten,
+    games: Arc<Vec<(GameResult, Themed)>>,
+}
+
+#[derive(Default)]
+pub(crate) struct Samples(Mutex<HashMap<String, Sample>>);
+
+impl Samples {
+    fn others(
+        &self,
+        id: &str,
+        db: &Connection,
+        most: usize,
+        stop: &AtomicBool,
+    ) -> Result<Arc<Vec<(GameResult, Themed)>>> {
+        let of = AsWritten::of(db);
+        if let Some(kept) = lock(&self.0).get(id)
+            && kept.most == most
+            && of.as_ref() == Some(&kept.of)
+        {
+            return Ok(Arc::clone(&kept.games));
+        }
+        let games = scan::candidates(db, &GameDbQueryFields::default())?;
+        let games = scan::scanned(db, &spread(games, most), stop, themed)?
+            .into_iter()
+            .map(|(game, themed)| (GameResult::from_score(game.result), themed))
+            .collect();
+        let games = Arc::new(games);
+        if let Some(of) = of {
+            let games = Arc::clone(&games);
+            lock(&self.0).insert(id.to_string(), Sample { most, of, games });
+        }
+        Ok(games)
+    }
+
+    fn keep_only(&self, references: &[(String, Connection)]) {
+        lock(&self.0).retain(|id, _| references.iter().any(|(listed, _)| listed == id));
+    }
+}
+
 pub(crate) fn style(
     db: &Connection,
     references: &[(String, Connection)],
+    samples: &Samples,
     name: &str,
     stop: &AtomicBool,
 ) -> Result<GameDbStyle> {
@@ -131,18 +194,17 @@ pub(crate) fn style(
     }
     let mut others = Sides::default();
     let mut compared = 0;
-    for (_, db) in references {
+    samples.keep_only(references);
+    for (id, db) in references {
         let same = search::player_id(db, name)?;
-        let games = scan::candidates(db, &GameDbQueryFields::default())?;
-        let sample = spread(games, OTHER_GAMES / references.len());
-        for (game, themed) in scan::scanned(db, &sample, stop, themed)? {
+        let most = OTHER_GAMES / references.len();
+        for (outcome, themed) in samples.others(id, db, most, stop)?.iter() {
             if same.is_some_and(|same| same == themed.white || same == themed.black) {
                 continue;
             }
             compared += 1;
-            let outcome = GameResult::from_score(game.result);
             for color in Color::ALL {
-                others.add(&themed.held, outcome, color);
+                others.add(&themed.held, *outcome, color);
             }
         }
     }
@@ -171,6 +233,7 @@ pub(crate) fn style(
 mod tests {
     use super::super::tests::{imported, service, source};
     use kchess_contracts::types::GameDbTheme;
+    use std::sync::Arc;
 
     fn game(white: &str, black: &str, result: &str, rook_goes_to_the_seventh: bool) -> String {
         let first = if rook_goes_to_the_seventh {
@@ -183,6 +246,60 @@ mod tests {
              [FEN \"6k1/p4ppp/8/8/8/8/P4PPP/3R2K1 w - - 0 1\"]\n\n\
              1. {first} g6 2. Kf1 Kg7 3. Ke1 Kf6 {result}\n\n"
         )
+    }
+
+    #[tokio::test]
+    async fn the_other_games_are_read_again_only_once_their_database_changes() {
+        let (profile, files) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (games, _) = service(profile.path());
+        let mut ids = Vec::new();
+        for (file, second) in [("a.pgn", "C"), ("b.pgn", "D")] {
+            let text = [
+                game("Hero", "A", "1-0", true),
+                game("B", "Hero", "1-0", false),
+                game(second, "E", "0-1", true),
+            ]
+            .concat();
+            let pgn = source(files.path(), file, text.as_bytes());
+            ids.push(imported(&games, pgn).await.database.id);
+        }
+        let read = || -> Vec<usize> {
+            let kept = crate::tasks::lock(&games.inner.samples.0);
+            ids.iter()
+                .map(|id| Arc::as_ptr(&kept[id].games).addr())
+                .collect()
+        };
+        let style = |name: &str| games.style(ids[0].clone(), name.into());
+        let hero = style("Hero").await.unwrap();
+        assert_eq!((hero.games, hero.compared), (2, 2));
+        let first = read();
+        let other = style("C").await.unwrap();
+        assert_eq!((other.games, other.compared), (1, 5));
+        assert_eq!(style("Hero").await.unwrap(), hero);
+        assert_eq!(read(), first);
+
+        let _held = crate::tasks::lock(&games.inner.samples.0)
+            .values()
+            .map(|sample| Arc::clone(&sample.games))
+            .collect::<Vec<_>>();
+        let into = super::super::edit::Into::Existing(ids[1].clone());
+        games
+            .add_games(into, game("F", "G", "1-0", true))
+            .await
+            .unwrap();
+        let after = style("Hero").await.unwrap();
+        assert_eq!(after.compared, 3);
+        assert_eq!(read()[0], first[0]);
+        assert_ne!(read()[1], first[1]);
+        let (afresh, _) = service(profile.path());
+        assert_eq!(
+            afresh.style(ids[0].clone(), "Hero".into()).await.unwrap(),
+            after
+        );
+
+        games.delete(&ids[1]).await.unwrap();
+        assert_eq!(style("Hero").await.unwrap().compared, 1);
+        assert_eq!(crate::tasks::lock(&games.inner.samples.0).len(), 1);
     }
 
     #[tokio::test]
