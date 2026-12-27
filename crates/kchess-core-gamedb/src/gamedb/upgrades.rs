@@ -120,7 +120,7 @@ async fn ended(upgrade: &Upgrade) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::time::Duration;
@@ -150,7 +150,7 @@ mod tests {
         profile.join("databases").join(format!("{id}.kdb"))
     }
 
-    fn write_as(path: &Path, format: usize) {
+    pub(in super::super) fn write_as(path: &Path, format: usize) {
         let db = Connection::open(path).unwrap();
         for undone in (format + 1..=FORMATS).rev() {
             match undone {
@@ -180,7 +180,7 @@ mod tests {
         .unwrap();
     }
 
-    fn is_current(path: &Path) -> bool {
+    pub(in super::super) fn is_current(path: &Path) -> bool {
         schema::is_current(&schema::open_read(path).unwrap()).unwrap()
     }
 

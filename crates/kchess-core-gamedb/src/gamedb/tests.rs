@@ -2297,6 +2297,36 @@ async fn a_rebuild_waits_for_the_import_running() {
     own.games.close().await;
 }
 
+#[tokio::test]
+async fn your_games_of_an_earlier_release_follow_a_change_while_their_upgrade_waits() {
+    let own = Own::new(tempfile::tempdir().unwrap()).await;
+    own.sync(vec![synced("g1", &["e4", "e5"], true)]).await;
+    own.keep(NEVER_QUIET);
+    own.games.settle_own().await;
+    let path = own.games.inner.file(own::OWN_ID);
+    let mut own = own.reopened().await;
+    for (changed, games) in [(false, 1), (true, 2)] {
+        upgrades::tests::write_as(&path, 5);
+        let turn = Arc::clone(&own.games.inner.upgrades.one_at_a_time)
+            .acquire_owned()
+            .await
+            .unwrap();
+        if changed {
+            own.sync(vec![synced("g2", &["d4", "d5"], true)]).await;
+        }
+        own.keep(NEVER_QUIET);
+        let report = own.games.settle_own().await;
+        assert_eq!(report.rebuilds, u64::from(changed));
+        assert_eq!(own.own().await.unwrap().games, games);
+        assert_eq!(upgrades::tests::is_current(&path), changed);
+        drop(turn);
+        own.games.inner.upgrades.finished(own::OWN_ID).await;
+        assert!(upgrades::tests::is_current(&path));
+        own = own.reopened().await;
+    }
+    own.games.close().await;
+}
+
 fn write_games_that_tie(profile: &Path) -> rusqlite::Connection {
     let openings = [
         ("1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7# 1-0", "1-0"),
