@@ -39,6 +39,7 @@ mod support {
 mod lichess_accounts;
 mod lichess_bad_networks;
 mod lichess_client;
+mod lichess_dropped_sync;
 mod lichess_fide;
 mod lichess_lookups;
 mod lichess_oauth;
@@ -48,6 +49,7 @@ mod lichess_play;
 mod lichess_policy;
 mod lichess_puzzles;
 mod lichess_reviews;
+mod lichess_small_lists;
 mod lichess_social;
 mod lichess_studies;
 mod lichess_teams;

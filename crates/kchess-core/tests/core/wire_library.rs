@@ -747,6 +747,7 @@ fn recorded_answers_read_back_as_their_contract_types() {
         ViewPreferences,
         SetViewPreference,
         Usage,
+        AccountsStorage,
         ResetUsage,
         Insights,
     );

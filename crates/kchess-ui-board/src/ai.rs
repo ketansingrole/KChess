@@ -72,7 +72,28 @@ impl Ai {
         cx.notify();
     }
 
+    fn adopt_status(&mut self, status: AiConnection, cx: &mut Context<Self>) {
+        if status.connected == self.status.connected {
+            self.status = status;
+            cx.notify();
+        } else {
+            self.adopt(status, cx);
+        }
+    }
+
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        self.read_status(Self::adopt, cx);
+    }
+
+    fn refresh_status(&mut self, cx: &mut Context<Self>) {
+        self.read_status(Self::adopt_status, cx);
+    }
+
+    fn read_status(
+        &mut self,
+        adopt: fn(&mut Self, AiConnection, &mut Context<Self>),
+        cx: &mut Context<Self>,
+    ) {
         let turn = self.reads.start();
         let read = cx.global::<AppCore>().lookup(calls::AiStatus {});
         let task = cx.spawn(async move |this, cx| {
@@ -81,7 +102,7 @@ impl Ai {
             };
             this.update(cx, |this, cx| {
                 if this.reads.is_current(turn) {
-                    this.adopt(status, cx);
+                    adopt(this, status, cx);
                 }
             })
             .ok();
@@ -251,7 +272,7 @@ impl Explainer {
                     Err(cause) => Phase::Failed(kchess_ui_app::loading::failure("ai", &cause)),
                 });
                 cx.notify();
-                handle(cx).update(cx, |ai, cx| ai.refresh(cx));
+                handle(cx).update(cx, |ai, cx| ai.refresh_status(cx));
             })
             .ok();
         });

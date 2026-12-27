@@ -1,0 +1,1 @@
+Large downloads, such as the puzzle database or a month of Lichess games, now carry on through any number of dropped connections as long as they keep moving, instead of failing after a few and starting over.

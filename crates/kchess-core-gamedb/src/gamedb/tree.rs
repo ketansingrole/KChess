@@ -267,7 +267,7 @@ fn row(key: u64, mv: u16, s: &Stats) -> impl rusqlite::Params {
     )
 }
 
-fn insert(
+pub(super) fn insert(
     db: &Connection,
     lone: &mut lone::Writer<'_>,
     key: u64,
@@ -286,7 +286,7 @@ fn insert(
     Ok(())
 }
 
-fn game_stats(db: &Connection, game: i64) -> Result<Stats> {
+pub(super) fn game_stats(db: &Connection, game: i64) -> Result<Stats> {
     db.prepare_cached("SELECT result, rating, date_key FROM games WHERE id = ?1")
         .sql()?
         .query_row([game], |row| {
@@ -330,14 +330,14 @@ pub struct TreeMove {
     pub stats: Stats,
 }
 
-pub(crate) fn moves(db: &Connection, key: u64) -> Result<Vec<TreeMove>> {
+fn rows(db: &Connection, key: u64) -> Result<Vec<TreeMove>> {
     let mut query = keyed::prepare(
         db,
         "SELECT mv, white, draws, black, elo_sum, elo_n, best_game, best_elo, last_game,
                 last_date
          FROM tree WHERE key = ?1",
     )?;
-    let mut moves = query
+    query
         .query_map([key as i64], |row| {
             Ok(TreeMove {
                 mv: row.get(0)?,
@@ -356,7 +356,16 @@ pub(crate) fn moves(db: &Connection, key: u64) -> Result<Vec<TreeMove>> {
         })
         .sql()?
         .collect::<rusqlite::Result<Vec<_>>>()
-        .sql()?;
+        .sql()
+}
+
+pub(super) fn stored(db: &Connection, key: u64, mv: u16) -> Result<Option<Stats>> {
+    let rows = rows(db, key)?;
+    Ok(rows.into_iter().find(|m| m.mv == mv).map(|m| m.stats))
+}
+
+pub(crate) fn moves(db: &Connection, key: u64) -> Result<Vec<TreeMove>> {
+    let mut moves = rows(db, key)?;
     let in_the_tree: Vec<u16> = moves.iter().map(|m| m.mv).collect();
     for (mv, game) in lone::moves(db, key)? {
         if !in_the_tree.contains(&mv) {

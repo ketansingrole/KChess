@@ -241,19 +241,22 @@ pub(super) fn drop_unfinished(db: &Connection) -> Result<()> {
     .sql()
 }
 
-pub(super) fn clear_indexes_and_orphans(db: &Connection) -> Result<()> {
+pub(super) fn clear_orphans(db: &Connection) -> Result<()> {
     db.execute_batch(
         "DELETE FROM players WHERE id NOT IN
            (SELECT white FROM games UNION SELECT black FROM games);
          DELETE FROM player_words WHERE id NOT IN (SELECT id FROM players);
          DELETE FROM events WHERE id NOT IN
            (SELECT event FROM games WHERE event IS NOT NULL);
-         DELETE FROM event_words WHERE id NOT IN (SELECT id FROM events);
-         DELETE FROM tree;
-         DELETE FROM lone_games;
-         DELETE FROM deep;",
+         DELETE FROM event_words WHERE id NOT IN (SELECT id FROM events);",
     )
     .sql()
+}
+
+pub(super) fn clear_indexes_and_orphans(db: &Connection) -> Result<()> {
+    clear_orphans(db)?;
+    db.execute_batch("DELETE FROM tree; DELETE FROM lone_games; DELETE FROM deep;")
+        .sql()
 }
 
 pub(crate) fn done(db: &Connection, step: &str) -> Result<bool> {

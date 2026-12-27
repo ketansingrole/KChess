@@ -5,8 +5,8 @@ used through `[patch.crates-io]` in the workspace `Cargo.toml`. Its `examples/` 
 are left out, and so are their targets in `Cargo.toml`. Everything else is unchanged except for
 the lines marked `KChess patch`, which add a **window zoom** for the GPUI app's Settings →
 Interface size: the whole window scales like a browser's page zoom (GPUI Kit sizes its widgets
-in pixels, so scaling `rem` alone could not do this), make **reusing cached views** cheaper, and
-draw **icons with the drawing made for their size** (see below).
+in pixels, so scaling `rem` alone could not do this), make **reusing cached views** cheaper,
+draw **icons with the drawing made for their size**, and **fade quads without drawing** (see below).
 
 ## What the zoom patch does
 
@@ -120,6 +120,18 @@ the drawings made for each size, `name@16.svg`, `name@20.svg` and so on.
 The app's end-to-end tests draw as the window does (cached views reused), and
 `e2e::screens` checks that every page drawn again from its cached frame is pixel for pixel the
 picture drawn afresh.
+
+## Quads the window fades
+
+A `TimedTransformation` moves an SVG as the window presents, without drawing any view, but nothing
+did so for a quad, and a placeholder's bar takes any size, which as an SVG would be a new tile of
+the atlas for each. `Window::paint_fading_quad` (`src/window.rs`) paints a quad whose background
+fades by the alpha of such a transformation. The scene keeps it as it keeps an animated sprite's
+(`QuadFade`, `Scene::insert_fading_quad` in `src/scene.rs`): applied in `advance_animations`,
+counted in `animation_frame_interval`, inserted again on `replay`. A quad names its fade in its
+background's padding (`Background::pad`), as a sprite names its animation in its own, so no
+backend or shader changes. The test-only `Window::simulate_present` moves what the scene animates
+as a present would. `apps/gpui/src/gpui_patches.rs` checks it, through a reused view too.
 
 ## The background a window opens with
 

@@ -8,13 +8,14 @@ use kchess_ui::space;
 use kchess_ui::text;
 use kchess_ui::theme::font;
 
-use super::SettingsPage;
+use super::{Section, SettingsPage};
 use crate::core::AppCore;
 use crate::log::ResultExt as _;
 use crate::theme::Palette;
 use crate::widgets::{self, DownloadRow, format_bytes};
 use kchess_ui::icon;
 use kchess_ui::theme::font::TextRole as _;
+use kchess_ui_app::accounts::StorageShown;
 use kchess_ui_nav::page::Page;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -163,7 +164,29 @@ fn usage_bar(kept: &[(u64, (Kind, DownloadRow))], palette: &Palette) -> Div {
         )
 }
 
+#[derive(Default)]
+pub(super) struct AccountSizes {
+    on_screen: bool,
+    shown: Option<StorageShown>,
+}
+
 impl SettingsPage {
+    pub(super) fn put_on_screen(&mut self, on_screen: bool, cx: &mut Context<Self>) {
+        self.account_sizes.on_screen = on_screen;
+        self.follow_account_sizes(cx);
+    }
+
+    pub(super) fn follow_account_sizes(&mut self, cx: &mut Context<Self>) {
+        let section_shows_them = matches!(self.section, Section::Accounts | Section::Storage);
+        if !self.account_sizes.on_screen || !section_shows_them {
+            self.account_sizes.shown = None;
+        } else if self.account_sizes.shown.is_none() {
+            let accounts = kchess_ui_app::accounts::handle(cx);
+            self.account_sizes.shown =
+                Some(accounts.update(cx, |accounts, cx| accounts.show_storage(cx)));
+        }
+    }
+
     pub(super) fn refresh_free_space(&mut self, cx: &mut Context<Self>) {
         let read = self.size_reads.start();
         let free = cx.global::<AppCore>().lookup(calls::FreeSpace {});
