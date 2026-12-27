@@ -8,18 +8,25 @@
 unmaintained = "all"
 unsound = "all"
 yanked = "deny"
-# Unmaintained crates that GPUI Kit (`apps/gpui`) and a few Linux crates bring in. None is a
-# vulnerability, and none has a GPUI release without it yet; review them when GPUI Kit is
+# Unmaintained crates that GPUI Kit (`apps/gpui`) and a few Linux crates bring in. None but the last
+# is a vulnerability, and none has a GPUI release without it yet; review them when GPUI Kit is
 # upgraded.
 ignore = [
   { id = "RUSTSEC-2024-0436", reason = "paste: unmaintained, through GPUI Kit" },
   { id = "RUSTSEC-2026-0192", reason = "ttf-parser: unmaintained, through GPUI Kit's text shaping" },
   # zbus 6 merged these in; they leave once every zbus 5 user moves to it: GPUI's Linux platform
   # (ashpd 0.13, oo7 0.6 and accesskit_unix, still so in gpui_platform_linux 0.3.0), and KChess's own
-  # tray (ksni 0.3) and keyring (zbus-secret-service-keyring-store 1.0), with no zbus 6 release yet.
+  # tray (ksni 0.3) and keyring (zbus-secret-service-keyring-store 1.0), which have a release on zbus 6
+  # since (ksni 0.4, the store's 2.0) and could move first.
   { id = "RUSTSEC-2026-0370", reason = "zvariant: unmaintained, through zbus 5 on Linux (GPUI, ksni, keyring)" },
   { id = "RUSTSEC-2026-0371", reason = "zbus_names: unmaintained, through zbus 5 on Linux (GPUI, ksni, keyring)" },
   { id = "RUSTSEC-2026-0372", reason = "zvariant_derive: unmaintained, through zbus 5 on Linux (GPUI, ksni, keyring)" },
+  # The one vulnerability here. zbus 6 is fixed (6.9.0, in use); zbus 5 has no fixed release. KChess is
+  # a client: on Linux another program of the player's, or on the system bus another user of the
+  # computer, could end one of its connections (tray, keyring, screen reader, file dialogs, notices
+  # of sleep) until it starts again. Nothing can be read or changed that way. It leaves with the
+  # three above.
+  { id = "RUSTSEC-2026-0724", reason = "zbus 5: a message can end the D-Bus connection, no fixed zbus 5, on Linux (GPUI, ksni, keyring)" },
 ]
 
 [licenses]
