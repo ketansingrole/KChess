@@ -94,6 +94,25 @@ pub const ASC_MACOS: Pin = Pin {
     source: Source::Release,
 };
 
+const NEXTEST: &str = "cargo-nextest-0.9.154";
+
+pub const NEXTEST_LINUX_X64: Pin = Pin {
+    name: "cargo-nextest for Linux",
+    repo: "nextest-rs/nextest",
+    version: NEXTEST,
+    file: "cargo-nextest-0.9.154-x86_64-unknown-linux-gnu.tar.gz",
+    sha256: "4168dffaa1d41dd9490c7027e4f59fe654d0a139cebcc96bf418d42c7c4b0e31",
+    source: Source::Release,
+};
+pub const NEXTEST_MACOS: Pin = Pin {
+    name: "cargo-nextest for macOS",
+    repo: "nextest-rs/nextest",
+    version: NEXTEST,
+    file: "cargo-nextest-0.9.154-universal-apple-darwin.tar.gz",
+    sha256: "0418664e66de28e13d9e2cf8c3e0db947b2f59c6d5133c593538aef4e23f4ca8",
+    source: Source::Release,
+};
+
 pub fn stockfish_tag() -> &'static str {
     shipped::SHIPPED.tag
 }
@@ -124,6 +143,8 @@ pub fn all() -> Vec<(Pin, &'static str)> {
         VOSK_MACOS,
         VOSK_LINUX_X64,
         VOSK_WINDOWS_X64,
+        NEXTEST_LINUX_X64,
+        NEXTEST_MACOS,
     ]
     .into_iter()
     .map(|pin| (pin, here))

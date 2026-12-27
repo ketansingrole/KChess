@@ -12,6 +12,8 @@ use shakmaty::{Color, Position as _};
 use std::collections::HashSet;
 use std::sync::atomic::AtomicU64;
 
+mod own_follows;
+
 pub(super) fn service(profile: &Path) -> (GameDbService, Arc<TestHost>) {
     let host = TestHost::new();
     let config = Config::new(profile.to_path_buf());
@@ -2316,7 +2318,10 @@ async fn your_games_of_an_earlier_release_follow_a_change_while_their_upgrade_wa
         }
         own.keep(NEVER_QUIET);
         let report = own.games.settle_own().await;
-        assert_eq!(report.rebuilds, u64::from(changed));
+        assert_eq!(
+            (report.rebuilds, report.from_every_game),
+            (u64::from(changed), 0)
+        );
         assert_eq!(own.own().await.unwrap().games, games);
         assert_eq!(upgrades::tests::is_current(&path), changed);
         drop(turn);
@@ -2629,6 +2634,7 @@ fn with_many_more_games(db: &rusqlite::Connection) -> rusqlite::Connection {
              SELECT 1, 1, 2, (1950 + n * 7 % 76) * 10000 + 101, 1950 + n * 7 % 76,
                     1800 + n * 11 % 900, 1800 + n * 11 % 900, 0, 60, zeroblob(100)
              FROM more;
+             UPDATE imports SET games = (SELECT COUNT(*) FROM games);
              ANALYZE;",
         )
         .unwrap();
@@ -2846,6 +2852,7 @@ fn with_common_rare_and_bunched_names(db: &rusqlite::Connection) -> rusqlite::Co
                     (1950 + n / 400) * 10000 + 101, 1950 + n / 400, elo, elo,
                     0, 60, zeroblob(100)
              FROM placed;
+             UPDATE imports SET games = (SELECT COUNT(*) FROM games);
              ANALYZE;",
         )
         .unwrap();

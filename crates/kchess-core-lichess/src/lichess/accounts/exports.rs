@@ -59,7 +59,11 @@ impl Lichess {
     }
 
     pub async fn recent_games(&self, username: &str, rated: bool) -> CoreResult<Vec<LichessGame>> {
-        let max = if rated { RATED_GAMES } else { RECENT_GAMES };
+        let (max, lane) = if rated {
+            (RATED_GAMES, Lane::Export)
+        } else {
+            (RECENT_GAMES, Lane::List)
+        };
         self.as_any_account(None, UsageKind::Profile, |auth| async move {
             let mut query = vec![
                 ("max", max.to_string()),
@@ -76,7 +80,7 @@ impl Lichess {
                     &auth,
                 )
                 .query(&query)
-                .lane(Lane::Export)
+                .lane(lane)
                 .records("game", max, |raw: GameJson| {
                     Some(normalize_game(&raw, username))
                 })
