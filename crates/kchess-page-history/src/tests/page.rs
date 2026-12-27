@@ -1195,6 +1195,16 @@ fn bookmarks_that_cannot_be_read_say_why(cx: &mut gpui_kit::TestAppContext) {
     assert!(page.shows("bookmarks-reconnect"));
 
     page.script
+        .answer::<calls::BookmarkedGames>(Reply::Done(Vec::new()));
+    page.sign_in_again("bookmarks-reconnect");
+    assert!(!page.shows("bookmarks-reconnect"));
+
+    page.script
+        .answer::<calls::BookmarkedGames>(Reply::NeedsReconnect);
+    page.on_page(|page, _, cx| page.load_bookmarks(cx));
+    assert!(page.shows("bookmarks-reconnect"));
+
+    page.script
         .fail::<calls::BookmarkedGames>("Lichess is down");
     page.on_page(|page, _, cx| page.load_bookmarks(cx));
     assert!(!page.shows("bookmarks-reconnect"));
@@ -1255,6 +1265,11 @@ fn imported_games_are_listed_and_open_on_the_board(cx: &mut gpui_kit::TestAppCon
     page.on_page(|page, _, cx| page.load_imported(cx));
     assert!(page.shows("imported-reconnect"));
     assert!(page.listed().is_empty());
+
+    page.script
+        .answer::<calls::ImportedGames>(Reply::Done(Vec::new()));
+    page.sign_in_again("imported-reconnect");
+    assert!(!page.shows("imported-reconnect"));
 }
 
 #[gpui_kit::test]

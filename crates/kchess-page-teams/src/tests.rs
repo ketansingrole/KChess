@@ -526,6 +526,12 @@ fn a_refused_write_asks_to_connect_again(cx: &mut gpui_kit::TestAppContext) {
     teams.click("ok");
     assert!(teams.shows("teams-reconnect"));
     assert!(teams.shows("teams-leave"));
+    teams.sign_in_again("teams-reconnect");
+    assert!(!teams.shows("teams-reconnect"));
+    assert_eq!(teams.script.count::<calls::LeaveTeam>(), 1);
+    teams.click("teams-leave");
+    teams.click("ok");
+    assert!(teams.shows("teams-reconnect"));
     teams.open_team("open-rooks");
     assert!(!teams.shows("teams-reconnect"));
 }
@@ -540,4 +546,14 @@ fn messages_that_need_a_new_login_ask_for_one(cx: &mut gpui_kit::TestAppContext)
     teams.update(|page, _, cx| page.load_account(cx));
     assert!(teams.shows("teams-updates-reconnect"));
     assert!(!teams.shows(("teams-update", 0usize)));
+    let asked = teams.script.count::<calls::TeamUpdates>();
+    teams.sign_in_again("teams-updates-reconnect");
+    assert!(teams.shows("teams-updates-reconnect"), "still refused");
+    assert_eq!(teams.script.count::<calls::TeamUpdates>(), asked + 1);
+    teams
+        .script
+        .answer::<calls::TeamUpdates>(Reply::Done(TeamUpdatePage::default()));
+    teams.sign_in_again("teams-updates-reconnect");
+    assert!(!teams.shows("teams-updates-reconnect"));
+    assert_eq!(teams.script.count::<calls::TeamUpdates>(), asked + 2);
 }

@@ -171,6 +171,7 @@ pub(crate) fn new_tab(
             this.load_lichess(cx);
             this.account_changed(cx);
         }),
+        crate::accounts::on_sign_in(cx, HistoryPage::signed_in),
     ];
     (
         LichessTab {

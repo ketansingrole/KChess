@@ -62,6 +62,7 @@ impl WatchPage {
                 cx.notify();
             }),
             cx.observe(&accounts, |_, _, cx| cx.notify()),
+            kchess_ui_app::accounts::on_sign_in(cx, Self::signed_in),
             cx.observe(&covers, |_, _, cx| cx.notify()),
         ]
     }

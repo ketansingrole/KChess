@@ -13,7 +13,7 @@ use gpui_kit::{
     Subscription, Task, Window, WindowBounds, WindowHandle, WindowOptions,
 };
 use kchess_contracts::calls;
-use kchess_contracts::types::Assistance;
+use kchess_contracts::types::{Assistance, ConnectedLichess};
 use kchess_ui_app::core::{AppCore, ClientEvent, CoreEvent};
 use kchess_ui_nav::page::PageView;
 
@@ -423,6 +423,20 @@ impl<V: 'static> PageWindow<V> {
     pub fn click(&mut self, id: impl Into<ElementId>) {
         let id = id.into();
         self.drawn(|window, cx| window.click(id, cx));
+        self.settle();
+    }
+
+    pub fn sign_in_again(&mut self, button: impl Into<ElementId>) {
+        let (data, username) = self.read_with(|_, cx| {
+            let accounts = kchess_ui_app::accounts::handle(cx).read(cx);
+            (accounts.data.clone(), accounts.active(cx))
+        });
+        self.script
+            .answer::<calls::ConnectLichess>(ConnectedLichess {
+                data: data.expect("the accounts"),
+                username: username.expect("an account"),
+            });
+        self.click(button);
         self.settle();
     }
 

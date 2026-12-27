@@ -169,6 +169,14 @@ impl WatchPage {
         );
     }
 
+    pub(crate) fn signed_in(&mut self, cx: &mut Context<Self>) {
+        let directory = &self.broadcasts.directory;
+        if directory.reads.needs_reconnect() {
+            let page = directory.mine.as_ref().map_or(1, |mine| mine.page);
+            self.load_mine(page, cx);
+        }
+    }
+
     fn adopt_my_rounds(
         &mut self,
         rounds: impl std::future::Future<

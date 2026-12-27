@@ -872,6 +872,13 @@ fn a_refused_join_asks_to_connect_again(cx: &mut gpui_kit::TestAppContext) {
     page.click("tournament-join");
     assert!(page.shows("tournaments-reconnect"));
     assert!(page.shows("tournament-join"));
+    page.sign_in_again("tournaments-reconnect");
+    assert!(!page.shows("tournaments-reconnect"));
+    assert_eq!(
+        page.script.count::<calls::JoinTournament>(),
+        1,
+        "joining stays the player's to ask for"
+    );
 }
 
 #[gpui_kit::test]

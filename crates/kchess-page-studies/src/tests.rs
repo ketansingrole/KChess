@@ -1235,6 +1235,11 @@ fn the_lichess_tab_says_when_there_is_nothing_or_why(cx: &mut gpui_kit::TestAppC
     assert_eq!(page.status(), None);
 
     page.script
+        .answer::<calls::LichessStudies>(Reply::Done(Vec::new()));
+    page.sign_in_again("lichess-studies-reconnect");
+    assert!(!page.shows("lichess-studies-reconnect"));
+
+    page.script
         .fail::<calls::LichessStudies>("Lichess is down for maintenance");
     page.click("lichess-studies-refresh");
     let status = page.status().expect("why");

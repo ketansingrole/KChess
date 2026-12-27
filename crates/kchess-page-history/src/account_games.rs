@@ -53,6 +53,15 @@ impl HistoryPage {
         }
     }
 
+    pub(super) fn signed_in(&mut self, cx: &mut Context<Self>) {
+        if self.bookmarks.loading.needs_reconnect() {
+            self.load_bookmarks(cx);
+        }
+        if self.imported.loading.needs_reconnect() {
+            self.load_imported(cx);
+        }
+    }
+
     pub(super) fn load_bookmarks(&mut self, cx: &mut Context<Self>) {
         self.bookmarks.reset();
         let Some(account) = online_account(cx) else {

@@ -18,6 +18,8 @@ read or when a bookmark is set.
   only to a list still read as that account; a later list read as another is left alone.
 - A refused login on setting a bookmark shows on the bookmarks list's own reconnect banner
   (`Loading::show_reconnect`), not as a separate error.
+- A list whose banner asks to reconnect is read again once the player has signed in
+  (`HistoryPage::signed_in`).
 - The open game's Bookmark button is disabled until the bookmarks are read
   (`HistoryPage::bookmarked` is none), and opening a game reads them
   (`HistoryPage::want_bookmarks`).

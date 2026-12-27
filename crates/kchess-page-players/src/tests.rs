@@ -636,6 +636,12 @@ fn notes_that_cannot_be_read_say_why(cx: &mut gpui_kit::TestAppContext) {
     assert!(players.shows("players-notes-reconnect"));
     players
         .script
+        .answer::<calls::PlayerNotes>(Reply::Done(Vec::new()));
+    players.sign_in_again("players-notes-reconnect");
+    assert!(!players.shows("players-notes-reconnect"));
+    assert!(players.read(PlayersPage::notes_read));
+    players
+        .script
         .fail::<calls::PlayerNotes>("Lichess timed out.");
     players.show("Other");
     assert!(players.shows("players-notes-retry"));
