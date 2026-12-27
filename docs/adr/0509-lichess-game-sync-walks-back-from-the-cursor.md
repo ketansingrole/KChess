@@ -55,7 +55,7 @@ every game since the cursor, up to `MAX_GAMES`.
 - `crates/kchess-core-lichess/tests/lichess/lichess_dropped_sync.rs`: `a_moved_cursor_means_every_game_is_stored_once_whatever_the_link_and_quits`, `a_first_sync_asks_for_a_hundred_games_and_announces_them_once`
 - `crates/kchess-page-home/src/lichess.rs`: `LichessActivity::show_first_games`
 - `crates/kchess-page-insights/src/page.rs`: `InsightsPage::show_first_games`
-- `crates/kchess-page-history/src/lichess.rs`: `new_tab`
+- `crates/kchess-page-history/src/lichess.rs`: `HistoryPage::show_first_games`
 - `crates/kchess-core-store/src/store/games.rs`: `pending_game_ids`, `keep_pending`
 - `crates/kchess-core-store/src/store/reviews.rs`: `mark_checked`
 - `crates/kchess-core-lichess/src/lichess/reviews.rs`: `MAX_REVIEW_IDS`, `fetch_lichess_reviews`

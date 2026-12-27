@@ -416,6 +416,12 @@ fn the_first_games_saved_are_listed_and_later_ones_leave_the_list_alone(
     save(&mut page, vec![second, first]);
     assert_eq!(page.script.count::<calls::GamePage>(), read);
     assert_eq!(page.listed().len(), 1);
+
+    *page.core.synced.lock().expect("the games") = Vec::new();
+    page.click(("lichess-result", 3usize));
+    assert!(page.listed().is_empty());
+    page.click("lichess-clear-empty");
+    assert_eq!(page.read(|page| page.lichess.result), "all");
 }
 
 #[gpui_kit::test]

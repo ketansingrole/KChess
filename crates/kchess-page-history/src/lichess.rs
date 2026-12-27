@@ -169,12 +169,7 @@ pub(crate) fn new_tab(
             },
         ),
         crate::core::profile_changes(cx, &[ProfileArea::LichessGames], move |cx| {
-            page.update(cx, |this, cx| {
-                if this.lichess.total == 0 && !this.lichess_filtered() {
-                    this.load_lichess(cx);
-                }
-            })
-            .ok();
+            page.update(cx, |this, cx| this.show_first_games(cx)).ok();
         }),
         cx.observe(&crate::accounts::handle(cx), |this, _, cx| {
             this.load_lichess(cx);
@@ -215,6 +210,12 @@ impl LichessTab {
 }
 
 impl HistoryPage {
+    fn show_first_games(&mut self, cx: &mut Context<Self>) {
+        if self.lichess.total == 0 && !self.lichess_filtered() {
+            self.load_lichess(cx);
+        }
+    }
+
     pub(super) fn load_lichess(&mut self, cx: &mut Context<Self>) {
         let tab = &mut self.lichess;
         let turn = tab.loading.start();
@@ -547,7 +548,7 @@ impl HistoryPage {
             .loading(busy)
             .disabled(busy)
             .on_click(cx.listener(|this, _, window, cx| this.sync_lichess(window, cx)));
-        if count == 0 {
+        if count == 0 && self.lichess.total == 0 && !self.lichess_filtered() {
             let body = lichess_empty(has_accounts, sync, palette);
             return widgets::card(palette)
                 .py(space::XXXL)

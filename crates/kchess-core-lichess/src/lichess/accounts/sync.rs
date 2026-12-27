@@ -20,6 +20,14 @@ struct GamesPage {
     dropped: Option<CoreError>,
 }
 
+fn page_after(asked: usize, oldest: Option<i64>) -> (Option<i64>, usize) {
+    if asked == FIRST_GAMES {
+        (oldest.map(|at| at + 1), REST_OF_FIRST_PAGE)
+    } else {
+        (oldest, SYNC_PAGE)
+    }
+}
+
 impl Lichess {
     pub async fn sync_games(&self, username: Option<&str>) -> CoreResult<()> {
         let epochs = lock(&self.account_epochs).clone();
@@ -140,10 +148,7 @@ impl Lichess {
             if new_games > 0 {
                 drops = 0;
                 if std::mem::take(&mut first_games_wanted) {
-                    self.host.emit(CoreEvent::ProfileChanged(ProfileChange {
-                        areas: vec![ProfileArea::LichessGames],
-                        origin: NOBODY,
-                    }));
+                    self.announce_first_games();
                 }
             }
             let asked = std::mem::replace(&mut most, SYNC_PAGE);
@@ -151,11 +156,7 @@ impl Lichess {
                 if games.len() < asked || new_games == 0 {
                     break;
                 }
-                until = oldest;
-                if asked == FIRST_GAMES {
-                    until = oldest.map(|at| at + 1);
-                    most = REST_OF_FIRST_PAGE;
-                }
+                (until, most) = page_after(asked, oldest);
                 continue;
             };
             let newest_first =
@@ -200,6 +201,13 @@ impl Lichess {
         }
         self.forget_profile(name);
         Ok(fetched)
+    }
+
+    fn announce_first_games(&self) {
+        self.host.emit(CoreEvent::ProfileChanged(ProfileChange {
+            areas: vec![ProfileArea::LichessGames],
+            origin: NOBODY,
+        }));
     }
 
     async fn fetch_games_page(
