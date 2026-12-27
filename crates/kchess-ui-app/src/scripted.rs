@@ -62,10 +62,8 @@ impl Script {
 
     pub fn fail_as<C: CoreCall>(&self, kind: ErrorKind) -> &Script {
         self.on::<C>(move |_| {
-            Err(
-                CoreError::new(kchess_contracts::said::Said::data("Lichess failed"))
-                    .with_kind(kind),
-            )
+            let message = kchess_contracts::said::Said::data(format!("{kind:?}"));
+            Err(CoreError::new(message).with_kind(kind))
         })
     }
 

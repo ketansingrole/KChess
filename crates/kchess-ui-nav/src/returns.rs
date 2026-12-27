@@ -89,7 +89,9 @@ impl Returns {
                 cx.update(|cx| cx.global::<AppCore>().lookup(calls::UntilLichessAnswers {}));
             let answered = answers.await.warn_on_err().is_some();
             let page = this.update(cx, |returns, cx| {
-                returns.waiting.take().map(Task::detach);
+                if let Some(this_one) = returns.waiting.take() {
+                    this_one.detach();
+                }
                 returns.in_a_row += 1;
                 returns.returned = Some(cx.background_executor().now());
                 if !answered {
