@@ -232,6 +232,7 @@ pub struct Policy {
     broken_download_counted_until: Mutex<Option<i64>>,
     lookups: bool,
     answers: tokio::sync::watch::Sender<u64>,
+    kept_waiting: tokio::sync::Notify,
     now: Clock,
     epochs: Mutex<HashMap<String, u64>>,
     wanted_scopes: super::oauth::scopes::WantedScopes,
@@ -354,6 +355,7 @@ impl Policy {
             broken_download_counted_until: Mutex::new(None),
             lookups,
             answers: tokio::sync::watch::Sender::new(0),
+            kept_waiting: tokio::sync::Notify::new(),
             now: monotonic_clock(),
             epochs: Mutex::default(),
             wanted_scopes: Default::default(),
@@ -622,6 +624,9 @@ impl Policy {
                 start,
             });
             pump(&mut lanes);
+            if !lanes.waiting.is_empty() {
+                self.kept_waiting.notify_waiters();
+            }
             (id, receive)
         };
         let slot = Slot {

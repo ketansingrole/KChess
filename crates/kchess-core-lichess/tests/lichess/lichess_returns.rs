@@ -13,6 +13,7 @@ use tokio_util::sync::CancellationToken;
 use crate::fixtures::Recording;
 
 const UNREACHABLE: u16 = 0;
+const HANGING: u16 = 1;
 
 struct Lichess {
     status: AtomicU16,
@@ -48,6 +49,9 @@ impl Transport for Lichess {
             .push((self.began.elapsed().as_secs(), asked));
         let status = self.status.load(Ordering::SeqCst);
         Box::pin(async move {
+            if status == HANGING {
+                return std::future::pending().await;
+            }
             if status == UNREACHABLE {
                 return Err(NetError::Transport {
                     timeout: false,
@@ -172,6 +176,33 @@ async fn a_network_that_returns_is_asked_over_soon() {
     lichess.becomes(200);
     ROUTE.store(true, Ordering::SeqCst);
     tokio::time::timeout(Duration::from_secs(8), answers)
+        .await
+        .unwrap()
+        .unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_request_does_not_wait_for_an_unanswered_question() {
+    let lichess = Lichess::answering(HANGING);
+    let client = client(&lichess, &Arc::new(Recording::default()));
+    let answers = waiting(&client);
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert_eq!(lichess.asked_at(), [2]);
+    lichess.becomes(200);
+    let asked = Instant::now();
+    read(&client).await;
+    assert_eq!(asked.elapsed(), Duration::ZERO);
+    answers.await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_connection_that_hangs_is_asked_again_until_it_answers() {
+    let lichess = Lichess::answering(HANGING);
+    let answers = waiting(&client(&lichess, &Arc::new(Recording::default())));
+    tokio::time::sleep(Duration::from_secs(600)).await;
+    assert_eq!(lichess.asked_at()[..5], [2, 16, 34, 60, 100]);
+    lichess.becomes(200);
+    tokio::time::timeout(Duration::from_secs(41), answers)
         .await
         .unwrap()
         .unwrap();

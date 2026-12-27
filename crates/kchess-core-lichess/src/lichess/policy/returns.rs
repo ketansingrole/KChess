@@ -4,7 +4,7 @@ use std::time::Duration;
 use kchess_contracts::error::Result;
 use tokio_util::sync::CancellationToken;
 
-use super::{Lane, Policy};
+use super::{Lane, Policy, lock};
 use kchess_core_base::retry::{Backoff, Retry};
 
 const ASK: Retry = Retry {
@@ -55,10 +55,16 @@ impl Policy {
             .admit(Lane::Background, &CancellationToken::new())
             .await
             .map_err(|_| Silent)?;
-        let asked = self.http.head(url).timeout(ASK_TIMEOUT).send();
-        match asked.await {
-            Ok(response) if self.heard(&response) => Ok(()),
-            _ => Err(Silent),
+        let kept_waiting = self.kept_waiting.notified();
+        if !lock(&self.lanes).waiting.is_empty() {
+            return Err(Silent);
+        }
+        tokio::select! {
+            () = kept_waiting => Err(Silent),
+            asked = self.http.head(url).timeout(ASK_TIMEOUT).send() => match asked {
+                Ok(response) if self.heard(&response) => Ok(()),
+                _ => Err(Silent),
+            },
         }
     }
 }
