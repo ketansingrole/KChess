@@ -8,8 +8,8 @@ use gpui_kit::*;
 use kchess_contracts::calls;
 use kchess_contracts::check::{GameAccount, GameId, GameIds};
 use kchess_contracts::types::{
-    GamePageQuery, GamePageQueryFields, GameResultFilter, Keyed, LichessGame, ReviewSide,
-    ReviewSummary,
+    GamePageQuery, GamePageQueryFields, GameResultFilter, Keyed, LichessGame, ProfileArea,
+    ReviewSide, ReviewSummary,
 };
 use kchess_domain::variant::Setup;
 use kchess_ui::direction::h_flex;
@@ -123,6 +123,7 @@ pub(crate) fn new_tab(
             state.set_selected_value(&SharedString::from(value), window, cx)
         });
     }
+    let page = cx.weak_entity();
     let subscriptions = vec![
         cx.subscribe(&search_input, |this, input, event: &InputEvent, cx| {
             if let InputEvent::Change = event {
@@ -167,6 +168,14 @@ pub(crate) fn new_tab(
                 }
             },
         ),
+        crate::core::profile_changes(cx, &[ProfileArea::LichessGames], move |cx| {
+            page.update(cx, |this, cx| {
+                if this.lichess.total == 0 && !this.lichess_filtered() {
+                    this.load_lichess(cx);
+                }
+            })
+            .ok();
+        }),
         cx.observe(&crate::accounts::handle(cx), |this, _, cx| {
             this.load_lichess(cx);
             this.account_changed(cx);

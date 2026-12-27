@@ -1,8 +1,13 @@
 use super::*;
+use crate::connection::NOBODY;
 use crate::lichess::decode::{object, present};
 use crate::lichess::stream::Backoff;
+use kchess_contracts::CoreEvent;
+use kchess_contracts::types::{ProfileArea, ProfileChange};
 
 const SYNC_PAGE: usize = 1000;
+const FIRST_GAMES: usize = 100;
+const REST_OF_FIRST_PAGE: usize = SYNC_PAGE - FIRST_GAMES + 1;
 const SYNC_OVERLAP_MS: i64 = 60_000;
 const DROPS_WITHOUT_NEW_GAMES: u32 = 4;
 const MOST_RESUMES: u32 = 100;
@@ -104,8 +109,14 @@ impl Lichess {
         let mut drops = DROPS_WITHOUT_NEW_GAMES;
         let mut resumes = 0;
         let mut downgraded = false;
+        let mut first_games_wanted = row.last_synced_at.is_none();
+        let mut most = if first_games_wanted {
+            FIRST_GAMES
+        } else {
+            SYNC_PAGE
+        };
         while fetched < MAX_GAMES {
-            let page = self.fetch_games_page(name, since, until).await?;
+            let page = self.fetch_games_page(name, since, until, most).await?;
             let games = &page.games;
             downgraded |= page.downgraded;
             if !current() {
@@ -128,12 +139,23 @@ impl Lichess {
             oldest = games.iter().map(|game| game.created_at).chain(oldest).min();
             if new_games > 0 {
                 drops = 0;
+                if std::mem::take(&mut first_games_wanted) {
+                    self.host.emit(CoreEvent::ProfileChanged(ProfileChange {
+                        areas: vec![ProfileArea::LichessGames],
+                        origin: NOBODY,
+                    }));
+                }
             }
+            let asked = std::mem::replace(&mut most, SYNC_PAGE);
             let Some(cause) = page.dropped else {
-                if games.len() < SYNC_PAGE || new_games == 0 {
+                if games.len() < asked || new_games == 0 {
                     break;
                 }
                 until = oldest;
+                if asked == FIRST_GAMES {
+                    until = oldest.map(|at| at + 1);
+                    most = REST_OF_FIRST_PAGE;
+                }
                 continue;
             };
             let newest_first =
@@ -185,11 +207,9 @@ impl Lichess {
         account: &str,
         since: Option<i64>,
         until: Option<i64>,
+        most: usize,
     ) -> CoreResult<GamesPage> {
-        let mut query = vec![
-            ("max", SYNC_PAGE.to_string()),
-            ("ongoing", "true".to_string()),
-        ];
+        let mut query = vec![("max", most.to_string()), ("ongoing", "true".to_string())];
         if let Some(since) = since {
             query.push(("since", since.to_string()));
         }

@@ -395,6 +395,30 @@ fn a_game_is_deleted_and_undone(cx: &mut gpui_kit::TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_first_games_saved_are_listed_and_later_ones_leave_the_list_alone(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut page = open(cx, Vec::new(), vec![account("alice", false)], Vec::new());
+    page.click_label("Online");
+    let save = |page: &mut History, games: Vec<LichessGame>| {
+        *page.core.synced.lock().expect("the games") = games;
+        let script = page.script.clone();
+        page.in_window(move |_, cx| {
+            script.changed_elsewhere(cx, vec![ProfileArea::LichessGames]);
+        });
+        page.settle();
+    };
+    let first = lichess("synced01", "alice", "bob", Some("white"));
+    save(&mut page, vec![first.clone()]);
+    assert_eq!(page.listed().len(), 1);
+    let read = page.script.count::<calls::GamePage>();
+    let second = lichess("synced02", "alice", "carol", Some("white"));
+    save(&mut page, vec![second, first]);
+    assert_eq!(page.script.count::<calls::GamePage>(), read);
+    assert_eq!(page.listed().len(), 1);
+}
+
+#[gpui_kit::test]
 fn a_failed_or_empty_page_says_so(cx: &mut gpui_kit::TestAppContext) {
     let synced = vec![lichess("synced01", "alice", "bob", Some("white"))];
     let mut page = open(cx, Vec::new(), vec![account("alice", false)], synced);
