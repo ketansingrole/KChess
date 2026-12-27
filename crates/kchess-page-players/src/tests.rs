@@ -1179,7 +1179,7 @@ fn a_name_being_typed_is_left_alone_when_lichess_answers_again(cx: &mut gpui_kit
     assert!(players.shows("players-error"));
     assert!(players.waits_for_lichess());
     players.clear_field();
-    players.type_text("som");
+    players.type_text("new");
     assert!(!players.waits_for_lichess());
-    assert_eq!(players.typed(), "som");
+    assert_eq!(players.typed(), "new");
 }
