@@ -324,7 +324,7 @@ impl Inner {
         if running.is_some() || self.own.building() {
             return;
         }
-        let Some(_held_off) = self.upgrades.hold_off_if_none_runs() else {
+        let Some(_held_off) = self.upgrades.hold_off_if_no_file_is_written() else {
             return;
         };
         let Ok(entries) = std::fs::read_dir(&self.dir) else {

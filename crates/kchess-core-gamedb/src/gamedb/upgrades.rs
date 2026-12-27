@@ -18,7 +18,11 @@ pub(super) struct Upgrade {
 
 impl Upgrade {
     fn may_begin_again(&self) -> bool {
-        self.stop.is_cancelled() && self.work.is_empty() && Arc::strong_count(&self.writers) == 1
+        self.stop.is_cancelled() && self.work.is_empty() && !self.is_written()
+    }
+
+    fn is_written(&self) -> bool {
+        Arc::strong_count(&self.writers) > 1
     }
 }
 
@@ -110,12 +114,19 @@ impl Upgrades {
         }
     }
 
-    pub(super) fn hold_off_if_none_runs(&self) -> Option<MutexGuard<'_, HashMap<String, Upgrade>>> {
+    pub(super) fn hold_off_if_no_file_is_written(
+        &self,
+    ) -> Option<MutexGuard<'_, HashMap<String, Upgrade>>> {
         let files = lock(&self.files);
         files
             .values()
-            .all(|upgrade| upgrade.work.is_empty())
+            .all(|file| file.work.is_empty() && !file.is_written())
             .then_some(files)
+    }
+
+    #[cfg(test)]
+    pub(super) fn held_by_a_writer(&self, id: &str) -> bool {
+        lock(&self.files).get(id).is_some_and(Upgrade::is_written)
     }
 
     #[cfg(test)]
@@ -778,6 +789,34 @@ pub(super) mod tests {
         drop(turn);
         games.inner.upgrades.finished(&id).await;
         games.status().await.unwrap();
+        assert!(!runs.exists());
+        games.close().await;
+    }
+
+    #[tokio::test]
+    async fn a_renames_own_files_are_not_swept_while_it_brings_the_file_up_to_date() {
+        let profile = tempfile::tempdir().unwrap();
+        let (games, _, id, _turn) = queued(profile.path()).await;
+        let games = Arc::new(games);
+        let other = Connection::open(file_of(profile.path(), &id)).unwrap();
+        other.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let rename = tokio::spawn({
+            let (games, id) = (Arc::clone(&games), id.clone());
+            async move { games.rename(&id, "Renamed".into()).await }
+        });
+        soon(async {
+            while !games.inner.upgrades.held_by_a_writer(&id) {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await;
+        let runs = profile.path().join("databases").join(".deep-runs");
+        std::fs::create_dir(&runs).unwrap();
+        games.status().await.unwrap();
+        assert!(runs.is_dir());
+        other.execute_batch("ROLLBACK").unwrap();
+        let status = soon(rename).await.unwrap().unwrap();
+        assert_eq!(status.databases[0].name, "Renamed");
         assert!(!runs.exists());
         games.close().await;
     }

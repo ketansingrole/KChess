@@ -57,7 +57,7 @@ in the middle of one long SQLite statement. A system can fail to give random byt
   opening tree (`.tree-`) and of the position index (`.deep-`), the copies an edit writes before
   importing them (`COPY_PREFIX`) and `.partial` files, but only while it holds the `running`
   slot's lock with no import running, no rebuild of "Your games" under way and no upgrade begun
-  (`Upgrades::hold_off_if_none_runs`), so none starts meanwhile.
+  (`Upgrades::hold_off_if_no_file_is_written`), so none starts meanwhile.
 - **Reads that can be given up.** A lookup's caller holds a `StopOnDrop`, so the replay it starts
   ends when the caller drops it. A read over several databases opens each with `open_stoppable`,
   which interrupts the running statement once the flag is raised, not only the loop between
