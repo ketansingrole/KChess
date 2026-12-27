@@ -3,15 +3,17 @@ use std::sync::Arc;
 use kchess_domain::named::Named;
 use kchess_domain::perf::Perf;
 use kchess_domain::variant::Variant;
+use tokio_util::sync::CancellationToken;
+use tokio_util::task::AbortOnDropHandle;
 
-use super::pump::{host_log, host_of};
+use super::pump::{host_log, host_of, show_no_progress};
 use super::request::job_for;
 use super::{
-    GameToReview, Job, Pause, RECENT_MS, ReviewAuto, ReviewRequestFields, ReviewSettings, Reviewer,
-    Shared, StoredReview,
+    GameToReview, Job, Pause, RECENT_MS, ReviewAuto, ReviewHost, ReviewRequestFields,
+    ReviewSettings, Reviewer, Shared, StoredReview,
 };
 use crate::host::Level;
-use crate::tasks::lock;
+use crate::tasks::{aborted, lock};
 use crate::time::now_ms;
 use kchess_contracts::error::Result;
 
@@ -41,6 +43,64 @@ pub(super) async fn background_block(s: &Arc<Shared>) -> Result<Option<Pause>> {
     Ok(None)
 }
 
+pub(super) struct Lookup {
+    epoch: u64,
+    account: String,
+    ids: Vec<String>,
+    ended: CancellationToken,
+    answer: AbortOnDropHandle<Result<Vec<StoredReview>>>,
+}
+
+impl Lookup {
+    fn begin(
+        host: &Arc<dyn ReviewHost>,
+        epoch: u64,
+        unchecked: &[&GameToReview],
+    ) -> Option<Lookup> {
+        let account = unchecked.first()?.account.clone();
+        let ids: Vec<String> = unchecked
+            .iter()
+            .filter(|game| game.account == account)
+            .map(|game| game.id.clone())
+            .collect();
+        let (host, of, asked) = (Arc::clone(host), account.clone(), ids.clone());
+        let ended = CancellationToken::new();
+        let ending = ended.clone().drop_guard();
+        let answer = crate::tasks::spawn(async move {
+            let _ending = ending;
+            host.fetch_lichess(&of, &asked).await
+        });
+        Some(Lookup {
+            epoch,
+            account,
+            ids,
+            ended,
+            answer: AbortOnDropHandle::new(answer),
+        })
+    }
+
+    pub(super) fn asking_about(&self, game: &str) -> Option<CancellationToken> {
+        let asking = self.ids.iter().any(|id| id == game);
+        asking.then(|| self.ended.clone())
+    }
+}
+
+async fn shown(
+    s: &Shared,
+    host: &dyn ReviewHost,
+    found: Vec<StoredReview>,
+    current: &(dyn Fn() -> bool + Sync),
+) -> Result<bool> {
+    for review in found {
+        let update = s.storage.write_review_if(review, current).await?;
+        let Some(update) = update.filter(|_| current()) else {
+            return Ok(false);
+        };
+        host.update(update);
+    }
+    Ok(current())
+}
+
 pub(super) async fn next_background_job(s: &Arc<Shared>) -> Result<Option<Arc<Job>>> {
     let current_epoch = |s: &Shared| lock(&s.state).review_epoch;
     loop {
@@ -63,24 +123,29 @@ pub(super) async fn next_background_job(s: &Arc<Shared>) -> Result<Option<Arc<Jo
         }
         lock(&s.state).waiting_background = games.len();
         let unchecked: Vec<&GameToReview> = games.iter().filter(|game| !game.checked).collect();
-        if let Some(first) = unchecked.first() {
-            let account = first.account.clone();
-            let ids: Vec<String> = unchecked
-                .iter()
-                .filter(|game| game.account == account)
-                .map(|game| game.id.clone())
-                .collect();
-            match host.fetch_lichess(&account, &ids).await {
-                Ok(found) => {
-                    if epoch != current_epoch(s) {
+        let begun = lock(&s.state).lookup.take();
+        let lookup = begun
+            .filter(|lookup| lookup.epoch == epoch)
+            .or_else(|| Lookup::begin(&host, epoch, &unchecked));
+        if let Some(mut lookup) = lookup {
+            show_no_progress(s);
+            let answer = tokio::select! {
+                biased;
+                answer = &mut lookup.answer => answer.map_err(|_| aborted())?,
+                () = s.changed.notified() => {
+                    let mut state = lock(&s.state);
+                    if state.review_epoch != epoch {
                         return Ok(None);
                     }
-                    for review in found {
-                        let Some(update) = s.storage.write_review_if(review, &current).await?
-                        else {
-                            return Ok(None);
-                        };
-                        host.update(update);
+                    state.lookup = Some(lookup);
+                    return Ok(None);
+                }
+            };
+            let Lookup { account, ids, .. } = lookup;
+            match answer {
+                Ok(found) => {
+                    if !shown(s, host.as_ref(), found, &current).await? {
+                        return Ok(None);
                     }
                 }
                 Err(cause) => {
