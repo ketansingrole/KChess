@@ -725,23 +725,31 @@ fn the_vendored_build_goes_into_the_rust_cache_and_back_with_its_dates() {
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(file, "built").unwrap();
     };
-    let vendored = [
-        "target/debug/build/gpui/1a/out/libgpui.rlib",
-        "target/llvm-cov-target/debug/build/gpui-component/2b/out/build/lib.rlib",
-    ];
+    let targets = ["target/debug/build", "target/llvm-cov-target/debug/build"];
+    let packages: Vec<String> = (0..60).map(|index| format!("gpui_part_{index}")).collect();
+    let vendored: Vec<String> = targets
+        .iter()
+        .flat_map(|target| {
+            packages
+                .iter()
+                .map(move |package| format!("{target}/{package}/1a/out/build/lib.rlib"))
+        })
+        .collect();
     let registry = "target/debug/build/gpui-kit/3c/out/libgpui_kit.rlib";
     for whole in ["true", "false"] {
         let dir = tempfile::tempdir().unwrap();
         let dir = dir.path();
-        write(dir, "vendor/gpui/Cargo.toml");
-        write(dir, "vendor/gpui-component/Cargo.toml");
+        packages
+            .iter()
+            .for_each(|package| write(dir, &format!("vendor/{package}/Cargo.toml")));
         vendored.iter().for_each(|file| write(dir, file));
         write(dir, registry);
         let dated = |file: &str| dir.join(file).metadata().unwrap().modified().unwrap();
-        let dates = vendored.map(dated);
+        let dates_of_all = || vendored.iter().map(|file| dated(file)).collect::<Vec<_>>();
+        let dates = dates_of_all();
 
         run(dir, "Keep the vendored build", "");
-        for file in vendored {
+        for file in &vendored {
             assert!(!dir.join(file).exists(), "{file} is left to rust-cache");
             assert!(dir.join(".vendored-gpui").join(file).exists(), "{file}");
         }
@@ -751,7 +759,7 @@ fn the_vendored_build_goes_into_the_rust_cache_and_back_with_its_dates() {
         assert!(!dir.join(".vendored-gpui").exists());
         assert!(dir.join(registry).exists());
         if whole == "true" {
-            assert_eq!(vendored.map(dated), dates, "Cargo compares the dates");
+            assert_eq!(dates_of_all(), dates, "Cargo compares the dates");
         } else {
             assert!(!vendored.iter().any(|file| dir.join(file).exists()));
         }
