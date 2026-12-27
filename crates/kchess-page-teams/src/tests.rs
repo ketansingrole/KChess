@@ -1,11 +1,11 @@
 use gpui_kit::Focusable as _;
 use gpui_kit::test::TestQueryExt as _;
 use gpui_kit::test::TestWindowExt as _;
-use kchess_contracts::calls;
 use kchess_contracts::types::{
     LichessTeam, Reply, TeamJoinRequest, TeamList, TeamMember, TeamUpdate, TeamUpdatePage,
     TournamentSummary,
 };
+use kchess_contracts::{ErrorKind, calls};
 use kchess_ui_app::fixtures::{hold_accounts, signed_in};
 use kchess_ui_app::scripted::Script;
 use kchess_ui_board::testing::{PageWindow, Started};
@@ -540,4 +540,62 @@ fn messages_that_need_a_new_login_ask_for_one(cx: &mut gpui_kit::TestAppContext)
     teams.update(|page, _, cx| page.load_account(cx));
     assert!(teams.shows("teams-updates-reconnect"));
     assert!(!teams.shows(("teams-update", 0usize)));
+}
+
+#[gpui_kit::test]
+fn the_lists_left_unanswered_load_once_lichess_answers_again(cx: &mut gpui_kit::TestAppContext) {
+    let (mut app, script) = Started::scripted(cx);
+    script_lichess(&script, false);
+    script
+        .fail_as::<calls::SearchTeams>(ErrorKind::Offline)
+        .fail_as::<calls::TeamsOf>(ErrorKind::Offline)
+        .fail_as::<calls::TeamUpdates>(ErrorKind::TimedOut);
+    app.with_window(|_, cx| hold_accounts(signed_in(&[ACCOUNT]), cx));
+    let size = gpui_kit::size(gpui_kit::px(1200.), gpui_kit::px(3000.));
+    let mut teams = Teams(PageWindow::open(app, script, size, TeamsPage::new));
+    teams.on_page(|page, _, cx| page.shown(cx));
+    assert!(teams.shows("teams-found-retry") && teams.shows("teams-mine-retry"));
+    teams.when_lichess_answers_again(|script| script_lichess(script, false));
+    assert!(teams.shows(("teams-found", 0usize)) && teams.shows(("teams-mine", 0usize)));
+    assert!(teams.shows(("teams-update", 0usize)));
+    assert_eq!(teams.script.count::<calls::SearchTeams>(), 2);
+    assert_eq!(teams.script.count::<calls::TeamsOf>(), 2);
+    assert_eq!(teams.script.count::<calls::TeamUpdates>(), 2);
+    assert!(!teams.waits_for_lichess(), "the page shows its lists");
+}
+
+#[gpui_kit::test]
+fn an_open_team_left_unanswered_loads_once_lichess_answers_again(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut teams = open(cx, true, false);
+    teams
+        .script
+        .fail_as::<calls::Team>(ErrorKind::Offline)
+        .fail_as::<calls::TeamTournaments>(ErrorKind::Offline)
+        .fail_as::<calls::TeamMembers>(ErrorKind::Offline);
+    teams.open_team(CLUB);
+    assert!(teams.shows("teams-team-retry"));
+    teams.when_lichess_answers_again(|script| script_lichess(script, false));
+    assert!(teams.shows("teams-leave") && !teams.shows("teams-team-retry"));
+    assert_eq!(teams.script.count::<calls::Team>(), 2);
+    assert_eq!(teams.script.count::<calls::TeamMembers>(), 2);
+    assert_eq!(teams.script.count::<calls::TeamTournaments>(), 2);
+}
+
+#[gpui_kit::test]
+fn a_list_lichess_answered_with_a_failure_is_left_to_the_player(cx: &mut gpui_kit::TestAppContext) {
+    let mut teams = open(cx, false, false);
+    for kind in [
+        ErrorKind::RateLimited,
+        ErrorKind::Login,
+        ErrorKind::NotFound,
+        ErrorKind::Refused,
+        ErrorKind::Unavailable,
+    ] {
+        teams.script.fail_as::<calls::SearchTeams>(kind);
+        teams.on_page(|page, _, cx| page.find(0, cx));
+        assert!(teams.shows("teams-found-retry"), "{kind:?}");
+        assert!(!teams.waits_for_lichess(), "{kind:?}");
+    }
 }

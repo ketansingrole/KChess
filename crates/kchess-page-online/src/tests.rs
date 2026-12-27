@@ -809,3 +809,18 @@ fn a_challenge_opened_by_its_link_is_listed(cx: &mut gpui_kit::TestAppContext) {
     page.on_page(|page, window, cx| page.follow(Link::Challenge("Link0002".into()), window, cx));
     assert!(page.in_window(|window, cx| window.has_active_dialog(cx)));
 }
+
+#[gpui_kit::test]
+fn bots_left_unanswered_load_once_lichess_answers_again(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, &[PLAYER], |script| {
+        script.fail_as::<calls::OnlineBots>(ErrorKind::Offline);
+    });
+    let asked = page.script.count::<calls::OnlineBots>();
+    assert!(page.shows("online-bots-retry"));
+    page.when_lichess_answers_again(|script| {
+        script.answer::<calls::OnlineBots>(vec![bot("maia1")]);
+    });
+    assert!(!page.shows("online-bots-retry"));
+    assert!(page.shows(("online-bot-challenge", 0usize)));
+    assert_eq!(page.script.count::<calls::OnlineBots>(), asked + 1);
+}

@@ -28,7 +28,7 @@ use crate::loading::Loading;
 use kchess_contracts::calls;
 use kchess_contracts::check::{Bounded, TeamQuery, Username};
 use kchess_contracts::types::{LichessTeam, Reply, TeamList, TeamUpdate, TeamUpdatePage};
-use kchess_ui_nav::page::{Page, PageView};
+use kchess_ui_nav::page::{LoadAgain, Page, PageView};
 
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::input::{InputEvent, InputState};
@@ -521,6 +521,22 @@ impl PageView for TeamsPage {
         if !again {
             this.update(cx, |page, cx| page.shown(cx));
         }
+    }
+
+    fn unanswered(&self, _cx: &App) -> Vec<LoadAgain<Self>> {
+        if self.view.id.is_some() {
+            return self.view.unanswered();
+        }
+        let mut again: Vec<LoadAgain<Self>> = Vec::new();
+        if self.mine_loading.unanswered() {
+            again.push(|this, _, cx| this.load_account(cx));
+        } else if self.updates_loading.unanswered() {
+            again.push(|this, _, cx| this.load_updates(this.updates_page, cx));
+        }
+        if self.found_loading.unanswered() {
+            again.push(|this, _, cx| this.find(this.found_page, cx));
+        }
+        again
     }
 
     fn search_fields(&self) -> Vec<Entity<InputState>> {

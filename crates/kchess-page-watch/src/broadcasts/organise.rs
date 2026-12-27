@@ -87,6 +87,10 @@ impl Directory {
         self.reads.busy()
     }
 
+    pub(super) fn unanswered(&self) -> bool {
+        self.reads.unanswered()
+    }
+
     pub(super) fn error(&self) -> Option<SharedString> {
         self.reads.error()
     }

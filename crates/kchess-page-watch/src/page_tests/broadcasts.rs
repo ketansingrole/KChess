@@ -1459,3 +1459,27 @@ fn a_swipe_takes_the_engine_with_the_board(cx: &mut gpui_kit::TestAppContext) {
     assert_eq!(page.script.count::<calls::StartAnalysis>(), started + 1);
     assert_eq!(last_analysis(&page).moves, board.moves);
 }
+
+#[gpui_kit::test]
+fn broadcasts_left_unanswered_load_once_lichess_answers_again(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = broadcasts_with(cx, |script| {
+        script.fail_as::<calls::Broadcasts>(ErrorKind::Offline);
+    });
+    assert!(page.shows("broadcasts-retry"));
+    let asked = page.script.count::<calls::Broadcasts>();
+    page.when_lichess_answers_again(|script| {
+        script.answer::<calls::Broadcasts>(from(listing()));
+    });
+    assert!(!page.shows("broadcasts-retry"));
+    assert!(page.shows_label("Live Open"));
+    assert_eq!(page.script.count::<calls::Broadcasts>(), asked + 1);
+}
+
+#[gpui_kit::test]
+fn a_busy_lichess_is_not_asked_for_the_broadcasts_again(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = broadcasts_with(cx, |script| {
+        script.fail_as::<calls::Broadcasts>(ErrorKind::RateLimited);
+    });
+    assert!(page.shows("broadcasts-retry"));
+    assert!(!page.waits_for_lichess());
+}

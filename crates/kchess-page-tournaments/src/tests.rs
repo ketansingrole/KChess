@@ -1,6 +1,7 @@
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::test::TestQueryExt as _;
 use gpui_kit::test::TestWindowExt as _;
+use kchess_contracts::ErrorKind;
 use kchess_contracts::calls;
 use kchess_contracts::types::TournamentSystem;
 use kchess_contracts::types::{
@@ -987,4 +988,41 @@ fn an_events_games_are_downloaded_into_a_database(cx: &mut gpui_kit::TestAppCont
     let sent = page.script.calls::<calls::GameDbTournamentInstall>();
     assert_eq!(sent.len(), 1, "{sent:?}");
     assert!(sent[0].contains(&json!(DONE)));
+}
+
+#[gpui_kit::test]
+fn a_list_left_unanswered_loads_once_lichess_answers_again(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open_with(cx, &[], false, |script| {
+        script.fail_as::<calls::Tournaments>(ErrorKind::Offline);
+    });
+    assert!(page.shows("tournaments-error"));
+    page.when_lichess_answers_again(|script| {
+        script.answer::<calls::Tournaments>(list(false));
+    });
+    assert!(!page.shows("tournaments-error"));
+    assert!(page.shows(("arena", 1usize)));
+    assert_eq!(page.script.count::<calls::Tournaments>(), 2);
+}
+
+#[gpui_kit::test]
+fn a_shown_list_is_not_read_again_because_its_refresh_went_unanswered(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut page = open(cx, &[], false);
+    page.script
+        .fail_as::<calls::Tournaments>(ErrorKind::Offline);
+    page.on_page(|page, _, cx| page.refresh(cx));
+    assert!(page.read(|page| page.loading.error()).is_some());
+    assert!(!page.waits_for_lichess());
+}
+
+#[gpui_kit::test]
+fn an_event_left_unanswered_loads_once_lichess_answers_again(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, &[], false);
+    page.script.fail_as::<calls::Tournament>(ErrorKind::Offline);
+    page.open_event(TournamentSystem::Arena, ARENA);
+    assert_eq!(page.script.count::<calls::Tournament>(), 1);
+    page.when_lichess_answers_again(|script| script_lichess(script, false));
+    assert_eq!(page.script.count::<calls::Tournament>(), 2);
+    assert!(page.read(|page| page.open.as_ref().is_some_and(|open| open.detail.is_some())));
 }

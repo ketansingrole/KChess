@@ -30,7 +30,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use kchess_ui::direction::h_flex;
 use kchess_ui_nav::link::Link;
-use kchess_ui_nav::page::{Page, PageView};
+use kchess_ui_nav::page::{LoadAgain, Page, PageView};
 
 use crate::board::{BoardEvent, ChessBoard};
 use crate::export::Exporter;
@@ -657,6 +657,14 @@ impl PageView for OnlinePage {
             this.update(cx, |online, cx| online.shown(cx));
         }
         window.defer(cx, game::connection_lost);
+    }
+
+    fn unanswered(&self, cx: &App) -> Vec<LoadAgain<Self>> {
+        if self.bots.unanswered() && !shows_game(cx) {
+            vec![|this, _, cx| this.load_bots(cx)]
+        } else {
+            Vec::new()
+        }
     }
 
     fn zen(&self, cx: &App) -> bool {

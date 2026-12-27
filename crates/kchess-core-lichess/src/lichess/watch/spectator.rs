@@ -144,7 +144,7 @@ impl Spectator {
                 Some(Err(cause)) => {
                     let kind = cause
                         .kind
-                        .unwrap_or(kchess_contracts::error::ErrorKind::Offline);
+                        .unwrap_or(kchess_contracts::error::ErrorKind::Unavailable);
                     let message = said_or(cause, kchess_contracts::said::THE_FEED_DISCONNECTED);
                     inner.report_failure(session, &token, &message, kind);
                 }

@@ -2393,6 +2393,14 @@
       ],
       "replaySafe": true
     },
+    "untilLichessAnswers": {
+      "authority": "lichess",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true,
+      "note": "answered only once Lichess answers something again; asks Lichess itself ever less often until then"
+    },
     "usage": {
       "authority": "profile",
       "effect": "query",

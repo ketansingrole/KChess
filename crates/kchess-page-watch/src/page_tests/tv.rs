@@ -653,3 +653,42 @@ fn a_game_or_a_player_is_watched_by_link(cx: &mut gpui_kit::TestAppContext) {
     });
     assert!(page.shows("watch-error"));
 }
+
+#[gpui_kit::test]
+fn tv_left_unanswered_loads_once_lichess_answers_again(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open_with(cx, &[], |script| {
+        script.fail_as::<calls::TvChannels>(ErrorKind::Offline);
+    });
+    page.show();
+    page.emit(state(
+        1,
+        "error",
+        Some("Lichess is not answering"),
+        Some("offline"),
+    ));
+    assert!(page.shows("watch-try-again"));
+    let watched = page.script.count::<calls::Watch>();
+    page.when_lichess_answers_again(|script| {
+        script
+            .answer::<calls::TvChannels>(from(json!([channel("blitz", "Blitz", None)])))
+            .answer::<calls::Watch>(2);
+    });
+    assert!(!page.shows("watch-try-again"));
+    assert!(page.shows(("watch-channel", 0usize)));
+    assert_eq!(page.script.count::<calls::TvChannels>(), 2);
+    assert_eq!(page.script.count::<calls::Watch>(), watched + 1);
+}
+
+#[gpui_kit::test]
+fn a_shown_tv_game_whose_feed_dropped_is_left_as_it_is(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx);
+    page.emit(frame(1, "watched1", json!({})));
+    page.emit(state(
+        1,
+        "error",
+        Some("Lichess is not answering"),
+        Some("offline"),
+    ));
+    assert!(page.shows("watch-retry"));
+    assert!(!page.waits_for_lichess());
+}

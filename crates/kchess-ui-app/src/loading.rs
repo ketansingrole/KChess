@@ -55,14 +55,14 @@ pub struct Loading {
     epoch: Epoch,
     busy: bool,
     error: Option<kchess_contracts::said::Said>,
+    unanswered: bool,
     reconnect: bool,
 }
 
 impl Loading {
     pub fn start(&mut self) -> Turn {
         self.busy = true;
-        self.error = None;
-        self.reconnect = false;
+        self.clear_error();
         self.epoch.start()
     }
 
@@ -137,8 +137,7 @@ impl Loading {
     pub fn stop(&mut self) {
         self.epoch.invalidate();
         self.busy = false;
-        self.error = None;
-        self.reconnect = false;
+        self.clear_error();
     }
 
     pub fn refuse(&mut self, message: impl Into<kchess_contracts::said::Said>) {
@@ -148,10 +147,12 @@ impl Loading {
 
     pub fn clear_error(&mut self) {
         self.error = None;
+        self.unanswered = false;
         self.reconnect = false;
     }
 
     pub fn show_error(&mut self, message: impl Into<kchess_contracts::said::Said>) {
+        self.unanswered = false;
         self.error = Some(message.into());
     }
 
@@ -183,6 +184,7 @@ impl Loading {
     pub fn failed(&mut self, area: &str, cause: &CoreError) {
         crate::log::write(Level::Warn, area, &format!("{cause:#}"));
         self.error = Some(cause.said.clone());
+        self.unanswered = cause.is_unanswered();
     }
 
     pub fn show_reconnect(&mut self) {
@@ -191,6 +193,10 @@ impl Loading {
 
     pub fn busy(&self) -> bool {
         self.busy
+    }
+
+    pub fn unanswered(&self) -> bool {
+        self.unanswered && !self.busy
     }
 
     pub fn needs_reconnect(&self) -> bool {

@@ -27,6 +27,7 @@ pub(crate) enum Pending {
 impl WatchPage {
     pub(crate) fn load_channels(&mut self, cx: &mut Context<Self>) {
         let read = self.channel_reads.start();
+        self.channels_unanswered = false;
         let channels = cx.global::<AppCore>().lookup(calls::TvChannels {});
         let task = cx.spawn(async move |this, cx| {
             let answer = channels.await;
@@ -40,6 +41,7 @@ impl WatchPage {
                         this.channels = channels
                     }
                     Err(cause) => {
+                        this.channels_unanswered = cause.is_unanswered();
                         this.channels_error = Some(kchess_ui_app::loading::failed("watch", &cause))
                     }
                 }
@@ -48,6 +50,13 @@ impl WatchPage {
             .ok();
         });
         self.channel_reads.hold(task);
+    }
+
+    pub(crate) fn feed_unanswered(&self) -> bool {
+        self.target.is_some()
+            && self.live.game.frame().is_none()
+            && self.live.game.phase() == Some(WatchPhase::Error)
+            && matches!(self.failure, Some(ErrorKind::Offline | ErrorKind::TimedOut))
     }
 
     pub(crate) fn watch_channel(&mut self, channel: String, cx: &mut Context<Self>) {

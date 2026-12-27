@@ -33,7 +33,7 @@ use kchess_ui_app::loading::{Epoch, Loading, Turn};
 use kchess_ui_app::log::ResultExt as _;
 use kchess_ui_app::prefs::ViewPreference;
 use kchess_ui_nav::link::{Link, follow as follow_link};
-use kchess_ui_nav::page::PageView;
+use kchess_ui_nav::page::{LoadAgain, PageView};
 use std::rc::Rc;
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -134,6 +134,7 @@ pub struct PlayersPage {
     extras_failed: Vec<text::Message>,
     games: Option<Vec<LichessGame>>,
     games_error: bool,
+    games_unanswered: bool,
     events: tournaments::PlayerEvents,
     history: Entity<RatingSpeeds>,
     days: Option<Vec<ActivityDay>>,
@@ -309,6 +310,7 @@ impl PlayersPage {
             extras_failed: Vec::new(),
             games: None,
             games_error: false,
+            games_unanswered: false,
             events: tournaments::PlayerEvents::default(),
             history,
             days: None,
@@ -729,6 +731,29 @@ impl PageView for PlayersPage {
 
     fn create(window: &mut Window, cx: &mut Context<Self>) -> Self {
         PlayersPage::new(window, cx)
+    }
+
+    fn unanswered(&self, _cx: &App) -> Vec<LoadAgain<Self>> {
+        let mut again: Vec<LoadAgain<Self>> = Vec::new();
+        if self.site != GameSite::Lichess || self.fide.is_some() {
+            return again;
+        }
+        if self.profile_loading.unanswered() {
+            again.push(|this, window, cx| this.lookup(None, window, cx));
+        }
+        if self.profile.is_none() {
+            if self.board_loading.unanswered() {
+                again.push(|this, _, cx| this.load_board(cx));
+            }
+            return again;
+        }
+        if self.games_unanswered {
+            again.push(|this, _, cx| this.load_activity(loading::ActivityLoad::Retry, cx));
+        }
+        if self.stats_loading.unanswered() {
+            again.push(|this, _, cx| this.load_stats(cx));
+        }
+        again
     }
 
     fn search_fields(&self) -> Vec<Entity<InputState>> {

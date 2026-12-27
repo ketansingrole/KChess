@@ -22,7 +22,7 @@ use kchess_contracts::types::{
     LeaderboardEntry, LichessRelation, LichessUser, MessageSent, PerfStats, PlayedTournament,
     PresenceReport, RatingSeries, Reply, TopList, UserPresence,
 };
-use kchess_contracts::{Perf, Speed};
+use kchess_contracts::{ErrorKind, Perf, Speed};
 use kchess_ui_app::fixtures::signed_in;
 use kchess_ui_app::scripted::Script;
 use kchess_ui_board::testing::{PageWindow, Started};
@@ -1133,4 +1133,39 @@ fn the_player_shown_wins_over_a_lookup_on_its_way(cx: &mut gpui_kit::TestAppCont
     players.app.cx().run_until_parked();
     let asked = players.script.calls::<calls::FidePlayer>();
     assert_eq!(asked.last().expect("a FIDE lookup")[0], FIDE_ID);
+}
+
+#[gpui_kit::test]
+fn a_player_left_unanswered_loads_once_lichess_answers_again(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open_with(cx, false, |script, _| {
+        script
+            .fail_as::<calls::Leaderboard>(ErrorKind::Offline)
+            .fail_as::<calls::Profile>(ErrorKind::Offline);
+    });
+    players.on_page(|page, window, cx| page.show_player(RIVAL, window, cx));
+    assert!(players.shows("players-error") && players.shows("players-board-retry"));
+    players.when_lichess_answers_again(|script| {
+        script_core(script, &Arc::default());
+    });
+    assert!(!players.shows("players-error"));
+    assert!(players.read(|page| page.profile.is_some()));
+    assert_eq!(players.script.count::<calls::Profile>(), 2);
+    assert_eq!(players.script.count::<calls::Leaderboard>(), 2);
+}
+
+#[gpui_kit::test]
+fn a_players_cards_left_unanswered_load_alone_once_lichess_answers_again(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut players = open_with(cx, false, |script, _| {
+        script
+            .fail_as::<calls::PlayerPerf>(ErrorKind::Offline)
+            .fail_as::<calls::RecentGames>(ErrorKind::TimedOut);
+    });
+    players.on_page(|page, window, cx| page.show_player(RIVAL, window, cx));
+    assert!(players.shows("players-stats-retry") && players.shows("players-games-retry"));
+    players.when_lichess_answers_again(|script| script_core(script, &Arc::default()));
+    assert!(!players.shows("players-stats-retry") && !players.shows("players-games-retry"));
+    assert_eq!(players.script.count::<calls::Profile>(), 1);
+    assert_eq!(players.script.count::<calls::PlayerPerf>(), 2);
 }

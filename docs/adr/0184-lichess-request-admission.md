@@ -55,6 +55,8 @@ answer to show when it is refused. Lichess takes players' logins in the query of
   policy is built: never the wall clock, which a computer set back once kept a lookup origin
   refused as long as it went back, and never a start shared by the process, which let the real
   time between two test runtimes into the second one's cooldowns.
+- While a page waits for Lichess to answer again, a `HEAD` goes in `Lane::Background`, sent once and
+  not metered ([0962](0962-the-page-in-view-loads-again-once-lichess-answers.md)).
 - Lookup origins (`Policy::for_lookups`) run one at a time (`LOOKUPS_AT_ONCE`), are not metered,
   and fail at once during a cooldown with how long is left (`rate_limited`), so a saved
   answer is shown instead.

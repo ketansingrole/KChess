@@ -38,7 +38,7 @@ pub(crate) struct Games {
     pub(super) more: Vec<LiveGame>,
     pub(super) expanded: bool,
     pub(super) more_load: Loading,
-    more_channel: Option<String>,
+    pub(super) more_channel: Option<String>,
     more_previews: Previews,
     pub(super) streamers: Vec<LiveStreamer>,
     pub(super) streamers_load: Loading,

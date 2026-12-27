@@ -39,6 +39,12 @@ pub(super) fn ratings(bot: &OnlineBot) -> String {
     .join(" · ")
 }
 
+impl Bots {
+    pub(super) fn unanswered(&self) -> bool {
+        self.loading.unanswered()
+    }
+}
+
 impl OnlinePage {
     pub(super) fn load_bots(&mut self, cx: &mut Context<Self>) {
         let request = cx.global::<AppCore>().lookup(calls::OnlineBots {});

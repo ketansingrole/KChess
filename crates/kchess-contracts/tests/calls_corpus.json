@@ -5188,6 +5188,11 @@
     ]
   },
   {
+    "method": "untilLichessAnswers",
+    "args": [],
+    "answer": null
+  },
+  {
     "method": "updateBroadcast",
     "args": [
       "Tester",

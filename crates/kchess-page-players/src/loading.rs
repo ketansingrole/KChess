@@ -41,6 +41,7 @@ impl PlayersPage {
         self.extras_failed.clear();
         self.games = None;
         self.games_error = false;
+        self.games_unanswered = false;
         self.events = tournaments::PlayerEvents::default();
         self.days = None;
         self.days_error = false;
@@ -317,6 +318,7 @@ impl PlayersPage {
         let epoch = self.profile_loading.current();
         self.games = None;
         self.games_error = false;
+        self.games_unanswered = false;
         let core = cx.global::<AppCore>().clone();
         let official = core.lookup(calls::build(|| {
             Ok(calls::RatingHistory {
@@ -340,6 +342,7 @@ impl PlayersPage {
                     Err(cause) => {
                         kchess_ui_app::loading::failure("players", &cause);
                         this.games_error = true;
+                        this.games_unanswered = cause.is_unanswered();
                     }
                 }
                 if load == ActivityLoad::First {

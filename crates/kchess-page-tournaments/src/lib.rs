@@ -26,7 +26,7 @@ use kchess_contracts::types::{
 use kchess_ui_app::live::Live;
 use kchess_ui_app::loading::{Epoch, Turn};
 use kchess_ui_nav::link::{Link, follow};
-use kchess_ui_nav::page::PageView;
+use kchess_ui_nav::page::{LoadAgain, PageView};
 use std::time::{Duration, Instant};
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -104,10 +104,12 @@ struct Open {
     detail: Option<TournamentDetail>,
     received: Instant,
     error: Option<kchess_contracts::said::Said>,
+    unanswered: bool,
     page: usize,
     epoch: Epoch,
     results: Option<Vec<TournamentStanding>>,
     results_error: Option<kchess_contracts::said::Said>,
+    results_unanswered: bool,
     results_reads: Epoch,
     teams: Option<Vec<TeamStanding>>,
     teams_reads: Epoch,
@@ -122,10 +124,12 @@ impl Open {
             detail: None,
             received: Instant::now(),
             error: None,
+            unanswered: false,
             page: 1,
             epoch: Epoch::default(),
             results: None,
             results_error: None,
+            results_unanswered: false,
             results_reads: Epoch::default(),
             teams: None,
             teams_reads: Epoch::default(),
@@ -445,6 +449,7 @@ impl TournamentsPage {
             return;
         };
         let epoch = open.epoch.start();
+        open.unanswered = false;
         let (system, id, page) = (open.system, open.id.clone(), open.page);
         let call = cx.global::<AppCore>().lookup(calls::build(|| {
             Ok(calls::Tournament {
@@ -473,6 +478,7 @@ impl TournamentsPage {
                         results = open.shows_results() && open.results.is_none();
                     }
                     Err(cause) => {
+                        open.unanswered = cause.is_unanswered();
                         open.error = Some(kchess_ui_app::loading::failed("tournaments", &cause))
                     }
                 }
@@ -518,6 +524,7 @@ impl TournamentsPage {
         };
         let turn = open.results_reads.start();
         open.results_error = None;
+        open.results_unanswered = false;
         let nb = (open.page * RESULTS_PAGE).min(MAX_RESULTS);
         let (system, id) = (open.system, open.id.clone());
         let call = cx.global::<AppCore>().lookup(calls::build(|| {
@@ -537,6 +544,7 @@ impl TournamentsPage {
                 match answer {
                     Ok(results) => open.results = Some(results),
                     Err(cause) => {
+                        open.results_unanswered = cause.is_unanswered();
                         open.results_error =
                             Some(kchess_ui_app::loading::failed("tournaments", &cause))
                     }
@@ -785,6 +793,21 @@ impl PageView for TournamentsPage {
 
     fn hidden(this: &Entity<Self>, _window: &mut Window, cx: &mut App) {
         this.update(cx, |tournaments, _| tournaments.hidden());
+    }
+
+    fn unanswered(&self, _cx: &App) -> Vec<LoadAgain<Self>> {
+        match &self.open {
+            None if self.list.is_none() && self.loading.unanswered() => {
+                vec![|this, _, cx| this.refresh(cx)]
+            }
+            Some(open) if open.detail.is_none() && open.unanswered => {
+                vec![|this, _, cx| this.load_event(cx)]
+            }
+            Some(open) if open.shows_results() && open.results_unanswered => {
+                vec![|this, _, cx| this.load_results(cx)]
+            }
+            _ => Vec::new(),
+        }
     }
 
     fn location(&self, _cx: &App) -> Option<SharedString> {
