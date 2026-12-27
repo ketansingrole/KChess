@@ -1158,7 +1158,9 @@ fn a_change_outside_the_build_runs_no_platform_tests() {
     for job in ["gpui", "headless"] {
         assert_eq!(
             workflow["jobs"][job]["if"].as_str(),
-            Some("needs.changes.outputs.build == 'true'"),
+            Some(
+                "needs.changes.outputs.build == 'true' && needs.changes.outputs.superseded != 'true'"
+            ),
             "{job}"
         );
     }
@@ -1402,6 +1404,22 @@ fn main_tests_nothing_again_that_the_merge_queue_tested() {
             .any(|step| step["with"]["name"].as_str() == Some(named.as_str())),
         "no artifact named {named}"
     );
+    assert_eq!(
+        workflow["jobs"]["changes"]["outputs"]["superseded"].as_str(),
+        Some("${{ steps.tested.outputs.superseded || 'false' }}")
+    );
+    let skipped: Vec<&str> = workflow["jobs"]
+        .as_hash()
+        .unwrap()
+        .iter()
+        .filter(|(_, job)| {
+            job["if"]
+                .as_str()
+                .is_some_and(|when| when.contains("outputs.superseded"))
+        })
+        .filter_map(|(name, _)| name.as_str())
+        .collect();
+    assert_eq!(skipped, ["gpui", "headless"]);
     let tree = changes
         .iter()
         .find(|step| step["id"].as_str() == Some("tree"))
@@ -1479,7 +1497,9 @@ fn the_merge_queue_leaves_out_only_the_macos_job_that_passed_on_its_tree() {
         );
         assert_eq!(
             jobs[job]["if"].as_str(),
-            Some("needs.changes.outputs.build == 'true'")
+            Some(
+                "needs.changes.outputs.build == 'true' && needs.changes.outputs.superseded != 'true'"
+            )
         );
         let others = systems_of(&jobs[job]);
         assert!(others.iter().any(|os| os != "macos-latest"), "{others:?}");
