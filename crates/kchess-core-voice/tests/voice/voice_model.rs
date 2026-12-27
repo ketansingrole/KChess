@@ -96,7 +96,7 @@ async fn checks_installation_without_downloading_and_rejects_a_damaged_cache() {
     assert_eq!(server.requests().len(), 1);
 }
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn a_slow_download_that_keeps_moving_past_five_minutes_is_not_given_up() {
     let zip = model_zip();
     let body = zip.clone();
@@ -109,7 +109,7 @@ async fn a_slow_download_that_keeps_moving_past_five_minutes_is_not_given_up() {
     assert_eq!(server.requests().len(), 1);
 }
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn a_download_that_only_trickles_ends_at_the_limit_and_the_next_one_works() {
     const GAP: Duration = Duration::from_secs(50);
     let zip = model_zip();

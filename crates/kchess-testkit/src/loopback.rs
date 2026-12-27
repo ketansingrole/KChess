@@ -15,6 +15,8 @@ pub type Answer = Arc<dyn Fn(Request, TcpStream) -> Answering + Send + Sync>;
 
 pub const REQUEST_WAIT: Duration = Duration::from_secs(30);
 
+const ARRIVES_WITHIN: Duration = Duration::from_millis(20);
+
 pub enum Reply {
     Json(u16, String),
     Text(u16, &'static str, String),
@@ -29,7 +31,7 @@ pub enum Reply {
 
 pub enum Step {
     Send(Vec<u8>),
-    Pause(Duration),
+    SkipAhead(Duration),
     Stall,
     Close,
 }
@@ -184,7 +186,7 @@ pub fn trickled(body: &[u8], pieces: usize, gap: Duration) -> Reply {
     let head = crate::sized_head(200, &[], body.len());
     let mut steps = vec![Step::Send(head.into_bytes())];
     for piece in body.chunks(body.len().div_ceil(pieces)) {
-        steps.push(Step::Pause(gap));
+        steps.push(Step::SkipAhead(gap));
         steps.push(Step::Send(piece.to_vec()));
     }
     Reply::Script(steps)
@@ -194,7 +196,16 @@ async fn play(mut socket: TcpStream, steps: Vec<Step>) -> std::io::Result<()> {
     for step in steps {
         match step {
             Step::Send(bytes) => socket.write_all(&bytes).await?,
-            Step::Pause(gap) => tokio::time::sleep(gap).await,
+            Step::SkipAhead(gap) => {
+                let mut rest = [0u8; 1];
+                let hung_up = socket.read(&mut rest);
+                if tokio::time::timeout(ARRIVES_WITHIN, hung_up).await.is_ok() {
+                    return Ok(());
+                }
+                tokio::time::pause();
+                tokio::time::advance(gap).await;
+                tokio::time::resume();
+            }
             Step::Stall => std::future::pending::<()>().await,
             Step::Close => {
                 socket.shutdown().await?;

@@ -460,7 +460,7 @@ async fn rejects_a_download_that_fails_its_digest_and_keeps_the_old_engine() {
     assert!(!engine.join(format!("{VERSION_FILE}.pending")).exists());
 }
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn a_slow_download_that_keeps_moving_past_five_minutes_is_not_given_up() {
     let whole = vec![7_u8; 4_000];
     let body = whole.clone();
@@ -486,7 +486,7 @@ async fn a_slow_download_that_keeps_moving_past_five_minutes_is_not_given_up() {
 }
 
 #[cfg(unix)]
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn an_install_whose_download_only_trickles_ends_at_the_limit_and_the_next_one_works() {
     const GAP: Duration = Duration::from_secs(50);
     let archive = tar_gz(&[Member::File("stockfish", FAKE_ENGINE.as_bytes())]);
@@ -527,7 +527,6 @@ async fn an_install_whose_download_only_trickles_ends_at_the_limit_and_the_next_
     );
     assert!(!engine.exists());
 
-    tokio::time::resume();
     let installed = install_managed_engine(&TestHost::default(), &location)
         .await
         .unwrap();
