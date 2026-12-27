@@ -1,15 +1,12 @@
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension as _, Row, params};
 use sha2::{Digest as _, Sha256};
 
 use super::sql::Sql as _;
-use crate::host::Host;
 use kchess_contracts::error::Result;
-use kchess_domain::pgn::{Game, PgnNode, make_pgn, played_game_pgn};
+use kchess_domain::pgn::{Game, PgnNode, make_pgn};
 use kchess_domain::result::GameResult;
 
 const FINISHED: &str = "CASE WHEN json_valid(body) THEN json_extract(body, '$.finished') END";
-
-const FORMAT: &str = "own-games 2";
 
 pub(crate) fn watch(db: &Connection) -> Result<()> {
     let finished = |row: &str| FINISHED.replace("body", &format!("{row}.body"));
@@ -40,10 +37,170 @@ pub(crate) fn take_changes(db: &Connection) -> Result<bool> {
     Ok(changed > 0)
 }
 
-pub enum OwnGames {
-    Empty,
-    Unchanged,
-    Changed { fingerprint: String, pgn: String },
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Key {
+    pub played: bool,
+    pub account: String,
+    pub id: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Version {
+    pub at: i64,
+    pub mark: i64,
+}
+
+pub type Versions = Vec<(Key, Version)>;
+
+#[derive(Debug)]
+pub struct Source {
+    pub key: Key,
+    pub version: Version,
+    pub text: String,
+}
+
+const LIGHT: &str = "rowid, account, id, createdAt, lastMoveAt, status, winner, color, opponent,
+    opponentRating, playerRating, octet_length(moves), octet_length(pgn)";
+
+fn light(row: &Row<'_>) -> rusqlite::Result<(Key, Version)> {
+    let mut account: String = row.get(1)?;
+    account.make_ascii_lowercase();
+    let key = Key {
+        played: false,
+        account,
+        id: row.get(2)?,
+    };
+    let mut hasher = Sha256::new();
+    for column in 3..13 {
+        use rusqlite::types::ValueRef;
+        match row.get_ref(column)? {
+            ValueRef::Null => hasher.update([0]),
+            ValueRef::Integer(number) => {
+                hasher.update([1]);
+                hasher.update(number.to_le_bytes());
+            }
+            ValueRef::Real(number) => {
+                hasher.update([2]);
+                hasher.update(number.to_le_bytes());
+            }
+            ValueRef::Text(bytes) | ValueRef::Blob(bytes) => {
+                hasher.update([3]);
+                hasher.update((bytes.len() as u64).to_le_bytes());
+                hasher.update(bytes);
+            }
+        }
+    }
+    let version = Version {
+        at: row.get(3)?,
+        mark: hasher
+            .finalize()
+            .iter()
+            .take(8)
+            .fold(0u64, |sum, byte| sum << 8 | u64::from(*byte)) as i64,
+    };
+    Ok((key, version))
+}
+
+pub fn synced_versions(db: &Connection, after: i64, most: u32) -> Result<(Versions, Option<i64>)> {
+    let mut last = after;
+    let games = db
+        .prepare_cached(&format!(
+            "SELECT {LIGHT} FROM games WHERE rowid > ?1 ORDER BY rowid LIMIT ?2"
+        ))
+        .sql()?
+        .query_map(params![after, most], |row| {
+            last = row.get(0)?;
+            light(row)
+        })
+        .sql()?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .sql()?;
+    let more = (games.len() == most as usize).then_some(last);
+    Ok((games, more))
+}
+
+pub fn played_versions(db: &Connection) -> Result<Versions> {
+    db.prepare(&format!(
+        "SELECT id, seq FROM archived_games WHERE {FINISHED} ORDER BY seq"
+    ))
+    .sql()?
+    .query_map([], |row| {
+        let seq = row.get(1)?;
+        Ok((played(row.get(0)?), Version { at: seq, mark: seq }))
+    })
+    .sql()?
+    .collect::<rusqlite::Result<Vec<_>>>()
+    .sql()
+}
+
+fn played(id: String) -> Key {
+    Key {
+        played: true,
+        account: String::new(),
+        id,
+    }
+}
+
+pub fn in_order(db: &Connection) -> Result<Vec<Key>> {
+    let mut keys = db
+        .prepare("SELECT account, id FROM games ORDER BY createdAt, account, id")
+        .sql()?
+        .query_map([], |row| {
+            let mut account: String = row.get(0)?;
+            account.make_ascii_lowercase();
+            Ok(Key {
+                played: false,
+                account,
+                id: row.get(1)?,
+            })
+        })
+        .sql()?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .sql()?;
+    keys.extend(played_versions(db)?.into_iter().map(|(key, _)| key));
+    Ok(keys)
+}
+
+pub fn source(db: &Connection, key: &Key) -> Result<Option<Source>> {
+    if key.played {
+        return played_source(db, key);
+    }
+    db.prepare_cached(&format!(
+        "SELECT {LIGHT}, moves, pgn, account FROM games WHERE account = ?1 AND id = ?2"
+    ))
+    .sql()?
+    .query_row([&key.account, &key.id], |row| {
+        let (key, version) = light(row)?;
+        let pgn: Option<String> = row.get(14)?;
+        let text = match pgn.filter(|text| !text.trim().is_empty()) {
+            Some(text) => text.trim().to_string(),
+            None => pgn_from_columns(row)?.trim().to_string(),
+        };
+        Ok(Source { key, version, text })
+    })
+    .optional()
+    .sql()
+}
+
+fn played_source(db: &Connection, key: &Key) -> Result<Option<Source>> {
+    let stored: Option<(String, i64)> = db
+        .prepare_cached(&format!(
+            "SELECT body, seq FROM archived_games WHERE id = ?1 AND {FINISHED}"
+        ))
+        .sql()?
+        .query_row([&key.id], |row| Ok((row.get(0)?, row.get(1)?)))
+        .optional()
+        .sql()?;
+    Ok(stored.map(|(body, seq)| {
+        let text = super::documents::decode_archived_game_text(&body)
+            .filter(|game| game.finished && !game.moves.is_empty())
+            .and_then(|game| kchess_domain::pgn::played_game_pgn(&game));
+        Source {
+            key: key.clone(),
+            version: Version { at: seq, mark: seq },
+            text: text.unwrap_or_default().trim().to_string(),
+        }
+    }))
 }
 
 pub fn your_names(db: &Connection) -> Result<Vec<String>> {
@@ -61,105 +218,16 @@ pub fn your_names(db: &Connection) -> Result<Vec<String>> {
     Ok(names)
 }
 
-pub fn own_games(host: &dyn Host, db: &Connection, stored: Option<&str>) -> Result<OwnGames> {
-    let (fingerprint, count) = fingerprint(db)?;
-    if count == 0 {
-        return Ok(OwnGames::Empty);
-    }
-    if stored == Some(fingerprint.as_str()) {
-        return Ok(OwnGames::Unchanged);
-    }
-    let mut pgn = String::new();
-    let mut add = |text: &str| {
-        let text = text.trim();
-        if !text.is_empty() {
-            pgn.push_str(text);
-            pgn.push_str("\n\n");
-        }
-    };
-    let mut statement = db
-        .prepare(
-            "SELECT account, color, opponent, winner, status, createdAt, playerRating,
-               opponentRating, moves, pgn
-             FROM games ORDER BY createdAt, account, id",
-        )
-        .sql()?;
-    let mut rows = statement.query([]).sql()?;
-    while let Some(row) = rows.next().sql()? {
-        let text: Option<String> = row.get(9).sql()?;
-        match text.filter(|text| !text.trim().is_empty()) {
-            Some(text) => add(&text),
-            None => add(&pgn_from_columns(row)?),
-        }
-    }
-    let played_newest_first = super::library_import::read_games(host, db)?;
-    for game in played_newest_first
-        .iter()
-        .rev()
-        .filter(|game| game.finished && !game.moves.is_empty())
-    {
-        if let Some(text) = played_game_pgn(game) {
-            add(&text);
-        }
-    }
-    if pgn.is_empty() {
-        return Ok(OwnGames::Empty);
-    }
-    Ok(OwnGames::Changed { fingerprint, pgn })
-}
-
-fn fingerprint(db: &Connection) -> Result<(String, u64)> {
-    let mut hasher = Sha256::new();
-    hasher.update(FORMAT.as_bytes());
-    let mut count = 0u64;
-    let mut statement = db
-        .prepare(
-            "SELECT account, id, lastMoveAt, status, length(pgn), length(moves)
-             FROM games ORDER BY account, id",
-        )
-        .sql()?;
-    let mut rows = statement.query([]).sql()?;
-    while let Some(row) = rows.next().sql()? {
-        let line = format!(
-            "g\u{1f}{:?}\u{1f}{:?}\u{1f}{:?}\u{1f}{:?}\u{1f}{:?}\u{1f}{:?}\u{1e}",
-            row.get::<_, Option<String>>(0).sql()?,
-            row.get::<_, Option<String>>(1).sql()?,
-            row.get::<_, Option<i64>>(2).sql()?,
-            row.get::<_, Option<String>>(3).sql()?,
-            row.get::<_, Option<i64>>(4).sql()?,
-            row.get::<_, Option<i64>>(5).sql()?,
-        );
-        hasher.update(line.as_bytes());
-        count += 1;
-    }
-    let mut statement = db
-        .prepare(&format!(
-            "SELECT id, seq FROM archived_games WHERE {FINISHED} ORDER BY id"
-        ))
-        .sql()?;
-    let mut rows = statement.query([]).sql()?;
-    while let Some(row) = rows.next().sql()? {
-        let line = format!(
-            "p\u{1f}{}\u{1f}{}\u{1e}",
-            row.get::<_, String>(0).sql()?,
-            row.get::<_, i64>(1).sql()?,
-        );
-        hasher.update(line.as_bytes());
-        count += 1;
-    }
-    Ok((kchess_delta::hex(&hasher.finalize()), count))
-}
-
-fn pgn_from_columns(row: &rusqlite::Row<'_>) -> Result<String> {
-    let account: String = row.get(0).sql()?;
-    let color: Option<String> = row.get(1).sql()?;
-    let opponent: Option<String> = row.get(2).sql()?;
-    let winner: Option<String> = row.get(3).sql()?;
-    let status: Option<String> = row.get(4).sql()?;
-    let created_at: Option<i64> = row.get(5).sql()?;
-    let player_rating: Option<i64> = row.get(6).sql()?;
-    let opponent_rating: Option<i64> = row.get(7).sql()?;
-    let moves: Option<String> = row.get(8).sql()?;
+fn pgn_from_columns(row: &Row<'_>) -> rusqlite::Result<String> {
+    let created_at: Option<i64> = row.get(3)?;
+    let status: Option<String> = row.get(5)?;
+    let winner: Option<String> = row.get(6)?;
+    let color: Option<String> = row.get(7)?;
+    let opponent: Option<String> = row.get(8)?;
+    let opponent_rating: Option<i64> = row.get(9)?;
+    let player_rating: Option<i64> = row.get(10)?;
+    let moves: Option<String> = row.get(13)?;
+    let account: String = row.get(15)?;
     let Some(moves) = moves.filter(|moves| !moves.trim().is_empty()) else {
         return Ok(String::new());
     };
@@ -201,4 +269,51 @@ fn pgn_from_columns(row: &rusqlite::Row<'_>) -> Result<String> {
         parent = game.add_move(parent, PgnNode::with(san, None, None, None));
     }
     Ok(make_pgn(&game))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn database() -> Connection {
+        let db = Connection::open_in_memory().unwrap();
+        crate::store::migrations::migrate(&db).unwrap();
+        db
+    }
+
+    fn put(db: &Connection, account: &str, id: &str, pgn: &str) {
+        db.execute(
+            "INSERT INTO games (account, id, createdAt, lastMoveAt, rated, speed, perf, status,
+               color, opponent, moves, pgn)
+             VALUES (?1, ?2, 5, 5, 1, 'blitz', 'blitz', 'mate', 'white', 'X', 'e4', ?3)
+             ON CONFLICT (account, id) DO UPDATE SET pgn = excluded.pgn",
+            [account, id, pgn],
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn a_games_version_and_text_are_read_alike_one_at_a_time_and_all_at_once() {
+        let db = database();
+        put(&db, "Alice", "a", " 1. e4 *\n");
+        put(&db, "Bob", "b", " ");
+        put(&db, "Bob", "c", "1. c4 *");
+        let (first, more) = synced_versions(&db, i64::MIN, 2).unwrap();
+        let (rest, end) = synced_versions(&db, more.unwrap(), 2).unwrap();
+        assert_eq!((first.len(), rest.len(), end), (2, 1, None));
+        let mut texts = Vec::new();
+        for (key, version) in first.into_iter().chain(rest) {
+            let source = source(&db, &key).unwrap().unwrap();
+            assert_eq!((&source.key, source.version), (&key, version));
+            texts.push(source.text);
+        }
+        assert_eq!(texts[0], "1. e4 *");
+        assert!(texts[1].contains("[White \"Bob\"]") && texts[1].contains("1. e4"));
+        assert_eq!(texts[2], "1. c4 *");
+        let gone = Key {
+            id: "z".into(),
+            ..in_order(&db).unwrap().remove(0)
+        };
+        assert!(source(&db, &gone).unwrap().is_none());
+    }
 }

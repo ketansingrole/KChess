@@ -1,34 +1,35 @@
-use std::io::Cursor;
+use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use rusqlite::OptionalExtension as _;
-use tokio::sync::{Notify, watch};
+use tokio::sync::{Notify, mpsc, watch};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
+use super::own_write::{self, Followed};
 use super::{Inner, import};
 use crate::host::Level;
 use crate::store::Database;
-use crate::store::own_games::{self, OwnGames};
-use crate::store::sql::Sql as _;
+use crate::store::own_games::{self, Key, Source, Version, Versions};
 use crate::tasks::lock;
 use kchess_contracts::CoreEvent;
-use kchess_contracts::check::PgnPacking;
 use kchess_contracts::error::{CoreError, Result};
 use kchess_contracts::types::{DatabaseSource, ProfileArea, ProfileChange};
 
 pub(crate) const OWN_ID: &str = "own";
 pub(crate) const OWN_NAME: &str = "Your games";
 pub(crate) const QUIET: Duration = Duration::from_secs(2);
-const TREE_ROWS: usize = 229_376;
+const VERSIONS_AT_ONCE: u32 = 2_000;
+const SOURCES_AT_ONCE: usize = 100;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Report {
     pub passes: u64,
     pub served: u64,
     pub rebuilds: u64,
+    pub from_every_game: u64,
     pub building: bool,
 }
 
@@ -57,6 +58,10 @@ impl Own {
 
     pub(super) fn building(&self) -> bool {
         lock(&self.build).is_some()
+    }
+
+    fn building_now(&self) {
+        self.report.send_modify(|report| report.building = true);
     }
 }
 
@@ -119,9 +124,16 @@ pub(super) fn refuse(id: &str, refusal: kchess_contracts::said::Said) -> Result<
 }
 
 enum Pass {
-    Done(bool),
+    Done(Written),
     Interrupted,
     Closed,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Written {
+    Nothing,
+    Changes,
+    EveryGame,
 }
 
 async fn keep(inner: Arc<Inner>, database: Arc<Database>, quiet: Duration) {
@@ -147,8 +159,8 @@ async fn keep(inner: Arc<Inner>, database: Arc<Database>, quiet: Duration) {
         }
         let serving = own.asked.load(Ordering::SeqCst);
         changes.borrow_and_update();
-        let rebuilt = match pass(&inner, &database).await {
-            Ok(Pass::Done(rebuilt)) => rebuilt,
+        let written = match pass(&inner, &database).await {
+            Ok(Pass::Done(written)) => written,
             Ok(Pass::Interrupted) => {
                 due = true;
                 continue;
@@ -160,14 +172,15 @@ async fn keep(inner: Arc<Inner>, database: Arc<Database>, quiet: Duration) {
                     "gamedb",
                     &format!("Your games not updated: {}", cause.message),
                 );
-                false
+                Written::Nothing
             }
         };
         due = false;
         own.report.send_modify(|report| {
             report.passes += 1;
             report.served = report.served.max(serving);
-            report.rebuilds += u64::from(rebuilt);
+            report.rebuilds += u64::from(written != Written::Nothing);
+            report.from_every_game += u64::from(written == Written::EveryGame);
         });
     }
 }
@@ -212,30 +225,162 @@ async fn pass(inner: &Arc<Inner>, database: &Arc<Database>) -> Result<Pass> {
     let Some((token, _building)) = claim(inner).await else {
         return Ok(Pass::Closed);
     };
-    let stored = fingerprint(inner).await;
-    let games = database
-        .read_async(move |ctx| own_games::own_games(ctx.host, ctx.db, stored.as_deref()))
-        .await?;
-    let file = inner.file(OWN_ID);
-    let (fingerprint, pgn) = match games {
-        OwnGames::Unchanged => return Ok(Pass::Done(false)),
-        OwnGames::Empty => {
-            if !file.is_file() {
-                return Ok(Pass::Done(false));
-            }
-            remove(inner).await;
-            return Ok(Pass::Done(true));
-        }
-        OwnGames::Changed { fingerprint, pgn } => {
-            (fingerprint, Arc::<[u8]>::from(pgn.into_bytes()))
+    let written = match differing(inner, database).await? {
+        Some(keys) if keys.is_empty() => return Ok(Pass::Done(Written::Nothing)),
+        Some(keys) => follow(inner, database, keys, &token).await,
+        None => Ok(None),
+    };
+    let written = match written {
+        Ok(Some(written)) => Ok(written),
+        Ok(None) => write_afresh(inner, database, &token).await,
+        Err(cause) if token.is_cancelled() => Err(cause),
+        Err(cause) => {
+            inner.host.log(
+                Level::Warn,
+                "gamedb",
+                &format!("Your games not followed: {}", cause.message),
+            );
+            write_afresh(inner, database, &token).await
         }
     };
+    match written {
+        Ok(written) => Ok(Pass::Done(written)),
+        Err(_) if inner.own.lifetime.is_cancelled() => Ok(Pass::Closed),
+        Err(_) if token.is_cancelled() => Ok(Pass::Interrupted),
+        Err(cause) => Err(cause),
+    }
+}
+
+async fn differing(inner: &Inner, database: &Arc<Database>) -> Result<Option<Vec<Key>>> {
+    let file = inner.file(OWN_ID);
+    if !file.is_file() {
+        return Ok(None);
+    }
+    match blocking(move || own_write::versions(&file)).await {
+        Ok(Some(written)) => compared(database, written).await,
+        Ok(None) => Ok(None),
+        Err(cause) => {
+            inner.host.log(
+                Level::Debug,
+                "gamedb",
+                &format!("Your games unread: {}", cause.message),
+            );
+            Ok(None)
+        }
+    }
+}
+
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T> + Send + 'static,
+) -> Result<T> {
+    tokio::task::spawn_blocking(work).await.map_err(|_| {
+        CoreError::new(kchess_contracts::said::YOUR_GAMES_STOPPED_IT_IS_WRITTEN_AGAIN)
+    })?
+}
+
+async fn compared(
+    database: &Arc<Database>,
+    mut written: HashMap<Key, Version>,
+) -> Result<Option<Vec<Key>>> {
+    let mut differing = Vec::new();
+    let mut compare = |games: Versions| {
+        for (key, version) in games {
+            if written.remove(&key) != Some(version) {
+                differing.push(key);
+            }
+        }
+        differing.len() <= own_write::MOST_CHANGED
+    };
+    let mut after = Some(i64::MIN);
+    while let Some(from) = after {
+        let (games, more) = database
+            .read_async(move |ctx| own_games::synced_versions(ctx.db, from, VERSIONS_AT_ONCE))
+            .await?;
+        if !compare(games) {
+            return Ok(None);
+        }
+        after = more;
+    }
+    let played = database
+        .read_async(|ctx| own_games::played_versions(ctx.db))
+        .await?;
+    if !compare(played) {
+        return Ok(None);
+    }
+    differing.extend(written.into_keys());
+    Ok((differing.len() <= own_write::MOST_CHANGED).then_some(differing))
+}
+
+type Read = Vec<(Key, Option<Source>)>;
+
+async fn sources(database: &Arc<Database>, keys: &[Key]) -> Result<Read> {
+    let keys = keys.to_vec();
+    database
+        .read_async(move |ctx| {
+            keys.into_iter()
+                .map(|key| own_games::source(ctx.db, &key).map(|source| (key, source)))
+                .collect()
+        })
+        .await
+}
+
+async fn follow(
+    inner: &Inner,
+    database: &Arc<Database>,
+    keys: Vec<Key>,
+    token: &CancellationToken,
+) -> Result<Option<Written>> {
+    let mut changed = Vec::with_capacity(keys.len());
+    for keys in keys.chunks(SOURCES_AT_ONCE) {
+        changed.extend(sources(database, keys).await?);
+    }
+    inner.own.building_now();
+    let (file, dir, mut watch) = (inner.file(OWN_ID), inner.dir.clone(), Quiet(token.clone()));
+    let followed = blocking(move || own_write::follow(&file, &dir, changed, &mut watch)).await?;
+    Ok(match followed {
+        Followed::Changed { games } => {
+            written(inner, games).await;
+            Some(Written::Changes)
+        }
+        Followed::Unable => None,
+    })
+}
+
+async fn written(inner: &Inner, games: u64) {
+    if games == 0 {
+        remove(inner).await;
+    } else {
+        databases_changed(inner);
+    }
+}
+
+async fn write_afresh(
+    inner: &Inner,
+    database: &Arc<Database>,
+    token: &CancellationToken,
+) -> Result<Written> {
+    let file = inner.file(OWN_ID);
+    let keys = database
+        .read_async(|ctx| own_games::in_order(ctx.db))
+        .await?;
+    if keys.is_empty() {
+        if !file.is_file() {
+            return Ok(Written::Nothing);
+        }
+        remove(inner).await;
+        return Ok(Written::EveryGame);
+    }
     inner.make_dir()?;
-    inner
-        .own
-        .report
-        .send_modify(|report| report.building = true);
-    let mut built = build(inner, file.is_file(), &fingerprint, &pgn, &token).await;
+    inner.own.building_now();
+    let existing = file.is_file();
+    let mut built = build(
+        inner,
+        database,
+        existing.then(|| file.clone()),
+        &keys,
+        token,
+    )
+    .await;
     if let Err(cause) = &built
         && file.is_file()
         && !token.is_cancelled()
@@ -247,98 +392,68 @@ async fn pass(inner: &Arc<Inner>, database: &Arc<Database>) -> Result<Pass> {
         );
         inner.release(OWN_ID).await;
         import::remove_files(&file);
-        built = build(inner, false, &fingerprint, &pgn, &token).await;
+        built = build(inner, database, None, &keys, token).await;
     }
-    match built {
-        Ok(count) => {
-            if count.games == 0 {
-                remove(inner).await;
-            } else {
-                databases_changed(inner);
-            }
-            Ok(Pass::Done(true))
-        }
-        Err(_) if inner.own.lifetime.is_cancelled() => Ok(Pass::Closed),
-        Err(_) if token.is_cancelled() => Ok(Pass::Interrupted),
-        Err(cause) => Err(cause),
+    written(inner, built?.games).await;
+    Ok(Written::EveryGame)
+}
+
+struct Quiet(CancellationToken);
+
+impl import::Watch for Quiet {
+    fn reading(&mut self, _: import::Count) {}
+    fn indexing(&mut self, _: import::Count) {}
+    fn cancelled(&self) -> bool {
+        self.0.is_cancelled()
     }
 }
 
 async fn build(
     inner: &Inner,
-    existing: bool,
-    fingerprint: &str,
-    pgn: &Arc<[u8]>,
+    database: &Arc<Database>,
+    existing: Option<PathBuf>,
+    keys: &[Key],
     token: &CancellationToken,
 ) -> Result<import::Count> {
-    struct Quiet(CancellationToken);
-    impl import::Watch for Quiet {
-        fn reading(&mut self, _: import::Count) {}
-        fn indexing(&mut self, _: import::Count) {}
-        fn cancelled(&self) -> bool {
-            self.0.is_cancelled()
-        }
-    }
-    let target = if existing {
-        import::Target::Replace {
-            file: inner.file(OWN_ID),
-        }
-    } else {
-        inner.new_target(OWN_ID, OWN_NAME.to_string(), DatabaseSource::Own, None)
-    };
-    let input = import::Input {
-        reader: Cursor::new(Arc::clone(pgn)),
-        total_bytes: pgn.len() as u64,
-        packing: PgnPacking::Plain,
-        label: Some(fingerprint.to_string()),
-        keep: None,
-        entry: None,
+    let target = match existing {
+        Some(file) => import::Target::Replace { file },
+        None => inner.new_target(OWN_ID, OWN_NAME.to_string(), DatabaseSource::Own, None),
     };
     let dir = inner.dir.clone();
     let host = Arc::clone(&inner.host);
     let mut watch = Quiet(token.clone());
-    tokio::task::spawn_blocking(move || {
-        let count = import::read_into(input, &target, &dir, TREE_ROWS, &mut watch)?;
+    let (send, mut receive) = mpsc::channel::<Result<Read>>(2);
+    let mut awaited = keys.len().div_ceil(SOURCES_AT_ONCE);
+    let every_source = std::iter::from_fn(move || {
+        awaited = awaited.checked_sub(1)?;
+        Some(receive.blocking_recv().unwrap_or_else(|| {
+            Err(CoreError::new(
+                kchess_contracts::said::YOUR_GAMES_STOPPED_IT_IS_WRITTEN_AGAIN,
+            ))
+        }))
+    })
+    .flat_map(|read| match read {
+        Ok(read) => (read.into_iter().filter_map(|(_, source)| source).map(Ok)).collect(),
+        Err(cause) => vec![Err(cause)],
+    });
+    let writing = blocking(move || {
+        let count = own_write::write_afresh(&target, &dir, &mut watch, every_source)?;
         if let import::Target::New { file, .. } = &target {
             crate::store::restrict_database(file, host.as_ref(), "gamedb");
         }
         Ok(count)
-    })
-    .await
-    .map_err(|_| CoreError::new(kchess_contracts::said::YOUR_GAMES_STOPPED_IT_IS_WRITTEN_AGAIN))?
-}
-
-async fn fingerprint(inner: &Inner) -> Option<String> {
-    if !inner.file(OWN_ID).is_file() {
-        return None;
-    }
-    let read = match inner.reader(OWN_ID) {
-        Ok(lane) => {
-            lane.run(|db| {
-                db.query_row(
-                    "SELECT file FROM imports WHERE finished_at IS NOT NULL
-                     ORDER BY id DESC LIMIT 1",
-                    [],
-                    |row| row.get::<_, Option<String>>(0),
-                )
-                .optional()
-                .sql()
-            })
-            .await
+    });
+    let reading = async move {
+        for keys in keys.chunks(SOURCES_AT_ONCE) {
+            let read = sources(database, keys).await;
+            let failed = read.is_err();
+            if send.send(read).await.is_err() || failed {
+                return;
+            }
         }
-        Err(error) => Err(error),
     };
-    match read {
-        Ok(fingerprint) => fingerprint.flatten(),
-        Err(cause) => {
-            inner.host.log(
-                Level::Debug,
-                "gamedb",
-                &format!("Your games unread: {}", cause.message),
-            );
-            None
-        }
-    }
+    let (count, ()) = tokio::join!(writing, reading);
+    count
 }
 
 async fn remove(inner: &Inner) {
