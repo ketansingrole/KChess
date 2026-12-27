@@ -16,6 +16,7 @@ pub(crate) mod names;
 pub mod novelty;
 pub(crate) mod opening;
 pub mod own;
+mod own_write;
 pub mod player;
 mod prepare;
 mod reading;

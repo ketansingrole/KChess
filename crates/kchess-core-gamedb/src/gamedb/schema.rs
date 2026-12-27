@@ -341,6 +341,16 @@ pub(crate) fn set_player(db: &Connection, player: &PlayerGames) -> Result<()> {
     Ok(())
 }
 
+pub(crate) fn finished_games(db: &Connection) -> Result<u64> {
+    db.query_row(
+        "SELECT COALESCE(SUM(games), 0) FROM imports WHERE finished_at IS NOT NULL",
+        [],
+        |row| row.get(0),
+    )
+    .sql()
+    .map(|games: i64| u64::try_from(games).unwrap_or(0))
+}
+
 pub(crate) fn info(db: &Connection, id: &str, bytes: u64) -> Result<Option<DatabaseInfo>> {
     let meta = db
         .query_row(
@@ -367,14 +377,7 @@ pub(crate) fn info(db: &Connection, id: &str, bytes: u64) -> Result<Option<Datab
         return Ok(None);
     };
     let player = player.and_then(|text| serde_json::from_str::<PlayerGames>(&text).ok());
-    let games: i64 = db
-        .query_row(
-            "SELECT COALESCE(SUM(games), 0) FROM imports WHERE finished_at IS NOT NULL",
-            [],
-            |row| row.get(0),
-        )
-        .sql()?;
-    let games = u64::try_from(games).unwrap_or(0);
+    let games = finished_games(db)?;
     let source = source_of(&source);
     let lichess_rating = match source {
         DatabaseSource::Lichess => super::lichess::rating_of(id),

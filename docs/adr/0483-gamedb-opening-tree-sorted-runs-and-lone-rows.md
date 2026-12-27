@@ -57,7 +57,8 @@ must keep `game_stats` reading a game back to the same `Stats`, or lone moves an
 disagree. Removing a few games (`recount::without`, ADR 0106) relies on every move being either a
 `tree` row that counts all its games or the lone entry of its one game, and on a game leaving with
 all its entries, hidden ones too, since SQLite may give its id to the next game. Adding games whose positions many earlier games share alone costs a replay of each. The SQL that adds to an existing `tree` row must keep the same tie rules as
-`Stats::add`: an equal rating keeps the earlier best game, an equal date takes the later one.
+`Stats::add`: an equal rating keeps the earlier best game, an equal date takes the later one,
+both by id, since Your games adds a game with an id below others' (ADR 0333).
 `Unordered` must keep comparing equal, or the merge would order by counts and split one position.
 
 ## Where
