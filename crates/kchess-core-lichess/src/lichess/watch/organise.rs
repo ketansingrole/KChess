@@ -45,7 +45,7 @@ pub async fn my_rounds(
                 .client()
                 .get("/api/broadcast/my-rounds", &auth)
                 .query(&[("nb", MY_ROUNDS.to_string())])
-                .lane(Lane::Export)
+                .lane(Lane::List)
                 .records("broadcast round", MY_ROUNDS, |raw: MyRoundRaw| {
                     let finished_at = raw.round.finished_at.is_some_and(|at| at > 0.0);
                     let round = raw.round.round_ref();
