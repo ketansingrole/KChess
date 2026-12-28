@@ -459,3 +459,77 @@ async fn rejects_a_download_that_fails_its_digest_and_keeps_the_old_engine() {
     assert!(!engine.join(format!("{EXE}.pending")).exists());
     assert!(!engine.join(format!("{VERSION_FILE}.pending")).exists());
 }
+
+#[tokio::test]
+async fn a_slow_download_that_keeps_moving_past_five_minutes_is_not_given_up() {
+    let whole = vec![7_u8; 4_000];
+    let body = whole.clone();
+    let fixture = kchess_testkit::loopback::serve(move |_| {
+        kchess_testkit::loopback::trickled(&body, 40, Duration::from_secs(10))
+    })
+    .await;
+    let dir = tempfile::tempdir().unwrap();
+    let archive = dir.path().join("archive");
+    let client = download::client(&TestHost::default(), Some(download::SILENCE)).unwrap();
+    let started = tokio::time::Instant::now();
+    let saved = download_archive(
+        &Unmetered,
+        &client,
+        &fixture.base,
+        &archive,
+        &CancellationToken::new(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(saved.bytes, whole.len() as u64);
+    assert!(started.elapsed() > Duration::from_secs(300));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn an_install_whose_download_only_trickles_ends_at_the_limit_and_the_next_one_works() {
+    const GAP: Duration = Duration::from_secs(20);
+    let archive = tar_gz(&[Member::File("stockfish", FAKE_ENGINE.as_bytes())]);
+    let body = archive.clone();
+    let mut downloads = 0;
+    let fixture = kchess_testkit::loopback::serve(move |request| {
+        if request.path() == "/release" {
+            let base = format!("http://{}", request.header("host").unwrap());
+            let digest = Some(sha256(&body));
+            let asset = asset(LINUX_ASSET, &format!("{base}/asset"), body.len(), digest);
+            return Reply::Bytes(200, Vec::new(), release("sf_17", vec![asset]));
+        }
+        downloads += 1;
+        if downloads == 1 {
+            kchess_testkit::loopback::trickled(&body, 200, GAP)
+        } else {
+            Reply::Bytes(200, Vec::new(), body.clone())
+        }
+    })
+    .await;
+    let dir = tempfile::tempdir().unwrap();
+    let engine = dir.path().join("current");
+    let location = location(&engine, &fixture.base);
+    let started = tokio::time::Instant::now();
+    let error = install_managed_engine(&TestHost::default(), &location)
+        .await
+        .unwrap_err();
+    let took = started.elapsed();
+    assert_eq!(
+        error.kind,
+        Some(kchess_contracts::error::ErrorKind::TimedOut),
+        "{error:?}"
+    );
+    assert!(took >= download::LONGEST_COMPONENT_DOWNLOAD, "{took:?}");
+    assert!(
+        took < download::LONGEST_COMPONENT_DOWNLOAD + GAP,
+        "{took:?}"
+    );
+    assert!(!engine.exists());
+
+    let installed = install_managed_engine(&TestHost::default(), &location)
+        .await
+        .unwrap();
+    assert_eq!(installed.version, "sf_17");
+    assert!(Path::new(&installed.path).is_file());
+}
