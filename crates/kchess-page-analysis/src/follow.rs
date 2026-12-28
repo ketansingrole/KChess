@@ -34,6 +34,7 @@ impl AnalysisPage {
         cx: &mut Context<Self>,
     ) -> Vec<Subscription> {
         vec![
+            cx.observe(&fields.explorer, |_, _, cx| cx.notify()),
             cx.subscribe(&fields.explorer, |this, _, event: &ExplorerEvent, cx| {
                 let ExplorerEvent::Play(uci) = event;
                 this.play(uci, cx);

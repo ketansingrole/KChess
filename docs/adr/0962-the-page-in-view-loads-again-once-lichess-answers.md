@@ -36,6 +36,11 @@ back either.
   player is read from Lichess too, and is loaded again as any player is.
 - Bookmarks and imported games opened without a network are not asked for, so there is no failure
   to list. They are listed while nothing was loaded, or they would show as loading for good.
+- The opening explorer, on the Openings page and on the analysis board, looks its position up again,
+  as the board's cloud evaluation, an opening line's popularity and its description are asked for
+  again. They come from other addresses than the one asked, which a lost connection takes away with
+  it; where only one of them is down, `MOST_IN_A_ROW` bounds the asking. Only the position still on
+  the board is looked up, and on the analysis board only while the explorer is shown.
 - Leaving the page, or anything that ends the failure such as the player pressing Try again, drops
   the question, and with it the asking.
 - When Lichess answers and the page fails again, the next question waits 5 s, doubling to 60 s,
@@ -58,8 +63,9 @@ A network's own log-in page, where it is served as Lichess's answer at all, ends
 loads once, is refused as unreadable, and is left to the player.
 
 A page whose load may fail for want of Lichess overrides `PageView::unanswered`. Cards inside a
-page that hide when they fail, a FIDE player's rating chart, the Studies and Openings pages, the
-other tabs of Puzzles, and lookups to Chess.com do not.
+page that hide when they fail, a FIDE player's rating chart, the Studies page (which asks again by
+itself), the other tabs of Puzzles, and lookups to Chess.com do not. Nothing that changes something
+on Lichess, such as uploading a study, is ever sent again this way.
 
 ## Where
 - `crates/kchess-core-lichess/src/lichess/policy/returns.rs`: `Policy::heard`,
@@ -69,6 +75,8 @@ other tabs of Puzzles, and lookups to Chess.com do not.
 - `crates/kchess-contracts/src/error.rs`: `CoreError::is_unanswered`
 - `crates/kchess-ui-app/src/loading.rs`: `Loading::unanswered`
 - `crates/kchess-ui-nav/src/page.rs`: `PageView::unanswered`
+- `crates/kchess-ui-explorer/src/lib.rs`: `PositionExplorer::unanswered`
+- `crates/kchess-games/src/analysis.rs`: `CloudLookup::unanswered`
 - `crates/kchess-ui-nav/src/returns.rs`: `Returns`, `pause_after`, `MOST_IN_A_ROW`
 - `crates/kchess-core-lichess/tests/lichess/lichess_returns.rs`,
   `crates/kchess-ui-nav/src/returns/tests.rs`

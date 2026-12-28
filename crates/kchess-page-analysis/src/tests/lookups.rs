@@ -1,4 +1,3 @@
-use kchess_contracts::calls;
 use kchess_contracts::types::GameDbNovelty;
 use kchess_contracts::types::{
     DatabaseInfo, DatabaseSource, GameDbFoundGame, GameDbOpeningLine, GameDbOpeningReport,
@@ -6,6 +5,8 @@ use kchess_contracts::types::{
     GameDbStatus, GameDbTally, GameDbTheme, GameDbThemeCount, GameDbYear, GameResult, NoveltyMove,
     ProfileArea,
 };
+use kchess_contracts::types::{PositionLookup, PositionLookupKind, SavedLookup};
+use kchess_contracts::{ErrorKind, calls};
 use kchess_ui_app::fixtures::database;
 use std::time::Duration;
 
@@ -320,4 +321,86 @@ fn similar_games_open_where_they_come_closest(cx: &mut gpui_kit::TestAppContext)
     board.click(("similar-game", 0usize));
     board.after_animations();
     assert_eq!(board.san(), "Nf3", "three half-moves in");
+}
+
+const MOVES: (&str, usize) = ("analysis-tools", 0);
+const EXPLORER: (&str, usize) = ("analysis-tools", 2);
+
+fn no_games() -> PositionLookup {
+    PositionLookup {
+        saved: SavedLookup {
+            kind: PositionLookupKind::Opening,
+            fen: crate::game::STANDARD_FEN.into(),
+            fetched_at: 0,
+            total: Some(0),
+            opening: None,
+            category: None,
+            dtz: None,
+            games: None,
+            moves: Vec::new(),
+        },
+        cached: false,
+        stale: false,
+        message: None,
+    }
+}
+
+#[gpui_kit::test]
+fn a_position_left_unanswered_is_looked_up_once_lichess_answers_again(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut board = super::open(cx);
+    board
+        .script
+        .fail_as::<calls::PositionLookup>(ErrorKind::Offline);
+    board.click(EXPLORER);
+    board.click("explorer-lookup");
+    let asked = board.script.count::<calls::PositionLookup>();
+    board.click(MOVES);
+    assert!(!board.waits_for_lichess(), "the explorer is not shown");
+    board.click(EXPLORER);
+    board.when_lichess_answers_again(|script| {
+        script.answer::<calls::PositionLookup>(no_games());
+    });
+    assert_eq!(board.script.count::<calls::PositionLookup>(), asked + 1);
+    assert!(!board.waits_for_lichess(), "the position was looked up");
+}
+
+#[gpui_kit::test]
+fn a_lookup_refused_or_left_behind_is_not_made_again(cx: &mut gpui_kit::TestAppContext) {
+    let mut board = super::open(cx);
+    board.click(EXPLORER);
+    for kind in [
+        ErrorKind::RateLimited,
+        ErrorKind::Login,
+        ErrorKind::Withheld,
+    ] {
+        board.script.fail_as::<calls::PositionLookup>(kind);
+        board.click("explorer-lookup");
+        assert!(!board.waits_for_lichess(), "{kind:?}");
+    }
+    board
+        .script
+        .fail_as::<calls::PositionLookup>(ErrorKind::Offline);
+    board.click("explorer-lookup");
+    assert!(board.waits_for_lichess());
+    board.on_page(|page, _, cx| assert!(page.play_for_test("e2e4", cx)));
+    assert!(!board.waits_for_lichess(), "another position is shown");
+}
+
+#[gpui_kit::test]
+fn the_cloud_is_asked_again_once_lichess_answers_again(cx: &mut gpui_kit::TestAppContext) {
+    let mut board = super::open(cx);
+    board.script.fail_as::<calls::CloudEval>(ErrorKind::Offline);
+    board.click("engine-settings-button");
+    board.click("cloud");
+    board.wait(Duration::from_secs(1));
+    board.press("escape");
+    let asked = board.script.count::<calls::CloudEval>();
+    board.when_lichess_answers_again(|script| {
+        script.answer::<calls::CloudEval>(None);
+    });
+    board.wait(Duration::from_secs(1));
+    assert_eq!(board.script.count::<calls::CloudEval>(), asked + 1);
+    assert!(board.read(|page| page.cloud.error().is_none()));
 }

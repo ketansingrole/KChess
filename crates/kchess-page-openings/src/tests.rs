@@ -1,7 +1,10 @@
 use gpui_kit::ElementId;
 use gpui_kit::test::TestWindowExt as _;
-use kchess_contracts::calls;
-use kchess_contracts::types::{DescriptionBlock, OpeningDescription, PopularityMonth};
+use kchess_contracts::types::{
+    DescriptionBlock, OpeningDescription, PopularityMonth, PositionLookup, PositionLookupKind,
+    SavedLookup,
+};
+use kchess_contracts::{ErrorKind, calls};
 use kchess_ui_app::fixtures::{hold_accounts, signed_in};
 use kchess_ui_board::analysis::Open;
 use kchess_ui_board::testing::{PageWindow, RecordingBoard, Started};
@@ -76,7 +79,34 @@ fn open(cx: &mut gpui_kit::TestAppContext) -> Openings {
     openings
 }
 
+fn no_games() -> PositionLookup {
+    PositionLookup {
+        saved: SavedLookup {
+            kind: PositionLookupKind::Opening,
+            fen: super::STANDARD_FEN.into(),
+            fetched_at: 0,
+            total: Some(0),
+            opening: None,
+            category: None,
+            dtz: None,
+            games: None,
+            moves: Vec::new(),
+        },
+        cached: false,
+        stale: false,
+        message: None,
+    }
+}
+
 impl Openings {
+    fn lookups(&self) -> [usize; 3] {
+        [
+            self.script.count::<calls::PositionLookup>(),
+            self.script.count::<calls::OpeningPopularity>(),
+            self.script.count::<calls::OpeningDescription>(),
+        ]
+    }
+
     fn type_text(&mut self, text: &str) {
         self.drawn(|window, cx| window.input(text, cx));
         self.wait(std::time::Duration::from_millis(200));
@@ -290,5 +320,66 @@ impl Openings {
     fn remake(&mut self) {
         self.reopen(None, OpeningsPage::new);
         self.show();
+    }
+}
+
+#[gpui_kit::test]
+fn a_line_left_unanswered_fills_in_once_lichess_answers_again(cx: &mut gpui_kit::TestAppContext) {
+    let mut openings = open(cx);
+    openings
+        .script
+        .fail_as::<calls::OpeningDescription>(ErrorKind::Offline)
+        .fail_as::<calls::OpeningPopularity>(ErrorKind::TimedOut)
+        .fail_as::<calls::PositionLookup>(ErrorKind::Unavailable);
+    openings.open_kieseritzky();
+    openings.wait(std::time::Duration::from_secs(1));
+    assert!(openings.visible("explorer-retry"));
+    let asked = openings.lookups();
+    openings.when_lichess_answers_again(|script| {
+        script
+            .answer::<calls::OpeningDescription>(Some(description()))
+            .answer::<calls::OpeningPopularity>(year())
+            .answer::<calls::PositionLookup>(no_games());
+    });
+    assert!(!openings.visible("explorer-retry"));
+    assert!(openings.visible("description-more"));
+    assert_eq!(openings.read(|page| page.popularity_months), 12);
+    assert_eq!(openings.read(|page| page.popularity_san.clone()), "Ne5");
+    assert_eq!(openings.lookups(), asked.map(|times| times + 1));
+    assert!(!openings.waits_for_lichess(), "the line shows it all");
+}
+
+#[gpui_kit::test]
+fn only_what_was_left_unanswered_of_a_line_is_asked_for_again(cx: &mut gpui_kit::TestAppContext) {
+    let mut openings = open(cx);
+    openings
+        .script
+        .fail_as::<calls::PositionLookup>(ErrorKind::Offline);
+    openings.open_kieseritzky();
+    openings.wait(std::time::Duration::from_secs(1));
+    let [explorer, popularity, described] = openings.lookups();
+    openings.when_lichess_answers_again(|script| {
+        script.answer::<calls::PositionLookup>(no_games());
+    });
+    assert_eq!(openings.lookups(), [explorer + 1, popularity, described]);
+}
+
+#[gpui_kit::test]
+fn a_line_refused_for_another_reason_or_left_is_not_asked_for_again(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut openings = open(cx);
+    for kind in [ErrorKind::RateLimited, ErrorKind::Login, ErrorKind::Offline] {
+        openings
+            .script
+            .fail_as::<calls::OpeningDescription>(kind)
+            .fail_as::<calls::OpeningPopularity>(kind)
+            .fail_as::<calls::PositionLookup>(kind);
+        openings.open_kieseritzky();
+        openings.wait(std::time::Duration::from_secs(1));
+        let waits = kind == ErrorKind::Offline;
+        assert_eq!(openings.waits_for_lichess(), waits, "{kind:?}");
+        openings.on_page(|page, window, cx| page.act(Action::AllOpenings, window, cx));
+        assert!(!openings.waits_for_lichess(), "{kind:?}: no line is open");
     }
 }
