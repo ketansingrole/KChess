@@ -15,8 +15,12 @@ const ASK: Retry = Retry {
     budget: Duration::MAX,
 };
 const ASK_TIMEOUT: Duration = Duration::from_secs(10);
+const MOST_REFUSALS: u32 = 60;
 
-struct Silent;
+enum Unanswered {
+    Silent,
+    Refused,
+}
 
 impl Policy {
     pub(super) fn heard(&self, response: &reqwest::Response) -> bool {
@@ -30,6 +34,7 @@ impl Policy {
 
     pub(crate) async fn until_an_answer(self: &Arc<Self>, url: reqwest::Url) -> Result<()> {
         let mut answers = self.answers.subscribe();
+        let mut refusals = 0;
         let connectivity = self.host.connectivity();
         if let Some(connectivity) = &connectivity {
             connectivity.watch(Arc::clone(&self.host));
@@ -41,30 +46,49 @@ impl Policy {
                     None => std::future::pending().await,
                 }
             };
+            let answered = ASK.run_after_a_failure(
+                |why| {
+                    refusals += u32::from(matches!(why, Unanswered::Refused));
+                    refusals < MOST_REFUSALS
+                },
+                || self.ask(url.clone()),
+            );
+            let asked = async {
+                if answered.await.is_err() {
+                    std::future::pending::<()>().await;
+                }
+            };
             tokio::select! {
                 _ = answers.changed() => return Ok(()),
                 () = self.lifetime.cancelled() => return Err(super::aborted()),
-                _ = ASK.run_after_a_failure(|Silent| true, || self.ask(url.clone())) => return Ok(()),
+                () = asked => return Ok(()),
                 () = back_online => {}
             }
         }
     }
 
-    async fn ask(self: &Arc<Self>, url: reqwest::Url) -> std::result::Result<(), Silent> {
-        let _place = self
+    async fn ask(self: &Arc<Self>, url: reqwest::Url) -> std::result::Result<(), Unanswered> {
+        let place = self
             .admit(Lane::Background, &CancellationToken::new())
             .await
-            .map_err(|_| Silent)?;
+            .map_err(|_| Unanswered::Silent)?;
         let kept_waiting = self.kept_waiting.notified();
         if !lock(&self.lanes).waiting.is_empty() {
-            return Err(Silent);
+            return Err(Unanswered::Silent);
         }
-        tokio::select! {
-            () = kept_waiting => Err(Silent),
-            asked = self.http.head(url).timeout(ASK_TIMEOUT).send() => match asked {
-                Ok(response) if self.heard(&response) => Ok(()),
-                _ => Err(Silent),
-            },
+        let response = tokio::select! {
+            () = kept_waiting => return Err(Unanswered::Silent),
+            asked = self.http.head(url).timeout(ASK_TIMEOUT).send() => {
+                asked.map_err(|_| Unanswered::Silent)?
+            }
+        };
+        if self.heard(&response) {
+            return Ok(());
         }
+        drop(place);
+        if response.status().as_u16() == 429 {
+            tokio::time::sleep(super::cooldown_for(response.headers())).await;
+        }
+        Err(Unanswered::Refused)
     }
 }
