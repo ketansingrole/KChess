@@ -7822,6 +7822,16 @@
               "type": "null"
             }
           ]
+        },
+        "reconnecting": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Said"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -11682,6 +11692,16 @@
           ]
         },
         "error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Said"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reconnecting": {
           "anyOf": [
             {
               "$ref": "#/$defs/Said"

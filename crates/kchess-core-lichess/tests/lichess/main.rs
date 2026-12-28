@@ -56,3 +56,4 @@ mod lichess_teams;
 mod lichess_tournaments;
 mod lichess_watch;
 mod lichess_watch_games;
+mod lichess_watch_reopens;

@@ -100,6 +100,7 @@ pub(super) fn round_update(
         error: ended
             .filter(|error| !error.is_empty())
             .map(kchess_contracts::said::Said::data),
+        reconnecting: None,
     })
 }
 
@@ -585,6 +586,25 @@ fn a_round_that_fails_beside_its_tournament_is_asked_for_again(cx: &mut gpui_kit
     page.settle();
     assert_eq!(rounds_followed(&page).len(), 4);
     assert!(page.shows("watch-error"), "the open round says why");
+}
+
+#[gpui_kit::test]
+fn a_round_being_opened_again_keeps_its_games_and_says_so_until_it_is_back(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut page = broadcasts(cx);
+    page.click(("broadcast-card", 1usize));
+    page.emit(round_update(FEED_SESSION, "round002", boards(), None));
+    let mut away = round_update(FEED_SESSION, "round002", Vec::new(), None);
+    if let CoreEvent::WatchBroadcast(update) = &mut away {
+        update.reconnecting = Some(kchess_contracts::said::Said::data("Reconnecting"));
+    }
+    page.emit(away);
+    assert!(page.shows("watch-reconnecting"));
+    assert!(!page.shows("watch-error"));
+    assert_eq!(page.read(|page| page.broadcasts.games.len()), 2);
+    page.emit(round_update(FEED_SESSION, "round002", Vec::new(), None));
+    assert!(!page.shows("watch-reconnecting"));
 }
 
 #[gpui_kit::test]
