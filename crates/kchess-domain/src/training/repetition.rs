@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::collections::HashMap;
 
 use crate::decode::{Loose, Object, object};
 use crate::js;
@@ -266,14 +267,23 @@ pub struct Summary {
     pub next_due: Option<f64>,
 }
 
+fn cards_by_line(table: &Keyed<Card>) -> HashMap<&str, &Card> {
+    let mut cards = HashMap::with_capacity(table.len());
+    for (line, card) in table.iter() {
+        cards.entry(line).or_insert(card);
+    }
+    cards
+}
+
 pub fn summary<'a>(
     lines: impl IntoIterator<Item = &'a str>,
     table: Option<&Keyed<Card>>,
     now: f64,
 ) -> Summary {
+    let cards = table.map(cards_by_line).unwrap_or_default();
     let mut summary = Summary::default();
     for line in lines {
-        match table.and_then(|table| table.get(line)) {
+        match cards.get(line) {
             None => summary.new += 1,
             Some(card) if card.is_due(now) => summary.due += 1,
             Some(card) => {
@@ -285,11 +295,11 @@ pub fn summary<'a>(
 }
 
 pub fn most_overdue(lines: &[&str], table: Option<&Keyed<Card>>, now: f64) -> Option<usize> {
-    let table = table?;
+    let cards = cards_by_line(table?);
     lines
         .iter()
         .enumerate()
-        .filter_map(|(index, line)| Some((index, table.get(line)?)))
+        .filter_map(|(index, line)| Some((index, cards.get(line)?)))
         .filter(|(_, card)| card.is_due(now))
         .min_by(|a, b| a.1.due.total_cmp(&b.1.due))
         .map(|(index, _)| index)
@@ -436,6 +446,33 @@ mod tests {
                 .stability
                 < missed.memory.stability
         );
+    }
+
+    #[test]
+    fn a_line_is_summed_up_by_its_first_card_and_the_first_of_two_as_overdue_is_drilled() {
+        let due_at = |due| Card {
+            due,
+            ..Card::review(None, true, NOW)
+        };
+        let table = Keyed(vec![
+            ("later".to_string(), due_at(NOW + 2.)),
+            ("late".to_string(), due_at(NOW - 5.)),
+            ("late".to_string(), due_at(NOW + 1.)),
+            ("as late".to_string(), due_at(NOW - 5.)),
+            ("not drilled".to_string(), due_at(NOW - 9.)),
+        ]);
+        let lines = ["new", "later", "as late", "late", "late"];
+        let expected = Summary {
+            due: 3,
+            new: 1,
+            next_due: Some(NOW + 2.),
+        };
+        assert_eq!(summary(lines, Some(&table), NOW), expected);
+        assert_eq!(summary(lines, Some(&table), NOW + 2.).due, 4);
+        assert_eq!(summary(lines, None, NOW).new, 5);
+        assert_eq!(most_overdue(&lines, Some(&table), NOW), Some(2));
+        assert_eq!(most_overdue(&lines, Some(&table), NOW - 9.), None);
+        assert_eq!(most_overdue(&lines, None, NOW), None);
     }
 
     #[test]
