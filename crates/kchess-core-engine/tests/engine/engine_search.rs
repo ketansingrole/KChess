@@ -146,6 +146,25 @@ async fn a_new_search_supersedes_the_running_one_and_stops_its_engine() {
 }
 
 #[tokio::test]
+async fn a_move_asked_while_the_engine_opens_waits_for_that_engine() {
+    let log = log_path("opening");
+    let (search, _) = search_with("search", false, &log);
+    let ask = |moves: &'static [&'static str]| {
+        let options = json!({ "movetime": 50 });
+        best_move(&search, moves, EngineLevel::Max, &fake_path(), options)
+    };
+    let opening = tokio::spawn(ask(&[]));
+    wait_until(Duration::from_secs(10), "the engine to start", || {
+        (!received(&log).is_empty()).then_some(())
+    })
+    .await;
+    assert_eq!(ask(&["e2e4"]).await.expect("the move due"), "e2e4");
+    let _ = opening.await.expect("the task finishes");
+    let started = received(&log).iter().filter(|line| *line == "uci").count();
+    assert_eq!(started, 1, "one engine for both");
+}
+
+#[tokio::test]
 async fn windows_play_their_own_computer_games_side_by_side() {
     let log = log_path("windows");
     let (search, _) = search_with("search", false, &log);

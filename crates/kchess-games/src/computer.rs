@@ -114,6 +114,19 @@ impl Search {
     }
 }
 
+const SHORTEST_SEARCH_MS: f64 = 50.0;
+
+pub fn search_that_opens_the_engine(game: &ComputerGame) -> Result<calls::BestMove, CoreError> {
+    let options = game.search_options(Some(SHORTEST_SEARCH_MS));
+    calls::build(|| {
+        Ok(calls::BestMove {
+            moves: Moves::new(game.moves().to_vec())?,
+            level: game.level(),
+            options: Some(BestMoveOptions::new((&options).into())?),
+        })
+    })
+}
+
 fn played_counts(lookup: PositionLookup) -> Vec<(String, u64)> {
     lookup
         .saved
