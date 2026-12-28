@@ -13,6 +13,8 @@ use crate::host::{Host, Level};
 use crate::usage::{Meter, Unmetered};
 use kchess_contracts::error::{CoreError, ErrorKind, Result};
 
+mod returns;
+
 pub(crate) const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const ORDINARY_AT_ONCE: usize = 1;
 const ACTIONS_BESIDE: usize = 1;
@@ -229,6 +231,8 @@ pub struct Policy {
     interactive_cooldown_until: Mutex<Option<i64>>,
     broken_download_counted_until: Mutex<Option<i64>>,
     lookups: bool,
+    answers: tokio::sync::watch::Sender<u64>,
+    kept_waiting: tokio::sync::Notify,
     now: Clock,
     epochs: Mutex<HashMap<String, u64>>,
     wanted_scopes: super::oauth::scopes::WantedScopes,
@@ -350,6 +354,8 @@ impl Policy {
             interactive_cooldown_until: Mutex::new(None),
             broken_download_counted_until: Mutex::new(None),
             lookups,
+            answers: tokio::sync::watch::Sender::new(0),
+            kept_waiting: tokio::sync::Notify::new(),
             now: monotonic_clock(),
             epochs: Mutex::default(),
             wanted_scopes: Default::default(),
@@ -522,7 +528,10 @@ impl Policy {
             loop {
                 let again = resendable.then(|| request.try_clone()).flatten();
                 let cause = match self.http.execute(request).await {
-                    Ok(response) => return Ok(response),
+                    Ok(response) => {
+                        self.heard(&response);
+                        return Ok(response);
+                    }
                     Err(cause) => cause,
                 };
                 if lane.takes_a_place() {
@@ -615,6 +624,9 @@ impl Policy {
                 start,
             });
             pump(&mut lanes);
+            if !lanes.waiting.is_empty() {
+                self.kept_waiting.notify_waiters();
+            }
             (id, receive)
         };
         let slot = Slot {

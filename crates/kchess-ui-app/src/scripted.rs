@@ -8,7 +8,7 @@ use futures::channel::oneshot;
 use gpui_kit::{App, AppContext as _};
 use kchess_contracts::calls::{CoreCall, WatchOnlineGame};
 use kchess_contracts::types::{GameFacts, ProfileArea, ProfileChange, Revised};
-use kchess_contracts::{CoreError, CoreEvent};
+use kchess_contracts::{CoreError, CoreEvent, ErrorKind};
 use kchess_domain::online_game::shared::Shared;
 use serde_json::Value;
 
@@ -57,6 +57,13 @@ impl Script {
             Err(CoreError::new(kchess_contracts::said::Said::data(
                 message.clone(),
             )))
+        })
+    }
+
+    pub fn fail_as<C: CoreCall>(&self, kind: ErrorKind) -> &Script {
+        self.on::<C>(move |_| {
+            let message = kchess_contracts::said::Said::data(format!("{kind:?}"));
+            Err(CoreError::new(message).with_kind(kind))
         })
     }
 

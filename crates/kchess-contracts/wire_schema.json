@@ -5754,6 +5754,12 @@
         }
       }
     },
+    "untilLichessAnswers": {
+      "params": [],
+      "answer": {
+        "type": "null"
+      }
+    },
     "updateBroadcast": {
       "params": [
         {

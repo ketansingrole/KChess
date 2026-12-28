@@ -28,6 +28,10 @@ pub(super) struct TourTabs {
 }
 
 impl TourTabs {
+    pub(super) fn unanswered(&self) -> bool {
+        self.reads.unanswered()
+    }
+
     pub(super) fn reset(&mut self) {
         self.tab = TourTab::Boards;
         self.players = None;

@@ -809,3 +809,37 @@ fn a_challenge_opened_by_its_link_is_listed(cx: &mut gpui_kit::TestAppContext) {
     page.on_page(|page, window, cx| page.follow(Link::Challenge("Link0002".into()), window, cx));
     assert!(page.in_window(|window, cx| window.has_active_dialog(cx)));
 }
+
+#[gpui_kit::test]
+fn bots_left_unanswered_load_once_lichess_answers_again(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, &[PLAYER], |script| {
+        script.fail_as::<calls::OnlineBots>(ErrorKind::Offline);
+    });
+    let asked = page.script.count::<calls::OnlineBots>();
+    assert!(page.shows("online-bots-retry"));
+    page.when_lichess_answers_again(|script| {
+        script.answer::<calls::OnlineBots>(vec![bot("maia1")]);
+    });
+    assert!(!page.shows("online-bots-retry"));
+    assert!(page.shows(("online-bot-challenge", 0usize)));
+    assert_eq!(page.script.count::<calls::OnlineBots>(), asked + 1);
+}
+
+#[gpui_kit::test]
+fn looking_for_an_ongoing_game_does_not_end_the_wait_for_the_bots(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut page = open(cx, &[PLAYER], |script| {
+        script.fail_as::<calls::OnlineBots>(ErrorKind::Offline);
+    });
+    let checking: OnlineConnection = serde_json::from_value(json!({
+        "session": 1, "account": PLAYER, "gameId": "", "lane": "game", "phase": "checking",
+    }))
+    .expect("a connection report");
+    core_sends(&mut page, CoreEvent::OnlineState(checking));
+    assert_eq!(
+        online(&mut page, |online| online.phase()),
+        Phase::Disconnected
+    );
+    assert!(page.waits_for_lichess());
+}

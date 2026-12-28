@@ -34,6 +34,10 @@ pub struct LiveGame {
 }
 
 impl Services {
+    pub async fn until_lichess_answers(&self) -> kchess_contracts::error::Result<()> {
+        self.lichess.client().until_it_answers().await
+    }
+
     pub fn new(
         host: Arc<dyn Host>,
         database: Arc<Database>,

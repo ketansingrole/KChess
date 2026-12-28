@@ -243,6 +243,7 @@ pub struct PageWindow<V: 'static> {
     pub page: Entity<V>,
     pub shell: Rc<kchess_ui_nav::testing::OnlyPage>,
     next_frame: bool,
+    returns: Option<Box<dyn std::any::Any>>,
 }
 
 fn page_window<V: Render>(
@@ -281,6 +282,7 @@ impl<V: PageView> PageWindow<V> {
             page: page.clone(),
             shell: Rc::new(kchess_ui_nav::testing::OnlyPage::of(page)),
             next_frame: false,
+            returns: None,
         };
         opened.set_shell();
         opened
@@ -302,6 +304,38 @@ impl<V: PageView> PageWindow<V> {
         let shell = self.shell.clone();
         self.app
             .with_window(|_, cx| cx.set_global(kchess_ui_nav::shell::Navigator(shell)));
+    }
+
+    pub fn waits_for_lichess(&mut self) -> bool {
+        self.script.answer::<calls::UntilLichessAnswers>(());
+        let held = self.script.hold::<calls::UntilLichessAnswers>();
+        let page = self.page.clone();
+        self.returns = Some(self.in_window(|window, cx| {
+            kchess_ui_nav::testing::load_again_when_lichess_answers(page, window, cx)
+        }));
+        self.settle();
+        let waits = held.waiting() > 0;
+        self.returns = None;
+        self.settle();
+        waits
+    }
+
+    pub fn when_lichess_answers_again(
+        &mut self,
+        answers: impl FnOnce(&kchess_ui_app::scripted::Script),
+    ) {
+        self.script.answer::<calls::UntilLichessAnswers>(());
+        let held = self.script.hold::<calls::UntilLichessAnswers>();
+        let page = self.page.clone();
+        self.returns = Some(self.in_window(|window, cx| {
+            kchess_ui_nav::testing::load_again_when_lichess_answers(page, window, cx)
+        }));
+        self.settle();
+        assert_eq!(held.waiting(), 1, "the page waits for Lichess to answer");
+        answers(&self.script);
+        held.release_one(0);
+        self.settle();
+        assert_eq!(held.waiting(), 0, "nothing is left to load again");
     }
 
     pub fn show(&mut self) {

@@ -133,4 +133,8 @@ impl SystemApi for Core {
         connectivity.watch(Arc::clone(&self.host));
         Ok(connectivity.revised())
     }
+
+    async fn until_lichess_answers(&self) -> Result<()> {
+        self.services.until_lichess_answers().await
+    }
 }

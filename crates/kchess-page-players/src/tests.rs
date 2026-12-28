@@ -22,7 +22,7 @@ use kchess_contracts::types::{
     LeaderboardEntry, LichessRelation, LichessUser, MessageSent, PerfStats, PlayedTournament,
     PresenceReport, RatingSeries, Reply, TopList, UserPresence,
 };
-use kchess_contracts::{Perf, Speed};
+use kchess_contracts::{ErrorKind, Perf, Speed};
 use kchess_ui_app::fixtures::signed_in;
 use kchess_ui_app::scripted::Script;
 use kchess_ui_board::testing::{PageWindow, Started};
@@ -1133,6 +1133,80 @@ fn the_player_shown_wins_over_a_lookup_on_its_way(cx: &mut gpui_kit::TestAppCont
     players.app.cx().run_until_parked();
     let asked = players.script.calls::<calls::FidePlayer>();
     assert_eq!(asked.last().expect("a FIDE lookup")[0], FIDE_ID);
+}
+
+#[gpui_kit::test]
+fn a_player_left_unanswered_loads_once_lichess_answers_again(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open_with(cx, false, |script, _| {
+        script
+            .fail_as::<calls::Leaderboard>(ErrorKind::Offline)
+            .fail_as::<calls::Profile>(ErrorKind::Offline);
+    });
+    players.on_page(|page, window, cx| page.show_player(RIVAL, window, cx));
+    assert!(players.shows("players-error") && players.shows("players-board-retry"));
+    players.when_lichess_answers_again(|script| {
+        script_core(script, &Arc::default());
+    });
+    assert!(!players.shows("players-error"));
+    assert!(players.read(|page| page.profile.is_some()));
+    assert_eq!(players.script.count::<calls::Profile>(), 2);
+    assert_eq!(players.script.count::<calls::Leaderboard>(), 2);
+}
+
+#[gpui_kit::test]
+fn a_players_cards_left_unanswered_load_alone_once_lichess_answers_again(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut players = open_with(cx, false, |script, _| {
+        script
+            .fail_as::<calls::PlayerPerf>(ErrorKind::Offline)
+            .fail_as::<calls::RecentGames>(ErrorKind::TimedOut);
+    });
+    players.on_page(|page, window, cx| page.show_player(RIVAL, window, cx));
+    assert!(players.shows("players-stats-retry") && players.shows("players-games-retry"));
+    players.when_lichess_answers_again(|script| script_core(script, &Arc::default()));
+    assert!(!players.shows("players-stats-retry") && !players.shows("players-games-retry"));
+    assert_eq!(players.script.count::<calls::Profile>(), 1);
+    assert_eq!(players.script.count::<calls::PlayerPerf>(), 2);
+}
+
+#[gpui_kit::test]
+fn a_name_being_typed_is_left_alone_when_lichess_answers_again(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open_with(cx, false, |script, _| {
+        script.fail_as::<calls::Profile>(ErrorKind::Offline);
+    });
+    players.on_page(|page, window, cx| page.show_player(RIVAL, window, cx));
+    assert!(players.shows("players-error"));
+    assert!(players.waits_for_lichess());
+    players.clear_field();
+    players.type_text("new");
+    assert!(!players.waits_for_lichess());
+    assert_eq!(players.typed(), "new");
+}
+
+#[gpui_kit::test]
+fn a_name_typed_while_a_player_loads_is_kept(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open_with(cx, false, |script, _| {
+        script.fail_as::<calls::Profile>(ErrorKind::Offline);
+    });
+    players.on_page(|page, window, cx| page.show_player(RIVAL, window, cx));
+    script_core(&players.script, &Arc::default());
+    let held = players.script.hold::<calls::Profile>();
+    players.on_page(|page, window, cx| page.lookup(None, window, cx));
+    players.clear_field();
+    players.type_text("new");
+    held.release();
+    players.settle();
+    assert!(players.read(|page| page.profile.is_some()));
+    assert_eq!(players.typed(), "new");
+}
+
+#[gpui_kit::test]
+fn a_player_is_shown_under_the_name_lichess_gives(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open(cx);
+    players.on_page(|page, window, cx| page.show_player(&RIVAL.to_uppercase(), window, cx));
+    let named = players.read(|page| page.profile.as_ref().map(|found| found.username.clone()));
+    assert_eq!(Some(players.typed()), named);
 }
 
 fn asked_about_a_player(players: &Players) -> Vec<(&'static str, usize)> {

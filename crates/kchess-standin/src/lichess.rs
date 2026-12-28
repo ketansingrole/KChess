@@ -188,6 +188,9 @@ fn serve(stand: &Stand, request: Request, out: &mut TcpStream) -> std::io::Resul
     if let Some(answer) = token(&request, out) {
         return answer;
     }
+    if request.path() == "/robots.txt" {
+        return kchess_testkit::respond(out, 200, "text/plain", b"");
+    }
     let session = login(&request).and_then(|login| {
         let sessions = kchess_host::lock(&stand.sessions);
         sessions.get(&login).cloned()
