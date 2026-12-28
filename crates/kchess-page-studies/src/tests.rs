@@ -607,6 +607,45 @@ fn a_study_lichess_made_but_did_not_fill_is_linked_so_uploading_again_finishes_i
 }
 
 #[gpui_kit::test]
+fn a_study_uploaded_but_not_read_back_is_linked_so_uploading_again_makes_no_second_one(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    for unread in [
+        Err(CoreError::new(kchess_contracts::said::Said::data(
+            "Could not reach Lichess",
+        ))),
+        Ok(Reply::NeedsReconnect),
+    ] {
+        let mut page = open(cx, three(), &[ALICE]);
+        let sent = lichess_takes_uploads(&page, "newid123");
+        page.script
+            .on::<calls::LichessStudyChapters>(move |_| unread.clone());
+        page.script
+            .answer::<calls::SyncLichessStudy>(Reply::Done(vec![ChapterInput {
+                name: "Najdorf".into(),
+                pgn: NAJDORF.into(),
+            }]));
+        page.board.save_with(Some(Ok(())));
+        page.click("upload-najdorf");
+        let cloud = page
+            .core
+            .study("najdorf")
+            .and_then(|study| study.cloud)
+            .expect("linked to the study Lichess holds");
+        assert_eq!(
+            (cloud.id.as_str(), cloud.downloaded_pgn.as_str()),
+            ("newid123", "")
+        );
+        assert!(page.read(|page| page.uploading.is_none()));
+
+        page.board.save_with(Some(Ok(())));
+        page.click("upload-najdorf");
+        assert_eq!(lock(&sent).len(), 1, "no second study made");
+        assert_eq!(page.script.count::<calls::SyncLichessStudy>(), 1);
+    }
+}
+
+#[gpui_kit::test]
 fn sending_again_after_lichess_made_an_empty_study_fills_that_study(
     cx: &mut gpui_kit::TestAppContext,
 ) {
@@ -1117,8 +1156,12 @@ fn an_upload_says_why_it_cannot_go(cx: &mut gpui_kit::TestAppContext) {
     page.click("upload-najdorf");
     assert_eq!(page.notifications(), before + 3);
     assert_eq!(
-        page.core.study("najdorf").and_then(|study| study.cloud),
-        None
+        page.core
+            .study("najdorf")
+            .and_then(|study| study.cloud)
+            .map(|cloud| cloud.id),
+        Some("newid123".to_string()),
+        "Lichess holds the study"
     );
 }
 

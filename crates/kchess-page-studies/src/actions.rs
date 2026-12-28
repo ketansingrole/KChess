@@ -1,4 +1,5 @@
 use super::*;
+use kchess_contracts::types::Reply;
 use kchess_ui_board::game_pdf::{Chapter, Document};
 
 impl StudiesPage {
@@ -210,7 +211,7 @@ impl StudiesPage {
                 })
                 .ok();
                 match unfinished {
-                    Some(unfinished) => Err(text::said(&unfinished)),
+                    Some(unfinished) => Err(unfinished),
                     None => Ok(()),
                 }
             }
@@ -368,7 +369,7 @@ pub(super) async fn push_to_lichess(
     (
         String,
         Vec<kchess_contracts::types::ChapterInput>,
-        Option<kchess_contracts::said::Said>,
+        Option<String>,
     ),
     String,
 > {
@@ -376,7 +377,7 @@ pub(super) async fn push_to_lichess(
     let linked =
         updated_study(study, copy).filter(|cloud| cloud.account.eq_ignore_ascii_case(account));
     let reconnect = || text::studies::connect_again_to_allow_study_access(account);
-    let (remote, synced) = if let Some(cloud) = linked {
+    if let Some(cloud) = linked {
         let remote = cloud.id.clone();
         let synced = core
             .request(calls::build(|| {
@@ -391,43 +392,39 @@ pub(super) async fn push_to_lichess(
             }))
             .await
             .map_err(|cause| cause.message)?;
-        (remote, Some(synced.done().ok_or_else(reconnect)?))
-    } else {
-        let name: String = study.name.chars().take(100).collect();
-        let exported = core
-            .request(calls::build(|| {
-                Ok(calls::ExportToLichessStudy {
-                    account: Username::new(account.to_string())?,
-                    study_id: StudyId::default(),
-                    name: ChapterName::new(name)?,
-                    pgn: PgnText::new(pgn)?,
-                })
-            }))
-            .await
-            .map_err(|cause| cause.message)?;
-        let exported = exported.done().ok_or_else(reconnect)?;
-        if exported.unfinished.is_some() {
-            return Ok((exported.id, Vec::new(), exported.unfinished));
-        }
-        (exported.id, None)
-    };
-    let chapters = match synced {
-        Some(chapters) => chapters,
-        None => {
-            core.request(calls::build(|| {
-                Ok(calls::LichessStudyChapters {
-                    account: Username::new(account.to_string())?,
-                    id: LichessId::new(remote.clone())?,
-                })
-            }))
-            .await
-            .map_err(|cause| cause.message)?
-            .done()
-            .ok_or_else(|| {
-                String::from(text::studies::UPLOADED_BUT_STUDY_ACCESS_NEEDS_RECONNECTION)
-            })?
-            .chapters
-        }
-    };
-    Ok((remote, chapters, None))
+        return Ok((remote, synced.done().ok_or_else(reconnect)?, None));
+    }
+    let name: String = study.name.chars().take(100).collect();
+    let exported = core
+        .request(calls::build(|| {
+            Ok(calls::ExportToLichessStudy {
+                account: Username::new(account.to_string())?,
+                study_id: StudyId::default(),
+                name: ChapterName::new(name)?,
+                pgn: PgnText::new(pgn)?,
+            })
+        }))
+        .await
+        .map_err(|cause| cause.message)?;
+    let exported = exported.done().ok_or_else(reconnect)?;
+    if let Some(unfinished) = &exported.unfinished {
+        return Ok((exported.id, Vec::new(), Some(text::said(unfinished))));
+    }
+    let read_back = core
+        .request(calls::build(|| {
+            Ok(calls::LichessStudyChapters {
+                account: Username::new(account.to_string())?,
+                id: LichessId::new(exported.id.clone())?,
+            })
+        }))
+        .await;
+    Ok(match read_back {
+        Ok(Reply::Done(held)) => (exported.id, held.chapters, None),
+        Ok(Reply::NeedsReconnect) => (
+            exported.id,
+            Vec::new(),
+            Some(text::studies::UPLOADED_BUT_STUDY_ACCESS_NEEDS_RECONNECTION.into()),
+        ),
+        Err(cause) => (exported.id, Vec::new(), Some(text::said(&cause.said))),
+    })
 }
