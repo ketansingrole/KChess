@@ -1,7 +1,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::*;
-use kchess_games::computer::Asked;
+use kchess_games::computer::{Asked, search_that_opens_the_engine};
 use kchess_ui::text;
 
 impl ComputerPage {
@@ -70,6 +70,7 @@ impl ComputerPage {
                 cx.spawn(async move |_, _| asked.await.map(Answer::Move))
             }
             Asked::Engine(call) => {
+                self.engine_opening = EngineOpening::Asked;
                 let asked = core.request(call);
                 cx.spawn(async move |_, _| asked.await.map(Answer::Move))
             }
@@ -80,6 +81,31 @@ impl ComputerPage {
             this.update(cx, |this, cx| this.answered(search, answer, cx))
                 .ok();
         }));
+    }
+
+    pub(crate) fn open_engine_early(&mut self, cx: &mut Context<Self>) {
+        let wanted = self.engine_opening == EngineOpening::Wanted
+            && self.game().opponent() == Opponent::Engine;
+        if !(wanted && self.interactive()) {
+            return;
+        }
+        self.engine_opening = EngineOpening::Asked;
+        let opened = cx
+            .global::<AppCore>()
+            .request(search_that_opens_the_engine(self.game()));
+        cx.background_executor()
+            .spawn(async move {
+                if let Err(cause) = opened.await
+                    && !cause.aborted
+                {
+                    kchess_ui_app::log::write(
+                        kchess_contracts::Level::Debug,
+                        "computer-game",
+                        &format!("The engine did not open early: {}", cause.message),
+                    );
+                }
+            })
+            .detach();
     }
 
     fn answered(
