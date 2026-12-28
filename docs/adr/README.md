@@ -183,7 +183,7 @@ the old one's status `Superseded by NNNN`.
 | [0170](0170-settings-test-notification-delay.md) | A test notification is sent five seconds after it is asked for |
 | [0171](0171-lichess-spectator-one-session.md) | The spectator runs one watch at a time, its token cancelled in the lock that moves it on |
 | [0172](0172-lichess-tv-move-list-line-up.md) | A TV game's move list is lined up with Lichess's export and never shows a wrong move |
-| [0173](0173-lichess-watch-feeds.md) | Watching a Lichess TV channel or game asks again when its feed goes quiet |
+| [0173](0173-lichess-watch-feeds.md) | Watching a Lichess feed asks again when it goes quiet or its connection drops |
 | [0174](0174-kchess-standin-lichess-per-test.md) | Each test owns its stand-in Lichess, telling sign-ins apart by their login |
 | [0175](0175-core-calls-take-turns.md) | Core calls start one at a time in the order they came, after the import, and a panic is an answer |
 | [0176](0176-core-clients-share-state-under-locks.md) | State several clients change is changed under one lock, and a client is asked only what it can answer |
@@ -276,7 +276,7 @@ the old one's status `Superseded by NNNN`.
 | [0265](0265-uci-controller-owns-the-engine-process.md) | A UCI controller owns its engine process, answers each line to the oldest matching command, and never reuses a process whose answer is still on the way |
 | [0266](0266-realtime-game-holds-online-board.md) | A real-time game holds the online board; a correspondence game gives way to one |
 | [0267](0267-voice-model-cache-trusted-by-its-marker.md) | The voice model is trusted only while its marker lists every file's size and SHA-256 |
-| [0268](0268-voice-model-one-shared-preparation.md) | Voice model preparation is one shared task that only its deadline or the core closing stops |
+| [0268](0268-voice-model-one-shared-preparation.md) | Voice model preparation is one shared task that only its limits or the core closing stops |
 | [0269](0269-kchess-recognise-reading-a-board-picture.md) | A board picture is read on this computer alone: grid, squares against drawn pieces, then a position the rules settle |
 | [0270](0270-core-work-in-its-scope.md) | Every task the core spawns belongs to its scope, and closing the core stops it |
 | [0271](0271-one-keyed-lock-map.md) | The core keeps one map of async locks by key |
@@ -341,7 +341,7 @@ the old one's status `Superseded by NNNN`.
 | [0330](0330-tournament-simulation-finds-arena-fixes.md) | The tournament simulation finds each arena help-lock fix within its first hundred seeds |
 | [0331](0331-analysis-engine-and-cloud-follow-the-board.md) | The analysis board asks Lichess's cloud only once the board rests, and offers Stockfish only after the core says it is missing |
 | [0332](0332-analysis-study-link-by-navigation-turn.md) | The analysis board stays linked to a study only while no other document took it, and counts its last written moves as saved |
-| [0333](0333-your-games-keeper.md) | Your games is rebuilt in the background from the player's games, once they go quiet, and only when their fingerprint changes |
+| [0333](0333-your-games-keeper.md) | Your games follows the player's games in the background, once they go quiet, writing only the games that changed |
 | [0334](0334-xtask-sweep-unused-objects.md) | On macOS the build sweep deletes every loose object file no program's debug map names |
 | [0335](0335-core-close-order.md) | A closing core stops its writers before the files they write, and lets go of the profile last |
 | [0336](0336-engine-path-only-when-trusted.md) | A saved engine path must have been picked by the person, downloaded by KChess or already saved |
@@ -614,7 +614,7 @@ the old one's status `Superseded by NNNN`.
 | [0608](0608-game-history-entry-lifecycle.md) | A session's Game history entry starts at its first move, and is closed, stopped or removed by the archive |
 | [0609](0609-lichess-stream-bodies-read-in-bounded-lines.md) | Lichess stream bodies are read in bounded lines, without panics, releasing the connection on every exit |
 | [0610](0610-voice-history-ranks-ties-newest-first.md) | Voice history ranks equal mishearings newest first, in the order the log is read |
-| [0611](0611-one-game-read-from-the-table.md) | One game is read by its id from the table, not through an index |
+| [0611](0611-one-game-read-from-the-table.md) | A game or a position is looked up by its key without planning the read again |
 | [0612](0612-restore-defaults-keeps-the-chosen-engine.md) | Restore defaults puts a category's settings back as a new profile has them, with Undo rather than a question, and keeps the chosen engine |
 | [0613](0613-app-review-store-reconciles-reads-with-events.md) | The app keeps the reviews seen lately in memory and re-reads them after a reconnect without overwriting what streamed in |
 | [0614](0614-headless-page-benchmarks-over-a-full-profile.md) | The headless page benchmarks run over a profile filled to the library's limits |

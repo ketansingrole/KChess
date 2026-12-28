@@ -42,23 +42,30 @@ runs:
       run: |
         [ -d .vendored-gpui ] || exit 0
         if [ "$WHOLE" = true ]; then
-          (cd .vendored-gpui && find . -type d -path '*/build/*' -prune) | while read -r build; do
+          builds="$(cd .vendored-gpui && find . -type d -path '*/build/*' -prune)"
+          while read -r build; do
+            [ -n "$build" ] || continue
             mkdir -p "$(dirname "$build")"
             rm -rf "$build"
             mv ".vendored-gpui/$build" "$build"
-          done
+          done <<< "$builds"
         fi
         rm -rf .vendored-gpui
     # Since Cargo 1.100 every unit of a package is under `build/<package>`: the vendored packages
     # whole (rust-cache keeps the registry's other `gpui_*` crates). Moved, so that each file keeps
-    # its date, which Cargo compares.
+    # its date, which Cargo compares. Found before any is moved: `find` fails on a folder that is
+    # moved while it looks (2026-12-26: every run on main for a day, so no cache was saved).
     - name: Keep the vendored build
       if: inputs.keep == 'true' && github.ref == 'refs/heads/main' && inputs.rust-cache-hit != 'true'
       shell: bash
       run: |
+        names=()
         for package in vendor/*/; do
-          find target -type d -path "*/build/$(basename "$package")" -prune
-        done | while read -r build; do
+          names+=(-o -path "*/build/$(basename "$package")")
+        done
+        builds="$(find target -type d \( "${names[@]:1}" \) -prune)"
+        while read -r build; do
+          [ -n "$build" ] || continue
           mkdir -p ".vendored-gpui/$(dirname "$build")"
           mv "$build" ".vendored-gpui/$build"
-        done
+        done <<< "$builds"

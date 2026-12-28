@@ -1,6 +1,7 @@
 use rusqlite::types::Value as SqlValue;
 use rusqlite::{Connection, OptionalExtension as _, Row, params_from_iter};
 
+use super::keyed;
 use crate::store::sql::Sql as _;
 use kchess_contracts::error::{CoreError, Result};
 use kchess_contracts::types::{
@@ -18,12 +19,10 @@ pub(super) fn player_id(db: &Connection, name: &str) -> Result<Option<i64>> {
 }
 
 pub(super) fn visible(db: &Connection) -> Result<i64> {
-    db.query_row(
-        "SELECT COALESCE(MAX(id), 0) FROM imports WHERE finished_at IS NOT NULL",
-        [],
-        |row| row.get(0),
-    )
-    .sql()
+    db.prepare_cached("SELECT COALESCE(MAX(id), 0) FROM imports WHERE finished_at IS NOT NULL")
+        .sql()?
+        .query_row([], |row| row.get(0))
+        .sql()
 }
 
 pub(super) fn worded(db: &Connection) -> Result<bool> {
@@ -146,11 +145,11 @@ fn finds_games_by_one_index(query: &GameDbQueryFields) -> bool {
 }
 
 fn holds_unfinished_games(db: &Connection) -> Result<bool> {
-    db.query_row(
+    keyed::prepare(
+        db,
         "SELECT EXISTS (SELECT 1 FROM games WHERE import_id > ?1)",
-        [visible(db)?],
-        |row| row.get(0),
-    )
+    )?
+    .query_row([visible(db)?], |row| row.get(0))
     .sql()
 }
 
@@ -366,12 +365,25 @@ fn names_players_or_event(query: &GameDbQueryFields) -> bool {
     query.player.is_some() || query.opponent.is_some() || query.event.is_some()
 }
 
-fn highest_game(db: &Connection) -> Result<u64> {
+pub(super) fn games_to_look_through(db: &Connection) -> Result<u64> {
+    if !holds_unfinished_games(db)? {
+        return super::schema::finished_games(db);
+    }
     db.query_row("SELECT COALESCE(MAX(id), 0) FROM games", [], |row| {
         row.get(0)
     })
     .sql()
     .map(i64::unsigned_abs)
+}
+
+pub(super) fn ids_per_game(db: &Connection) -> Result<i64> {
+    let ids: Option<i64> = db
+        .prepare_cached("SELECT (SELECT MAX(id) FROM games) - (SELECT MIN(id) FROM games) + 1")
+        .sql()?
+        .query_row([], |row| row.get(0))
+        .sql()?;
+    let games = i64::try_from(games_to_look_through(db)?).unwrap_or(i64::MAX);
+    Ok((ids.unwrap_or(0) / games.max(1)).max(1))
 }
 
 #[derive(Clone, Copy)]
@@ -457,7 +469,7 @@ pub(super) fn page_sql(
     if rows == 0 {
         return Ok(None);
     }
-    let games = highest_game(db)?;
+    let games = games_to_look_through(db)?;
     let mut order = Order::of(query.sort).answerable(db)?;
     let mut in_order = order.fills_before_matches_are_sorted(query, window, matches, games);
     let surely_nearer = window.is_surely_nearer_the_end(games);
@@ -577,10 +589,10 @@ pub(crate) fn ids(db: &Connection, query: &GameDbQueryFields) -> Result<Vec<i64>
 }
 
 fn rating_is_broad(db: &Connection, elo: u32) -> Result<bool> {
+    let few = games_to_look_through(db)? as f64 * super::explore::BROAD_SHARE;
     db.query_row(
-        "SELECT EXISTS (SELECT 1 FROM games WHERE low_elo >= ?1 LIMIT 1
-         OFFSET (SELECT CAST(MAX(id) * ?2 AS INTEGER) FROM games))",
-        rusqlite::params![elo, super::explore::BROAD_SHARE],
+        "SELECT EXISTS (SELECT 1 FROM games WHERE low_elo >= ?1 LIMIT 1 OFFSET ?2)",
+        rusqlite::params![elo, few as i64],
         |row| row.get(0),
     )
     .sql()
@@ -638,13 +650,13 @@ pub(crate) fn stored_row(row: &Row) -> rusqlite::Result<Stored> {
 
 pub(crate) fn stored(db: &Connection, id: u64) -> Result<Option<Stored>> {
     let visible = visible(db)?;
-    db.query_row(
+    keyed::prepare(
+        db,
         &format!(
             "SELECT {STORED_COLUMNS} FROM games g {JOINS} WHERE g.id = ?1 AND g.import_id <= ?2"
         ),
-        rusqlite::params![id as i64, visible],
-        stored_row,
-    )
+    )?
+    .query_row(rusqlite::params![id as i64, visible], stored_row)
     .optional()
     .sql()
 }

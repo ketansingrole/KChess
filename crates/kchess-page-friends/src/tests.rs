@@ -148,6 +148,7 @@ fn script_core(script: &Script, kept: &Kept) {
             by_account: BTreeMap::new(),
             versus: won_once(),
         })
+        .answer::<calls::CachedTimeline>(Vec::new())
         .answer::<calls::Timeline>(vec![
             timeline_entry(DANA, "Played 3 blitz games", DAY),
             timeline_entry(ERIN, "Played 2 rapid games", DAY),
@@ -261,6 +262,19 @@ impl Friends {
             input.update(cx, |input, cx| input.set_value(name, window, cx));
             input.read(cx).focus_handle(cx).focus(window, cx);
         });
+    }
+
+    fn first_visit_with_kept(&mut self, kept: Vec<TimelineEntry>) {
+        self.script.answer::<calls::CachedTimeline>(kept);
+        self.on_page(|page, _, cx| {
+            page.timeline = None;
+            page.load_timeline(cx);
+        });
+        self.settle();
+    }
+
+    fn timeline_lines(&mut self) -> Option<usize> {
+        self.read(|page| page.timeline.as_ref().map(Vec::len))
     }
 
     fn online(&mut self, name: &str) -> bool {
@@ -728,4 +742,64 @@ fn a_failed_timeline_can_be_tried_again(cx: &mut gpui_kit::TestAppContext) {
         friends.read(|page| page.timeline.as_ref().map(Vec::len)),
         Some(1)
     );
+}
+
+fn one_kept_line() -> Vec<TimelineEntry> {
+    vec![timeline_entry(ERIN, "Played 1 rapid game", DAY)]
+}
+
+#[gpui_kit::test]
+fn the_kept_timeline_shows_as_refreshing_until_lichess_answers(cx: &mut gpui_kit::TestAppContext) {
+    let mut friends = open(cx, &[DANA, ERIN]);
+    assert!(!friends.shows("friends-timeline-refreshing"));
+    let fresh = friends.script.hold::<calls::Timeline>();
+    friends.first_visit_with_kept(one_kept_line());
+    assert_eq!(friends.timeline_lines(), Some(1));
+    assert!(friends.shows("friends-timeline-refreshing"));
+    assert!(!friends.shows("friends-timeline-loading"));
+    fresh.release();
+    friends.settle();
+    assert_eq!(friends.timeline_lines(), Some(2));
+    assert!(!friends.shows("friends-timeline-refreshing"));
+}
+
+#[gpui_kit::test]
+fn a_kept_timeline_read_late_does_not_cover_lichess_answer(cx: &mut gpui_kit::TestAppContext) {
+    let mut friends = open(cx, &[DANA, ERIN]);
+    let late = friends.script.hold::<calls::CachedTimeline>();
+    friends.first_visit_with_kept(one_kept_line());
+    assert_eq!(friends.timeline_lines(), Some(2));
+    late.release();
+    friends.settle();
+    assert_eq!(friends.timeline_lines(), Some(2));
+}
+
+#[gpui_kit::test]
+fn a_timeline_never_kept_is_loading_and_not_empty(cx: &mut gpui_kit::TestAppContext) {
+    let mut friends = open(cx, &[DANA]);
+    let fresh = friends.script.hold::<calls::Timeline>();
+    friends.first_visit_with_kept(Vec::new());
+    assert_eq!(fresh.waiting(), 1);
+    assert!(friends.shows("friends-timeline-loading"));
+    assert!(!friends.shows("friends-timeline-refreshing"));
+}
+
+#[gpui_kit::test]
+fn a_refresh_that_fails_says_so_and_tries_again_over_the_kept_timeline(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    const RETRY: &str = "friends-timeline-retry";
+    let mut friends = open(cx, &[DANA]);
+    friends
+        .script
+        .fail::<calls::Timeline>("Lichess is not answering");
+    friends.first_visit_with_kept(one_kept_line());
+    assert!(friends.shows(RETRY));
+    assert!(!friends.shows("friends-timeline-refreshing"));
+    let fresh = friends.script.hold::<calls::Timeline>();
+    friends.click(RETRY);
+    assert_eq!(fresh.waiting(), 1);
+    assert!(!friends.shows(RETRY));
+    assert_eq!(friends.timeline_lines(), Some(1));
+    assert!(friends.shows("friends-timeline-refreshing"));
 }

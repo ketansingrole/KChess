@@ -229,6 +229,7 @@ impl OnlineSession {
             game_id: String::new(),
             refused: None,
             challenges: None,
+            look_again: None,
         };
         let request = Self::events_request(&auth);
         let listening = self.listen(request, cancel.clone(), emit, options);

@@ -108,7 +108,7 @@ to repeat.
 - `crates/kchess-core-lichess/src/lichess/teams.rs`: `join_team`
 - `crates/kchess-core-lichess/tests/lichess/lichess_sends.rs`: what goes before the waiting reads
   and what does not
-- `crates/kchess-core-lichess/src/lichess/services.rs`: `Services::new`
+- `crates/kchess-core-lichess/src/lichess/services.rs`: `Services::new`, whose clients open a new connection after the computer moved ([0157](0157-lichess-asked-one-thing-at-a-time.md))
 - `crates/kchess-core-lichess/src/lichess/client.rs`: `http_client_builder`, `Request::body_text`, `Request::heartbeats`, `Request::follow`, `Request::chunks`, `BODY_CEILING`, `MAX_BODY`
 - `crates/kchess-core-lichess/src/lichess/bulk_pairing.rs`: `Lichess::start_game_clocks`
 - `crates/kchess-core-lichess/src/lichess/watch/organise.rs`: `create`, `update`, `create_round`, `update_round`, `reset_round`, `push`
