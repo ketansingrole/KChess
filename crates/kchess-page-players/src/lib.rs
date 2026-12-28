@@ -29,7 +29,7 @@ use kchess_contracts::types::{
     ActivityDay, Crosstable, GameSite, LeaderboardEntry, LichessGame, LichessRelation, PerfResult,
     PerfStats, RelationAction, Reply, TopList, UserPresence,
 };
-use kchess_ui_app::loading::{Epoch, Loading, Turn};
+use kchess_ui_app::loading::{Epoch, Loading, PageReads, Turn};
 use kchess_ui_app::log::ResultExt as _;
 use kchess_ui_app::prefs::ViewPreference;
 use kchess_ui_nav::link::{Link, follow as follow_link};
@@ -118,6 +118,7 @@ enum PlayerTarget {
 }
 
 pub struct PlayersPage {
+    reads: PageReads,
     site: GameSite,
     chesscom: Option<kchess_contracts::types::ChesscomPlayer>,
     chesscom_speed: kchess_contracts::types::ChesscomSpeed,
@@ -293,6 +294,7 @@ impl PlayersPage {
             }),
         ];
         PlayersPage {
+            reads: PageReads::default(),
             site: GameSite::Lichess,
             chesscom: None,
             chesscom_speed: kchess_contracts::types::ChesscomSpeed::Blitz,
@@ -347,7 +349,7 @@ impl PlayersPage {
         self.board = None;
         self.tops = None;
         let LeaderboardCategory::Perf(perf) = self.board_perf else {
-            let tops = cx.global::<AppCore>().lookup(calls::TopPlayers {});
+            let tops = self.reads.core(cx).lookup(calls::TopPlayers {});
             self.board_loading.load(
                 cx,
                 "players",
@@ -358,7 +360,7 @@ impl PlayersPage {
             cx.notify();
             return;
         };
-        let board = cx.global::<AppCore>().lookup(calls::Leaderboard { perf });
+        let board = self.reads.core(cx).lookup(calls::Leaderboard { perf });
         self.board_loading.load(
             cx,
             "players",
@@ -729,6 +731,14 @@ impl PageView for PlayersPage {
 
     fn create(window: &mut Window, cx: &mut Context<Self>) -> Self {
         PlayersPage::new(window, cx)
+    }
+
+    fn shown(this: &Entity<Self>, _again: bool, _window: &mut Window, cx: &mut App) {
+        this.read(cx).reads.shown();
+    }
+
+    fn hidden(this: &Entity<Self>, _window: &mut Window, cx: &mut App) {
+        this.read(cx).reads.hidden();
     }
 
     fn search_fields(&self) -> Vec<Entity<InputState>> {
