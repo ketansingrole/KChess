@@ -83,6 +83,13 @@ enum Engine {
     Missing,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum EngineOpening {
+    NotPlaying,
+    Wanted,
+    Asked,
+}
+
 type Deferred = Box<dyn FnOnce(&mut ComputerPage, &mut Window, &mut Context<ComputerPage>)>;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -116,6 +123,7 @@ pub struct ComputerPage {
     started: Instant,
     engine: Engine,
     engine_checks: crate::loading::Epoch,
+    engine_opening: EngineOpening,
     allowed: bool,
     saver: SessionSaver<ComputerPage>,
     search: Option<Task<()>>,
