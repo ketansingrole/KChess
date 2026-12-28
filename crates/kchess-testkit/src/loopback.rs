@@ -246,6 +246,7 @@ pub async fn answered(socket: &mut TcpStream) {
 pub async fn accept(listener: TcpListener, answer: Answer) {
     while let Ok((mut socket, _)) = listener.accept().await {
         let answer = Arc::clone(&answer);
+        let _ = socket.set_nodelay(true);
         tokio::spawn(async move {
             if let Ok(Some(request)) = read_request(&mut socket).await {
                 answer(request, socket).await;
