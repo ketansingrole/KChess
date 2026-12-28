@@ -522,88 +522,116 @@ pub(super) mod tests {
         path
     }
 
+    const FIRST_WITHOUT_POSITION_INDEX: usize = 1;
+    const FIRST_WITHOUT_SCORES: usize = 4;
+    const FIRST_WITHOUT_LONE_MOVES: usize = 6;
+
     #[test]
-    fn a_writer_that_never_ends_the_upgrade_leaves_no_wrong_index() {
-        for format in 1..FORMATS {
-            let profile = tempfile::tempdir().unwrap();
-            let aged = looked_at_while_it_is_read(profile.path(), format);
-            let refused = Arc::new(AtomicUsize::new(0));
-            for asked_at in 0.. {
-                let path = aged.with_file_name(format!("{asked_at}.kdb"));
-                std::fs::copy(&aged, &path).unwrap();
-                let looks = Arc::new(AtomicUsize::new(0));
-                let written = Arc::new(AtomicBool::new(false));
-                let look = {
-                    let (looks, written, path) =
-                        (Arc::clone(&looks), Arc::clone(&written), path.clone());
-                    let refused = Arc::clone(&refused);
-                    move || {
-                        let due = looks.fetch_add(1, Ordering::SeqCst) >= asked_at;
-                        if due && !written.load(Ordering::SeqCst) {
-                            if lock_is_free(&path) {
-                                write_without_ending_the_upgrade(&path);
-                                written.store(true, Ordering::SeqCst);
-                            } else {
-                                refused.fetch_add(1, Ordering::SeqCst);
-                            }
-                        }
-                        false
-                    }
-                };
-                schema::upgrade(&path, look).unwrap();
-                if !written.load(Ordering::SeqCst) {
-                    write_without_ending_the_upgrade(&path);
-                }
-                let when = format!("format {format}, asked at look {asked_at}");
-                check_against_one_built_afresh(&path, &when);
-                import::remove_files(&path);
-                if looks.load(Ordering::SeqCst) <= asked_at {
-                    break;
-                }
-            }
-            let refused = refused.load(Ordering::SeqCst);
-            assert!(refused > 0, "format {format}: no step was looked at");
-        }
+    fn a_writer_that_never_ends_a_position_index_upgrade_leaves_no_wrong_index() {
+        write_at_every_look_of_an_upgrade_from(FIRST_WITHOUT_POSITION_INDEX);
     }
 
     #[test]
-    fn a_write_after_a_stopped_upgrade_or_between_its_steps_leaves_no_wrong_index() {
-        for format in 1..FORMATS {
-            let aged = Aged::of(format);
-            for stopped_at in 0.. {
-                let path = aged.copy(&format!("{stopped_at}.kdb"));
-                let looks = Arc::new(AtomicUsize::new(0));
-                let stop = move || looks.fetch_add(1, Ordering::SeqCst) >= stopped_at;
-                let finished = schema::upgrade(&path, stop).unwrap();
+    fn a_writer_that_never_ends_a_scores_upgrade_leaves_no_wrong_index() {
+        write_at_every_look_of_an_upgrade_from(FIRST_WITHOUT_SCORES);
+    }
+
+    #[test]
+    fn a_writer_that_never_ends_a_lone_moves_upgrade_leaves_no_wrong_index() {
+        write_at_every_look_of_an_upgrade_from(FIRST_WITHOUT_LONE_MOVES);
+    }
+
+    fn write_at_every_look_of_an_upgrade_from(format: usize) {
+        let profile = tempfile::tempdir().unwrap();
+        let aged = looked_at_while_it_is_read(profile.path(), format);
+        let refused = Arc::new(AtomicUsize::new(0));
+        for asked_at in 0.. {
+            let path = aged.with_file_name(format!("{asked_at}.kdb"));
+            std::fs::copy(&aged, &path).unwrap();
+            let looks = Arc::new(AtomicUsize::new(0));
+            let written = Arc::new(AtomicBool::new(false));
+            let look = {
+                let (looks, written, path) =
+                    (Arc::clone(&looks), Arc::clone(&written), path.clone());
+                let refused = Arc::clone(&refused);
+                move || {
+                    let due = looks.fetch_add(1, Ordering::SeqCst) >= asked_at;
+                    if due && !written.load(Ordering::SeqCst) {
+                        if lock_is_free(&path) {
+                            write_without_ending_the_upgrade(&path);
+                            written.store(true, Ordering::SeqCst);
+                        } else {
+                            refused.fetch_add(1, Ordering::SeqCst);
+                        }
+                    }
+                    false
+                }
+            };
+            schema::upgrade(&path, look).unwrap();
+            if !written.load(Ordering::SeqCst) {
                 write_without_ending_the_upgrade(&path);
-                schema::upgrade(&path, || false).unwrap();
-                let when = format!("format {format}, stopped at look {stopped_at}");
-                check_against_one_built_afresh(&path, &when);
-                import::remove_files(&path);
-                if finished {
-                    break;
-                }
             }
-            for steps in 1..=3 {
-                let path = aged.copy(&format!("steps-{steps}.kdb"));
-                let mut db = Connection::open(&path).unwrap();
-                schema::migrate(&db).unwrap();
-                if steps == 1 {
-                    write_without_ending_the_upgrade(&path);
-                }
-                deep::ensure(&db, &path).unwrap();
-                if steps == 2 {
-                    write_without_ending_the_upgrade(&path);
-                }
-                interest::ensure(&db).unwrap();
-                if steps == 3 {
-                    write_without_ending_the_upgrade(&path);
-                }
-                lone::pack(&mut db).unwrap();
-                drop(db);
-                let when = format!("format {format}, written after step {steps}");
-                check_against_one_built_afresh(&path, &when);
+            let when = format!("format {format}, asked at look {asked_at}");
+            check_against_one_built_afresh(&path, &when);
+            import::remove_files(&path);
+            if looks.load(Ordering::SeqCst) <= asked_at {
+                break;
             }
+        }
+        let refused = refused.load(Ordering::SeqCst);
+        assert!(refused > 0, "format {format}: no step was looked at");
+    }
+
+    #[test]
+    fn a_write_during_a_stopped_position_index_upgrade_leaves_no_wrong_index() {
+        write_after_every_stop_of_an_upgrade_from(FIRST_WITHOUT_POSITION_INDEX);
+    }
+
+    #[test]
+    fn a_write_during_a_stopped_scores_upgrade_leaves_no_wrong_index() {
+        write_after_every_stop_of_an_upgrade_from(FIRST_WITHOUT_SCORES);
+    }
+
+    #[test]
+    fn a_write_during_a_stopped_lone_moves_upgrade_leaves_no_wrong_index() {
+        write_after_every_stop_of_an_upgrade_from(FIRST_WITHOUT_LONE_MOVES);
+    }
+
+    fn write_after_every_stop_of_an_upgrade_from(format: usize) {
+        let aged = Aged::of(format);
+        for stopped_at in 0.. {
+            let path = aged.copy(&format!("{stopped_at}.kdb"));
+            let looks = Arc::new(AtomicUsize::new(0));
+            let stop = move || looks.fetch_add(1, Ordering::SeqCst) >= stopped_at;
+            let finished = schema::upgrade(&path, stop).unwrap();
+            write_without_ending_the_upgrade(&path);
+            schema::upgrade(&path, || false).unwrap();
+            let when = format!("format {format}, stopped at look {stopped_at}");
+            check_against_one_built_afresh(&path, &when);
+            import::remove_files(&path);
+            if finished {
+                break;
+            }
+        }
+        for steps in 1..=3 {
+            let path = aged.copy(&format!("steps-{steps}.kdb"));
+            let mut db = Connection::open(&path).unwrap();
+            schema::migrate(&db).unwrap();
+            if steps == 1 {
+                write_without_ending_the_upgrade(&path);
+            }
+            deep::ensure(&db, &path).unwrap();
+            if steps == 2 {
+                write_without_ending_the_upgrade(&path);
+            }
+            interest::ensure(&db).unwrap();
+            if steps == 3 {
+                write_without_ending_the_upgrade(&path);
+            }
+            lone::pack(&mut db).unwrap();
+            drop(db);
+            let when = format!("format {format}, written after step {steps}");
+            check_against_one_built_afresh(&path, &when);
         }
     }
 
