@@ -488,7 +488,7 @@ async fn a_slow_download_that_keeps_moving_past_five_minutes_is_not_given_up() {
 #[cfg(unix)]
 #[tokio::test]
 async fn an_install_whose_download_only_trickles_ends_at_the_limit_and_the_next_one_works() {
-    const GAP: Duration = Duration::from_secs(50);
+    const GAP: Duration = Duration::from_secs(20);
     let archive = tar_gz(&[Member::File("stockfish", FAKE_ENGINE.as_bytes())]);
     let body = archive.clone();
     let mut downloads = 0;
@@ -501,7 +501,7 @@ async fn an_install_whose_download_only_trickles_ends_at_the_limit_and_the_next_
         }
         downloads += 1;
         if downloads == 1 {
-            kchess_testkit::loopback::trickled(&body, 100, GAP)
+            kchess_testkit::loopback::trickled(&body, 200, GAP)
         } else {
             Reply::Bytes(200, Vec::new(), body.clone())
         }

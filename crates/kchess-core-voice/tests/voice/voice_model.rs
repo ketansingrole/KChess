@@ -111,14 +111,14 @@ async fn a_slow_download_that_keeps_moving_past_five_minutes_is_not_given_up() {
 
 #[tokio::test]
 async fn a_download_that_only_trickles_ends_at_the_limit_and_the_next_one_works() {
-    const GAP: Duration = Duration::from_secs(50);
+    const GAP: Duration = Duration::from_secs(20);
     let zip = model_zip();
     let body = zip.clone();
     let mut downloads = 0;
     let server = serve(move |_| {
         downloads += 1;
         if downloads == 1 {
-            trickled(&body, 100, GAP)
+            trickled(&body, 200, GAP)
         } else {
             Reply::Bytes(200, Vec::new(), body.clone())
         }
