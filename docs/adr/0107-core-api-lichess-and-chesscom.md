@@ -30,12 +30,12 @@ facts.
 - **Synced games.** `gamePage` answers bounded, filtered rows without PGN, which `gamePgn`
   fetches one game at a time to keep the page small: a full `gamePage` of 100 rows stays within
   64 KiB as JSON, a budget the store's test holds; `syncedGame` finds a game by id across every
-  account, for a pasted link. `insights` is worked out on this computer. `cachedProfile` reads no
-  network and has null fields for what was never fetched. `stayConnected` keeps a connected
-  account's event stream open while no game is played, so challenges and tournament pairings
-  arrive; an empty or unconnected account closes it. `clearAccountData` keeps the account.
-  `following` needs the follow permission; `addFriends` downloads no games; `setGameAlerts`
-  announces the games an added player starts.
+  account, for a pasted link. `insights` is worked out on this computer. `cachedProfile` and
+  `cachedTimeline` read no network; the first has null fields for what was never fetched.
+  `stayConnected` keeps a connected account's event stream open while no game is played, so
+  challenges and tournament pairings arrive; an empty or unconnected account closes it.
+  `clearAccountData` keeps the account. `following` needs the follow permission; `addFriends`
+  downloads no games; `setGameAlerts` announces the games an added player starts.
 - **Players.** `recentGames` is from the player's side, and `rated` asks for more of their rated
   games. `profiles` gives fewer details than `profile` and leaves unknown names out.
   `searchPlayers` and `searchFidePlayers` answer nothing under three characters. `timeline`,
