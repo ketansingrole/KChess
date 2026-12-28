@@ -27,6 +27,7 @@ use tokio_util::sync::CancellationToken;
 
 mod cancelled;
 mod help_locked;
+mod network_moves;
 mod right_board;
 
 #[derive(Clone)]

@@ -70,6 +70,30 @@ long after KChess gave it up.
   and drops it if the ping is not answered within 10 s (`kchess_host::http`). The request on it
   fails as never answered and is sent again on a new connection. Lichess's streams send a
   keep-alive every 7 s, so a healthy event stream is never pinged.
+- The ping is the last resort for a computer that slept or changed network: for up to 20 s every
+  request, a move among them, waited on a connection nothing would answer. `Connectivity::glance`
+  asks the computer instead, before each request, whenever the way out is looked at, and every
+  `GLANCE` (2 s) while a game's stream is open (`Connectivity::follow`); with no game open it
+  sets no timer of its own. It counts a move of the computer, and requests after one go out on a
+  new client (`Http::on_a_new_connection_after_a_move`). What is already open or in flight is
+  never cut off: only the ping ends it, so no write is abandoned on a guess, and none is sent
+  again. A move of the computer is any of:
+  - the address it reaches the internet from changed, unless the old one is an IPv6 address of
+    the same /64 that is still its own (privacy addresses rotate, and connections keep theirs);
+  - it had no way out and has one again;
+  - it slept for more than `NAP` (5 s) (`kchess_host::sleep`).
+- Sleep is never read from the wall clock, which time sync, daylight saving and people set. What
+  the systems' documentation says of the monotonic clocks, checked 2026-12-26:
+  - Rust's `Instant` reads `CLOCK_MONOTONIC` on Linux, `CLOCK_UPTIME_RAW` on macOS and
+    `QueryPerformanceCounter` on Windows, and promises neither the clock nor whether it counts
+    sleep;
+  - Linux's `CLOCK_MONOTONIC` stops during a suspend and `CLOCK_BOOTTIME` does not
+    (`clock_gettime(2)`); macOS's `CLOCK_UPTIME_RAW` stops and `CLOCK_MONOTONIC` does not
+    (`clock_gettime(3)`). `slept` is how far the second has run ahead of `Instant`. Were
+    `Instant` ever to count sleep there, it would read zero and the ping would remain;
+  - Windows' `QueryPerformanceCounter` counts sleep, hibernation and connected standby ("Acquiring
+    high-resolution time stamps"), so there a glance that comes more than `NAP` after it was due
+    is a sleep. A program held up that long looks the same, which costs one new connection.
 - The 429 handling stays: a minute when Lichess names no wait, its `Retry-After` otherwise.
 
 ## Consequences
@@ -88,6 +112,11 @@ its body is in, and so does a small list read beside an export: 100 bookmarks ta
 A timeout inside HTTP/2 (its ping going unanswered) counts as a connection that died, so the read
 on it is sent again (`NetError::never_answered`); a timeout of the request's own still is not.
 
+A VPN going up or down, or a second network card taking over, counts as a move even where the old
+connection would have lived on, since the computer cannot tell; the cost is a new connection. A
+request already in flight when the computer moved still waits for the ping, up to 20 s, and so
+does an incoming challenge when no game is open and nothing else is asked of Lichess.
+
 Over HTTP/1.1, which Lichess only speaks behind a proxy that downgrades the connection, nothing
 pings: a read on a dead connection waits out its 30 s deadline, where the copy beside it used to
 answer after 5 s. Abandoning a read after a few seconds and sending it again would keep to one at
@@ -102,6 +131,10 @@ a time, but would send Lichess every slow read twice; that was not taken.
   Lichess reads go through
 - `crates/kchess-host/src/http.rs`: `SILENT_CONNECTION_PINGED_AFTER`,
   `UNANSWERED_PING_DROPS_CONNECTION_AFTER`
+- `crates/kchess-core-base/src/connectivity.rs`: `Connectivity::glance`, `Connectivity::follow`,
+  `Surroundings`, `Seen::moved`, `Moves`
+- `crates/kchess-core-base/src/net.rs`: `Http::on_a_new_connection_after_a_move`
+- `crates/kchess-host/src/sleep.rs`: `slept`, `INSTANTS_COUNT_SLEEP`
 - `crates/kchess-core-lichess/tests/lichess/lichess_bad_networks.rs`: the HTTP/2 scenarios
 - `crates/kchess-core-lichess/src/lichess/social.rs`: `Lichess::timeline`, which reads each
   followed player's activity one after another

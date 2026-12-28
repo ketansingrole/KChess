@@ -51,6 +51,15 @@ pub(crate) struct Listen {
     pub(crate) game_id: String,
     pub(crate) refused: Option<&'static kchess_contracts::said::Said>,
     pub(crate) challenges: Option<Auth>,
+    pub(crate) look_again: Option<tokio::sync::watch::Receiver<()>>,
+}
+
+impl Listen {
+    pub(crate) fn over(&self) -> bool {
+        self.finished
+            .as_ref()
+            .is_some_and(|finished| finished.load(std::sync::atomic::Ordering::SeqCst))
+    }
 }
 
 pub(crate) fn game_body(options: &OnlineOptions) -> Vec<(&'static str, String)> {
