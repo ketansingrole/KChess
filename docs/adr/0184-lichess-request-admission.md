@@ -94,7 +94,7 @@ to repeat.
 - `crates/kchess-core-lichess/src/lichess/policy.rs`: `Policy`, `Lane`, `Lane::priority`, `Policy::admit`, `Policy::answered`, `Policy::cooldown_left`, `Policy::for_lookups`, `cooldown_for`, `monotonic_clock`, `pump`, `Slot`, `BulkWait`, `BulkHold`,
   `Policy::free_bulk`, `Policy::connection_broke`, `Hold::release`
 - `crates/kchess-core-lichess/src/lichess/online/session/start.rs`: `post_form`, `challenge_post`
-- `crates/kchess-core-lichess/src/lichess/services.rs`: `Services::new`
+- `crates/kchess-core-lichess/src/lichess/services.rs`: `Services::new`, whose clients open a new connection after the computer moved ([0157](0157-lichess-asked-one-thing-at-a-time.md))
 - `crates/kchess-core-lichess/src/lichess/client.rs`: `http_client_builder`, `Request::body_text`, `Request::heartbeats`, `Request::follow`, `Request::chunks`, `BODY_CEILING`, `MAX_BODY`
 - `crates/kchess-core-lichess/src/lichess/bulk_pairing.rs`: `Lichess::start_game_clocks`
 - `crates/kchess-core-lichess/src/lichess/watch/organise.rs`: `create`, `update`, `create_round`, `update_round`, `reset_round`, `push`

@@ -101,6 +101,7 @@ impl WatchPage {
         self.watching_round.stop();
         self.feed(pending).start();
         self.error = None;
+        self.reconnecting = None;
         self.live.game.clear();
         cx.notify();
         let (before, answered) = self.next_feed();
@@ -155,6 +156,7 @@ impl WatchPage {
         stop_watching(self.watching.stop(), cx);
         stop_watching(self.watching_round.stop(), cx);
         self.target = None;
+        self.reconnecting = None;
         self.live.game.clear();
         self.clear_chat();
         self.broadcasts.pause_clocks();
@@ -189,12 +191,16 @@ impl WatchPage {
             }
             CoreEvent::WatchState(state) => {
                 self.live.game.connection(state.phase, Instant::now());
-                if let Some(message) = state.message {
+                self.reconnecting = None;
+                if state.phase == WatchPhase::Connecting {
+                    self.reconnecting = state.message;
+                } else if let Some(message) = state.message {
                     self.error = Some(message);
                 }
                 self.failure = state.kind;
             }
             CoreEvent::WatchBroadcast(update) => {
+                self.reconnecting.clone_from(&update.reconnecting);
                 if let Some(error) = self.broadcasts.update(&update)
                     && self.broadcasts.tour.is_some()
                 {

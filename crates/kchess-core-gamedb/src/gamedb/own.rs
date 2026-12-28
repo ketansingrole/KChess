@@ -14,9 +14,8 @@ use crate::host::Level;
 use crate::store::Database;
 use crate::store::own_games::{self, Key, Source, Version, Versions};
 use crate::tasks::lock;
-use kchess_contracts::CoreEvent;
 use kchess_contracts::error::{CoreError, Result};
-use kchess_contracts::types::{DatabaseSource, ProfileArea, ProfileChange};
+use kchess_contracts::types::DatabaseSource;
 
 pub(crate) const OWN_ID: &str = "own";
 pub(crate) const OWN_NAME: &str = "Your games";
@@ -335,6 +334,7 @@ async fn follow(
         changed.extend(sources(database, keys).await?);
     }
     inner.own.building_now();
+    let _writer = inner.upgrades.end(OWN_ID).await;
     let (file, dir, mut watch) = (inner.file(OWN_ID), inner.dir.clone(), Quiet(token.clone()));
     let followed = blocking(move || own_write::follow(&file, &dir, changed, &mut watch)).await?;
     Ok(match followed {
@@ -372,6 +372,7 @@ async fn write_afresh(
     }
     inner.make_dir()?;
     inner.own.building_now();
+    let _writer = inner.upgrades.end(OWN_ID).await;
     let existing = file.is_file();
     let mut built = build(
         inner,
@@ -390,7 +391,7 @@ async fn write_afresh(
             "gamedb",
             &format!("Your games written afresh: {}", cause.message),
         );
-        inner.release(OWN_ID).await;
+        let _writer = inner.release(OWN_ID).await;
         import::remove_files(&file);
         built = build(inner, database, None, &keys, token).await;
     }
@@ -457,15 +458,12 @@ async fn build(
 }
 
 async fn remove(inner: &Inner) {
-    inner.release(OWN_ID).await;
+    let _writer = inner.release(OWN_ID).await;
     import::remove_files(&inner.file(OWN_ID));
     databases_changed(inner);
 }
 
 fn databases_changed(inner: &Inner) {
     inner.listed.forget();
-    inner.host.emit(CoreEvent::ProfileChanged(ProfileChange {
-        areas: vec![ProfileArea::GameDb],
-        origin: crate::connection::NOBODY,
-    }));
+    super::databases_changed(inner.host.as_ref());
 }

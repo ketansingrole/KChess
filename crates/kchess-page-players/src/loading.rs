@@ -51,7 +51,7 @@ impl PlayersPage {
         self.names.clear();
         self.history.update(cx, |history, cx| history.clear(cx));
         cx.notify();
-        let profile = cx.global::<AppCore>().lookup(calls::build(|| {
+        let profile = self.reads.core(cx).lookup(calls::build(|| {
             Ok(calls::Profile {
                 username: Username::new(name.clone())?,
             })
@@ -108,7 +108,7 @@ impl PlayersPage {
 
     pub(super) fn load_days(&mut self, username: &str, cx: &mut Context<Self>) {
         let epoch = self.profile_loading.current();
-        let days = cx.global::<AppCore>().lookup(calls::build(|| {
+        let days = self.reads.core(cx).lookup(calls::build(|| {
             Ok(calls::Activity {
                 username: Username::new(username.to_string())?,
             })
@@ -189,7 +189,7 @@ impl PlayersPage {
 
     pub(super) fn load_extras(&mut self, username: &str, cx: &mut Context<Self>) {
         let epoch = self.profile_loading.current();
-        let core = cx.global::<AppCore>().clone();
+        let core = self.reads.core(cx);
         self.load_account_extras(username, cx);
         let presence = core.lookup(calls::build(|| {
             Ok(calls::Presence {
@@ -251,7 +251,7 @@ impl PlayersPage {
         if !kchess_ui_app::accounts::handle(cx).read(cx).kid_mode(cx) {
             self.load_notes(me.clone(), username, cx);
         }
-        let core = cx.global::<AppCore>().clone();
+        let core = self.reads.core(cx);
         let relation = core.lookup(calls::build(|| {
             Ok(calls::Relation {
                 account: Username::new(me.clone())?,
@@ -302,7 +302,7 @@ impl PlayersPage {
             return;
         };
         self.stats = None;
-        let stats = cx.global::<AppCore>().lookup(calls::build(|| {
+        let stats = self.reads.core(cx).lookup(calls::build(|| {
             Ok(calls::PlayerPerf {
                 username: Username::new(username)?,
                 perf: Perf::from_key(&self.perf).unwrap_or(Perf::Speed(Speed::Blitz)),
@@ -326,7 +326,7 @@ impl PlayersPage {
         self.games = None;
         self.games_error = false;
         self.games_unanswered = false;
-        let core = cx.global::<AppCore>().clone();
+        let core = self.reads.core(cx);
         let official = core.lookup(calls::build(|| {
             Ok(calls::RatingHistory {
                 username: Username::new(username.clone())?,
