@@ -1,3 +1,4 @@
+use kchess_contracts::ErrorKind;
 use kchess_contracts::types::AnalysisReason;
 
 use super::*;
@@ -223,4 +224,24 @@ fn a_cloud_answer_counts_only_for_the_position_asked_about_last() {
     cloud.stop();
     assert!(cloud.of("b").is_none());
     assert!(!cloud.answered(second, found("b")));
+}
+
+#[test]
+fn only_a_cloud_question_left_unanswered_is_worth_asking_again() {
+    let mut cloud = CloudLookup::default();
+    let failed = |kind| Err(CoreError::new(Said::data("no")).with_kind(kind));
+    for (kind, again) in [
+        (ErrorKind::Offline, true),
+        (ErrorKind::TimedOut, true),
+        (ErrorKind::Unavailable, true),
+        (ErrorKind::RateLimited, false),
+        (ErrorKind::Withheld, false),
+    ] {
+        let turn = cloud.begin("a");
+        assert!(!cloud.unanswered(), "{kind:?}: only just asked");
+        assert!(cloud.answered(turn, failed(kind)));
+        assert_eq!(cloud.unanswered(), again, "{kind:?}");
+    }
+    cloud.stop();
+    assert!(!cloud.unanswered(), "the cloud was turned off");
 }

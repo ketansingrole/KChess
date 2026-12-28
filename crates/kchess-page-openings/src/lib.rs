@@ -18,7 +18,7 @@ use kchess_contracts::check::Moves;
 use kchess_contracts::types::{DescriptionBlock, OpeningDescription, PopularityMonth};
 use kchess_ui_app::prefs::ViewPreference;
 use kchess_ui_nav::link::Link;
-use kchess_ui_nav::page::{ActionInfo, Page, PageAction, PageView};
+use kchess_ui_nav::page::{ActionInfo, LoadAgain, Page, PageAction, PageView};
 use std::collections::HashSet;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -108,10 +108,12 @@ pub struct OpeningsPage {
     description: Option<OpeningDescription>,
     full_description: bool,
     description_task: Option<Task<()>>,
+    description_unanswered: bool,
     popularity: Entity<LineChart>,
     popularity_months: usize,
     popularity_san: String,
     popularity_task: Option<Task<()>>,
+    popularity_unanswered: bool,
     explorer: Entity<PositionExplorer>,
     focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
@@ -179,6 +181,7 @@ impl OpeningsPage {
                 }
             }),
             typed,
+            cx.observe(&explorer, |_, _, cx| cx.notify()),
             cx.observe_global::<crate::prefs::Preferences>(|this, cx| this.prune_previews(cx)),
         ];
         OpeningsPage {
@@ -198,10 +201,12 @@ impl OpeningsPage {
             description: None,
             full_description: false,
             description_task: None,
+            description_unanswered: false,
             popularity: cx.new(|_| LineChart::new(px(110.), widgets::format_percent)),
             popularity_months: 0,
             popularity_san: String::new(),
             popularity_task: None,
+            popularity_unanswered: false,
             explorer,
             focus: cx.focus_handle(),
             _subscriptions: subscriptions,
@@ -252,8 +257,10 @@ impl OpeningsPage {
         self.description = None;
         self.full_description = false;
         self.description_task = None;
+        self.description_unanswered = false;
         self.popularity_months = 0;
         self.popularity_task = None;
+        self.popularity_unanswered = false;
         let Some(moves) = moves else {
             self.line = None;
             cx.notify();
@@ -272,58 +279,78 @@ impl OpeningsPage {
         if let Some((name, _)) = opening_at(&line) {
             Self::remember(&name, &line, cx);
         }
-        if !line.is_empty() {
-            let description = cx.global::<AppCore>().request(calls::build(|| {
-                Ok(calls::OpeningDescription {
-                    moves: Moves::new(line.clone())?,
-                })
-            }));
-            self.description_task = Some(cx.spawn(async move |this, cx| match description.await {
-                Ok(page) => {
-                    this.update(cx, |this, cx| {
-                        this.description = page;
-                        cx.notify();
-                    })
-                    .ok();
-                }
-                Err(cause) => crate::log::write(
-                    Level::Warn,
-                    "openings",
-                    &format!("Loading the description failed: {}", cause.message),
-                ),
-            }));
-        }
-        if !line.is_empty() {
-            let months = cx.global::<AppCore>().lookup(calls::build(|| {
-                Ok(calls::OpeningPopularity {
-                    moves: Moves::new(line.clone())?,
-                })
-            }));
-            let san = steps
-                .last()
-                .map(|step| step.san.clone())
-                .unwrap_or_default();
-            self.popularity_task = Some(cx.spawn(async move |this, cx| match months.await {
-                Ok(months) => {
-                    this.update(cx, |this, cx| this.show_popularity(&months, &san, cx))
-                        .ok();
-                }
-                Err(cause) => crate::log::write(
-                    Level::Warn,
-                    "openings",
-                    &format!("Loading the popularity failed: {}", cause.message),
-                ),
-            }));
-        }
         let fen = steps
             .last()
             .map_or_else(|| STANDARD_FEN.to_string(), |step| step.fen.clone());
-        let shown = line.clone();
+        self.line = Some(line.clone());
+        self.load_description(cx);
+        self.load_popularity(cx);
         self.explorer.update(cx, |explorer, cx| {
-            explorer.show(Variant::Standard, &fen, Some(shown), false, cx)
+            explorer.show(Variant::Standard, &fen, Some(line), false, cx)
         });
-        self.line = Some(line);
         self.redraw(cx);
+    }
+
+    fn load_description(&mut self, cx: &mut Context<Self>) {
+        self.description_unanswered = false;
+        let Some(line) = self.line.clone().filter(|line| !line.is_empty()) else {
+            return;
+        };
+        let description = cx.global::<AppCore>().request(calls::build(|| {
+            Ok(calls::OpeningDescription {
+                moves: Moves::new(line)?,
+            })
+        }));
+        self.description_task = Some(cx.spawn(async move |this, cx| {
+            let answer = description.await;
+            this.update(cx, |this, cx| {
+                match answer {
+                    Ok(page) => this.description = page,
+                    Err(cause) => {
+                        this.description_unanswered = cause.is_unanswered();
+                        crate::log::write(
+                            Level::Warn,
+                            "openings",
+                            &format!("Loading the description failed: {}", cause.message),
+                        );
+                    }
+                }
+                cx.notify();
+            })
+            .ok();
+        }));
+    }
+
+    fn load_popularity(&mut self, cx: &mut Context<Self>) {
+        self.popularity_unanswered = false;
+        let Some(line) = self.line.clone().filter(|line| !line.is_empty()) else {
+            return;
+        };
+        let san = line_of(&line)
+            .last()
+            .map(|step| step.san.clone())
+            .unwrap_or_default();
+        let months = cx.global::<AppCore>().lookup(calls::build(|| {
+            Ok(calls::OpeningPopularity {
+                moves: Moves::new(line)?,
+            })
+        }));
+        self.popularity_task = Some(cx.spawn(async move |this, cx| {
+            let answer = months.await;
+            this.update(cx, |this, cx| match answer {
+                Ok(months) => this.show_popularity(&months, &san, cx),
+                Err(cause) => {
+                    this.popularity_unanswered = cause.is_unanswered();
+                    crate::log::write(
+                        Level::Warn,
+                        "openings",
+                        &format!("Loading the popularity failed: {}", cause.message),
+                    );
+                    cx.notify();
+                }
+            })
+            .ok();
+        }));
     }
 
     fn show_popularity(&mut self, months: &[PopularityMonth], san: &str, cx: &mut Context<Self>) {
@@ -549,6 +576,26 @@ impl PageView for OpeningsPage {
 
     fn search_fields(&self) -> Vec<Entity<InputState>> {
         vec![self.search.clone()]
+    }
+
+    fn unanswered(&self, cx: &App) -> Vec<LoadAgain<Self>> {
+        let mut again: Vec<LoadAgain<Self>> = Vec::new();
+        if self.line.is_none() {
+            return again;
+        }
+        if self.explorer.read(cx).unanswered() {
+            again.push(|this, _, cx| {
+                this.explorer
+                    .update(cx, |explorer, cx| explorer.look_again(cx))
+            });
+        }
+        if self.popularity_unanswered {
+            again.push(|this, _, cx| this.load_popularity(cx));
+        }
+        if self.description_unanswered {
+            again.push(|this, _, cx| this.load_description(cx));
+        }
+        again
     }
 
     fn actions(&self, _: &App) -> Vec<Action> {

@@ -495,7 +495,11 @@ impl PositionExplorer {
         }
     }
 
-    fn look_again(&mut self, cx: &mut Context<Self>) {
+    pub fn unanswered(&self) -> bool {
+        !self.busy && self.failure.as_ref().is_some_and(CoreError::is_unanswered)
+    }
+
+    pub fn look_again(&mut self, cx: &mut Context<Self>) {
         self.lookup(None, false, None, cx);
     }
 
