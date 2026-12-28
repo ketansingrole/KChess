@@ -137,6 +137,7 @@ impl Render for WatchPage {
             .size_full()
             .relative()
             .overflow_y_scroll()
+            .track_scroll(self.players_in_view.scroll())
             .child(self.layout.probe(cx))
             .child(
                 v_flex()
