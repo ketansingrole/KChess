@@ -77,6 +77,7 @@ struct Link {
     page: Box<dyn Fn(usize) -> Page + Send + Sync>,
     login_works: bool,
     asked: Mutex<Vec<Option<i64>>>,
+    sizes: Mutex<Vec<i64>>,
 }
 
 impl Link {
@@ -86,6 +87,7 @@ impl Link {
             page: Box::new(page),
             login_works: true,
             asked: Mutex::default(),
+            sizes: Mutex::default(),
         }
     }
 
@@ -108,12 +110,14 @@ impl Transport for Link {
         let once = |body: Vec<u8>| futures_util::stream::iter([Ok(Bytes::from(body))]);
         let answered = if url.path() == "/api/games/export/_ids" {
             answer(url, 200, &[], once(self.still_played(&request).into()))
-        } else if url.path() != EXPORT {
+        } else if !url.path().starts_with("/api/games/user/") {
             answer(url, 404, &[], once(b"{}".to_vec()))
         } else if !self.login_works && request.headers().contains_key("authorization") {
             let refusal = br#"{"error":"No such token"}"#;
             answer(url, 401, &[], once(refusal.to_vec()))
         } else {
+            let size = asked_for(&url, "max").unwrap();
+            self.sizes.lock().unwrap().push(size);
             let turn = {
                 let mut asked = self.asked.lock().unwrap();
                 asked.push(asked_for(&url, "until"));
@@ -153,7 +157,17 @@ fn syncing(
     store: Arc<dyn LichessStore>,
     lifetime: &CancellationToken,
 ) -> Lichess {
-    let host = Arc::new(Recording::default());
+    telling(&Arc::default(), base, http, store, lifetime)
+}
+
+fn telling(
+    host: &Arc<Recording>,
+    base: &str,
+    http: Http,
+    store: Arc<dyn LichessStore>,
+    lifetime: &CancellationToken,
+) -> Lichess {
+    let host = Arc::clone(host);
     let policy = Policy::new(host.clone(), host.clone(), http, lifetime.clone());
     Lichess::new(
         LichessClient::with_base(base, policy),
@@ -199,12 +213,20 @@ async fn sync(link: Link) -> Synced {
 #[tokio::test(start_paused = true)]
 async fn a_sync_goes_on_from_the_games_received_before_the_connection_dropped() {
     let link = Link::new(library(1200), |turn| match turn {
-        1 | 2 => Page::DroppedAfter(300),
+        2 | 3 => Page::DroppedAfter(300),
         _ => Page::Whole,
     });
     let synced = sync(link).await;
     synced.outcome.unwrap();
-    assert_eq!(synced.asked, [None, Some(49_999_702), Some(49_999_403)]);
+    assert_eq!(
+        synced.asked,
+        [
+            None,
+            Some(NEWEST - 98),
+            Some(NEWEST - 397),
+            Some(NEWEST - 696)
+        ]
+    );
     assert_eq!(synced.ids.len(), 1200);
     assert!(synced.cursor_moved);
 }
@@ -325,6 +347,202 @@ async fn a_logout_while_a_dropped_sync_waits_to_go_on_stops_it() {
 #[tokio::test(start_paused = true)]
 async fn quitting_while_a_dropped_sync_waits_to_go_on_stops_it() {
     stopped_while_waiting_to_go_on(|_, lifetime| lifetime.cancel()).await;
+}
+
+struct Told {
+    outcome: Result<(), CoreError>,
+    sizes: Vec<i64>,
+    stored: usize,
+    announced: Vec<Value>,
+    cursor_moved: bool,
+}
+
+async fn told(link: Link, store: &Arc<MemoryStore>, names: &[&str]) -> Told {
+    let link = Arc::new(link);
+    let host = Arc::new(Recording::default());
+    let transport = Arc::clone(&link) as Arc<dyn Transport>;
+    let http = Http::build(http_client_builder(), None, None, Some(transport)).unwrap();
+    let lifetime = CancellationToken::new();
+    let lichess = telling(&host, "http://lichess.test", http, store.clone(), &lifetime);
+    let mut outcome = Ok(());
+    for name in names {
+        outcome = lichess.sync_games(Some(name)).await;
+    }
+    let events = host.events.lock().unwrap();
+    let ids: BTreeSet<String> = store
+        .games
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|game| game.id.clone())
+        .collect();
+    let sizes = link.sizes.lock().unwrap().clone();
+    Told {
+        outcome,
+        sizes,
+        stored: ids.len(),
+        announced: events
+            .iter()
+            .filter(|(name, _)| name == "profile:changed")
+            .map(|(_, payload)| payload["areas"].clone())
+            .collect(),
+        cursor_moved: store.cursors.lock().unwrap().contains_key("alice"),
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_first_sync_asks_for_a_hundred_games_and_announces_them_once() {
+    for (games, sizes, stored) in [
+        (0, vec![100], 0),
+        (1, vec![100], 1),
+        (99, vec![100], 99),
+        (100, vec![100, 901], 100),
+        (101, vec![100, 901], 101),
+        (999, vec![100, 901], 999),
+        (1000, vec![100, 901, 1000], 1000),
+        (1001, vec![100, 901, 1000], 1001),
+        (5000, vec![100, 901, 1000, 1000, 1000, 1000], 5000),
+        (6100, vec![100, 901, 1000, 1000, 1000, 1000], 5000),
+    ] {
+        let store = MemoryStore::with_accounts(&[("Alice", true)]);
+        let told = told(
+            Link::new(library(games), |_| Page::Whole),
+            &store,
+            &["Alice"],
+        )
+        .await;
+        told.outcome.unwrap();
+        assert_eq!(told.sizes, sizes, "{games}");
+        assert_eq!(told.stored, stored, "{games}");
+        let announced = usize::from(games > 0);
+        assert_eq!(
+            told.announced,
+            vec![json!(["lichessGames"]); announced],
+            "{games}"
+        );
+        assert!(told.cursor_moved, "{games}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn games_created_together_around_the_hundredth_are_all_kept() {
+    let times = (0..300).map(|i| NEWEST - if (90..110).contains(&i) { 90 } else { i });
+    let store = MemoryStore::with_accounts(&[("Alice", true)]);
+    let link = Link::new(created_at(times), |_| Page::Whole);
+    let told = told(link, &store, &["Alice"]).await;
+    told.outcome.unwrap();
+    assert_eq!(told.stored, 300);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_later_sync_asks_for_whole_pages_and_announces_nothing() {
+    let store = MemoryStore::with_accounts(&[("Alice", true)]);
+    let first = Link::new(library(150), |_| Page::Whole);
+    told(first, &store, &["Alice"]).await.outcome.unwrap();
+    let again = Link::new(library(150), |_| Page::Whole);
+    let again = told(again, &store, &["Alice"]).await;
+    again.outcome.unwrap();
+    assert_eq!(again.sizes, [1000]);
+    assert_eq!(again.announced, Vec::<Value>::new());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_first_sync_that_stops_after_its_first_games_starts_over_next_time() {
+    for page in [Page::Refused(429), Page::Unreachable, Page::Refused(503)] {
+        let store = MemoryStore::with_accounts(&[("Alice", true)]);
+        let link = Link::new(library(2500), move |turn| match turn {
+            1 => Page::Whole,
+            _ => page,
+        });
+        let stopped = told(link, &store, &["Alice"]).await;
+        assert!(stopped.outcome.is_err(), "{page:?}");
+        assert_eq!(stopped.stored, 100, "{page:?}");
+        assert_eq!(stopped.announced.len(), 1, "{page:?}");
+        assert!(!stopped.cursor_moved, "{page:?}");
+
+        let whole = Link::new(library(2500), |_| Page::Whole);
+        let whole = told(whole, &store, &["Alice"]).await;
+        whole.outcome.unwrap();
+        assert_eq!(whole.sizes, [100, 901, 1000, 1000], "{page:?}");
+        assert_eq!(whole.stored, 2500, "{page:?}");
+        assert!(whole.cursor_moved, "{page:?}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_first_page_that_drops_is_announced_once_and_gone_on_from_in_whole_pages() {
+    let link = Link::new(library(2500), |turn| match turn {
+        1 => Page::DroppedAfter(40),
+        3 => Page::DroppedAfter(500),
+        _ => Page::Whole,
+    });
+    let store = MemoryStore::with_accounts(&[("Alice", true)]);
+    let told = told(link, &store, &["Alice"]).await;
+    told.outcome.unwrap();
+    assert_eq!(told.sizes, [100, 1000, 1000, 1000]);
+    assert_eq!(told.stored, 2500);
+    assert_eq!(told.announced.len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_refused_first_page_announces_nothing() {
+    let store = MemoryStore::with_accounts(&[("Alice", true)]);
+    let link = Link::new(library(500), |_| Page::Refused(429));
+    let told = told(link, &store, &["Alice"]).await;
+    assert_eq!(told.outcome.unwrap_err().kind, Some(ErrorKind::RateLimited));
+    assert_eq!(told.sizes, [100]);
+    assert_eq!(told.announced, Vec::<Value>::new());
+    assert!(!told.cursor_moved);
+}
+
+#[tokio::test(start_paused = true)]
+async fn each_account_announces_its_own_first_games() {
+    let store = MemoryStore::with_accounts(&[("Alice", true), ("Bob", false)]);
+    let link = Link::new(library(150), |_| Page::Whole);
+    let told = told(link, &store, &["Alice", "Bob"]).await;
+    told.outcome.unwrap();
+    assert_eq!(told.sizes, [100, 901, 100, 901]);
+    assert_eq!(told.announced.len(), 2);
+    assert_eq!(store.games.lock().unwrap().len(), 300);
+}
+
+struct LogsOutOnSecondPage {
+    link: Link,
+    lichess: std::sync::OnceLock<Arc<Lichess>>,
+}
+
+impl Transport for LogsOutOnSecondPage {
+    fn execute(&self, request: reqwest::Request) -> Answer {
+        let second = request.url().path() == EXPORT && asked_for(request.url(), "until").is_some();
+        if let (true, Some(lichess)) = (second, self.lichess.get()) {
+            lichess.invalidate_login(&["Alice".to_string()]);
+            lichess.cancel_account_syncs(&["Alice".to_string()]);
+        }
+        self.link.execute(request)
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_logout_after_the_first_games_stops_the_sync_and_saves_no_more() {
+    let store = MemoryStore::with_accounts(&[("Alice", true)]);
+    let transport = Arc::new(LogsOutOnSecondPage {
+        link: Link::new(library(2500), |_| Page::Whole),
+        lichess: std::sync::OnceLock::new(),
+    });
+    let shared = Arc::clone(&transport) as Arc<dyn Transport>;
+    let http = Http::build(http_client_builder(), None, None, Some(shared)).unwrap();
+    let lifetime = CancellationToken::new();
+    let lichess = Arc::new(syncing(
+        "http://lichess.test",
+        http,
+        store.clone(),
+        &lifetime,
+    ));
+    transport.lichess.set(Arc::clone(&lichess)).ok().unwrap();
+    let outcome = lichess.sync_games(Some("Alice")).await;
+    assert_eq!(outcome.unwrap_err().message, "Sync was cancelled.");
+    assert_eq!(store.games.lock().unwrap().len(), 100);
+    assert!(store.cursors.lock().unwrap().is_empty());
 }
 
 fn any_library(rng: &mut Rng) -> Vec<Value> {

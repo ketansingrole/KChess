@@ -24,19 +24,12 @@ fn page_of(prefix: &str, count: usize, first_created: i64) -> Vec<Value> {
 #[tokio::test]
 async fn syncing_pages_backwards_and_saves_each_page() {
     let fixture = serve(|seen| {
-        if seen.query("until").is_none() {
-            Reply::Text(
-                200,
-                "application/x-ndjson",
-                ndjson(&page_of("Newer", 1000, 10_000_000)),
-            )
-        } else {
-            Reply::Text(
-                200,
-                "application/x-ndjson",
-                ndjson(&page_of("Older", 5, 9_000_000)),
-            )
-        }
+        let games = match seen.query("max").as_deref() {
+            Some("100") => page_of("Newest", 100, 10_000_000),
+            Some("901") => page_of("Newer", 901, 9_999_901),
+            _ => page_of("Older", 5, 9_000_000),
+        };
+        Reply::Text(200, "application/x-ndjson", ndjson(&games))
     })
     .await;
     let host = Arc::new(Recording::default());
@@ -47,16 +40,27 @@ async fn syncing_pages_backwards_and_saves_each_page() {
     lichess.sync_games(Some("Alice")).await.unwrap();
 
     let pages = fixture.to("/api/games/user/Alice");
-    assert_eq!(pages.len(), 2);
+    assert_eq!(pages.len(), 3);
     assert_eq!(pages[0].query("ongoing").as_deref(), Some("true"));
-    assert_eq!(pages[0].query("max").as_deref(), Some("1000"));
-    assert_eq!(pages[1].query("until").as_deref(), Some("9999001"));
+    let asked: Vec<_> = pages
+        .iter()
+        .map(|seen| (seen.query("max"), seen.query("until")))
+        .collect();
+    let page = |max: &str, until: Option<&str>| (Some(max.into()), until.map(String::from));
+    assert_eq!(
+        asked,
+        [
+            page("100", None),
+            page("901", Some("9999902")),
+            page("1000", Some("9999001")),
+        ]
+    );
     assert!(
         pages
             .iter()
             .all(|seen| seen.header("authorization") == Some("Bearer lip_alice"))
     );
-    assert_eq!(store.games.lock().unwrap().len(), 1005);
+    assert_eq!(store.games.lock().unwrap().len(), 1006);
     assert!(store.cursors.lock().unwrap().contains_key("alice"));
 }
 

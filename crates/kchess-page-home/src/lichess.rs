@@ -1,4 +1,4 @@
-use crate::loading::{Loading, failure};
+use crate::loading::{Epoch, Loading, Turn, failure};
 use crate::widgets::KeyboardFocus as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::{Disableable as _, Sizable as _, v_flex};
@@ -7,7 +7,7 @@ use gpui_kit::*;
 use kchess_contracts::check::{GameAccount, Username};
 use kchess_contracts::types::{
     GameLibraryOverview, GamePage, GamePageQuery, GamePageQueryFields, LichessGame, LichessUser,
-    RatingSeries, SpeedRecord, UserPerf,
+    ProfileArea, RatingSeries, SpeedRecord, UserPerf,
 };
 use kchess_contracts::{CoreError, calls};
 use kchess_ui::direction::h_flex;
@@ -75,14 +75,21 @@ pub(crate) struct LichessActivity {
     overview: Option<GameLibraryOverview>,
     recent: Vec<LichessGame>,
     games: Loading,
+    stored_games: Epoch,
     syncing: bool,
-    _accounts: Subscription,
+    _subscriptions: [Subscription; 2],
 }
 
 impl LichessActivity {
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> LichessActivity {
         let accounts = crate::accounts::handle(cx);
-        let _accounts = cx.observe(&accounts, |this, accounts, cx| {
+        let page = cx.weak_entity();
+        let games_saved = crate::core::profile_changes(cx, &[ProfileArea::LichessGames], {
+            move |cx| {
+                page.update(cx, |this, cx| this.show_first_games(cx)).ok();
+            }
+        });
+        let accounts_changed = cx.observe(&accounts, |this, accounts, cx| {
             let syncing = accounts.read(cx).working();
             if std::mem::replace(&mut this.syncing, syncing) && !syncing && !this.account.is_empty()
             {
@@ -98,8 +105,9 @@ impl LichessActivity {
             overview: None,
             recent: Vec::new(),
             games: Loading::default(),
+            stored_games: Epoch::default(),
             syncing: accounts.read(cx).working(),
-            _accounts,
+            _subscriptions: [accounts_changed, games_saved],
         }
     }
 
@@ -127,23 +135,9 @@ impl LichessActivity {
             self.switch_account(account, cx);
         }
         let turn = self.games.start();
+        let reading = self.stored_games.start();
         let core = cx.global::<AppCore>().clone();
-        let overview = core.lookup(calls::GameLibraryOverview {});
-        let recent = core.lookup(calls::build(|| {
-            Ok(calls::GamePage {
-                query: GamePageQuery::new(GamePageQueryFields {
-                    account: Some(account.to_string()),
-                    offset: 0,
-                    limit: RECENT_GAMES,
-                    ..GamePageQueryFields::default()
-                })?,
-            })
-        }));
-        let fallback = core.lookup(calls::build(|| {
-            Ok(calls::GameRatingHistory {
-                account: GameAccount::new(account.to_string())?,
-            })
-        }));
+        let stored = read_stored(&core, account);
         if let Source::Chesscom(_) = self.source {
             let speeds = core.lookup(calls::build(|| {
                 Ok(calls::GamesBySpeed {
@@ -151,8 +145,7 @@ impl LichessActivity {
                 })
             }));
             let task = cx.spawn(async move |this, cx| {
-                let (overview, recent, fallback, speeds) =
-                    (overview.await, recent.await, fallback.await, speeds.await);
+                let (stored, speeds) = (stored.await, speeds.await);
                 this.update(cx, |this, cx| {
                     if !this.games.is_current(turn) {
                         return;
@@ -160,10 +153,10 @@ impl LichessActivity {
                     let speeds = speeds
                         .map_err(|cause| failure("home-activity", &cause))
                         .unwrap_or_default();
-                    if let Ok(fallback) = &fallback {
+                    if let Ok(fallback) = &stored.history {
                         this.profile = local_profile(fallback, &speeds);
                     }
-                    this.show_local(turn, overview, recent, fallback, cx);
+                    this.show_stored(turn, reading, stored, cx);
                 })
                 .ok();
             });
@@ -178,8 +171,7 @@ impl LichessActivity {
         let profile = core.lookup(name.clone().map(|username| calls::Profile { username }));
         let history = core.lookup(name.map(|username| calls::RatingHistory { username }));
         let task = cx.spawn(async move |this, cx| {
-            let saved = saved.await;
-            let local = (overview.await, recent.await, fallback.await);
+            let (saved, stored) = (saved.await, stored.await);
             let current = |this: &mut Self| this.games.is_current(turn);
             this.update(cx, |this, cx| {
                 if !current(this) {
@@ -196,8 +188,7 @@ impl LichessActivity {
                         failure("home-activity", &cause);
                     }
                 }
-                let (overview, recent, fallback) = local;
-                this.show_local(turn, overview, recent, fallback, cx);
+                this.show_stored(turn, reading, stored, cx);
             })
             .ok();
             let (profile, history) = (profile.await, history.await);
@@ -239,26 +230,46 @@ impl LichessActivity {
         cx.notify();
     }
 
-    fn show_local(
+    fn show_first_games(&mut self, cx: &mut Context<Self>) {
+        if self.account.is_empty() || !self.recent.is_empty() {
+            return;
+        }
+        let reading = self.stored_games.start();
+        let stored = read_stored(cx.global::<AppCore>(), &self.account);
+        let task = cx.spawn(async move |this, cx| {
+            let stored = stored.await;
+            this.update(cx, |this, cx| {
+                let turn = this.games.current();
+                this.show_stored(turn, reading, stored, cx);
+            })
+            .ok();
+        });
+        self.stored_games.hold(task);
+    }
+
+    fn show_stored(
         &mut self,
-        turn: crate::loading::Turn,
-        overview: Result<GameLibraryOverview, CoreError>,
-        recent: Result<GamePage, CoreError>,
-        fallback: Result<Vec<RatingSeries>, CoreError>,
+        turn: Turn,
+        reading: Turn,
+        stored: StoredGames,
         cx: &mut Context<Self>,
     ) {
-        match overview {
+        if !self.stored_games.is_current(reading) {
+            return;
+        }
+        self.games.clear_error();
+        match stored.overview {
             Ok(overview) => self.overview = Some(overview),
             Err(cause) => {
                 failure("home-activity", &cause);
             }
         }
-        if self.games.settle(turn, "home-activity", &recent)
-            && let Ok(recent) = recent
+        if self.games.settle(turn, "home-activity", &stored.recent)
+            && let Ok(recent) = stored.recent
         {
             self.recent = recent.games;
         }
-        match fallback {
+        match stored.history {
             Ok(fallback) => self
                 .history
                 .update(cx, |history, cx| history.set_fallback(fallback, cx)),
@@ -267,6 +278,41 @@ impl LichessActivity {
             }
         }
         cx.notify();
+    }
+}
+
+struct StoredGames {
+    overview: Result<GameLibraryOverview, CoreError>,
+    recent: Result<GamePage, CoreError>,
+    history: Result<Vec<RatingSeries>, CoreError>,
+}
+
+fn read_stored(
+    core: &AppCore,
+    account: &str,
+) -> impl std::future::Future<Output = StoredGames> + use<> {
+    let overview = core.lookup(calls::GameLibraryOverview {});
+    let recent = core.lookup(calls::build(|| {
+        Ok(calls::GamePage {
+            query: GamePageQuery::new(GamePageQueryFields {
+                account: Some(account.to_string()),
+                offset: 0,
+                limit: RECENT_GAMES,
+                ..GamePageQueryFields::default()
+            })?,
+        })
+    }));
+    let history = core.lookup(calls::build(|| {
+        Ok(calls::GameRatingHistory {
+            account: GameAccount::new(account.to_string())?,
+        })
+    }));
+    async move {
+        StoredGames {
+            overview: overview.await,
+            recent: recent.await,
+            history: history.await,
+        }
     }
 }
 

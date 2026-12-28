@@ -27,7 +27,10 @@ of saved games means nothing while the read is still out.
 - "No synced games yet" shows only once the saved games are known to be none, not while they
   load, and a failed read of them shows in their place (`LichessActivity::shows_empty`).
 - When a sync that was running when the accounts last changed ends, the card reads the account
-  again so the new games show (`LichessActivity::new`, the `syncing` field).
+  again so the new games show (`LichessActivity::new`, the `syncing` field). While a sync still
+  goes on, a card without games reads the saved ones again when the core announces the first
+  (ADR 0509), without asking Lichess for anything (`LichessActivity::show_first_games`). An older
+  read of the saved games never replaces a newer one (the `stored_games` field).
 - Rating cards follow Lichess's order of speeds (`PERFS`); the speeds played most are shown,
   most games first with ties in that order, at most `MOST_RATING_CARDS`; Blitz and Rapid show
   until the profile is known (`shown_perfs`).
@@ -41,5 +44,5 @@ change to what Chess.com offers (a profile KChess could read) would replace `loc
 Home does not build the Insights page's default report, so the first opening of that page does.
 
 ## Where
-- `crates/kchess-page-home/src/lichess.rs`: `LichessActivity::load`, `LichessActivity::show_lichess`, `LichessActivity::show_local`, `LichessActivity::counts`, `LichessActivity::shows_empty`, `LichessActivity::perf_card`, `local_profile`, `shown_perfs`, `PERFS`, `Source`
+- `crates/kchess-page-home/src/lichess.rs`: `LichessActivity::load`, `LichessActivity::show_lichess`, `LichessActivity::show_stored`, `LichessActivity::counts`, `LichessActivity::shows_empty`, `LichessActivity::perf_card`, `local_profile`, `shown_perfs`, `PERFS`, `Source`
 - `crates/kchess-core-store/src/store/insights.rs`: `games_by_speed`
