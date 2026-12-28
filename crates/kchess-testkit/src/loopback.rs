@@ -204,7 +204,7 @@ async fn play(mut socket: TcpStream, steps: Vec<Step>) -> std::io::Result<()> {
                     return Ok(());
                 }
                 tokio::time::pause();
-                tokio::time::advance(gap).await;
+                tokio::time::sleep(gap).await;
                 tokio::time::resume();
             }
             Step::Stall => std::future::pending::<()>().await,
