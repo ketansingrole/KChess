@@ -59,6 +59,11 @@ at once, answered by the core on its own threads in any order.
   is read again (`Answer::Again`, ADR 0119).
 - `Accounts::connect` treats an answer naming an account already connected (compared in lower case)
   as that account's login renewed: it says so and does not switch play or sync.
+- Every connect that ends signed in, a renewed login too, emits `SignedIn` once the accounts are
+  shown. Whatever shows a reconnect banner listens with `accounts::on_sign_in` and reads again only
+  what asked for the permission; watching the accounts is not enough, because a renewed login
+  changes neither the accounts nor the active one. An action that was refused (joining, leaving,
+  kicking) is never sent again by itself: its banner goes and its button is there to press.
 - The `connected` hook runs only after the update that adopted the connect's answer, so the online
   state reads the accounts holding the new one.
 - `Accounts::follow` calls its `done` only after the update that adopted the add's answer
@@ -75,13 +80,15 @@ at once, answered by the core on its own threads in any order.
 
 ## Consequences
 A new read of the login checks, details, or usage must start its `Epoch` and check it on
-answering, or an older answer can overwrite a newer one. Kid mode stays unknown for a login
+answering, or an older answer can overwrite a newer one. A new view with a reconnect banner that
+does not listen to `SignedIn` keeps the banner after the player has signed in. Another window's
+sign-in is not heard. Kid mode stays unknown for a login
 without the permission. A change to the core that stopped joining syncs of one account would
 let two run at once from this entity.
 
 ## Where
 - `crates/kchess-ui-app/src/accounts/mod.rs`: `Accounts` (`login_checks`, `details`,
-  `details_asked`, `busy`, `syncs`, `usage_reads`, `login_reads`, `kid_writes`), `AccountHooks`
+  `details_asked`, `busy`, `syncs`, `usage_reads`, `login_reads`, `kid_writes`), `AccountHooks`, `SignedIn`, `on_sign_in`
 - `crates/kchess-ui-app/src/accounts/details.rs`: `Accounts::check_logins`, `read_new_details`,
   `read_details_of`, `set_kid`
 - `crates/kchess-ui-app/src/accounts/usage.rs`

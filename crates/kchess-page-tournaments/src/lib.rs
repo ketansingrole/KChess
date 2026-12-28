@@ -228,6 +228,7 @@ impl TournamentsPage {
             ),
             cx.observe(&databases, |_, _, cx| cx.notify()),
             cx.observe(&accounts, |_, _, cx| cx.notify()),
+            kchess_ui_app::accounts::on_sign_in(cx, Self::signed_in),
             cx.observe(&joined, |_, _, cx| cx.notify()),
             cx.subscribe_in(
                 &password,

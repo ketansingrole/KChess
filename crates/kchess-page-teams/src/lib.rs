@@ -172,6 +172,7 @@ impl TeamsPage {
                 this.follow_account(cx);
                 cx.notify();
             }),
+            kchess_ui_app::accounts::on_sign_in(cx, Self::signed_in),
         ];
         TeamsPage {
             search,
@@ -198,6 +199,17 @@ impl TeamsPage {
             self.find(0, cx);
         }
         if let Some(id) = self.view.id.clone() {
+            self.load_team(&id, cx);
+        }
+    }
+
+    fn signed_in(&mut self, cx: &mut Context<Self>) {
+        if self.updates_loading.needs_reconnect() {
+            self.load_updates(self.updates_page, cx);
+        }
+        if self.view.needs_reconnect()
+            && let Some(id) = self.view.id.clone()
+        {
             self.load_team(&id, cx);
         }
     }
