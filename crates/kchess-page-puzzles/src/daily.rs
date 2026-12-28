@@ -27,6 +27,7 @@ impl EventEmitter<DailyEvent> for DailyPuzzle {}
 pub(crate) struct DailyPuzzle {
     puzzle: Option<Puzzle>,
     error: Option<kchess_contracts::said::Said>,
+    unanswered: bool,
     pub(crate) loading: bool,
     day: String,
     linked: Option<String>,
@@ -58,6 +59,7 @@ impl DailyPuzzle {
         let mut daily = DailyPuzzle {
             puzzle: None,
             error: None,
+            unanswered: false,
             loading: false,
             day: String::new(),
             linked: None,
@@ -116,7 +118,11 @@ impl DailyPuzzle {
         self.load(true, cx);
     }
 
-    fn retry(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn unanswered(&self) -> bool {
+        self.puzzle.is_none() && self.error.is_some() && self.unanswered
+    }
+
+    pub(super) fn retry(&mut self, cx: &mut Context<Self>) {
         match self.linked.clone() {
             Some(id) => self.open(id, cx),
             None => self.load(true, cx),
@@ -155,6 +161,7 @@ impl DailyPuzzle {
                             "puzzles",
                             &format!("loading a puzzle failed: {}", cause.message),
                         );
+                        this.unanswered = cause.is_unanswered();
                         this.error = Some(cause.said);
                     }
                 }

@@ -173,6 +173,8 @@ struct Internal {
     load_gen: u64,
     session_version: u64,
     attempt: Option<Attempt>,
+    #[serde(skip)]
+    failure: Option<ErrorKind>,
 }
 
 crate::union!(
@@ -419,6 +421,7 @@ impl Session<'_> {
         if selection.mode == PuzzleTrainMode::Offline && kind == Some(ErrorKind::NoPuzzleDatabase) {
             self.state.phase = Phase::NoDatabase;
         } else {
+            self.internal.failure = kind;
             self.state.train_error = Some(message);
             self.state.phase = Phase::Error;
         }
@@ -758,6 +761,10 @@ impl PuzzleSession {
 
     pub fn phase(&self) -> Phase {
         self.state.phase
+    }
+
+    pub fn unanswered(&self) -> bool {
+        self.phase() == Phase::Error && self.internal.failure.is_some_and(ErrorKind::is_unanswered)
     }
 
     pub fn current(&self) -> Option<&Puzzle> {
