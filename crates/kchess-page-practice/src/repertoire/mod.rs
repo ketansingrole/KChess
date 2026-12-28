@@ -23,7 +23,7 @@ use crate::studies::StudyHandle;
 use crate::theme::Palette;
 use crate::voice::moves::VoiceMoves;
 use crate::widgets::{self, Choice};
-use draw::{color_pills, comment_note, feedback_banner, help_popover, panel_head};
+use draw::{color_pills, comment_note, help_popover, panel_head};
 use kchess_ui_board::game::OpeningChoice;
 use kchess_ui_nav::play_layout::{PANEL_MAX, PANEL_MIN, PlayLayout, tab_bar_height};
 
@@ -338,30 +338,11 @@ impl Render for Repertoire {
                 color_pills(color, &palette, cx),
                 &palette,
             ))
-            .when(drills_opening && self.preparing, |panel| {
-                panel.child(widgets::loading(
-                    text::practice::LOADING_POPULAR_REPLIES,
-                    &palette,
-                ))
-            })
-            .children(self.opening_note(drills_opening, &palette))
-            .children(
-                self.feedback
-                    .as_ref()
-                    .filter(|_| self.at.is_some())
-                    .map(feedback_banner),
-            )
+            .children(self.line_banner())
             .child(div().text_size(font::LARGE).child(self.tally()))
-            .children(schedule.map(|text| {
-                div()
-                    .id("repertoire-due")
-                    .test_support()
-                    .aria_label(SharedString::from(text.clone()))
-                    .text_size(font::LARGE)
-                    .text_color(palette.text_muted)
-                    .child(text)
-            }))
+            .children(self.due_or_loading(drills_opening, schedule, &palette))
             .child(self.render_actions(drills_opening, your_turn, summary.due, &palette, cx))
+            .children(self.opening_note(drills_opening, &palette))
             .children(
                 self.node_comment()
                     .filter(|text| !text.is_empty())
