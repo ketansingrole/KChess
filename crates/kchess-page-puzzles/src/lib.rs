@@ -22,7 +22,7 @@ use kchess_ui_app::prefs::ViewPreference;
 use kchess_ui_app::{accounts, core, loading, log, network, prefs, quit, settings, timer};
 use kchess_ui_board::{ai, board, game, puzzle_board, sound, widgets};
 use kchess_ui_data::{puzzle_db, rating_history};
-use kchess_ui_nav::page::PageView;
+use kchess_ui_nav::page::{LoadAgain, PageView};
 use std::time::Duration;
 
 use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants as _};
@@ -593,6 +593,8 @@ impl PuzzlesPage {
                 daily::DailyEvent::UseDownloaded => this.use_downloaded(window, cx),
             },
         ));
+        self._subscriptions
+            .push(cx.observe(&daily, |_, _, cx| cx.notify()));
         self.daily = Some(daily.clone());
         daily
     }
@@ -897,6 +899,21 @@ impl PageView for PuzzlesPage {
                 puzzles.shown_tab = None;
             }
         });
+    }
+
+    fn unanswered(&self, cx: &App) -> Vec<LoadAgain<Self>> {
+        let daily = self.daily.as_ref();
+        match Tab::stored(cx) {
+            Tab::Train if self.session.unanswered() => vec![|this, _, cx| this.load_next(cx)],
+            Tab::Daily if daily.is_some_and(|daily| daily.read(cx).unanswered()) => {
+                vec![|this, _, cx| {
+                    if let Some(daily) = &this.daily {
+                        daily.update(cx, |daily, cx| daily.retry(cx));
+                    }
+                }]
+            }
+            _ => Vec::new(),
+        }
     }
 
     fn location(&self, cx: &App) -> Option<SharedString> {

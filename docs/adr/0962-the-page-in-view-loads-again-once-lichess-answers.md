@@ -4,7 +4,7 @@ Status: Accepted. 2026-12-27.
 
 ## Context
 When Lichess could not be reached, a page that failed to load (TV, Broadcasts, a player,
-Tournaments, Teams, the bots) kept its error and Try again until it was pressed or left, however
+Tournaments, Teams, the bots, a puzzle, the bookmarks) kept its error and Try again until it was pressed or left, however
 long Lichess had been back. The live streams came back by themselves within a second
 ([0367](0367-online-streams-reconnect-on-progress.md)), so the app looked half broken.
 
@@ -28,6 +28,11 @@ back either.
   lists nothing, nor does one refused with a 401, 404, 429 or 5xx, or one already loading.
   A name or a search is loaded again only while its field still says what was asked, and a player
   that arrives leaves a name typed meanwhile in the field.
+- Puzzles lists its board only while the board says that it could not get a puzzle
+  (`PuzzleSession::unanswered`), so a puzzle on the board, played or not, is never replaced. A FIDE
+  player is read from Lichess too, and is loaded again as any player is.
+- Bookmarks and imported games opened without a network are not asked for, so there is no failure
+  to list. They are listed while nothing was loaded, or they would show as loading for good.
 - Leaving the page, or anything that ends the failure such as the player pressing Try again, drops
   the question, and with it the asking.
 - When Lichess answers and the page fails again, the next question waits 5 s, doubling to 60 s,
@@ -43,13 +48,14 @@ A network's own log-in page, where it is served as Lichess's answer at all, ends
 loads once, is refused as unreadable, and is left to the player.
 
 A page whose load may fail for want of Lichess overrides `PageView::unanswered`. Cards inside a
-page that hide when they fail, the Studies, Openings and Puzzles pages, and lookups to FIDE or
-Chess.com do not.
+page that hide when they fail, a FIDE player's rating chart, the Studies and Openings pages, the
+other tabs of Puzzles, and lookups to Chess.com do not.
 
 ## Where
 - `crates/kchess-core-lichess/src/lichess/policy/returns.rs`: `Policy::heard`,
   `Policy::until_an_answer`, `ASK`
 - `crates/kchess-core-lichess/src/lichess/client.rs`: `LichessClient::until_it_answers`
+- `crates/kchess-domain/src/misc/constants.rs`: `ErrorKind::is_unanswered`
 - `crates/kchess-contracts/src/error.rs`: `CoreError::is_unanswered`
 - `crates/kchess-ui-app/src/loading.rs`: `Loading::unanswered`
 - `crates/kchess-ui-nav/src/page.rs`: `PageView::unanswered`

@@ -78,6 +78,13 @@ crate::union!(
         Damaged = "damaged",
     }
 );
+
+impl ErrorKind {
+    pub fn is_unanswered(self) -> bool {
+        matches!(self, ErrorKind::Offline | ErrorKind::TimedOut)
+    }
+}
+
 crate::union!(
     TournamentSystem refused crate::said::CHECK_INVALID_TOURNAMENT {
         Arena = "arena",

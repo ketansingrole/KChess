@@ -100,6 +100,8 @@ impl PlayersPage {
         self.profile_loading.stop();
         self.profile = None;
         self.names.clear();
+        self.fide_asked = Some(id);
+        self.looked_up = self.input.read(cx).value().trim().to_string();
         let turn = self.fide_loading.start();
         cx.notify();
         let player = cx.global::<AppCore>().lookup(calls::build(|| {
@@ -126,8 +128,10 @@ impl PlayersPage {
 
     fn fide_found(&mut self, player: FidePlayer, window: &mut Window, cx: &mut Context<Self>) {
         let (id, name) = (player.id, player.name.clone());
-        self.input
-            .update(cx, |input, cx| input.set_value(name, window, cx));
+        if self.asks_for_the_same_name(cx) {
+            self.input
+                .update(cx, |input, cx| input.set_value(name, window, cx));
+        }
         self.fide = Some(player);
         self.load_fide_history(id, cx);
     }

@@ -1,3 +1,4 @@
+use kchess_contracts::ErrorKind;
 use kchess_contracts::types::GamePageQueryFields;
 use kchess_contracts::types::GameResultFilter;
 use kchess_contracts::types::UploadedGame;
@@ -1229,6 +1230,46 @@ fn bookmarks_that_cannot_be_read_say_why(cx: &mut gpui_kit::TestAppContext) {
     );
     assert!(!page.read(|page| page.bookmarks.loading.busy()));
     assert!(page.listed().is_empty());
+}
+
+#[gpui_kit::test]
+fn account_games_left_unanswered_load_once_lichess_answers_again(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut page = open(cx, Vec::new(), vec![account("alice", true)], Vec::new());
+    page.script
+        .fail_as::<calls::BookmarkedGames>(ErrorKind::Offline)
+        .fail_as::<calls::ImportedGames>(ErrorKind::TimedOut);
+    page.click_label("Bookmarks");
+    page.click("bookmarks-retry");
+    assert_eq!(page.script.count::<calls::BookmarkedGames>(), 2);
+    page.when_lichess_answers_again(|script| {
+        script.answer::<calls::BookmarkedGames>(Reply::Done(Vec::new()));
+    });
+    assert!(!page.shows("bookmarks-retry"));
+    assert_eq!(page.script.count::<calls::BookmarkedGames>(), 3);
+    assert_eq!(page.script.count::<calls::ImportedGames>(), 0);
+    assert!(!page.waits_for_lichess());
+
+    page.click_label("Imported");
+    page.when_lichess_answers_again(|script| {
+        script.answer::<calls::ImportedGames>(Reply::Done(Vec::new()));
+    });
+    assert_eq!(page.script.count::<calls::ImportedGames>(), 2);
+    assert_eq!(page.script.count::<calls::BookmarkedGames>(), 3);
+}
+
+#[gpui_kit::test]
+fn bookmarks_opened_offline_load_once_lichess_answers(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, Vec::new(), vec![account("alice", true)], Vec::new());
+    page.in_window(|_, cx| kchess_ui_app::network::go_offline(cx));
+    page.click_label("Bookmarks");
+    assert_eq!(page.script.count::<calls::BookmarkedGames>(), 0);
+    page.in_window(|_, cx| kchess_ui_app::network::init(cx));
+    page.when_lichess_answers_again(|script| {
+        script.answer::<calls::BookmarkedGames>(Reply::Done(Vec::new()));
+    });
+    assert_eq!(page.script.count::<calls::BookmarkedGames>(), 1);
 }
 
 #[gpui_kit::test]

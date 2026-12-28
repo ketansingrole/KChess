@@ -36,7 +36,7 @@ use kchess_domain::variant::Variant;
 use kchess_ui::direction::h_flex;
 use kchess_ui::notice::Notice;
 use kchess_ui_nav::link::Link;
-use kchess_ui_nav::page::PageView;
+use kchess_ui_nav::page::{LoadAgain, PageView};
 use shakmaty::Color;
 
 use crate::played::{PlayedGames, PlayedHandle};
@@ -510,14 +510,15 @@ impl HistoryPage {
         self.redo = None;
         self.message = None;
         self.drop_lichess_game();
-        if source == Source::Lichess {
-            self.load_lichess(cx);
-        }
-        if source == Source::Bookmarks {
-            self.load_bookmarks(cx);
-        }
-        if source == Source::Imported {
-            self.load_imported(cx);
+        self.load_source(cx);
+    }
+
+    pub(crate) fn load_source(&mut self, cx: &mut Context<Self>) {
+        match self.source {
+            Source::Computer | Source::Board => {}
+            Source::Lichess => self.load_lichess(cx),
+            Source::Bookmarks => self.load_bookmarks(cx),
+            Source::Imported => self.load_imported(cx),
         }
         cx.notify();
     }
@@ -778,6 +779,20 @@ impl PageView for HistoryPage {
 
     fn create(window: &mut Window, cx: &mut Context<Self>) -> Self {
         HistoryPage::new(window, cx)
+    }
+
+    fn unanswered(&self, cx: &App) -> Vec<LoadAgain<Self>> {
+        let signed_in = crate::accounts::handle(cx).read(cx).active(cx).is_some();
+        let waits = match self.source {
+            Source::Computer | Source::Board | Source::Lichess => false,
+            Source::Bookmarks => self.bookmarks.unanswered(),
+            Source::Imported => self.imported.unanswered(),
+        };
+        if signed_in && waits {
+            vec![|this, _, cx| this.load_source(cx)]
+        } else {
+            Vec::new()
+        }
     }
 
     fn location(&self, _cx: &App) -> Option<SharedString> {

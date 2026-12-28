@@ -314,6 +314,33 @@ fn a_failed_draw_offers_a_retry(cx: &mut gpui_kit::TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_puzzle_left_unanswered_comes_once_lichess_answers_again(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, Tab::Train, |core| {
+        core.fail_as::<calls::PuzzleNext>(ErrorKind::Offline);
+    });
+    assert!(page.shows("try-again"));
+    page.when_lichess_answers_again(|core| {
+        core.answer::<calls::PuzzleNext>(drawn(mate_in_one("Puz01")));
+    });
+    assert_eq!(page.on_board().as_deref(), Some("Puz01"));
+    assert_eq!(page.script.count::<calls::PuzzleNext>(), 2);
+    assert!(!page.waits_for_lichess(), "a puzzle on the board stays");
+    page.play("h5f7");
+    assert!(!page.waits_for_lichess(), "so does one played out");
+    assert_eq!(page.script.count::<calls::PuzzleNext>(), 2);
+}
+
+#[gpui_kit::test]
+fn a_puzzle_to_try_again_is_not_replaced_when_lichess_answers(cx: &mut gpui_kit::TestAppContext) {
+    let mut page = open(cx, Tab::Train, |core| {
+        core.fail_as::<calls::PuzzleNext>(ErrorKind::TimedOut);
+    });
+    page.on_page(|page, _, cx| page.retry(two_movers("Again"), cx));
+    assert!(!page.waits_for_lichess());
+    assert_eq!(page.on_board().as_deref(), Some("Again"));
+}
+
+#[gpui_kit::test]
 fn downloaded_puzzles_wait_for_the_database(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open(cx, Tab::Train, |core| {
         core.fail::<calls::PuzzleNext>("Lichess is unreachable")
