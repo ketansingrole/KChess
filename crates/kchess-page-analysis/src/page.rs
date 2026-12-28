@@ -3,7 +3,7 @@ use kchess_ui::text;
 
 use super::{AnalysisPage, panel_window};
 use crate::study_bar::StudyAction;
-use kchess_ui_nav::page::{ActionInfo, ActionRole, Page, PageAction, PageView};
+use kchess_ui_nav::page::{ActionInfo, ActionRole, LoadAgain, Page, PageAction, PageView};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Action {
@@ -175,6 +175,10 @@ impl PageView for AnalysisPage {
 
     fn hidden(this: &Entity<Self>, _window: &mut Window, cx: &mut App) {
         this.update(cx, |analysis, cx| analysis.detach(cx));
+    }
+
+    fn unanswered(&self, cx: &App) -> Vec<LoadAgain<Self>> {
+        self.lookups_unanswered(cx)
     }
 
     fn actions(&self, cx: &App) -> Vec<Action> {

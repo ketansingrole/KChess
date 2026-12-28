@@ -1,3 +1,4 @@
+use kchess_contracts::CoreError;
 use kchess_contracts::said::Said;
 use kchess_contracts::types::{
     AnalysisRequestFields, AnalysisUpdate, CloudEval, EngineLine, EngineStatus, LichessEngineChoice,
@@ -208,7 +209,7 @@ pub struct CloudLookup {
     fen: String,
     found: Option<CloudEval>,
     asking: bool,
-    error: Option<Said>,
+    error: Option<CoreError>,
 }
 
 impl CloudLookup {
@@ -237,7 +238,11 @@ impl CloudLookup {
         current
     }
 
-    pub fn answered(&mut self, turn: CloudTurn, answer: Result<Option<CloudEval>, Said>) -> bool {
+    pub fn answered(
+        &mut self,
+        turn: CloudTurn,
+        answer: Result<Option<CloudEval>, CoreError>,
+    ) -> bool {
         if turn.0 != self.turn {
             return false;
         }
@@ -254,7 +259,11 @@ impl CloudLookup {
     }
 
     pub fn error(&self) -> Option<&Said> {
-        self.error.as_ref()
+        self.error.as_ref().map(|error| &error.said)
+    }
+
+    pub fn unanswered(&self) -> bool {
+        self.error.as_ref().is_some_and(CoreError::is_unanswered)
     }
 
     pub fn of(&self, fen: &str) -> Option<&CloudEval> {

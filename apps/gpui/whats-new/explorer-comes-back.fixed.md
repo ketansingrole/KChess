@@ -1,0 +1,1 @@
+The opening explorer, an opening's popularity and description, and Lichess's cloud evaluation now fill in by themselves once Lichess answers again, instead of waiting for you to look the position up again.

@@ -10,6 +10,7 @@ use kchess_ui::text;
 use kchess_ui::theme::font;
 use kchess_ui::theme::icon_size;
 use kchess_ui_app::log::ResultExt as _;
+use kchess_ui_nav::page::LoadAgain;
 use shakmaty::Position as _;
 
 impl AnalysisPage {
@@ -238,14 +239,13 @@ impl AnalysisPage {
                 }))
                 .await;
             this.update(cx, |this, cx| {
-                let answer = answer.map_err(|cause| {
+                if let Err(cause) = &answer {
                     crate::log::write(
                         Level::Warn,
                         "analysis",
                         &format!("cloud evaluation failed: {}", cause.message),
                     );
-                    cause.said
-                });
+                }
                 if !this.cloud.answered(turn, answer) {
                     return;
                 }
@@ -253,6 +253,21 @@ impl AnalysisPage {
             })
             .ok();
         }));
+    }
+
+    pub(super) fn lookups_unanswered(&self, cx: &App) -> Vec<LoadAgain<Self>> {
+        let mut again: Vec<LoadAgain<Self>> = Vec::new();
+        if self.cloud.unanswered() {
+            again.push(|this, _, cx| this.ask_cloud(cx));
+        }
+        let shows_the_explorer = self.explorer_open && !self.hides_engine();
+        if shows_the_explorer && self.explorer.read(cx).unanswered() {
+            again.push(|this, _, cx| {
+                this.explorer
+                    .update(cx, |explorer, cx| explorer.look_again(cx))
+            });
+        }
+        again
     }
 
     pub(super) fn cloud_lines(&self, cx: &App) -> Vec<EngineLine> {
