@@ -173,6 +173,28 @@ fn no_match_leads_to_history(cx: &mut gpui_kit::TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_first_games_saved_are_reported_and_later_ones_leave_the_report_alone(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let (mut app, script, window, _page, _shell) = open(cx, InsightsReport::default());
+    script.answer::<calls::Insights>(report());
+    let saved = |app: &mut Started| {
+        app.with_window(|_, cx| script.changed_elsewhere(cx, vec![ProfileArea::LichessGames]));
+        app.cx().run_until_parked();
+    };
+    let asked = script.count::<calls::Insights>();
+    saved(&mut app);
+    assert_eq!(script.count::<calls::Insights>(), asked + 1);
+    let shows = |app: &mut Started, id: &'static str| {
+        drawn(app, window, |window, _| window.try_find(id).is_some())
+    };
+    assert!(!shows(&mut app, "insights-history"));
+    saved(&mut app);
+    assert_eq!(script.count::<calls::Insights>(), asked + 1);
+    assert!(!shows(&mut app, "insights-loading"));
+}
+
+#[gpui_kit::test]
 fn a_failed_report_shows_why_and_asks_again(cx: &mut gpui_kit::TestAppContext) {
     let (mut app, script, window, page, _shell) = open(cx, report());
     script.fail::<calls::Insights>("The games could not be read.");

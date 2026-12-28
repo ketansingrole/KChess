@@ -844,7 +844,7 @@ impl PageView for HistoryPage {
         if syncable && !accounts.working() {
             actions.push(Action::Sync);
         }
-        if accounts.game_count() > 0 && self.lichess_filtered() {
+        if self.lichess_filtered() {
             actions.push(Action::ClearFilters);
         }
         actions
