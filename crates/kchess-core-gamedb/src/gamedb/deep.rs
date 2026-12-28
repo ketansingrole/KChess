@@ -112,23 +112,26 @@ pub(crate) fn ensure(db: &Connection, path: &std::path::Path) -> Result<()> {
     if built(db)? {
         return Ok(());
     }
-    let depth = super::schema::index_depth(db)?;
-    let parent = path.parent().unwrap_or_else(|| std::path::Path::new("."));
-    let mut builder = DeepBuilder::new(parent, BUILD_CAPACITY)?;
-    super::replayed::each(
-        db,
-        "g.result IS NOT NULL",
-        |game| {
-            let passed = Passed::of(game.outcome, game.fen.as_deref(), &game.moves, depth);
-            (game.id, passed.structures)
-        },
-        |(id, structures)| {
-            structures
-                .into_iter()
-                .try_for_each(|key| builder.add(key, id))
-        },
-    )?;
     crate::store::sql::transaction(db, || {
+        if built(db)? {
+            return Ok(());
+        }
+        let depth = super::schema::index_depth(db)?;
+        let parent = path.parent().unwrap_or_else(|| std::path::Path::new("."));
+        let mut builder = DeepBuilder::new(parent, BUILD_CAPACITY)?;
+        super::replayed::each(
+            db,
+            "g.result IS NOT NULL",
+            |game| {
+                let passed = Passed::of(game.outcome, game.fen.as_deref(), &game.moves, depth);
+                (game.id, passed.structures)
+            },
+            |(id, structures)| {
+                structures
+                    .into_iter()
+                    .try_for_each(|key| builder.add(key, id))
+            },
+        )?;
         builder.write(db, &|| false)?;
         db.execute("UPDATE meta SET deep_built = 1 WHERE id = 1", [])
             .sql()?;
