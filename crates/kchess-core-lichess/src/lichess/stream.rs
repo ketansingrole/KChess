@@ -1,11 +1,16 @@
 #![cfg_attr(not(test), deny(clippy::indexing_slicing))]
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use futures_util::{Stream, StreamExt};
+use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
+use super::online::session::RETRY;
+use crate::host::Host;
 use kchess_contracts::error::CoreError;
+use kchess_contracts::said::Said;
 
 pub(crate) const MAX_LINE_BYTES: usize = 2_000_000;
 pub const IDLE: Duration = Duration::from_secs(45);
@@ -40,6 +45,8 @@ const OVERSIZED: kchess_contracts::said::Said =
 const STALLED: kchess_contracts::said::Said =
     kchess_contracts::said::LICHESS_STREAM_STALLED_RECONNECTING;
 
+const RECONNECTING: Said = kchess_contracts::said::CONNECTION_INTERRUPTED_RECONNECTING;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Followed {
     Ended,
@@ -57,7 +64,84 @@ impl Followed {
     }
 }
 
-fn connection_dropped() -> CoreError {
+pub(crate) async fn reconnect_wait(
+    host: &Arc<dyn Host>,
+    wait: Duration,
+    network: bool,
+    cancel: &CancellationToken,
+) {
+    let connectivity = host.connectivity();
+    if let Some(connectivity) = &connectivity {
+        connectivity.watch(Arc::clone(host));
+    }
+    let returned = connectivity
+        .as_ref()
+        .filter(|_| network)
+        .map(|connectivity| connectivity.back_online());
+    let back_online = async move {
+        match returned {
+            Some(returned) => returned.await,
+            None => std::future::pending().await,
+        }
+    };
+    tokio::select! {
+        _ = cancel.cancelled() => {}
+        _ = tokio::time::sleep(wait) => {}
+        () = back_online => {}
+    }
+}
+
+pub(crate) struct Reopening<'a> {
+    host: &'a Arc<dyn Host>,
+    cancel: &'a CancellationToken,
+    backoff: Backoff,
+    opened_at: Option<Instant>,
+    lost_at: Option<Instant>,
+    failures: u32,
+}
+
+impl<'a> Reopening<'a> {
+    pub(crate) fn new(host: &'a Arc<dyn Host>, cancel: &'a CancellationToken) -> Reopening<'a> {
+        Reopening {
+            host,
+            cancel,
+            backoff: Backoff::default(),
+            opened_at: None,
+            lost_at: None,
+            failures: 0,
+        }
+    }
+
+    pub(crate) fn opened(&mut self) {
+        self.opened_at = Some(Instant::now());
+    }
+
+    pub(crate) async fn after(
+        &mut self,
+        cause: &CoreError,
+        lost: impl FnOnce(Option<&Said>),
+    ) -> bool {
+        if let Some(opened_at) = self.opened_at.take() {
+            self.lost_at = Some(Instant::now());
+            if opened_at.elapsed() >= self.backoff.most {
+                self.failures = 0;
+            }
+        }
+        let in_time = self
+            .lost_at
+            .is_some_and(|lost_at| lost_at.elapsed() <= RETRY.budget);
+        if self.cancel.is_cancelled() || !in_time || !cause.is_transient() {
+            return false;
+        }
+        self.failures += 1;
+        lost((self.failures > 1).then_some(&RECONNECTING));
+        let wait = self.backoff.after(self.failures);
+        reconnect_wait(self.host, wait, true, self.cancel).await;
+        !self.cancel.is_cancelled()
+    }
+}
+
+pub(crate) fn connection_dropped() -> CoreError {
     CoreError::new(kchess_contracts::said::THE_CONNECTION_TO_LICHESS_DROPPED)
         .with_kind(kchess_contracts::error::ErrorKind::Offline)
 }

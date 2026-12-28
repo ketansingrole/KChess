@@ -1405,7 +1405,7 @@ fn a_position_past_the_tree_is_found_in_every_game_that_reached_it() {
             db.execute_batch("DELETE FROM interest; UPDATE meta SET interest_built = 0;")
                 .unwrap();
         }
-        schema::upgrade(&path).unwrap();
+        schema::upgrade(&path, || false).unwrap();
         assert_eq!(buckets(), imported, "built as the import built it");
         assert_eq!(scores(), scored, "scored as the import scored them");
         assert_eq!(answers(), indexed);
@@ -1515,6 +1515,7 @@ async fn an_older_file_answers_alike_and_gains_the_replay_and_word_indexes() {
         .lookup(START.into(), filters[0].clone())
         .await
         .unwrap();
+    games.inner.upgrades.finished(&id).await;
     let db = schema::open_read(&path).unwrap();
     assert!(replay_index(&db));
     assert_eq!(words(&db), imported);
@@ -1631,7 +1632,7 @@ fn a_rating_most_games_have_is_counted_from_the_replay_index_alone() {
     counts(false);
 }
 
-fn every_kind_of_search() -> Vec<GameDbQueryFields> {
+pub(super) fn every_kind_of_search() -> Vec<GameDbQueryFields> {
     let all = GameDbQueryFields {
         limit: 200,
         ..GameDbQueryFields::default()
@@ -1702,7 +1703,7 @@ fn every_kind_of_search() -> Vec<GameDbQueryFields> {
 
 const FOUND_BY_ONE_INDEX: usize = 9;
 
-fn write_games_of_every_kind(profile: &Path) -> std::path::PathBuf {
+pub(super) fn write_games_of_every_kind(profile: &Path) -> std::path::PathBuf {
     let pgn: String = (0..60)
         .map(|n| {
             let (white, black) = [("Kamsky, G", "Short, N"), ("Short, N", "Kamsky, G")][n % 2];
@@ -2295,6 +2296,82 @@ async fn a_rebuild_waits_for_the_import_running() {
         .expect("Your games was written");
     assert!(ended < rebuilt, "{events:?}");
     assert_eq!(own.own().await.unwrap().games, 1);
+    own.games.close().await;
+}
+
+#[tokio::test]
+async fn your_games_of_an_earlier_release_follow_a_change_while_their_upgrade_waits() {
+    let own = Own::new(tempfile::tempdir().unwrap()).await;
+    own.sync(vec![synced("g1", &["e4", "e5"], true)]).await;
+    own.keep(NEVER_QUIET);
+    own.games.settle_own().await;
+    let path = own.games.inner.file(own::OWN_ID);
+    let mut own = own.reopened().await;
+    for (changed, games) in [(false, 1), (true, 2)] {
+        upgrades::tests::write_as(&path, 5);
+        let turn = Arc::clone(&own.games.inner.upgrades.one_at_a_time)
+            .acquire_owned()
+            .await
+            .unwrap();
+        if changed {
+            own.sync(vec![synced("g2", &["d4", "d5"], true)]).await;
+        }
+        own.keep(NEVER_QUIET);
+        let report = own.games.settle_own().await;
+        assert_eq!(
+            (report.rebuilds, report.from_every_game),
+            (u64::from(changed), 0)
+        );
+        assert_eq!(own.own().await.unwrap().games, games);
+        assert_eq!(upgrades::tests::is_current(&path), changed);
+        drop(turn);
+        own.games.inner.upgrades.finished(own::OWN_ID).await;
+        assert!(upgrades::tests::is_current(&path));
+        own = own.reopened().await;
+    }
+    own.games.close().await;
+}
+
+#[tokio::test]
+async fn no_upgrade_of_your_games_begins_while_they_are_followed_or_written_afresh() {
+    let own = Own::new(tempfile::tempdir().unwrap()).await;
+    own.sync(vec![synced("g1", &["e4", "e5"], true)]).await;
+    own.keep(NEVER_QUIET);
+    let mut before = own.games.settle_own().await;
+    let path = own.games.inner.file(own::OWN_ID);
+    for (id, afresh) in [("g2", false), ("g3", true)] {
+        let other = rusqlite::Connection::open(&path).unwrap();
+        if afresh {
+            other
+                .execute_batch("UPDATE imports SET file = 'another way'")
+                .unwrap();
+        }
+        own.sync(vec![synced(id, &["d4", "d5"], true)]).await;
+        other.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let games = Arc::clone(&own.games);
+        let settled = tokio::spawn(async move { games.settle_own().await });
+        let held = || own.games.inner.upgrades.held_by_a_writer(own::OWN_ID);
+        while !held() {
+            assert!(!settled.is_finished(), "{id}: written with no guard");
+            tokio::task::yield_now().await;
+        }
+        for _ in 0..3 {
+            assert!(own.own().await.is_some());
+            assert!(held(), "{id}: a read began an upgrade under the write");
+        }
+        other.execute_batch("ROLLBACK").unwrap();
+        let after = settled.await.unwrap();
+        assert_eq!(
+            (after.rebuilds, after.from_every_game),
+            (
+                before.rebuilds + 1,
+                before.from_every_game + u64::from(afresh)
+            )
+        );
+        assert!(!held(), "{id}: given back");
+        before = after;
+    }
+    assert_eq!(own.own().await.unwrap().games, 3);
     own.games.close().await;
 }
 
