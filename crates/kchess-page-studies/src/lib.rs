@@ -237,6 +237,11 @@ impl StudiesPage {
                     cx.notify();
                 },
             ),
+            cx.subscribe_in(
+                &crate::accounts::handle(cx),
+                window,
+                |this, _, _: &crate::accounts::SignedIn, window, cx| this.signed_in(window, cx),
+            ),
         ];
         subscriptions.extend(lichess_subscriptions);
         let clock = crate::timer::redraw_every(EDITED_AGO_REDRAW, cx);
