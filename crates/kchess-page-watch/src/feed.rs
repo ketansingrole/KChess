@@ -56,7 +56,7 @@ impl WatchPage {
         self.target.is_some()
             && self.live.game.frame().is_none()
             && self.live.game.phase() == Some(WatchPhase::Error)
-            && matches!(self.failure, Some(ErrorKind::Offline | ErrorKind::TimedOut))
+            && self.failure.is_some_and(ErrorKind::is_unanswered)
     }
 
     pub(crate) fn watch_channel(&mut self, channel: String, cx: &mut Context<Self>) {

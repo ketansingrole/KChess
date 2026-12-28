@@ -142,7 +142,7 @@ impl CoreError {
     }
 
     pub fn is_unanswered(&self) -> bool {
-        !self.aborted && matches!(self.kind, Some(ErrorKind::Offline | ErrorKind::TimedOut))
+        !self.aborted && self.kind.is_some_and(ErrorKind::is_unanswered)
     }
 
     pub fn may_have_been_done(&self) -> bool {
@@ -256,7 +256,7 @@ mod tests {
             assert_eq!(failed.is_transient(), transient.contains(&kind), "{kind:?}");
             assert_eq!(
                 failed.is_unanswered(),
-                matches!(kind, ErrorKind::Offline | ErrorKind::TimedOut),
+                transient.contains(&kind) && kind != ErrorKind::RateLimited,
                 "{kind:?}"
             );
             assert_eq!(

@@ -6,6 +6,7 @@ use super::open;
 use super::train::deal;
 use crate::Action;
 use crate::PuzzlesPage;
+use kchess_contracts::ErrorKind;
 use kchess_contracts::calls;
 use kchess_contracts::types::PuzzleActivityEntry;
 use kchess_contracts::types::PuzzleAttempt;
@@ -100,6 +101,35 @@ fn a_daily_puzzle_that_cannot_be_fetched_offers_the_downloaded_ones(
         PuzzleTrainMode::Offline
     );
     assert_eq!(page.on_board().as_deref(), Some("Local01"));
+}
+
+#[gpui_kit::test]
+fn a_daily_puzzle_left_unanswered_comes_once_lichess_answers_again(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut page = open(cx, Tab::Daily, |core| {
+        core.fail_as::<calls::PuzzleDaily>(ErrorKind::Offline)
+            .fail_as::<calls::PuzzleById>(ErrorKind::Offline);
+        deal(core, vec![mate_in_one("Puz01")]);
+    });
+    assert!(page.shows("daily-retry"));
+    page.when_lichess_answers_again(|core| {
+        core.answer::<calls::PuzzleDaily>(mate_in_one("Daily1"));
+    });
+    assert!(!page.shows("daily-retry") && page.shows("chess-board"));
+    assert_eq!(page.script.count::<calls::PuzzleDaily>(), 2);
+    assert!(!page.waits_for_lichess());
+
+    page.in_window(|window, cx| crate::open_puzzle("Linked1".into(), window, cx));
+    assert!(page.shows("daily-retry"));
+    page.when_lichess_answers_again(|core| {
+        core.on::<calls::PuzzleById>(|call| Ok(mate_in_one(call.id.as_str())));
+    });
+    assert_eq!(
+        args::<calls::PuzzleById>(&page),
+        [json!("Linked1"), json!("Linked1")]
+    );
+    assert_eq!(page.script.count::<calls::PuzzleDaily>(), 2);
 }
 
 #[gpui_kit::test]
