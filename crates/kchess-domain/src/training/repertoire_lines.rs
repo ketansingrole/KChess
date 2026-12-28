@@ -59,13 +59,47 @@ pub fn line_id(root: &TreeNode, path: &str) -> String {
     repetition::line_id(&root.fen, root.fen == INITIAL_FEN, path)
 }
 
+#[derive(Default)]
+pub struct LinedRoots {
+    roots: Vec<TreeNode>,
+    lines: Vec<(usize, String, String)>,
+}
+
+impl LinedRoots {
+    pub fn lines(&self) -> &[(usize, String, String)] {
+        &self.lines
+    }
+}
+
+impl FromIterator<TreeNode> for LinedRoots {
+    fn from_iter<T: IntoIterator<Item = TreeNode>>(roots: T) -> LinedRoots {
+        let roots: Vec<TreeNode> = roots.into_iter().collect();
+        let lines = roots
+            .iter()
+            .enumerate()
+            .flat_map(|(index, root)| {
+                leaves(root).into_iter().map(move |path| {
+                    let id = line_id(root, &path);
+                    (index, path, id)
+                })
+            })
+            .collect();
+        LinedRoots { roots, lines }
+    }
+}
+
+impl std::ops::Deref for LinedRoots {
+    type Target = [TreeNode];
+
+    fn deref(&self) -> &[TreeNode] {
+        &self.roots
+    }
+}
+
 pub(crate) fn due_in_study(study: &Study, table: &Keyed<Card>, now: f64) -> usize {
-    let roots = study_roots(&study.chapters);
-    let ids: Vec<String> = roots
-        .iter()
-        .flat_map(|root| leaves(root).into_iter().map(|path| line_id(root, &path)))
-        .collect();
-    repetition::summary(ids.iter().map(String::as_str), Some(table), now).due
+    let roots: LinedRoots = study_roots(&study.chapters).into_iter().collect();
+    let ids = roots.lines().iter().map(|(_, _, id)| id.as_str());
+    repetition::summary(ids, Some(table), now).due
 }
 
 #[cfg(test)]
@@ -96,5 +130,22 @@ mod tests {
             .find(|child| child.san == "e4")
             .unwrap();
         assert_eq!(e4.children.len(), 2);
+    }
+
+    #[test]
+    fn the_lines_kept_are_each_roots_leaves_by_name() {
+        let set_up = "[SetUp \"1\"]\n[FEN \"4k3/8/8/8/8/8/4P3/4K3 w - - 0 1\"]\n\n1. e4 Kd7";
+        let roots = study_roots(&[chapter("1. e4 e5 (1... c5) 2. Nf3"), chapter(set_up)]);
+        let kept: LinedRoots = roots.clone().into_iter().collect();
+        assert_eq!(kept.len(), 2);
+        let mut walked = Vec::new();
+        for (index, root) in roots.iter().enumerate() {
+            for path in leaves(root) {
+                walked.push((index, path.clone(), line_id(root, &path)));
+            }
+        }
+        assert_eq!(kept.lines(), walked);
+        assert_eq!(walked.len(), 3);
+        assert!(LinedRoots::default().lines().is_empty());
     }
 }

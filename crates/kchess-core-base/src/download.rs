@@ -485,10 +485,8 @@ mod tests {
                 ));
             }
             let (status, from) = match (start, serve) {
-                (_, Serve::Unavailable) => return Reply::Bytes(503, Vec::new(), Vec::new()),
-                (_, Serve::Busy(seconds)) => {
-                    return Reply::Bytes(429, vec![("Retry-After", seconds.into())], Vec::new());
-                }
+                (_, Serve::Unavailable) => return refused(503, &[]),
+                (_, Serve::Busy(seconds)) => return refused(429, &[("Retry-After", seconds)]),
                 (_, Serve::IgnoresRange) => (200, 0),
                 (Some(from), _) => (206, from),
                 (None, _) => (200, 0),
@@ -515,6 +513,11 @@ mod tests {
         .await;
         let url = format!("{}/file.zst", served.base);
         Fixture { url, served }
+    }
+
+    fn refused(status: u16, headers: &[(&str, &str)]) -> Reply {
+        let head = kchess_testkit::sized_head(status, headers, 0);
+        Reply::Script(vec![Step::Send(head.into_bytes()), Step::Close])
     }
 
     const RENEWING: usize = PROGRESS_RENEWING_WAITS as usize;

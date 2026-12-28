@@ -33,13 +33,14 @@ impl Repertoire {
             self.drill_task = None;
             self.drill = None;
             self.preparing = false;
-            self.roots = match self.chapter(cx) {
+            let trees = match self.chapter(cx) {
                 Some(chapter) => study_roots(std::slice::from_ref(chapter)),
                 None => self
                     .study(cx)
                     .map(|study| study_roots(&study.chapters))
                     .unwrap_or_default(),
             };
+            self.roots = trees.into_iter().collect();
         }
         self.start_line(cx);
     }
@@ -169,17 +170,8 @@ impl Repertoire {
         self.reply = Some(kchess_ui_app::timer::after(delay, cx, step));
     }
 
-    fn lines(&self) -> Vec<(usize, String, String)> {
-        self.roots
-            .iter()
-            .enumerate()
-            .flat_map(|(index, root)| {
-                leaves(root).into_iter().map(move |path| {
-                    let id = line_id(root, &path);
-                    (index, path, id)
-                })
-            })
-            .collect()
+    fn lines(&self) -> &[(usize, String, String)] {
+        self.roots.lines()
     }
 
     fn cards(&self, cx: &App) -> Option<&Keyed<repetition::Card>> {
@@ -204,8 +196,8 @@ impl Repertoire {
         let ids: Vec<&str> = lines.iter().map(|(_, _, id)| id.as_str()).collect();
         let table = self.cards(cx);
         let index = repetition::most_overdue(&ids, table, kchess_games::now_ms() as f64)?;
-        let (root, path, _) = lines.into_iter().nth(index)?;
-        Some((root, path))
+        let (root, path, _) = lines.get(index)?;
+        Some((*root, path.clone()))
     }
 
     pub(super) fn review_due(&mut self, cx: &mut Context<Self>) {
