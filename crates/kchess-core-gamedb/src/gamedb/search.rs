@@ -18,12 +18,9 @@ pub(super) fn player_id(db: &Connection, name: &str) -> Result<Option<i64>> {
 }
 
 pub(super) fn visible(db: &Connection) -> Result<i64> {
-    db.query_row(
-        "SELECT COALESCE(MAX(id), 0) FROM imports WHERE finished_at IS NOT NULL",
-        [],
-        |row| row.get(0),
-    )
-    .sql()
+    db.prepare_cached("SELECT COALESCE(MAX(id), 0) FROM imports WHERE finished_at IS NOT NULL")
+        .and_then(|mut statement| statement.query_row([], |row| row.get(0)))
+        .sql()
 }
 
 pub(super) fn worded(db: &Connection) -> Result<bool> {
@@ -222,7 +219,7 @@ pub(super) const JOINS: &str = "JOIN players w ON w.id = g.white JOIN players b 
     LEFT JOIN events e ON e.id = g.event";
 
 pub(super) fn one_game() -> String {
-    format!("SELECT {COLUMNS} FROM games g NOT INDEXED {JOINS} WHERE g.id = ?1")
+    format!("SELECT {COLUMNS} FROM games g NOT INDEXED {JOINS} WHERE g.id = ?1 + 0")
 }
 
 pub(super) fn rows(db: &Connection, ids: &[i64]) -> Result<Vec<GameDbRow>> {
@@ -651,17 +648,22 @@ pub(crate) fn stored_row(row: &Row) -> rusqlite::Result<Stored> {
     })
 }
 
+pub(super) fn stored_game() -> String {
+    format!(
+        "SELECT {STORED_COLUMNS} FROM games g {JOINS}
+         WHERE g.id = ?1 + 0 AND g.import_id <= ?2 + 0"
+    )
+}
+
 pub(crate) fn stored(db: &Connection, id: u64) -> Result<Option<Stored>> {
     let visible = visible(db)?;
-    db.query_row(
-        &format!(
-            "SELECT {STORED_COLUMNS} FROM games g {JOINS} WHERE g.id = ?1 AND g.import_id <= ?2"
-        ),
-        rusqlite::params![id as i64, visible],
-        stored_row,
-    )
-    .optional()
-    .sql()
+    db.prepare_cached(&stored_game())
+        .and_then(|mut statement| {
+            statement
+                .query_row(rusqlite::params![id as i64, visible], stored_row)
+                .optional()
+        })
+        .sql()
 }
 
 pub(crate) fn pgn(db: &Connection, id: u64) -> Result<String> {

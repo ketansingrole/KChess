@@ -11,7 +11,6 @@ use crate::tasks::lock;
 use kchess_contracts::check::PgnPacking;
 use kchess_contracts::error::{CoreError, Result};
 use kchess_contracts::types::{DatabaseSource, GameDbImported, GameDbPhase as Phase, GameDbSaved};
-use kchess_domain::gamedb;
 
 impl GameDbService {
     async fn selected(&self, id: &str, selection: edit::Selection) -> Result<Vec<i64>> {
@@ -422,11 +421,8 @@ impl GameDbService {
                         merger.no_room_for(ids.len() - read);
                         break;
                     }
-                    let stored = search::stored(db, game as u64)?;
-                    match stored.as_ref().and_then(gamedb::game_of) {
-                        Some(game) => {
-                            merger.add(&game);
-                        }
+                    match search::stored(db, game as u64)? {
+                        Some(stored) => merger.add_stored(&stored),
                         None => merger.unreadable(),
                     }
                 }
@@ -456,6 +452,27 @@ fn keep_deleted(file: &std::path::Path, ids: &[i64]) -> Option<tempfile::TempPat
 #[cfg(test)]
 mod tests {
     use super::super::tests::{GAMES, imported, service, source};
+    use super::super::{schema, search};
+
+    #[tokio::test]
+    async fn reading_many_games_plans_their_query_once() {
+        let (profile, files) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (games, _host) = service(profile.path());
+        let id = imported(&games, source(files.path(), "g.pgn", GAMES.as_bytes()))
+            .await
+            .database
+            .id;
+        let db = schema::open_read(&games.inner.file(&id)).unwrap();
+        for game in [1, 2, 3, 1, 2, 3] {
+            assert!(search::stored(&db, game).unwrap().is_some());
+        }
+        search::rows(&db, &[1, 2, 3]).unwrap();
+        for query in [search::stored_game(), search::one_game()] {
+            let statement = db.prepare_cached(&query).unwrap();
+            let replanned = statement.get_status(rusqlite::StatementStatus::RePrepare);
+            assert_eq!(replanned, 0, "SQLite planned {query} again for each game");
+        }
+    }
 
     #[tokio::test]
     async fn a_replacement_with_no_game_leaves_the_game_it_would_replace() {
