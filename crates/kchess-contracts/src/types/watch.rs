@@ -136,6 +136,8 @@ pub struct BroadcastUpdate {
     pub ended: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<crate::said::Said>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reconnecting: Option<crate::said::Said>,
 }
 
 #[derive(Serialize, Debug, Clone, PartialEq, Eq, schemars::JsonSchema)]
@@ -319,6 +321,8 @@ pub struct GamesUpdate {
     pub ended: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<crate::said::Said>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reconnecting: Option<crate::said::Said>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, schemars::JsonSchema)]

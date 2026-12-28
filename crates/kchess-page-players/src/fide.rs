@@ -104,7 +104,7 @@ impl PlayersPage {
         self.looked_up = self.input.read(cx).value().trim().to_string();
         let turn = self.fide_loading.start();
         cx.notify();
-        let player = cx.global::<AppCore>().lookup(calls::build(|| {
+        let player = self.reads.core(cx).lookup(calls::build(|| {
             Ok(calls::FidePlayer {
                 id: FideId::new(id)?,
             })
@@ -140,7 +140,7 @@ impl PlayersPage {
         let turn = self.fide_loading.current();
         self.fide_history
             .update(cx, |history, cx| history.clear(cx));
-        let ratings = cx.global::<AppCore>().lookup(calls::build(|| {
+        let ratings = self.reads.core(cx).lookup(calls::build(|| {
             Ok(calls::FideRatings {
                 id: FideId::new(id)?,
             })

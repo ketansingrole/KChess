@@ -18,14 +18,25 @@ timeline reads, and every frontend should show the same lines.
   without its start, is left out.
 - The entries are sorted newest day first with a stable sort, so a day keeps each player's lines
   together, in the Following list's order, then cut to `TIMELINE_SIZE`.
+- `Lichess::cached_timeline` builds the same lines from each player's stored activity and asks
+  Lichess nothing. Following asks for both when it has no timeline to show: fifteen requests in a
+  row held the first one after each launch back for 1.9 s at a 100 ms delay and 7.3 s at 400 ms.
+  The stored lines show at once, with a spinner beside the heading until Lichess's answer
+  replaces them. They never replace an answer already shown, and none stored still shows as
+  loading, not as nothing new.
 - Activity and timeline lines are worded in the core (`activity_items` and the functions it
   calls), so every frontend shows the same text.
 
 ## Consequences
+The stored lines are as old as the last read, with no bound
+([0104](0104-lichess-profile-cache.md)); every line is under its date. A player no longer
+followed is left out, and removing one deletes their stored activity.
+
 Reading players in parallel, or more of them, risks the lockout for every request. A change to
 the sort must stay stable, or a day's lines from one player scatter. A change to the cached
 answer's shape must still read through `read_activity`, which reads old cached copies too.
 
 ## Where
-- `crates/kchess-core-lichess/src/lichess/social.rs`: `Lichess::timeline`, `Lichess::activity`,
+- `crates/kchess-core-lichess/src/lichess/social.rs`: `Lichess::timeline`,
+  `Lichess::cached_timeline`, `Lichess::activity`,
   `read_activity`, `activity_items`, `player_timeline`, `TIMELINE_PLAYERS`, `TIMELINE_SIZE`

@@ -364,6 +364,28 @@ fn a_dropped_feed_offers_try_again_and_a_refused_one_does_not(cx: &mut gpui_kit:
 }
 
 #[gpui_kit::test]
+fn a_feed_being_opened_again_is_said_without_an_error_until_it_is_back(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut page = open(cx);
+    page.emit(frame(1, "watched1", json!({})));
+    page.emit(state(1, "connecting", None, None));
+    assert!(!page.shows("watch-reconnecting"), "a short drop");
+    page.emit(state(1, "connecting", Some("Reconnecting"), None));
+    assert!(page.shows("watch-reconnecting"));
+    assert!(!page.shows("watch-error") && !page.shows("watch-retry"));
+    let white = page.read(|page| page.live.clock(shakmaty::Color::White));
+    assert!(white.is_some_and(|(_, running)| !running));
+    page.emit(state(1, "connected", None, None));
+    assert!(!page.shows("watch-reconnecting"));
+
+    page.emit(state(1, "connecting", Some("Reconnecting"), None));
+    page.emit(state(1, "error", Some("The feed stopped."), None));
+    assert!(!page.shows("watch-reconnecting"));
+    assert!(page.shows("watch-error") && page.shows("watch-retry"));
+}
+
+#[gpui_kit::test]
 fn a_watch_that_fails_to_start_says_why(cx: &mut gpui_kit::TestAppContext) {
     let mut page = open_with(cx, &[], |script| {
         script.fail::<calls::Watch>("Lichess is not answering");

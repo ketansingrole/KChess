@@ -1,6 +1,7 @@
 use rusqlite::types::Value as SqlValue;
 use rusqlite::{Connection, OptionalExtension as _, Row, params_from_iter};
 
+use super::keyed;
 use crate::store::sql::Sql as _;
 use kchess_contracts::error::{CoreError, Result};
 use kchess_contracts::types::{
@@ -18,12 +19,10 @@ pub(super) fn player_id(db: &Connection, name: &str) -> Result<Option<i64>> {
 }
 
 pub(super) fn visible(db: &Connection) -> Result<i64> {
-    db.query_row(
-        "SELECT COALESCE(MAX(id), 0) FROM imports WHERE finished_at IS NOT NULL",
-        [],
-        |row| row.get(0),
-    )
-    .sql()
+    db.prepare_cached("SELECT COALESCE(MAX(id), 0) FROM imports WHERE finished_at IS NOT NULL")
+        .sql()?
+        .query_row([], |row| row.get(0))
+        .sql()
 }
 
 pub(super) fn worded(db: &Connection) -> Result<bool> {
@@ -146,11 +145,11 @@ fn finds_games_by_one_index(query: &GameDbQueryFields) -> bool {
 }
 
 fn holds_unfinished_games(db: &Connection) -> Result<bool> {
-    db.query_row(
+    keyed::prepare(
+        db,
         "SELECT EXISTS (SELECT 1 FROM games WHERE import_id > ?1)",
-        [visible(db)?],
-        |row| row.get(0),
-    )
+    )?
+    .query_row([visible(db)?], |row| row.get(0))
     .sql()
 }
 
@@ -379,11 +378,9 @@ pub(super) fn games_to_look_through(db: &Connection) -> Result<u64> {
 
 pub(super) fn ids_per_game(db: &Connection) -> Result<i64> {
     let ids: Option<i64> = db
-        .query_row(
-            "SELECT (SELECT MAX(id) FROM games) - (SELECT MIN(id) FROM games) + 1",
-            [],
-            |row| row.get(0),
-        )
+        .prepare_cached("SELECT (SELECT MAX(id) FROM games) - (SELECT MIN(id) FROM games) + 1")
+        .sql()?
+        .query_row([], |row| row.get(0))
         .sql()?;
     let games = i64::try_from(games_to_look_through(db)?).unwrap_or(i64::MAX);
     Ok((ids.unwrap_or(0) / games.max(1)).max(1))
@@ -653,13 +650,13 @@ pub(crate) fn stored_row(row: &Row) -> rusqlite::Result<Stored> {
 
 pub(crate) fn stored(db: &Connection, id: u64) -> Result<Option<Stored>> {
     let visible = visible(db)?;
-    db.query_row(
+    keyed::prepare(
+        db,
         &format!(
             "SELECT {STORED_COLUMNS} FROM games g {JOINS} WHERE g.id = ?1 AND g.import_id <= ?2"
         ),
-        rusqlite::params![id as i64, visible],
-        stored_row,
-    )
+    )?
+    .query_row(rusqlite::params![id as i64, visible], stored_row)
     .optional()
     .sql()
 }

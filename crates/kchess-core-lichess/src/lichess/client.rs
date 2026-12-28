@@ -574,7 +574,18 @@ impl<'c> Request<'c> {
         .await
     }
 
-    pub(crate) async fn chunks<F>(mut self, on_chunk: F) -> Result<()>
+    pub(crate) async fn chunks<F>(self, on_chunk: F) -> Result<()>
+    where
+        F: FnMut(&str) -> Result<()>,
+    {
+        self.opened_chunks(|| {}, on_chunk).await
+    }
+
+    pub(crate) async fn opened_chunks<F>(
+        mut self,
+        on_open: impl FnOnce(),
+        on_chunk: F,
+    ) -> Result<()>
     where
         F: FnMut(&str) -> Result<()>,
     {
@@ -583,6 +594,7 @@ impl<'c> Request<'c> {
             drop(hold);
             return Err(self.refused(response).await);
         }
+        on_open();
         let body = self
             .client
             .policy
