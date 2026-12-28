@@ -614,7 +614,7 @@ the old one's status `Superseded by NNNN`.
 | [0608](0608-game-history-entry-lifecycle.md) | A session's Game history entry starts at its first move, and is closed, stopped or removed by the archive |
 | [0609](0609-lichess-stream-bodies-read-in-bounded-lines.md) | Lichess stream bodies are read in bounded lines, without panics, releasing the connection on every exit |
 | [0610](0610-voice-history-ranks-ties-newest-first.md) | Voice history ranks equal mishearings newest first, in the order the log is read |
-| [0611](0611-one-game-read-from-the-table.md) | One game is read by its id from the table, not through an index |
+| [0611](0611-one-game-read-from-the-table.md) | A game or a position is looked up by its key without planning the read again |
 | [0612](0612-restore-defaults-keeps-the-chosen-engine.md) | Restore defaults puts a category's settings back as a new profile has them, with Undo rather than a question, and keeps the chosen engine |
 | [0613](0613-app-review-store-reconciles-reads-with-events.md) | The app keeps the reviews seen lately in memory and re-reads them after a reconnect without overwriting what streamed in |
 | [0614](0614-headless-page-benchmarks-over-a-full-profile.md) | The headless page benchmarks run over a profile filled to the library's limits |
