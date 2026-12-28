@@ -343,4 +343,10 @@ fn a_login_without_the_engine_permission_asks_to_reconnect(cx: &mut gpui_kit::Te
     settings.show(Section::Engine);
     assert!(settings.shows("lichess-engine-reconnect-alice"));
     assert!(!settings.shows("lichess-engine-register-alice"));
+    settings
+        .script
+        .answer::<calls::LichessEngines>(Reply::Done(Vec::new()));
+    settings.sign_in_again("lichess-engine-reconnect-alice");
+    assert!(!settings.shows("lichess-engine-reconnect-alice"));
+    assert!(settings.shows("lichess-engine-register-alice"));
 }

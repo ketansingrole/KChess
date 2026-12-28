@@ -1379,8 +1379,8 @@ fn mine_lists_the_accounts_broadcasts(cx: &mut gpui_kit::TestAppContext) {
 
     page.script
         .answer::<calls::MyBroadcastRounds>(Reply::Done(Vec::new()));
-    page.click_label("Top");
-    page.click_label("Mine");
+    page.sign_in_again("broadcast-mine-reconnect");
+    assert!(!page.shows("broadcast-mine-reconnect"));
     assert!(!page.shows_label("My Open"), "no broadcasts yet");
     assert!(page.shows("broadcast-new"));
 }

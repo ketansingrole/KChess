@@ -294,6 +294,7 @@ impl PlayersPage {
                 this.account_changed(cx);
                 cx.notify();
             }),
+            kchess_ui_app::accounts::on_sign_in(cx, Self::signed_in),
         ];
         PlayersPage {
             reads: PageReads::default(),

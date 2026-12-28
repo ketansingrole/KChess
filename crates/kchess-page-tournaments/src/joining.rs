@@ -221,6 +221,13 @@ impl TournamentsPage {
         self.load_event(cx);
     }
 
+    pub(super) fn signed_in(&mut self, cx: &mut Context<Self>) {
+        if self.acting.needs_reconnect() {
+            self.acting.clear_error();
+            cx.notify();
+        }
+    }
+
     pub(super) fn reconnect_notice(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if !self.acting.needs_reconnect() {
             return None;

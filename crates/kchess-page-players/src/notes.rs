@@ -29,6 +29,14 @@ impl PlayersPage {
         );
     }
 
+    pub(super) fn signed_in(&mut self, cx: &mut Context<Self>) {
+        if self.notes_loading.needs_reconnect()
+            && let (Some(account), Some(username)) = (self.extras_account.clone(), self.username())
+        {
+            self.load_notes(account, &username, cx);
+        }
+    }
+
     fn open_note(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (Some(account), Some(username)) = (self.extras_account.clone(), self.username()) else {
             return;

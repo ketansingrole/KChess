@@ -6,7 +6,7 @@ use kchess_contracts::check::Username;
 use kchess_contracts::types::{AppData, RelationAction};
 use kchess_ui::text;
 
-use super::{Accounts, hooks, say};
+use super::{Accounts, SignedIn, hooks, say};
 use crate::core::AppCore;
 use crate::prefs::ViewPreference;
 
@@ -45,9 +45,11 @@ impl Accounts {
                         cx,
                         text::services::was_already_connected_so_its_login(&username),
                     );
+                    cx.emit(SignedIn);
                     return true;
                 }
                 super::set_active_account(&username, cx);
+                cx.emit(SignedIn);
                 say(window, cx, text::services::connected(&username));
                 this.sync(Some(username), window, cx);
                 true
