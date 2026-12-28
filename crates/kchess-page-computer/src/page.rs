@@ -72,11 +72,18 @@ impl ComputerPage {
         let (moves, typed) = MoveBox::new(Self::typed_move, window, cx);
         let voice = kchess_ui_board::voice::handle(cx);
         let subscriptions = vec![
-            cx.subscribe_in(&board, window, |this, _, event: &BoardEvent, _, cx| {
-                if let BoardEvent::Move(uci) = event {
-                    this.play(uci, cx)
-                }
-            }),
+            cx.subscribe_in(
+                &board,
+                window,
+                |this, _, event: &BoardEvent, _, cx| match event {
+                    BoardEvent::Move(uci) => this.play(uci, cx),
+                    BoardEvent::Select(_) if this.engine_opening == EngineOpening::NotPlaying => {
+                        this.engine_opening = EngineOpening::Wanted;
+                        this.open_engine_early(cx);
+                    }
+                    _ => {}
+                },
+            ),
             cx.subscribe_in(
                 &voice,
                 window,
@@ -105,6 +112,7 @@ impl ComputerPage {
             started,
             engine: Engine::Checking,
             engine_checks: crate::loading::Epoch::default(),
+            engine_opening: EngineOpening::NotPlaying,
             allowed: kchess_ui_board::live_game::handle(cx)
                 .read(cx)
                 .assistance_allowed(),
@@ -148,6 +156,7 @@ impl ComputerPage {
     fn availability(&mut self, cx: &mut Context<Self>) {
         self.step(ComputerInput::Availability, cx);
         self.after_change(cx);
+        self.open_engine_early(cx);
     }
 
     pub(crate) fn check_engine(&mut self, cx: &mut Context<Self>) {
