@@ -118,9 +118,15 @@ impl From<Option<Arc<dyn Transport>>> for Route {
     }
 }
 
+struct Renewed {
+    make: fn() -> reqwest::ClientBuilder,
+    held: std::sync::Mutex<(u64, reqwest::Client)>,
+}
+
 #[derive(Clone)]
 pub struct Http {
     client: reqwest::Client,
+    renewed: Option<Arc<Renewed>>,
     transport: Option<Arc<dyn Transport>>,
     connectivity: Option<Arc<crate::connectivity::Connectivity>>,
     timeout: Option<Duration>,
@@ -162,6 +168,7 @@ impl Http {
         }
         Ok(Http {
             client: builder.build()?,
+            renewed: None,
             transport,
             connectivity,
             timeout,
@@ -169,9 +176,38 @@ impl Http {
         })
     }
 
+    pub fn on_a_new_connection_after_a_move(
+        make: fn() -> reqwest::ClientBuilder,
+        route: impl Into<Route>,
+    ) -> reqwest::Result<Http> {
+        let mut http = Http::build(make(), None, None, route)?;
+        let moves = http.connectivity.as_ref().map_or(0, |known| known.moves());
+        http.renewed = Some(Arc::new(Renewed {
+            make,
+            held: std::sync::Mutex::new((moves, http.client.clone())),
+        }));
+        Ok(http)
+    }
+
+    fn newest_client(&self) -> reqwest::Client {
+        let (Some(renewed), Some(connectivity)) = (&self.renewed, &self.connectivity) else {
+            return self.client.clone();
+        };
+        connectivity.glance();
+        let mut held = crate::tasks::lock(&renewed.held);
+        let moves = connectivity.moves();
+        if held.0 != moves
+            && let Ok(client) = (renewed.make)().build()
+        {
+            *held = (moves, client);
+        }
+        held.1.clone()
+    }
+
     pub fn direct(client: reqwest::Client) -> Http {
         Http {
             client,
+            renewed: None,
             transport: None,
             connectivity: None,
             timeout: None,
@@ -219,7 +255,7 @@ impl Http {
     fn sent(&self, request: reqwest::Request) -> Answer {
         match &self.transport {
             None => {
-                let sent = self.client.execute(request);
+                let sent = self.newest_client().execute(request);
                 Box::pin(async move { sent.await.map_err(NetError::Http) })
             }
             Some(transport) => {
@@ -489,5 +525,74 @@ mod tests {
         );
         assert!(cause.is_timeout());
         assert!(!cause.never_answered());
+    }
+
+    #[tokio::test]
+    async fn after_a_move_requests_open_a_new_connection_and_a_healthy_stream_goes_on() {
+        use crate::connectivity::{Connectivity, Surroundings};
+        use std::sync::atomic::{AtomicU8, Ordering};
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        static ADDRESS: AtomicU8 = AtomicU8::new(1);
+        let connectivity = Connectivity::looking_at(Surroundings {
+            addresses: || {
+                let last = ADDRESS.load(Ordering::SeqCst);
+                [Some(std::net::IpAddr::from([10, 0, 0, last])), None]
+            },
+            still_ours: |_| false,
+            ..Surroundings::unmoving(|| true)
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let opened = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let (go_on, _) = tokio::sync::broadcast::channel::<()>(1);
+        let (counted, told) = (Arc::clone(&opened), go_on.clone());
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                counted.fetch_add(1, Ordering::SeqCst);
+                let mut told = told.subscribe();
+                tokio::spawn(async move {
+                    let mut asked = [0; 4096];
+                    while let Ok(read) = socket.read(&mut asked).await {
+                        if read == 0 {
+                            return;
+                        }
+                        let head = "HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\n";
+                        socket.write_all(head.as_bytes()).await.unwrap();
+                        if asked.starts_with(b"GET /stream") {
+                            socket.write_all(b"a").await.unwrap();
+                            told.recv().await.unwrap();
+                            socket.write_all(b"b").await.unwrap();
+                        } else {
+                            socket.write_all(b"ok").await.unwrap();
+                        }
+                    }
+                });
+            }
+        });
+        let http = Http::on_a_new_connection_after_a_move(
+            || kchess_host::http::client().no_proxy(),
+            Route {
+                transport: None,
+                connectivity: Some(connectivity),
+            },
+        )
+        .unwrap();
+        let ask = || async {
+            let mut answer = http.get(format!("{base}/once")).send().await.unwrap();
+            read_bounded(&mut answer, 9).await.unwrap().unwrap()
+        };
+        ask().await;
+        ask().await;
+        assert_eq!(opened.load(Ordering::SeqCst), 1, "kept while nothing moves");
+        let mut stream = http.get(format!("{base}/stream")).send().await.unwrap();
+        assert_eq!(stream.chunk().await.unwrap().unwrap(), "a");
+        for network in 2..4 {
+            ADDRESS.store(network, Ordering::SeqCst);
+            ask().await;
+            ask().await;
+            assert_eq!(opened.load(Ordering::SeqCst), usize::from(network));
+        }
+        go_on.send(()).unwrap();
+        assert_eq!(stream.chunk().await.unwrap().unwrap(), "b");
     }
 }

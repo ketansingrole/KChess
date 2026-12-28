@@ -101,6 +101,8 @@ pub(crate) struct LiveGame {
     pub(crate) state: Option<kchess_domain::online_game::server::ServerEvent>,
     pub(crate) unconfirmed: bool,
     pub(crate) pending_ply: Option<u32>,
+    pub(crate) look_again: tokio::sync::watch::Sender<()>,
+    pub(crate) recounted: tokio::sync::watch::Sender<Option<u32>>,
 }
 
 impl LiveGame {
