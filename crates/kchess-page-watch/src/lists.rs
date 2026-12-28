@@ -142,6 +142,13 @@ impl WatchPage {
                     .text_color(palette.error)
                     .child(text::said(error))
             }))
+            .children(self.games.following_reconnecting.as_ref().map(|said| {
+                div().px(space::S).child(crate::draw::reconnecting_line(
+                    "watch-following-reconnecting",
+                    said,
+                    palette,
+                ))
+            }))
             .when(
                 playing.is_empty()
                     && self.games.following.is_empty()

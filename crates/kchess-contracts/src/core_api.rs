@@ -359,6 +359,7 @@ with_puzzles_api! { core_api! {
         FideRatings = "fideRatings" fn fide_ratings(id: FideId) -> FideRatingHistory;
         Activity = "activity" fn activity(username: Username) -> Vec<ActivityDay>;
         Timeline = "timeline" fn timeline() -> Vec<TimelineEntry>;
+        CachedTimeline = "cachedTimeline" fn cached_timeline() -> Vec<TimelineEntry>;
         ImportGame = "importGame" fn import_game(
             account: OptionalAccount,
             pgn: PgnText

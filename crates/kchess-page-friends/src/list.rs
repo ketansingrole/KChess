@@ -368,9 +368,22 @@ impl FriendsPage {
         if Self::friends(cx).is_empty() || !network::online(cx) {
             return None;
         }
-        let card = widgets::card(palette)
-            .gap(space::S)
-            .child(widgets::heading(text::friends::TIMELINE, palette));
+        let refreshing = self.timeline_loading.busy() && self.timeline.is_some();
+        let card = widgets::card(palette).gap(space::S).child(
+            h_flex()
+                .gap(space::S)
+                .child(widgets::heading(text::friends::TIMELINE, palette))
+                .when(refreshing, |heading| {
+                    heading.child(
+                        div()
+                            .id("friends-timeline-refreshing")
+                            .test_support()
+                            .role(Role::Status)
+                            .aria_label(text::friends::LOADING)
+                            .child(widgets::spinner(widgets::SpinnerSize::BesideText)),
+                    )
+                }),
+        );
         Some(match (self.timeline_loading.error(), &self.timeline) {
             (Some(error), _) => {
                 let page = cx.entity().downgrade();
