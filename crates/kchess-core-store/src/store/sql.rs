@@ -130,12 +130,15 @@ pub fn migrate(
     migrations: &[&str],
     newer: &kchess_contracts::said::Said,
 ) -> Result<()> {
-    let start = schema_version(db)?;
-    if start > migrations.len() {
-        return Err(CoreError::new(newer.clone()));
-    }
-    for (index, sql) in migrations.iter().enumerate().skip(start) {
+    let applied = || match schema_version(db)? {
+        version if version > migrations.len() => Err(CoreError::new(newer.clone())),
+        version => Ok(version),
+    };
+    for (index, sql) in migrations.iter().enumerate().skip(applied()?) {
         transaction(db, || {
+            if applied()? > index {
+                return Ok(());
+            }
             db.execute_batch(sql).sql()?;
             db.execute_batch(&format!("PRAGMA user_version = {}", index + 1))
                 .sql()
@@ -461,6 +464,51 @@ mod tests {
             assert!(!error.aborted);
             assert_eq!(error.kind, None);
         }
+    }
+
+    thread_local! {
+        static UPGRADING: std::cell::RefCell<Option<Connection>> =
+            const { std::cell::RefCell::new(None) };
+    }
+
+    fn the_other_upgrade_commits(_: i32) -> bool {
+        let other = UPGRADING.with(|other| other.borrow_mut().take());
+        other.is_some_and(|other| other.execute_batch("COMMIT").is_ok())
+    }
+
+    fn migrated_while_another_commits(version: usize) -> (Result<()>, usize) {
+        let steps = ["CREATE TABLE one (id)", "CREATE TABLE two (id)"];
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("data.db");
+        let (mut late, other) = (
+            Connection::open(&path).unwrap(),
+            Connection::open(&path).unwrap(),
+        );
+        other
+            .execute_batch(&format!(
+                "BEGIN IMMEDIATE; CREATE TABLE one (id); PRAGMA user_version = {version};"
+            ))
+            .unwrap();
+        UPGRADING.with(|slot| slot.replace(Some(other)));
+        late.busy_handler(Some(the_other_upgrade_commits)).unwrap();
+        let newer = &kchess_contracts::said::THIS_PROFILE_WAS_USED_BY_A_NEWER;
+        let migrated = migrate(&late, &steps, newer);
+        assert!(UPGRADING.with(|slot| slot.borrow().is_none()));
+        (migrated, schema_version(&late).unwrap())
+    }
+
+    #[test]
+    fn a_step_another_connection_took_while_this_one_waited_is_not_taken_again() {
+        let (migrated, version) = migrated_while_another_commits(1);
+        migrated.unwrap();
+        assert_eq!(version, 2);
+        let (refused, version) = migrated_while_another_commits(3);
+        assert_eq!(
+            refused.unwrap_err().message,
+            CoreError::new(kchess_contracts::said::THIS_PROFILE_WAS_USED_BY_A_NEWER.clone())
+                .message
+        );
+        assert_eq!(version, 3);
     }
 
     use crate::test_host::TestHost;

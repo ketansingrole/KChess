@@ -33,26 +33,31 @@ impl GameDbService {
         Ok(GameDbStatus { databases, busy })
     }
 
-    pub(super) fn claim(&self, id: &str) -> Result<Importing<'_>> {
+    pub(super) async fn claim(&self, id: &str) -> Result<Importing<'_>> {
         let running = Arc::new(Running {
             cancel: CancellationToken::new(),
             database: id.to_string(),
         });
-        let mut slot = lock(&self.inner.running);
-        if slot.is_some() {
-            return Err(CoreError::new(
-                kchess_contracts::said::ANOTHER_IMPORT_IS_RUNNING_WAIT_FOR_IT,
-            ));
+        {
+            let mut slot = lock(&self.inner.running);
+            if slot.is_some() {
+                return Err(CoreError::new(
+                    kchess_contracts::said::ANOTHER_IMPORT_IS_RUNNING_WAIT_FOR_IT,
+                ));
+            }
+            *slot = Some(Arc::clone(&running));
+            if let Some(build) = lock(&self.inner.own.build).as_ref() {
+                build.cancel();
+            }
         }
-        *slot = Some(Arc::clone(&running));
-        if let Some(build) = lock(&self.inner.own.build).as_ref() {
-            build.cancel();
-        }
-        Ok(Importing {
+        let mut importing = Importing {
             inner: &self.inner,
             running,
             end: None,
-        })
+            writer: None,
+        };
+        importing.writer = Some(self.inner.upgrades.end(id).await);
+        Ok(importing)
     }
 
     async fn write_run<Fut>(
@@ -65,7 +70,7 @@ impl GameDbService {
         Fut: Future<Output = Result<import::Count>>,
     {
         let result = async {
-            let mut guard = self.claim(id)?;
+            let mut guard = self.claim(id).await?;
             let running = Arc::clone(&guard.running);
             let count = match work(Arc::clone(&running)).await {
                 Ok(count) => count,
@@ -179,8 +184,9 @@ impl GameDbService {
                 kchess_contracts::said::THAT_DATABASE_IS_NOT_ON_THIS_COMPUTER,
             ));
         }
-        self.inner.release(id).await;
+        let writer = self.inner.release(id).await;
         import::remove_files(&self.inner.file(id));
+        drop(writer);
         self.inner.listed.forget();
         self.status().await
     }
@@ -202,6 +208,7 @@ impl GameDbService {
                 kchess_contracts::said::another_database_is_named(name.trim().to_string()),
             ));
         }
+        let writer = self.inner.upgrades.end(id).await;
         let result = tokio::task::spawn_blocking(move || {
             let db = schema::open_write(&file)?;
             db.execute("UPDATE meta SET name = ?1 WHERE id = 1", [name])
@@ -213,6 +220,7 @@ impl GameDbService {
             CoreError::new(kchess_contracts::said::GAME_DATABASE_STOPPED_RETRY_THE_OPERATION)
         })
         .and_then(|result| result);
+        drop(writer);
         self.inner.logged("rename", result)?;
         self.status().await
     }
