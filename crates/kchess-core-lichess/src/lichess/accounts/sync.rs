@@ -10,7 +10,7 @@ const FIRST_GAMES: usize = 100;
 const REST_OF_FIRST_PAGE: usize = SYNC_PAGE - FIRST_GAMES + 1;
 const SYNC_OVERLAP_MS: i64 = 60_000;
 const DROPS_WITHOUT_NEW_GAMES: u32 = 4;
-const MOST_RESUMES: u32 = 100;
+pub(super) const MOST_RESUMES: u32 = 100;
 
 struct GamesPage {
     games: Vec<LichessGame>,

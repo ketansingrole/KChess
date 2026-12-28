@@ -28,6 +28,16 @@ Cancel comes, the site's request may end in an error, a partial answer or succes
   (`last_piece_end`), starting as a newline so a game at the very start of the text counts too.
   `Partial` removes the file however the download ends; a file already gone is not an error,
   and what a crash leaves behind `Inner::sweep` removes (ADR 0371).
+- **A dropped Lichess download goes on.** Lichess sends a player's games newest first in one answer
+  that lasts as long as the games take (some 20 to 30 a second). `Lichess::export_pgn` hands on
+  whole games only. When the connection drops or goes silent it leaves out the game cut off and asks
+  again with `until` one second after the oldest whole game, since a PGN dates a game to the second,
+  passing over the games of that second it already has. It waits longer each time
+  (`WAITS_IN_SECONDS`, about two minutes in all, from the start again once more games came), goes on
+  after a 429 or a server error too, since Lichess counts a broken download for a while and one
+  refusal would throw every game away, and goes on `MOST_RESUMES` times at most. It goes on only
+  while every game came with its time and no newer than the one before; otherwise the download
+  fails, as does one that received no whole game.
 - **Cancel wins.** Once Cancel has come, the download is cancelled however the site's request
   ended (`bring_player`).
 - **Request kept.** The request is stored with the database (`schema::set_player`), so an update
@@ -55,6 +65,7 @@ the listed search results.
 - `crates/kchess-core-gamedb/src/gamedb/player.rs`: `id`, `LICHESS_SPEEDS`, `lichess_query`,
   `chesscom_from`, `chesscom_keeps`, `Sink`, `GameDbService::player_install`,
   `bring_player`
+- `crates/kchess-core-lichess/src/lichess/accounts/exports.rs`: `Lichess::export_pgn`, `Received`
 - `crates/kchess-core-gamedb/src/gamedb/master.rs`: `Partial`
 - `crates/kchess-core-gamedb/src/gamedb/schema.rs`: `set_player`
 - `crates/kchess-page-database/src/player.rs`: `PlayerDialog::new`
