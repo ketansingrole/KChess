@@ -2,7 +2,7 @@ use kchess_ui::text;
 
 use super::*;
 
-pub(super) use kchess_domain::training::repertoire_lines::{leaves, line_id, study_roots};
+pub(super) use kchess_domain::training::repertoire_lines::{LinedRoots, line_id, study_roots};
 
 pub(super) fn same_move_at(fen: &str, a: &str, b: &str) -> bool {
     kchess_domain::rules::standard_from_fen(fen)
@@ -71,3 +71,6 @@ pub(super) fn schedule_text(summary: &repetition::Summary, now: f64) -> Option<S
 pub(super) fn to_play(node: &TreeNode, color: Color) -> bool {
     !node.children.is_empty() && kchess_domain::rules::fen_turn(&node.fen) == color
 }
+
+#[cfg(test)]
+mod tests;
