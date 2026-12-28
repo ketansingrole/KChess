@@ -23,9 +23,9 @@ tempfile = "3"
 kchess-hack = { version = "0.1", path = "../kchess-hack" }
 
 # The free disk space (`disk::free_bytes`): `statvfs(2)` through rustix, without unsafe, and
-# `GetDiskFreeSpaceExW`; both already in Cargo.lock.
+# `GetDiskFreeSpaceExW`; how long the computer has slept (`sleep::slept`): `clock_gettime(2)`; all already in Cargo.lock.
 [target.'cfg(unix)'.dependencies]
-rustix = { version = "1", features = ["fs"] }
+rustix = { version = "1", features = ["fs", "time"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }

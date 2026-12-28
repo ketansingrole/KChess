@@ -58,7 +58,7 @@ impl GameDbService {
         };
         let id = id.as_str();
         let file = self.inner.file(id);
-        let mut guard = self.claim(id)?;
+        let mut guard = self.claim(id).await?;
         let running = Arc::clone(&guard.running);
         let mut reporter = Reporter::new(&self.inner.host, id, &running.cancel);
         let dir = self.inner.dir.clone();
@@ -128,7 +128,7 @@ impl GameDbService {
             id,
             kchess_contracts::said::YOUR_GAMES_FOLLOWS_THE_GAMES_YOU_SYNC_2,
         )?;
-        let mut guard = self.claim(id)?;
+        let mut guard = self.claim(id).await?;
         let running = Arc::clone(&guard.running);
         let ids = match self.selected(id, selection).await {
             Ok(ids) => ids,
@@ -212,7 +212,7 @@ impl GameDbService {
                 kchess_contracts::said::THAT_DATABASE_IS_NOT_ON_THIS_COMPUTER,
             ));
         }
-        let mut guard = self.claim(id)?;
+        let mut guard = self.claim(id).await?;
         let result = tokio::task::spawn_blocking(move || names::merge(&file, &into, &names))
             .await
             .map_err(|_| CoreError::new(kchess_contracts::said::THE_NAMES_COULD_NOT_BE_MERGED_TRY))
@@ -260,7 +260,7 @@ impl GameDbService {
             }
             None => new_id(name.as_deref().unwrap_or(&source.name)),
         };
-        let mut guard = self.claim(&id)?;
+        let mut guard = self.claim(&id).await?;
         let running = Arc::clone(&guard.running);
         let ids = match self.selected(from, selection).await {
             Ok(ids) => ids,
