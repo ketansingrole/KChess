@@ -1,6 +1,8 @@
-use gpui_kit::Pixels;
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
+use gpui_kit::{AppContext as _, Pixels};
 use kchess_contracts::calls;
+use kchess_contracts::types::{AnalysisRequestFields, AnalysisUpdate};
+use kchess_domain::records::context::analysis_context;
 use kchess_domain::variant::Setup;
 use kchess_ui_app::fixtures::engine_status;
 use kchess_ui_board::analysis::Open;
@@ -153,6 +155,37 @@ impl Books {
                 page.engine_status(on, page.ended(), cx).to_string()
             })
         })
+    }
+
+    fn waiting_rows(&mut self) -> usize {
+        (0..5usize)
+            .filter(|row| self.shows(("pv-pending", *row)))
+            .count()
+    }
+
+    fn engine_fails(&mut self, error: &str) {
+        let asked = self.script.calls::<calls::StartAnalysis>();
+        let asked: AnalysisRequestFields =
+            serde_json::from_value(asked.last().expect("a search")[0].clone()).expect("a request");
+        let root = asked.root_fen.as_deref().unwrap_or(&asked.fen);
+        let update = AnalysisUpdate {
+            id: 1,
+            context: analysis_context(root, asked.moves.as_deref().unwrap_or_default()),
+            fen: asked.fen,
+            depth: 1.,
+            nps: None,
+            lines: Vec::new(),
+            done: true,
+            client_id: asked.client_id.and_then(|client| client.try_into().ok()),
+            reason: None,
+            engine: "stockfish".into(),
+            error: Some(kchess_contracts::said::Said::data(error)),
+            beside: false,
+        };
+        let page = self.page.clone();
+        self.app
+            .cx()
+            .update(|cx| page.update(cx, |page, cx| page.engine_update(&update, cx)));
     }
 
     fn searches(&self) -> Vec<String> {
@@ -379,6 +412,9 @@ fn a_live_game_started_on_screen_stops_the_engine_at_once(cx: &mut gpui_kit::Tes
     books.wait_for_fen(ITALIAN);
     books.click("books-engine");
     assert_eq!(books.searches(), [ITALIAN]);
+    assert_eq!(books.waiting_rows(), 3);
+    books.engine_fails("The engine stopped");
+    assert_eq!(books.waiting_rows(), 0, "nothing searches");
     let stops = books.script.count::<calls::StopAnalysis>();
 
     books.pause(Some(Pause::LiveGame));
@@ -398,4 +434,156 @@ fn a_live_game_started_on_screen_stops_the_engine_at_once(cx: &mut gpui_kit::Tes
         [ITALIAN, ITALIAN],
         "searched again after the game"
     );
+}
+
+impl Books {
+    fn step_until(&mut self, what: &str, ready: impl Fn(&BooksPage) -> bool) {
+        for _ in 0..10_000 {
+            if self.read(|page| ready(page)) {
+                return;
+            }
+            self.app.cx().executor().tick();
+        }
+        panic!("{what} never came");
+    }
+
+    fn page_shown_before_its_diagrams(&mut self, at: usize) {
+        self.step_until("the page alone", |page| page.drawn.contains_key(&at));
+        assert!(self.read(|page| page.diagrams(at).is_none()));
+    }
+
+    fn sheet(&mut self, at: usize) -> Option<gpui_kit::Bounds<Pixels>> {
+        self.driver
+            .app
+            .cx()
+            .update_window(self.driver.window.into(), |_, window, cx| {
+                window.render_frame(cx);
+                window
+                    .try_find(("book-page", at))
+                    .map(|sheet| sheet.bounds())
+            })
+            .expect("the window")
+    }
+
+    fn start_opening(&mut self, path: &std::path::Path) {
+        let path = path.to_path_buf();
+        self.update(move |books, window, cx| books.open(path, 0, None, window, cx));
+    }
+
+    fn press_now(&mut self, id: &'static str) {
+        self.driver
+            .app
+            .cx()
+            .update_window(self.driver.window.into(), |_, window, cx| {
+                window.render_frame(cx);
+                window.click(id, cx);
+            })
+            .expect("the window");
+    }
+}
+
+#[gpui_kit::test]
+fn a_page_is_shown_before_its_diagrams_and_stays_put_when_they_come(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut books = open(cx);
+    let path = books.write("Tactics.pdf", &[&[ITALIAN, ENDING], &[BACK_RANK]]);
+    books.start_opening(&path);
+    books.page_shown_before_its_diagrams(0);
+    let alone = books.sheet(0);
+    assert!(alone.is_some());
+    books.update(|page, window, cx| page.choose(0, 0, window, cx));
+    assert!(books.read(|page| page.reading.is_none()));
+
+    books.step_until("the diagrams", |page| page.diagrams(0).is_some());
+    assert_eq!(books.read(|page| page.diagrams(0).map(<[_]>::len)), Some(2));
+    assert_eq!(books.sheet(0), alone);
+    books.click(diagram_id(0, 0));
+    books.wait_for_fen(ITALIAN);
+}
+
+#[gpui_kit::test]
+fn the_page_being_read_is_drawn_and_searched_before_its_neighbours(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut books = open(cx);
+    let pages: Vec<&[&str]> = vec![&[ENDING]; 12];
+    let path = books.write("Endings.pdf", &pages);
+    books.open_book(&path);
+    books.update(|page, window, cx| page.go_to(9, window, cx));
+    books.step_until("a search", |page| page.finding.is_some());
+    assert_eq!(
+        books.read(|page| page.finding.as_ref().map(|(at, _)| *at)),
+        Some(9)
+    );
+    books.step_until("the page's diagrams", |page| page.diagrams(9).is_some());
+    for neighbour in [8, 10, 11] {
+        assert!(books.read(|page| page.diagrams(neighbour).is_none()));
+    }
+    books.settle();
+    for neighbour in [8, 10, 11] {
+        assert!(books.read(|page| page.diagrams(neighbour).is_some()));
+    }
+}
+
+#[gpui_kit::test]
+fn diagrams_found_for_a_page_left_or_a_book_closed_are_dropped(cx: &mut gpui_kit::TestAppContext) {
+    let mut books = open(cx);
+    let mut pages: Vec<&[&str]> = vec![&[]; 24];
+    pages[0] = &[ITALIAN, ENDING];
+    pages[20] = &[BACK_RANK];
+    let path = books.write("Long.pdf", &pages);
+    books.start_opening(&path);
+    books.page_shown_before_its_diagrams(0);
+    for page in [6, 12, 20] {
+        books.update(|books, window, cx| books.go_to(page, window, cx));
+        assert!(books.read(|page| page.finding.is_none()));
+        books.step_until("the page", |books| books.drawn.contains_key(&page));
+    }
+    books.settle();
+    assert_eq!(books.page_read(), 20);
+    assert!(books.read(|page| !page.drawn.contains_key(&0)));
+    assert_eq!(
+        books.read(|page| page.diagrams(20).map(<[_]>::len)),
+        Some(1)
+    );
+
+    books.update(|books, window, cx| books.go_to(0, window, cx));
+    books.page_shown_before_its_diagrams(0);
+    books.close();
+    assert!(books.read(|page| page.finding.is_none() && page.drawn.is_empty()));
+    assert_eq!(books.fen(), START_FEN);
+
+    let other = books.write("Other.pdf", &[&[BACK_RANK]]);
+    books.start_opening(&other);
+    books.settle();
+    assert_eq!(books.read(|page| page.diagrams(0).map(<[_]>::len)), Some(1));
+}
+
+#[gpui_kit::test]
+fn next_diagram_pressed_before_any_is_found_waits_for_the_first(cx: &mut gpui_kit::TestAppContext) {
+    let mut books = open(cx);
+    let path = books.write("Tactics.pdf", &[&[], &[BACK_RANK, ENDING]]);
+    books.start_opening(&path);
+    books.page_shown_before_its_diagrams(0);
+    books.press_now("books-next-diagram");
+    assert!(books.read(|page| page.then.is_some()));
+    books.wait_for_fen(BACK_RANK);
+    assert_eq!(books.page_read(), 1);
+}
+
+#[gpui_kit::test]
+fn the_diagram_left_open_waits_for_its_page_to_be_searched(cx: &mut gpui_kit::TestAppContext) {
+    let mut books = open(cx);
+    let path = books.write("Tactics.pdf", &[&[ITALIAN, ENDING]]);
+    books.open_book(&path);
+    books.click(diagram_id(0, 1));
+    books.wait_for_fen(ENDING);
+    books.close();
+    assert_eq!(books.fen(), START_FEN);
+
+    books.start_opening(&path);
+    books.page_shown_before_its_diagrams(0);
+    assert_eq!(books.read(|page| page.restore), Some((0, 1)));
+    books.wait_for_fen(ENDING);
 }

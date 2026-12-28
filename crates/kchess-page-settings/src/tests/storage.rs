@@ -499,7 +499,6 @@ fn resetting_the_counters_asks_first(cx: &mut gpui_kit::TestAppContext) {
                     "accounts": {
                         "": { "total": { "bytesIn": 4096, "requests": requests }, "byKind": {} }
                     },
-                    "storage": {},
                     "dbBytes": 0,
                 }))
                 .expect("a usage report"))
@@ -579,4 +578,102 @@ fn the_human_play_model_is_downloaded_and_deleted_from_storage(cx: &mut gpui_kit
     settings.click_label("Delete");
     assert!(settings.shows("storage-human-model-download"));
     assert!(!settings.shows("storage-human-model-error"));
+}
+
+fn kept(games: i64) -> kchess_contracts::types::Keyed<kchess_contracts::types::AccountStorage> {
+    kchess_contracts::types::Keyed(vec![(
+        "alice".into(),
+        kchess_contracts::types::AccountStorage {
+            games,
+            bytes: games * 1000,
+            cache_bytes: 0,
+        },
+    )])
+}
+
+fn account_line(settings: &mut super::Settings) -> (String, String) {
+    settings
+        .drawn(|_, cx| crate::accounts::kept(kchess_ui_app::accounts::handle(cx).read(cx), "alice"))
+}
+
+#[gpui_kit::test]
+fn stored_sizes_are_read_only_while_settings_shows_them(cx: &mut gpui_kit::TestAppContext) {
+    let data = super::app_data(vec![kchess_ui_app::fixtures::account("alice", true)]);
+    let mut settings = open_with(cx, |script| {
+        script
+            .answer::<calls::LoadData>(data.clone())
+            .answer::<calls::SyncGames>(data.clone())
+            .answer::<calls::AccountsStorage>(kept(7));
+    });
+    let sync = |settings: &mut super::Settings| {
+        settings.drawn(|window, cx| {
+            kchess_ui_app::accounts::handle(cx)
+                .update(cx, |accounts, cx| accounts.sync(None, window, cx));
+        });
+        settings.drawn(|_, _| ());
+    };
+    let measured = |settings: &super::Settings| settings.script.count::<calls::AccountsStorage>();
+    settings.show(Section::Sound);
+    assert_eq!(measured(&settings), 0, "no section showing sizes is open");
+
+    let hold = settings.script.hold::<calls::AccountsStorage>();
+    settings.show(Section::Accounts);
+    assert_eq!(measured(&settings), 1);
+    assert_eq!(account_line(&mut settings), ("…".into(), "…".into()));
+    hold.release();
+    assert_eq!(
+        account_line(&mut settings),
+        ("7".into(), kchess_ui::widgets::format_bytes(7000.))
+    );
+
+    let counted = settings.script.count::<calls::Usage>();
+    sync(&mut settings);
+    assert_eq!(settings.script.count::<calls::Usage>(), counted + 1);
+    assert_eq!(measured(&settings), 2, "a sync while they show");
+    settings.show(Section::Storage);
+    let shown = measured(&settings);
+    assert!(shown > 2);
+    let page = settings.page.clone();
+    settings.app.with_window(|window, cx| {
+        <super::SettingsPage as kchess_ui_nav::page::PageView>::hidden(&page, window, cx);
+    });
+    sync(&mut settings);
+    assert_eq!(measured(&settings), shown, "closed");
+    let page = settings.page.clone();
+    settings.app.with_window(|window, cx| {
+        <super::SettingsPage as kchess_ui_nav::page::PageView>::shown(&page, false, window, cx);
+    });
+    settings.drawn(|_, _| ());
+    assert_eq!(measured(&settings), shown + 1, "opened again");
+}
+
+#[gpui_kit::test]
+fn a_delete_updates_the_sizes_settings_shows(cx: &mut gpui_kit::TestAppContext) {
+    let accounts = super::app_data(vec![
+        kchess_ui_app::fixtures::account("alice", true),
+        kchess_ui_app::fixtures::account("bob", false),
+    ]);
+    let mut settings = open_with(cx, |script| {
+        script
+            .answer::<calls::LoadData>(accounts.clone())
+            .answer::<calls::ClearAccountData>(accounts.clone())
+            .answer::<calls::AccountsStorage>(kept(7));
+    });
+    settings.show(Section::Accounts);
+    assert_eq!(account_line(&mut settings).0, "7");
+    settings
+        .script
+        .answer::<calls::AccountsStorage>(kchess_contracts::types::Keyed(Vec::new()));
+    let measured = settings.script.count::<calls::AccountsStorage>();
+    settings.drawn(|window, cx| {
+        kchess_ui_app::accounts::handle(cx).update(cx, |accounts, cx| {
+            accounts.clear_data("alice".into(), window, cx)
+        });
+    });
+    settings.drawn(|_, _| ());
+    assert!(settings.script.count::<calls::AccountsStorage>() > measured);
+    assert_eq!(
+        account_line(&mut settings),
+        ("0".into(), kchess_ui::widgets::format_bytes(0.))
+    );
 }
