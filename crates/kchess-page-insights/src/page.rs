@@ -79,6 +79,14 @@ impl InsightsPage {
                 }
             }),
         );
+        let page = cx.weak_entity();
+        subscriptions.push(kchess_ui_app::core::profile_changes(
+            cx,
+            &[ProfileArea::LichessGames],
+            move |cx| {
+                page.update(cx, |this, cx| this.show_first_games(cx)).ok();
+            },
+        ));
         let databases = cx.global::<GameDbHandle>().0.clone();
         subscriptions.push(cx.observe_in(&databases, window, |this, _, window, cx| {
             this.sync_accounts(window, cx)
@@ -127,6 +135,13 @@ impl InsightsPage {
 
     pub(crate) fn player_database(&self) -> Option<&str> {
         self.account.strip_prefix(PLAYER)
+    }
+
+    fn show_first_games(&mut self, cx: &mut Context<Self>) {
+        let shows_games = self.report.as_ref().is_some_and(|report| report.total > 0);
+        if !shows_games && self.player_database().is_none() {
+            self.load(cx);
+        }
     }
 
     fn sync_accounts(&mut self, window: &mut Window, cx: &mut Context<Self>) {

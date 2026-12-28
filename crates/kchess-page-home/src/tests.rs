@@ -435,6 +435,71 @@ fn the_accounts_games_open_and_sync(cx: &mut gpui_kit::TestAppContext) {
     );
 }
 
+#[gpui_kit::test]
+fn the_first_games_saved_show_while_the_sync_goes_on(cx: &mut gpui_kit::TestAppContext) {
+    let mut home = open(cx, Vec::new(), |script| {
+        signed_in(script);
+        lichess_activity(script, Vec::new());
+        script.answer::<calls::SyncGames>(app_data(&[("alice", true)]));
+    });
+    let sync = home.script.hold::<calls::SyncGames>();
+    home.click("home-sync");
+    assert!(shows_empty(&mut home));
+    let asked = |home: &Home| {
+        (
+            home.script.count::<calls::GamePage>(),
+            home.script.count::<calls::Profile>(),
+            home.script.count::<calls::RatingHistory>(),
+        )
+    };
+    let (games, profiles, histories) = asked(&home);
+
+    lichess_activity(&home.script, vec![lichess_game("g1", "alice", "bob")]);
+    let script = home.script.clone();
+    let saved = |home: &mut Home| {
+        home.app.with_window(|_, cx| {
+            script.changed_elsewhere(cx, vec![ProfileArea::LichessGames]);
+        });
+        home.settle();
+    };
+    saved(&mut home);
+    assert_eq!(
+        home.label(("home-lichess-game", 0usize)).as_deref(),
+        Some("Game against bob")
+    );
+    assert!(!home.enabled("home-sync"), "the sync goes on");
+    assert_eq!(asked(&home), (games + 1, profiles, histories));
+
+    saved(&mut home);
+    assert_eq!(asked(&home), (games + 1, profiles, histories));
+    sync.release();
+    home.settle();
+    assert!(home.enabled("home-sync"));
+    assert!(home.shows(("home-lichess-game", 0usize)));
+}
+
+#[gpui_kit::test]
+fn a_read_from_before_the_first_games_does_not_hide_them(cx: &mut gpui_kit::TestAppContext) {
+    let mut home = open(cx, Vec::new(), |script| {
+        signed_in(script);
+        lichess_activity(script, Vec::new());
+        script.answer::<calls::SyncGames>(app_data(&[("alice", true)]));
+    });
+    let slow = home.script.hold::<calls::CachedProfile>();
+    home.click("home-sync");
+    lichess_activity(&home.script, vec![lichess_game("g1", "alice", "bob")]);
+    let script = home.script.clone();
+    home.app.with_window(|_, cx| {
+        script.changed_elsewhere(cx, vec![ProfileArea::LichessGames]);
+    });
+    home.settle();
+    assert!(home.shows(("home-lichess-game", 0usize)));
+    slow.release();
+    home.settle();
+    assert!(home.shows(("home-lichess-game", 0usize)));
+    assert!(!shows_empty(&mut home));
+}
+
 fn chesscom_activity(script: &Script) {
     let rated: Vec<RatingSeries> = serde_json::from_value(json!([
         { "name": "blitz", "points": [[2026, 0, 1, 1450], [2026, 0, 2, 1462]] },
