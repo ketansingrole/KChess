@@ -113,6 +113,10 @@ impl SocialApi for Core {
         self.services.lichess().timeline().await
     }
 
+    async fn cached_timeline(&self) -> Result<Vec<TimelineEntry>> {
+        self.services.lichess().cached_timeline().await
+    }
+
     async fn import_game(&self, account: OptionalAccount, pgn: PgnText) -> Result<ImportedGame> {
         self.services
             .lichess()
