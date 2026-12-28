@@ -23,6 +23,12 @@ every game replayed, and both need a measure that means something to the reader.
 - **What is read.** The player's 5,000 newest games (`OWN_GAMES`), and 20,000 of the others'
   (`OTHER_GAMES`), taken evenly over the reference databases and through each one. The screen
   shows the comparison only from ten games with the theme.
+- **What is kept.** The others' games are the same for every player, so what was found in each
+  reference database's sample is kept in memory (`Samples`, about 2 MB in all) while the database
+  is listed and its file and write-ahead log stay as they were (`AsWritten`: path, size and time).
+  Any write, by this service or another program, makes the next player's style read that database
+  again, so no caller has to forget it. The size and time are read before the games, so a write
+  during the reading is noticed the next time.
 
 ## Consequences
 A change to a theme's rule or to the sampling changes the figures people compare. With no other
@@ -31,5 +37,6 @@ database to compare with, the shares and scores are shown alone.
 ## Where
 - `crates/kchess-domain/src/gamedb/similar.rs`: `Likeness`, `LEAST_SIMILAR`
 - `crates/kchess-core-gamedb/src/gamedb/similar.rs`: `find`
-- `crates/kchess-core-gamedb/src/gamedb/style.rs`: `style`, `OWN_GAMES`, `OTHER_GAMES`
+- `crates/kchess-core-gamedb/src/gamedb/style.rs`: `style`, `OWN_GAMES`, `OTHER_GAMES`,
+  `Samples`, `AsWritten`
 - `crates/kchess-page-database/src/style.rs`: `over_usual`

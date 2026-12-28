@@ -99,8 +99,10 @@ impl GameDbService {
     pub async fn style(&self, database: String, name: String) -> Result<GameDbStyle> {
         self.listed(&database).await?;
         let file = self.inner.file(&database);
+        let samples = Arc::clone(&self.inner.samples);
         self.over_references("player style", move |databases, stop| {
-            style::style(&open_stoppable(&file, stop)?, databases, &name, stop)
+            let db = open_stoppable(&file, stop)?;
+            style::style(&db, databases, &samples, &name, stop)
         })
         .await
     }
