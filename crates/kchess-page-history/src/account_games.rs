@@ -28,6 +28,13 @@ impl<T> AccountGames<T> {
         (self.games.is_some() || self.loading.busy()) && self.account.as_deref() != active
     }
 
+    pub(super) fn unanswered(&self) -> bool {
+        let never_asked = !self.loading.busy()
+            && !self.loading.needs_reconnect()
+            && self.loading.error().is_none();
+        self.games.is_none() && (never_asked || self.loading.unanswered())
+    }
+
     fn adopt(&mut self, answer: Result<Reply<Vec<T>>, kchess_contracts::CoreError>) {
         if let Ok(Reply::Done(games)) = answer {
             self.games = Some(games);
@@ -287,7 +294,7 @@ impl HistoryPage {
         loading: &Loading,
         rows: Option<Vec<AnyElement>>,
         (glyph, none, holds): (Icon, &'static str, text::Message),
-        cx: &App,
+        cx: &mut Context<Self>,
         palette: &Palette,
     ) -> AnyElement {
         let account = crate::accounts::handle(cx)
@@ -317,6 +324,12 @@ impl HistoryPage {
         if let Some(error) = loading.error() {
             return card
                 .child(note(error.to_string(), palette.error))
+                .child(
+                    h_flex().child(
+                        widgets::try_again(SharedString::from(format!("{what}-retry")))
+                            .on_click(cx.listener(|this, _, _, cx| this.load_source(cx))),
+                    ),
+                )
                 .into_any_element();
         }
         match rows {

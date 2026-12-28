@@ -207,3 +207,24 @@ async fn a_connection_that_hangs_is_asked_again_until_it_answers() {
         .unwrap()
         .unwrap();
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_lichess_that_stays_down_is_asked_so_often_and_no_more() {
+    let lichess = Lichess::answering(503);
+    let client = client(&lichess, &Arc::new(Recording::default()));
+    let answers = waiting(&client);
+    tokio::time::sleep(Duration::from_secs(24 * 3600)).await;
+    assert_eq!(lichess.asked_at().len(), 60);
+    assert!(!answers.is_finished());
+    lichess.becomes(200);
+    read(&client).await;
+    answers.await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_question_told_to_slow_down_waits_as_long_as_it_is_told() {
+    let lichess = Lichess::answering(429);
+    let _answers = waiting(&client(&lichess, &Arc::new(Recording::default())));
+    tokio::time::sleep(Duration::from_secs(200)).await;
+    assert_eq!(lichess.asked_at(), [2, 66, 134]);
+}

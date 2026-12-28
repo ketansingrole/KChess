@@ -159,6 +159,7 @@ pub struct PlayersPage {
     fide_search: bool,
     fide: Option<FidePlayer>,
     fide_loading: Loading,
+    fide_asked: Option<u64>,
     fide_history: Entity<RatingSpeeds>,
     focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
@@ -338,6 +339,7 @@ impl PlayersPage {
             fide_search,
             fide: None,
             fide_loading: Loading::default(),
+            fide_asked: None,
             fide_history,
             focus: cx.focus_handle(),
             _subscriptions: subscriptions,
@@ -745,6 +747,13 @@ impl PageView for PlayersPage {
         }
         if self.profile_loading.unanswered() && self.asks_for_the_same_name(cx) {
             again.push(|this, window, cx| this.lookup(None, window, cx));
+        }
+        if self.fide_loading.unanswered() && self.asks_for_the_same_name(cx) {
+            again.push(|this, window, cx| {
+                if let Some(id) = this.fide_asked {
+                    this.show_fide(id, window, cx);
+                }
+            });
         }
         if self.profile.is_none() {
             if self.board_loading.unanswered() {

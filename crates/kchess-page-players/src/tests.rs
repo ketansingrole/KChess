@@ -1177,6 +1177,51 @@ fn a_players_cards_left_unanswered_load_alone_once_lichess_answers_again(
 }
 
 #[gpui_kit::test]
+fn a_player_loads_again_after_lichess_was_down_but_not_after_a_rate_limit(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut players = open_with(cx, false, |script, _| {
+        script.fail_as::<calls::Profile>(ErrorKind::RateLimited);
+    });
+    players.on_page(|page, window, cx| page.show_player(RIVAL, window, cx));
+    assert!(players.shows("players-error") && !players.waits_for_lichess());
+    players
+        .script
+        .fail_as::<calls::Profile>(ErrorKind::Unavailable);
+    players.on_page(|page, window, cx| page.show_player(RIVAL, window, cx));
+    players.when_lichess_answers_again(|script| {
+        script_core(script, &Arc::default());
+    });
+    assert!(players.read(|page| page.profile.is_some()));
+    assert_eq!(players.script.count::<calls::Profile>(), 3);
+}
+
+#[gpui_kit::test]
+fn a_fide_player_left_unanswered_loads_once_lichess_answers_again(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut players = open_with(cx, false, |script, _| {
+        script.fail_as::<calls::FidePlayer>(ErrorKind::Offline);
+    });
+    players.on_page(|page, window, cx| page.show_fide(FIDE_ID, window, cx));
+    assert!(!players.shows("players-fide-card"));
+    players.when_lichess_answers_again(|script| {
+        script_core(script, &Arc::default());
+    });
+    assert!(players.shows("players-fide-card"));
+    assert_eq!(players.script.count::<calls::FidePlayer>(), 2);
+
+    players
+        .script
+        .fail_as::<calls::FidePlayer>(ErrorKind::Offline);
+    players.on_page(|page, window, cx| page.show_fide(1, window, cx));
+    assert!(players.waits_for_lichess());
+    players.clear_field();
+    players.type_text("new");
+    assert!(!players.waits_for_lichess());
+}
+
+#[gpui_kit::test]
 fn a_name_being_typed_is_left_alone_when_lichess_answers_again(cx: &mut gpui_kit::TestAppContext) {
     let mut players = open_with(cx, false, |script, _| {
         script.fail_as::<calls::Profile>(ErrorKind::Offline);

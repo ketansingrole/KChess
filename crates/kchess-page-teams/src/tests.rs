@@ -640,7 +640,6 @@ fn a_list_lichess_answered_with_a_failure_is_left_to_the_player(cx: &mut gpui_ki
         ErrorKind::Login,
         ErrorKind::NotFound,
         ErrorKind::Refused,
-        ErrorKind::Unavailable,
     ] {
         teams.script.fail_as::<calls::SearchTeams>(kind);
         teams.on_page(|page, _, cx| page.find(0, cx));

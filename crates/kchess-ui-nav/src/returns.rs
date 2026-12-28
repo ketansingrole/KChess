@@ -11,6 +11,7 @@ use crate::page::AnyPage;
 const FIRST_PAUSE: Duration = Duration::from_secs(5);
 const LONGEST_PAUSE: Duration = Duration::from_secs(60);
 const STEADY_AFTER: Duration = Duration::from_secs(120);
+const MOST_IN_A_ROW: u32 = 8;
 
 pub(crate) struct Returns {
     page: Rc<dyn AnyPage>,
@@ -65,7 +66,10 @@ impl Returns {
     fn look(&mut self, cx: &mut Context<Self>) {
         if !self.page.unanswered(cx) {
             self.waiting = None;
-        } else if self.waiting.is_none() {
+            if self.steady(cx.background_executor().now()) {
+                self.in_a_row = 0;
+            }
+        } else if self.waiting.is_none() && self.in_a_row < MOST_IN_A_ROW {
             self.waiting = Some(self.wait(cx));
         }
     }
