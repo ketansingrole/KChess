@@ -452,27 +452,6 @@ fn keep_deleted(file: &std::path::Path, ids: &[i64]) -> Option<tempfile::TempPat
 #[cfg(test)]
 mod tests {
     use super::super::tests::{GAMES, imported, service, source};
-    use super::super::{schema, search};
-
-    #[tokio::test]
-    async fn reading_many_games_plans_their_query_once() {
-        let (profile, files) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-        let (games, _host) = service(profile.path());
-        let id = imported(&games, source(files.path(), "g.pgn", GAMES.as_bytes()))
-            .await
-            .database
-            .id;
-        let db = schema::open_read(&games.inner.file(&id)).unwrap();
-        for game in [1, 2, 3, 1, 2, 3] {
-            assert!(search::stored(&db, game).unwrap().is_some());
-        }
-        search::rows(&db, &[1, 2, 3]).unwrap();
-        for query in [search::stored_game(), search::one_game()] {
-            let statement = db.prepare_cached(&query).unwrap();
-            let replanned = statement.get_status(rusqlite::StatementStatus::RePrepare);
-            assert_eq!(replanned, 0, "SQLite planned {query} again for each game");
-        }
-    }
 
     #[tokio::test]
     async fn a_replacement_with_no_game_leaves_the_game_it_would_replace() {

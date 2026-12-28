@@ -35,7 +35,7 @@ pub(crate) fn selected(
         Selection::Games(ids) => {
             let visible = search::visible(db)?;
             let mut exists = db
-                .prepare_cached("SELECT 1 FROM games WHERE id = ?1 AND import_id <= ?2 + 0")
+                .prepare_cached("SELECT 1 FROM games WHERE id = ?1 AND import_id <= ?2")
                 .sql()?;
             let mut held = Vec::with_capacity(ids.len());
             for &id in ids {
