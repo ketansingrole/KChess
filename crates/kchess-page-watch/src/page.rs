@@ -118,6 +118,7 @@ impl WatchPage {
             live_faces_shown: Faces::default(),
             live_clocks: Faces::default(),
             layout: PlayLayout::new(cx),
+            players_in_view: widgets::LongRows::default(),
             shown: false,
             focus: cx.focus_handle(),
             wheel: Default::default(),
@@ -144,6 +145,7 @@ impl WatchPage {
 
     pub(crate) fn hidden(&mut self, cx: &mut Context<Self>) {
         self.shown = false;
+        self.players_in_view.to_top();
         self.presence_polls.invalidate();
         self._tick = None;
         self.stop(cx);
@@ -154,7 +156,7 @@ impl WatchPage {
 
     fn start_ticking(&mut self, cx: &mut Context<Self>) {
         self._tick = Some(crate::timer::every(TICK, cx, |this, cx| {
-            if this.broadcasts.ticking() {
+            if this.broadcasts.current().is_some() && this.broadcasts.ticking() {
                 cx.notify();
             } else if this.live.game.frame().is_some() {
                 this.redraw_faces_if_ticked(cx);
