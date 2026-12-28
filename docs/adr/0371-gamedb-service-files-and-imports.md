@@ -43,7 +43,7 @@ in the middle of one long SQLite statement. A system can fail to give random byt
   step has already read: it waits the five seconds of the busy timeout, then fails with "KChess's
   data is in use". The index and the scores were once read before the lock, and a game deleted or
   added meanwhile left them wrong
-  (`a_writer_that_never_ends_the_upgrade_leaves_no_wrong_index`).
+  (`a_writer_that_never_ends_a_position_index_upgrade_leaves_no_wrong_index`).
 - **One import at a time.** One import or download (the broadcast games, `master`; a player's
   games, `player`) holds the `running` slot at a time. Its progress reaches every window as
   `gamedb:progress`, at most every `REPORT_EVERY` (250 ms) unless forced (`Reporter`); a
