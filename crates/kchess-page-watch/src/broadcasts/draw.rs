@@ -177,7 +177,7 @@ impl WatchPage {
             return v_flex()
                 .gap(space::M)
                 .child(tab_bar)
-                .child(self.tour_tab_body(cx, palette))
+                .child(self.tour_tab_body(window, cx, palette))
                 .into_any_element();
         }
         let games = self.broadcasts.games.clone();

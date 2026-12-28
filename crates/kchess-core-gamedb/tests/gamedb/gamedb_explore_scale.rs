@@ -78,7 +78,7 @@ async fn gamedb_explore_scale() {
         .execute_batch("DELETE FROM deep; UPDATE meta SET deep_built = 0;")
         .expect("clears the position index");
     let started = Instant::now();
-    schema::upgrade(&file).expect("builds the position index");
+    schema::upgrade(&file, || false).expect("builds the position index");
     println!("position index built in {}", millis(started.elapsed()));
     let db = schema::open_read(&file).expect("opens");
 

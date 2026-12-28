@@ -17,6 +17,13 @@ fn games_update(session: u64, games: Vec<Value>, ended: Option<&str>) -> CoreEve
     CoreEvent::WatchGames(from(update))
 }
 
+fn being_opened_again(session: u64) -> CoreEvent {
+    CoreEvent::WatchGames(from(json!({
+        "session": session, "games": [],
+        "reconnecting": { "id": "said-data", "args": { "text": "Reconnecting" } },
+    })))
+}
+
 fn presence() -> Value {
     json!({ "users": {
         "carol": { "online": true, "playing": true, "playingId": "carolgame" },
@@ -100,8 +107,12 @@ fn following_lists_the_followed_players_games(cx: &mut gpui_kit::TestAppContext)
     page.click("watch-friends-refresh");
     assert_eq!(page.script.count::<calls::Presence>(), reads + 1);
 
+    page.emit(being_opened_again(FOLLOWING));
+    assert!(page.shows("watch-following-reconnecting"));
+    assert!(!page.shows("watch-following-error"));
     page.emit(games_update(FOLLOWING, Vec::new(), Some("")));
     assert!(page.shows("watch-following-error"));
+    assert!(!page.shows("watch-following-reconnecting"));
     page.click("watch-friends-refresh");
     let stopped = page.script.count::<calls::StopGames>();
     page.tab(Tab::Tv);
@@ -396,6 +407,11 @@ fn the_boards_stream_ending_is_tried_again(cx: &mut gpui_kit::TestAppContext) {
     });
     assert_eq!(page.read(|page| page.games.picked.len()), 12);
     assert!(page.read(|page| page.boards_full()));
+    page.emit(being_opened_again(BOARDS));
+    assert!(page.shows("watch-boards-reconnecting"));
+    assert!(!page.shows("watch-boards-error"));
+    page.emit(games_update(BOARDS, Vec::new(), None));
+    assert!(!page.shows("watch-boards-reconnecting"));
     page.emit(games_update(BOARDS, Vec::new(), Some("Lichess closed it")));
     assert!(page.shows("watch-boards-error"));
     let opened = page.script.count::<calls::WatchGames>();

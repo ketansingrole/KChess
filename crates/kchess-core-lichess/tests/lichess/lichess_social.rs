@@ -1,8 +1,59 @@
+use std::sync::Arc;
+
 use crate::fixtures;
 use crate::support::alice_service;
 
-use fixtures::{Reply, serve};
-use kchess_core_lichess::lichess::accounts::Reply as Outcome;
+use fixtures::{MemoryStore, MemoryTokens, Recording, Reply, lichess_service, serve};
+use kchess_core_lichess::lichess::accounts::{Lichess, Reply as Outcome};
+use serde_json::json;
+
+fn following(base: &str, store: &Arc<MemoryStore>) -> Arc<Lichess> {
+    lichess_service(
+        base,
+        &Arc::new(Recording::default()),
+        store.clone(),
+        MemoryTokens::with(&[]),
+    )
+}
+
+#[tokio::test]
+async fn the_kept_timeline_asks_lichess_nothing_and_names_only_who_is_followed_now() {
+    let fixture = serve(|seen| {
+        let start = if seen.path().contains("/Bob/") {
+            2000
+        } else {
+            1000
+        };
+        Reply::Json(
+            200,
+            json!([{ "interval": { "start": start }, "storm": { "runs": 2, "score": 30 } }])
+                .to_string(),
+        )
+    })
+    .await;
+    let store = MemoryStore::with_accounts(&[("Alice", true), ("Carol", false), ("Bob", false)]);
+    let asked = following(&fixture.base, &store);
+    assert_eq!(asked.cached_timeline().await.unwrap(), []);
+    assert_eq!(fixture.requests().len(), 0);
+    let fresh = asked.timeline().await.unwrap();
+    assert_eq!(fixture.requests().len(), 2);
+
+    let next_launch = following(&fixture.base, &store);
+    let kept = next_launch.cached_timeline().await.unwrap();
+    assert_eq!(kept, fresh);
+    let players: Vec<&str> = kept.iter().map(|entry| entry.player.as_str()).collect();
+    assert_eq!(players, ["Bob", "Carol"]);
+
+    store
+        .accounts
+        .lock()
+        .unwrap()
+        .retain(|row| row.username != "Bob");
+    let kept = next_launch.cached_timeline().await.unwrap();
+    assert!(kept.iter().all(|entry| entry.player == "Carol"));
+    assert_eq!(kept.len(), 1);
+    assert_eq!(fixture.requests().len(), 2);
+}
 
 #[tokio::test]
 async fn imported_games_read_from_their_pgn() {
