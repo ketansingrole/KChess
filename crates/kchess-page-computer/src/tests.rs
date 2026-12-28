@@ -149,8 +149,9 @@ fn a_clicked_move_is_played_and_the_engine_replies(cx: &mut gpui_kit::TestAppCon
     computer.click_square("e4", true);
     assert_eq!(computer.moves(), ["e4", "e5"]);
     let asked = computer.script.calls::<calls::BestMove>();
-    assert_eq!(asked.len(), 1, "one search, after your move");
-    assert_eq!(asked[0][0], serde_json::json!(["e2e4"]));
+    assert_eq!(asked.len(), 2, "the engine opened, then one search");
+    assert_eq!(asked[0][0], serde_json::json!([]));
+    assert_eq!(asked[1][0], serde_json::json!(["e2e4"]));
     assert!(computer.enabled("takeback"));
     assert!(computer.read(ComputerPage::interactive), "your move again");
 }
@@ -251,7 +252,9 @@ fn an_unfinished_game_is_resumed(cx: &mut gpui_kit::TestAppContext) {
     let mut computer = open_with(cx, Some(saved_game(2)), |_| {});
     assert_eq!(computer.moves(), ["e4", "e5"]);
     assert!(computer.read(ComputerPage::interactive));
-    assert_eq!(computer.script.count::<calls::BestMove>(), 0, "your move");
+    let asked = computer.script.calls::<calls::BestMove>();
+    assert_eq!(asked.len(), 1, "the engine opened while you think");
+    assert_eq!(asked[0][0], serde_json::json!(["e2e4", "e7e5"]));
     computer.play("d2d4");
     assert_eq!(computer.moves(), ["e4", "e5", "d4", "Nc6"]);
 }
@@ -427,7 +430,64 @@ fn an_illegal_move_is_not_played(cx: &mut gpui_kit::TestAppContext) {
     assert!(computer.moves().is_empty());
     computer.play("e2e5");
     assert!(computer.moves().is_empty());
+    assert_eq!(
+        computer.script.count::<calls::BestMove>(),
+        1,
+        "only the engine opened"
+    );
+}
+
+#[gpui_kit::test]
+fn a_game_the_player_starts_opens_the_engine_before_their_move(cx: &mut gpui_kit::TestAppContext) {
+    let mut computer = open(cx);
+    computer.act(Action::NewGame);
+    computer.settle();
+    let asked = computer.script.calls::<calls::BestMove>();
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert_eq!(asked[0][0], serde_json::json!([]));
+    assert_eq!(asked[0][2]["movetime"], 50, "the shortest search");
+    assert!(computer.moves().is_empty(), "its answer is not played");
+    assert!(!computer.read(ComputerPage::thinking));
+    assert!(computer.read(ComputerPage::interactive));
+
+    let level = computer.read(|page| page.game().level());
+    computer.in_window(|window, cx| {
+        super::play_level(level, super::ColorChoice::White, window, cx);
+    });
+    computer.settle();
+    assert_eq!(computer.script.count::<calls::BestMove>(), 2);
+}
+
+#[gpui_kit::test]
+fn a_page_only_looked_at_opens_no_engine_until_the_board_is_touched(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut computer = open(cx);
     assert_eq!(computer.script.count::<calls::BestMove>(), 0);
+    computer.click_square("e2", true);
+    assert_eq!(computer.script.count::<calls::BestMove>(), 1);
+    computer.click_square("d2", true);
+    assert_eq!(computer.script.count::<calls::BestMove>(), 1, "once a game");
+}
+
+#[gpui_kit::test]
+fn an_engine_that_fails_to_open_early_is_said_only_when_its_move_is_due(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut computer = open_with(cx, None, |script| {
+        script.fail::<calls::BestMove>("The engine stopped");
+    });
+    let checks = computer.script.count::<calls::EngineStatus>();
+    computer.click_square("e2", true);
+    assert_eq!(computer.script.count::<calls::BestMove>(), 1);
+    assert!(computer.read(|page| page.error.is_none()));
+    assert_eq!(computer.script.count::<calls::EngineStatus>(), checks);
+    computer
+        .script
+        .on::<calls::BestMove>(|_| Ok(PLAN[1].to_string()));
+    computer.click_square("e4", true);
+    assert_eq!(computer.moves(), ["e4", "e5"]);
+    assert!(computer.read(|page| page.error.is_none()));
 }
 
 #[gpui_kit::test]
@@ -749,6 +809,8 @@ fn a_live_game_holds_the_engine_back(cx: &mut gpui_kit::TestAppContext) {
     let mut computer = open(cx);
     computer.pause(Some(Pause::LiveGame));
     assert!(!computer.read(ComputerPage::interactive));
+    computer.act(Action::NewGame);
+    computer.click_square("e2", true);
     computer.play("e2e4");
     assert!(computer.moves().is_empty(), "no move while a game is live");
 

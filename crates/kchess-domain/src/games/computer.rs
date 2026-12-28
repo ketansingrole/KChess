@@ -486,6 +486,16 @@ impl ComputerGame {
         (true, fx)
     }
 
+    pub fn search_options(&self, movetime: Option<f64>) -> SearchOptions {
+        let setup = &self.state.setup;
+        SearchOptions {
+            fen: (!setup.is_standard_start()).then(|| setup.fen.clone()),
+            chess960: setup.variant == Variant::Chess960,
+            variant: (!setup.variant.standard_rules()).then_some(setup.variant),
+            movetime,
+        }
+    }
+
     pub fn search_start(&mut self, host: &Host) -> Option<SearchRequest> {
         if self.runtime.disposed || self.state.thinking {
             return None;
@@ -510,13 +520,7 @@ impl ComputerGame {
             }
             None => None,
         };
-        let setup = &self.state.setup;
-        let options = SearchOptions {
-            fen: (!setup.is_standard_start()).then(|| setup.fen.clone()),
-            chess960: setup.variant == Variant::Chess960,
-            variant: (!setup.variant.standard_rules()).then_some(setup.variant),
-            movetime,
-        };
+        let options = self.search_options(movetime);
         Some(SearchRequest {
             epoch: self.state.epoch,
             count: self.state.moves.len(),
