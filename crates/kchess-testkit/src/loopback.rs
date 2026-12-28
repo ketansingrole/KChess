@@ -185,9 +185,10 @@ async fn handle(
 pub fn trickled(body: &[u8], pieces: usize, gap: Duration) -> Reply {
     let head = crate::sized_head(200, &[], body.len());
     let mut steps = vec![Step::Send(head.into_bytes())];
-    for piece in body.chunks(body.len().div_ceil(pieces)) {
+    let start = |piece: usize| piece * body.len() / pieces;
+    for piece in 0..pieces {
         steps.push(Step::SkipAhead(gap));
-        steps.push(Step::Send(piece.to_vec()));
+        steps.push(Step::Send(body[start(piece)..start(piece + 1)].to_vec()));
     }
     Reply::Script(steps)
 }
