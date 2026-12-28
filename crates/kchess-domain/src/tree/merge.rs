@@ -1,5 +1,7 @@
-use super::{MAX_NODES, TreeNode, continues_line, tree_from_game};
+use super::{MAX_DEPTH, MAX_NODES, TreeNode, continues_line, tree_from_game};
+use crate::gamedb::{self, Stored};
 use crate::pgn::Game;
+use crate::rules;
 use crate::variant::Variant;
 
 pub(crate) const MAX_GAMES: usize = 200;
@@ -40,6 +42,43 @@ impl Merger {
 
     pub fn unreadable(&mut self) {
         self.elsewhere += 1;
+    }
+
+    pub fn add_stored(&mut self, stored: &Stored) {
+        if self.main_line_cannot_fit(stored) {
+            self.no_room += 1;
+            return;
+        }
+        match gamedb::game_of(stored) {
+            Some(game) => self.add(&game),
+            None => self.unreadable(),
+        }
+    }
+
+    fn main_line_cannot_fit(&self, stored: &Stored) -> bool {
+        let room = MAX_NODES.saturating_sub(self.moves());
+        if stored.plies <= room
+            || stored.plies > MAX_DEPTH
+            || stored.fen.is_some()
+            || gamedb::stored_header(stored, "Variant").is_some()
+        {
+            return false;
+        }
+        let start = rules::default_position(shakmaty::variant::Variant::Chess);
+        let starts_here = self.start.as_ref().is_some_and(|(variant, fen)| {
+            *variant == Variant::Standard && *fen == rules::make_fen(&start)
+        });
+        if !starts_here {
+            return false;
+        }
+        let mut at = Some(0);
+        let mut missing = 0;
+        let readable = gamedb::walk_line(&start, &stored.moves, |_, m| {
+            at = at.and_then(|at| self.child(at, &rules::make_uci(m)));
+            missing += usize::from(at.is_none());
+            true
+        });
+        readable && missing > room
     }
 
     pub fn add(&mut self, game: &Game) {
@@ -275,6 +314,8 @@ mod tests {
     use super::*;
     use crate::pgn::parse_pgn;
     use crate::tree::tree_from_pgn;
+    use kchess_testkit::random::Rng;
+    use shakmaty::Position as _;
 
     fn game(white: &str, black: &str, result: &str, moves: &str) -> String {
         format!(
@@ -408,5 +449,57 @@ mod tests {
         read.headers = tree.headers.clone();
         assert_eq!(read, tree, "{written}");
         assert_eq!(read.to_pgn(), written);
+    }
+
+    fn random_stored(rng: &mut Rng, plies: usize) -> Stored {
+        let mut position = rules::default_position(shakmaty::variant::Variant::Chess);
+        let mut moves = String::new();
+        for ply in 0..plies {
+            let legal = position.legal_moves();
+            let Some(&played) = rng.pick(&legal) else {
+                break;
+            };
+            let san = rules::san_and_play(&mut position, played);
+            moves.push_str(&format!("{san} "));
+            if ply == 3 && rng.chance(20) {
+                moves.push_str("{ Noted } ");
+            }
+        }
+        let start = match rng.below(20) {
+            0 => "[Variant \"Chess960\"]\n",
+            _ => "",
+        };
+        let pgn = format!("{start}[White \"A\"]\n[Black \"B\"]\n\n{moves}*\n");
+        gamedb::store(&parse_pgn(&pgn).remove(0)).expect("stored")
+    }
+
+    #[test]
+    fn stored_games_past_a_full_chapter_are_counted_as_if_each_had_been_built() {
+        let mut rng = Rng::new(15);
+        let mut games: Vec<Stored> = (0..180)
+            .map(|_| {
+                let plies = 1 + rng.below(160);
+                random_stored(&mut rng, plies)
+            })
+            .collect();
+        games.extend(games[..5].to_vec());
+        let (mut stored, mut built) = (Merger::default(), Merger::default());
+        let mut refused_unbuilt = 0;
+        for game in &games {
+            refused_unbuilt += usize::from(stored.main_line_cannot_fit(game));
+            stored.add_stored(game);
+            built.add(&gamedb::game_of(game).expect("read back"));
+        }
+        let (stored, built) = (stored.finish().unwrap(), built.finish().unwrap());
+        assert!(
+            refused_unbuilt > 0,
+            "no game was refused by its moves alone"
+        );
+        assert_eq!(
+            (stored.merged, stored.elsewhere, stored.no_room),
+            (built.merged, built.elsewhere, built.no_room)
+        );
+        assert_eq!(refused_unbuilt, stored.no_room);
+        assert_eq!(stored.tree, built.tree);
     }
 }

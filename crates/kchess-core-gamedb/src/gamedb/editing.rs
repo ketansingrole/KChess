@@ -11,7 +11,6 @@ use crate::tasks::lock;
 use kchess_contracts::check::PgnPacking;
 use kchess_contracts::error::{CoreError, Result};
 use kchess_contracts::types::{DatabaseSource, GameDbImported, GameDbPhase as Phase, GameDbSaved};
-use kchess_domain::gamedb;
 
 impl GameDbService {
     async fn selected(&self, id: &str, selection: edit::Selection) -> Result<Vec<i64>> {
@@ -422,11 +421,8 @@ impl GameDbService {
                         merger.no_room_for(ids.len() - read);
                         break;
                     }
-                    let stored = search::stored(db, game as u64)?;
-                    match stored.as_ref().and_then(gamedb::game_of) {
-                        Some(game) => {
-                            merger.add(&game);
-                        }
+                    match search::stored(db, game as u64)? {
+                        Some(stored) => merger.add_stored(&stored),
                         None => merger.unreadable(),
                     }
                 }
