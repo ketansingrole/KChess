@@ -26,4 +26,5 @@ therefore disturbed the game the first was playing.
 - Running the CLI during a game, or a window reconnecting to the service, neither pauses
   assistance nor reconnects the game.
 - A stream that has silently died but still reports itself connected is not checked again by a
-  joining client; its keep-alive and reconnection remain what notices it.
+  joining client; its keep-alive, the computer moving
+  ([0157](0157-lichess-asked-one-thing-at-a-time.md)) and reconnection remain what notices it.

@@ -4,6 +4,7 @@ use super::panel::coach_allowed;
 use crate::widgets;
 use crate::widgets::format_bytes;
 mod choices;
+mod history;
 mod rush;
 mod sets;
 mod train;

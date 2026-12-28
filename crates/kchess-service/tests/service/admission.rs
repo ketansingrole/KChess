@@ -5,7 +5,7 @@ use kchess_service::protocol::{self, Frame, RefuseReason, read_frame, write_fram
 use kchess_service::{discovery, transport};
 use serde_json::json;
 
-const IDLE: Duration = Duration::from_millis(300);
+const IDLE: Duration = Duration::from_secs(3);
 
 pub(super) async fn raw_hello(profile: &Path, token: String, protocol: String) -> Frame {
     let info = discovery::read_info(profile).expect("core.json");

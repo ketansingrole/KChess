@@ -463,7 +463,7 @@ fn by_index<T: Tally>(
     })
 }
 
-fn readers(cores: usize, games: i64) -> usize {
+fn readers(cores: usize, games: u64) -> usize {
     let batches = usize::try_from(games).map_or(usize::MAX, |games| games.div_ceil(BATCH));
     cores.min(batches).max(1)
 }
@@ -484,7 +484,7 @@ fn in_file_order<T: Tally>(
     let (Some(first), Some(last)) = (first, last) else {
         return Ok(Vec::new());
     };
-    let workers = readers(workers, last - first + 1);
+    let workers = readers(workers, search::games_to_look_through(db)?);
     let stretches = i64::try_from(workers).unwrap_or(1) * STRETCHES_PER_CORE;
     let span = (last - first) / stretches + 1;
     let next = AtomicUsize::new(0);

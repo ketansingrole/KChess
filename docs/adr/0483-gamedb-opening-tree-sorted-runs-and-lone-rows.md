@@ -44,7 +44,8 @@ empty row's 0, so a row that started empty would never take an unrated game as i
   `REPLAYED_GAMES`).
 - **Older files packed once.** An earlier release wrote lone moves one row each in `lone`. The
   first time such a file is opened, `lone::pack` moves them to `lone_games` and gives the room back
-  (`VACUUM`): two seconds for 200,000 games. Until then, and in a file that cannot be written,
+  (`VACUUM`), behind the reads and as the last step of the upgrade (ADR 0371): two seconds for
+  200,000 games. Until then, and in a file that cannot be written,
   `lone` is read as it is.
 - **One transaction.** The caller holds the transaction, in a new file too
   (`finish_import`): without one every row is its own, which took half of a new database's import.
@@ -57,7 +58,8 @@ must keep `game_stats` reading a game back to the same `Stats`, or lone moves an
 disagree. Removing a few games (`recount::without`, ADR 0106) relies on every move being either a
 `tree` row that counts all its games or the lone entry of its one game, and on a game leaving with
 all its entries, hidden ones too, since SQLite may give its id to the next game. Adding games whose positions many earlier games share alone costs a replay of each. The SQL that adds to an existing `tree` row must keep the same tie rules as
-`Stats::add`: an equal rating keeps the earlier best game, an equal date takes the later one.
+`Stats::add`: an equal rating keeps the earlier best game, an equal date takes the later one,
+both by id, since Your games adds a game with an id below others' (ADR 0333).
 `Unordered` must keep comparing equal, or the merge would order by counts and split one position.
 
 ## Where

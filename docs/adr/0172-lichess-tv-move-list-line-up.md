@@ -19,11 +19,11 @@ the export tells.
 - A feed move extends the move list only when the list is complete and the feed named the move;
   otherwise the list stops one more ply short (`moves_behind`). Moves made while the feed was
   away are not named, so the list stops short of them too. The list never takes a guessed move.
-- `Inner::line_up` fetches the export at once after each feed move (`TvFollow::moved`, since
-  the export then has one more ply), and every `LineUpTiming::delay` for
-  `LineUpTiming::attempts` tries after the last move; a quiet feed ends the tries and its next
-  move starts them again. Whether to stop is decided under the track's lock, which a move takes
-  to ask for a line-up, so a move either restarts the tries or finds none running.
+- `Inner::line_up` fetches the export at once after each feed move (`TvFollow::moved`, since the
+  export then has one more ply), and every `LineUpTiming::delay` for `LineUpTiming::attempts` tries
+  after the last move; a quiet feed ends the tries and its next move, or the feed opening again
+  after a drop, starts them again. Whether to stop is decided under the track's lock, which a move
+  takes to ask for a line-up, so a move either restarts the tries or finds none running.
 - The export is lined up off the track's lock, on a blocking thread (`line_up_export`), then
   brought up to the feed as it is now under that lock (`Lined::caught_up`).
 - An export that says less than the list already shows changes nothing.

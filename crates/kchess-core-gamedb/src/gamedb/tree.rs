@@ -4,7 +4,7 @@ use std::io::{Read, Write};
 
 use rusqlite::Connection;
 
-use super::lone;
+use super::{keyed, lone};
 use crate::store::sql::Sql as _;
 use kchess_contracts::error::{CoreError, Result};
 use kchess_domain::result::GameResult;
@@ -227,9 +227,11 @@ impl TreeBuilder {
                     "UPDATE tree SET
                        white = white + ?3, draws = draws + ?4, black = black + ?5,
                        elo_sum = elo_sum + ?6, elo_n = elo_n + ?7,
-                       best_game = CASE WHEN ?9 > best_elo THEN ?8 ELSE best_game END,
+                       best_game = CASE WHEN (?9, -?8) > (best_elo, -best_game)
+                         THEN ?8 ELSE best_game END,
                        best_elo = MAX(best_elo, ?9),
-                       last_game = CASE WHEN ?11 >= last_date THEN ?10 ELSE last_game END,
+                       last_game = CASE WHEN (?11, ?10) > (last_date, last_game)
+                         THEN ?10 ELSE last_game END,
                        last_date = MAX(last_date, ?11)
                      WHERE key = ?1 AND mv = ?2",
                 )
@@ -331,13 +333,12 @@ pub struct TreeMove {
 }
 
 fn rows(db: &Connection, key: u64) -> Result<Vec<TreeMove>> {
-    let mut query = db
-        .prepare_cached(
-            "SELECT mv, white, draws, black, elo_sum, elo_n, best_game, best_elo, last_game,
-                    last_date
-             FROM tree WHERE key = ?1",
-        )
-        .sql()?;
+    let mut query = keyed::prepare(
+        db,
+        "SELECT mv, white, draws, black, elo_sum, elo_n, best_game, best_elo, last_game,
+                last_date
+         FROM tree WHERE key = ?1",
+    )?;
     query
         .query_map([key as i64], |row| {
             Ok(TreeMove {

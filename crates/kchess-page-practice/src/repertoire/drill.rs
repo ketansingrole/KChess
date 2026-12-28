@@ -9,7 +9,7 @@ use crate::game::tree::{TreeNode, child_path};
 use crate::voice::moves::{Offer, Said, Turn, offered_grammar};
 use gpui_kit::*;
 use kchess_contracts::check::{Fen, RepertoireKey, RepertoireLine};
-use kchess_contracts::types::{LookupOptions, PositionLookupKind};
+use kchess_contracts::types::{Keyed, LookupOptions, PositionLookupKind};
 use kchess_contracts::{Level, calls};
 use kchess_domain::training::openings::{self, ExplorerMove};
 use kchess_domain::training::repetition;
@@ -28,7 +28,6 @@ impl Repertoire {
                 self.drill_for = Some(wanted);
                 self.build_drill(cx);
             }
-            self.roots = self.drill.clone().into_iter().collect();
         } else {
             self.drill_for = None;
             self.drill_task = None;
@@ -49,6 +48,7 @@ impl Repertoire {
         self.drill = None;
         self.note.clear();
         let Some(opening) = Self::opening(cx) else {
+            self.roots = std::iter::empty().collect();
             self.preparing = false;
             self.drill_task = None;
             return;
@@ -63,6 +63,7 @@ impl Repertoire {
             }
         }
         self.preparing = true;
+        self.roots = std::iter::once(root.clone()).collect();
         let core = cx.global::<AppCore>().clone();
         self.drill_task = Some(cx.spawn(async move |this, cx| {
             let mut queue = VecDeque::from([(line.clone(), 0)]);
@@ -118,14 +119,35 @@ impl Repertoire {
                 }
             }
             this.update(cx, |this, cx| {
+                let waiting = this.node().is_some_and(|node| node.children.is_empty());
                 this.drill = Some(root);
                 this.note = note;
                 this.preparing = false;
                 this.roots = this.drill.clone().into_iter().collect();
-                this.start_line(cx);
+                this.go_on_with_popular_replies(waiting, cx);
             })
             .ok();
         }));
+    }
+
+    fn go_on_with_popular_replies(&mut self, waiting: bool, cx: &mut Context<Self>) {
+        if self.at.is_none() {
+            return self.start_line(cx);
+        }
+        self.target = self.due_line(cx).map(|(_, path)| path);
+        if self.feedback.is_none() {
+            self.feedback = Some(self.line_started());
+        }
+        if waiting {
+            self.reply = None;
+            if self.node().is_none_or(|node| node.children.is_empty()) {
+                self.finish_line(cx);
+            } else if !self.your_turn(cx) {
+                self.after(REPLY, Self::opponent_move, cx);
+            }
+            self.redraw(cx);
+        }
+        cx.notify();
     }
 
     pub(super) fn node(&self) -> Option<&TreeNode> {
@@ -160,9 +182,16 @@ impl Repertoire {
             .collect()
     }
 
+    fn cards(&self, cx: &App) -> Option<&Keyed<repetition::Card>> {
+        if self.preparing {
+            return None;
+        }
+        self.schedule.get(&self.miss_key(cx))
+    }
+
     pub(super) fn summary(&self, cx: &App) -> repetition::Summary {
         let lines = self.lines();
-        let table = self.schedule.get(&self.miss_key(cx));
+        let table = self.cards(cx);
         repetition::summary(
             lines.iter().map(|(_, _, id)| id.as_str()),
             table,
@@ -173,7 +202,7 @@ impl Repertoire {
     pub(super) fn due_line(&self, cx: &App) -> Option<(usize, String)> {
         let lines = self.lines();
         let ids: Vec<&str> = lines.iter().map(|(_, _, id)| id.as_str()).collect();
-        let table = self.schedule.get(&self.miss_key(cx));
+        let table = self.cards(cx);
         let index = repetition::most_overdue(&ids, table, kchess_games::now_ms() as f64)?;
         let (root, path, _) = lines.into_iter().nth(index)?;
         Some((root, path))
@@ -189,6 +218,7 @@ impl Repertoire {
         self.hint.clear();
         self.line_missed = false;
         self.target = None;
+        self.reviewing &= !self.preparing;
         let due = self.due_line(cx);
         if due.is_none() && self.reviewing {
             self.reviewing = false;
@@ -214,20 +244,24 @@ impl Repertoire {
             }
         };
         if self.at.is_some() {
-            self.feedback = Some(Feedback {
-                kind: Kind::Info,
-                text: if self.target.is_some() {
-                    text::practice::LINE_DUE_FOR_REVIEW.into()
-                } else {
-                    text::practice::NEW_LINE.into()
-                },
-                detail: None,
-            });
+            self.feedback = (!self.preparing).then(|| self.line_started());
             if !self.your_turn(cx) {
                 self.after(FIRST_REPLY, Self::opponent_move, cx);
             }
         }
         self.redraw(cx);
+    }
+
+    fn line_started(&self) -> Feedback {
+        Feedback {
+            kind: Kind::Info,
+            text: if self.target.is_some() {
+                text::practice::LINE_DUE_FOR_REVIEW.into()
+            } else {
+                text::practice::NEW_LINE.into()
+            },
+            detail: None,
+        }
     }
 
     fn opponent_move(&mut self, cx: &mut Context<Self>) {
@@ -261,6 +295,9 @@ impl Repertoire {
     }
 
     fn finish_line(&mut self, cx: &mut Context<Self>) {
+        if self.preparing {
+            return;
+        }
         self.lines += 1;
         self.review_line(cx);
         self.feedback = Some(Feedback {
@@ -563,3 +600,6 @@ impl Repertoire {
         cx.notify();
     }
 }
+
+#[cfg(test)]
+mod tests;

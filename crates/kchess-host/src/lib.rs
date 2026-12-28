@@ -17,6 +17,7 @@ pub mod env;
 pub mod executables;
 pub mod http;
 mod redact;
+pub mod sleep;
 
 pub use redact::redact;
 

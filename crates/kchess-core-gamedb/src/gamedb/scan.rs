@@ -7,7 +7,7 @@ use rusqlite::types::Value as SqlValue;
 use shakmaty::Color;
 
 use super::explore::Reached;
-use super::{schema, search};
+use super::{keyed, schema, search};
 use crate::store::sql::Sql as _;
 use kchess_contracts::error::{CoreError, Result};
 use kchess_contracts::types::{GameDbQueryFields, GameDbSide};
@@ -20,7 +20,7 @@ use kchess_domain::perf::Speed;
 
 const STOPPED: kchess_contracts::said::Said = kchess_contracts::said::THE_SEARCH_STOPPED;
 const GAMES_BETWEEN_LOOKS: usize = 256;
-const WIDEST_GAP_READ_THROUGH: i64 = 16;
+const GAMES_READ_THROUGH: i64 = 16;
 
 pub(crate) fn deep(query: &GameDbQueryFields) -> bool {
     query.speed.is_some()
@@ -244,12 +244,15 @@ pub(crate) fn scanned<T: Send>(
     let chunk = games.len().div_ceil(workers).max(1);
     let parts: Vec<&[Reached]> = games.chunks(chunk).collect();
     let look = &look;
+    let widest = widest_gap_read_through(db)?;
     let answers: Vec<Result<Vec<(Reached, T)>>> = match file {
         Some(file) if parts.len() > 1 => std::thread::scope(|scope| {
             let running: Vec<_> = parts
                 .iter()
                 .map(|part| {
-                    scope.spawn(move || looked(&schema::open_read(file)?, part, stop, look))
+                    scope.spawn(move || {
+                        looked(&schema::open_read(file)?, (part, widest), stop, look)
+                    })
                 })
                 .collect();
             running
@@ -263,7 +266,7 @@ pub(crate) fn scanned<T: Send>(
         }),
         _ => parts
             .iter()
-            .map(|part| looked(db, part, stop, look))
+            .map(|part| looked(db, (part, widest), stop, look))
             .collect(),
     };
     if stop.load(Ordering::Relaxed) {
@@ -278,22 +281,21 @@ pub(crate) fn scanned<T: Send>(
 
 fn looked<T>(
     db: &Connection,
-    part: &[Reached],
+    (part, widest): (&[Reached], i64),
     stop: &AtomicBool,
     look: &impl Fn(&Seen) -> Option<T>,
 ) -> Result<Vec<(Reached, T)>> {
     let mut found = Vec::new();
     let mut read = 0;
-    for run in runs_of_neighbours(part) {
+    for run in runs_of_neighbours(part, widest) {
         let (Some(first), Some(last)) = (run.first(), run.last()) else {
             continue;
         };
-        let mut select = db
-            .prepare_cached(
-                "SELECT id, fen, moves, extra, white, black FROM games
-                 WHERE id BETWEEN ?1 AND ?2 ORDER BY id",
-            )
-            .sql()?;
+        let mut select = keyed::prepare(
+            db,
+            "SELECT id, fen, moves, extra, white, black FROM games
+             WHERE id BETWEEN ?1 AND ?2 ORDER BY id",
+        )?;
         let mut rows = select
             .query([SqlValue::Integer(first.id), SqlValue::Integer(last.id)])
             .sql()?;
@@ -321,8 +323,15 @@ fn looked<T>(
     Ok(found)
 }
 
-fn runs_of_neighbours(part: &[Reached]) -> impl Iterator<Item = &[Reached]> {
-    part.chunk_by(|a, b| b.id - a.id <= WIDEST_GAP_READ_THROUGH)
+pub(super) fn widest_gap_read_through(db: &Connection) -> Result<i64> {
+    Ok(search::ids_per_game(db)?.saturating_mul(GAMES_READ_THROUGH))
+}
+
+pub(super) fn runs_of_neighbours(
+    part: &[Reached],
+    widest: i64,
+) -> impl Iterator<Item = &[Reached]> {
+    part.chunk_by(move |a, b| b.id - a.id <= widest)
 }
 
 #[cfg(test)]

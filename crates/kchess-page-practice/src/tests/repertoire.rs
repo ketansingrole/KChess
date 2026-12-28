@@ -318,6 +318,157 @@ fn an_opening_is_drilled_and_saved_as_a_study(cx: &mut gpui_kit::TestAppContext)
     assert_eq!(studies, 1, "the study saved is listed");
 }
 
+#[gpui_kit::test]
+fn an_opening_drill_goes_on_after_leaving_the_page_while_replies_load(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut page = open(cx, Tab::Openings, |script| {
+        repertoire_core(script);
+        script.fail::<calls::PositionLookup>("Lichess is unreachable");
+    });
+    let hold = page.script.hold::<calls::PositionLookup>();
+    page.in_window(|window, cx| {
+        let choice = kchess_contracts::types::OpeningChoice {
+            name: "Ruy Lopez".into(),
+            moves: ["e2e4", "e7e5", "g1f3"].map(String::from).to_vec(),
+        };
+        kchess_ui_nav::link::follow(Link::TrainOpening(choice), window, cx);
+    });
+    assert_eq!(page.feedback_title(), "Loading popular replies…");
+    assert!(!page.enabled("save-opening"));
+    page.drag_square("e2", "e4", true);
+    page.wait(REPLY);
+    page.drag_square("g1", "f3", true);
+    assert_eq!(page.feedback_title(), "Nf3 ✓");
+    assert!(!page.enabled("show-move"), "nothing to play yet");
+
+    page.click(("practice-tabs", 0usize));
+    assert_ne!(page.tab(), Tab::Openings);
+    hold.release();
+    page.settle();
+    page.in_window(|window, cx| crate::open_tab(Tab::Openings, window, cx));
+    page.wait(Duration::from_millis(100));
+    assert_eq!(page.tab(), Tab::Openings);
+    assert_eq!(page.feedback_title(), "End of this line");
+    assert!(page.enabled("save-opening"));
+    assert_eq!(page.script.count::<calls::PositionLookup>(), 1);
+    page.wait(REPLY);
+    assert_eq!(page.feedback_title(), "New line");
+    page.drag_square("e2", "e4", true);
+    assert_eq!(page.feedback_title(), "e4 ✓");
+}
+
+fn below_the_board(page: &mut Practice) -> Vec<gpui_kit::Bounds<gpui_kit::Pixels>> {
+    page.drawn(|window, _| {
+        use gpui_kit::test::TestWindowExt as _;
+        ["status-banner", "show-move", "restart-line", "save-opening"]
+            .map(|id| window.find(id).bounds())
+            .to_vec()
+    })
+}
+
+fn sliding_piece(page: &mut Practice) -> Option<gpui_kit::Bounds<gpui_kit::Pixels>> {
+    page.drawn(|window, _| {
+        use gpui_kit::test::TestWindowExt as _;
+        window
+            .try_find(("board-slide", 0usize))
+            .map(|piece| piece.bounds())
+    })
+}
+
+#[gpui_kit::test]
+fn popular_replies_arriving_move_nothing_on_the_page_nor_a_sliding_piece(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    for (answered, moves) in [
+        (true, &["e2e4", "e7e5", "g1f3"][..]),
+        (true, &["e2e4", "e7e5"]),
+        (false, &["e2e4", "e7e5", "g1f3"]),
+    ] {
+        let mut page = open(cx, Tab::Openings, |script| {
+            repertoire_core(script);
+            if answered {
+                script.on::<calls::PositionLookup>(|call| {
+                    let moves = ["g1f3", "b8c6", "f1c4"].map(
+                        |uci| json!({ "uci": uci, "san": uci, "white": 9, "draws": 9, "black": 9 }),
+                    );
+                    Ok(serde_json::from_value(json!({
+                        "kind": call.kind, "fen": call.fen, "fetchedAt": 0, "moves": moves,
+                        "cached": false, "stale": false,
+                    }))
+                    .expect("a lookup"))
+                });
+            } else {
+                script.fail::<calls::PositionLookup>("Lichess is unreachable");
+            }
+        });
+        let hold = page.script.hold::<calls::PositionLookup>();
+        let choice = kchess_contracts::types::OpeningChoice {
+            name: "King's Pawn".into(),
+            moves: moves.iter().map(ToString::to_string).collect(),
+        };
+        page.in_window(|window, cx| {
+            kchess_ui_nav::link::follow(Link::TrainOpening(choice), window, cx);
+        });
+        let started = below_the_board(&mut page);
+        page.drag_square("e2", "e4", true);
+        assert_eq!(below_the_board(&mut page), started, "the row changes place");
+        for _ in 0..200 {
+            if sliding_piece(&mut page).is_some() {
+                break;
+            }
+            page.wait(Duration::from_millis(10));
+        }
+        page.wait(Duration::from_millis(50));
+        let sliding = sliding_piece(&mut page).expect("the reply slides");
+        while hold.waiting() > 0 {
+            hold.release_one(hold.held() - 1);
+            page.settle();
+        }
+        assert!(page.enabled("save-opening"), "the replies are here");
+        assert_eq!(sliding_piece(&mut page), Some(sliding), "{moves:?}");
+        assert_eq!(below_the_board(&mut page), started, "{answered} {moves:?}");
+        page.wait(Duration::from_millis(50));
+        let later = sliding_piece(&mut page).expect("it slides on");
+        assert!(later.origin.y > sliding.origin.y);
+        page.wait(Duration::from_secs(1));
+        assert_eq!(sliding_piece(&mut page), None);
+        page.drag_square("g1", "f3", true);
+        assert_eq!(
+            page.feedback_title(),
+            if moves.len() == 3 && !answered {
+                "End of this line"
+            } else {
+                "Nf3 ✓"
+            }
+        );
+    }
+}
+
+#[gpui_kit::test]
+fn popular_replies_arriving_before_the_first_move_change_only_what_is_said(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut page = open(cx, Tab::Openings, |script| {
+        repertoire_core(script);
+        script.fail::<calls::PositionLookup>("Lichess is unreachable");
+    });
+    let hold = page.script.hold::<calls::PositionLookup>();
+    page.in_window(|window, cx| {
+        let choice = kchess_contracts::types::OpeningChoice {
+            name: "Ruy Lopez".into(),
+            moves: ["e2e4", "e7e5", "g1f3"].map(String::from).to_vec(),
+        };
+        kchess_ui_nav::link::follow(Link::TrainOpening(choice), window, cx);
+    });
+    assert_eq!(page.feedback_title(), "Loading popular replies…");
+    let before = below_the_board(&mut page);
+    hold.release();
+    page.settle();
+    assert_eq!(page.feedback_title(), "New line");
+    assert_eq!(below_the_board(&mut page), before);
+}
+
 fn played(
     uci: &str,
     san: &str,
