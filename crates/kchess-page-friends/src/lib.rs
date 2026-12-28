@@ -240,6 +240,27 @@ impl FriendsPage {
                 }
             },
         );
+        if self.timeline.is_none() {
+            self.show_kept_timeline(cx);
+        }
+    }
+
+    fn show_kept_timeline(&mut self, cx: &mut Context<Self>) {
+        let turn = self.timeline_loading.current();
+        let kept = cx.global::<AppCore>().lookup(calls::CachedTimeline {});
+        let task = cx.spawn(async move |this, cx| {
+            let Some(kept) = kept.await.warn_on_err().filter(|kept| !kept.is_empty()) else {
+                return;
+            };
+            this.update(cx, |this, cx| {
+                if this.timeline_loading.is_current(turn) && this.timeline.is_none() {
+                    this.timeline = Some(kept);
+                    cx.notify();
+                }
+            })
+            .ok();
+        });
+        self.timeline_loading.hold(task);
     }
 
     fn load_versus(&mut self, cx: &mut Context<Self>) {

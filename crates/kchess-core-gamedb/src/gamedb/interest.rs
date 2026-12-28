@@ -37,21 +37,24 @@ pub(crate) fn ensure(db: &Connection) -> Result<()> {
     if built(db)? {
         return Ok(());
     }
-    let mut scores: Vec<(i64, u16)> = Vec::new();
-    super::replayed::each(
-        db,
-        "TRUE",
-        |game| {
-            let score = score(game.fen.as_deref(), &game.moves, game.outcome, game.rating);
-            (game.id, score)
-        },
-        |scored| {
-            scores.push(scored);
-            Ok(())
-        },
-    )?;
-    scores.sort_unstable();
     crate::store::sql::transaction(db, || {
+        if built(db)? {
+            return Ok(());
+        }
+        let mut scores: Vec<(i64, u16)> = Vec::new();
+        super::replayed::each(
+            db,
+            "TRUE",
+            |game| {
+                let score = score(game.fen.as_deref(), &game.moves, game.outcome, game.rating);
+                (game.id, score)
+            },
+            |scored| {
+                scores.push(scored);
+                Ok(())
+            },
+        )?;
+        scores.sort_unstable();
         for (game, score) in scores {
             keep(db, game, score)?;
         }

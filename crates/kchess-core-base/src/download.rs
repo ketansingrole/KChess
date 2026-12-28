@@ -17,6 +17,10 @@ use kchess_contracts::said::Said;
 
 pub use crate::tasks::ABORTED;
 
+pub const SILENCE: Duration = Duration::from_secs(60);
+
+pub const LONGEST_COMPONENT_DOWNLOAD: Duration = Duration::from_secs(60 * 60);
+
 pub fn client(host: &dyn crate::host::Host, silence: Option<Duration>) -> Result<crate::net::Http> {
     let builder = kchess_host::http::client()
         .user_agent(kchess_contracts::USER_AGENT)
@@ -270,11 +274,9 @@ fn retry_after(headers: &HeaderMap) -> Option<Duration> {
     crate::net::retry_after(headers).filter(|wait| *wait <= MAX_RETRY_AFTER)
 }
 
-const RESUME_WAITS: [Duration; 3] = [
-    Duration::from_secs(1),
-    Duration::from_secs(3),
-    Duration::from_secs(8),
-];
+const RESUME_WAITS_IN_SECONDS: [u64; 11] = [1, 3, 8, 15, 15, 15, 15, 15, 15, 15, 15];
+
+const OUTAGE_COVERED: Duration = Duration::from_secs(120);
 
 const PROGRESS_RENEWING_WAITS: u64 = 1024 * 1024;
 
@@ -353,9 +355,20 @@ impl Resumable {
             return false;
         };
         self.renew_waits_after_progress();
-        while let Some(wait) = RESUME_WAITS.get(self.waits_used) {
+        let lost = Instant::now();
+        let mut asked_to_wait = Duration::ZERO;
+        while let Some(&wait) = RESUME_WAITS_IN_SECONDS.get(self.waits_used)
+            && lost.elapsed() < OUTAGE_COVERED
+        {
+            let wait = Duration::from_secs(wait).max(std::mem::take(&mut asked_to_wait));
+            if self
+                .deadline
+                .is_some_and(|deadline| Instant::now() + wait >= deadline)
+            {
+                return false;
+            }
             self.waits_used += 1;
-            tokio::time::sleep(*wait).await;
+            tokio::time::sleep(wait).await;
             let mut request = self
                 .client
                 .get(self.url.clone())
@@ -371,6 +384,17 @@ impl Resumable {
             let Ok(response) = request.send().await else {
                 continue;
             };
+            if response.status().is_server_error() {
+                continue;
+            }
+            if response.status() == StatusCode::TOO_MANY_REQUESTS {
+                asked_to_wait =
+                    crate::net::retry_after(response.headers()).unwrap_or(Duration::ZERO);
+                if asked_to_wait > OUTAGE_COVERED {
+                    return false;
+                }
+                continue;
+            }
             let header = if validator.starts_with('"') {
                 ETAG
             } else {
@@ -429,7 +453,9 @@ mod tests {
         BytesThenDrop(usize),
         Changed,
         Whole,
+        IgnoresRange,
         Unavailable,
+        Busy(&'static str),
     }
 
     struct Fixture {
@@ -460,6 +486,10 @@ mod tests {
             }
             let (status, from) = match (start, serve) {
                 (_, Serve::Unavailable) => return Reply::Bytes(503, Vec::new(), Vec::new()),
+                (_, Serve::Busy(seconds)) => {
+                    return Reply::Bytes(429, vec![("Retry-After", seconds.into())], Vec::new());
+                }
+                (_, Serve::IgnoresRange) => (200, 0),
                 (Some(from), _) => (206, from),
                 (None, _) => (200, 0),
             };
@@ -502,9 +532,16 @@ mod tests {
     }
 
     async fn read_all(fixture: &Fixture) -> (reqwest::Result<Vec<u8>>, usize) {
+        read_until(fixture, None).await
+    }
+
+    async fn read_until(
+        fixture: &Fixture,
+        deadline: Option<Instant>,
+    ) -> (reqwest::Result<Vec<u8>>, usize) {
         let client = client();
         let response = client.get(&fixture.url).send().await.unwrap();
-        let mut body = Resumable::new(&client, response, None);
+        let mut body = Resumable::new(&client, response, deadline);
         let mut bytes = Vec::new();
         loop {
             match body.chunk().await {
@@ -531,7 +568,7 @@ mod tests {
         assert_eq!(bytes.unwrap(), file());
         assert_eq!(resumed, 1);
         assert!(
-            started.elapsed() >= RESUME_WAITS[0],
+            started.elapsed() >= Duration::from_secs(RESUME_WAITS_IN_SECONDS[0]),
             "waited before resuming"
         );
         let requests = fixture.served.requests();
@@ -558,8 +595,11 @@ mod tests {
         let fixture = fixture(file(), vec![Serve::BytesThenDrop(1)], true).await;
         let (bytes, resumed) = read_all(&fixture).await;
         assert!(bytes.is_err());
-        assert_eq!(resumed, RESUME_WAITS.len());
-        assert_eq!(fixture.served.requests().len(), 1 + RESUME_WAITS.len());
+        assert_eq!(resumed, RESUME_WAITS_IN_SECONDS.len());
+        assert_eq!(
+            fixture.served.requests().len(),
+            1 + RESUME_WAITS_IN_SECONDS.len()
+        );
     }
 
     #[tokio::test(start_paused = true)]
@@ -569,7 +609,102 @@ mod tests {
         let fixture = fixture(file_of(6 * RENEWING), plan, true).await;
         let (bytes, resumed) = read_all(&fixture).await;
         assert!(bytes.is_err());
-        assert_eq!(resumed, 4 + RESUME_WAITS.len());
+        assert_eq!(resumed, 4 + RESUME_WAITS_IN_SECONDS.len());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_download_waits_out_two_minutes_of_a_server_that_cannot_answer() {
+        let mut plan = vec![Serve::HalfThenDrop];
+        plan.extend([Serve::Unavailable; 10]);
+        plan.push(Serve::Whole);
+        let fixture = fixture(file(), plan, true).await;
+        let started = Instant::now();
+        let (bytes, resumed) = read_all(&fixture).await;
+        assert_eq!(bytes.unwrap(), file());
+        assert_eq!(resumed, 11);
+        assert!(started.elapsed() >= OUTAGE_COVERED);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_download_whose_server_stays_away_gives_up_after_the_outage_it_covers() {
+        let fixture = fixture(file(), vec![Serve::HalfThenDrop, Serve::Unavailable], true).await;
+        let started = Instant::now();
+        let (bytes, _) = read_all(&fixture).await;
+        assert!(bytes.is_err());
+        assert!(started.elapsed() >= OUTAGE_COVERED);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_server_that_answers_the_rest_with_the_whole_file_ends_the_download() {
+        let fixture = fixture(file(), vec![Serve::HalfThenDrop, Serve::IgnoresRange], true).await;
+        let (bytes, resumed) = read_all(&fixture).await;
+        assert!(bytes.is_err());
+        assert_eq!(resumed, 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_download_with_a_deadline_does_not_wait_past_it_for_a_busy_server() {
+        let plan = vec![Serve::HalfThenDrop, Serve::Busy("100"), Serve::Whole];
+        let fixture = fixture(file(), plan, true).await;
+        let started = Instant::now();
+        let limit = Duration::from_secs(30);
+        let (bytes, resumed) = read_until(&fixture, Some(started + limit)).await;
+        assert!(bytes.is_err());
+        assert_eq!(resumed, 1);
+        assert!(started.elapsed() <= limit, "{:?}", started.elapsed());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_wait_a_busy_server_asked_for_is_taken_once() {
+        let plan = vec![
+            Serve::HalfThenDrop,
+            Serve::Busy("50"),
+            Serve::Unavailable,
+            Serve::Whole,
+        ];
+        let fixture = fixture(file(), plan, true).await;
+        let started = Instant::now();
+        let (bytes, _) = read_all(&fixture).await;
+        assert_eq!(bytes.unwrap(), file());
+        let waited = started.elapsed();
+        assert!(waited >= Duration::from_secs(1 + 50 + 8), "{waited:?}");
+        assert!(waited < Duration::from_secs(1 + 50 + 50), "{waited:?}");
+    }
+
+    #[tokio::test]
+    async fn a_cancel_while_waiting_for_the_connection_ends_the_download_at_once() {
+        let fixture = fixture(file(), vec![Serve::HalfThenDrop, Serve::Unavailable], true).await;
+        let client = client();
+        let cancel = CancellationToken::new();
+        let limits = Limits {
+            max_bytes: u64::MAX,
+            deadline: None,
+        };
+        let usage = Usage {
+            meter: &crate::meter::Unmetered,
+            kind: UsageKind::Other,
+        };
+        let wording = Wording {
+            what: kchess_contracts::said::STOCKFISH,
+            from: kchess_contracts::said::GITHUB,
+        };
+        let request = || client.get(&fixture.url);
+        let body = open(&client, request, limits, &cancel, usage, &wording)
+            .await
+            .unwrap();
+        let reading = body.bytes();
+        let cancelling = async {
+            fixture
+                .served
+                .wait_for("a resume", |seen| seen.len() >= 2)
+                .await;
+            cancel.cancel();
+            Instant::now()
+        };
+        let (read, cancelled_at) =
+            tokio::join!(async { (reading.await, Instant::now()) }, cancelling);
+        assert!(read.0.is_err_and(|error| error.aborted));
+        assert!(read.1 - cancelled_at < Duration::from_secs(1));
     }
 
     #[tokio::test(start_paused = true)]

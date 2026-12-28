@@ -56,6 +56,11 @@ impl WatchPage {
             ),
             (None, None) => {}
         }
+        notices.extend(
+            self.reconnecting
+                .as_ref()
+                .map(|said| reconnecting_line("watch-reconnecting", said, palette)),
+        );
         notices
     }
 }
@@ -137,6 +142,7 @@ impl Render for WatchPage {
             .size_full()
             .relative()
             .overflow_y_scroll()
+            .track_scroll(self.players_in_view.scroll())
             .child(self.layout.probe(cx))
             .child(
                 v_flex()
@@ -190,6 +196,13 @@ impl WatchPage {
             )
             .into_any_element()
     }
+}
+
+pub(crate) fn reconnecting_line(id: &'static str, said: &Said, palette: &Palette) -> AnyElement {
+    widgets::hint(text::said(said), palette)
+        .id(id)
+        .test_support()
+        .into_any_element()
 }
 
 pub(crate) fn live_badge(palette: &Palette) -> Div {

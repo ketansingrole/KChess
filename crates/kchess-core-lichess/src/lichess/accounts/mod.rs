@@ -697,7 +697,7 @@ impl Lichess {
         })
     }
 
-    async fn read_cache_or_log(&self, key: &str, username: &str) -> Option<CachedValue> {
+    pub(super) async fn read_cache_or_log(&self, key: &str, username: &str) -> Option<CachedValue> {
         match self.store.read_api_cache(key).await {
             Ok(hit) => hit,
             Err(cause) => {

@@ -28,7 +28,8 @@ position index at all.
   files (`.deep-`) and merges them at the end, merged in turn into the buckets already there
   (`Buckets::write_open`), as the opening tree does. The caller holds the transaction.
 - **Older files built once.** `ensure` builds the index of a file an older release wrote from
-  every finished game, on every core: a few seconds a million games, once.
+  every finished game, on every core: a few seconds a million games, once, behind the reads
+  (ADR 0371). Until then a lookup past the tree replays every game.
 
 ## Consequences
 The buckets must come out the same however many run files they were merged from and whether
