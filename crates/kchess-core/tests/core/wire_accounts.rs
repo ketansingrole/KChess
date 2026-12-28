@@ -424,7 +424,9 @@ async fn the_account_and_player_answers_keep_their_bytes() {
         call("searchPlayers", vec![json!("Bo1")]).await,
     );
     record("activity", call("activity", vec![json!("Bob")]).await);
-    record("timeline", call("timeline", vec![]).await);
+    let timeline = call("timeline", vec![]).await;
+    record("timeline", timeline.clone());
+    assert_eq!(call("cachedTimeline", vec![]).await, timeline);
     record(
         "importGame",
         call("importGame", vec![json!("Alice"), json!("1. e4 *")]).await,
