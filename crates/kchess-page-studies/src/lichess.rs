@@ -147,6 +147,15 @@ impl StudiesPage {
         entry.loading.hold(task);
     }
 
+    pub(super) fn signed_in(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self
+            .entry()
+            .is_some_and(|entry| entry.loading.needs_reconnect())
+        {
+            self.load_lichess(true, window, cx);
+        }
+    }
+
     pub(super) fn sync_lichess_account(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let accounts = crate::accounts::handle(cx);
         let (connected, active) = {

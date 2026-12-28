@@ -17,7 +17,9 @@ pub use usage::{MEASURED_UNSEEN_AFTER, StorageShown};
 use kchess_ui::notice::PushNotice as _;
 use std::collections::HashMap;
 
-use gpui_kit::{App, AppContext as _, Entity, Global, SharedString, Window};
+use gpui_kit::{
+    App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString, Subscription, Window,
+};
 use kchess_contracts::types::{
     Account, AppData, ChesscomAccount, LoginCheck, ProfileArea, UsageReport,
 };
@@ -52,6 +54,20 @@ pub struct AccountDetails {
 pub struct AccountsHandle(pub Entity<Accounts>);
 
 impl Global for AccountsHandle {}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SignedIn;
+
+impl EventEmitter<SignedIn> for Accounts {}
+
+pub fn on_sign_in<V: 'static>(
+    cx: &mut Context<V>,
+    again: impl Fn(&mut V, &mut Context<V>) + 'static,
+) -> Subscription {
+    cx.subscribe(&handle(cx), move |view, _, _: &SignedIn, cx| {
+        again(view, cx)
+    })
+}
 
 pub fn init(cx: &mut App) {
     let accounts = cx.new(|cx| {

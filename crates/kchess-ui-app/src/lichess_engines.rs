@@ -30,6 +30,7 @@ pub struct LichessEngines {
     pub busy: bool,
     pub error: Option<kchess_contracts::said::Said>,
     reads: Epoch,
+    _signed_in: Option<gpui_kit::Subscription>,
 }
 
 #[derive(Clone)]
@@ -38,7 +39,17 @@ pub(crate) struct LichessEnginesHandle(pub Entity<LichessEngines>);
 impl Global for LichessEnginesHandle {}
 
 pub fn init(cx: &mut App) {
-    let engines = cx.new(|_| LichessEngines::default());
+    let engines = cx.new(|cx| LichessEngines {
+        _signed_in: Some(crate::accounts::on_sign_in(
+            cx,
+            |engines: &mut LichessEngines, cx| {
+                if !engines.reconnect.is_empty() {
+                    engines.refresh(cx);
+                }
+            },
+        )),
+        ..LichessEngines::default()
+    });
     cx.set_global(LichessEnginesHandle(engines.clone()));
     crate::core::on_profile_change(cx, &[ProfileArea::Engine, ProfileArea::Accounts], {
         let engines = engines.downgrade();
