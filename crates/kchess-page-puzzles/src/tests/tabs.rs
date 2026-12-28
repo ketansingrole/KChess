@@ -7,6 +7,7 @@ use super::train::deal;
 use crate::Action;
 use crate::PuzzlesPage;
 use kchess_contracts::calls;
+use kchess_contracts::types::ProfileArea;
 use kchess_contracts::types::PuzzleActivityEntry;
 use kchess_contracts::types::PuzzleAttempt;
 use kchess_contracts::types::PuzzleDashboard;
@@ -359,4 +360,34 @@ fn a_races_results_are_shown(cx: &mut gpui_kit::TestAppContext) {
 
     page.wait(std::time::Duration::from_secs(62));
     assert_eq!(page.script.count::<calls::PuzzleRace>(), 4);
+}
+
+#[gpui_kit::test]
+fn a_saved_request_count_asks_lichess_for_nothing_again(cx: &mut gpui_kit::TestAppContext) {
+    for tab in [Tab::Stats, Tab::Rush, Tab::History] {
+        let mut page = open(cx, tab, |core| {
+            deal(core, vec![mate_in_one("Puz01")]);
+            core.answer::<calls::LoadData>(signed_in(&["alice"]))
+                .fail::<calls::Profile>("Lichess is unreachable")
+                .fail::<calls::RatingHistory>("Lichess is unreachable")
+                .fail::<calls::StormDashboard>("Lichess is unreachable")
+                .fail::<calls::PuzzleDashboard>("Lichess is unreachable")
+                .fail::<calls::PuzzleActivity>("Lichess is unreachable");
+        });
+        let asked = |page: &super::Page| {
+            page.script.count::<calls::PuzzleDashboard>()
+                + page.script.count::<calls::StormDashboard>()
+                + page.script.count::<calls::PuzzleActivity>()
+        };
+        let before = asked(&page);
+        assert!(before > 0, "{tab:?} reads Lichess");
+        for _ in 0..3 {
+            let script = page.script.clone();
+            page.in_window(move |_, cx| script.changed_elsewhere(cx, vec![ProfileArea::Usage]));
+            page.app.cx().run_until_parked();
+        }
+        assert_eq!(asked(&page), before, "{tab:?}");
+        page.show();
+        assert!(asked(&page) > before, "{tab:?} is read again on a visit");
+    }
 }
