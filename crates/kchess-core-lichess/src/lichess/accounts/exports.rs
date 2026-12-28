@@ -1,4 +1,113 @@
+use super::sync::MOST_RESUMES;
 use super::*;
+
+const NEXT_GAME: &str = "\n[Event ";
+const WAITS_IN_SECONDS: [u64; 6] = [1, 3, 8, 15, 30, 60];
+
+fn tag<'a>(pgn: &'a str, name: &str) -> Option<&'a str> {
+    pgn.lines()
+        .take_while(|line| line.starts_with('['))
+        .find_map(|line| {
+            let (key, value) = line.strip_prefix('[')?.split_once(" \"")?;
+            (key == name).then_some(value.strip_suffix("\"]")?)
+        })
+}
+
+struct Started<'a> {
+    second: i64,
+    site: &'a str,
+}
+
+fn started(pgn: &str) -> Option<Started<'_>> {
+    let (date, time) = (tag(pgn, "UTCDate")?, tag(pgn, "UTCTime")?);
+    let at = format!("{}T{time}Z", date.replace('.', "-"));
+    Some(Started {
+        second: kchess_domain::calendar::parse_iso_millis(&at)?,
+        site: tag(pgn, "Site")?,
+    })
+}
+
+struct Received {
+    arriving: String,
+    searched: usize,
+    oldest: Option<i64>,
+    in_oldest_second: Vec<String>,
+    newest_first: bool,
+    fresh: bool,
+}
+
+impl Received {
+    fn new() -> Received {
+        Received {
+            arriving: String::new(),
+            searched: 0,
+            oldest: None,
+            in_oldest_second: Vec::new(),
+            newest_first: true,
+            fresh: false,
+        }
+    }
+
+    fn text(
+        &mut self,
+        text: &str,
+        on_game: &mut (dyn FnMut(&str) -> CoreResult<()> + Send),
+    ) -> CoreResult<()> {
+        let mut arriving = std::mem::take(&mut self.arriving);
+        arriving.push_str(text);
+        let mut start = 0;
+        let mut from = self.searched;
+        while let Some(found) = arriving.get(from..).and_then(|rest| rest.find(NEXT_GAME)) {
+            let next = from + found + 1;
+            self.whole(arriving.get(start..next).unwrap_or_default(), on_game)?;
+            start = next;
+            from = next;
+        }
+        arriving.drain(..start);
+        self.searched =
+            arriving.floor_char_boundary(arriving.len().saturating_sub(NEXT_GAME.len()));
+        self.arriving = arriving;
+        Ok(())
+    }
+
+    fn whole(
+        &mut self,
+        pgn: &str,
+        on_game: &mut (dyn FnMut(&str) -> CoreResult<()> + Send),
+    ) -> CoreResult<()> {
+        match started(pgn) {
+            None => self.newest_first = false,
+            Some(Started { second, site }) => {
+                if self.oldest != Some(second) {
+                    self.newest_first &= self.oldest.is_none_or(|oldest| second < oldest);
+                    self.oldest = Some(second);
+                    self.in_oldest_second.clear();
+                } else if self.in_oldest_second.iter().any(|kept| kept == site) {
+                    return Ok(());
+                }
+                self.in_oldest_second.push(site.to_string());
+            }
+        }
+        self.fresh = true;
+        on_game(pgn)
+    }
+
+    fn end(&mut self, on_game: &mut (dyn FnMut(&str) -> CoreResult<()> + Send)) -> CoreResult<()> {
+        let last = std::mem::take(&mut self.arriving);
+        if last.trim().is_empty() {
+            return Ok(());
+        }
+        self.whole(&last, on_game)
+    }
+
+    fn cut_off(&mut self) -> Option<i64> {
+        self.arriving.clear();
+        self.searched = 0;
+        self.oldest
+            .filter(|_| self.newest_first)
+            .map(|second| second + 1_000)
+    }
+}
 
 impl Lichess {
     pub async fn export_game(&self, id: &str) -> CoreResult<String> {
@@ -91,6 +200,54 @@ impl Lichess {
     }
 
     pub async fn export_pgn(
+        &self,
+        username: &str,
+        query: &[(&str, String)],
+        cancel: &CancellationToken,
+        on_game: &mut (dyn FnMut(&str) -> CoreResult<()> + Send),
+    ) -> CoreResult<()> {
+        let mut query = query.to_vec();
+        let asked = query.len();
+        let mut received = Received::new();
+        let mut waits = WAITS_IN_SECONDS.iter();
+        let mut resumes = 0;
+        loop {
+            let read = self
+                .export_games(username, &query, cancel, &mut |text| {
+                    received.text(text, on_game)
+                })
+                .await;
+            let Err(cause) = read else {
+                return received.end(on_game);
+            };
+            if std::mem::take(&mut received.fresh) {
+                waits = WAITS_IN_SECONDS.iter();
+            }
+            let until = received.cut_off();
+            let goes_on = cause.is_transient() && resumes < MOST_RESUMES;
+            let (Some(until), true, Some(wait)) = (until, goes_on, waits.next()) else {
+                return Err(cause);
+            };
+            self.host.log(
+                Level::Info,
+                "lichess",
+                &format!(
+                    "Download of {username}'s games goes on from {until}: {}",
+                    cause.message
+                ),
+            );
+            tokio::select! {
+                () = tokio::time::sleep(Duration::from_secs(*wait)) => {}
+                () = cancel.cancelled() => return Err(cause),
+                () = self.lifetime().cancelled() => return Err(cause),
+            }
+            resumes += 1;
+            query.truncate(asked);
+            query.push(("until", until.to_string()));
+        }
+    }
+
+    async fn export_games(
         &self,
         username: &str,
         query: &[(&str, String)],
