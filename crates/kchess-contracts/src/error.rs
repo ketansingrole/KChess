@@ -256,7 +256,7 @@ mod tests {
             assert_eq!(failed.is_transient(), transient.contains(&kind), "{kind:?}");
             assert_eq!(
                 failed.is_unanswered(),
-                matches!(kind, ErrorKind::Offline | ErrorKind::TimedOut),
+                transient.contains(&kind) && kind != ErrorKind::RateLimited,
                 "{kind:?}"
             );
             assert_eq!(

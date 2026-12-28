@@ -21,11 +21,14 @@ back either.
   network returns. The request goes in `Lane::Background`, so it never goes beside another
   ([0157](0157-lichess-asked-one-thing-at-a-time.md)), waits out a 429, and is not metered. It is
   given up as soon as another request waits for its place, so on a connection that hangs nothing
-  the player asks for waits behind it.
-- Only a page in view that failed for want of an answer (`ErrorKind::Offline` or `TimedOut`,
-  `CoreError::is_unanswered`) asks it. A page lists what to load again in `PageView::unanswered`,
-  and `Returns` beside the pages asks and then runs each once. A page that shows what it loaded
-  lists nothing, nor does one refused with a 401, 404, 429 or 5xx, or one already loading.
+  the player asks for waits behind it. Once Lichess has answered it `MOST_REFUSALS` (60) times
+  with a failure, about half an hour, nothing more is sent, and only another request's answer ends
+  it. A 429 to it is waited out as long as Lichess says before it is asked again.
+- Only a page in view that failed for want of an answer (`ErrorKind::Offline` or `TimedOut`) or
+  because Lichess was not working (`Unavailable`, a 5xx) asks it (`CoreError::is_unanswered`). A
+  page lists what to load again in `PageView::unanswered`, and `Returns` beside the pages asks and
+  then runs each once. A page that shows what it loaded
+  lists nothing, nor does one refused with a 401, 404 or 429, or one already loading.
   A name or a search is loaded again only while its field still says what was asked, and a player
   that arrives leaves a name typed meanwhile in the field.
 - Puzzles lists its board only while the board says that it could not get a puzzle
@@ -36,8 +39,15 @@ back either.
 - Leaving the page, or anything that ends the failure such as the player pressing Try again, drops
   the question, and with it the asking.
 - When Lichess answers and the page fails again, the next question waits 5 s, doubling to 60 s,
-  until two minutes pass without one or another page is shown. A connection that comes and goes
+  until two minutes pass without one or another page is shown. After `MOST_IN_A_ROW` (8) such
+  loads, about five minutes, the page is left to the player until it has loaded or is shown again.
+  A connection that comes and goes, or one part of Lichess that stays down while the rest answers,
   cannot make a loop.
+- A page refused with a 429 is left to the player, even once the cooldown is over. A limit
+  may last longer than the minute KChess waits when no `Retry-After` says how long, which is enough
+  only "in most cases" ([0157](0157-lichess-asked-one-thing-at-a-time.md)). Loading again then would
+  be asking during the limit, and its 429 would hold up every other request for another minute
+  ([0184](0184-lichess-request-admission.md)).
 
 ## Consequences
 Nothing is sent or timed while pages load. During an outage the page in view costs one small
@@ -53,12 +63,12 @@ other tabs of Puzzles, and lookups to Chess.com do not.
 
 ## Where
 - `crates/kchess-core-lichess/src/lichess/policy/returns.rs`: `Policy::heard`,
-  `Policy::until_an_answer`, `ASK`
+  `Policy::until_an_answer`, `ASK`, `MOST_REFUSALS`
 - `crates/kchess-core-lichess/src/lichess/client.rs`: `LichessClient::until_it_answers`
 - `crates/kchess-domain/src/misc/constants.rs`: `ErrorKind::is_unanswered`
 - `crates/kchess-contracts/src/error.rs`: `CoreError::is_unanswered`
 - `crates/kchess-ui-app/src/loading.rs`: `Loading::unanswered`
 - `crates/kchess-ui-nav/src/page.rs`: `PageView::unanswered`
-- `crates/kchess-ui-nav/src/returns.rs`: `Returns`, `pause_after`
+- `crates/kchess-ui-nav/src/returns.rs`: `Returns`, `pause_after`, `MOST_IN_A_ROW`
 - `crates/kchess-core-lichess/tests/lichess/lichess_returns.rs`,
   `crates/kchess-ui-nav/src/returns/tests.rs`

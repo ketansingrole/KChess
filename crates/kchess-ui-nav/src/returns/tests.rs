@@ -9,7 +9,7 @@ use gpui_kit::{
 use kchess_contracts::calls::UntilLichessAnswers;
 use kchess_ui_app::scripted::{Hold, Script};
 
-use super::{Returns, pause_after};
+use super::{LONGEST_PAUSE, MOST_IN_A_ROW, Returns, pause_after};
 use crate::page::{LoadAgain, Page, PageView};
 
 struct Shown {
@@ -203,14 +203,35 @@ fn a_connection_that_comes_and_goes_is_followed_ever_less_often(cx: &mut TestApp
         }
         pages.pass(Duration::from_secs(1));
     }
-    assert_eq!(pages.loads(0), 14, "ten minutes of answers that never last");
-    pages
-        .cx
-        .update(|cx| pages.pages[0].read(cx).fails.set(false));
-    pages.pass(Duration::from_secs(60));
-    pages.lichess_answers();
-    assert_eq!(pages.loads(0), 15);
-    assert_eq!(pages.held.waiting(), 0);
+    assert_eq!(
+        pages.loads(0),
+        1 + MOST_IN_A_ROW,
+        "ten minutes of answers that never last"
+    );
+    pages.pass(Duration::from_secs(3600));
+    assert_eq!(pages.held.waiting(), 0, "then it is left to the player");
+    pages.load(0, false);
+    pages.load(0, true);
+    assert_eq!(pages.held.waiting(), 1, "loaded since, it waits again");
+}
+
+#[gpui_kit::test]
+fn a_page_given_up_waits_again_once_shown_again(cx: &mut TestAppContext) {
+    let mut pages = Pages::open(cx);
+    pages.load(0, true);
+    for _ in 0..MOST_IN_A_ROW {
+        pages.pass(LONGEST_PAUSE);
+        pages.lichess_answers();
+    }
+    pages.pass(Duration::from_secs(3600));
+    pages.pages[0]
+        .clone()
+        .update(&mut pages.cx, |_, cx| cx.notify());
+    pages.cx.run_until_parked();
+    assert_eq!(pages.held.waiting(), 0, "drawing again is not asking again");
+    pages.show(1);
+    pages.show(0);
+    assert_eq!(pages.held.waiting(), 1);
 }
 
 #[gpui_kit::test]

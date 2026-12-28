@@ -81,7 +81,10 @@ crate::union!(
 
 impl ErrorKind {
     pub fn is_unanswered(self) -> bool {
-        matches!(self, ErrorKind::Offline | ErrorKind::TimedOut)
+        matches!(
+            self,
+            ErrorKind::Offline | ErrorKind::TimedOut | ErrorKind::Unavailable
+        )
     }
 }
 
