@@ -1,5 +1,11 @@
 use super::*;
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum ActivityLoad {
+    First,
+    Retry,
+}
+
 impl PlayersPage {
     pub(super) fn lookup(
         &mut self,
@@ -43,7 +49,7 @@ impl PlayersPage {
         self.names.clear();
         self.history.update(cx, |history, cx| history.clear(cx));
         cx.notify();
-        let profile = cx.global::<AppCore>().lookup(calls::build(|| {
+        let profile = self.reads.core(cx).lookup(calls::build(|| {
             Ok(calls::Profile {
                 username: Username::new(name.clone())?,
             })
@@ -87,16 +93,14 @@ impl PlayersPage {
             select.set_selected_value(&perf, window, cx);
         });
         self.profile = Some(found);
+        self.load_activity(ActivityLoad::First, cx);
         self.load_stats(cx);
         self.load_extras(&username, cx);
-        self.load_activity(cx);
-        self.load_events(cx);
-        self.load_days(&username, cx);
     }
 
     pub(super) fn load_days(&mut self, username: &str, cx: &mut Context<Self>) {
         let epoch = self.profile_loading.current();
-        let days = cx.global::<AppCore>().lookup(calls::build(|| {
+        let days = self.reads.core(cx).lookup(calls::build(|| {
             Ok(calls::Activity {
                 username: Username::new(username.to_string())?,
             })
@@ -177,7 +181,7 @@ impl PlayersPage {
 
     pub(super) fn load_extras(&mut self, username: &str, cx: &mut Context<Self>) {
         let epoch = self.profile_loading.current();
-        let core = cx.global::<AppCore>().clone();
+        let core = self.reads.core(cx);
         self.load_account_extras(username, cx);
         let presence = core.lookup(calls::build(|| {
             Ok(calls::Presence {
@@ -239,7 +243,7 @@ impl PlayersPage {
         if !kchess_ui_app::accounts::handle(cx).read(cx).kid_mode(cx) {
             self.load_notes(me.clone(), username, cx);
         }
-        let core = cx.global::<AppCore>().clone();
+        let core = self.reads.core(cx);
         let relation = core.lookup(calls::build(|| {
             Ok(calls::Relation {
                 account: Username::new(me.clone())?,
@@ -290,7 +294,7 @@ impl PlayersPage {
             return;
         };
         self.stats = None;
-        let stats = cx.global::<AppCore>().lookup(calls::build(|| {
+        let stats = self.reads.core(cx).lookup(calls::build(|| {
             Ok(calls::PlayerPerf {
                 username: Username::new(username)?,
                 perf: Perf::from_key(&self.perf).unwrap_or(Perf::Speed(Speed::Blitz)),
@@ -306,14 +310,19 @@ impl PlayersPage {
         cx.notify();
     }
 
-    pub(super) fn load_activity(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn load_activity(&mut self, load: ActivityLoad, cx: &mut Context<Self>) {
         let Some(username) = self.username() else {
             return;
         };
         let epoch = self.profile_loading.current();
         self.games = None;
         self.games_error = false;
-        let core = cx.global::<AppCore>().clone();
+        let core = self.reads.core(cx);
+        let official = core.lookup(calls::build(|| {
+            Ok(calls::RatingHistory {
+                username: Username::new(username.clone())?,
+            })
+        }));
         let games = core.lookup(calls::build(|| {
             Ok(calls::RecentGames {
                 username: Username::new(username.clone())?,
@@ -333,18 +342,24 @@ impl PlayersPage {
                         this.games_error = true;
                     }
                 }
+                if load == ActivityLoad::First {
+                    this.load_events(cx);
+                }
                 cx.notify();
             })
             .ok();
         });
         self.profile_loading.hold(task);
-        let official = core.lookup(calls::build(|| {
-            Ok(calls::RatingHistory {
-                username: Username::new(username.clone())?,
-            })
-        }));
         let task = cx.spawn(async move |this, cx| {
             let official = official.await.warn_on_err().unwrap_or_default();
+            if load == ActivityLoad::First {
+                this.update(cx, |this, cx| {
+                    if this.profile_loading.is_current(epoch) {
+                        this.load_days(&username, cx);
+                    }
+                })
+                .ok();
+            }
             let rebuilt = if has_points(&official) {
                 None
             } else {
@@ -382,7 +397,8 @@ impl PlayersPage {
         let page = cx.entity().downgrade();
         played.then(|| {
             let retry: Retry = Rc::new(move |_, cx| {
-                page.update(cx, |page, cx| page.load_activity(cx)).ok();
+                page.update(cx, |page, cx| page.load_activity(ActivityLoad::Retry, cx))
+                    .ok();
             });
             (
                 SharedString::from(text::players::LICHESS_ISNT_SENDING_THIS_PLAYERS_RATING),

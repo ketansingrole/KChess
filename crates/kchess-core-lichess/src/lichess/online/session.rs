@@ -13,7 +13,7 @@ use super::super::accounts::Lichess;
 use super::super::challenges::ChallengeInbox;
 use super::super::client::{Auth, Lane as RequestLane};
 use crate::host::Level;
-use crate::lichess::stream::Backoff;
+use crate::lichess::stream::{Backoff, reconnect_wait};
 use crate::time::now_ms;
 use kchess_contracts::error::{CoreError, ErrorKind, Result as CoreResult};
 use kchess_contracts::types::UsageKind;
@@ -383,29 +383,13 @@ impl OnlineSession {
                 OnlinePhase::Reconnecting,
                 Some(&said::CONNECTION_INTERRUPTED_RECONNECTING),
             );
-            self.reconnect_wait(failures, network, cancel).await;
-        }
-    }
-
-    async fn reconnect_wait(&self, failures: u32, network: bool, cancel: &CancellationToken) {
-        let connectivity = self.inner.host.connectivity();
-        if let Some(connectivity) = &connectivity {
-            connectivity.watch(Arc::clone(&self.inner.host));
-        }
-        let returned = connectivity
-            .as_ref()
-            .filter(|_| network)
-            .map(|connectivity| connectivity.back_online());
-        let back_online = async move {
-            match returned {
-                Some(returned) => returned.await,
-                None => std::future::pending().await,
-            }
-        };
-        tokio::select! {
-            _ = cancel.cancelled() => {}
-            _ = tokio::time::sleep(self.inner.backoff.after(failures)) => {}
-            () = back_online => {}
+            reconnect_wait(
+                &self.inner.host,
+                self.inner.backoff.after(failures),
+                network,
+                cancel,
+            )
+            .await;
         }
     }
 

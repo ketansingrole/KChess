@@ -24,6 +24,14 @@ replaced. A request that timed out left that connection in the pool, so after a 
 until TCP gave up, and on macOS for minutes. The benchmark over HTTP/2
 (`docs/benchmarks/2026-12-10-slow-networks.md`) left reads unanswered for over a minute.
 
+An export can run for minutes, and a small list a page shows (a profile's recent games, a TV
+channel's games) used to wait for all of it. Lichess's own limit on downloads (`api.download` in
+lila's `Limiters.scala`, read in December 2026) lets 2 run at once for each address with no login,
+3 for a player and 8 for a verified one, and answers 429 past that. It counts exports of games and
+studies, the games asked by id, and the lists of bookmarks, broadcasts, arenas, results and team
+members. It lowers its count when it sees a download end, which for a connection that died can be
+long after KChess gave it up.
+
 ## Decision
 - One ordinary request at a time on `lichess.org`, holding its place until its body has been read
   (`ORDINARY_AT_ONCE`). One action the player is waiting on may go beside it (`ACTIONS_BESIDE`):
@@ -36,6 +44,11 @@ until TCP gave up, and on macOS for minutes. The benchmark over HTTP/2
   waiting for Lichess's headers, or a long poll waiting for work, must not hold up every other
   request. They still wait out a 429's cooldown. An export takes a place until Lichess answers,
   then streams beside the rest; exports still run one at a time (the bulk lane).
+- A small list (`Lane::List`) does not wait for a running export: it goes beside it as an ordinary
+  request, holding the one ordinary place until its body is read. So at most two downloads are open
+  at once, one export and one ordinary request, whatever the number of accounts, as was already so
+  for a read such as a team's arenas. For a minute after a connection broke, when Lichess may still
+  count the download it carried, a small list waits its turn among the exports.
 - One lookup at a time on each of the explorer and the tablebase (`LOOKUPS_AT_ONCE`). The
   explorer panel already drops a lookup its position has moved on from.
 - The explorer panel, when it follows the board, asks at once for a position shown after
@@ -46,6 +59,11 @@ until TCP gave up, and on macOS for minutes. The benchmark over HTTP/2
   Lichess indexes a player's games while the request's stream is open, and stops, or gives up
   the player's place in its queue, when the stream is abandoned, which the next move of a burst
   would do to a lookup made at once.
+- A page that asks for many things (a player is about eleven reads) keeps the ones not sent yet
+  itself (`PageReads`): it hands the core two at a time in the order they were asked for,
+  the one on its way and the next, so Lichess is not left idle between them. Hidden, the page takes the next one back and hands over
+  nothing, so the page opened next waits for at most the one on its way. What was read stays, and
+  coming back goes on with the next read.
 - No request is sent beside itself. A read whose connection broke before any answer is sent again
   after it failed, at most twice (`RESENDS`), within its deadline.
 - Every client pings an HTTP/2 connection that has been silent for 10 s while a request is open,
@@ -84,8 +102,12 @@ lookup in a quick burst of moves (its first position as well as its last), and o
 a held key starts repeating later than `FOLLOW_DELAY`. The move table now goes ahead of the
 opening's popularity, so a chart that is not saved arrives about one lookup later.
 
+A player left half read is not finished in the background: coming back later, the rest arrives
+then.
+
 On a slow link, a large read (an opening tree, a long game list) now holds up the next one until
-its body is in. A dead HTTP/2 connection is found after at most 20 s, and usually after 10 s.
+its body is in, and so does a small list read beside an export: 100 bookmarks take Lichess about
+3 s to send. A dead HTTP/2 connection is found after at most 20 s, and usually after 10 s.
 
 A timeout inside HTTP/2 (its ping going unanswered) counts as a connection that died, so the read
 on it is sent again (`NetError::never_answered`); a timeout of the request's own still is not.
@@ -102,9 +124,11 @@ a time, but would send Lichess every slow read twice; that was not taken.
 
 ## Where
 - `crates/kchess-core-lichess/src/lichess/policy.rs`: `ORDINARY_AT_ONCE`, `ACTIONS_BESIDE`,
-  `LOOKUPS_AT_ONCE`, `Hold`, `answered`
+  `LOOKUPS_AT_ONCE`, `BROKEN_DOWNLOAD_STILL_COUNTED`, `Lane::List`, `Hold`, `answered`
 - `crates/kchess-ui-explorer/src/lib.rs`: `FOLLOW_DELAY`, `PositionExplorer::show`,
   `PositionExplorer::follow_lookup`
+- `crates/kchess-ui-app/src/loading.rs`: `PageReads`, `PageCore::lookup`, which the Players page's
+  Lichess reads go through
 - `crates/kchess-host/src/http.rs`: `SILENT_CONNECTION_PINGED_AFTER`,
   `UNANSWERED_PING_DROPS_CONNECTION_AFTER`
 - `crates/kchess-core-base/src/connectivity.rs`: `Connectivity::glance`, `Connectivity::follow`,

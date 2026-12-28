@@ -4,7 +4,7 @@ use std::collections::hash_map::Entry;
 use rusqlite::{Connection, OptionalExtension as _};
 
 use super::buckets::{Buckets, Table};
-use super::schema;
+use super::{keyed, schema};
 use crate::store::sql::{self, Sql as _};
 use kchess_contracts::error::Result;
 use kchess_domain::gamedb;
@@ -46,8 +46,7 @@ fn has_packed_table(db: &Connection) -> Result<bool> {
 }
 
 fn unpacked_moves(db: &Connection, key: u64) -> Result<Vec<(u16, i64)>> {
-    db.prepare_cached("SELECT mv, game FROM lone WHERE key = ?1")
-        .sql()?
+    keyed::prepare(db, "SELECT mv, game FROM lone WHERE key = ?1")?
         .query_map([key as i64], |row| Ok((row.get(0)?, row.get(1)?)))
         .sql()?
         .collect::<rusqlite::Result<_>>()
@@ -114,6 +113,10 @@ impl<'a> Writer<'a> {
         self.buckets.add(listed_as(key), game)
     }
 
+    pub(super) fn remove(&mut self, key: u64, game: u32) -> Result<bool> {
+        self.buckets.remove(listed_as(key), game)
+    }
+
     pub(super) fn finish(self) -> Result<()> {
         self.buckets.finish()
     }
@@ -152,7 +155,7 @@ pub(super) fn pack(db: &Connection) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::super::tests::{GAMES, random_line};
-    use super::super::{interest, schema, tree, write_database};
+    use super::super::{edit, interest, schema, tree, write_database};
     use super::*;
     use kchess_testkit::random;
 
@@ -233,6 +236,16 @@ mod tests {
             assert!(interest::built(&db).unwrap());
             drop(db);
             assert_eq!(answers(&path), packed_answers, "read once packed");
+            let folder = path.parent().unwrap();
+            let quiet = &mut crate::gamedb::Quiet;
+            for game in [1, 4, 9] {
+                edit::remove(&path, folder, &[game], 4_096, quiet).unwrap();
+            }
+            let left = answers(&path);
+            let db = schema::open_write(&path).unwrap();
+            let rebuild = || edit::reindex(&db, folder, schema::INDEX_DEPTH, 4_096, quiet);
+            sql::transaction(&db, rebuild).unwrap();
+            assert_eq!(answers(&path), left, "after removals and rebuilt");
         });
     }
 }

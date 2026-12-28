@@ -10,7 +10,6 @@ publish.workspace = true
 kchess-contracts.workspace = true
 kchess-core-base.workspace = true
 kchess-domain.workspace = true
-kchess-delta.workspace = true
 # The tables of up to five pieces, as the mirror lists them (`tablebase::FILES`).
 kchess-upstream.workspace = true
 # Your endgames' positions and their tablebase probes (`tablebase`, `store::insights`).
