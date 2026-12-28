@@ -725,23 +725,31 @@ fn the_vendored_build_goes_into_the_rust_cache_and_back_with_its_dates() {
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(file, "built").unwrap();
     };
-    let vendored = [
-        "target/debug/build/gpui/1a/out/libgpui.rlib",
-        "target/llvm-cov-target/debug/build/gpui-component/2b/out/build/lib.rlib",
-    ];
+    let targets = ["target/debug/build", "target/llvm-cov-target/debug/build"];
+    let packages: Vec<String> = (0..60).map(|index| format!("gpui_part_{index}")).collect();
+    let vendored: Vec<String> = targets
+        .iter()
+        .flat_map(|target| {
+            packages
+                .iter()
+                .map(move |package| format!("{target}/{package}/1a/out/build/lib.rlib"))
+        })
+        .collect();
     let registry = "target/debug/build/gpui-kit/3c/out/libgpui_kit.rlib";
     for whole in ["true", "false"] {
         let dir = tempfile::tempdir().unwrap();
         let dir = dir.path();
-        write(dir, "vendor/gpui/Cargo.toml");
-        write(dir, "vendor/gpui-component/Cargo.toml");
+        packages
+            .iter()
+            .for_each(|package| write(dir, &format!("vendor/{package}/Cargo.toml")));
         vendored.iter().for_each(|file| write(dir, file));
         write(dir, registry);
         let dated = |file: &str| dir.join(file).metadata().unwrap().modified().unwrap();
-        let dates = vendored.map(dated);
+        let dates_of_all = || vendored.iter().map(|file| dated(file)).collect::<Vec<_>>();
+        let dates = dates_of_all();
 
         run(dir, "Keep the vendored build", "");
-        for file in vendored {
+        for file in &vendored {
             assert!(!dir.join(file).exists(), "{file} is left to rust-cache");
             assert!(dir.join(".vendored-gpui").join(file).exists(), "{file}");
         }
@@ -751,7 +759,7 @@ fn the_vendored_build_goes_into_the_rust_cache_and_back_with_its_dates() {
         assert!(!dir.join(".vendored-gpui").exists());
         assert!(dir.join(registry).exists());
         if whole == "true" {
-            assert_eq!(vendored.map(dated), dates, "Cargo compares the dates");
+            assert_eq!(dates_of_all(), dates, "Cargo compares the dates");
         } else {
             assert!(!vendored.iter().any(|file| dir.join(file).exists()));
         }
@@ -1158,7 +1166,9 @@ fn a_change_outside_the_build_runs_no_platform_tests() {
     for job in ["gpui", "headless"] {
         assert_eq!(
             workflow["jobs"][job]["if"].as_str(),
-            Some("needs.changes.outputs.build == 'true'"),
+            Some(
+                "needs.changes.outputs.build == 'true' && needs.changes.outputs.superseded != 'true'"
+            ),
             "{job}"
         );
     }
@@ -1402,6 +1412,22 @@ fn main_tests_nothing_again_that_the_merge_queue_tested() {
             .any(|step| step["with"]["name"].as_str() == Some(named.as_str())),
         "no artifact named {named}"
     );
+    assert_eq!(
+        workflow["jobs"]["changes"]["outputs"]["superseded"].as_str(),
+        Some("${{ steps.tested.outputs.superseded || 'false' }}")
+    );
+    let skipped: Vec<&str> = workflow["jobs"]
+        .as_hash()
+        .unwrap()
+        .iter()
+        .filter(|(_, job)| {
+            job["if"]
+                .as_str()
+                .is_some_and(|when| when.contains("outputs.superseded"))
+        })
+        .filter_map(|(name, _)| name.as_str())
+        .collect();
+    assert_eq!(skipped, ["gpui", "headless"]);
     let tree = changes
         .iter()
         .find(|step| step["id"].as_str() == Some("tree"))
@@ -1452,6 +1478,65 @@ fn every_macos_job_of_ci_waits_for_the_merge_queue() {
         }
     }
     assert_eq!(found, ["gpui", "headless", "package"]);
+}
+
+#[test]
+fn the_merge_queue_leaves_out_only_the_macos_job_that_passed_on_its_tree() {
+    let text =
+        std::fs::read_to_string(crate::util::root().join(".github/workflows/ci.yml")).unwrap();
+    let workflow = &yaml_rust2::YamlLoader::load_from_str(&text).unwrap()[0];
+    let jobs = &workflow["jobs"];
+    for job in ["gpui", "headless"] {
+        let passed = format!("{job}-macos-passed");
+        assert_eq!(
+            jobs["changes"]["outputs"][passed.as_str()].as_str(),
+            Some(format!("${{{{ steps.macos-passed.outputs.{passed} || 'false' }}}}").as_str())
+        );
+        let excluded = jobs[job]["strategy"]["matrix"]["exclude"].as_vec().unwrap();
+        assert_eq!(excluded.len(), 2, "{job}");
+        assert_eq!(
+            excluded[1]["os"].as_str(),
+            Some(
+                format!(
+                    "${{{{ needs.changes.outputs.{passed} == 'true' && 'macos-latest' || 'none' }}}}"
+                )
+                .as_str()
+            )
+        );
+        assert_eq!(
+            jobs[job]["if"].as_str(),
+            Some(
+                "needs.changes.outputs.build == 'true' && needs.changes.outputs.superseded != 'true'"
+            )
+        );
+        let others = systems_of(&jobs[job]);
+        assert!(others.iter().any(|os| os != "macos-latest"), "{others:?}");
+    }
+    let changes = steps_of(workflow, "changes");
+    let place = |id: &str| {
+        changes
+            .iter()
+            .position(|step| step["id"].as_str() == Some(id))
+            .unwrap()
+    };
+    let asked = place("macos-passed");
+    assert_eq!(
+        changes[asked]["if"].as_str(),
+        Some("steps.tree.outputs.tree != '' && github.run_attempt == 1")
+    );
+    assert_eq!(
+        changes[asked]["run"].as_str(),
+        Some("target/debug/xtask macos-passed \"$TREE\" | tee -a \"$GITHUB_OUTPUT\"")
+    );
+    let named = changes
+        .iter()
+        .position(|step| {
+            step["with"]["name"]
+                .as_str()
+                .is_some_and(|name| name.starts_with(crate::queue_tested::ARTIFACT_PREFIX))
+        })
+        .unwrap();
+    assert!(place("tree") < asked && asked < named);
 }
 
 fn systems_of(job: &yaml_rust2::Yaml) -> Vec<String> {

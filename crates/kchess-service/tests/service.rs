@@ -215,7 +215,7 @@ async fn stalled_window(duration: Duration) {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_window_gone_to_the_background_keeps_the_service_and_its_alerts() {
     let profile = tempfile::tempdir().expect("profile");
-    let idle = Duration::from_millis(300);
+    let idle = Duration::from_secs(2);
     let service = spawn_service(profile.path(), idle).await;
     let (gpui, mut events) = connect(profile.path(), "gpui").await;
     let me = gpui.connection();
@@ -224,7 +224,7 @@ async fn a_window_gone_to_the_background_keeps_the_service_and_its_alerts() {
 
     gpui.focus(false);
     gpui.suspend();
-    tokio::time::sleep(idle * 3).await;
+    tokio::time::sleep(idle + idle / 2).await;
     assert!(
         !service.is_finished(),
         "a window in the background keeps the service"

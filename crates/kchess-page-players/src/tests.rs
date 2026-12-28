@@ -698,6 +698,94 @@ fn what_lichess_does_not_send_is_said(cx: &mut gpui_kit::TestAppContext) {
     assert!(players.shows(("players-played", 0usize)));
 }
 
+impl Players {
+    fn arenas_and_activity_asked(&self) -> [usize; 3] {
+        [
+            self.script.count::<calls::PlayedTournaments>(),
+            self.script.count::<calls::CreatedTournaments>(),
+            self.script.count::<calls::Activity>(),
+        ]
+    }
+}
+
+#[gpui_kit::test]
+fn arenas_wait_for_the_recent_games(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open(cx);
+    let games = players.script.hold::<calls::RecentGames>();
+    players.show(RIVAL);
+    assert_eq!(players.arenas_and_activity_asked(), [0, 0, 1]);
+    assert!(players.shows("players-events-loading"));
+    games.release();
+    players.settle();
+    assert_eq!(players.arenas_and_activity_asked(), [1, 1, 1]);
+    assert!(players.shows(("players-played", 0usize)));
+}
+
+#[gpui_kit::test]
+fn activity_waits_for_the_rating_history(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open(cx);
+    let history = players.script.hold::<calls::RatingHistory>();
+    players.show(RIVAL);
+    assert_eq!(players.arenas_and_activity_asked(), [1, 1, 0]);
+    assert!(players.shows("players-days-loading"));
+    history.release();
+    players.settle();
+    assert_eq!(players.arenas_and_activity_asked(), [1, 1, 1]);
+    assert!(!players.shows("players-days-loading"));
+}
+
+#[gpui_kit::test]
+fn activity_does_not_wait_for_a_rebuilt_chart(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open_with(cx, false, |script, _| {
+        script.answer::<calls::RatingHistory>(Vec::new());
+    });
+    let games = players.script.hold::<calls::RecentGames>();
+    players.show(RIVAL);
+    assert_eq!(games.waiting(), 2, "the recent games and the rebuilt chart");
+    assert_eq!(players.arenas_and_activity_asked(), [0, 0, 1]);
+}
+
+#[gpui_kit::test]
+fn failed_games_and_chart_still_load_arenas_and_activity_once(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open_with(cx, false, |script, _| {
+        script
+            .fail::<calls::RecentGames>("Not found.")
+            .fail::<calls::RatingHistory>("Lichess timed out.");
+    });
+    players.show(RIVAL);
+    assert_eq!(players.arenas_and_activity_asked(), [1, 1, 1]);
+    let asked = players.script.count::<calls::RatingHistory>();
+    players.click("rating-speeds-retry");
+    players.click("players-games-retry");
+    assert_eq!(
+        players.script.count::<calls::RatingHistory>(),
+        asked + 2,
+        "both retries asked again"
+    );
+    assert_eq!(
+        players.arenas_and_activity_asked(),
+        [1, 1, 1],
+        "a retry reloads nothing else"
+    );
+}
+
+#[gpui_kit::test]
+fn a_replaced_lookup_starts_no_arenas_or_activity(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open(cx);
+    let games = players.script.hold::<calls::RecentGames>();
+    let history = players.script.hold::<calls::RatingHistory>();
+    players.show("First");
+    let profile = players.script.hold::<calls::Profile>();
+    players.show("Second");
+    games.release();
+    history.release();
+    players.settle();
+    assert_eq!(players.arenas_and_activity_asked(), [0, 0, 0]);
+    profile.release();
+    players.settle();
+    assert_eq!(players.arenas_and_activity_asked(), [1, 1, 1]);
+}
+
 #[gpui_kit::test]
 fn a_withheld_rating_history_says_so(cx: &mut gpui_kit::TestAppContext) {
     let mut players = open_with(cx, false, |script, _| {
@@ -1045,4 +1133,137 @@ fn the_player_shown_wins_over_a_lookup_on_its_way(cx: &mut gpui_kit::TestAppCont
     players.app.cx().run_until_parked();
     let asked = players.script.calls::<calls::FidePlayer>();
     assert_eq!(asked.last().expect("a FIDE lookup")[0], FIDE_ID);
+}
+
+fn asked_about_a_player(players: &Players) -> Vec<(&'static str, usize)> {
+    let script = &players.script;
+    vec![
+        ("profile", script.count::<calls::Profile>()),
+        ("performance", script.count::<calls::PlayerPerf>()),
+        ("notes", script.count::<calls::PlayerNotes>()),
+        ("relation", script.count::<calls::Relation>()),
+        ("crosstable", script.count::<calls::Crosstable>()),
+        ("presence", script.count::<calls::Presence>()),
+        ("games", script.count::<calls::RecentGames>()),
+        ("history", script.count::<calls::RatingHistory>()),
+        ("played", script.count::<calls::PlayedTournaments>()),
+        ("organised", script.count::<calls::CreatedTournaments>()),
+        ("activity", script.count::<calls::Activity>()),
+    ]
+}
+
+fn total(asked: &[(&'static str, usize)]) -> usize {
+    asked.iter().map(|(_, count)| count).sum()
+}
+
+impl Players {
+    fn leave(&mut self) {
+        let page = self.page.clone();
+        self.app
+            .with_window(|window, cx| PlayersPage::hidden(&page, window, cx));
+        self.app.cx().run_until_parked();
+    }
+
+    fn come_back(&mut self) {
+        let page = self.page.clone();
+        self.app
+            .with_window(|window, cx| PlayersPage::shown(&page, false, window, cx));
+        self.app.cx().run_until_parked();
+    }
+
+    fn nothing_is_loading_or_failed(&mut self) -> bool {
+        self.read(|page| {
+            page.stats.is_some()
+                && page.record.is_some()
+                && page.status.is_some()
+                && page.relation.is_some()
+                && page.notes.is_some()
+                && page.games.is_some()
+                && page.days.is_some()
+                && matches!(page.events.played, Some(Ok(_)))
+                && matches!(page.events.organised, Some(Ok(_)))
+                && page.extras_failed.is_empty()
+                && !page.stats_loading.busy()
+                && !page.notes_loading.busy()
+                && !page.games_error
+                && !page.days_error
+        })
+    }
+}
+
+#[gpui_kit::test]
+fn a_player_left_half_read_waits_and_goes_on_where_it_stopped(cx: &mut gpui_kit::TestAppContext) {
+    let mut whole = open(cx);
+    whole.show(RIVAL);
+    whole.app.cx().run_until_parked();
+    assert!(whole.nothing_is_loading_or_failed());
+    let each_once = asked_about_a_player(&whole);
+    whole.leave();
+    whole.come_back();
+    assert_eq!(
+        asked_about_a_player(&whole),
+        each_once,
+        "a player read whole is not read again"
+    );
+    drop(whole);
+
+    let mut players = open(cx);
+    let crosstable = players.script.hold::<calls::Crosstable>();
+    let presence = players.script.hold::<calls::Presence>();
+    players.show(RIVAL);
+    players.app.cx().run_until_parked();
+    let when_left = asked_about_a_player(&players);
+    assert!(
+        total(&when_left) < total(&each_once),
+        "one read is on its way, one is next and the rest wait"
+    );
+    assert_eq!((crosstable.waiting(), presence.waiting()), (1, 1));
+    players.leave();
+    assert_eq!(
+        (crosstable.waiting(), presence.waiting()),
+        (1, 0),
+        "the read on its way goes on and the next one gives up its place"
+    );
+    crosstable.release();
+    players.app.cx().run_until_parked();
+    assert_eq!(
+        asked_about_a_player(&players),
+        when_left,
+        "nothing more is asked while the page is hidden"
+    );
+    assert!(
+        players.read(|page| page.record.is_some()),
+        "the read on its way when the page was left is kept"
+    );
+    presence.release();
+    players.come_back();
+    let asked_again = total(&asked_about_a_player(&players)) - total(&each_once);
+    assert_eq!(asked_again, 1, "only the read that gave up its place");
+    assert!(players.nothing_is_loading_or_failed());
+}
+
+#[gpui_kit::test]
+fn a_player_left_half_read_is_forgotten_for_the_next_one(cx: &mut gpui_kit::TestAppContext) {
+    let mut players = open(cx);
+    let crosstable = players.script.hold::<calls::Crosstable>();
+    let presence = players.script.hold::<calls::Presence>();
+    players.show("First");
+    players.app.cx().run_until_parked();
+    players.leave();
+    crosstable.release();
+    presence.release();
+    let page = players.page.clone();
+    players.app.with_window(|window, cx| {
+        PlayersPage::shown(&page, false, window, cx);
+        page.update(cx, |page, cx| page.show_player("Second", window, cx));
+    });
+    players.app.cx().run_until_parked();
+    let activity = players.script.calls::<calls::Activity>();
+    assert_eq!(activity.len(), 1, "First's unread activity is not asked");
+    assert_eq!(activity[0][0].as_str(), Some("Second"));
+    assert_eq!(
+        players.read(|page| page.username()).as_deref(),
+        Some("Second")
+    );
+    assert!(players.nothing_is_loading_or_failed());
 }

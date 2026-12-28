@@ -6,6 +6,7 @@ use reqwest::StatusCode;
 use reqwest::header::{ETAG, IF_MODIFIED_SINCE, IF_NONE_MATCH, LAST_MODIFIED};
 use serde_json::Value;
 use tokio::sync::watch;
+use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use kchess_contracts::error::{CoreError, Result};
@@ -29,6 +30,15 @@ const RETRIES: usize = 2;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 const BODY_CEILING: Duration = Duration::from_secs(10 * 60);
 const RESENDS: [Duration; 2] = [Duration::from_millis(200), Duration::from_secs(1)];
+const DOWNLOAD_RESENDS: [Duration; 6] = [
+    Duration::from_millis(200),
+    Duration::from_secs(1),
+    Duration::from_secs(3),
+    Duration::from_secs(8),
+    Duration::from_secs(15),
+    Duration::from_secs(30),
+];
+const DOWNLOAD_PATIENCE: Duration = Duration::from_secs(120);
 const MAX_BODY: usize = 64 * 1024 * 1024;
 
 pub struct Chesscom {
@@ -53,8 +63,24 @@ struct Answer {
     body: Vec<u8>,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Wanted {
+    Answer,
+    MonthOfDownload,
+}
+
+impl Wanted {
+    fn resends(self) -> &'static [Duration] {
+        match self {
+            Wanted::Answer => &RESENDS,
+            Wanted::MonthOfDownload => &DOWNLOAD_RESENDS,
+        }
+    }
+}
+
 enum Unanswered {
     Broken,
+    Cut,
     Failed(CoreError),
 }
 
@@ -203,13 +229,15 @@ impl Chesscom {
 
     async fn get(
         &self,
+        wanted: Wanted,
         path: &str,
         validators: (Option<&str>, Option<&str>),
         current: Current<'_>,
     ) -> Result<Answer> {
         let url = format!("{}{path}", self.base);
         let mut throttled = 0;
-        let mut resends = RESENDS.iter();
+        let mut resends = wanted.resends().iter();
+        let mut lost: Option<Instant> = None;
         loop {
             let answer = {
                 let _turn = self.turn.lock().await;
@@ -247,16 +275,19 @@ impl Chesscom {
                     );
                     wait
                 }
-                Err(Unanswered::Broken) => match resends.next() {
-                    Some(wait) => {
+                Err(Unanswered::Cut) if wanted == Wanted::Answer => return Err(unreachable()),
+                Err(Unanswered::Broken | Unanswered::Cut) => match resends.next() {
+                    Some(wait)
+                        if lost.get_or_insert_with(Instant::now).elapsed() < DOWNLOAD_PATIENCE =>
+                    {
                         self.host.log(
                             Level::Info,
                             "chesscom",
-                            "The connection broke before Chess.com answered; asking again",
+                            "The connection broke before Chess.com's whole answer came; asking again",
                         );
                         *wait
                     }
-                    None => return Err(unreachable()),
+                    _ => return Err(unreachable()),
                 },
                 Err(Unanswered::Failed(cause)) => return Err(cause),
             };
@@ -272,7 +303,7 @@ impl Chesscom {
         let mut response = match sent {
             Ok(Ok(response)) => response,
             Ok(Err(cause)) if cause.never_answered() => return Err(Unanswered::Broken),
-            Ok(Err(_)) | Err(_) => return Err(Unanswered::Failed(unreachable())),
+            Ok(Err(_)) | Err(_) => return Err(Unanswered::Cut),
         };
         let status = response.status();
         let header = |name| {
@@ -290,7 +321,7 @@ impl Chesscom {
         let body = tokio::time::timeout(BODY_CEILING, read_bounded(&mut response, MAX_BODY))
             .await
             .map_err(|_| Unanswered::Failed(unreachable()))?
-            .map_err(|_| Unanswered::Failed(unreachable()))?
+            .map_err(|_| Unanswered::Cut)?
             .ok_or_else(|| {
                 Unanswered::Failed(CoreError::new(
                     kchess_contracts::said::CHESS_COM_SENT_MORE_THAN_KCHESS_READS,
@@ -322,6 +353,7 @@ impl Chesscom {
     async fn player(&self, name: &str, current: Current<'_>) -> Result<String> {
         let answer = self
             .get(
+                Wanted::Answer,
                 &format!("/pub/player/{}", name.to_lowercase()),
                 (None, None),
                 current,
@@ -334,11 +366,21 @@ impl Chesscom {
         let current = || !self.lifetime.is_cancelled();
         let player = name.to_lowercase();
         let path = format!("/pub/player/{player}");
-        let profile = Self::player_json(name, &self.get(&path, (None, None), &current).await?)?;
+        let profile = Self::player_json(
+            name,
+            &self
+                .get(Wanted::Answer, &path, (None, None), &current)
+                .await?,
+        )?;
         let stats = Self::player_json(
             name,
             &self
-                .get(&format!("{path}/stats"), (None, None), &current)
+                .get(
+                    Wanted::Answer,
+                    &format!("{path}/stats"),
+                    (None, None),
+                    &current,
+                )
                 .await?,
         )?;
         Ok(player_of(name, &profile, &stats))
@@ -481,6 +523,7 @@ impl Chesscom {
         let player = name.to_lowercase();
         let list = self
             .get(
+                Wanted::Answer,
                 &format!("/pub/player/{player}/games/archives"),
                 (None, None),
                 current,
@@ -516,6 +559,7 @@ impl Chesscom {
         let player = name.to_lowercase();
         let answer = self
             .get(
+                Wanted::Answer,
                 &format!("/pub/player/{player}/games/{month}"),
                 (etag.as_deref(), last_modified.as_deref()),
                 current,
@@ -570,6 +614,7 @@ impl Chesscom {
             for month in &months {
                 let answer = self
                     .get(
+                        Wanted::MonthOfDownload,
                         &format!("/pub/player/{player}/games/{month}"),
                         (None, None),
                         &current,
@@ -631,8 +676,11 @@ mod tests {
     use kchess_core_base::net::{Answer as Answered, NetError, Transport, answer};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
+    #[derive(Default)]
     struct Flaky {
         broken: AtomicUsize,
+        cut: AtomicUsize,
+        down_once_cut: bool,
         drip: Duration,
         sent: AtomicUsize,
     }
@@ -640,29 +688,43 @@ mod tests {
     impl Transport for Flaky {
         fn execute(&self, request: reqwest::Request) -> Answered {
             self.sent.fetch_add(1, Ordering::SeqCst);
-            let broken = self
-                .broken
-                .try_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
+            let one_of = |left: &AtomicUsize| {
+                left.try_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
                     left.checked_sub(1)
                 })
-                .is_ok();
-            let url = request.url().clone();
-            let body = if url.path().ends_with("/stats") {
-                "{}"
-            } else {
-                r#"{"username":"alice"}"#
+                .is_ok()
             };
+            let broken = one_of(&self.broken);
+            let url = request.url().clone();
+            let path = url.path().to_string();
+            let body = if path.ends_with("/stats") {
+                "{}".to_string()
+            } else if path.ends_with("/archives") {
+                let months = ["2020/01", "2020/02", "2020/03"]
+                    .map(|month| format!("https://api.chess.com/pub/player/alice/games/{month}"));
+                serde_json::json!({ "archives": months }).to_string()
+            } else if let Some((_, month)) = path.split_once("/games/") {
+                serde_json::json!({ "games": [{ "pgn": month }] }).to_string()
+            } else {
+                r#"{"username":"alice"}"#.to_string()
+            };
+            let cut = path.ends_with("/2020/02") && !broken && one_of(&self.cut);
+            if cut && self.down_once_cut {
+                self.broken.store(usize::MAX, Ordering::SeqCst);
+            }
+            let kept = if cut { body.len() / 2 } else { body.len() };
             let drip = self.drip;
             let chunks = futures_util::stream::unfold(
-                body.as_bytes()
+                body.as_bytes()[..kept]
                     .chunks(4)
-                    .map(<[u8]>::to_vec)
-                    .collect::<Vec<_>>()
+                    .map(|chunk| Ok(chunk.to_vec()))
+                    .chain(cut.then(|| Err(std::io::Error::other("connection reset by peer"))))
+                    .collect::<Vec<std::io::Result<Vec<u8>>>>()
                     .into_iter(),
                 move |mut left| async move {
                     let chunk = left.next()?;
                     tokio::time::sleep(drip).await;
-                    Some((Ok::<_, std::io::Error>(chunk.into()), left))
+                    Some((chunk.map(Into::into), left))
                 },
             );
             Box::pin(async move {
@@ -687,27 +749,78 @@ mod tests {
         }
     }
 
-    async fn profile_over(broken: usize, drip: Duration) -> (Result<ChesscomPlayer>, usize) {
-        let flaky = Arc::new(Flaky {
-            broken: broken.into(),
-            drip,
-            sent: AtomicUsize::new(0),
-        });
+    fn chesscom_over(flaky: &Arc<Flaky>) -> (Chesscom, tempfile::TempDir) {
         let dir = tempfile::tempdir().unwrap();
-        let host: Arc<dyn Host> = Arc::new(Served(Arc::clone(&flaky)));
+        let host: Arc<dyn Host> = Arc::new(Served(Arc::clone(flaky)));
         let database = Arc::new(Database::new(
             Config::new(dir.path().to_path_buf()),
             Arc::clone(&host),
         ));
-        let chesscom = Chesscom::new(
-            database,
-            host,
-            Some("http://chess.test".into()),
-            CancellationToken::new(),
-        )
-        .unwrap();
+        let origin = Some("http://chess.test".into());
+        let chesscom = Chesscom::new(database, host, origin, CancellationToken::new()).unwrap();
+        (chesscom, dir)
+    }
+
+    async fn profile_over(broken: usize, drip: Duration) -> (Result<ChesscomPlayer>, usize) {
+        let flaky = Arc::new(Flaky {
+            broken: broken.into(),
+            drip,
+            ..Flaky::default()
+        });
+        let (chesscom, _dir) = chesscom_over(&flaky);
         let profile = chesscom.profile("alice").await;
         (profile, flaky.sent.load(Ordering::SeqCst))
+    }
+
+    async fn download_over(flaky: &Arc<Flaky>) -> (Result<()>, Vec<String>) {
+        let (chesscom, _dir) = chesscom_over(flaky);
+        let mut read = Vec::new();
+        let result = chesscom
+            .player_games("alice", None, &CancellationToken::new(), &mut |game| {
+                read.push(game.pgn.clone());
+                Ok(())
+            })
+            .await;
+        (result, read)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_download_asks_again_for_a_month_cut_part_way_and_keeps_the_others() {
+        let flaky = Arc::new(Flaky {
+            cut: 3.into(),
+            ..Flaky::default()
+        });
+        let (result, read) = download_over(&flaky).await;
+        result.unwrap();
+        assert_eq!(read, ["2020/01", "2020/02", "2020/03"], "each month once");
+        assert_eq!(flaky.sent.load(Ordering::SeqCst), 4 + 3);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_download_whose_link_stays_down_ends_after_its_resends() {
+        let flaky = Arc::new(Flaky {
+            cut: 1.into(),
+            down_once_cut: true,
+            ..Flaky::default()
+        });
+        let (result, _) = download_over(&flaky).await;
+        assert!(result.is_err());
+        assert_eq!(
+            flaky.sent.load(Ordering::SeqCst),
+            3 + DOWNLOAD_RESENDS.len()
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_accounts_sync_does_not_wait_for_a_link_lost_part_way() {
+        let flaky = Arc::new(Flaky {
+            cut: 1.into(),
+            down_once_cut: true,
+            ..Flaky::default()
+        });
+        let (chesscom, _dir) = chesscom_over(&flaky);
+        assert!(chesscom.add("alice").await.is_err());
+        assert_eq!(flaky.sent.load(Ordering::SeqCst), 4);
     }
 
     #[tokio::test(start_paused = true)]

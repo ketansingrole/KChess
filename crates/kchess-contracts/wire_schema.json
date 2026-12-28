@@ -659,6 +659,15 @@
         "$ref": "#/$defs/CachedProfile"
       }
     },
+    "cachedTimeline": {
+      "params": [],
+      "answer": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/TimelineEntry"
+        }
+      }
+    },
     "cancelBulkPairing": {
       "params": [
         {
@@ -7822,6 +7831,16 @@
               "type": "null"
             }
           ]
+        },
+        "reconnecting": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Said"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -11682,6 +11701,16 @@
           ]
         },
         "error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Said"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reconnecting": {
           "anyOf": [
             {
               "$ref": "#/$defs/Said"

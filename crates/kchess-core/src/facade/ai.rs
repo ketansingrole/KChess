@@ -119,6 +119,10 @@ impl Renewal {
     }
 }
 
+fn explanation_key(model: &str, brief: &Brief) -> String {
+    hex(Sha256::digest(format!("{model}\n{}", brief.input).as_bytes()).as_slice())
+}
+
 fn problem(refusal: Problem) -> AiExplanation {
     AiExplanation::Refused { problem: refusal }
 }
@@ -279,8 +283,19 @@ impl Core {
     }
 
     async fn ai_model_list(&self) -> std::result::Result<Vec<Model>, Refusal> {
+        let asked_by = self.ai_email().await;
         let access = self.ai_access().await?;
-        self.ai.models(&access).await
+        let models = self.ai.models(&access).await?;
+        if let Some(email) = self.ai_email().await
+            && asked_by.as_ref() == Some(&email)
+        {
+            self.ai.remember_first_model(email, &models);
+        }
+        Ok(models)
+    }
+
+    async fn ai_email(&self) -> Option<String> {
+        self.ai_connection().await.ok()?.email
     }
 
     async fn ai_state(&self) -> Result<AiConnection> {
@@ -418,11 +433,32 @@ impl Core {
         .ok_or_else(invalid)
     }
 
+    async fn saved_explanation(&self, model: &str, brief: &Brief) -> Result<Option<AiExplanation>> {
+        let key = explanation_key(model, brief);
+        let saved = self
+            .database
+            .read_async(move |ctx| crate::store::ai::explanation(ctx, &key))
+            .await?;
+        Ok(match saved {
+            Value::String(text) => Some(AiExplanation::Told { text }),
+            _ => None,
+        })
+    }
+
     async fn explain(&self, request: AiRequest) -> Result<AiExplanation> {
         let brief = self.ai_brief(&request).await?;
         let mut connection = self.ai_connection().await?;
         if connection.sealed.is_none() {
             return Ok(problem(Problem::Connect));
+        }
+        let known = connection.model.clone().or_else(|| {
+            let email = connection.email.as_deref()?;
+            self.ai.first_model_of(email)
+        });
+        if let Some(known) = &known
+            && let Some(saved) = self.saved_explanation(known, &brief).await?
+        {
+            return Ok(saved);
         }
         let model = match connection.model.clone() {
             Some(model) => model,
@@ -434,18 +470,14 @@ impl Core {
                 Err(refusal) => return Ok(problem(refusal.problem)),
             },
         };
-        let key = hex(Sha256::digest(format!("{model}\n{}", brief.input).as_bytes()).as_slice());
-        let lookup = key.clone();
-        let cached = self
-            .database
-            .read_async(move |ctx| crate::store::ai::explanation(ctx, &lookup))
-            .await?;
-        if let Value::String(text) = cached {
-            return Ok(AiExplanation::Told { text });
+        if known.as_ref() != Some(&model)
+            && let Some(saved) = self.saved_explanation(&model, &brief).await?
+        {
+            return Ok(saved);
         }
         match self.ai_answer(&mut connection, &model, &brief).await {
             Ok(text) => {
-                let (key, answer) = (json!(key), json!(text));
+                let (key, answer) = (json!(explanation_key(&model, &brief)), json!(text));
                 let saved = self
                     .database
                     .write_async(move |ctx| crate::store::ai::save_explanation(ctx, key, answer))
