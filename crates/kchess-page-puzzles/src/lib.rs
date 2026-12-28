@@ -257,14 +257,24 @@ impl PuzzlesPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<Subscription> {
+        let sign_ins = |cx: &App| {
+            let accounts = crate::accounts::handle(cx).read(cx);
+            let chosen = crate::prefs::get(cx).puzzle_account.clone();
+            (accounts.connected(), accounts.busy, chosen)
+        };
+        let mut followed = sign_ins(cx);
         vec![
             cx.observe_in(
                 &crate::accounts::handle(cx),
                 window,
-                |this, accounts, window, cx| {
-                    this.shown_tab = None;
-                    this.sync_accounts(window, cx);
-                    this.show_tab(window, cx);
+                move |this, accounts, window, cx| {
+                    let now = sign_ins(cx);
+                    if followed != now {
+                        followed = now;
+                        this.shown_tab = None;
+                        this.sync_accounts(window, cx);
+                        this.show_tab(window, cx);
+                    }
                     let waiting =
                         matches!(this.session.phase(), Phase::NoAccount | Phase::Reconnect);
                     if waiting && !accounts.read(cx).busy {
@@ -387,6 +397,9 @@ impl PuzzlesPage {
 
     pub(crate) fn shown(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.sync_accounts(window, cx);
+        if matches!(self.shown_tab, Some(Tab::Stats | Tab::Rush | Tab::History)) {
+            self.shown_tab = None;
+        }
         self.show_tab(window, cx);
         if let Some(daily) = &self.daily {
             daily.update(cx, |daily, cx| daily.load(false, cx));
