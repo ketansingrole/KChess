@@ -12,6 +12,7 @@ pub(crate) struct Played {
     pub moves: Vec<u8>,
     pub outcome: GameResult,
     pub rating: Option<u16>,
+    pub date: u32,
 }
 
 pub(crate) fn each<T: Send>(
@@ -43,7 +44,7 @@ pub(crate) fn each<T: Send>(
         drop(answer);
         let mut select = db
             .prepare(&format!(
-                "SELECT g.id, g.fen, g.moves, g.result, g.rating FROM games g WHERE {wanted}"
+                "SELECT g.id, g.fen, g.moves, g.result, g.rating, g.date_key FROM games g WHERE {wanted}"
             ))
             .sql()?;
         let mut rows = select.query([]).sql()?;
@@ -56,6 +57,7 @@ pub(crate) fn each<T: Send>(
                 moves: row.get(2).sql()?,
                 outcome: GameResult::from_score(row.get(3).sql()?),
                 rating: rating.and_then(|rating| u16::try_from(rating).ok()),
+                date: u32::try_from(row.get::<_, i64>(5).sql()?).unwrap_or(0),
             });
             if read.len() == AT_ONCE {
                 if send.send(std::mem::take(&mut read)).is_err() {

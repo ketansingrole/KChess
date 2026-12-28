@@ -9,6 +9,9 @@ use kchess_contracts::types::CloudEval;
 use kchess_contracts::types::CloudLine;
 use kchess_contracts::types::EngineLine;
 use kchess_ui_app::fixtures::engine_status;
+use kchess_ui_nav::page::PageView as _;
+
+use crate::AnalysisPage;
 
 fn line(rank: u32, cp: f64, pv: &[&str]) -> EngineLine {
     EngineLine {
@@ -124,6 +127,22 @@ fn the_engine_switch_turns_analysis_off_and_on(cx: &mut gpui_kit::TestAppContext
         board.read_with(|page, cx| page.engine_status(cx)),
         "Engine off"
     );
+}
+
+#[gpui_kit::test]
+fn leaving_the_board_stops_its_search_and_keeps_the_engine_for_the_return(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let mut board = open(cx);
+    let started = board.script.count::<calls::StartAnalysis>();
+    let page = board.page.clone();
+    board.in_window(move |window, cx| AnalysisPage::hidden(&page, window, cx));
+    let stops = board.script.calls::<calls::StopAnalysis>();
+    assert_eq!(stops.len(), 1, "the search stopped");
+    assert_ne!(stops[0][0], true, "the engine kept");
+    let page = board.page.clone();
+    board.in_window(move |window, cx| AnalysisPage::shown(&page, true, window, cx));
+    assert!(board.script.count::<calls::StartAnalysis>() > started);
 }
 
 #[gpui_kit::test]

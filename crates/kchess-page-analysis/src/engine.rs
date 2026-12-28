@@ -121,7 +121,7 @@ impl AnalysisPage {
         self.cloud.stop();
         self.stop_computer_practice(cx);
         self.follow_deep_analysis(cx);
-        self.search.stop(true, cx);
+        self.search.stop(false, cx);
         cx.notify();
     }
 
@@ -129,6 +129,11 @@ impl AnalysisPage {
         self.analyse(cx);
         self.ask_cloud(cx);
         self.redraw(cx);
+    }
+
+    pub(super) fn analyse_afresh(&mut self, cx: &mut Context<Self>) {
+        self.search.disown();
+        self.analyse(cx);
     }
 
     pub(super) fn analyse(&mut self, cx: &mut Context<Self>) {
@@ -161,10 +166,11 @@ impl AnalysisPage {
             over,
         };
         match self.engine.plan(&self.subject(), &wanted) {
-            Plan::Search(asked) => {
-                self.search
-                    .restart(Some(*asked), |page: &mut AnalysisPage| &mut page.search, cx)
-            }
+            Plan::Search(asked) => self.search.search_unless_running(
+                Some(*asked),
+                |page: &mut AnalysisPage| &mut page.search,
+                cx,
+            ),
             Plan::Settled => self.search.stop(false, cx),
             Plan::Rest { release_engine } => self.search.stop(release_engine, cx),
         }

@@ -3,6 +3,7 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::members::{self, APP};
+use crate::nextest::runner;
 use crate::util::{Result, available, cargo_metadata, output, root, run, run_with, say};
 
 const FLOORS: [(&str, f64); 3] = [("lines", 80.0), ("regions", 79.0), ("functions", 79.0)];
@@ -133,29 +134,32 @@ fn test_commands(packages: &[String], nextest: bool) -> Vec<Vec<String>> {
 }
 
 fn run_tests(packages: &[String]) -> Result {
-    let nextest = nextest();
-    if !nextest {
+    let nextest = crate::nextest::program();
+    if nextest.is_none() {
         say(
             "cargo-nextest is not installed (`cargo install cargo-nextest`): running `cargo test`.",
         );
     }
-    for args in test_commands(packages, nextest) {
-        run_with(Command::new("cargo").args(&args))?;
+    for args in test_commands(packages, nextest.is_some()) {
+        run_with(Command::new(runner(nextest.as_deref(), &args)).args(&args))?;
     }
     Ok(())
 }
 
 fn run_tests_slowly(packages: &[String], slow: &crate::slow::Slow, base: &str) -> Result {
-    let nextest = nextest();
-    let commands = test_commands(packages, nextest);
+    let nextest = crate::nextest::program();
+    let commands = test_commands(packages, nextest.is_some());
     for args in &commands {
         let mut build = args.clone();
         build.push("--no-run".to_string());
-        run_with(Command::new("cargo").args(&build))?;
+        run_with(Command::new(runner(nextest.as_deref(), args)).args(&build))?;
     }
     crate::slow::announce(slow);
     for args in &commands {
-        run_with(&mut crate::slow::command(args))?;
+        run_with(&mut crate::slow::command(
+            runner(nextest.as_deref(), args),
+            args,
+        ))?;
     }
     let tests = crate::slow::changed_tests(&root(), base)?;
     if tests.is_empty() {
@@ -168,8 +172,11 @@ fn run_tests_slowly(packages: &[String], slow: &crate::slow::Slow, base: &str) -
         slow.repeat,
         tests.join(", ")
     ));
-    for args in crate::slow::repeat_commands(packages, &tests, slow.repeat, nextest) {
-        run_with(&mut crate::slow::command(&args))?;
+    for args in crate::slow::repeat_commands(packages, &tests, slow.repeat, nextest.is_some()) {
+        run_with(&mut crate::slow::command(
+            runner(nextest.as_deref(), &args),
+            &args,
+        ))?;
     }
     Ok(())
 }
@@ -544,18 +551,17 @@ fn steps_for(files: &[String], selection: &Selection) -> Vec<(&'static str, Chec
     steps
 }
 
-fn changed_files(repo: &Path, base: &str, uncommitted: bool) -> Result<Vec<String>> {
-    let range = if uncommitted {
-        base.to_string()
-    } else {
-        format!("{base}..HEAD")
+fn changed_files(repo: &Path, base: &str, head: Option<&str>) -> Result<Vec<String>> {
+    let range = match head {
+        Some(head) => format!("{base}..{head}"),
+        None => base.to_string(),
     };
     let git = |args: &[&str]| crate::util::git(repo, args, &[0]);
     let mut files: Vec<String> = git(&["diff", "--name-only", "--no-renames", &range])?
         .lines()
         .map(str::to_string)
         .collect();
-    if uncommitted {
+    if head.is_none() {
         files.extend(
             git(&["ls-files", "--others", "--exclude-standard"])?
                 .lines()
@@ -599,7 +605,7 @@ pub fn fast(args: &[String]) -> Result {
     let slow = crate::slow::parse(args)?;
     crate::sweep::build_folder(false)?;
     let base = crate::util::merge_base(&root())?;
-    let files = changed_files(&root(), &base, true)?;
+    let files = changed_files(&root(), &base, None)?;
     let scopes: Vec<Scope> = files
         .iter()
         .map(|file| scope_of(file, package_of(file)))
@@ -1022,13 +1028,22 @@ pub fn scope(args: &[String]) -> Result {
     Ok(())
 }
 
+fn any_reaches_the_build(repo: &Path, files: &[String]) -> bool {
+    files
+        .iter()
+        .any(|file| scope_of(file, package_in(repo, file)) != Scope::Nothing)
+}
+
+pub fn reaches_the_build(repo: &Path, base: &str, head: &str) -> Result<bool> {
+    let files = changed_files(repo, base, Some(head))?;
+    Ok(any_reaches_the_build(repo, &files))
+}
+
 fn scope_report(repo: &Path, base: &str) -> Result<String> {
-    let files = changed_files(repo, base, false)?;
+    let files = changed_files(repo, base, Some("HEAD"))?;
     let modules = packaging_modules(repo)?;
     let code = files.iter().any(|file| !is_document(file));
-    let build = files
-        .iter()
-        .any(|file| scope_of(file, package_in(repo, file)) != Scope::Nothing);
+    let build = any_reaches_the_build(repo, &files);
     let at = |commit: &str, file: &str| {
         crate::util::git(repo, &["show", &format!("{commit}:{file}")], &[0]).ok()
     };
