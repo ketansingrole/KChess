@@ -11,6 +11,7 @@ use kchess_domain::variant::Setup;
 use kchess_ui::relabel::Placeholder as _;
 use kchess_ui::text;
 use kchess_ui_app::live::Live;
+use kchess_ui_nav::page::LoadAgain;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
@@ -390,6 +391,22 @@ impl Broadcasts {
 
     pub(crate) fn want_listed_covers(&self, cx: &mut App) {
         want_covers(self.list.as_deref().unwrap_or_default(), cx);
+    }
+
+    pub(crate) fn unanswered(&self) -> Option<LoadAgain<WatchPage>> {
+        if self.tour.is_some() {
+            return self
+                .tabs
+                .unanswered()
+                .then_some(|this, _, cx| this.choose_tour_tab(this.broadcasts.tabs.tab, cx));
+        }
+        if self.directory.filter == organise::Filter::Top {
+            return (self.list.is_none() && self.loading.unanswered())
+                .then_some(|this, _, cx| this.broadcasts.load(cx));
+        }
+        self.directory
+            .unanswered()
+            .then_some(|this, _, cx| this.choose_filter(this.broadcasts.directory.filter, cx))
     }
 
     pub(crate) fn load(&mut self, cx: &mut Context<WatchPage>) {

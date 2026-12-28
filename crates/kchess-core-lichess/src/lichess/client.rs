@@ -647,6 +647,11 @@ impl LichessClient {
         }
     }
 
+    #[doc(hidden)]
+    pub async fn until_it_answers(&self) -> Result<()> {
+        self.policy.until_an_answer(self.url(ASKED_OF)?).await
+    }
+
     fn url(&self, path: &str) -> Result<reqwest::Url> {
         reqwest::Url::parse(&format!("{}{path}", self.base)).map_err(|cause| {
             CoreError::caused_by(kchess_contracts::said::INVALID_LICHESS_URL, cause)
@@ -684,6 +689,8 @@ impl LichessClient {
         self.request(reqwest::Method::DELETE, path, auth)
     }
 }
+
+const ASKED_OF: &str = "/robots.txt";
 
 fn connection_broke<T>(read: &Result<T>) -> bool {
     let kind = read.as_ref().err().and_then(|cause| cause.kind);

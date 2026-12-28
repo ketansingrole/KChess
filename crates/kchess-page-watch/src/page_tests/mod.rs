@@ -1,5 +1,6 @@
 mod lists;
 use gpui_kit::Pixels;
+use kchess_contracts::ErrorKind;
 use kchess_contracts::calls;
 use kchess_contracts::types::{BroadcastPage, EngineStatus, Reply};
 use kchess_ui_app::core::{AppCore, ClientEvent, CoreEvent};
