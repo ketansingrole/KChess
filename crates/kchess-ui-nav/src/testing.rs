@@ -7,6 +7,18 @@ use crate::sections::Section;
 use crate::shell::Shell;
 use crate::swipe::Direction;
 
+pub fn load_again_when_lichess_answers<V: PageView>(
+    page: Entity<V>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Box<dyn std::any::Any> {
+    Box::new(crate::returns::Returns::of(
+        std::rc::Rc::new(page),
+        window,
+        cx,
+    ))
+}
+
 pub struct OnlyPage {
     page: Page,
     view: AnyView,

@@ -365,6 +365,8 @@ pub struct PageCommand {
     pub run: Run,
 }
 
+pub type LoadAgain<V> = fn(&mut V, &mut Window, &mut Context<V>);
+
 pub trait PageView: Render + Focusable + Sized {
     const PAGE: Page;
 
@@ -375,6 +377,10 @@ pub trait PageView: Render + Focusable + Sized {
     fn shown(_this: &Entity<Self>, _again: bool, _window: &mut Window, _cx: &mut App) {}
 
     fn hidden(_this: &Entity<Self>, _window: &mut Window, _cx: &mut App) {}
+
+    fn unanswered(&self, _cx: &App) -> Vec<LoadAgain<Self>> {
+        Vec::new()
+    }
 
     fn follow(&mut self, _link: crate::link::Link, _window: &mut Window, _cx: &mut Context<Self>) {}
 
@@ -503,11 +509,13 @@ pub fn tab_places<V: PageView, T: PageTab<V>>(
         .collect()
 }
 
-trait AnyPage {
+pub(crate) trait AnyPage {
     fn view(&self) -> AnyView;
     fn focus(&self, cx: &App) -> FocusHandle;
     fn shown(&self, again: bool, window: &mut Window, cx: &mut App);
     fn hidden(&self, window: &mut Window, cx: &mut App);
+    fn unanswered(&self, cx: &App) -> bool;
+    fn load_unanswered(&self, window: &mut Window, cx: &mut App);
     fn can_step(&self, direction: Direction, cx: &App) -> bool;
     fn step(&self, direction: Direction, window: &mut Window, cx: &mut App);
     fn location(&self, cx: &App) -> Option<SharedString>;
@@ -536,6 +544,18 @@ impl<V: PageView> AnyPage for Entity<V> {
 
     fn hidden(&self, window: &mut Window, cx: &mut App) {
         V::hidden(self, window, cx);
+    }
+
+    fn unanswered(&self, cx: &App) -> bool {
+        !self.read(cx).unanswered(cx).is_empty()
+    }
+
+    fn load_unanswered(&self, window: &mut Window, cx: &mut App) {
+        self.update(cx, |page, cx| {
+            for load_again in page.unanswered(cx) {
+                load_again(page, window, cx);
+            }
+        });
     }
 
     fn can_step(&self, direction: Direction, cx: &App) -> bool {
@@ -683,6 +703,7 @@ pub struct Pages {
     current: Page,
     shown: Rc<dyn AnyPage>,
     views: HashMap<Page, Rc<dyn AnyPage>>,
+    returns: Entity<crate::returns::Returns>,
 }
 
 impl Pages {
@@ -691,6 +712,7 @@ impl Pages {
         window.focus(&home.focus(cx), cx);
         Pages {
             current: Page::Dashboard,
+            returns: crate::returns::Returns::of(home.clone(), window, cx),
             shown: home.clone(),
             views: HashMap::from([(Page::Dashboard, home)]),
         }
@@ -720,6 +742,9 @@ impl Pages {
         }
         self.show(page, window, cx);
         self.shown.shown(page == current, window, cx);
+        let shown = self.shown.clone();
+        self.returns
+            .update(cx, |returns, cx| returns.follow(shown, cx));
     }
 
     pub fn holds_focus(&self, window: &Window, cx: &App) -> bool {

@@ -87,6 +87,15 @@ impl Directory {
         self.reads.busy()
     }
 
+    pub(super) fn unanswered(&self) -> bool {
+        let shows_a_list = match self.filter {
+            Filter::Top => true,
+            Filter::Official => self.official.is_some(),
+            Filter::Mine => self.mine.is_some(),
+        };
+        self.reads.unanswered() && !shows_a_list
+    }
+
     pub(super) fn error(&self) -> Option<SharedString> {
         self.reads.error()
     }

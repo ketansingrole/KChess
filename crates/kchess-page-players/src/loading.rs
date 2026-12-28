@@ -31,6 +31,7 @@ impl PlayersPage {
             return;
         }
         self.redo = None;
+        self.looked_up = name.clone();
         let turn = self.profile_loading.start();
         self.fide_loading.stop();
         self.fide = None;
@@ -41,6 +42,7 @@ impl PlayersPage {
         self.extras_failed.clear();
         self.games = None;
         self.games_error = false;
+        self.games_unanswered = false;
         self.events = tournaments::PlayerEvents::default();
         self.days = None;
         self.days_error = false;
@@ -71,6 +73,10 @@ impl PlayersPage {
         self.profile_loading.hold(task);
     }
 
+    pub(super) fn asks_for_the_same_name(&self, cx: &App) -> bool {
+        self.input.read(cx).value().trim() == self.looked_up
+    }
+
     pub(super) fn found(
         &mut self,
         found: LichessUser,
@@ -78,9 +84,11 @@ impl PlayersPage {
         cx: &mut Context<Self>,
     ) {
         let username = found.username.clone();
-        self.input.update(cx, |input, cx| {
-            input.set_value(username.clone(), window, cx)
-        });
+        if self.asks_for_the_same_name(cx) {
+            self.input.update(cx, |input, cx| {
+                input.set_value(username.clone(), window, cx)
+            });
+        }
         player_search::remember(GameSite::Lichess, &username, cx);
         let current = found.perfs.clone();
         self.history
@@ -317,6 +325,7 @@ impl PlayersPage {
         let epoch = self.profile_loading.current();
         self.games = None;
         self.games_error = false;
+        self.games_unanswered = false;
         let core = self.reads.core(cx);
         let official = core.lookup(calls::build(|| {
             Ok(calls::RatingHistory {
@@ -340,6 +349,7 @@ impl PlayersPage {
                     Err(cause) => {
                         kchess_ui_app::loading::failure("players", &cause);
                         this.games_error = true;
+                        this.games_unanswered = cause.is_unanswered();
                     }
                 }
                 if load == ActivityLoad::First {

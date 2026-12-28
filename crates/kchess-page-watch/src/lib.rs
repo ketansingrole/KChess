@@ -43,7 +43,9 @@ use crate::widgets::Pressable as _;
 use crate::widgets::{KeyboardFocus as _, Look};
 use kchess_ui::icon;
 use kchess_ui_data::event_rows::channel_icon;
-use kchess_ui_nav::page::{ActionInfo, Page, PageAction, PageCommand, PageTab, PageView, TabInfo};
+use kchess_ui_nav::page::{
+    ActionInfo, LoadAgain, Page, PageAction, PageCommand, PageTab, PageView, TabInfo,
+};
 use kchess_ui_nav::play_layout::{PAGE_BOTTOM, PAGE_TOP, PlayLayout, side_padding};
 
 mod broadcast_engine;
@@ -131,6 +133,7 @@ pub struct WatchPage {
     error: Option<Said>,
     reconnecting: Option<Said>,
     channels_error: Option<Said>,
+    channels_unanswered: bool,
     channel_reads: Epoch,
     watching: Feed<CoreEvent>,
     watching_round: Feed<CoreEvent>,
@@ -250,6 +253,38 @@ impl PageView for WatchPage {
             kchess_ui_nav::link::Link::WatchGame(id) => self.watch_game(&id, cx),
             _ => {}
         }
+    }
+
+    fn unanswered(&self, cx: &App) -> Vec<LoadAgain<Self>> {
+        let mut again: Vec<LoadAgain<Self>> = Vec::new();
+        if self.tab == Tab::Broadcasts {
+            again.extend(self.broadcasts.unanswered());
+            return again;
+        }
+        if self.tab == Tab::Tv && self.channels.is_empty() && self.channels_unanswered {
+            again.push(|this, _, cx| this.load_channels(cx));
+        }
+        if self.tab == Tab::Streamers && self.games.streamers_load.unanswered() {
+            again.push(|this, _, cx| this.load_streamers(cx));
+        }
+        if self.tab == Tab::Simuls && self.games.simuls_load.unanswered() {
+            again.push(|this, _, cx| this.load_simuls(cx));
+        }
+        if self.feed_unanswered() && !Self::playing_own_game(cx) {
+            again.push(|this, _, cx| {
+                if let Some(target) = this.target.clone() {
+                    this.watch(target, cx);
+                }
+            });
+        }
+        if self.tab == Tab::Tv && self.games.more_load.unanswered() {
+            again.push(|this, _, cx| {
+                if let Some(channel) = this.games.more_channel.take() {
+                    this.load_more_games(&channel, cx);
+                }
+            });
+        }
+        again
     }
 
     fn can_step(&self, direction: kchess_ui_nav::swipe::Direction, _cx: &App) -> bool {

@@ -141,6 +141,10 @@ impl CoreError {
             )
     }
 
+    pub fn is_unanswered(&self) -> bool {
+        !self.aborted && matches!(self.kind, Some(ErrorKind::Offline | ErrorKind::TimedOut))
+    }
+
     pub fn may_have_been_done(&self) -> bool {
         self.is_transient() && self.kind != Some(ErrorKind::RateLimited)
     }
@@ -250,6 +254,11 @@ mod tests {
         for kind in ErrorKind::ALL.iter().copied() {
             let failed = CoreError::new(crate::said::Said::data("failed")).with_kind(kind);
             assert_eq!(failed.is_transient(), transient.contains(&kind), "{kind:?}");
+            assert_eq!(
+                failed.is_unanswered(),
+                matches!(kind, ErrorKind::Offline | ErrorKind::TimedOut),
+                "{kind:?}"
+            );
             assert_eq!(
                 failed.may_have_been_done(),
                 transient.contains(&kind) && kind != ErrorKind::RateLimited,
