@@ -9,7 +9,6 @@ use kchess_ui_nav::link::Link;
 
 use super::PlayersPage;
 use kchess_ui::theme::Palette;
-use kchess_ui_app::core::AppCore;
 use kchess_ui_board::widgets::{self, Pill};
 
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
@@ -34,7 +33,7 @@ impl PlayersPage {
         let epoch = self.profile_loading.current();
         self.events.played = None;
         self.events.organised = None;
-        let core = cx.global::<AppCore>().clone();
+        let core = self.reads.core(cx);
         let played = core.lookup(calls::build(|| {
             Ok(calls::PlayedTournaments {
                 username: Username::new(username.clone())?,

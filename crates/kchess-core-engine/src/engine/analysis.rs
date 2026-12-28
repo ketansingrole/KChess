@@ -2,7 +2,8 @@ use std::collections::BTreeMap;
 use std::future::Future;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tokio::time::Instant;
+use tokio::sync::Notify;
+use tokio::time::{Instant, sleep_until};
 
 use tokio_util::sync::CancellationToken;
 
@@ -169,23 +170,27 @@ struct Session {
     client_id: Option<i64>,
     sink: AnalysisSink,
     progress: Mutex<Progress>,
+    changed: Notify,
 }
 
 #[derive(Default)]
 struct Progress {
     lines: BTreeMap<u32, EngineLine>,
     nps: Option<f64>,
+    unsent: bool,
     last_emit: Option<Instant>,
     engine: String,
 }
 
 impl Session {
-    fn snapshot(
+    fn take_update(
         &self,
         reason: Option<Reason>,
         error: Option<kchess_contracts::said::Said>,
     ) -> AnalysisUpdate {
-        let progress = lock(&self.progress);
+        let mut progress = lock(&self.progress);
+        progress.unsent = false;
+        progress.last_emit = Some(Instant::now());
         let lines: Vec<EngineLine> = progress.lines.values().cloned().collect();
         AnalysisUpdate {
             id: self.id,
@@ -204,7 +209,7 @@ impl Session {
     }
 
     fn emit(&self, reason: Option<Reason>, error: Option<kchess_contracts::said::Said>) {
-        let update = self.snapshot(reason, error);
+        let update = self.take_update(reason, error);
         (self.sink)(update);
     }
 
@@ -218,7 +223,7 @@ impl Session {
         let Some(rank) = requested_rank(parsed.line.rank, wanted) else {
             return;
         };
-        let due = {
+        {
             let mut progress = lock(&self.progress);
             progress.lines.insert(
                 rank,
@@ -233,17 +238,43 @@ impl Session {
             if let Some(nps) = parsed.nps {
                 progress.nps = Some(nps);
             }
-            let due = progress
-                .last_emit
-                .is_none_or(|last| last.elapsed() >= EMIT_EVERY);
-            if due {
-                progress.last_emit = Some(Instant::now());
-            }
-            due
-        };
-        if due {
-            self.emit(None, None);
+            progress.unsent = true;
         }
+        self.changed.notify_one();
+    }
+
+    fn unsent_due(&self) -> Option<Instant> {
+        let progress = lock(&self.progress);
+        progress.unsent.then(|| {
+            progress
+                .last_emit
+                .map_or_else(Instant::now, |last| last + EMIT_EVERY)
+        })
+    }
+
+    async fn update_due(&self) {
+        loop {
+            match self.unsent_due() {
+                Some(due) => return sleep_until(due).await,
+                None => self.changed.notified().await,
+            }
+        }
+    }
+
+    async fn streamed<T>(&self, token: &CancellationToken, search: impl Future<Output = T>) -> T {
+        tokio::pin!(search);
+        while !token.is_cancelled() {
+            tokio::select! {
+                biased;
+                () = self.update_due() => {
+                    if !token.is_cancelled() {
+                        self.emit(None, None);
+                    }
+                }
+                finished = &mut search => return finished,
+            }
+        }
+        search.await
     }
 }
 
@@ -374,6 +405,7 @@ impl AnalysisEngine {
                     client_id: request.client_id.map(|id| id as i64),
                     sink: Arc::clone(&send),
                     progress: Mutex::new(Progress::default()),
+                    changed: Notify::new(),
                 })
             };
             let first = session(false);
@@ -626,16 +658,15 @@ impl Asked<'_> {
         let listener_token = self.token.clone();
         let wanted = self.request.lines;
         let white_to_move = kchess_domain::rules::fen_turn(&self.request.fen).is_white();
-        target
-            .search(
-                &command,
-                move |line: &str| {
-                    listener.on_info(line, white_to_move, wanted, &listener_token);
-                },
-                timeout,
-                Some(self.token),
-            )
-            .await?;
+        let search = target.search(
+            &command,
+            move |line: &str| {
+                listener.on_info(line, white_to_move, wanted, &listener_token);
+            },
+            timeout,
+            Some(self.token),
+        );
+        session.streamed(self.token, search).await?;
         session.emit(Some(Reason::Completed), None);
         Ok(())
     }
@@ -661,21 +692,20 @@ impl Asked<'_> {
             ..Work::default()
         };
         let wanted = self.request.lines;
-        remote
-            .host
-            .analyse(
-                &remote.id,
-                &remote.client_secret,
-                &work,
-                self.token,
-                &mut |report: Analysed| {
-                    for (index, pv) in report.pvs.iter().enumerate() {
-                        let line = info_line(&report, index, pv, white_to_move);
-                        session.on_info(&line, white_to_move, wanted, self.token);
-                    }
-                },
-            )
-            .await?;
+        let mut on_report = |report: Analysed| {
+            for (index, pv) in report.pvs.iter().enumerate() {
+                let line = info_line(&report, index, pv, white_to_move);
+                session.on_info(&line, white_to_move, wanted, self.token);
+            }
+        };
+        let search = remote.host.analyse(
+            &remote.id,
+            &remote.client_secret,
+            &work,
+            self.token,
+            &mut on_report,
+        );
+        session.streamed(self.token, search).await?;
         self.still_wanted()?;
         session.emit(Some(Reason::Completed), None);
         Ok(())

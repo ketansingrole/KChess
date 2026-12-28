@@ -204,7 +204,7 @@ pub async fn created_tournaments(
         .client()
         .get(&path, &lichess.anonymous(UsageKind::Tournament))
         .query(&[("nb", PLAYER_ARENAS.to_string())])
-        .lane(Lane::Export)
+        .lane(Lane::List)
         .records("tournament", PLAYER_ARENAS, |raw: Loose<RawArena>| {
             raw.0.map(arena_summary)
         })
@@ -223,7 +223,7 @@ pub async fn played_tournaments(
             ("nb", PLAYER_ARENAS.to_string()),
             ("performance", "true".to_string()),
         ])
-        .lane(Lane::Export)
+        .lane(Lane::List)
         .records("tournament", PLAYER_ARENAS, |raw: Loose<RawPlayed>| {
             let raw = raw.0?;
             Some(PlayedTournament {

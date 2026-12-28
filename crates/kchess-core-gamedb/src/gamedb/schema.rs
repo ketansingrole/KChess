@@ -11,6 +11,8 @@ pub(crate) const EXTENSION: &str = "kdb";
 
 pub(crate) const INDEX_DEPTH: u32 = 40;
 
+const STEPS_BETWEEN_LOOKS: std::ffi::c_int = 1000;
+
 const MIGRATIONS: &[&str] = &[
     r#"CREATE TABLE meta (
     id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -157,34 +159,57 @@ pub fn open_read(path: &Path) -> Result<Connection> {
 }
 
 #[doc(hidden)]
-pub fn upgrade(path: &Path) -> Result<()> {
-    let db = opened(
-        path,
-        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    )?;
-    if sql::schema_version(&db)? < MIGRATIONS.len()
-        || !deep::built(&db)?
-        || !lone::packed(&db)?
-        || !interest::built(&db)?
-    {
-        drop(db);
-        open_write(path)?;
+pub fn upgrade(path: &Path, stop: impl Fn() -> bool + Clone + Send + 'static) -> Result<bool> {
+    if is_current(&open_read(path)?)? || stop() {
+        return Ok(false);
     }
-    Ok(())
+    let mut db = writable(path)?;
+    db.progress_handler(STEPS_BETWEEN_LOOKS, Some(stop.clone()))
+        .sql()?;
+    match bring_up_to_date(&mut db, path) {
+        Ok(()) => Ok(true),
+        Err(_) if stop() => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+pub(super) fn is_current(db: &Connection) -> Result<bool> {
+    Ok(sql::schema_version(db)? == MIGRATIONS.len()
+        && deep::built(db)?
+        && lone::packed(db)?
+        && interest::built(db)?)
 }
 
 pub(crate) fn open_write(path: &Path) -> Result<Connection> {
+    let mut db = writable(path)?;
+    bring_up_to_date(&mut db, path)?;
+    Ok(db)
+}
+
+fn writable(path: &Path) -> Result<Connection> {
     let db = opened(
         path,
         OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )?;
     db.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;")
         .sql()?;
-    migrate(&db)?;
-    lone::pack(&db)?;
-    deep::ensure(&db, path)?;
-    interest::ensure(&db)?;
     Ok(db)
+}
+
+fn bring_up_to_date(db: &mut Connection, path: &Path) -> Result<()> {
+    if is_current(db)? {
+        return Ok(());
+    }
+    let brought = take_every_step(db, path);
+    db.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)").ok();
+    brought
+}
+
+fn take_every_step(db: &mut Connection, path: &Path) -> Result<()> {
+    migrate(db)?;
+    deep::ensure(db, path)?;
+    interest::ensure(db)?;
+    lone::pack(db)
 }
 
 pub(crate) fn create(
@@ -241,19 +266,22 @@ pub(super) fn drop_unfinished(db: &Connection) -> Result<()> {
     .sql()
 }
 
-pub(super) fn clear_indexes_and_orphans(db: &Connection) -> Result<()> {
+pub(super) fn clear_orphans(db: &Connection) -> Result<()> {
     db.execute_batch(
         "DELETE FROM players WHERE id NOT IN
            (SELECT white FROM games UNION SELECT black FROM games);
          DELETE FROM player_words WHERE id NOT IN (SELECT id FROM players);
          DELETE FROM events WHERE id NOT IN
            (SELECT event FROM games WHERE event IS NOT NULL);
-         DELETE FROM event_words WHERE id NOT IN (SELECT id FROM events);
-         DELETE FROM tree;
-         DELETE FROM lone_games;
-         DELETE FROM deep;",
+         DELETE FROM event_words WHERE id NOT IN (SELECT id FROM events);",
     )
     .sql()
+}
+
+pub(super) fn clear_indexes_and_orphans(db: &Connection) -> Result<()> {
+    clear_orphans(db)?;
+    db.execute_batch("DELETE FROM tree; DELETE FROM lone_games; DELETE FROM deep;")
+        .sql()
 }
 
 pub(crate) fn done(db: &Connection, step: &str) -> Result<bool> {
@@ -338,6 +366,14 @@ pub(crate) fn set_player(db: &Connection, player: &PlayerGames) -> Result<()> {
     Ok(())
 }
 
+pub(crate) fn finished_games(db: &Connection) -> Result<u64> {
+    db.prepare_cached("SELECT COALESCE(SUM(games), 0) FROM imports WHERE finished_at IS NOT NULL")
+        .sql()?
+        .query_row([], |row| row.get(0))
+        .sql()
+        .map(|games: i64| u64::try_from(games).unwrap_or(0))
+}
+
 pub(crate) fn info(db: &Connection, id: &str, bytes: u64) -> Result<Option<DatabaseInfo>> {
     let meta = db
         .query_row(
@@ -364,14 +400,7 @@ pub(crate) fn info(db: &Connection, id: &str, bytes: u64) -> Result<Option<Datab
         return Ok(None);
     };
     let player = player.and_then(|text| serde_json::from_str::<PlayerGames>(&text).ok());
-    let games: i64 = db
-        .query_row(
-            "SELECT COALESCE(SUM(games), 0) FROM imports WHERE finished_at IS NOT NULL",
-            [],
-            |row| row.get(0),
-        )
-        .sql()?;
-    let games = u64::try_from(games).unwrap_or(0);
+    let games = finished_games(db)?;
     let source = source_of(&source);
     let lichess_rating = match source {
         DatabaseSource::Lichess => super::lichess::rating_of(id),

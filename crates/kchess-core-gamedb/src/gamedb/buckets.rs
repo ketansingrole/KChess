@@ -29,6 +29,13 @@ impl Table {
         }
     }
 
+    fn delete(self) -> &'static str {
+        match self {
+            Table::Deep => "DELETE FROM deep WHERE bucket = ?1",
+            Table::LoneGames => "DELETE FROM lone_games WHERE bucket = ?1",
+        }
+    }
+
     fn bucket(self, db: &Connection, bucket: u32) -> Result<Vec<u8>> {
         let entries: Option<Vec<u8>> = db
             .prepare_cached(self.select())
@@ -68,6 +75,7 @@ pub(super) struct Buckets<'a> {
     open: Option<u32>,
     earlier: Vec<u8>,
     added: Vec<(u16, u32)>,
+    removed: Vec<(u16, u32)>,
 }
 
 impl<'a> Buckets<'a> {
@@ -78,6 +86,7 @@ impl<'a> Buckets<'a> {
             open: None,
             earlier: Vec::new(),
             added: Vec::new(),
+            removed: Vec::new(),
         }
     }
 
@@ -102,15 +111,37 @@ impl<'a> Buckets<'a> {
         Ok(())
     }
 
+    pub(super) fn remove(&mut self, key: u32, game: u32) -> Result<bool> {
+        self.turn_to(key)?;
+        let entry = (key as u16, game);
+        let earlier = self.earlier.as_chunks::<ENTRY>().0;
+        let held = earlier.binary_search_by_key(&entry, read_entry).is_ok();
+        if held {
+            self.removed.push(entry);
+        }
+        Ok(held)
+    }
+
     fn write_open(&mut self) -> Result<()> {
         let Some(bucket) = self.open.take() else {
             return Ok(());
         };
-        if self.added.is_empty() {
+        if self.added.is_empty() && self.removed.is_empty() {
             return Ok(());
         }
         let earlier = self.earlier.as_chunks::<ENTRY>().0;
-        self.added.extend(earlier.iter().map(read_entry));
+        let kept = earlier.iter().map(read_entry);
+        self.added
+            .extend(kept.filter(|entry| !self.removed.contains(entry)));
+        self.removed.clear();
+        if self.added.is_empty() {
+            self.db
+                .prepare_cached(self.table.delete())
+                .sql()?
+                .execute([bucket])
+                .sql()?;
+            return Ok(());
+        }
         self.added.sort();
         self.added.dedup();
         let entries: Vec<u8> = self
