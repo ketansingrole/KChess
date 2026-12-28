@@ -85,6 +85,7 @@ struct Inner {
     upgrades: upgrades::Upgrades,
     running: Mutex<Option<Arc<Running>>>,
     listed: Arc<explore::Listed>,
+    samples: Arc<style::Samples>,
     own: own::Own,
     deleted: Mutex<HashMap<String, tempfile::TempPath>>,
     #[cfg(test)]
@@ -462,6 +463,7 @@ impl GameDbService {
                 upgrades: upgrades::Upgrades::new(),
                 running: Mutex::new(None),
                 listed: Arc::default(),
+                samples: Arc::default(),
                 own: own::Own::new(),
                 deleted: Mutex::new(HashMap::new()),
                 #[cfg(test)]
