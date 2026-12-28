@@ -432,6 +432,25 @@
     }
   },
   {
+    "method": "cachedTimeline",
+    "args": [],
+    "answer": [
+      {
+        "date": 2000.0,
+        "player": "Bob",
+        "item": {
+          "kind": "puzzles",
+          "text": {
+            "id": "core-activity-solved-puzzles",
+            "args": {
+              "count": 2.0
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
     "method": "cancelBulkPairing",
     "args": [
       "Alice",

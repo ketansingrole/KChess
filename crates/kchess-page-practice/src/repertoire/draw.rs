@@ -20,6 +20,8 @@ use kchess_ui::theme::font::TextRole as _;
 use kchess_ui_nav::page::Page;
 use shakmaty::Color;
 
+const DUE_ROW: Pixels = px(24.);
+
 impl Repertoire {
     fn games_button(&self, on_empty_page: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
         let (_, yours, players) = self.sources.clone();
@@ -124,6 +126,49 @@ impl Repertoire {
                 .text_size(font::LARGE)
                 .text_color(palette.text_muted)
                 .child(self.note.clone())
+        })
+    }
+
+    pub(super) fn line_banner(&self) -> Option<widgets::StatusBanner> {
+        self.at.as_ref()?;
+        match &self.feedback {
+            Some(feedback) => Some(feedback_banner(feedback)),
+            None => self.preparing.then(|| {
+                feedback_banner(&Feedback {
+                    kind: Kind::Info,
+                    text: text::practice::LOADING_POPULAR_REPLIES.into(),
+                    detail: None,
+                })
+            }),
+        }
+    }
+
+    pub(super) fn due_or_loading(
+        &self,
+        drills_opening: bool,
+        schedule: Option<String>,
+        palette: &Palette,
+    ) -> Option<Div> {
+        let in_the_banner = self.at.is_some() && self.feedback.is_none();
+        let loading = drills_opening && self.preparing && !in_the_banner;
+        (drills_opening || schedule.is_some()).then(|| {
+            h_flex()
+                .min_h(DUE_ROW)
+                .when(loading, |row| {
+                    row.child(widgets::loading(
+                        text::practice::LOADING_POPULAR_REPLIES,
+                        palette,
+                    ))
+                })
+                .children(schedule.map(|text| {
+                    div()
+                        .id("repertoire-due")
+                        .test_support()
+                        .aria_label(SharedString::from(text.clone()))
+                        .text_size(font::LARGE)
+                        .text_color(palette.text_muted)
+                        .child(text)
+                }))
         })
     }
 
@@ -388,7 +433,7 @@ pub(super) fn color_pills(
     )
 }
 
-pub(super) fn feedback_banner(feedback: &Feedback) -> widgets::StatusBanner {
+fn feedback_banner(feedback: &Feedback) -> widgets::StatusBanner {
     widgets::StatusBanner::new(
         match feedback.kind {
             Kind::Ok | Kind::Done => Tone::Win,

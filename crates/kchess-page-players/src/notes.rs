@@ -10,7 +10,7 @@ use kchess_ui::theme::font;
 impl PlayersPage {
     pub(super) fn load_notes(&mut self, account: String, username: &str, cx: &mut Context<Self>) {
         self.notes = None;
-        let notes = cx.global::<AppCore>().lookup(calls::build(|| {
+        let notes = self.reads.core(cx).lookup(calls::build(|| {
             Ok(calls::PlayerNotes {
                 account: Username::new(account)?,
                 username: Username::new(username.to_string())?,

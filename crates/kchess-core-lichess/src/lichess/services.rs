@@ -47,13 +47,14 @@ impl Services {
             stops: game_stops,
             busy,
         } = live;
-        let http = crate::net::Http::build(http_client_builder(), None, None, host.as_ref())
-            .map_err(|cause| {
-                kchess_contracts::error::CoreError::caused_by(
-                    kchess_contracts::said::COULD_NOT_START_A_CONNECTION,
-                    cause,
-                )
-            })?;
+        let http =
+            crate::net::Http::on_a_new_connection_after_a_move(http_client_builder, host.as_ref())
+                .map_err(|cause| {
+                    kchess_contracts::error::CoreError::caused_by(
+                        kchess_contracts::said::COULD_NOT_START_A_CONNECTION,
+                        cause,
+                    )
+                })?;
         let meter: Arc<dyn crate::usage::Meter> = usage.clone();
         let pictures_http =
             crate::net::Http::build(super::pictures::client_builder(), None, None, host.as_ref())
