@@ -52,6 +52,8 @@ use crate::theme::{Palette, radii, tint};
 use kchess_domain::trainer::puzzle_session::{Answer, Detail, Failure, Reply, Request, Resume};
 use kchess_ui::icon;
 use kchess_ui_nav::play_layout::{PANEL_MAX, PANEL_MIN, PlayLayout, tab_bar, tab_bar_height};
+mod actions;
+pub use actions::{Action, KEYS};
 mod daily;
 mod history;
 mod panel;
@@ -114,38 +116,6 @@ fn color(cx: &App) -> PuzzleColor {
         .puzzle_color
         .unwrap_or(PuzzleColor::Random)
 }
-
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Action {
-    Hint,
-    Solution,
-    Flip,
-    CopyFen,
-    Analyse,
-    Next,
-    Rush(RushAction),
-}
-
-pub const KEYS: &[kchess_ui_nav::page::PageKey<Action>] = &[
-    kchess_ui_nav::page::PageKey {
-        action: Action::Hint,
-        keys: &["h"],
-        shown: kchess_ui::text::Message::verbatim("H"),
-        does: text::puzzles::HINT,
-    },
-    kchess_ui_nav::page::PageKey {
-        action: Action::Solution,
-        keys: &["s"],
-        shown: kchess_ui::text::Message::verbatim("S"),
-        does: text::puzzles::SOLUTION,
-    },
-    kchess_ui_nav::page::PageKey {
-        action: Action::Analyse,
-        keys: &["a"],
-        shown: kchess_ui::text::Message::verbatim("A"),
-        does: text::puzzles::ANALYSE_A_FINISHED_PUZZLE,
-    },
-];
 
 pub struct PuzzlesPage {
     session: PuzzleSession,
@@ -789,76 +759,6 @@ impl Render for PuzzlesPage {
             .takes_keys(&self.focus)
             .child(tab_row)
             .child(div().flex_1().min_h_0().child(body))
-    }
-}
-
-impl kchess_ui_nav::page::PageAction for Action {
-    fn info(&self) -> kchess_ui_nav::page::ActionInfo {
-        use kchess_ui_nav::page::ActionInfo;
-        let (id, label, glyph, keywords) = match self {
-            Action::Hint => ("hint", text::puzzles::HINT, "lightbulb", "clue help"),
-            Action::Solution => (
-                "solution",
-                text::puzzles::SOLUTION,
-                "eye",
-                "show answer give up",
-            ),
-            Action::Flip => return ActionInfo::flip("puzzle:flip"),
-            Action::CopyFen => {
-                return ActionInfo::new(
-                    "puzzle:copy-fen",
-                    text::puzzles::COPY_FEN,
-                    "copy",
-                    "position clipboard",
-                )
-                .role(kchess_ui_nav::page::ActionRole::Copy);
-            }
-            Action::Analyse => (
-                "analyse",
-                text::PAGE_ANALYSIS,
-                "microscope",
-                "analyse study review",
-            ),
-            Action::Next => (
-                "next",
-                text::puzzles::NEXT_PUZZLE,
-                "arrow-right",
-                "another skip",
-            ),
-            Action::Rush(action) => match action {
-                RushAction::Start => (
-                    "rush-start",
-                    text::puzzles::START_RUN,
-                    "play",
-                    "storm streak rush begin",
-                ),
-                RushAction::Skip => (
-                    "rush-skip",
-                    text::puzzles::SKIP_PUZZLE,
-                    "skip-forward",
-                    "pass",
-                ),
-                RushAction::End => (
-                    "rush-end",
-                    text::puzzles::END_RUN,
-                    "flag",
-                    "stop finish quit",
-                ),
-                RushAction::Again => (
-                    "rush-again",
-                    text::puzzles::PLAY_AGAIN,
-                    "rotate-ccw",
-                    "restart retry",
-                ),
-                RushAction::Back => (
-                    "rush-back",
-                    text::puzzles::BACK_TO_MODES,
-                    "arrow-left",
-                    "menu",
-                ),
-            },
-        };
-        ActionInfo::new(format!("puzzle:{id}"), label, glyph, keywords)
     }
 }
 
