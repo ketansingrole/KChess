@@ -34,10 +34,11 @@ A change to what counts as progress must keep a quiet but alive stream connected
 that only replays a refused line from reconnecting forever.
 
 ## Where
-- `crates/kchess-core-lichess/src/lichess/online/session.rs`: `RETRY`, `OnlineSession::read_stream`, `OnlineSession::listen_loop`, `OnlineSession::read_once`, `OnlineSession::stream_failed`, `OnlineSession::reconnect_wait`, `StreamRead`
+- `crates/kchess-core-lichess/src/lichess/online/session.rs`: `RETRY`, `OnlineSession::read_stream`, `OnlineSession::listen_loop`, `OnlineSession::read_once`, `OnlineSession::stream_failed`, `StreamRead`
 - `crates/kchess-core-lichess/src/lichess/client.rs`: `Request::heartbeats`
 - `crates/kchess-core-lichess/src/lichess/online/state.rs`: `MAX_RECONNECTS`
 - `crates/kchess-core/src/facade/tournaments.rs`
-- `crates/kchess-core-lichess/src/lichess/stream.rs`: `LineOptions::heartbeats` (passes
+- `crates/kchess-core-lichess/src/lichess/stream.rs`: `reconnect_wait` (shared with the watch feeds,
+  ADR 0173), `LineOptions::heartbeats` (passes
   keep-alive blank lines on as empty lines, for a reader that counts them as signs the
   connection is alive)
