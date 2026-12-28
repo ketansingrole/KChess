@@ -42,7 +42,11 @@ impl Resumes for ComputerPage {
         }
         self.select_level(window, cx);
         self.after_change(cx);
+        if self.in_progress() {
+            self.engine_opening = EngineOpening::Wanted;
+        }
         self.step(ComputerInput::Resumed, cx);
+        self.open_engine_early(cx);
     }
 }
 

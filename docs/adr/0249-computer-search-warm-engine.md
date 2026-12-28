@@ -14,6 +14,12 @@ newer search can arrive before the asking future is first polled.
 ## Decision
 - One warm engine process serves consecutive computer moves and is closed after two idle
   minutes (`WARM_IDLE`).
+- That process starts before its first move is due. Once the player shows they are playing (they
+  start a game, come back to one in progress, or first touch the board), the computer page asks
+  for a move with the shortest search `BestMove` takes (50 ms) and drops the answer. It is an
+  ordinary search, so the player's move supersedes it, and a stop, an engine update, a live online
+  game or another variant ends it as they end any other. A page only looked at starts no engine,
+  since one costs about 0.4 s of processor time and 260 MB.
 - Every search sends all its options: threads, hash, `UCI_Chess960`, strength and `MultiPV`,
   with `UCI_Variant` first, so nothing a previous search set carries over.
 - Moves of a standard or Chess960 game go to the engine as `kchess_domain::replay::engine_line`
@@ -36,6 +42,8 @@ newer search can arrive before the asking future is first polled.
   (`job::rules_option`), as the moves write castling king-takes-rook.
 
 ## Consequences
+A failed early start is only logged: the page says so when the engine's own move fails. After two
+minutes without a move the process is closed, and the next reply pays the start again.
 Each search pays for sending a few options it might not need. A change that sends options only
 when they differ must know what the warm process holds. Moving the registration into the future,
 or reordering `place` and `_finish`, lets a late search run after a stop or lets the next search
@@ -45,5 +53,7 @@ start while the previous one still counts as active.
 - `crates/kchess-core-engine/src/engine/search.rs`: `WARM_IDLE`, `search_options`,
   `search_under_lease`, `human_search`, `prepare`, `Search::register`,
   `Search::search_with_settings`, `Search::best_move_with_settings`, `Finish`
+- `crates/kchess-games/src/computer.rs`: `search_that_opens_the_engine`
+- `crates/kchess-page-computer/src/search.rs`: `ComputerPage::open_engine_early`
 - `crates/kchess-domain/src/replay.rs`: `engine_line`
 - `crates/kchess-core-engine/src/engine/job.rs`: `Line`, `Place`, `configured`, `rules_option`
