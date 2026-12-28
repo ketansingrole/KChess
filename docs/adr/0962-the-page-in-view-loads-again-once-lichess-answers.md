@@ -1,0 +1,58 @@
+# 0962. The page in view loads again once Lichess answers
+
+Status: Accepted. 2026-12-27.
+
+## Context
+When Lichess could not be reached, a page that failed to load (TV, Broadcasts, a player,
+Tournaments, Teams, the bots) kept its error and Try again until it was pressed or left, however
+long Lichess had been back. The live streams came back by themselves within a second
+([0367](0367-online-streams-reconnect-on-progress.md)), so the app looked half broken.
+
+What the computer knows of its network cannot tell a page when to load again. `network:revised`
+says that a route exists, which is true of a Wi-Fi whose router has no internet, and is looked at
+every few seconds only while the route is missing. Signed out there is no event stream to come
+back either.
+
+## Decision
+- The core has one question, `UntilLichessAnswers`, that ends once Lichess answers again. Any
+  answer to any request ends it (`Policy::heard`), but a 429 or a 5xx, which say that Lichess
+  cannot serve a page yet. Nothing is sent for it for 2 s; after that the core asks for
+  `/robots.txt` with a `HEAD`, 2 s apart, doubling to 30 s, and starts over when the computer's
+  network returns. The request goes in `Lane::Background`, so it never goes beside another
+  ([0157](0157-lichess-asked-one-thing-at-a-time.md)), waits out a 429, and is not metered. It is
+  given up as soon as another request waits for its place, so on a connection that hangs nothing
+  the player asks for waits behind it.
+- Only a page in view that failed for want of an answer (`ErrorKind::Offline` or `TimedOut`,
+  `CoreError::is_unanswered`) asks it. A page lists what to load again in `PageView::unanswered`,
+  and `Returns` beside the pages asks and then runs each once. A page that shows what it loaded
+  lists nothing, nor does one refused with a 401, 404, 429 or 5xx, or one already loading.
+  A name or a search is loaded again only while its field still says what was asked, and a player
+  that arrives leaves a name typed meanwhile in the field.
+- Leaving the page, or anything that ends the failure such as the player pressing Try again, drops
+  the question, and with it the asking.
+- When Lichess answers and the page fails again, the next question waits 5 s, doubling to 60 s,
+  until two minutes pass without one or another page is shown. A connection that comes and goes
+  cannot make a loop.
+
+## Consequences
+Nothing is sent or timed while pages load. During an outage the page in view costs one small
+request every 30 s, each given 10 s to be answered. A page is loaded about 30 s after Lichess is
+back at the latest, 40 s if a check was hanging, and at once if anything else is answered first.
+
+A network's own log-in page, where it is served as Lichess's answer at all, ends the wait: the page
+loads once, is refused as unreadable, and is left to the player.
+
+A page whose load may fail for want of Lichess overrides `PageView::unanswered`. Cards inside a
+page that hide when they fail, the Studies, Openings and Puzzles pages, and lookups to FIDE or
+Chess.com do not.
+
+## Where
+- `crates/kchess-core-lichess/src/lichess/policy/returns.rs`: `Policy::heard`,
+  `Policy::until_an_answer`, `ASK`
+- `crates/kchess-core-lichess/src/lichess/client.rs`: `LichessClient::until_it_answers`
+- `crates/kchess-contracts/src/error.rs`: `CoreError::is_unanswered`
+- `crates/kchess-ui-app/src/loading.rs`: `Loading::unanswered`
+- `crates/kchess-ui-nav/src/page.rs`: `PageView::unanswered`
+- `crates/kchess-ui-nav/src/returns.rs`: `Returns`, `pause_after`
+- `crates/kchess-core-lichess/tests/lichess/lichess_returns.rs`,
+  `crates/kchess-ui-nav/src/returns/tests.rs`

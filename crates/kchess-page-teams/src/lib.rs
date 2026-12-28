@@ -28,7 +28,7 @@ use crate::loading::Loading;
 use kchess_contracts::calls;
 use kchess_contracts::check::{Bounded, TeamQuery, Username};
 use kchess_contracts::types::{LichessTeam, Reply, TeamList, TeamUpdate, TeamUpdatePage};
-use kchess_ui_nav::page::{Page, PageView};
+use kchess_ui_nav::page::{LoadAgain, Page, PageView};
 
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::input::{InputEvent, InputState};
@@ -230,6 +230,11 @@ impl TeamsPage {
             self.updates = None;
             return;
         };
+        self.load_mine(account, cx);
+        self.load_updates(0, cx);
+    }
+
+    fn load_mine(&mut self, account: String, cx: &mut Context<Self>) {
         let teams = cx.global::<AppCore>().lookup(calls::build(|| {
             Ok(calls::TeamsOf {
                 username: Username::new(account)?,
@@ -242,7 +247,6 @@ impl TeamsPage {
             teams,
             |this, answer, _| this.mine = answer.ok(),
         );
-        self.load_updates(0, cx);
     }
 
     fn load_updates(&mut self, page: usize, cx: &mut Context<Self>) {
@@ -521,6 +525,28 @@ impl PageView for TeamsPage {
         if !again {
             this.update(cx, |page, cx| page.shown(cx));
         }
+    }
+
+    fn unanswered(&self, cx: &App) -> Vec<LoadAgain<Self>> {
+        if self.view.id.is_some() {
+            return self.view.unanswered();
+        }
+        let mut again: Vec<LoadAgain<Self>> = Vec::new();
+        if self.mine_loading.unanswered() {
+            again.push(|this, _, cx| {
+                if let Some(account) = kchess_ui_app::accounts::active(cx) {
+                    this.load_mine(account, cx);
+                }
+            });
+        }
+        if self.updates_loading.unanswered() {
+            again.push(|this, _, cx| this.load_updates(this.updates_page, cx));
+        }
+        let same_search = self.search.read(cx).value().trim() == self.searched;
+        if same_search && self.found_loading.unanswered() {
+            again.push(|this, _, cx| this.find(this.found_page, cx));
+        }
+        again
     }
 
     fn search_fields(&self) -> Vec<Entity<InputState>> {

@@ -87,6 +87,7 @@ impl WatchPage {
             error: None,
             reconnecting: None,
             channels_error: None,
+            channels_unanswered: false,
             channel_reads: Epoch::default(),
             watching: Feed::default(),
             watching_round: Feed::default(),

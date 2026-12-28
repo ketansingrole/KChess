@@ -27,6 +27,7 @@ use crate::widgets::{self, KeyboardFocus as _, Look, Pressable as _};
 use kchess_ui::icon;
 use kchess_ui::theme::font::TextRole as _;
 use kchess_ui_nav::link::{Link, follow};
+use kchess_ui_nav::page::LoadAgain;
 
 pub(super) const MEMBERS_PAGE: usize = 20;
 const DESCRIPTION_SHOWN: usize = 1200;
@@ -69,6 +70,29 @@ impl TeamView {
         ] {
             loading.stop();
         }
+    }
+
+    pub(super) fn unanswered(&self) -> Vec<LoadAgain<TeamsPage>> {
+        if self.loading.unanswered() {
+            return vec![|this, _, cx| {
+                if let Some(id) = this.view.id.clone() {
+                    this.load_team(&id, cx);
+                }
+            }];
+        }
+        let mut again: Vec<LoadAgain<TeamsPage>> = Vec::new();
+        if self.requests_loading.unanswered() {
+            again.push(|this, _, cx| this.load_member_parts(cx));
+        } else if self.updates_loading.unanswered() {
+            again.push(|this, _, cx| this.load_team_updates(this.view.updates_page, cx));
+        }
+        if self.events_loading.unanswered() {
+            again.push(|this, _, cx| this.load_events(cx));
+        }
+        if self.members_loading.unanswered() {
+            again.push(|this, _, cx| this.load_members(cx));
+        }
+        again
     }
 
     pub(super) fn needs_reconnect(&self) -> bool {

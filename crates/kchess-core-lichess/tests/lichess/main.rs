@@ -48,6 +48,7 @@ mod lichess_pictures;
 mod lichess_play;
 mod lichess_policy;
 mod lichess_puzzles;
+mod lichess_returns;
 mod lichess_reviews;
 mod lichess_small_lists;
 mod lichess_social;
