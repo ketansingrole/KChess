@@ -1,0 +1,1 @@
+You can now make the board and pieces your own: choose any two colours or your own picture for the board, and a different set or your own picture for each piece, for White and Black or for you and your opponent.

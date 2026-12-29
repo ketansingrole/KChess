@@ -933,6 +933,11 @@ with_puzzles_api! { core_api! {
         #[writes(Accounts)]
         DeleteAllData = "deleteAllData" fn delete_all_data() -> ();
         CustomThemes = "customThemes" fn custom_themes() -> CustomThemeReport;
+        OwnPictures = "ownPictures" fn own_pictures() -> Vec<crate::types::OwnPicture>;
+        AddOwnPicture = "addOwnPicture" fn add_own_picture(
+            path: PicturePath,
+            of: crate::types::OwnPictureOf
+        ) -> crate::types::OwnPicture;
         Network = "network" fn network() -> crate::types::NetworkState;
         WatchNetwork = "watchNetwork" fn watch_network() -> crate::types::Revised<crate::types::NetworkState>;
         UntilLichessAnswers = "untilLichessAnswers" fn until_lichess_answers() -> ();

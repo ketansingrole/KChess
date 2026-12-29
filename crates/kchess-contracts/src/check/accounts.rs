@@ -7,8 +7,8 @@ use super::*;
 use crate::types::{
     Appearance, CloseAction, CoordinateMode, CoreSettings, CoreSettingsFields, EngineLevel,
     FrontendPreferences, GamePageQuery, GamePageQueryFields, InsightsFilters,
-    InsightsFiltersFields, InsightsQuery, PieceAnimation, PromotionMode, ReviewAuto, SPEEDS,
-    Settings, SettingsFields,
+    InsightsFiltersFields, InsightsQuery, PieceAnimation, PieceChoices, PiecesBy, PromotionMode,
+    ReviewAuto, SPEEDS, Settings, SettingsFields,
 };
 
 #[derive(Serialize, Debug, Clone, PartialEq, Eq, Hash, schemars::JsonSchema)]
@@ -157,9 +157,11 @@ const NOTIFY: crate::said::Said = crate::said::CHECK_INVALID_NOTIFICATION_SETTIN
 fn settings_messages(keys: &[&str]) -> Msg {
     Some(match keys {
         ["appearance"] => crate::said::CHECK_INVALID_APPEARANCE,
-        ["boardTheme"] => crate::said::CHECK_INVALID_BOARD_THEME,
+        [
+            "boardTheme" | "ownBoardLight" | "ownBoardDark" | "ownBoardPicture" | "ownBoardSquares",
+        ] => crate::said::CHECK_INVALID_BOARD_THEME,
         ["lightTheme" | "darkTheme"] => crate::said::CHECK_INVALID_COLOUR_THEME,
-        ["pieceSet"] => crate::said::CHECK_INVALID_PIECE_SET,
+        ["pieceSet" | "piecesBy" | "ownPieces"] => crate::said::CHECK_INVALID_PIECE_SET,
         ["pieceAnimation"] => crate::said::CHECK_INVALID_PIECE_ANIMATION,
         ["coordinates"] => crate::said::CHECK_INVALID_COORDINATES_MODE,
         ["soundEnabled" | "speakResults"] => crate::said::CHECK_INVALID_SOUND_SETTING,
@@ -334,6 +336,45 @@ struct SentSettings {
     speak_results: bool,
     #[serde(default = "on")]
     notify_following: bool,
+    #[serde(default = "own_board_light")]
+    own_board_light: String,
+    #[serde(default = "own_board_dark")]
+    own_board_dark: String,
+    #[serde(default)]
+    own_board_picture: String,
+    #[serde(default = "on")]
+    own_board_squares: bool,
+    #[serde(default = "by_color")]
+    pieces_by: PiecesBy,
+    #[serde(default)]
+    own_pieces: PieceChoices,
+}
+
+fn own_board_light() -> String {
+    crate::defaults::OWN_BOARD_LIGHT.into()
+}
+
+fn own_board_dark() -> String {
+    crate::defaults::OWN_BOARD_DARK.into()
+}
+
+fn by_color() -> PiecesBy {
+    PiecesBy::Color
+}
+
+fn own_board(sent: &SentSettings) -> Result<(), Refusal> {
+    const INVALID: crate::said::Said = crate::said::CHECK_INVALID_BOARD_THEME;
+    for colour in [&sent.own_board_light, &sent.own_board_dark] {
+        let whole = |colour: &str| colour.len() == 7 && patterns::hex_color(colour);
+        matches(colour, whole, Some(INVALID), "", "")?;
+    }
+    let picture = &sent.own_board_picture;
+    ensure(
+        picture.is_empty() || kchess_domain::looks::is_picture(picture),
+        Some(INVALID),
+        "",
+        String::new,
+    )
 }
 
 fn on() -> bool {
@@ -374,6 +415,19 @@ impl TryFrom<Value> for SettingsFilePath {
 
 #[derive(Serialize, Debug, Clone, PartialEq, Eq, Hash, schemars::JsonSchema)]
 #[serde(transparent)]
+pub struct PicturePath(String);
+
+impl TryFrom<Value> for PicturePath {
+    type Error = Refusal;
+
+    fn try_from(value: Value) -> Result<Self, Refusal> {
+        const KINDS: &[&str] = &[".png", ".jpg", ".jpeg", ".webp", ".svg"];
+        file_path(value, KINDS, crate::said::CHECK_CHOOSE_A_PICTURE_FILE).map(PicturePath)
+    }
+}
+
+#[derive(Serialize, Debug, Clone, PartialEq, Eq, Hash, schemars::JsonSchema)]
+#[serde(transparent)]
 pub struct EnginePath(String);
 
 impl TryFrom<Value> for EnginePath {
@@ -396,6 +450,7 @@ impl TryFrom<Value> for Settings {
         theme_setting(&s.light_theme, crate::said::CHECK_INVALID_COLOUR_THEME)?;
         theme_setting(&s.dark_theme, crate::said::CHECK_INVALID_COLOUR_THEME)?;
         theme_setting(&s.piece_set, crate::said::CHECK_INVALID_PIECE_SET)?;
+        own_board(&s)?;
         ensure(
             s.sound_volume.is_finite(),
             Some(crate::said::CHECK_INVALID_SOUND_VOLUME),
@@ -464,6 +519,12 @@ impl TryFrom<Value> for Settings {
                 speech_rate: wire(s.speech_rate)?,
                 speak_results: s.speak_results,
                 notify_following: s.notify_following,
+                own_board_light: s.own_board_light,
+                own_board_dark: s.own_board_dark,
+                own_board_picture: s.own_board_picture,
+                own_board_squares: s.own_board_squares,
+                pieces_by: s.pieces_by,
+                own_pieces: s.own_pieces,
             },
         }))
     }
@@ -600,6 +661,7 @@ parsed!(
     FideQuery,
     CoreSettings,
     SettingsFilePath,
+    PicturePath,
     EnginePath,
     Settings,
     InsightsQuery,
@@ -614,6 +676,7 @@ text!(
     NoteText,
     FideQuery,
     SettingsFilePath,
+    PicturePath,
     EnginePath
 );
 

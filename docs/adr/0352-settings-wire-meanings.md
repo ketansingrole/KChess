@@ -42,6 +42,15 @@ Closing, the tray and login
 - `FrontendPreferences.open_at_login` starts KChess at login without a window when closing the
   window would keep it running.
 
+Own boards and pieces ([0963](0963-own-boards-and-pieces-are-pictures-the-core-keeps.md))
+- `FrontendPreferences.board_theme` is a board's id, or `own-colours` or `own-picture`, which draw
+  `own_board_light` and `own_board_dark` or `own_board_picture`.
+- `FrontendPreferences.own_board_squares` shades the dark squares over the picture; it is off for a
+  picture that has squares of its own.
+- `FrontendPreferences.own_pieces` lists the pieces that differ from `piece_set`, as `wK=celtic`
+  parted by commas: whose (`w`, `b`, `y`ours, `o`pponent's), the piece, and a set's or a picture's
+  id. `pieces_by` says which two of the four rows are in use; the others are kept.
+
 Board and play
 - `FrontendPreferences.highlight_moves` is Lichess's Highlight setting: the last move, a king in
   check and the square a dragged piece left.
@@ -63,7 +72,8 @@ keeps its default: `secondEnginePath` is empty, which means no second engine, an
 what is sent and stored; `confirmCorrespondence`, `showTrayIcon`, `updateShowNotes`,
 `highlightMoves`, `notifyFollowing` and `speakResults` default to on; `figurineNotation`, `openAtLogin`,
 `premoveQueue`, `reduceMotion` and `confirmEveryMove` default to off; `closeAction`
-defaults to `default`; `speakMoves` defaults to `off` and `speechRate` to `normal`. A newer setting must be optional in the same way, so an older frontend's save is still
+defaults to `default`; the own board's colours default to a blue board, `ownBoardSquares` to on, `piecesBy` to `color`, and
+`ownBoardPicture` and `ownPieces` to empty; `speakMoves` defaults to `off` and `speechRate` to `normal`. A newer setting must be optional in the same way, so an older frontend's save is still
 accepted.
 
 ## Consequences

@@ -1,4 +1,5 @@
 mod engine;
+mod own_looks;
 mod voice;
 use super::appearance::theme_list;
 use kchess_contracts::types::AppTheme;
@@ -298,6 +299,7 @@ fn a_chosen_board_is_marked_and_set(cx: &mut gpui_kit::TestAppContext) {
         .expect("another board");
     let option = format!("board-{other}");
     assert_eq!(settings.selected(option.clone()), Some(false));
+    settings.reveal(Section::Appearance, "Board theme");
     settings.click(option.clone());
     assert_eq!(settings.selected(option), Some(true));
     assert_eq!(settings.settings().frontend.board_theme, other);

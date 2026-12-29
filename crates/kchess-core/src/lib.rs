@@ -14,6 +14,7 @@ pub(crate) mod core;
 pub(crate) mod downloads;
 pub(crate) mod facade;
 pub(crate) mod leftovers;
+pub(crate) mod own_pictures;
 pub mod puzzles;
 pub(crate) mod themes;
 

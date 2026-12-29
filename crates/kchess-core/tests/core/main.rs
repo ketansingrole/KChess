@@ -43,6 +43,7 @@ mod jobs;
 mod lichess_bulk_pairing;
 mod lichess_external_engine;
 mod lichess_permissions;
+mod own_pictures;
 mod profile_lock;
 mod settings_backup;
 mod simulation;

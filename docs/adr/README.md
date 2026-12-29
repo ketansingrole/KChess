@@ -814,3 +814,4 @@ the old one's status `Superseded by NNNN`.
 | [0961](0961-cloud-containers-start-from-mains-build.md) | A cloud container starts from main's build |
 | [0961](0961-the-analysis-move-list-makes-only-the-moves-in-view.md) | The analysis board's move list makes only the moves in view |
 | [0962](0962-the-page-in-view-loads-again-once-lichess-answers.md) | The page in view loads again once Lichess answers |
+| [0963](0963-own-boards-and-pieces-are-pictures-the-core-keeps.md) | A player's own board and pieces are pictures the core keeps, named by what they hold |

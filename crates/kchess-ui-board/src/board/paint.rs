@@ -10,7 +10,7 @@ pub(super) struct Frame {
     pub(super) lifted: Option<Square>,
     pub(super) hovered: Option<Square>,
     pub(super) show_dests: bool,
-    pub(super) set: String,
+    pub(super) set: looks::Pieces,
     pub(super) queued: Vec<(Square, Square)>,
     pub(super) premove_dests: Vec<Square>,
     pub(super) drop_dests: Vec<Square>,

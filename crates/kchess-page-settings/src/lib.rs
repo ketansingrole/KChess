@@ -31,6 +31,7 @@ mod human_model;
 mod language;
 mod lichess_engines;
 mod lichess_prefs;
+mod own_looks;
 mod rows;
 mod sections;
 mod speech;
@@ -179,6 +180,7 @@ fn other_rows(section: Section) -> &'static [text::Message] {
             text::settings::PIECE_ANIMATION,
             text::settings::PIECE_NOTATION,
             text::settings::PIECE_SET,
+            text::settings::EACH_PIECE,
             text::settings::BOARD_THEME,
         ],
         Section::Themes => &[
@@ -224,7 +226,9 @@ fn other_rows(section: Section) -> &'static [text::Message] {
 
 fn other_keywords(section: Section) -> &'static str {
     match section {
-        Section::Appearance => "zoom figurine symbols letters colours colors",
+        Section::Appearance => {
+            "zoom figurine symbols letters colours colors own custom picture image squares"
+        }
         Section::Themes => "app theme colours colors custom",
         Section::Sound => "mute audio",
         Section::Notifications => "alerts background tray menu bar startup login minimize quit",
@@ -288,6 +292,8 @@ pub struct SettingsPage {
     speech: speech::Pickers,
     poll: Entity<SelectState<Vec<SharedString>>>,
     zoom: Entity<SelectState<Vec<SharedString>>>,
+    own_colours: own_looks::OwnColours,
+    own_picture: Option<Task<()>>,
     zoom_shown: Option<(crate::interface_zoom::Setting, u16, u16, text::Language)>,
     ai_model: Entity<SelectState<Vec<SharedString>>>,
     ai_effort: Entity<SelectState<Vec<SharedString>>>,
@@ -423,6 +429,8 @@ impl SettingsPage {
                 state.set_selected_index(row_of(&SOUND_THEMES, sound_theme), window, cx);
             }
         });
+        let frontend = handle.read(cx).settings.frontend.clone();
+        self.own_colours.clone().show(&frontend, window, cx);
         self.speech.clone().follow(handle, window, cx);
         self.poll.update(cx, |state, cx| {
             if state.selected_index(cx) != row_of(&POLL_MINUTES, poll) {
@@ -592,7 +600,9 @@ impl SettingsPage {
             "tablebases",
             cx,
         );
+        let own_colours = own_looks::OwnColours::new(window, cx);
         let mut subscriptions = crate::host::follow(cx);
+        subscriptions.extend(own_colours.follow(cx));
         subscriptions.extend(Self::follow_core(&tablebases, cx));
         subscriptions.extend([
             cx.subscribe_in(&chesscom_input, window, Self::chesscom_event),
@@ -618,6 +628,8 @@ impl SettingsPage {
             speech,
             poll,
             zoom,
+            own_colours,
+            own_picture: None,
             zoom_shown: None,
             ai_model,
             ai_effort,
