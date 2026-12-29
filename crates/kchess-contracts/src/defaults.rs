@@ -1,11 +1,13 @@
 use crate::types::{
     Appearance, CloseAction, CoordinateMode, CoreSettingsFields, FrontendPreferences,
-    PieceAnimation, PromotionMode, ReviewAuto, Settings, SettingsFields,
+    PieceAnimation, PieceChoices, PiecesBy, PromotionMode, ReviewAuto, Settings, SettingsFields,
 };
 use kchess_domain::training::engine_levels;
 
 const DEFAULT_CORRESPONDENCE_POLL_MINUTES: f64 = 5.0;
 const DEFAULT_SOUND_VOLUME: f64 = 0.7;
+pub(crate) const OWN_BOARD_LIGHT: &str = "#d9e4f2";
+pub(crate) const OWN_BOARD_DARK: &str = "#5b7ba8";
 
 pub fn default_settings() -> Settings {
     let engine_levels = engine_levels::default_levels().to_vec();
@@ -70,6 +72,12 @@ pub fn default_settings() -> Settings {
             speak_moves: crate::types::SpeakMoves::Off,
             speech_rate: crate::types::SpeechRate::Normal,
             speak_results: true,
+            own_board_light: OWN_BOARD_LIGHT.into(),
+            own_board_dark: OWN_BOARD_DARK.into(),
+            own_board_picture: String::new(),
+            own_board_squares: true,
+            pieces_by: PiecesBy::Color,
+            own_pieces: PieceChoices::default(),
         },
     })
 }

@@ -23,6 +23,7 @@ pub mod js;
 pub mod keyed;
 pub mod library;
 pub mod links;
+pub mod looks;
 pub mod material;
 pub mod misc;
 pub mod named;

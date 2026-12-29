@@ -306,6 +306,24 @@ pub(super) fn option(
     choose: impl Fn(&mut App) + 'static,
     palette: &Palette,
 ) -> impl IntoElement {
+    let choose = move |_: &mut Window, cx: &mut App| choose(cx);
+    option_in_window(id, width, chosen, picture, name, tag, choose, palette)
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one argument per part of the option"
+)]
+pub(super) fn option_in_window(
+    id: impl Into<ElementId>,
+    width: Pixels,
+    chosen: bool,
+    picture: impl IntoElement,
+    name: impl Into<SharedString>,
+    tag: Option<&'static str>,
+    choose: impl Fn(&mut Window, &mut App) + 'static,
+    palette: &Palette,
+) -> impl IntoElement {
     let name = name.into();
     v_flex()
         .id(id)
@@ -348,7 +366,7 @@ pub(super) fn option(
                     |option| option.bg(palette.pressed(palette.accented)),
                 )
         })
-        .on_click(move |_, _, cx| choose(cx))
+        .on_click(move |_, window, cx| choose(window, cx))
         .child(picture)
         .child(name)
         .children(tag.map(|tag| {

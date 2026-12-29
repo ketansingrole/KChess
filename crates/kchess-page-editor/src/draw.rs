@@ -27,14 +27,14 @@ impl EditorPage {
     fn render_spare_piece(
         &self,
         piece: Piece,
-        set: &str,
+        set: &looks::Pieces,
         (across, cell): (Pixels, Pixels),
         palette: &Palette,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let (color, role) = (piece.color, piece.role);
         let selected = self.tool == EditTool::Place(piece);
-        let image = SharedString::from(looks::piece_path(set, piece));
+        let image = set.path(piece);
         let ghost = image.clone();
         let label = format!(
             "{} {}",
@@ -86,7 +86,7 @@ impl EditorPage {
     fn render_spares(
         &self,
         color: Color,
-        set: &str,
+        set: &looks::Pieces,
         width: Pixels,
         cx: &mut Context<Self>,
         palette: &Palette,
@@ -155,7 +155,7 @@ impl EditorPage {
     fn render_board_column(
         &self,
         board_size: Pixels,
-        set: &str,
+        set: &looks::Pieces,
         palette: &Palette,
         cx: &mut Context<Self>,
     ) -> Div {
@@ -393,7 +393,7 @@ fn field_label(text: &'static str, palette: &Palette) -> Div {
 impl Render for EditorPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = *cx.global::<Palette>();
-        let set = looks::piece_set(&kchess_ui_app::settings::frontend(cx).piece_set).to_string();
+        let set = looks::Pieces::chosen(kchess_ui_app::settings::frontend(cx), self.orientation);
         let problem = self.problem();
         let board_size = self
             .layout

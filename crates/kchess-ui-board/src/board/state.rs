@@ -107,6 +107,7 @@ impl Arrow {
 pub struct BoardState {
     pub fen: String,
     pub orientation: Color,
+    pub yours: Option<Color>,
     pub movable: Option<Color>,
     pub dests: HashMap<Square, Vec<Square>>,
     pub last_move: Option<(Square, Square)>,
@@ -129,6 +130,10 @@ pub struct BoardState {
 }
 
 impl BoardState {
+    pub(crate) fn yours(&self) -> Color {
+        self.yours.unwrap_or(self.orientation)
+    }
+
     pub fn start() -> BoardState {
         BoardState::of(
             &VariantPosition::Chess(shakmaty::Chess::default()),
@@ -173,6 +178,7 @@ impl BoardState {
         BoardState {
             fen: kchess_domain::rules::make_fen(position),
             orientation,
+            yours: None,
             movable: can_move.then_some(position.turn()),
             dests,
             last_move,

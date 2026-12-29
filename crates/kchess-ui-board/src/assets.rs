@@ -18,6 +18,9 @@ pub fn shared(path: &str) -> Option<Cow<'static, [u8]>> {
     if let Some(name) = path.strip_prefix("previews/") {
         return Previews::get(name).map(|file| file.data);
     }
+    if let Some(picture) = crate::own_pictures::file(path) {
+        return Some(Cow::Owned(picture.to_vec()));
+    }
     Files::get(path).map(|file| file.data)
 }
 

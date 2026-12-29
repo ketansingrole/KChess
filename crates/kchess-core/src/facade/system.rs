@@ -1,8 +1,10 @@
 use std::sync::Arc;
 
+use kchess_contracts::check::PicturePath;
 use kchess_contracts::core_api::{AiApi as _, SystemApi};
 use kchess_contracts::types::{
-    AccountStorage, CustomThemeReport, Keyed, NetworkState, Revised, UsageReport,
+    AccountStorage, CustomThemeReport, Keyed, NetworkState, OwnPicture, OwnPictureOf, Revised,
+    UsageReport,
 };
 
 use crate::core::Core;
@@ -113,6 +115,35 @@ impl SystemApi for Core {
         tokio::task::spawn_blocking(move || crate::themes::custom_themes(&*host, &data_dir))
             .await
             .map_err(|_| CoreError::new(kchess_contracts::said::CUSTOM_THEMES_COULD_NOT_BE_READ))?
+    }
+
+    async fn own_pictures(&self) -> Result<Vec<OwnPicture>> {
+        let used = crate::own_pictures::used(&self.get_settings().await?);
+        let (host, data_dir) = (Arc::clone(&self.host), self.data_dir());
+        tokio::task::spawn_blocking(move || {
+            crate::own_pictures::kept(&*host, &data_dir, &used, std::time::SystemTime::now())
+        })
+        .await
+        .map_err(|cause| {
+            CoreError::caused_by(
+                kchess_contracts::said::THAT_PICTURE_COULD_NOT_BE_USED,
+                cause,
+            )
+        })
+    }
+
+    async fn add_own_picture(&self, path: PicturePath, of: OwnPictureOf) -> Result<OwnPicture> {
+        let data_dir = self.data_dir();
+        tokio::task::spawn_blocking(move || {
+            crate::own_pictures::add(&data_dir, std::path::Path::new(path.as_str()), of)
+        })
+        .await
+        .map_err(|cause| {
+            CoreError::caused_by(
+                kchess_contracts::said::THAT_PICTURE_COULD_NOT_BE_USED,
+                cause,
+            )
+        })?
     }
 
     async fn network(&self) -> Result<NetworkState> {

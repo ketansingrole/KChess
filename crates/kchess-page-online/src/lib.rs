@@ -425,6 +425,7 @@ impl OnlinePage {
                 movable,
             );
             let frontend = &crate::settings::frontend(cx);
+            state.yours = Some(online.color());
             state.blindfold = frontend.blindfold && online.phase() == Phase::Playing;
             let premove = frontend.premove;
             if premove && can_play && self.pending.is_none() && !online.correspondence() {

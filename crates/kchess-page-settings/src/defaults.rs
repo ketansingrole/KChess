@@ -10,7 +10,7 @@ use kchess_ui_app::settings::SettingKey;
 use super::{Section, SectionExt as _, TOGGLES, Toggle};
 use kchess_ui::icon;
 
-const OTHERS: [(SettingKey, kchess_ui::text::Message, Section); 19] = [
+const OTHERS: [(SettingKey, kchess_ui::text::Message, Section); 25] = [
     (
         SettingKey::Appearance,
         text::settings::APPEARANCE,
@@ -34,6 +34,36 @@ const OTHERS: [(SettingKey, kchess_ui::text::Message, Section); 19] = [
     (
         SettingKey::PieceSet,
         text::settings::PIECE_SET,
+        Section::Appearance,
+    ),
+    (
+        SettingKey::OwnBoardLight,
+        text::settings::LIGHT_SQUARES,
+        Section::Appearance,
+    ),
+    (
+        SettingKey::OwnBoardDark,
+        text::settings::DARK_SQUARES,
+        Section::Appearance,
+    ),
+    (
+        SettingKey::OwnBoardPicture,
+        text::settings::MY_PICTURE,
+        Section::Appearance,
+    ),
+    (
+        SettingKey::OwnBoardSquares,
+        text::settings::DRAW_SQUARES_OVER_IT,
+        Section::Appearance,
+    ),
+    (
+        SettingKey::PiecesBy,
+        text::settings::EACH_PIECE,
+        Section::Appearance,
+    ),
+    (
+        SettingKey::OwnPieces,
+        text::settings::EACH_PIECE,
         Section::Appearance,
     ),
     (

@@ -199,7 +199,7 @@ impl ChessBoard {
 
     fn render_promotion(
         &self,
-        set: &str,
+        set: &looks::Pieces,
         focused: bool,
         ring: Hsla,
         cx: &mut Context<Self>,
@@ -290,12 +290,9 @@ impl ChessBoard {
                                         cx.listener(move |this, _, _, cx| this.promote(role, cx)),
                                     )
                                     .child(
-                                        img(SharedString::from(looks::piece_path(
-                                            set,
-                                            Piece { color, role },
-                                        )))
-                                        .size(relative(if lit { 1. } else { 0.8 }))
-                                        .group_hover(group, |style| style.size_full()),
+                                        img(set.path(Piece { color, role }))
+                                            .size(relative(if lit { 1. } else { 0.8 }))
+                                            .group_hover(group, |style| style.size_full()),
                                     )
                             },
                         )),
@@ -408,7 +405,7 @@ impl ChessBoard {
     fn frame(
         &self,
         shown: BoardState,
-        set: String,
+        set: looks::Pieces,
         lifted: Option<Square>,
         hovered: Option<Square>,
         show_dests: bool,
@@ -472,7 +469,7 @@ impl ChessBoard {
         &self,
         lifted: Option<Square>,
         highlight: bool,
-        set: &str,
+        set: &looks::Pieces,
     ) -> Option<AnyElement> {
         lifted
             .filter(|_| highlight && !self.state.blindfold)
@@ -480,7 +477,7 @@ impl ChessBoard {
                 let piece = self.pieces.piece_at(square)?;
                 let (column, row) = self.cell(square);
                 Some(
-                    img(SharedString::from(looks::piece_path(set, piece)))
+                    img(set.path(piece))
                         .id("board-ghost")
                         .absolute()
                         .left(relative(column as f32 / 8.))
@@ -493,7 +490,7 @@ impl ChessBoard {
             .map(IntoElement::into_any_element)
     }
 
-    fn render_pre_promotion(&self, set: &str) -> Option<AnyElement> {
+    fn render_pre_promotion(&self, set: &looks::Pieces) -> Option<AnyElement> {
         self.pre_promotion
             .first()
             .copied()
@@ -502,21 +499,18 @@ impl ChessBoard {
                 let color = self.pieces.piece_at(from)?.color;
                 let (column, row) = self.cell(to);
                 Some(
-                    img(SharedString::from(looks::piece_path(
-                        set,
-                        Piece { color, role },
-                    )))
-                    .absolute()
-                    .left(relative(column as f32 / 8.))
-                    .top(relative(row as f32 / 8.))
-                    .size(relative(0.125))
-                    .opacity(chess::fade::PROMOTION_PREMOVE),
+                    img(set.path(Piece { color, role }))
+                        .absolute()
+                        .left(relative(column as f32 / 8.))
+                        .top(relative(row as f32 / 8.))
+                        .size(relative(0.125))
+                        .opacity(chess::fade::PROMOTION_PREMOVE),
                 )
             })
             .map(IntoElement::into_any_element)
     }
 
-    fn render_fading(&self, set: &str) -> Vec<AnyElement> {
+    fn render_fading(&self, set: &looks::Pieces) -> Vec<AnyElement> {
         self.animation
             .as_ref()
             .filter(|_| !self.state.blindfold)
@@ -526,7 +520,7 @@ impl ChessBoard {
                     .iter()
                     .map(|(piece, square)| {
                         let (column, row) = self.cell(*square);
-                        img(SharedString::from(looks::piece_path(set, *piece)))
+                        img(set.path(*piece))
                             .absolute()
                             .left(relative(column as f32 / 8.))
                             .top(relative(row as f32 / 8.))
@@ -541,7 +535,7 @@ impl ChessBoard {
 
     fn render_sliding(
         &self,
-        set: &str,
+        set: &looks::Pieces,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
@@ -566,7 +560,7 @@ impl ChessBoard {
                             let (c2, r2) = self.cell(*to);
                             let column = c1 as f32 + (c2 as f32 - c1 as f32) * t;
                             let row = r1 as f32 + (r2 as f32 - r1 as f32) * t;
-                            img(SharedString::from(looks::piece_path(set, *piece)))
+                            img(set.path(*piece))
                                 .id(("board-slide", index))
                                 .absolute()
                                 .left(relative(column / 8.))
@@ -595,13 +589,18 @@ impl ChessBoard {
         self.drag.as_ref().is_some_and(|drag| drag.moved)
     }
 
-    fn render_held(&self, set: &str, origin: Point<Pixels>, side: Pixels) -> Option<AnyElement> {
+    fn render_held(
+        &self,
+        set: &looks::Pieces,
+        origin: Point<Pixels>,
+        side: Pixels,
+    ) -> Option<AnyElement> {
         self.drag
             .as_ref()
             .filter(|drag| drag.moved && !self.state.blindfold)
             .map(|drag| {
                 deferred(
-                    img(SharedString::from(looks::piece_path(set, drag.piece)))
+                    img(set.path(drag.piece))
                         .id("board-held")
                         .test_support()
                         .absolute()
@@ -748,8 +747,8 @@ impl Render for ChessBoard {
         let focused = self.has_keys(window);
         let ring = cx.global::<crate::theme::Palette>().primary;
         let frontend = crate::settings::frontend(cx).clone();
-        let look = looks::board(&frontend.board_theme);
-        let set = looks::piece_set(&frontend.piece_set).to_string();
+        let look = looks::chosen_board(&frontend);
+        let set = looks::Pieces::chosen(&frontend, self.state.yours());
         let lifted = self
             .drag
             .as_ref()
@@ -778,7 +777,7 @@ impl Render for ChessBoard {
         let coordinate_mode = self.state.coordinates.unwrap_or(frontend.coordinates);
         let gutter = (!self.state.preview && coordinate_mode == CoordinateMode::Outside)
             .then_some(OUTSIDE_GUTTER);
-        let coordinates = self.render_labels(coordinate_mode, look, cx);
+        let coordinates = self.render_labels(coordinate_mode, &look, cx);
         let promotion = self.render_promotion(&set, focused, ring, cx);
         let squares = if self.state.preview {
             Vec::new()

@@ -1,4 +1,5 @@
 use super::*;
+pub use kchess_domain::looks::{PieceChoices, PiecesBy};
 
 union!(#[doc = "Where board coordinates are shown."] CoordinateMode {
     None = "none",
@@ -181,6 +182,12 @@ pub struct FrontendPreferences {
     pub speak_moves: SpeakMoves,
     pub speech_rate: SpeechRate,
     pub speak_results: bool,
+    pub own_board_light: String,
+    pub own_board_dark: String,
+    pub own_board_picture: String,
+    pub own_board_squares: bool,
+    pub pieces_by: PiecesBy,
+    pub own_pieces: PieceChoices,
 }
 
 #[derive(Serialize, Debug, Clone, PartialEq, schemars::JsonSchema)]
@@ -201,4 +208,26 @@ impl Settings {
     pub fn core(&self) -> CoreSettings {
         CoreSettings(self.0.core.clone())
     }
+}
+
+union!(#[doc = "What a player's own picture is drawn as."] OwnPictureOf {
+    Board = "board",
+    Piece = "piece",
+});
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnPicture {
+    pub id: String,
+    pub base64: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub squares: Option<PictureSquares>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PictureSquares {
+    pub light: String,
+    pub dark: String,
+    pub drawn: bool,
 }

@@ -42,7 +42,7 @@ fn piece_preview(set: &str, width: Pixels) -> impl IntoElement {
         ))
 }
 
-fn board_swatch(surface: &looks::Surface, width: Pixels) -> impl IntoElement {
+pub(super) fn board_swatch(surface: &looks::Surface, width: Pixels) -> impl IntoElement {
     div()
         .relative()
         .size(picture_width(width))
@@ -333,13 +333,25 @@ impl SettingsPage {
         settings: &SettingsFields,
         window: &Window,
         palette: &Palette,
-        cx: &App,
+        cx: &Context<Self>,
     ) -> Div {
         let frontend = &settings.frontend;
         let width = self.inner_width(window);
         let (count, item) = columns(width, OPTION_MIN, OPTION_GAP);
         let pieces = piece_options(&frontend.piece_set, item, palette);
-        let boards = board_options(&frontend.board_theme, item, palette);
+        let mut boards = board_options(&frontend.board_theme, item, palette);
+        boards.extend(self.own_board_options(frontend, item, palette, cx));
+        let boards = v_flex()
+            .gap(space::M)
+            .child(grid(count, boards))
+            .children(self.own_board_controls(frontend, palette, cx));
+        let set_name = |d: &SettingsFields| {
+            looks::piece_sets()
+                .iter()
+                .find(|set| set.id == d.frontend.piece_set)
+                .map(|set| SharedString::from(set.name.clone()))
+                .unwrap_or_default()
+        };
         let rows = appearance_row(
             self.rows(),
             text::settings::THEME,
@@ -374,20 +386,25 @@ impl SettingsPage {
                 Some(defaults::Reset::new(
                     kchess_ui_app::settings::SettingKey::PieceSet,
                     settings,
-                    |d| {
-                        looks::piece_sets()
-                            .iter()
-                            .find(|set| set.id == d.frontend.piece_set)
-                            .map(|set| SharedString::from(set.name.clone()))
-                            .unwrap_or_default()
-                    },
+                    set_name,
+                )),
+                palette,
+            )
+            .stacked(
+                text::settings::EACH_PIECE.as_str(),
+                None,
+                self.each_piece(frontend, width, palette, cx),
+                Some(defaults::Reset::new(
+                    kchess_ui_app::settings::SettingKey::OwnPieces,
+                    settings,
+                    set_name,
                 )),
                 palette,
             )
             .stacked(
                 text::settings::BOARD_THEME.as_str(),
                 None,
-                grid(count, boards),
+                boards,
                 Some(defaults::Reset::new(
                     kchess_ui_app::settings::SettingKey::BoardTheme,
                     settings,
