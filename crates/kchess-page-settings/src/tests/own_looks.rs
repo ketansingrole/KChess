@@ -18,10 +18,11 @@ fn choose_the_file(settings: &mut Settings) {
         settings.app.cx().did_prompt_for_paths(),
         "no file was asked for"
     );
+    let chosen = std::path::absolute("mine.png").expect("a path from the root on any system");
     settings
         .app
         .cx()
-        .simulate_path_prompt_response(|_| Some(vec!["/pictures/mine.png".into()]));
+        .simulate_path_prompt_response(move |_| Some(vec![chosen]));
     settings.drawn(|_, _| ());
 }
 
