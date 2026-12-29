@@ -325,6 +325,12 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     answeredAt INTEGER NOT NULL,
     PRIMARY KEY (setId, round, place)
   );"#,
+    "ALTER TABLE settings ADD COLUMN ownBoardLight TEXT NOT NULL DEFAULT '#d9e4f2';
+  ALTER TABLE settings ADD COLUMN ownBoardDark TEXT NOT NULL DEFAULT '#5b7ba8';
+  ALTER TABLE settings ADD COLUMN ownBoardPicture TEXT NOT NULL DEFAULT '';
+  ALTER TABLE settings ADD COLUMN ownBoardSquares INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE settings ADD COLUMN piecesBy TEXT NOT NULL DEFAULT 'color';
+  ALTER TABLE settings ADD COLUMN ownPieces TEXT NOT NULL DEFAULT '';",
 ];
 
 pub fn migrate(db: &Connection) -> Result<()> {
@@ -387,6 +393,7 @@ mod tests {
         0x0bf0843eaffda2e5,
         0x9fb4bd22db5d6670,
         0x69ee9db7952f885,
+        0xb9601a82cdc7ed3a,
     ];
 
     #[test]

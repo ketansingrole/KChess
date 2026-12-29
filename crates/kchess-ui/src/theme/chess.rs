@@ -81,6 +81,10 @@ pub fn dark_square() -> Hsla {
     solid(0xb58863)
 }
 
+pub fn square_shade() -> Hsla {
+    gpui_kit::black().opacity(0.32)
+}
+
 pub fn light_square_text() -> Hsla {
     solid(0x3a2e1e)
 }

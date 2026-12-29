@@ -133,7 +133,29 @@ fn looks(front: &kchess_contracts::types::FrontendPreferences) -> Vec<Command> {
         .keywords("piece set style look")
         .hint(current.then_some(text::app::CURRENT))
     });
-    boards.chain(pieces).collect()
+    boards.chain(own_boards(front)).chain(pieces).collect()
+}
+
+fn own_boards(front: &kchess_contracts::types::FrontendPreferences) -> Vec<Command> {
+    use kchess_domain::looks::{OWN_COLOURS, OWN_PICTURE};
+    let picture = (!front.own_board_picture.is_empty())
+        .then_some((OWN_PICTURE, kchess_ui::text::settings::MY_PICTURE));
+    [(OWN_COLOURS, kchess_ui::text::settings::MY_COLOURS)]
+        .into_iter()
+        .chain(picture)
+        .map(|(id, name)| {
+            Command::new(
+                format!("setting:board:{id}"),
+                text::app::board(name.as_str()),
+                icon("layout-grid"),
+                move |_, cx| {
+                    crate::settings::change(cx, move |s| s.frontend.board_theme = id.into())
+                },
+            )
+            .keywords("board theme colours squares look own custom")
+            .hint((front.board_theme == id).then_some(text::app::CURRENT))
+        })
+        .collect()
 }
 
 fn searched_rows(section: Section) -> Vec<&'static str> {

@@ -104,6 +104,12 @@ setting_keys! {
     SpeakMoves = "speakMoves" => frontend.speak_moves,
     SpeechRate = "speechRate" => frontend.speech_rate,
     SpeakResults = "speakResults" => frontend.speak_results,
+    OwnBoardLight = "ownBoardLight" => frontend.own_board_light,
+    OwnBoardDark = "ownBoardDark" => frontend.own_board_dark,
+    OwnBoardPicture = "ownBoardPicture" => frontend.own_board_picture,
+    OwnBoardSquares = "ownBoardSquares" => frontend.own_board_squares,
+    PiecesBy = "piecesBy" => frontend.pieces_by,
+    OwnPieces = "ownPieces" => frontend.own_pieces,
 }
 
 pub fn changed(

@@ -614,6 +614,7 @@ impl LocalPage {
             self.orientation(cx),
             self.interactive().then_some(turn),
         );
+        state.yours = Some(Color::White);
         surface::board_options(&mut state, !over, None, cx);
         self.board
             .update(cx, |board, cx| board.set_state(state, cx));

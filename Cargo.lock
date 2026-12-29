@@ -4822,6 +4822,7 @@ dependencies = [
  "flate2",
  "futures-util",
  "getrandom 0.4.4",
+ "image",
  "kchess-contracts",
  "kchess-core",
  "kchess-core-base",
@@ -4838,6 +4839,7 @@ dependencies = [
  "kchess-host",
  "kchess-testkit",
  "reqwest 0.13.5",
+ "resvg 0.51.0",
  "rusqlite",
  "ruzstd",
  "serde",
@@ -5793,6 +5795,7 @@ dependencies = [
 name = "kchess-ui-board"
 version = "2026.12.2"
 dependencies = [
+ "base64 0.23.1",
  "dirs 7.0.0",
  "flate2",
  "futures",

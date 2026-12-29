@@ -1,16 +1,21 @@
 use kchess_ui::text;
+use std::borrow::Cow;
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, LazyLock};
 
 use gpui_kit::{
-    App, AppContext as _, DevicePixels, EntityId, Global, RenderImage, SvgRenderer, SvgSize, size,
+    App, AppContext as _, DevicePixels, EntityId, Global, RenderImage, SharedString, SvgRenderer,
+    SvgSize, size,
 };
+use kchess_contracts::types::{FrontendPreferences, PictureSquares};
+use kchess_domain::looks::{OWN_COLOURS, OWN_PICTURE};
+use kchess_domain::theme::Rgb;
 use serde::Deserialize;
-use shakmaty::{Color, Piece, Role};
+use shakmaty::{ByColor, ByRole, Color, Piece, Role};
 
 const LOOKS_JSON: &str = include_str!("../../data/looks.json");
 
-#[derive(Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BoardLook {
     pub id: String,
@@ -31,6 +36,11 @@ pub enum Surface {
         dark: u32,
     },
     Image(String),
+    #[serde(skip)]
+    Own {
+        path: SharedString,
+        squares: bool,
+    },
 }
 
 fn hex<'de, D: serde::Deserializer<'de>>(from: D) -> Result<u32, D::Error> {
@@ -45,6 +55,7 @@ impl Surface {
     pub(crate) fn image_path(&self) -> Option<String> {
         match self {
             Self::Image(image) => Some(format!("boards/{image}")),
+            Self::Own { path, .. } => Some(path.to_string()),
             Self::Colors { .. } => None,
         }
     }
@@ -62,11 +73,20 @@ pub(crate) fn paint_squares(
     corners: gpui_kit::Corners<gpui_kit::Pixels>,
     window: &mut gpui_kit::Window,
 ) {
-    use gpui_kit::{fill, point, px};
     use kchess_ui::theme::data_color;
-    let side = bounds.size.width / 8.;
-    let corners = capped(&corners, side);
-    window.paint_quad(fill(bounds, data_color(light)).corner_radii(corners));
+    let light_corners = capped(&corners, bounds.size.width / 8.);
+    window.paint_quad(gpui_kit::fill(bounds, data_color(light)).corner_radii(light_corners));
+    paint_dark_squares(bounds, data_color(dark), corners, window);
+}
+
+fn paint_dark_squares(
+    bounds: gpui_kit::Bounds<gpui_kit::Pixels>,
+    dark: gpui_kit::Hsla,
+    corners: gpui_kit::Corners<gpui_kit::Pixels>,
+    window: &mut gpui_kit::Window,
+) {
+    use gpui_kit::{fill, point, px};
+    let corners = capped(&corners, bounds.size.width / 8.);
     let scale = window.scale_factor();
     let snap = |at: gpui_kit::Pixels| px((f32::from(at) * scale).round() / scale);
     let edge = |origin: gpui_kit::Pixels, extent: gpui_kit::Pixels, index: u32| {
@@ -82,7 +102,7 @@ pub(crate) fn paint_squares(
             edge(bounds.origin.y, bounds.size.height, row + 1),
         );
         let square = gpui_kit::Bounds::from_corners(point(left, top), point(right, bottom));
-        window.paint_quad(fill(square, data_color(dark)).corner_radii(rounded));
+        window.paint_quad(fill(square, dark).corner_radii(rounded));
     }
 }
 
@@ -106,7 +126,18 @@ fn draw_surface(
     path: impl FnOnce(&str) -> String,
 ) -> gpui_kit::AnyElement {
     use gpui_kit::{
-        IntoElement as _, ObjectFit, SharedString, Styled as _, StyledImage as _, canvas, img,
+        IntoElement as _, ObjectFit, ParentElement as _, Styled as _, StyledImage as _, canvas,
+        div, img,
+    };
+    let stretched = |path: SharedString| {
+        img(path)
+            .absolute()
+            .size_full()
+            .object_fit(ObjectFit::Fill)
+            .rounded_tl(corners.top_left)
+            .rounded_tr(corners.top_right)
+            .rounded_br(corners.bottom_right)
+            .rounded_bl(corners.bottom_left)
     };
     match *surface {
         Surface::Colors { light, dark } => canvas(
@@ -116,14 +147,24 @@ fn draw_surface(
         .absolute()
         .size_full()
         .into_any_element(),
-        Surface::Image(ref image) => img(SharedString::from(path(&format!("boards/{image}"))))
+        Surface::Image(ref image) => {
+            stretched(path(&format!("boards/{image}")).into()).into_any_element()
+        }
+        Surface::Own { ref path, squares } => div()
             .absolute()
             .size_full()
-            .object_fit(ObjectFit::Fill)
-            .rounded_tl(corners.top_left)
-            .rounded_tr(corners.top_right)
-            .rounded_br(corners.bottom_right)
-            .rounded_bl(corners.bottom_left)
+            .child(stretched(path.clone()))
+            .children(squares.then(|| {
+                canvas(
+                    |_, _, _| {},
+                    move |bounds, (), window, _| {
+                        let shade = kchess_ui::theme::chess::square_shade();
+                        paint_dark_squares(bounds, shade, corners, window);
+                    },
+                )
+                .absolute()
+                .size_full()
+            }))
             .into_any_element(),
     }
 }
@@ -206,6 +247,139 @@ pub fn board(id: &str) -> &'static BoardLook {
         .unwrap_or(&LOOKS.boards[0])
 }
 
+fn own_board(id: &str, surface: Surface, squares: ByColor<u32>) -> BoardLook {
+    let label = |on: u32, other: u32| format!("#{:06x}", readable(on, other));
+    BoardLook {
+        id: id.into(),
+        name: String::new(),
+        surface,
+        coord_white: label(squares.black, squares.white),
+        coord_black: label(squares.white, squares.black),
+    }
+}
+
+const LABEL_CONTRAST: f64 = 3.;
+
+fn readable(on: u32, wanted: u32) -> u32 {
+    let contrast = |label: u32| rgb_of(label).contrast(rgb_of(on));
+    if contrast(wanted) >= LABEL_CONTRAST {
+        return wanted;
+    }
+    let (white, black) = (0xffffff, 0x000000);
+    if contrast(white) >= contrast(black) {
+        white
+    } else {
+        black
+    }
+}
+
+fn rgb_of(color: u32) -> Rgb {
+    let channel = |shift: u32| f64::from((color >> shift) & 0xff);
+    Rgb(channel(16), channel(8), channel(0))
+}
+
+fn shaded(color: u32) -> u32 {
+    let left = 1. - kchess_ui::theme::chess::square_shade().a;
+    [16, 8, 0].into_iter().fold(0, |shade, shift| {
+        let channel = ((color >> shift) & 0xff) as f32 * left;
+        shade | ((channel.round() as u32) << shift)
+    })
+}
+
+fn color_of(hex: &str) -> Option<u32> {
+    let digits = hex.strip_prefix('#')?;
+    u32::from_str_radix(digits, 16).ok()
+}
+
+pub fn own_colours(frontend: &FrontendPreferences) -> BoardLook {
+    let colour = |hex: &str| color_of(hex).unwrap_or_default();
+    let (light, dark) = (
+        colour(&frontend.own_board_light),
+        colour(&frontend.own_board_dark),
+    );
+    own_board(
+        OWN_COLOURS,
+        Surface::Colors { light, dark },
+        ByColor {
+            white: light,
+            black: dark,
+        },
+    )
+}
+
+pub fn own_picture(frontend: &FrontendPreferences) -> Option<BoardLook> {
+    let PictureSquares { light, dark, .. } =
+        crate::own_pictures::squares(&frontend.own_board_picture)?;
+    let (light, dark) = (color_of(&light)?, color_of(&dark)?);
+    let squares = frontend.own_board_squares;
+    Some(own_board(
+        OWN_PICTURE,
+        Surface::Own {
+            path: crate::own_pictures::path(&frontend.own_board_picture)?,
+            squares,
+        },
+        ByColor {
+            white: light,
+            black: if squares { shaded(dark) } else { dark },
+        },
+    ))
+}
+
+pub fn chosen_board(frontend: &FrontendPreferences) -> Cow<'static, BoardLook> {
+    let own = match frontend.board_theme.as_str() {
+        OWN_COLOURS => Some(own_colours(frontend)),
+        OWN_PICTURE => own_picture(frontend),
+        _ => None,
+    };
+    own.map_or_else(|| Cow::Borrowed(board(&frontend.board_theme)), Cow::Owned)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Pieces(Arc<ByColor<ByRole<SharedString>>>);
+
+impl Pieces {
+    pub fn of_set(set: &str) -> Pieces {
+        Pieces::each(|piece| piece_path(set, piece).into())
+    }
+
+    pub fn chosen(frontend: &FrontendPreferences, yours: Color) -> Pieces {
+        Pieces::each(|piece| {
+            frontend
+                .own_pieces
+                .for_piece(frontend.pieces_by, piece, yours)
+                .and_then(|choice| choice_path(choice, piece))
+                .unwrap_or_else(|| piece_path(&frontend.piece_set, piece).into())
+        })
+    }
+
+    fn each(path: impl Fn(Piece) -> SharedString) -> Pieces {
+        Pieces(Arc::new(ByColor::new_with(|color| {
+            ByRole::new_with(|role| path(Piece { color, role }))
+        })))
+    }
+
+    pub fn path(&self, piece: Piece) -> SharedString {
+        self.0.get(piece.color).get(piece.role).clone()
+    }
+
+    fn paths(&self) -> impl Iterator<Item = SharedString> {
+        self.0
+            .iter()
+            .flat_map(|roles| roles.iter())
+            .cloned()
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+    }
+}
+
+pub fn choice_path(choice: &str, piece: Piece) -> Option<SharedString> {
+    if kchess_domain::looks::is_picture(choice) {
+        return crate::own_pictures::path(choice);
+    }
+    let set = LOOKS.piece_sets.iter().find(|set| set.id == choice)?;
+    Some(piece_path(&set.id, piece).into())
+}
+
 pub fn piece_set(id: &str) -> &'static str {
     LOOKS
         .piece_sets
@@ -232,9 +406,9 @@ pub fn piece_path(set: &str, piece: Piece) -> String {
 
 #[derive(Default)]
 struct PieceImages {
-    images: HashMap<(String, u32), Arc<RenderImage>>,
-    order: VecDeque<(String, u32)>,
-    pending: HashMap<(String, u32), Vec<EntityId>>,
+    images: HashMap<(SharedString, u32), Arc<RenderImage>>,
+    order: VecDeque<(SharedString, u32)>,
+    pending: HashMap<(Pieces, u32), Vec<EntityId>>,
     deferred: Vec<EntityId>,
 }
 
@@ -242,7 +416,7 @@ impl Global for PieceImages {}
 
 impl PieceImages {
     #[must_use]
-    fn keep(&mut self, key: (String, u32), image: Arc<RenderImage>) -> Vec<Arc<RenderImage>> {
+    fn keep(&mut self, key: (SharedString, u32), image: Arc<RenderImage>) -> Vec<Arc<RenderImage>> {
         let mut dropped = Vec::new();
         if let Some(replaced) = self.images.insert(key.clone(), image) {
             dropped.push(replaced);
@@ -282,13 +456,13 @@ const MAX_IMAGES: usize = PIECES_IN_A_SET * SETS_KEPT * SIZES_KEPT_PER_SET;
 const MOST_PENDING: usize = 2;
 
 pub(crate) fn piece_image(
-    set: &str,
+    pieces: &Pieces,
     piece: Piece,
     pixels: u32,
     viewer: EntityId,
     cx: &mut App,
 ) -> Option<Arc<RenderImage>> {
-    let path = piece_path(set, piece);
+    let path = pieces.path(piece);
     let pixels = pixels.max(1);
     let images = cx.default_global::<PieceImages>();
     if let Some(image) = images.images.get(&(path.clone(), pixels)) {
@@ -308,12 +482,15 @@ pub(crate) fn piece_image(
         release(dropped, cx);
         return Some(image);
     };
-    rasterize_later(piece_set(set), pixels, viewer, cx);
+    rasterize_later(pieces, pixels, viewer, cx);
     Some(nearest)
 }
 
 fn rasterize(path: &str, pixels: u32, renderer: &SvgRenderer) -> Option<Arc<RenderImage>> {
     let bytes = crate::assets::shared(path)?;
+    if crate::own_pictures::is_path(path) {
+        return resized(&bytes, pixels);
+    }
     let parsed = renderer.parse_svg(&bytes).ok()?;
     let side = DevicePixels(pixels as i32);
     renderer
@@ -321,8 +498,20 @@ fn rasterize(path: &str, pixels: u32, renderer: &SvgRenderer) -> Option<Arc<Rend
         .ok()
 }
 
-fn rasterize_later(set: &str, pixels: u32, viewer: EntityId, cx: &mut App) {
-    let key = (set.to_string(), pixels);
+fn resized(bytes: &[u8], pixels: u32) -> Option<Arc<RenderImage>> {
+    use image::imageops::FilterType;
+    let mut picture = image::load_from_memory(bytes)
+        .ok()?
+        .resize_exact(pixels, pixels, FilterType::Triangle)
+        .into_rgba8();
+    for pixel in picture.pixels_mut() {
+        pixel.0.swap(0, 2);
+    }
+    Some(Arc::new(RenderImage::new([image::Frame::new(picture)])))
+}
+
+fn rasterize_later(pieces: &Pieces, pixels: u32, viewer: EntityId, cx: &mut App) {
+    let key = (pieces.clone(), pixels);
     let images = cx.default_global::<PieceImages>();
     if let Some(waiting) = images.pending.get_mut(&key) {
         if !waiting.contains(&viewer) {
@@ -337,10 +526,7 @@ fn rasterize_later(set: &str, pixels: u32, viewer: EntityId, cx: &mut App) {
         return;
     }
     images.pending.insert(key.clone(), vec![viewer]);
-    let paths: Vec<String> = Color::ALL
-        .into_iter()
-        .flat_map(|color| Role::ALL.map(|role| piece_path(set, Piece { color, role })))
-        .collect();
+    let paths: Vec<SharedString> = pieces.paths().collect();
     let renderer = cx.svg_renderer();
     let rasterized = cx.background_spawn(async move {
         paths
@@ -386,6 +572,56 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_bishop_differs_by_side_whichever_colour_you_play_and_a_lost_picture_is_the_sets() {
+        use kchess_domain::looks::{PiecesBy, Whose};
+        let mut frontend = kchess_contracts::defaults::default_settings()
+            .frontend
+            .clone();
+        frontend.pieces_by = PiecesBy::Side;
+        let mut choose = |whose, role, choice: &str| {
+            let choice = Some(choice.to_owned());
+            frontend.own_pieces.choose(whose, role, choice);
+        };
+        choose(Whose::Yours, Role::Bishop, "fantasy");
+        choose(Whose::Opponents, Role::Bishop, "celtic");
+        choose(Whose::Yours, Role::Rook, "own-0123456789abcdef01234567");
+        for yours in Color::ALL {
+            let pieces = Pieces::chosen(&frontend, yours);
+            for (color, set) in [(yours, "fantasy"), (yours.other(), "celtic")] {
+                let role = Role::Bishop;
+                let bishop = Piece { color, role };
+                assert_eq!(pieces.path(bishop), piece_path(set, bishop));
+            }
+            let (color, role) = (yours, Role::Rook);
+            let rook = Piece { color, role };
+            assert_eq!(pieces.path(rook), piece_path(&frontend.piece_set, rook));
+        }
+    }
+
+    #[test]
+    fn my_picture_is_the_default_board_until_it_is_held() {
+        use kchess_domain::looks::OWN_PICTURE;
+        let mut frontend = kchess_contracts::defaults::default_settings()
+            .frontend
+            .clone();
+        let default = chosen_board(&frontend).id.clone();
+        frontend.board_theme = OWN_PICTURE.into();
+        frontend.own_board_picture = "own-fedcba9876543210fedcba98".into();
+        assert_eq!(chosen_board(&frontend).id, default);
+        crate::own_pictures::hold(&kchess_contracts::types::OwnPicture {
+            id: frontend.own_board_picture.clone(),
+            base64: String::new(),
+            squares: Some(kchess_contracts::types::PictureSquares {
+                light: "#eeeeee".into(),
+                dark: "#333333".into(),
+                drawn: true,
+            }),
+        })
+        .unwrap();
+        assert_eq!(chosen_board(&frontend).id, OWN_PICTURE);
     }
 
     #[test]

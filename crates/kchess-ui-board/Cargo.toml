@@ -49,6 +49,8 @@ resvg = "0.51"
 # A game as a PDF (`src/game_pdf/`): its pages compressed.
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+# A player's own board and pieces, which the core sends as base64 (`src/own_pictures.rs`).
+base64 = "0.23"
 # The Downloads folder exports start in (`src/export.rs`).
 dirs = "7"
 kchess-hack = { version = "0.1", path = "../kchess-hack" }

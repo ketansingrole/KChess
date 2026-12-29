@@ -31,8 +31,8 @@ pub struct ImageOptions {
     pub setup: kchess_domain::variant::Setup,
     pub moves: Vec<String>,
     pub orientation: Color,
-    pub board_theme: String,
-    pub piece_set: String,
+    pub board: looks::BoardLook,
+    pub pieces: looks::Pieces,
     pub white: String,
     pub black: String,
     pub size: u32,
@@ -152,22 +152,10 @@ fn board_pixmap(surface: &looks::Surface, size: u32) -> Result<Pixmap, String> {
             let mut board = Pixmap::new(size, size).ok_or_else(made)?;
             let paint = |color: u32| paint_of(kchess_ui::theme::data_color(color));
             board.fill(paint(*light));
-            let square = size / 8;
-            let mut fill = resvg::tiny_skia::Paint::default();
-            fill.set_color(paint(*dark));
-            for (column, row, _) in looks::dark_squares(gpui_kit::Corners::default()) {
-                let rect = Rect::from_xywh(
-                    (column * square) as f32,
-                    (row * square) as f32,
-                    square as f32,
-                    square as f32,
-                )
-                .ok_or_else(made)?;
-                board.fill_rect(rect, &fill, Transform::identity(), None);
-            }
+            fill_dark_squares(&mut board, paint(*dark)).ok_or_else(made)?;
             return Ok(board);
         }
-        looks::Surface::Image(_) => surface
+        looks::Surface::Image(_) | looks::Surface::Own { .. } => surface
             .image_path()
             .and_then(|path| crate::assets::shared(&path)),
     }
@@ -176,18 +164,52 @@ fn board_pixmap(surface: &looks::Surface, size: u32) -> Result<Pixmap, String> {
         .map_err(|_| text::board::AN_IMAGE_FOR_THE_EXPORT_COULD.as_str())?
         .resize_exact(size, size, image::imageops::FilterType::Triangle)
         .to_rgba8();
-    Pixmap::from_vec(
+    let mut board = Pixmap::from_vec(
         board.into_raw(),
         IntSize::from_wh(size, size).ok_or_else(made)?,
     )
-    .ok_or_else(made)
+    .ok_or_else(made)?;
+    if matches!(surface, looks::Surface::Own { squares: true, .. }) {
+        let shade = paint_of(kchess_ui::theme::chess::square_shade());
+        fill_dark_squares(&mut board, shade).ok_or_else(made)?;
+    }
+    Ok(board)
+}
+
+fn fill_dark_squares(board: &mut Pixmap, color: Paint) -> Option<()> {
+    let square = (board.width() / 8) as f32;
+    let mut fill = resvg::tiny_skia::Paint::default();
+    fill.set_color(color);
+    for (column, row, _) in looks::dark_squares(gpui_kit::Corners::default()) {
+        let rect = Rect::from_xywh(column as f32 * square, row as f32 * square, square, square)?;
+        board.fill_rect(rect, &fill, Transform::identity(), None);
+    }
+    Some(())
+}
+
+fn piece_pixmap(art: &[u8], side: u32) -> Result<Pixmap, String> {
+    if image::guess_format(art).is_err() {
+        return rasterize(art, side, side);
+    }
+    let made = || text::board::THE_IMAGE_COULD_NOT_BE_MADE.to_string();
+    let mut piece = image::load_from_memory(art)
+        .map_err(|_| text::board::AN_IMAGE_FOR_THE_EXPORT_COULD.as_str())?
+        .resize_exact(side, side, image::imageops::FilterType::Triangle)
+        .into_rgba8();
+    for pixel in piece.pixels_mut() {
+        let [red, green, blue, alpha] = pixel.0;
+        let clear = resvg::tiny_skia::ColorU8::from_rgba(red, green, blue, alpha).premultiply();
+        pixel.0 = [clear.red(), clear.green(), clear.blue(), clear.alpha()];
+    }
+    IntSize::from_wh(side, side)
+        .and_then(|size| Pixmap::from_vec(piece.into_raw(), size))
+        .ok_or_else(made)
 }
 
 fn painter(options: &ImageOptions) -> Result<Painter, String> {
     let size = (options.size / 8).max(8) * 8;
     let square = size / 8;
-    let look = looks::board(&options.board_theme);
-    let board = board_pixmap(&look.surface, size)?;
+    let board = board_pixmap(&options.board.surface, size)?;
     let flipped = options.orientation == Color::Black;
     let (top, bottom) = if flipped {
         (&options.white, &options.black)
@@ -222,11 +244,11 @@ fn painter(options: &ImageOptions) -> Result<Painter, String> {
     for color in Color::ALL {
         for role in shakmaty::Role::ALL {
             let piece = Piece { color, role };
-            let svg = crate::assets::shared(&looks::piece_path(&options.piece_set, piece))
+            let svg = crate::assets::shared(&options.pieces.path(piece))
                 .ok_or(text::board::AN_IMAGE_FOR_THE_EXPORT_COULD.as_str())?;
-            pieces.insert(piece, rasterize(&svg, square, square)?);
+            pieces.insert(piece, piece_pixmap(&svg, square)?);
             if crazyhouse && role != Role::King {
-                pocket_pieces.insert(piece, rasterize(&svg, POCKET_PIECE, POCKET_PIECE)?);
+                pocket_pieces.insert(piece, piece_pixmap(&svg, POCKET_PIECE)?);
             }
         }
     }

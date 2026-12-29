@@ -42,12 +42,12 @@ pub fn pocket(board: &Entity<ChessBoard>, color: Color, cx: &App) -> Option<AnyE
         .filter(|role| movable && shown.state.drops.contains_key(role))
         .collect();
     let palette = *cx.global::<Palette>();
-    let set = looks::piece_set(&crate::settings::frontend(cx).piece_set).to_string();
+    let set = looks::Pieces::chosen(crate::settings::frontend(cx), shown.state.yours());
     let side = text::side_title(color);
     let cell = px(28.);
     let slots = LICHESS_POCKET_ORDER.into_iter().map(|role| {
         let count = *held.get(role);
-        let image = SharedString::from(looks::piece_path(&set, Piece { color, role }));
+        let image = set.path(Piece { color, role });
         let can_drop = drops.contains(&role);
         let selected = picked == Some(role);
         let label = text::board::in_hand(

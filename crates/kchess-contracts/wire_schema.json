@@ -158,6 +158,27 @@
         "$ref": "#/$defs/MistakesAdded"
       }
     },
+    "addOwnPicture": {
+      "params": [
+        {
+          "name": "path",
+          "optional": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "of",
+          "optional": false,
+          "schema": {
+            "$ref": "#/$defs/OwnPictureOf"
+          }
+        }
+      ],
+      "answer": {
+        "$ref": "#/$defs/OwnPicture"
+      }
+    },
     "addPlayerNote": {
       "params": [
         {
@@ -3388,6 +3409,15 @@
         "type": "array",
         "items": {
           "$ref": "#/$defs/PopularityMonth"
+        }
+      }
+    },
+    "ownPictures": {
+      "params": [],
+      "answer": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/OwnPicture"
         }
       }
     },
@@ -14539,6 +14569,38 @@
         }
       }
     },
+    "OwnPicture": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "base64": {
+          "type": "string"
+        },
+        "squares": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PictureSquares"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "base64"
+      ]
+    },
+    "OwnPictureOf": {
+      "type": "string",
+      "enum": [
+        "board",
+        "piece"
+      ]
+    },
     "Page": {
       "type": "string",
       "enum": [
@@ -14861,6 +14923,25 @@
         "webp"
       ]
     },
+    "PictureSquares": {
+      "type": "object",
+      "properties": {
+        "light": {
+          "type": "string"
+        },
+        "dark": {
+          "type": "string"
+        },
+        "drawn": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "light",
+        "dark",
+        "drawn"
+      ]
+    },
     "PieceAnimation": {
       "type": "string",
       "enum": [
@@ -14868,6 +14949,16 @@
         "fast",
         "normal",
         "slow"
+      ]
+    },
+    "PieceChoices": {
+      "type": "string"
+    },
+    "PiecesBy": {
+      "type": "string",
+      "enum": [
+        "color",
+        "side"
       ]
     },
     "PlayTime": {
@@ -17373,6 +17464,24 @@
         },
         "speakResults": {
           "type": "boolean"
+        },
+        "ownBoardLight": {
+          "type": "string"
+        },
+        "ownBoardDark": {
+          "type": "string"
+        },
+        "ownBoardPicture": {
+          "type": "string"
+        },
+        "ownBoardSquares": {
+          "type": "boolean"
+        },
+        "piecesBy": {
+          "$ref": "#/$defs/PiecesBy"
+        },
+        "ownPieces": {
+          "$ref": "#/$defs/PieceChoices"
         }
       },
       "required": [
@@ -17431,7 +17540,13 @@
         "confirmEveryMove",
         "speakMoves",
         "speechRate",
-        "speakResults"
+        "speakResults",
+        "ownBoardLight",
+        "ownBoardDark",
+        "ownBoardPicture",
+        "ownBoardSquares",
+        "piecesBy",
+        "ownPieces"
       ]
     },
     "SettingsSection": {

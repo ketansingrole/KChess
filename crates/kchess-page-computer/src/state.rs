@@ -139,6 +139,7 @@ impl ComputerPage {
             self.orientation(),
             interactive.then_some(self.user_color()),
         );
+        state.yours = Some(self.user_color());
         let premove = (live && self.ply() == self.moves().len()).then_some(self.user_color());
         surface::board_options(&mut state, live, premove, cx);
         self.board

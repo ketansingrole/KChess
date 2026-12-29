@@ -547,6 +547,13 @@
       "events": [],
       "replaySafe": true
     },
+    "ownPictures": {
+      "authority": "profile",
+      "effect": "query",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true
+    },
     "engineStatus": {
       "authority": "engine",
       "effect": "query",
@@ -1858,6 +1865,14 @@
         "settings:saved"
       ],
       "replaySafe": true
+    },
+    "addOwnPicture": {
+      "authority": "profile",
+      "effect": "command",
+      "lifetime": "once",
+      "events": [],
+      "replaySafe": true,
+      "note": "a picture is named by its own bytes, so adding it again writes the same file"
     },
     "saveEnginePath": {
       "authority": "profile",

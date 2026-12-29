@@ -24,6 +24,7 @@ pub mod game_pdf;
 pub mod game_rows;
 pub mod live_game;
 pub mod notation;
+pub mod own_pictures;
 pub mod position_engine;
 pub mod puzzle_board;
 #[cfg(any(test, feature = "test-support"))]

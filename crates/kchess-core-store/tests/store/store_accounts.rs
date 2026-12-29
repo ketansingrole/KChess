@@ -140,17 +140,30 @@ fn settings_are_saved_and_read_back_and_cache_entries_are_kept() {
     let mut settings = store
         .read(|c| games::get_settings(c.db))
         .expect("getSettings");
-    settings["zenMode"] = json!(true);
+    let own_looks = json!({
+        "zenMode": true,
+        "ownBoardLight": "#fafafa",
+        "ownBoardDark": "#123456",
+        "ownBoardPicture": "own-0123456789abcdef01234567",
+        "ownBoardSquares": false,
+        "piecesBy": "side",
+        "ownPieces": "yB=own-0123456789abcdef01234567,oB=celtic",
+    });
+    let changed = own_looks.as_object().expect("fields");
+    for (field, value) in changed {
+        assert_ne!(settings[field], *value, "{field}");
+        settings[field] = value.clone();
+    }
     let saved = store
         .write(|c| games::save_settings(c.db, &parse_settings(settings)?))
         .expect("saveSettings");
-    assert_eq!(saved["zenMode"], json!(true));
-    assert_eq!(
-        store
-            .read(|c| games::get_settings(c.db))
-            .expect("getSettings")["zenMode"],
-        json!(true)
-    );
+    let read = store
+        .read(|c| games::get_settings(c.db))
+        .expect("getSettings");
+    for (field, value) in changed {
+        assert_eq!(saved[field], *value, "{field}");
+        assert_eq!(read[field], *value, "{field}");
+    }
 
     store
         .write(|c| games::write_api_cache(c.db, "ratings", &json!({ "perf": 1 })))

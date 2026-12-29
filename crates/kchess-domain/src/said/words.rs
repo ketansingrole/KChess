@@ -21,6 +21,7 @@ said! {
     const CHECK_CHOOSE_A_GAME_DATABASE = "check-choose-a-game-database";
     const CHECK_CHOOSE_A_JSON_FILE = "check-choose-a-json-file";
     const CHECK_CHOOSE_A_PGN_PGN_ZST_PGN_BZ2_ZIP = "check-choose-a-pgn-pgn-zst-pgn-bz2-zip";
+    const CHECK_CHOOSE_A_PICTURE_FILE = "check-choose-a-picture-file";
     const CHECK_CHOOSE_AT_LEAST_ONE_PLAYER = "check-choose-at-least-one-player";
     const CHECK_COLOURS_MUST_BE_HEX_LIKE_1A2B3C = "check-colours-must-be-hex-like-1a2b3c";
     const CHECK_COULD_NOT_CHECK_THE_ARGUMENT = "check-could-not-check-the-argument";
@@ -727,6 +728,7 @@ said! {
     const THE_FEED_ENDED_TRY_AGAIN = "core-the-feed-ended-try-again";
     const THE_FEED_STOPPED_AFTER_AN_INTERNAL_ERROR = "core-the-feed-stopped-after-an-internal-error";
     const THE_FILE_IS_NOT_VALID_JSON = "core-the-file-is-not-valid-json";
+    const THAT_PICTURE_COULD_NOT_BE_USED = "core-that-picture-could-not-be-used";
     const THE_FILE_IS_TOO_LARGE = "core-the-file-is-too-large";
     const THE_FILE_IS_TOO_LARGE_FOR_THAT = "core-the-file-is-too-large-for-that";
     const THE_FILE_OR_FOLDER_ISNT_THERE = "core-the-file-or-folder-isnt-there";
