@@ -13,7 +13,7 @@ kchess-domain.workspace = true
 kchess-host.workspace = true
 # Pinned with the app's (apps/gpui/Cargo.toml): a newer gpui-kit requires a newer gpui than the
 # patched copy in vendor/gpui.
-gpui-kit = "=1.0.0"
+gpui-kit = "=1.1.0"
 serde_json.workspace = true
 # Dates and times in local time and UTC (`src/dates.rs`), as the app's.
 jiff = "1.0"
@@ -49,7 +49,7 @@ windows-sys = { version = "0.61", features = ["Win32_Globalization", "Win32_Syst
 
 [dev-dependencies]
 # Headless windows and app contexts for the tests (`#[gpui_kit::test]`).
-gpui-kit = { version = "=1.0.0", features = ["test-support"] }
+gpui-kit = { version = "=1.1.0", features = ["test-support"] }
 # The catalogs, parsed as the tests check them (`src/text/tests.rs`).
 fluent-syntax = "0.12"
 

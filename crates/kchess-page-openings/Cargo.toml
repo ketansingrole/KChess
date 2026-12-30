@@ -15,7 +15,7 @@ kchess-ui-explorer.workspace = true
 kchess-ui-nav.workspace = true
 kchess-ui.workspace = true
 # Pinned with the app's (apps/gpui/Cargo.toml).
-gpui-kit = "=1.0.0"
+gpui-kit = "=1.1.0"
 # The popularity chart's months.
 jiff = "1.0"
 shakmaty.workspace = true
@@ -24,7 +24,7 @@ kchess-hack = { version = "0.1", path = "../kchess-hack" }
 [dev-dependencies]
 serde_json.workspace = true
 # Headless windows for the tests (`#[gpui_kit::test]`).
-gpui-kit = { version = "=1.0.0", features = ["test-support"] }
+gpui-kit = { version = "=1.1.0", features = ["test-support"] }
 # A scripted core, Settings, the theme and a window, for the tests
 # (`kchess_ui_board::testing::Started::scripted`), a real core for what a scripted one cannot
 # tell apart (a call left running, `Started::with_lichess`), and the page in a window of its own, in a
