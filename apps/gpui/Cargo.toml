@@ -87,7 +87,7 @@ kchess-page-watch.workspace = true
 kchess-background.workspace = true
 # Pinned: a newer gpui-kit requires a newer gpui than the patched copy in vendor/gpui
 # (Cargo.toml [patch.crates-io]); rebase that patch before moving it.
-gpui-kit = "=1.0.0"
+gpui-kit = "=1.1.0"
 # The window's look kept for the next launch, read before the core starts (`src/launch.rs`).
 serde.workspace = true
 serde_json.workspace = true
@@ -178,7 +178,7 @@ kchess-page-settings = { workspace = true, features = ["test-support"] }
 # The Watch page, built as the end-to-end tests drive it.
 kchess-page-watch = { workspace = true, features = ["test-support"] }
 # Headless windows for the rendering regressions (`#[gpui_kit::test]`).
-gpui-kit = { version = "=1.0.0", features = ["test-support"] }
+gpui-kit = { version = "=1.1.0", features = ["test-support"] }
 # A fresh profile per end-to-end test (`src/e2e`).
 tempfile = "3"
 # The stand-in Lichess the end-to-end tests talk to (`kchess_standin::lichess`), and the
