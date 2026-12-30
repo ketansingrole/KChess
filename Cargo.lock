@@ -5262,6 +5262,7 @@ dependencies = [
  "tower-http",
  "tracing",
  "uuid",
+ "windows-sys 0.101.0",
  "windows-sys 0.61.2",
  "writeable",
  "yoke",
