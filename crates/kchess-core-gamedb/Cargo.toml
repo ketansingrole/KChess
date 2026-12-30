@@ -26,7 +26,7 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 tempfile = "3"
 # Imports of a `.7z` of PGN files (`gamedb::import`): pure Rust (Apache-2.0), with LZMA, LZMA2,
 # PPMd and BZip2 and no encryption, so a password-protected archive is refused.
-sevenz-rust2 = { version = "0.28", default-features = false, features = ["ppmd", "bzip2"] }
+sevenz-rust2 = { version = "0.30", default-features = false, features = ["ppmd", "bzip2"] }
 # `.pgn.bz2` imports (FICS's games): the Rust port of libbzip2, as the app's update patches use.
 bzip2 = "0.6"
 serde.workspace = true
